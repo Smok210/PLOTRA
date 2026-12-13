@@ -5689,5 +5689,7 @@ const dict: Record<string, string> = {
   "Room type · other": "Raumart · Sonstiges",
   "Upper floor dashed": "Obergeschoss gestrichelt",
   "Stair cores at the facade always stay flush. The switch also keeps the core side flush for free-standing cores (point houses).": "Treppenkerne an der Fassade bleiben immer bündig. Der Schalter hält die Kernseite auch bei frei stehenden Kernen (Punkthaus) bündig.",
+  "Drag from a point on the outline of a unit to another point on it. Corners and right angles snap; hold Alt for 1 cm steps.": "Von einem Punkt am Umriss einer Wohnung zu einem anderen ziehen. Ecken und rechte Winkel rasten ein, mit Alt in 1-cm-Schritten.",
+  "This unit cannot be split along this line.": "Die Wohnung lässt sich an dieser Linie nicht teilen.",
 };
 export default dict;

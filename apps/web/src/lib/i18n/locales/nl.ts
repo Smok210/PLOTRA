@@ -5689,5 +5689,7 @@ const dict: Record<string, string> = {
   "Room type · other": "Ruimtetype · overig",
   "Upper floor dashed": "Verdieping gestreept",
   "Stair cores at the facade always stay flush. The switch also keeps the core side flush for free-standing cores (point houses).": "Trappenhuizen aan de gevel blijven altijd in lijn. De schakelaar houdt ook bij vrijstaande kernen (punthuizen) de kernzijde in lijn.",
+  "Drag from a point on the outline of a unit to another point on it. Corners and right angles snap; hold Alt for 1 cm steps.": "Sleep van een punt op de omtrek van een woning naar een ander punt erop. Hoeken en rechte hoeken klikken vast; met Alt in stappen van 1 cm.",
+  "This unit cannot be split along this line.": "De woning kan niet langs deze lijn worden gesplitst.",
 };
 export default dict;

@@ -21,5 +21,7 @@
  "Up to {n} reference images – the others were not added.": "Upp till {n} referensbilder – de övriga lades inte till.",
  "Surroundings guide the character of the existing buildings and the street; mood guides light, colours and atmosphere.": "Omgivning styr karaktären på befintliga byggnader och gatan; stämning styr ljus, färger och atmosfär.",
  "Add another reference image": "Lägg till ytterligare en referensbild",
- "Upload reference images": "Ladda upp referensbilder"
+ "Upload reference images": "Ladda upp referensbilder",
+ "Drag from a point on the outline of a unit to another point on it. Corners and right angles snap; hold Alt for 1 cm steps.": "Dra från en punkt på lägenhetens kontur till en annan punkt på den. Hörn och räta vinklar fäster; med Alt i steg om 1 cm.",
+ "This unit cannot be split along this line.": "Lägenheten kan inte delas längs den här linjen."
 }

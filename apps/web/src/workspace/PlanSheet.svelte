@@ -16,7 +16,7 @@
   import { RAMP_SLOPE } from '@plotra/engine/garage';
   import Select from '../components/ui/Select.svelte';
   import DivisionEditLayer from './DivisionEditLayer.svelte';
-  import { commitTeilung, cutUnit, editableBlocks, hasUserDivision, mergeUnits, setUnitType, splitUnit, withoutUserDivisions } from '../lib/workspace/divisionEdit';
+  import { commitTeilung, editableBlocks, hasUserDivision, mergeUnits, setUnitType, splitUnit, withoutUserDivisions } from '../lib/workspace/divisionEdit';
   import { notify } from '../lib/stores/ui';
   import Checkbox from '../components/ui/Checkbox.svelte';
   import { tooltip } from '../lib/actions/tooltip';
@@ -3522,15 +3522,17 @@
             <path d={d(r)} fill="url(#core-hatch)" stroke={SK.graphite100} stroke-width="1.2" vector-effect="non-scaling-stroke" />
           {/each}
         {/if}
-        {#if dividing && building && divisionBlocks.length}
-          <DivisionEditLayer {building} blocks={divisionBlocks} {rot} {unrot} {toPlan} {px} {fs} oncommit={commitDivision} onerror={divisionError} {cutting} oncut={(a, b) => { applyDivision(cutUnit(building!, divisionBlocks, a, b)); cutting = false; }} />
-        {/if}
         <!-- Auswahlrahmen der Wohnung zuletzt, damit Kerne und Laubengänge nicht darüber liegen -->
         {#each zoned as { u } (u.key)}
           {#if plan.unitKey === u.key}
             <PlanSelection rings={u.rings.map((r) => r.map(([x, y]) => rot(x, y)))} name={t(u.type)} value={`${formatNumber(u.nia, 0)} m²`} {px} />
           {/if}
         {/each}
+        <!-- Teilung bearbeiten über dem Auswahlrahmen: Griffe, Vorschau und Warnung liegen nicht unter dem Schild „1-Zi. · 37 m²“
+             (Nutzer 13.12.2026) -->
+        {#if dividing && building && divisionBlocks.length}
+          <DivisionEditLayer {building} blocks={divisionBlocks} {rot} {unrot} {toPlan} {px} {fs} oncommit={commitDivision} onerror={divisionError} {cutting} oncut={(k, teilung) => { commitDivision(k, teilung); cutting = false; }} />
+        {/if}
         {/if}
         {#if scaleBar}
           <g class="export-scale" transform="translate({scaleBar.x} {scaleBar.y})">
@@ -3546,7 +3548,7 @@
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <div class="edit-bar division-bar" data-testid="division-bar" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
             {#if cutting}
-              <span class="wall-label">{t('Drag a line across a unit to split it there. Hold Shift for a horizontal or vertical line.')}</span>
+              <span class="wall-label">{t('Drag from a point on the outline of a unit to another point on it. Corners and right angles snap; hold Alt for 1 cm steps.')}</span>
               <Button size="small" variant="ghost" onclick={() => (cutting = false)}>{t('Cancel')}</Button>
             {:else if mergeFrom}
               <span class="wall-label">{t('Click the neighbouring unit to merge with.')}</span>

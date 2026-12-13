@@ -1,0 +1,1549 @@
+{
+ "before": {
+  "id": "9fa292bd-877b-42c2-b763-e9dd5fdbb13e",
+  "type": "building",
+  "footprint": {
+   "type": "polyline",
+   "points": [
+    {
+     "x": -18.657,
+     "y": -9.498
+    },
+    {
+     "x": 3.43,
+     "y": -13.298
+    },
+    {
+     "x": 15.226,
+     "y": 22.796
+    }
+   ],
+   "width": 13.5,
+   "alignment": "right"
+  },
+  "detailing": {
+   "type": "detailed",
+   "facadeAlignment": "left",
+   "blocks": [
+    {
+     "centerline": [
+      {
+       "x": -17.512,
+       "y": -2.846
+      },
+      {
+       "x": -1.174,
+       "y": -5.657
+      },
+      {
+       "x": 2.352,
+       "y": 5.132
+      }
+     ],
+     "typologyId": "AF3_c_corner",
+     "variantId": "2",
+     "numberOfFloors": 4,
+     "floorsBelowLevelZero": 0,
+     "firstFloorHeight": 4.5,
+     "floorHeight": 2.7,
+     "isFlipped": true,
+     "isMirrored": false,
+     "zOffset": 0,
+     "floorFunctionIds": [
+      "commercial",
+      "apartments",
+      "apartments",
+      "apartments"
+     ],
+     "roof": {
+      "type": "flat"
+     },
+     "teilung": {
+      "schema": "plotra-teilung/1",
+      "revision": 28,
+      "cores": [
+       {
+        "id": "c0",
+        "rect": [
+         {
+          "x": -7.56,
+          "y": -3.391
+         },
+         {
+          "x": -2.509,
+          "y": -4.26
+         },
+         {
+          "x": -1.645,
+          "y": 0.766
+         },
+         {
+          "x": -6.695,
+          "y": 1.635
+         }
+        ],
+        "kind": "stair+lift"
+       }
+      ],
+      "fields": [
+       {
+        "id": "f0",
+        "coreId": "c0",
+        "unitType": "4-bed",
+        "rects": [
+         [
+          {
+           "x": -2.56,
+           "y": -4.556
+          },
+          {
+           "x": 5.323,
+           "y": -5.912
+          },
+          {
+           "x": 7.019,
+           "y": -0.725
+          },
+          {
+           "x": -1.645,
+           "y": 0.766
+          }
+         ],
+         [
+          {
+           "x": -5.28,
+           "y": 1.899
+          },
+          {
+           "x": 7.171,
+           "y": -0.244
+          },
+          {
+           "x": 8.246,
+           "y": 3.048
+          },
+          {
+           "x": -3.635,
+           "y": 6.931
+          }
+         ]
+        ],
+        "nominalAreaM2": 100
+       },
+       {
+        "id": "f1",
+        "coreId": "c0",
+        "unitType": "2-bed",
+        "rects": [
+         [
+          {
+           "x": -7.583,
+           "y": -10.896
+          },
+          {
+           "x": 3.094,
+           "y": -12.733
+          },
+          {
+           "x": 5.323,
+           "y": -5.912
+          },
+          {
+           "x": -6.379,
+           "y": -3.899
+          }
+         ]
+        ],
+        "nominalAreaM2": 76,
+        "fit": {
+         "ok": false,
+         "kind": "Ecke",
+         "widthM": 0,
+         "depthM": 0,
+         "range": null
+        }
+       },
+       {
+        "id": "f2",
+        "coreId": "c0",
+        "unitType": "3-bed",
+        "rects": [
+         [
+          {
+           "x": -18.079,
+           "y": -9.09
+          },
+          {
+           "x": -8.815,
+           "y": -10.684
+          },
+          {
+           "x": -6.695,
+           "y": 1.635
+          },
+          {
+           "x": -15.959,
+           "y": 3.229
+          }
+         ],
+         [
+          {
+           "x": -8.815,
+           "y": -10.684
+          },
+          {
+           "x": -7.583,
+           "y": -10.896
+          },
+          {
+           "x": -6.379,
+           "y": -3.899
+          },
+          {
+           "x": -7.611,
+           "y": -3.687
+          }
+         ]
+        ],
+        "nominalAreaM2": 88,
+        "fit": {
+         "ok": false,
+         "kind": "Ecke",
+         "widthM": 0,
+         "depthM": 0,
+         "range": null
+        }
+       }
+      ],
+      "typologyId": "AF3_c_corner",
+      "variantId": "2"
+     }
+    },
+    {
+     "centerline": [
+      {
+       "x": 2.352,
+       "y": 5.132
+      },
+      {
+       "x": 8.81,
+       "y": 24.893
+      }
+     ],
+     "typologyId": "AF3_a",
+     "variantId": "1",
+     "numberOfFloors": 4,
+     "floorsBelowLevelZero": 0,
+     "firstFloorHeight": 4.5,
+     "floorHeight": 2.7,
+     "isFlipped": true,
+     "isMirrored": false,
+     "zOffset": 0,
+     "floorFunctionIds": [
+      "commercial",
+      "apartments",
+      "apartments",
+      "apartments"
+     ],
+     "roof": {
+      "type": "flat"
+     },
+     "teilung": {
+      "schema": "plotra-teilung/1",
+      "revision": 28,
+      "cores": [
+       {
+        "id": "c0",
+        "rect": [
+         {
+          "x": 3.81,
+          "y": 13.297
+         },
+         {
+          "x": 5.402,
+          "y": 18.168
+         },
+         {
+          "x": 0.555,
+          "y": 19.752
+         },
+         {
+          "x": -1.037,
+          "y": 14.881
+         }
+        ],
+        "kind": "stair+lift"
+       }
+      ],
+      "fields": [
+       {
+        "id": "f0",
+        "coreId": "c0",
+        "unitType": "2-bed",
+        "rects": [
+         [
+          {
+           "x": 12.436,
+           "y": 15.869
+          },
+          {
+           "x": 14.595,
+           "y": 22.476
+          },
+          {
+           "x": 2.714,
+           "y": 26.359
+          },
+          {
+           "x": 0.555,
+           "y": 19.752
+          }
+         ]
+        ],
+        "nominalAreaM2": 76,
+        "fit": {
+         "ok": true,
+         "kind": "head",
+         "widthM": 6.95,
+         "depthM": 12.8,
+         "range": [
+          6.25,
+          10.625
+         ]
+        }
+       },
+       {
+        "id": "f1",
+        "coreId": "c0",
+        "unitType": "1-bed",
+        "rects": [
+         [
+          {
+           "x": 9.435,
+           "y": 6.686
+          },
+          {
+           "x": 12.436,
+           "y": 15.869
+          },
+          {
+           "x": 5.688,
+           "y": 18.075
+          },
+          {
+           "x": 2.687,
+           "y": 8.892
+          }
+         ]
+        ],
+        "nominalAreaM2": 60,
+        "fit": {
+         "ok": true,
+         "kind": "single",
+         "widthM": 9.66,
+         "depthM": 7.55,
+         "range": [
+          7.5,
+          10
+         ]
+        }
+       },
+       {
+        "id": "f2",
+        "coreId": "c0",
+        "unitType": "1-bed",
+        "rects": [
+         [
+          {
+           "x": 1.591,
+           "y": 5.539
+          },
+          {
+           "x": 4.096,
+           "y": 13.203
+          },
+          {
+           "x": -1.037,
+           "y": 14.881
+          },
+          {
+           "x": -3.542,
+           "y": 7.216
+          }
+         ],
+         [
+          {
+           "x": 8.339,
+           "y": 3.333
+          },
+          {
+           "x": 9.435,
+           "y": 6.686
+          },
+          {
+           "x": 2.687,
+           "y": 8.892
+          },
+          {
+           "x": 1.591,
+           "y": 5.539
+          }
+         ]
+        ],
+        "nominalAreaM2": 60,
+        "fit": {
+         "ok": true,
+         "kind": "L",
+         "widthM": 8.06,
+         "depthM": 12.8,
+         "range": [
+          4.375,
+          8.75
+         ]
+        }
+       }
+      ],
+      "typologyId": "AF3_a",
+      "variantId": "1",
+      "axisGrid": {
+       "axisM": 7.5,
+       "walls": 1,
+       "onAxis": 0,
+       "onField": 0,
+       "moved": 0
+      },
+      "alt": {
+       "schema": "plotra-teilung/1",
+       "revision": 28,
+       "cores": [
+        {
+         "id": "c0",
+         "rect": [
+          {
+           "x": 6.146,
+           "y": 12.395
+          },
+          {
+           "x": 7.117,
+           "y": 15.365
+          },
+          {
+           "x": -0.107,
+           "y": 17.726
+          },
+          {
+           "x": -1.078,
+           "y": 14.756
+          }
+         ],
+         "kind": "stair+lift"
+        }
+       ],
+       "fields": [
+        {
+         "id": "f0",
+         "coreId": "c0",
+         "unitType": "2-bed",
+         "rects": [
+          [
+           {
+            "x": 3.967,
+            "y": 4.762
+           },
+           {
+            "x": 6.431,
+            "y": 12.302
+           },
+           {
+            "x": -1.078,
+            "y": 14.756
+           },
+           {
+            "x": -3.542,
+            "y": 7.216
+           }
+          ],
+          [
+           {
+            "x": 8.339,
+            "y": 3.333
+           },
+           {
+            "x": 11.774,
+            "y": 13.843
+           },
+           {
+            "x": 7.402,
+            "y": 15.272
+           },
+           {
+            "x": 3.967,
+            "y": 4.762
+           }
+          ]
+         ],
+         "nominalAreaM2": 76,
+         "fit": {
+          "ok": true,
+          "kind": "Ll",
+          "widthM": 11.06,
+          "depthM": 12.8,
+          "range": [
+           8.125,
+           12.5
+          ]
+         }
+        },
+        {
+         "id": "f1",
+         "coreId": "c0",
+         "unitType": "4-bed",
+         "rects": [
+          [
+           {
+            "x": 11.774,
+            "y": 13.843
+           },
+           {
+            "x": 14.595,
+            "y": 22.476
+           },
+           {
+            "x": 2.714,
+            "y": 26.359
+           },
+           {
+            "x": -0.107,
+            "y": 17.726
+           }
+          ]
+         ],
+         "nominalAreaM2": 100,
+         "fit": {
+          "ok": false,
+          "kind": "head",
+          "widthM": 9.08,
+          "depthM": 12.8,
+          "range": null
+         }
+        }
+       ],
+       "typologyId": "AF2_a",
+       "variantId": "1",
+       "alt": {
+        "schema": "plotra-teilung/1",
+        "revision": 28,
+        "cores": [
+         {
+          "id": "c0",
+          "rect": [
+           {
+            "x": 6.146,
+            "y": 12.395
+           },
+           {
+            "x": 7.117,
+            "y": 15.365
+           },
+           {
+            "x": -0.107,
+            "y": 17.726
+           },
+           {
+            "x": -1.078,
+            "y": 14.756
+           }
+          ],
+          "kind": "stair+lift"
+         }
+        ],
+        "fields": [
+         {
+          "id": "f0",
+          "coreId": "c0",
+          "unitType": "2-bed",
+          "rects": [
+           [
+            {
+             "x": 3.967,
+             "y": 4.762
+            },
+            {
+             "x": 6.431,
+             "y": 12.302
+            },
+            {
+             "x": -1.078,
+             "y": 14.756
+            },
+            {
+             "x": -3.542,
+             "y": 7.216
+            }
+           ],
+           [
+            {
+             "x": 8.339,
+             "y": 3.333
+            },
+            {
+             "x": 11.774,
+             "y": 13.843
+            },
+            {
+             "x": 7.402,
+             "y": 15.272
+            },
+            {
+             "x": 3.967,
+             "y": 4.762
+            }
+           ]
+          ],
+          "nominalAreaM2": 76,
+          "fit": {
+           "ok": true,
+           "kind": "Ll",
+           "widthM": 11.06,
+           "depthM": 12.8,
+           "range": [
+            8.125,
+            12.5
+           ]
+          }
+         },
+         {
+          "id": "f1",
+          "coreId": "c0",
+          "unitType": "3-bed",
+          "rects": [
+           [
+            {
+             "x": 11.774,
+             "y": 13.843
+            },
+            {
+             "x": 14.595,
+             "y": 22.476
+            },
+            {
+             "x": 2.714,
+             "y": 26.359
+            },
+            {
+             "x": -0.107,
+             "y": 17.726
+            }
+           ]
+          ],
+          "nominalAreaM2": 100,
+          "fit": {
+           "ok": false,
+           "kind": "head",
+           "widthM": 9.08,
+           "depthM": 12.8,
+           "range": null
+          }
+         }
+        ],
+        "typologyId": "AF2_a",
+        "variantId": "1"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "transformation": {
+   "position": {
+    "x": 9.13174441677913,
+    "y": -14.531548003136885,
+    "z": 0
+   },
+   "rotation": 0
+  },
+  "targets": {
+   "targetUnitDistribution": {
+    "targetDistribution": [
+     {
+      "name": "Studio",
+      "percentage": 0
+     },
+     {
+      "name": "1-bed",
+      "percentage": 40
+     },
+     {
+      "name": "2-bed",
+      "percentage": 40
+     },
+     {
+      "name": "3-bed",
+      "percentage": 20
+     },
+     {
+      "name": "4-bed",
+      "percentage": 0
+     }
+    ]
+   }
+  },
+  "properties": {
+   "isLocked": false,
+   "isVisible": true,
+   "darstellung": "einfach",
+   "cellarUnits": 0,
+   "landingEdges": [
+    [
+     [
+      3.822,
+      13.331
+     ],
+     [
+      5.414,
+      18.203
+     ]
+    ],
+    [
+     [
+      5.414,
+      18.203
+     ],
+     [
+      3.75,
+      18.746
+     ]
+    ],
+    [
+     [
+      2.158,
+      13.875
+     ],
+     [
+      3.822,
+      13.331
+     ]
+    ]
+   ],
+   "planCores": [
+    [
+     [
+      -1.484,
+      14.802
+     ],
+     [
+      3.981,
+      13.016
+     ],
+     [
+      5.729,
+      18.363
+     ],
+     [
+      0.263,
+      20.149
+     ]
+    ]
+   ]
+  }
+ },
+ "after": {
+  "id": "9fa292bd-877b-42c2-b763-e9dd5fdbb13e",
+  "type": "building",
+  "footprint": {
+   "type": "polyline",
+   "points": [
+    {
+     "x": -18.657,
+     "y": -9.498
+    },
+    {
+     "x": 3.43,
+     "y": -13.298
+    },
+    {
+     "x": 15.226,
+     "y": 22.796
+    }
+   ],
+   "width": 13.5,
+   "alignment": "right"
+  },
+  "detailing": {
+   "type": "detailed",
+   "facadeAlignment": "left",
+   "blocks": [
+    {
+     "centerline": [
+      {
+       "x": -17.512,
+       "y": -2.846
+      },
+      {
+       "x": -1.174,
+       "y": -5.657
+      },
+      {
+       "x": 2.352,
+       "y": 5.132
+      }
+     ],
+     "typologyId": "AF3_c_corner",
+     "variantId": "2",
+     "numberOfFloors": 4,
+     "floorsBelowLevelZero": 0,
+     "firstFloorHeight": 4.5,
+     "floorHeight": 2.7,
+     "isFlipped": true,
+     "isMirrored": false,
+     "zOffset": 0,
+     "floorFunctionIds": [
+      "commercial",
+      "apartments",
+      "apartments",
+      "apartments"
+     ],
+     "roof": {
+      "type": "flat"
+     },
+     "teilung": {
+      "schema": "plotra-teilung/1",
+      "revision": 28,
+      "cores": [
+       {
+        "id": "c0",
+        "rect": [
+         {
+          "x": -7.56,
+          "y": -3.391
+         },
+         {
+          "x": -2.509,
+          "y": -4.26
+         },
+         {
+          "x": -1.645,
+          "y": 0.766
+         },
+         {
+          "x": -6.695,
+          "y": 1.635
+         }
+        ],
+        "kind": "stair+lift"
+       }
+      ],
+      "fields": [
+       {
+        "id": "f0",
+        "coreId": "c0",
+        "unitType": "Studio",
+        "rects": [
+         [
+          {
+           "x": -2.56,
+           "y": -4.556
+          },
+          {
+           "x": 5.323,
+           "y": -5.912
+          },
+          {
+           "x": 6.7768,
+           "y": -1.4658
+          },
+          {
+           "x": 1.7192,
+           "y": 0.1871
+          },
+          {
+           "x": -1.645,
+           "y": 0.766
+          }
+         ],
+         [
+          {
+           "x": -5.28,
+           "y": 1.899
+          },
+          {
+           "x": -1.56,
+           "y": 1.2587
+          },
+          {
+           "x": -5.11,
+           "y": 2.4189
+          }
+         ]
+        ],
+        "nominalAreaM2": 40
+       },
+       {
+        "id": "f0.2",
+        "coreId": "c0",
+        "unitType": "1-bed",
+        "rects": [
+         [
+          {
+           "x": 1.7192,
+           "y": 0.1871
+          },
+          {
+           "x": 6.7768,
+           "y": -1.4658
+          },
+          {
+           "x": 7.019,
+           "y": -0.725
+          }
+         ],
+         [
+          {
+           "x": -5.11,
+           "y": 2.4189
+          },
+          {
+           "x": -1.56,
+           "y": 1.2587
+          },
+          {
+           "x": 7.171,
+           "y": -0.244
+          },
+          {
+           "x": 8.246,
+           "y": 3.048
+          },
+          {
+           "x": -3.635,
+           "y": 6.931
+          }
+         ]
+        ],
+        "nominalAreaM2": 60
+       },
+       {
+        "id": "f1",
+        "coreId": "c0",
+        "unitType": "2-bed",
+        "rects": [
+         [
+          {
+           "x": -7.583,
+           "y": -10.896
+          },
+          {
+           "x": 3.094,
+           "y": -12.733
+          },
+          {
+           "x": 5.323,
+           "y": -5.912
+          },
+          {
+           "x": -6.379,
+           "y": -3.899
+          }
+         ]
+        ],
+        "nominalAreaM2": 76,
+        "fit": {
+         "ok": false,
+         "kind": "Ecke",
+         "widthM": 0,
+         "depthM": 0,
+         "range": null
+        }
+       },
+       {
+        "id": "f2",
+        "coreId": "c0",
+        "unitType": "3-bed",
+        "rects": [
+         [
+          {
+           "x": -18.079,
+           "y": -9.09
+          },
+          {
+           "x": -8.815,
+           "y": -10.684
+          },
+          {
+           "x": -6.695,
+           "y": 1.635
+          },
+          {
+           "x": -15.959,
+           "y": 3.229
+          }
+         ],
+         [
+          {
+           "x": -8.815,
+           "y": -10.684
+          },
+          {
+           "x": -7.583,
+           "y": -10.896
+          },
+          {
+           "x": -6.379,
+           "y": -3.899
+          },
+          {
+           "x": -7.611,
+           "y": -3.687
+          }
+         ]
+        ],
+        "nominalAreaM2": 88,
+        "fit": {
+         "ok": false,
+         "kind": "Ecke",
+         "widthM": 0,
+         "depthM": 0,
+         "range": null
+        }
+       }
+      ],
+      "typologyId": "AF3_c_corner",
+      "variantId": "2",
+      "user": {
+       "source": "plan-edit",
+       "fields": [
+        "f0",
+        "f0.2"
+       ]
+      }
+     }
+    },
+    {
+     "centerline": [
+      {
+       "x": 2.352,
+       "y": 5.132
+      },
+      {
+       "x": 8.81,
+       "y": 24.893
+      }
+     ],
+     "typologyId": "AF3_a",
+     "variantId": "1",
+     "numberOfFloors": 4,
+     "floorsBelowLevelZero": 0,
+     "firstFloorHeight": 4.5,
+     "floorHeight": 2.7,
+     "isFlipped": true,
+     "isMirrored": false,
+     "zOffset": 0,
+     "floorFunctionIds": [
+      "commercial",
+      "apartments",
+      "apartments",
+      "apartments"
+     ],
+     "roof": {
+      "type": "flat"
+     },
+     "teilung": {
+      "schema": "plotra-teilung/1",
+      "revision": 28,
+      "cores": [
+       {
+        "id": "c0",
+        "rect": [
+         {
+          "x": 3.81,
+          "y": 13.297
+         },
+         {
+          "x": 5.402,
+          "y": 18.168
+         },
+         {
+          "x": 0.555,
+          "y": 19.752
+         },
+         {
+          "x": -1.037,
+          "y": 14.881
+         }
+        ],
+        "kind": "stair+lift"
+       }
+      ],
+      "fields": [
+       {
+        "id": "f0",
+        "coreId": "c0",
+        "unitType": "2-bed",
+        "rects": [
+         [
+          {
+           "x": 12.436,
+           "y": 15.869
+          },
+          {
+           "x": 14.595,
+           "y": 22.476
+          },
+          {
+           "x": 2.714,
+           "y": 26.359
+          },
+          {
+           "x": 0.555,
+           "y": 19.752
+          }
+         ]
+        ],
+        "nominalAreaM2": 76,
+        "fit": {
+         "ok": true,
+         "kind": "head",
+         "widthM": 6.95,
+         "depthM": 12.8,
+         "range": [
+          6.25,
+          10.625
+         ]
+        }
+       },
+       {
+        "id": "f1",
+        "coreId": "c0",
+        "unitType": "1-bed",
+        "rects": [
+         [
+          {
+           "x": 9.435,
+           "y": 6.686
+          },
+          {
+           "x": 12.436,
+           "y": 15.869
+          },
+          {
+           "x": 5.688,
+           "y": 18.075
+          },
+          {
+           "x": 2.687,
+           "y": 8.892
+          }
+         ]
+        ],
+        "nominalAreaM2": 60,
+        "fit": {
+         "ok": true,
+         "kind": "single",
+         "widthM": 9.66,
+         "depthM": 7.55,
+         "range": [
+          7.5,
+          10
+         ]
+        }
+       },
+       {
+        "id": "f2",
+        "coreId": "c0",
+        "unitType": "1-bed",
+        "rects": [
+         [
+          {
+           "x": 1.591,
+           "y": 5.539
+          },
+          {
+           "x": 4.096,
+           "y": 13.203
+          },
+          {
+           "x": -1.037,
+           "y": 14.881
+          },
+          {
+           "x": -3.542,
+           "y": 7.216
+          }
+         ],
+         [
+          {
+           "x": 8.339,
+           "y": 3.333
+          },
+          {
+           "x": 9.435,
+           "y": 6.686
+          },
+          {
+           "x": 2.687,
+           "y": 8.892
+          },
+          {
+           "x": 1.591,
+           "y": 5.539
+          }
+         ]
+        ],
+        "nominalAreaM2": 60,
+        "fit": {
+         "ok": true,
+         "kind": "L",
+         "widthM": 8.06,
+         "depthM": 12.8,
+         "range": [
+          4.375,
+          8.75
+         ]
+        }
+       }
+      ],
+      "typologyId": "AF3_a",
+      "variantId": "1",
+      "axisGrid": {
+       "axisM": 7.5,
+       "walls": 1,
+       "onAxis": 0,
+       "onField": 0,
+       "moved": 0
+      },
+      "alt": {
+       "schema": "plotra-teilung/1",
+       "revision": 28,
+       "cores": [
+        {
+         "id": "c0",
+         "rect": [
+          {
+           "x": 6.146,
+           "y": 12.395
+          },
+          {
+           "x": 7.117,
+           "y": 15.365
+          },
+          {
+           "x": -0.107,
+           "y": 17.726
+          },
+          {
+           "x": -1.078,
+           "y": 14.756
+          }
+         ],
+         "kind": "stair+lift"
+        }
+       ],
+       "fields": [
+        {
+         "id": "f0",
+         "coreId": "c0",
+         "unitType": "2-bed",
+         "rects": [
+          [
+           {
+            "x": 3.967,
+            "y": 4.762
+           },
+           {
+            "x": 6.431,
+            "y": 12.302
+           },
+           {
+            "x": -1.078,
+            "y": 14.756
+           },
+           {
+            "x": -3.542,
+            "y": 7.216
+           }
+          ],
+          [
+           {
+            "x": 8.339,
+            "y": 3.333
+           },
+           {
+            "x": 11.774,
+            "y": 13.843
+           },
+           {
+            "x": 7.402,
+            "y": 15.272
+           },
+           {
+            "x": 3.967,
+            "y": 4.762
+           }
+          ]
+         ],
+         "nominalAreaM2": 76,
+         "fit": {
+          "ok": true,
+          "kind": "Ll",
+          "widthM": 11.06,
+          "depthM": 12.8,
+          "range": [
+           8.125,
+           12.5
+          ]
+         }
+        },
+        {
+         "id": "f1",
+         "coreId": "c0",
+         "unitType": "4-bed",
+         "rects": [
+          [
+           {
+            "x": 11.774,
+            "y": 13.843
+           },
+           {
+            "x": 14.595,
+            "y": 22.476
+           },
+           {
+            "x": 2.714,
+            "y": 26.359
+           },
+           {
+            "x": -0.107,
+            "y": 17.726
+           }
+          ]
+         ],
+         "nominalAreaM2": 100,
+         "fit": {
+          "ok": false,
+          "kind": "head",
+          "widthM": 9.08,
+          "depthM": 12.8,
+          "range": null
+         }
+        }
+       ],
+       "typologyId": "AF2_a",
+       "variantId": "1",
+       "alt": {
+        "schema": "plotra-teilung/1",
+        "revision": 28,
+        "cores": [
+         {
+          "id": "c0",
+          "rect": [
+           {
+            "x": 6.146,
+            "y": 12.395
+           },
+           {
+            "x": 7.117,
+            "y": 15.365
+           },
+           {
+            "x": -0.107,
+            "y": 17.726
+           },
+           {
+            "x": -1.078,
+            "y": 14.756
+           }
+          ],
+          "kind": "stair+lift"
+         }
+        ],
+        "fields": [
+         {
+          "id": "f0",
+          "coreId": "c0",
+          "unitType": "2-bed",
+          "rects": [
+           [
+            {
+             "x": 3.967,
+             "y": 4.762
+            },
+            {
+             "x": 6.431,
+             "y": 12.302
+            },
+            {
+             "x": -1.078,
+             "y": 14.756
+            },
+            {
+             "x": -3.542,
+             "y": 7.216
+            }
+           ],
+           [
+            {
+             "x": 8.339,
+             "y": 3.333
+            },
+            {
+             "x": 11.774,
+             "y": 13.843
+            },
+            {
+             "x": 7.402,
+             "y": 15.272
+            },
+            {
+             "x": 3.967,
+             "y": 4.762
+            }
+           ]
+          ],
+          "nominalAreaM2": 76,
+          "fit": {
+           "ok": true,
+           "kind": "Ll",
+           "widthM": 11.06,
+           "depthM": 12.8,
+           "range": [
+            8.125,
+            12.5
+           ]
+          }
+         },
+         {
+          "id": "f1",
+          "coreId": "c0",
+          "unitType": "3-bed",
+          "rects": [
+           [
+            {
+             "x": 11.774,
+             "y": 13.843
+            },
+            {
+             "x": 14.595,
+             "y": 22.476
+            },
+            {
+             "x": 2.714,
+             "y": 26.359
+            },
+            {
+             "x": -0.107,
+             "y": 17.726
+            }
+           ]
+          ],
+          "nominalAreaM2": 100,
+          "fit": {
+           "ok": false,
+           "kind": "head",
+           "widthM": 9.08,
+           "depthM": 12.8,
+           "range": null
+          }
+         }
+        ],
+        "typologyId": "AF2_a",
+        "variantId": "1"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "transformation": {
+   "position": {
+    "x": 9.13174441677913,
+    "y": -14.531548003136885,
+    "z": 0
+   },
+   "rotation": 0
+  },
+  "targets": {
+   "targetUnitDistribution": {
+    "targetDistribution": [
+     {
+      "name": "Studio",
+      "percentage": 0
+     },
+     {
+      "name": "1-bed",
+      "percentage": 40
+     },
+     {
+      "name": "2-bed",
+      "percentage": 40
+     },
+     {
+      "name": "3-bed",
+      "percentage": 20
+     },
+     {
+      "name": "4-bed",
+      "percentage": 0
+     }
+    ]
+   }
+  },
+  "properties": {
+   "isLocked": false,
+   "isVisible": true,
+   "darstellung": "einfach",
+   "cellarUnits": 0,
+   "landingEdges": [
+    [
+     [
+      3.822,
+      13.331
+     ],
+     [
+      5.414,
+      18.203
+     ]
+    ],
+    [
+     [
+      5.414,
+      18.203
+     ],
+     [
+      3.75,
+      18.746
+     ]
+    ],
+    [
+     [
+      2.158,
+      13.875
+     ],
+     [
+      3.822,
+      13.331
+     ]
+    ]
+   ],
+   "planCores": [
+    [
+     [
+      -1.484,
+      14.802
+     ],
+     [
+      3.981,
+      13.016
+     ],
+     [
+      5.729,
+      18.363
+     ],
+     [
+      0.263,
+      20.149
+     ]
+    ]
+   ]
+  }
+ }
+}

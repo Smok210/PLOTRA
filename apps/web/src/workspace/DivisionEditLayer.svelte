@@ -6,7 +6,7 @@
   import type { BuildingObject, Point2 } from '../lib/types';
   import type { Teilung } from '@plotra/engine';
   import { fieldArea, teilungNiaRatio } from '@plotra/engine';
-  import { divisionSegments, divisionVertices, offsetAcross, previewMoves, snapDivision, vertexMoves, type DivisionSegment, type DivisionVertex } from '../lib/workspace/divisionEdit';
+  import { cutSnap, divisionSegments, divisionVertices, offsetAcross, previewCut, previewMoves, snapDivision, unitRings, vertexMoves, type CutSnap, type DivisionSegment, type DivisionVertex } from '../lib/workspace/divisionEdit';
   import { formatNumber } from '../lib/util/math';
   import { t } from '../lib/i18n/index.svelte';
 
@@ -32,38 +32,62 @@
     fs: number;
     oncommit: (blockIndex: number, teilung: Teilung) => void;
     onerror: (reason: string) => void;
-    /** Werkzeug Schnittlinie: eine Linie über eine Wohnung ziehen teilt sie dort */
+    /** Werkzeug Schnittlinie: von einem Punkt der Kontur einer Wohnung zu einem anderen ziehen teilt sie dort */
     cutting?: boolean;
-    oncut?: (a: Point2, b: Point2) => void;
+    oncut?: (blockIndex: number, teilung: Teilung) => void;
   } = $props();
 
-  let cut = $state<{ a: Point2; b: Point2; id: number } | null>(null);
+  // Schnittlinie (Nutzer 13.12.2026): Anfang und Ende rasten auf der Kontur der Wohnung ein (Eckpunkt, rechtwinklig, Kantenpunkt auf
+  // 12,5 cm, mit Alt 1 cm); beim Ziehen zeigt die Vorschau beide Teile mit Fläche, Loslassen übernimmt sie. Gebäude-lokale Meter.
+  const local = (e: PointerEvent): Point2 | null => {
+    const p = toPlan(e.clientX, e.clientY);
+    return p ? unrot(p.x, p.y) : null;
+  };
+  const snapTol = $derived(px * 14);
+  let hoverSnap = $state<CutSnap | null>(null);
+  let cut = $state<{ a: CutSnap; b: CutSnap | null; id: number } | null>(null);
+  const cutPreview = $derived.by(() => {
+    if (!cut?.b) return null;
+    const r = previewCut(building, cut.a.blockIndex, cut.a.unitIndex, cut.a.p, cut.b.p);
+    return 'error' in r ? { error: r.error } : { teilung: r.teilung, fields: r.fields };
+  });
   function cutBegin(e: PointerEvent) {
     if (e.button !== 0) return;
-    const p = toPlan(e.clientX, e.clientY);
-    if (!p) return;
+    const q = local(e);
+    if (!q) return;
     e.stopPropagation();
     e.preventDefault();
+    const s = cutSnap(building, blocks, q, snapTol, undefined, e.altKey);
+    if (!s) return;
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
-    cut = { a: p, b: p, id: e.pointerId };
+    cut = { a: s, b: null, id: e.pointerId };
+    hoverSnap = null;
   }
   function cutMove(e: PointerEvent) {
-    if (!cut || e.pointerId !== cut.id) return;
+    const q = local(e);
+    if (!q) return;
+    if (!cut) {
+      hoverSnap = cutSnap(building, blocks, q, snapTol, undefined, e.altKey);
+      return;
+    }
+    if (e.pointerId !== cut.id) return;
     e.stopPropagation();
-    const p = toPlan(e.clientX, e.clientY);
-    if (!p) return;
-    // mit Umschalt: waagrecht oder senkrecht auf dem Blatt
-    const q = e.shiftKey ? (Math.abs(p.x - cut.a.x) > Math.abs(p.y - cut.a.y) ? { x: p.x, y: cut.a.y } : { x: cut.a.x, y: p.y }) : p;
-    cut = { ...cut, b: q };
+    cut = { ...cut, b: cutSnap(building, blocks, q, snapTol, cut.a, e.altKey) };
   }
   function cutEnd(e: PointerEvent) {
     if (!cut || e.pointerId !== cut.id) return;
     e.stopPropagation();
     const c = cut;
+    const r = cutPreview;
     cut = null;
-    if (e.type === 'pointercancel') return;
-    oncut?.(unrot(c.a.x, c.a.y), unrot(c.b.x, c.b.y));
+    if (e.type === 'pointercancel' || !c.b || !r) return;
+    if ('error' in r) {
+      if (r.error && r.error !== 'nothing') onerror(r.error);
+      return;
+    }
+    if (r.teilung) oncut?.(c.a.blockIndex, r.teilung);
   }
+  const cutRings = $derived(cut ? unitRings(building, cut.a.blockIndex, cut.a.unitIndex) : hoverSnap ? unitRings(building, hoverSnap.blockIndex, hoverSnap.unitIndex) : []);
 
   const segments = $derived(blocks.flatMap((k) => divisionSegments(building, k)));
   const vertices = $derived(divisionVertices(segments));
@@ -148,6 +172,17 @@
     split: () => t('A unit would be split into two pieces.')
   };
   const ratio = $derived(teilungNiaRatio(building as never, preview?.blockIndex ?? 0));
+  const cutRatio = $derived(teilungNiaRatio(building as never, cut?.a.blockIndex ?? 0));
+  const reasonText = (r: string) => (REASON[r] ?? REASON['no-boundary']!)();
+  const failMsg = $derived.by(() => {
+    if (failed) return { at: failed.at, text: reasonText(failed.reason) };
+    if (cut?.b && cutPreview && 'error' in cutPreview && cutPreview.error !== 'nothing') {
+      const [x, y] = P(cut.b.p);
+      const e = cutPreview.error;
+      return { at: [x, y] as [number, number], text: e === 'too-small' || e === 'split' ? reasonText(e) : t('This unit cannot be split along this line.') };
+    }
+    return null;
+  });
 </script>
 
 <g class="division-edit" role="group" aria-label={t('Edit unit division')}>
@@ -163,13 +198,19 @@
       <text x={preview.at[0] + px * 12 + fs * 0.25} y={preview.at[1] - fs * 0.2} font-size={fs * 0.72} fill={PAL.white}>{preview.label}</text>
     </g>
   {/if}
-  {#if failed}
-    <g pointer-events="none">
-      <rect x={failed.at[0] + px * 12} y={failed.at[1] - fs * 1.1} width={fs * 14} height={fs * 1.25} rx={fs * 0.25} fill={PAL.orange500} />
-      <text x={failed.at[0] + px * 12 + fs * 0.25} y={failed.at[1] - fs * 0.2} font-size={fs * 0.68} fill={PAL.graphite100}>{(REASON[failed.reason] ?? REASON['no-boundary']!)()}</text>
-    </g>
-  {/if}
   {#if cutting}
+    {#each cutRings as r, i (i)}
+      <path d={ringD(r)} fill="none" stroke={PAL.petrol100} stroke-width={px * 1.5} stroke-dasharray={`${px * 4} ${px * 3}`} pointer-events="none" />
+    {/each}
+    {#if cutPreview?.teilung}
+      {@const cf = cutPreview.fields ?? []}
+      {#each cutPreview.teilung.fields.filter((f) => cf.includes(f.id)) as f, i (f.id)}
+        <path d={f.rects.map(ringD).join(' ')} fill={i ? PAL.petrol100 : PAL.white} fill-opacity={i ? 0.14 : 0.55} stroke="none" pointer-events="none" />
+        {@const c = f.rects.flat().reduce((a, q) => ({ x: a.x + q.x / f.rects.flat().length, y: a.y + q.y / f.rects.flat().length }), { x: 0, y: 0 })}
+        {@const [cx, cy] = P(c)}
+        <text x={cx} y={cy + fs * 1.9} font-size={fs * 0.72} text-anchor="middle" fill={PAL.petrol100} font-weight="600" paint-order="stroke" stroke={PAL.white} stroke-width={fs * 0.2} pointer-events="none" data-testid="division-cut-area-label">≈ {formatNumber(fieldArea(f) * cutRatio, 0)} m²</text>
+      {/each}
+    {/if}
     <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
     <rect
       x={-100000}
@@ -177,17 +218,33 @@
       width={200000}
       height={200000}
       fill="transparent"
-      style:cursor="crosshair"
+      style:cursor={cut || hoverSnap ? 'crosshair' : 'default'}
       data-testid="division-cut-area"
       onpointerdown={cutBegin}
       onpointermove={cutMove}
       onpointerup={cutEnd}
       onpointercancel={cutEnd}
+      onpointerleave={() => { if (!cut) hoverSnap = null; }}
       onclick={(e) => e.stopPropagation()}
     />
-    {#if cut}
-      <line x1={cut.a.x} y1={cut.a.y} x2={cut.b.x} y2={cut.b.y} stroke={PAL.petrol100} stroke-width={px * 2} stroke-dasharray={`${px * 6} ${px * 4}`} pointer-events="none" />
+    {#if cut?.b}
+      {@const [ax, ay] = P(cut.a.p)}
+      {@const [bx, by] = P(cut.b.p)}
+      {@const bad = !!cutPreview && 'error' in cutPreview && cutPreview.error !== 'nothing'}
+      <line x1={ax} y1={ay} x2={bx} y2={by} stroke={bad ? PAL.orange500 : PAL.petrol100} stroke-width={px * 2.5} pointer-events="none" data-testid="division-cut-line" />
+      <g pointer-events="none">
+        <rect x={(ax + bx) / 2 + px * 10} y={(ay + by) / 2 + px * 10} width={fs * (0.5 + (formatNumber(Math.hypot(cut.b.p.x - cut.a.p.x, cut.b.p.y - cut.a.p.y), 2).length + 2) * 0.42)} height={fs * 1.25} rx={fs * 0.25} fill={PAL.graphite100} fill-opacity="0.88" />
+        <text x={(ax + bx) / 2 + px * 10 + fs * 0.25} y={(ay + by) / 2 + px * 10 + fs * 0.9} font-size={fs * 0.72} fill={PAL.white}>{formatNumber(Math.hypot(cut.b.p.x - cut.a.p.x, cut.b.p.y - cut.a.p.y), 2)} m</text>
+      </g>
     {/if}
+    {#each [cut?.a, cut?.b ?? hoverSnap].filter((x): x is CutSnap => !!x) as sn, i (i)}
+      {@const [x, y] = P(sn.p)}
+      {#if sn.kind === 'vertex'}
+        <rect x={x - px * 5} y={y - px * 5} width={px * 10} height={px * 10} fill={PAL.white} stroke={PAL.petrol100} stroke-width={px * 2} pointer-events="none" data-testid="division-cut-snap" data-kind="vertex" />
+      {:else}
+        <circle cx={x} cy={y} r={px * 5} fill={sn.kind === 'square' ? PAL.petrol100 : PAL.white} stroke={PAL.petrol100} stroke-width={px * 2} pointer-events="none" data-testid="division-cut-snap" data-kind={sn.kind} />
+      {/if}
+    {/each}
   {/if}
   {#each cutting ? [] : segments as s (s.key)}
     {@const [ax, ay] = P(s.a)}
@@ -234,6 +291,14 @@
       onclick={(e) => e.stopPropagation()}
     />
   {/each}
+  <!-- Fehlerschild zuletzt und unter dem Zeiger: Grenzschild und Auswahlschild liegen darüber (Nutzer 13.12.2026: die Warnung
+       verschwand unter „1-Zi. · 37 m²“) -->
+  {#if failMsg}
+    <g pointer-events="none" data-testid="division-warning">
+      <rect x={failMsg.at[0] + px * 14} y={failMsg.at[1] + px * 16} width={fs * (0.6 + failMsg.text.length * 0.38)} height={fs * 1.3} rx={fs * 0.25} fill={PAL.orange500} stroke={PAL.white} stroke-width={px * 1.5} />
+      <text x={failMsg.at[0] + px * 14 + fs * 0.3} y={failMsg.at[1] + px * 16 + fs * 0.9} font-size={fs * 0.68} fill={PAL.graphite100}>{failMsg.text}</text>
+    </g>
+  {/if}
 </g>
 
 <style>

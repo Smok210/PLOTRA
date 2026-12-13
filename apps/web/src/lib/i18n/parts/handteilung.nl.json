@@ -21,5 +21,7 @@
  "Up to {n} reference images – the others were not added.": "Tot {n} referentiebeelden – de overige zijn niet toegevoegd.",
  "Surroundings guide the character of the existing buildings and the street; mood guides light, colours and atmosphere.": "Omgeving bepaalt het karakter van de bestaande bebouwing en de straat; sfeer bepaalt licht, kleuren en atmosfeer.",
  "Add another reference image": "Nog een referentiebeeld toevoegen",
- "Upload reference images": "Referentiebeelden uploaden"
+ "Upload reference images": "Referentiebeelden uploaden",
+ "Drag from a point on the outline of a unit to another point on it. Corners and right angles snap; hold Alt for 1 cm steps.": "Sleep van een punt op de omtrek van een woning naar een ander punt erop. Hoeken en rechte hoeken klikken vast; met Alt in stappen van 1 cm.",
+ "This unit cannot be split along this line.": "De woning kan niet langs deze lijn worden gesplitst."
 }
