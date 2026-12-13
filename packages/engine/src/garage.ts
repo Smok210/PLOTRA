@@ -3319,13 +3319,18 @@ export function rampFollow(
     const s = Math.max(0, Math.min(len, dot(sub(p, a), u)));
     // quer: Portal an der Kante
     const lo = (width / 2 + 0.1) / len;
-    const q = rampAt(P, i, Math.max(lo, Math.min(1 - lo, s / len)), width, mainDir);
+    // quer zur Wand, auch an einer schiefen Wand (Nutzer 13.12.2026: „Die Rampe sollte sich auch dem Winkel der Außenwand anpassen
+    // können“); daneben die Lage im Rahmen der Gebäude, die gilt, wenn sie dem Zeiger näher liegt
+    const t0 = Math.max(lo, Math.min(1 - lo, s / len));
+    const qe = rampAt(P, i, t0, width);
+    cs.push({ ramp: qe, parallel: false, d: dist(centre(qe), p) - 1e-3 });
+    const q = rampAt(P, i, t0, width, mainDir);
     cs.push({ ramp: q, parallel: false, d: dist(centre(q), p) });
     // längs: Mitte bei s, beide Richtungen (das Portal liegt am Ende zur nächsten Straßenecke, sonst am Kantenanfang)
     if (len >= RAMP_LENGTH + 0.2) {
       const m = Math.max(RAMP_LENGTH / 2 + 0.02, Math.min(len - RAMP_LENGTH / 2 - 0.02, s));
       for (const dir of [1, -1] as const) {
-        const p0 = add(add(a, mul(u, m - (dir * RAMP_LENGTH) / 2)), mul(inward, 0.02));
+        const p0 = add(add(a, mul(u, m - (dir * RAMP_LENGTH) / 2)), mul(inward, RAMP_WALL_INSET));
         const r1 = add(p0, mul(inward, width));
         const r = [p0, r1, add(r1, mul(u, dir * RAMP_LENGTH)), add(p0, mul(u, dir * RAMP_LENGTH))];
         cs.push({ ramp: r, parallel: true, d: dist(centre(r), p) + (dir > 0 ? 0 : 1e-3) });
@@ -3478,11 +3483,16 @@ export function rampFromCorner(outline: V[], i: number, dir: 1 | -1, wd: number,
   const inward = { x: -u.y, y: u.x };
   const d = mul(u, -dir);
   const s0 = dir > 0 ? len - off : off;
-  const p0 = add(add(a, mul(u, s0)), mul(inward, 0.02));
+  const p0 = add(add(a, mul(u, s0)), mul(inward, RAMP_WALL_INSET));
   const r0 = p0, r1 = add(p0, mul(inward, wd));
   return [r0, r1, add(r1, mul(d, RAMP_LENGTH)), add(r0, mul(d, RAMP_LENGTH))];
 }
 
+/**
+ * Abstand einer Längsrampe von der Garagenkontur (Außenkante): die Außenwand des UG (übliche Stärke bis 0,40 m) plus 2 cm. Die Rampe
+ * schließt innen an die Wand an, statt sie zu überdecken (Nutzer 13.12.2026). Vorher 2 cm: die Rampenkante lag in der Wand.
+ */
+export const RAMP_WALL_INSET = 0.42;
 /** einspurige Rampe ohne Angabe von Land und Fläche: Fahrbahn 2,75 m (GarVO) mit Borden, m */
 export const RAMP_ONE_LANE = 3.5;
 /** Streifen für die offene Rampe neben den Gebäuden: so viel Fläche (m²) über die Rampe hinaus, sonst bleibt die Garage im Block */
@@ -3508,7 +3518,7 @@ export function rampAlong(outline: V[], i: number, dir: 1 | -1, wd: number, aisl
   const EPS = 0.02;
   const s1 = dir > 0 ? len - aisle - EPS : aisle + EPS;
   const s0 = s1 - dir * RAMP_LENGTH;
-  const p0 = add(add(a, mul(u, s0)), mul(inward, EPS));
+  const p0 = add(add(a, mul(u, s0)), mul(inward, RAMP_WALL_INSET));
   const r0 = p0, r1 = add(p0, mul(inward, wd));
   return [r0, r1, add(r1, mul(d, RAMP_LENGTH)), add(r0, mul(d, RAMP_LENGTH))];
 }
