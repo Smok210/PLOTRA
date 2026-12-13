@@ -1,11 +1,11 @@
 <script lang="ts">
-  // Tiefgarage im Grundriss (Nutzer 11.12.2026): Rampe mit Querstrichen und je Spur einem Pfeil, Fahrgassen mit Pfeilpaar in beide
+  // Tiefgarage im Grundriss (Nutzer 11.12.2026): Rampe mit Mittellinie und je Spur einem Pfeil (13.12.), Fahrgassen mit Pfeilpaar in beide
   // Richtungen, Stützen. Koordinaten gebäudelokal, `tf` bildet aufs Blatt ab. Fängt keine Klicks (der Editor greift durch).
   import { t } from '../lib/i18n/index.svelte';
   import { garageMarks } from '../lib/workspace/garageMarks';
   import type { BasementGarage } from '../lib/workspace/basementPlan';
   import { RAMP_SLOPE } from '@plotra/engine/garage';
-  import { rampLaneMarks } from '../lib/workspace/rampCover';
+  import { rampLaneMarks, rampOutline } from '../lib/workspace/rampCover';
 
   interface Props {
     garages: readonly BasementGarage[];
@@ -26,15 +26,14 @@
 
 <g class="garage-marks" pointer-events="none">
   {#each garages as g (g.id)}
-    {#if g.ramp}<path d={d(g.ramp)} fill={fill} stroke={ink} stroke-width="1" vector-effect="non-scaling-stroke"><title>{t('Ramp access')}</title></path>{/if}
-    {#if g.bend}
-      <!-- Bogen der gebogenen Rampe (Nutzer 13.12.2026) -->
-      <path d={d(g.bend)} fill={fill} stroke={ink} stroke-width="1" vector-effect="non-scaling-stroke"><title>{t('Curved ramp')}</title></path>
+    {#if g.ramp}
+      <!-- Rampe samt Bogen als eine Fläche, ohne Stoßkante (Nutzer 13.12.2026: „Rampe … mit Querlinien“) -->
+      <path d={d(rampOutline(g.ramp, g.bend ?? null))} fill={fill} stroke={ink} stroke-width="1" vector-effect="non-scaling-stroke"><title>{t(g.bend ? 'Curved ramp' : 'Ramp access')}</title></path>
     {/if}
     {#each g.columns ?? [] as c, i (i)}<path d={d(c)} fill={ink} stroke="none"><title>{t('Column')}</title></path>{/each}
   {/each}
   {#each laneMarks as m, i (i)}
-    <path d={d(m.centre, false)} fill="none" stroke={ink} stroke-width="0.6" stroke-opacity="0.6" stroke-dasharray={m.twoLane ? '6 4' : '10 3 2 3'} vector-effect="non-scaling-stroke" />
+    <path d={d(m.centre, false)} fill="none" stroke={ink} stroke-width="0.9" stroke-opacity="0.75" stroke-dasharray={m.twoLane ? '6 4' : '10 3 2 3'} vector-effect="non-scaling-stroke" />
     {#each m.arrows as a, k (k)}
       {#if a.shaft.length}<path d={d(a.shaft, false)} fill="none" stroke={ink} stroke-width="0.6" stroke-opacity="0.35" vector-effect="non-scaling-stroke" />{/if}
       <path d={d(a.head)} fill={ink} fill-opacity="0.35" stroke="none" />

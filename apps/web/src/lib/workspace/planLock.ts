@@ -4,7 +4,7 @@
 import type { FpModel, FpModelFurniture, FpModelWall } from './floorPlanDto';
 import { WALL_GRID_M, isEditableWall, wallChain, wallMoveRange } from './planWall';
 
-export type LockReason = 'aussen' | 'kern' | 'schacht' | 'virtuell' | 'bruestung' | 'chain' | 'clear' | 'noref' | 'freisitz' | 'stage3' | 'overview' | 'commercial' | 'stage3-all' | 'pinwheel';
+export type LockReason = 'aussen' | 'kern' | 'schacht' | 'virtuell' | 'bruestung' | 'chain' | 'clear' | 'noref' | 'freisitz' | 'stage3' | 'overview' | 'commercial' | 'stage3-all' | 'pinwheel' | 'ugkern';
 
 /** Hinweistext je Grund (englischer Schlüssel; deutsch in i18n/parts/editor.de.json) */
 export const LOCK_TEXT: Record<LockReason, string> = {
@@ -22,18 +22,26 @@ export const LOCK_TEXT: Record<LockReason, string> = {
   overview: 'Overview: open a house to edit its floor plan.',
   commercial: 'No residential floor (e.g. commercial ground floor): there is no floor plan to edit.',
   'stage3-all': 'Strongly skewed corners (stage 3): this floor plan cannot be edited yet.',
+  ugkern: 'Walls of the stairwell and airlock stay in place (fire protection).',
   pinwheel: 'Point house: these floor plans were calculated before the editor supported point houses – calculate them again to edit them.'
 };
 
 /** Grund, warum eine Wand im Editor nicht verschiebbar ist; null = verschiebbar */
 export function wallLock(part: FpModel, w: FpModelWall): LockReason | null {
   // Kernwände (Treppenhaus) sind seit 22.11. verschiebbar wie Trennwände; Treppe, Podest und Aufzug begrenzen (wallMoveRange)
+  // UG (Nutzer 13.12.2026): Kernwände tragen dort die Art „aussen“ – eigener Grund statt „Außenwände gehören zur Gebäudehülle“
+  const ug = part.rooms.some((r) => r.type === 'GARAGE');
+  if (ug && w.kind === 'aussen' && !/^w\d+$/.test(w.id)) return 'ugkern';
   if (w.kind === 'aussen' || w.kind === 'schacht' || w.kind === 'virtuell' || w.kind === 'bruestung') return w.kind;
   if (!isEditableWall(w)) return 'virtuell';
   const chain = wallChain(part, w.id);
   if (!chain) return 'chain';
   const [lo, hi] = wallMoveRange(part, chain);
-  return hi - lo < WALL_GRID_M - 1e-6 ? 'clear' : null;
+  if (hi - lo < WALL_GRID_M - 1e-6) {
+    const fire = ug && [w.roomLeft, w.roomRight].some((id) => { const t = part.rooms.find((r) => r.id === id)?.type; return t === 'SCHLEUSE' || t === 'LANDING'; });
+    return fire ? 'ugkern' : 'clear';
+  }
+  return null;
 }
 
 /** Grund, warum ein Möbel nicht greifbar ist; null = greifbar */
