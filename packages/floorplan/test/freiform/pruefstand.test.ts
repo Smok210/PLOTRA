@@ -7,9 +7,13 @@
 import { describe, expect, it } from 'vitest';
 // @ts-ignore – Workspace-Paket ohne Typ-Abhängigkeit in diesem Paket
 import { DEFAULT_UNIT_DISTRIBUTION, regenerateBuilding } from '@plotra/engine';
-import { blockToGenInputs, blocksOfBuilding, generate, IDENTITY_FRAME, newCaches, placeDTO, resultToDTO, type BlockGeometry } from '@/host';
+import { blockToGenInputs, blocksOfBuilding, generate, IDENTITY_FRAME, newCaches, placeDTO, resultToDTO, type BlockGeometry, type FloorPlanDTO } from '@/host';
 import { planServerChain } from '../integration/serverChain';
 import { FREIFORMEN, FREIFORMEN_WEIT } from './corpus';
+import { defectSummary, dumpPlan, planDefects } from './sauberkeit';
+
+/** FREIFORM_CLEAN=1: Sauberkeit je geplantem Block (Zeilen „FC“), FREIFORM_CLEAN=2 mit Fundstellen */
+const clean = process.env.FREIFORM_CLEAN;
 
 const sel = process.env.FREIFORM;
 const withPlans = process.env.FREIFORM_PLANS === '1';
@@ -23,7 +27,7 @@ function building(poly: { x: number; y: number }[]) {
 const cpuMs = (): number => { const c = process.cpuUsage(); return (c.user + c.system) / 1000; };
 
 /** Punkthaus-Arm: Ersatzkette fanArm → fanArm.alt … wie der Server (FAN_MAX_ALT) */
-function planFanArm(g: BlockGeometry): { ok: boolean; why: string; trace: string } {
+function planFanArm(g: BlockGeometry): { ok: boolean; why: string; trace: string; variant?: unknown } {
   let spec = (g as { fanArm?: { alt?: unknown; unitType?: string; plateMode?: string; storage?: boolean } }).fanArm;
   const why: string[] = [];
   const trace: string[] = [];
@@ -32,13 +36,14 @@ function planFanArm(g: BlockGeometry): { ok: boolean; why: string; trace: string
     const tag = `${spec.unitType ?? '?'}/${spec.plateMode ?? 'L'}${(spec as { plateAreaF?: number }).plateAreaF ?? ''}${spec.storage ? '+HWR' : ''}`;
     const t0 = cpuMs();
     let ok = false;
+    let plans: FloorPlanDTO[] = [];
     if (a.ok) {
-      const plans = a.parts.map((p) => placeDTO(resultToDTO(generate({ ...p.input, pipeline: 'v2' as const }, { caches: newCaches() } as never), IDENTITY_FRAME, { buildingId: 'b', blockIndex: 0, attribution: null, maxVariants: 3 }), p.frame, p.skew));
+      plans = a.parts.map((p) => placeDTO<FloorPlanDTO>(resultToDTO(generate({ ...p.input, pipeline: 'v2' as const }, { caches: newCaches() } as never), IDENTITY_FRAME, { buildingId: 'b', blockIndex: 0, attribution: null, maxVariants: 3 }), p.frame, p.skew));
       ok = plans.every((p) => p.variants.some((v) => v.conform !== false));
       if (!ok) why.push(`${tag}:${plans.map((p) => String((p as { notice_de?: string }).notice_de ?? `${p.variants.length} Var. nicht konform`).slice(0, 260)).join('/')}`);
     } else why.push(`${tag}:${(a as { reason_de?: string }).reason_de ?? 'nicht ok'}`);
     trace.push(`${tag}${ok ? '✓' : '✗'}${((cpuMs() - t0) / 1000).toFixed(1)}`);
-    if (ok) return { ok: true, why: '', trace: trace.join(' ') };
+    if (ok) return { ok: true, why: '', trace: trace.join(' '), variant: plans[0]!.variants.find((v) => v.conform !== false) };
     spec = (spec as { alt?: unknown }).alt as typeof spec;
   }
   return { ok: false, why: why.join(' | '), trace: trace.join(' ') };
@@ -66,21 +71,29 @@ describe.skipIf(!sel && !withPlans && !process.env.FREIFORM_SET)('Prüfstand Fre
             let why = '';
             let ok: boolean;
             let trace = '';
+            let variant: unknown;
             const tb = cpuMs();
             if ((g as { fanArm?: unknown }).fanArm) {
               const fa = planFanArm(g);
               ok = fa.ok;
               trace = fa.trace;
+              variant = fa.variant;
               if (process.env.FREIFORM_LONG) why = fa.why;
             } else {
               const sc = planServerChain(g, i);
               ok = !!sc.plan;
+              variant = sc.plan?.variants[0];
               trace = `${(g as { typologyId?: string }).typologyId ?? ''} → ${sc.stage} | ${sc.runs.map((x) => `${x.stage}${x.delivered ? `✓${x.share.toFixed(2)}` : `✗(${x.notice.slice(0, 60)})`}`).join(' ')}`;
               why = sc.runs.map((x) => `${x.stage}:${x.notice.slice(0, process.env.FREIFORM_LONG ? 600 : 70)}`).join(' | ');
             }
             if (process.env.FREIFORM_TIME) console.log(`FT | ${name.padEnd(28)} | ${kinds[bs.indexOf(b)]} ${i} | ${ok ? 'ok' : '--'} | ${((cpuMs() - tb) / 1000).toFixed(1)} s | ${trace}`);
+            if (ok && clean && variant) {
+              const hits = planDefects(variant as never);
+              dumpPlan(`${name}_${kinds[bs.indexOf(b)]}_${i}`, variant as never, hits);
+              console.log(`FC | ${name.padEnd(28)} | ${kinds[bs.indexOf(b)]} ${i} ${(g as { typologyId?: string }).typologyId ?? 'Arm'} | ${defectSummary(hits)}${clean === '2' ? ' | ' + hits.map((h) => `${h.kind}@${h.at.x.toFixed(1)},${h.at.y.toFixed(1)} ${h.note}`).join('; ') : ''}`);
+            }
             if (ok) planned++;
-            else fails.push(`${kinds[bs.indexOf(b)]} Block ${i}${why ? ` [${g.typologyId ?? ''} ${why}]` : ''}`);
+            else fails.push(`${kinds[bs.indexOf(b)]} Block ${i}${why ? ` [${(g as { typologyId?: string }).typologyId ?? ''} ${why}]` : ''}`);
           });
         }
       const row = { name, divided, parts: kinds.join(' + '), blocks, planned, note: divided ? fails.join('; ') : (r.messages?.[0]?.message ?? '') };

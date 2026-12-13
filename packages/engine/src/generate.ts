@@ -15,6 +15,10 @@ const SMALL_POINT_MAX = 17.5;
 const ATTACH_REACH = 8;
 /** steilste Gehrung, an der eine geknickte Linie ersatzweise in zwei Linien geteilt wird (halber Knickwinkel) */
 const KNICK_SPLIT_MAX_DEG = 30;
+/** Eckabschnitt mit kleinerer Drehung (Grad) plant die Grundrissplanung nicht (host/skew.ts: 90° − MAX_OBTUSE_SKEW_DEG) */
+const FLAT_CORNER_MAX_TURN_DEG = 78;
+/** steilste Gehrung für diese Teilung (halbe Drehung; bis 39° = Drehung 78°) */
+const FLAT_CORNER_MITRE_MAX_DEG = 39;
 /** tiefster Riegel mit Wohnungsschnitt (Spänner und Mittelgang, typologies.usesGeneric) */
 const DEEP_LINE_MAX = 18.5;
 /** Punkthaus bis Länge ≤ 1,8 × Tiefe (wie floorplan.isPointBlock) */
@@ -23,7 +27,7 @@ import { decomposePolygon } from './decompose.js';
 import { protectedRadius, solitaireCompositions, type SolitaireTree } from './solitaer.js';
 import { buildingTotals } from './statistics.js';
 import { DEFAULT_INPUTS, DEFAULT_UNIT_DISTRIBUTION } from './defaults.js';
-import { keilCoreDepth } from './knot.js';
+import { FUGE_ID, KEIL_ID, keilCoreDepth } from './knot.js';
 /** Geschosszahl, für die die Segmentierung den Keil auslegt (Kern mit Krankentragen-Aufzug; höchstens Hochhausgrenze) */
 const KNOT_SEG_FLOORS = 8;
 import { plasticityOf, reliefFromRuns, type Plasticity } from './relief.js';
@@ -3367,12 +3371,10 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       // Höhen für die Einstufung als Hochhaus und die 30-m-Grenze des Wegs C (vorher die Voreinstellung 3,5/3 m)
       ...({ firstFloorHeight: heights.first, floorHeight: heights.floor } as Partial<BlockSpec>),
     }, undefined, widths, mergeLegacyLaubengang(lgSides, legacyLaubengangSides(centerline, blocks)), b.transformation.rotation ?? 0, opts.galleryCourt, mgSides, !!(fp as PolylineFootprint).eckkern, opts.keepLength !== false);
-    if (!specs) {
-      const fb = polygonFallback?.();
-      if (fb) return fb;
-      // geknickte Linie, die sich als Ganzes nicht in Abschnitte teilen lässt (Nutzer 12.12.2026, Darmstadt: Winkel 95° mit 23 m
-      // Mittelschenkel und stumpfem Knick 32° – jede Teilstrecke für sich teilbar): am flachsten Knick auf Gehrung in zwei Linien
-      // teilen, beide als Verbund mit Fuge
+    // geknickte Linie, die sich als Ganzes nicht in Abschnitte teilen lässt (Nutzer 12.12.2026, Darmstadt: Winkel 95° mit 23 m
+    // Mittelschenkel und stumpfem Knick 32° – jede Teilstrecke für sich teilbar): am flachsten Knick auf Gehrung in zwei Linien
+    // teilen, beide als Verbund mit Fuge
+    const mitreSplit = (maxDeg = KNICK_SPLIT_MAX_DEG): ComputeResult | null => {
       if (!closed && centerline.length >= 3 && !fp.joints) {
         const turnAt = (k: number): number => {
           const u = norm(sub(centerline[k]!, centerline[k - 1]!));
@@ -3384,7 +3386,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
         void _e1;
         for (const k of ks) {
           const m = Math.round((turnAt(k) / 2) * 10) / 10;
-          if (Math.abs(m) > KNICK_SPLIT_MAX_DEG) continue;
+          if (Math.abs(m) > maxDeg) continue;
           const piece = (from: number, to: number, joints: { start?: number; end?: number }): PolylineFootprint => {
             const ws = widths?.slice(from, to);
             const even = !ws?.length || ws.every((w) => Math.abs(w - ws[0]!) < 1e-6);
@@ -3403,6 +3405,60 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
           if (parts.length === 2) return { plotraObjects: parts, messages: [{ message: 'This bent building could not be divided as one line, so it was divided on the mitre of its flattest bend into two wings of one building complex.' }], success: true };
         }
       }
+      return null;
+    };
+    /** an allen Knicken der Linie mit Drehung unter FLAT_CORNER_MAX_TURN_DEG zugleich auf Gehrung teilen (mindestens zwei solche Knicke) */
+    const mitreSplitAll = (maxDeg: number): ComputeResult | null => {
+      if (closed || centerline.length < 4 || fp.joints) return null;
+      const turnAt = (k: number): number => {
+        const u = norm(sub(centerline[k]!, centerline[k - 1]!));
+        const v = norm(sub(centerline[k + 1]!, centerline[k]!));
+        return (Math.atan2(u.x * v.y - u.y * v.x, u.x * v.x + u.y * v.y) * 180) / Math.PI;
+      };
+      const ks = Array.from({ length: centerline.length - 2 }, (_, i) => i + 1).filter((k) => Math.abs(turnAt(k)) < FLAT_CORNER_MAX_TURN_DEG && Math.abs(turnAt(k)) / 2 <= maxDeg);
+      if (ks.length < 2) return null;
+      const { editedFootprint: _e2, ...rest } = opts;
+      void _e2;
+      const cuts = [0, ...ks, centerline.length - 1];
+      const ms = ks.map((k) => Math.round((turnAt(k) / 2) * 10) / 10);
+      const complexId = ((b.properties as { complexId?: string } | undefined)?.complexId ?? b.id) as string;
+      const parts: Building[] = [];
+      for (let i = 0; i + 1 < cuts.length; i++) {
+        const from = cuts[i]!;
+        const to = cuts[i + 1]!;
+        const ws = widths?.slice(from, to);
+        const even = !ws?.length || ws.every((w) => Math.abs(w - ws[0]!) < 1e-6);
+        const joints = { ...(i > 0 ? { start: ms[i - 1]! } : {}), ...(i < ks.length ? { end: ms[i]! } : {}) };
+        const pf: PolylineFootprint = { type: 'polyline', points: centerline.slice(from, to + 1).map((q) => ({ x: Math.round(q.x * 1000) / 1000, y: Math.round(q.y * 1000) / 1000 })), width: ws?.[0] ?? width, ...(even ? {} : { widths: ws }), alignment: 'center', joints };
+        const pb: Building = { ...b, id: i === 0 ? b.id : `${b.id}~${i}`, footprint: pf, properties: { ...(b.properties ?? { isLocked: false, isVisible: true }), complexId } as Building['properties'] };
+        const r = regenerateBuilding({ ...req, building: pb, blockPlanGenerationParamsList: [], options: { ...rest, editedFootprint: pf } });
+        const rb = r.success ? (r.plotraObjects.find((o) => o.type === 'building') as Building | undefined) : undefined;
+        if (!rb || rb.detailing?.type !== 'detailed') return null;
+        parts.push(rb);
+      }
+      return { plotraObjects: parts, messages: [{ message: `This bent building has bends no section plan can follow, so it was divided on their mitres into ${parts.length} wings of one building complex.` }], success: true };
+    };
+    // Eckabschnitt an einem Knick, den die Grundrissplanung nicht rechtwinklig planen und zurückdrehen kann (Nutzer 13.12.2026,
+    // gezeichnete Linien: flacher Knick 150°, Dresden – Drehung unter 78° ohne Knotenmodul, host/skew.ts MAX_OBTUSE_SKEW_DEG; die
+    // Ecke blieb ohne Grundriss, „Teilstück ohne Treppenkern“): ebenso am Knick auf Gehrung in zwei Flügel teilen
+    const flatCorner = !!specs?.some((sp) => {
+      if (!sp.corner || sp.centerline.length !== 3 || sp.typologyId === KEIL_ID || sp.typologyId === FUGE_ID) return false;
+      const [p0, p1, p2] = sp.centerline as [V, V, V];
+      const u = norm(sub(p1, p0));
+      const v = norm(sub(p2, p1));
+      return (Math.acos(Math.max(-1, Math.min(1, u.x * v.x + u.y * v.y))) * 180) / Math.PI < FLAT_CORNER_MAX_TURN_DEG;
+    });
+    if (flatCorner) {
+      // alle solchen Knicke zugleich (Dresden: zwei Knicke mit 63° und 70° Drehung, Mittelschenkel 24 m – an nur einem geteilt bliebe
+      // der andere als Eckabschnitt ohne Grundriss), sonst nur am flachsten
+      const ms = mitreSplitAll(FLAT_CORNER_MITRE_MAX_DEG) ?? mitreSplit(FLAT_CORNER_MITRE_MAX_DEG);
+      if (ms) return ms;
+    }
+    if (!specs) {
+      const fb = polygonFallback?.();
+      if (fb) return fb;
+      const ms = mitreSplit();
+      if (ms) return ms;
       return { plotraObjects: [b], messages: [{ message: 'The building is too short for a block plan.' }], success: false };
     }
     // schräge Fuge: Gehrung am ersten/letzten Abschnitt (Übergangsfeld, mitre.ts)

@@ -897,8 +897,10 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
         t.alt = down;
       }
     }
-    // gerader Abschnitt ganz ohne Ersatz (U: Zweispänner 13,8 m mit 2 × 3 Zi ohne Grundriss): dieselben Felder je eine Stufe kleiner
-    if (plan.teilung?.fields.length && !plan.teilung.alt && !bs.corner && plan.teilung.access !== 'laubengang') {
+    // Abschnitt ganz ohne Ersatz (U: Zweispänner 13,8 m mit 2 × 3 Zi ohne Grundriss): dieselben Felder je eine Stufe kleiner. Auch
+    // am Eckabschnitt (Nutzer 13.12.2026, gezeichnete Linien: Dresden Haus 1 mit zwei Knicken, Ecken mit 2 × 3 Zi auf 107 m² NUF –
+    // „Wohnungen passen nicht“, die Ecke blieb ohne Grundriss, weil die Eckteilung keinen Ersatz hatte)
+    if (plan.teilung?.fields.length && !plan.teilung.alt && plan.teilung.access !== 'laubengang') {
       const ORDER: UnitType[] = ['Studio', '1-bed', '2-bed', '3-bed', '4-bed'];
       const fields = plan.teilung.fields.map((f) => {
         const k = ORDER.indexOf(f.unitType as UnitType);
