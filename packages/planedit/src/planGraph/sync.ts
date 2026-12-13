@@ -76,11 +76,18 @@ const areaB = (poly: readonly PtM[]): number => Math.abs(signedArea(poly.map((q)
 /** Raum der Variante, in dem ein Modellpunkt liegt */
 export function dtoRoomIndex(units: readonly FpUnit[], frame: FpModel['frame'], at: Pt): { ui: number; ri: number } | null {
   const p = toBuilding(frame, at);
+  // das kleinste Polygon, das den Punkt enthält: im UG umschließt das Polygon der Garage die Nebenräume in ihr (ohne Löcher) – der
+  // Nebenraum fand sonst die Garage, und „Wand löschen“ scheiterte (Nutzer 13.12.2026: „Wände im UG sollten sich löschen lassen“)
+  let best: { ui: number; ri: number } | null = null, bestA = Infinity;
   for (let ui = 0; ui < units.length; ui++) {
     const rooms = units[ui]!.rooms;
-    for (let ri = 0; ri < rooms.length; ri++) if (rooms[ri]!.polygon.length >= 3 && inPoly(p, rooms[ri]!.polygon)) return { ui, ri };
+    for (let ri = 0; ri < rooms.length; ri++) {
+      if (rooms[ri]!.polygon.length < 3 || !inPoly(p, rooms[ri]!.polygon)) continue;
+      const a = areaB(rooms[ri]!.polygon);
+      if (a < bestA) { bestA = a; best = { ui, ri }; }
+    }
   }
-  return null;
+  return best;
 }
 
 // ---- Wohnräume und Wohnungstyp ----
@@ -99,7 +106,10 @@ export function nextUnitType(u0: FpUnit, rooms: readonly { type: string; areaM2:
 
 // ---- Vorschläge für neue Räume ----
 export const SMALL_ROOM_M2 = 4;
-export const DEFAULT_ROOM_LABEL: Record<string, string> = { ZIMMER: 'Zimmer', ABSTELL: 'Abstellraum', SCHLAFEN: 'Schlafen', KUECHE: 'Küche', BAD: 'Bad', WC: 'WC', HWR: 'HWR', FLUR: 'Flur', DIELE: 'Diele', ESSEN: 'Essen', WOHNEN: 'Wohnen', WOHNKUECHE: 'Wohnküche' };
+export const DEFAULT_ROOM_LABEL: Record<string, string> = { NEBENRAUM: 'Nebenraum', ZIMMER: 'Zimmer', ABSTELL: 'Abstellraum', SCHLAFEN: 'Schlafen', KUECHE: 'Küche', BAD: 'Bad', WC: 'WC', HWR: 'HWR', FLUR: 'Flur', DIELE: 'Diele', ESSEN: 'Essen', WOHNEN: 'Wohnen', WOHNKUECHE: 'Wohnküche' };
+
+/** Raumarten des Untergeschosses, aus denen neue Räume Nebenräume werden */
+const UG_SOURCE: ReadonlySet<string> = new Set(['GARAGE', 'NEBENRAUM', 'KELLER', 'KELLERABTEIL', 'FAHRRAD', 'MUELL', 'TECHNIK', 'HAUSANSCHLUSS', 'SCHLEUSE']);
 
 // ---- Ergebnis ----
 export interface GraphEditOptions {
@@ -413,6 +423,8 @@ export function applyGraphEdit(part: FpModel, units: FpUnit[], edit: (g: WallGra
   const hasWindowIn = (f: Face): boolean => part.windows.some((w) => { const x = part.walls.find((y) => y.id === w.wallId); if (!x) return false; const p = wallPt(x, w.t, 0); return [1, -1].some((s) => faceContains(f, wallPt(x, w.t, s * (x.thickness / 2 + 0.05)))) && !!p; });
   const typeFor = (nf: { f: Face; from: string }): string => {
     if (opts.newType) return opts.newType;
+    // Untergeschoss: aus der Garage oder einem Nebenraum abgetrennt wird ein Nebenraum, kein Wohnraum (Nutzer 13.12.2026)
+    if (UG_SOURCE.has(roomById.get(nf.from)?.type ?? '')) return 'NEBENRAUM';
     const a = geo.get(roomOfFace.get(nf.f)!)!.area;
     if (a < SMALL_ROOM_M2) return 'ABSTELL';
     const src = roomById.get(nf.from)!;

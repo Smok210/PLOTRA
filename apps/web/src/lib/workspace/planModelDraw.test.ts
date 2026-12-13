@@ -221,7 +221,9 @@ describe('drawFromModel: echte Pläne (Mickten)', () => {
         expect(Math.hypot(s.ux.x, s.ux.y)).toBeCloseTo(1, 3);
         expect(Math.abs(s.ux.x * s.uy.x + s.ux.y * s.uy.y)).toBeLessThan(1e-3);
       }
-      expect(pm.core.length).toBe(dr.filter((d) => d.s === 'core').length);
+      // Linien unverändert; Podeste, die aneinanderstoßen, als eine Fläche (Nutzer 13.12.2026)
+      expect(pm.core.filter((d) => d.s === 'core' && d.k !== 'poly').length).toBe(dr.filter((d) => d.s === 'core' && d.k !== 'poly').length);
+      expect(pm.core.filter((d) => d.s === 'core').length).toBeLessThanOrEqual(dr.filter((d) => d.s === 'core').length);
     });
   }
   it('planModel-stufe1 (DTO 27, älteres Ergebnis): Modell im rechtwinkligen Rahmen – das Web zeichnet weiter aus der Zeichnung', () => {

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { variantLoggias } from '../lib/workspace/loggiaDraw';
   import { balconyEditable, balconyPolygon } from '@plotra/planedit/planBalcony';
+  import { alignRoomPolygons } from '@plotra/planedit/planGraph/align';
   import { PAL } from '../lib/palette.gen';
   // Detaillierter Grundriss (Ergebnis des Grundrissgenerators auf dem Server) im Plan-Blatt.
   // Koordinaten: gebäudelokale Meter; `tf` bildet sie auf das (gedrehte) Blatt ab, wie im übrigen PlanSheet.
@@ -52,7 +53,9 @@
     /** Blatt-Einheiten je Bildschirmpixel (Auswahlrahmen) */
     px?: number;
   }
-  let { items, tf, fs, labels, furniture = true, roomColors = false, unitFill = false, unitLabels = false, order, selectedKey, onselect, edits, editing = false, selectedFp = null, selectedBlock = null, selectedLine = null, flagged, px }: Props = $props();
+  let { items: rawItems, tf, fs, labels, furniture = true, roomColors = false, unitFill = false, unitLabels = false, order, selectedKey, onselect, edits, editing = false, selectedFp = null, selectedBlock = null, selectedLine = null, flagged, px }: Props = $props();
+  // Raumgrenzen auf die Wände des Modells (schiefe Ecken, Nutzer 13.12.2026; zwischengespeichert je Variante)
+  const items = $derived(rawItems.map((x) => ({ ...x, variant: alignRoomPolygons(x.variant) })));
 
   const P = (p: PtM) => tf(p.x, p.y);
   const d = (ring: PtM[]) => ring.map((p, i) => { const [X, Y] = P(p); return `${i ? 'L' : 'M'}${X.toFixed(3)} ${Y.toFixed(3)}`; }).join(' ') + 'Z';

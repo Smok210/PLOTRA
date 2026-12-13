@@ -42,7 +42,7 @@ export const MIN_SHOP_W = 4.5;
 /** Toleranz: Wand steht auf einer Achse (m) */
 const ON_AXIS = 0.2;
 
-export type GroundRoomKind = 'foyer' | 'waste' | 'pram' | 'bike' | 'utility' | 'technical' | 'storage' | 'commercial' | 'sanitary';
+export type GroundRoomKind = 'foyer' | 'waste' | 'pram' | 'bike' | 'utility' | 'technical' | 'storage' | 'commercial' | 'sanitary' | 'ramp';
 export interface GroundRoom {
   kind: GroundRoomKind;
   ring: Ring;
@@ -68,6 +68,11 @@ export interface GroundFloorNeeds {
   garage: boolean;
   /** Achsmaß (m) */
   axis?: number;
+  /**
+   * offene Teile der Tiefgaragenrampen unter dem Gebäude (gebäudelokal, rampCover.ts): dort hat das EG keine Decke – Räume, Eingänge,
+   * Stützen und Briefkästen weichen aus, der Rest wird Rampenöffnung mit Wänden (Nutzer 13.12.2026)
+   */
+  rampOpen?: Ring[];
 }
 export interface GroundFloorBlock {
   /** Abschnitt des Gebäudes (Grundriss darüber: Kerne, Außenwände, Fenster wie dort gezeichnet) */
@@ -1639,6 +1644,7 @@ export function groundFloorPlan(plans: readonly { blockIndex: number; variant: F
             return d.kind === 'shop' ? [] : [{ ...d, kind: 'inner' as const }];
           });
       }
+  if (needs.rampOpen?.length) for (const b of blocks) cutRampOpening(b, needs.rampOpen);
   const sum = (k: GroundRoomKind[]) => blocks.reduce((s, b) => s + b.rooms.filter((r) => k.includes(r.kind)).reduce((t, r) => t + r.area, 0), 0);
   return {
     blocks,
@@ -1815,4 +1821,78 @@ function convexHull(pts: readonly P[]): Ring {
   for (const p of s) { while (lo.length >= 2 && cross(lo[lo.length - 2]!, lo[lo.length - 1]!, p) <= 1e-9) lo.pop(); lo.push(p); }
   for (let i = s.length - 1; i >= 0; i--) { const p = s[i]!; while (hi.length >= 2 && cross(hi[hi.length - 2]!, hi[hi.length - 1]!, p) <= 1e-9) hi.pop(); hi.push(p); }
   return [...lo.slice(0, -1), ...hi.slice(0, -1)];
+}
+
+/** Rampenwand: Stahlbeton wie die Kernwände (feuerbeständig, M-GarVO § 7) */
+const RAMP_WALL_M = 0.25;
+const polyOf = (r: Ring): [number, number][][] => [[...r.map(([x, y]) => [x, y] as [number, number]), [r[0]![0], r[0]![1]]]];
+const mpArea = (mp: MultiPolygon): number => mp.reduce((s, pg) => s + pg.reduce((t, ring, i) => { let a = 0; for (let k = 0; k + 1 < ring.length; k++) a += ring[k]![0]! * ring[k + 1]![1]! - ring[k + 1]![0]! * ring[k]![1]!; return t + (i ? -1 : 1) * Math.abs(a) / 2; }, 0), 0);
+const inRing = (q: P, r: Ring): boolean => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i]!, b = r[j]!; if (a[1] > q[1] !== b[1] > q[1] && q[0] < ((b[0] - a[0]) * (q[1] - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+
+/**
+ * offener Rampenteil im EG (Nutzer 13.12.2026: „die Räume neu ordnen, damit die Rampe nicht andere Räume und besonders keine Eingänge
+ * abdeckt“): Räume verlieren die Fläche über der offenen Rampe (größtes Reststück bleibt), Eingänge an der Fassade rücken neben die
+ * Öffnung (sonst entfallen Ladentüren, Haus- und Hoftüren rücken in ihrem Raum an der Fassade entlang), Stützen und Briefkästen darin
+ * entfallen; die Öffnung wird ein Raum „Rampe“ mit Wänden zum Gebäude.
+ */
+function cutRampOpening(b: GroundFloorBlock, ramps: readonly Ring[]): void {
+  const outline = polyOf(b.outline);
+  // Vereinigung aller Rampen im Umriss (je Rampe geschnitten: intersection mit mehreren Argumenten schnitte sie miteinander)
+  let voids: MultiPolygon = [];
+  for (const r of ramps) { try { voids = polygonClipping.union(voids as never, polygonClipping.intersection(outline as never, polyOf(r) as never) as never) as MultiPolygon; } catch { /* ohne diese Rampe */ } }
+  if (mpArea(voids) < 1) return;
+  const vRings: Ring[] = voids.map((pg) => pg[0]!.slice(0, -1).map(([x, y]) => [x!, y!] as P));
+  const inVoid = (q: P) => vRings.some((r) => inRing(q, r));
+  // Räume ohne die Öffnung
+  const before = b.rooms;
+  const rooms: GroundRoom[] = [];
+  for (const r of b.rooms) {
+    let d: MultiPolygon;
+    try { d = polygonClipping.difference(polyOf(r.ring) as never, voids as never) as MultiPolygon; } catch { rooms.push(r); continue; }
+    let best: [number, number][] | null = null, ba = 0;
+    for (const pg of d) { const a = mpArea([pg]); if (a > ba) { ba = a; best = pg[0]!; } }
+    if (!best || ba < 1.5) continue;
+    rooms.push({ ...r, ring: best.slice(0, -1).map(([x, y]) => [x!, y!] as P), area: Math.round(ba * 100) / 100 });
+  }
+  for (const v of vRings) rooms.push({ kind: 'ramp', ring: v, area: Math.round(mpArea([[[...v, v[0]!] as [number, number][]]]) * 100) / 100, label: 'Ramp opening' });
+  b.rooms = rooms;
+  // Wände um die Öffnung, soweit sie nicht auf der Außenwand liegen
+  for (const v of vRings) for (let i = 0; i < v.length; i++) {
+    const a = v[i]!, c = v[(i + 1) % v.length]!;
+    const outer = sharedSegments([a, c], b.outline, 0.15);
+    for (const [p, q] of subtractSegments([a, c], outer)) if (segLen([p, q]) > 0.2) b.partitions.push({ a: p, b: q, t: RAMP_WALL_M, kind: 'core' });
+  }
+  // Trennwände, Stützen, Briefkästen in der Öffnung entfallen
+  b.partitions = b.partitions.filter((w) => w.t === RAMP_WALL_M || !inVoid([(w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2]));
+  b.columns = b.columns.filter((c) => !c.some((q) => inVoid(q)));
+  b.mailboxes = b.mailboxes.filter((m) => !m.ring.some((q) => inVoid(q)));
+  // Türen: auf der Fassade neben die Öffnung
+  const vSegs = vRings.flatMap((v) => v.map((q, i) => [q, v[(i + 1) % v.length]!] as [P, P]));
+  b.doors = b.doors.flatMap((d) => {
+    // Stichproben alle 5 cm: in der Öffnung oder näher als Rampenwand + Laibung (0,25 + 0,10 m) an ihrem Rand
+    const near = (q: P) => inVoid(q) || vSegs.some(([e0, e1]) => { const ex = e1[0] - e0[0], ey = e1[1] - e0[1], l2 = ex * ex + ey * ey || 1; const t = Math.max(0, Math.min(1, ((q[0] - e0[0]) * ex + (q[1] - e0[1]) * ey) / l2)); return Math.hypot(q[0] - e0[0] - ex * t, q[1] - e0[1] - ey * t) < RAMP_WALL_M / 2 + 0.1; });
+    const hit = (s: [P, P]) => { const n = Math.max(2, Math.ceil(segLen(s) / 0.05)); let h = 0; for (let k = 0; k <= n; k++) if (near([s[0][0] + ((s[1][0] - s[0][0]) * k) / n, s[0][1] + ((s[1][1] - s[0][1]) * k) / n])) h++; return h; };
+    if (!hit([d.a, d.b])) return [d];
+    if (d.kind === 'shop' || d.kind === 'inner') return [];
+    // längs der Fassade in beide Richtungen schieben, bis sie frei ist – auf dem Umriss und im selben Raum (Foyer), mit Abstand zu
+    // dessen Wänden; reicht der Platz nicht, schmaler bis 1,00 m (lichte Breite einer Haustür)
+    const L = segLen([d.a, d.b]) || 1, u: P = [(d.b[0] - d.a[0]) / L, (d.b[1] - d.a[1]) / L];
+    // eine Strecke als Ring hat Hin- und Rückkante: halbe Summe
+    const on = (s: [P, P], r: Ring, w: number) => sharedSegments(s, r, 0.15).reduce((t, x) => t + segLen(x), 0) / 2 > w - 0.05;
+    const room = before.find((r) => on([d.a, d.b], r.ring, L * 0.5));
+    const home = room ? rooms.find((r) => r.kind === room.kind && r.no === room.no && r.label === room.label) : null;
+    // Außentür eines Raums, den die Öffnung ganz genommen hat: entfällt (nicht in einen fremden Raum)
+    if (room && !home && d.kind === 'outside') return [];
+    const c: P = [(d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2];
+    for (const w of [L, 1.1, 1.0].filter((x, i) => !i || x < L - 0.01))
+      for (let k = 0; k <= 480; k++) for (const sg of [1, -1]) {
+        const sh = sg * k * 0.025;
+        const m: P = [c[0] + u[0] * sh, c[1] + u[1] * sh];
+        const s: [P, P] = [[m[0] - (u[0] * w) / 2, m[1] - (u[1] * w) / 2], [m[0] + (u[0] * w) / 2, m[1] + (u[1] * w) / 2]];
+        // im Raum mit 15 cm Abstand zu seinen Ecken (Wand + Laibung)
+        const g: [P, P] = [[s[0][0] - u[0] * 0.15, s[0][1] - u[1] * 0.15], [s[1][0] + u[0] * 0.15, s[1][1] + u[1] * 0.15]];
+        if (!hit(s) && on(s, b.outline, w) && (!home || on(g, home.ring, w + 0.3))) return [{ ...d, a: s[0], b: s[1] }];
+      }
+    return [];
+  });
 }
