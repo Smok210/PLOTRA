@@ -1,7 +1,7 @@
 <script lang="ts">
   // Befunde der Server-Prüfung im Bearbeitungsmodus (Dok. 52 E3): unter der Bearbeitungsleiste des Plan-Blatts, gruppiert nach
-  // Gesetz/Hausregel und Fehler/Warnung. Gezeigt werden die Befunde, die durch die Bearbeitung entstanden sind; die der
-  // Ausgangsfassung nur als Zahl. Ein Klick wählt das Bauteil des Befunds im Editor (planEditor.selection). Der Haken daneben hakt den
+  // Gesetz/Hausregel und Fehler/Warnung. Oben stehen die Befunde, die durch die Bearbeitung entstanden sind; die der
+  // Ausgangsfassung darunter als aufklappbare Gruppe. Ein Klick wählt das Bauteil des Befunds im Editor (planEditor.selection). Der Haken daneben hakt den
   // Befund ab: er verschwindet aus Liste, Hinweiszeile und Hervorhebung (Nutzer 13.12.2026); „wieder zeigen“ holt alle zurück.
   import Icon from '../components/ui/Icon.svelte';
   import { t } from '../lib/i18n/index.svelte';
@@ -24,8 +24,13 @@
   const items = $derived(states.flatMap((x) => (x.c.result?.findings ?? []).map((f): Item => ({ ...f, blockIndex: x.blockIndex }))));
   const fromEdit = $derived(items.filter((f) => isEditFinding(f) && !planEditor.isDismissed(buildingId, f.blockIndex, findingKey(f))));
   const dismissedN = $derived(planEditor.dismissedCount(buildingId, blocks));
-  const inBase = $derived(items.filter((f) => !isEditFinding(f)).length);
-  const groups = $derived(groupFindings(fromEdit) as { category: 'law' | 'norm' | 'design'; severity: 'error' | 'warning'; items: Item[] }[]);
+  const baseItems = $derived(items.filter((f) => !isEditFinding(f) && !planEditor.isDismissed(buildingId, f.blockIndex, findingKey(f))));
+  const inBase = $derived(baseItems.length);
+  type Group = { category: 'law' | 'norm' | 'design'; severity: 'error' | 'warning'; items: Item[] };
+  const groups = $derived(groupFindings(fromEdit) as Group[]);
+  /** Befunde der Ausgangsfassung: aufklappbar, wählbar und abhakbar wie die neuen (Nutzer 13.12.2026) */
+  let baseOpen = $state(false);
+  const baseGroups = $derived(baseOpen ? (groupFindings(baseItems) as Group[]) : []);
   const errors = $derived(fromEdit.filter((f) => f.severity === 'error').length);
   /** Wohnfläche gesamt und Abweichung gegenüber der Ausgangsfassung (Server) */
   const area = $derived.by(() => {
@@ -46,21 +51,8 @@
   }
 </script>
 
-{#if states.length}
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="pef" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
-    <button type="button" class="head" aria-expanded={open} onclick={() => (open = !open)}>
-      <Icon name="step-check" size={14} />
-      <span class="title">{t('Check of the edit')}</span>
-      <span class="sum" class:bad={errors > 0} class:muted={!fromEdit.length}>
-        {#if pending && !items.length}{t('Checking …')}{:else if failed && !items.length}{t('Check failed')}{:else if fromEdit.length}{fromEdit.length === 1 ? t('1 new finding') : t('{n} new findings', { n: fromEdit.length })}{:else}{t('No new findings')}{/if}
-      </span>
-      {#if pending && items.length}<span class="pulse" aria-label={t('Checking …')}></span>{/if}
-      <Icon name={open ? 'chevron-up' : 'chevron-down'} size={14} />
-    </button>
-    {#if open}
-      <div class="body">
-        {#each groups as g (g.category + g.severity)}
+{#snippet list(gs: Group[])}
+        {#each gs as g (g.category + g.severity)}
           <div class="group">
             <span class="g-title" class:law={g.category === 'law'} class:err={g.severity === 'error'}>{groupTitle(g)}</span>
             <ul>
@@ -76,12 +68,35 @@
             </ul>
           </div>
         {/each}
+{/snippet}
+
+{#if states.length}
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="pef" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
+    <button type="button" class="head" aria-expanded={open} onclick={() => (open = !open)}>
+      <Icon name="step-check" size={14} />
+      <span class="title">{t('Check of the edit')}</span>
+      <span class="sum" class:bad={errors > 0} class:muted={!fromEdit.length}>
+        {#if pending && !items.length}{t('Checking …')}{:else if failed && !items.length}{t('Check failed')}{:else if fromEdit.length}{fromEdit.length === 1 ? t('1 new finding') : t('{n} new findings', { n: fromEdit.length })}{:else}{t('No new findings')}{/if}
+      </span>
+      {#if pending && items.length}<span class="pulse" aria-label={t('Checking …')}></span>{/if}
+      <Icon name={open ? 'chevron-up' : 'chevron-down'} size={14} />
+    </button>
+    {#if open}
+      <div class="body">
+        {@render list(groups)}
         {#if area}
           <p class="foot">
             {t('Living area')}: <span class="hk-num">{formatNumber(area.wf, 1)}</span> m²{#if Math.abs(area.delta) >= 0.005} ({area.delta > 0 ? '+' : ''}<span class="hk-num">{formatNumber(area.delta, 2)}</span> m²){/if}
             {#if dismissedN}<br /><span class="muted">{dismissedN === 1 ? t('1 finding dismissed') : t('{n} findings dismissed', { n: dismissedN })}</span> <button type="button" class="restore" onclick={() => planEditor.restoreDismissed(buildingId, blocks)}>{t('Show again')}</button>{/if}
-            {#if inBase}<br /><span class="muted">{inBase === 1 ? t('1 finding already in the original plan') : t('{n} findings already in the original plan', { n: inBase })}</span>{/if}
           </p>
+        {/if}
+        {#if inBase}
+          <button type="button" class="base-toggle" aria-expanded={baseOpen} onclick={() => (baseOpen = !baseOpen)}>
+            <span>{inBase === 1 ? t('1 finding already in the original plan') : t('{n} findings already in the original plan', { n: inBase })}</span>
+            <Icon name={baseOpen ? 'chevron-up' : 'chevron-down'} size={14} />
+          </button>
+          {#if baseOpen}<div class="base">{@render list(baseGroups)}</div>{/if}
         {/if}
       </div>
     {/if}
@@ -193,6 +208,35 @@
     height: 24px;
     border-radius: var(--r-knopf-s);
     color: var(--ui-text-2);
+  }
+  .base-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    margin-top: 4px;
+    padding: 4px;
+    border-radius: var(--r-knopf-s);
+    text-align: left;
+    color: var(--ui-text-2);
+  }
+  .base-toggle span {
+    flex: 1;
+  }
+  .base {
+    border-left: 2px solid var(--ui-line);
+    margin-left: 4px;
+    padding-left: 4px;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .base-toggle:hover {
+      color: var(--ui-text);
+      background: var(--ui-hover, color-mix(in srgb, var(--zustand) 5%, transparent));
+    }
+  }
+  .base-toggle:focus-visible {
+    outline: 2px solid var(--ui-focus, currentColor);
+    outline-offset: 1px;
   }
   .restore {
     color: var(--ui-text);
