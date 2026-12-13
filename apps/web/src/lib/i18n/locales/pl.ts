@@ -5539,5 +5539,8 @@ const dict: Record<string, string> = {
   "Make trees movable (from {credits} credits)": "Udostępnij przesuwanie drzew (od {credits} kredytów)",
   "Make furniture movable (from {credits} credits)": "Udostępnij przesuwanie mebli (od {credits} kredytów)",
   "AI steps are billed at the actual cost of the image service; the credit figures are estimates.": "Kroki AI są rozliczane według rzeczywistego kosztu usługi obrazów; podane kredyty są szacunkowe.",
+  "Dismiss finding": "Odhacz uwagę",
+  "1 finding dismissed": "1 uwaga odhaczona",
+  "{n} findings dismissed": "Odhaczone uwagi: {n}",
 };
 export default dict;

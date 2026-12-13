@@ -415,5 +415,9 @@
   "Drag an end to change the length (Shift: 30 cm units), the middle to move it.": "Trascina un’estremità per cambiare la lunghezza (Maiusc: moduli di 30 cm), il centro per spostare.",
   "Drag to change the length": "Trascina per cambiare la lunghezza",
   "Changed length of {item} to {w} cm": "Lunghezza di {item} portata a {w} cm",
-  "Shift: straight, at right angles.": "Maiusc: dritto, ad angolo retto."
+  "Shift: straight, at right angles.": "Maiusc: dritto, ad angolo retto.",
+  "Dismiss finding": "Segna il rilievo come risolto",
+  "1 finding dismissed": "1 rilievo segnato",
+  "{n} findings dismissed": "{n} rilievi segnati",
+  "Show again": "Mostra di nuovo"
 }

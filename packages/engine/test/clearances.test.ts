@@ -340,3 +340,21 @@ describe('Dusche in der Ecke (Nutzer 11.12.2026): Einstieg auch schräg vor der 
     expect(of(checkClearances(bath([shower, wide])), 's', 'MOEBEL-BEWEGUNG').length).toBe(1);
   });
 });
+
+describe('Bewegungsfläche längs der Kante verschiebbar (Nutzer 13.12.2026)', () => {
+  it('Bett: Schrägwand schneidet die Ecke der Langseite an – kein Befund, Fläche rückt längs der Langseite', () => {
+    // Einzelbett mit rechter Langseite an der Ostwand, linke Langseite frei 0,90 m; Schrägwand kappt die Ecke am Fußende um 0,15 m
+    const x = 5 - T / 2 - 0.45 - 0.9;
+    const slant = { id: 'ws', a: [x - 0.45 - 0.4, 2.3], b: [x - 0.45 + 0.1, 1.8], thickness: 0.1, kind: 'innen' } as CPart['walls'][number];
+    const p: CPart = { ...room([at('b', 'bett-einzel', 0.9, 2, x + 0.9)]), walls: [...walls(), slant] };
+    const fs = of(checkClearances(p), 'b').filter((f) => f.code.startsWith('MOEBEL-BEWEGUNG'));
+    expect(fs).toEqual([]);
+  });
+  it('Hindernis an nur 10 cm der Kante zählt nicht, über die halbe Kante schon', () => {
+    // Schrank 1,9…3,1; Stuhl 1,4…2,0 berührt 0,10 m der Kante, 0,30 m vor der Vorderkante (nötig 0,70)
+    const touch = room([at('m', 'kleiderschrank', 1.2, 0.6, 2.5), block('x', 1.7, T / 2 + 0.6 + 0.3)]);
+    expect(of(checkClearances(touch), 'm', 'MOEBEL-BEWEGUNG')).toEqual([]);
+    const half = room([at('m', 'kleiderschrank', 1.2, 0.6, 2.5), block('x', 2.2, T / 2 + 0.6 + 0.3)]);
+    expect(of(checkClearances(half), 'm', 'MOEBEL-BEWEGUNG').length).toBe(1);
+  });
+});

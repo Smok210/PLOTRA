@@ -244,10 +244,17 @@ export function insideRoom(part: FpModel, f: FpModelFurniture, rooms: readonly (
   return !!poly && ring.every((b) => inRing(b, poly) || distToRing(b, poly) <= 0.03);
 }
 
+/**
+ * Frei stehende Tische: an einer Querwand stehen sie mit der Stirnseite an der Wand und behalten ihre Drehung, statt sich mit der
+ * Langseite an die Wand zu drehen (Nutzer 13.12.2026: „Tische drehen sich immer um 90° und spucken einen Fehler aus“ – die
+ * Stuhlseite stand dann an der Wand).
+ */
+const END_TO_WALL = new Set(['esstisch', 'couchtisch']);
+
 /** `faceSnap` false (E1: Fangart „Wandfläche“ aus bzw. Maßeingabe): kein Fang an Wandflächen, die Wandbänder bleiben hart */
 function placeAt(part: FpModel, f: FpModelFurniture, back: FpModelPt, rotation: number, turnOk: boolean, faceSnap = true): FurniturePlacement {
   const opts = { turn: turnOk };
-  const rad = (rotation * Math.PI) / 180;
+  let rad = (rotation * Math.PI) / 180;
   // Mitte des Möbels: bleibt beim Ausrichten an einer anderen Wand stehen
   let c: FpModelPt = [back[0] - Math.sin(rad) * (f.d / 2), back[1] + Math.cos(rad) * (f.d / 2)];
   const walls = part.walls.filter(solid).map(axisOf).filter((ax) => ax.len > 0);
@@ -255,6 +262,9 @@ function placeAt(part: FpModel, f: FpModelFurniture, back: FpModelPt, rotation: 
 
   // Fang: Wandfläche hinter dem Möbel (gleiche Drehung), vor ihm (Drehung + 180°) bzw. quer (± 90°, nur beim Ziehen)
   let snap: { ax: WallAxis; side: 1 | -1; deg: number; score: number } | null = null;
+  /** Tisch mit der Stirnseite an einer Querwand: neue Mitte und auf die Wand ausgerichtete Drehung */
+  let endSnap: { c: FpModelPt; deg: number; score: number } | null = null;
+  const endToWall = END_TO_WALL.has(f.type);
   for (const ax of faceSnap ? walls : []) {
     for (const side of [1, -1] as const) {
       const n: FpModelPt = [-ax.ey * side, ax.ex * side];
@@ -264,6 +274,19 @@ function placeAt(part: FpModel, f: FpModelFurniture, back: FpModelPt, rotation: 
       const k = Math.round(turn / 90);
       if (Math.abs(turn - k * 90) > 15 || (!opts.turn && k !== 0)) continue;
       const { t, offset } = onAxis(ax, c);
+      if (endToWall && Math.abs(k) === 1) {
+        // Stirnseite an der Wand: Abstand der Mitte = halbe Länge; die Tischkante muss mindestens 0,1 m an der Wand anliegen
+        const gapE = offset * side - ax.w.thickness / 2 - f.w / 2;
+        if (offset * side <= ax.w.thickness / 2 || Math.abs(gapE) > SNAP_M) continue;
+        if (t < -f.d / 2 + 0.1 - ax.w.thickness / 2 || t > ax.len + f.d / 2 - 0.1 + ax.w.thickness / 2) continue;
+        const footE = fpWallPoint(ax.w, Math.max(0, Math.min(ax.len, t)), side * ax.w.thickness / 2);
+        if (walls.some((o) => o !== ax && crosses(o, c, footE))) continue;
+        // Längsrichtung zeigt zur bzw. weg von der Wand: Drehung genau quer zur Wand
+        const degE = normDeg(angleDiff(deg + 90, rotation) <= angleDiff(deg - 90, rotation) ? deg + 90 : deg - 90);
+        const scoreE = Math.abs(gapE);
+        if (!endSnap || scoreE < endSnap.score) endSnap = { c: fpWallPoint(ax.w, t, side * (ax.w.thickness / 2 + f.w / 2)), deg: degE, score: scoreE };
+        continue;
+      }
       if (offset * side <= ax.w.thickness / 2) continue; // Mitte liegt nicht vor dieser Fläche
       const gap = offset * side - ax.w.thickness / 2 - f.d / 2;
       if (Math.abs(gap) > SNAP_M) continue;
@@ -275,6 +298,13 @@ function placeAt(part: FpModel, f: FpModelFurniture, back: FpModelPt, rotation: 
       const score = Math.abs(gap) + (k === 0 ? 0 : k === 2 ? 0.12 : 0.08);
       if (!snap || score < snap.score) snap = { ax, side, deg: k === 0 ? rotation : deg, score };
     }
+  }
+  // Stirnseite näher an ihrer Wand als die Rückseite an einer Wand: Lage wie frei im Raum (Wandbänder hart), Mitte an der Wand
+  if (endSnap && (!snap || endSnap.score < snap.score)) {
+    c = endSnap.c;
+    rotation = endSnap.deg;
+    rad = (rotation * Math.PI) / 180;
+    snap = null;
   }
   if (snap) {
     const { ax, side } = snap;

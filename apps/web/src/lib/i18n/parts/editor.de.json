@@ -415,5 +415,9 @@
   "Drag an end to change the length (Shift: 30 cm units), the middle to move it.": "Ende ziehen ändert die Länge (Umschalt: 30-cm-Raster), Mitte ziehen verschiebt.",
   "Drag to change the length": "Ziehen ändert die Länge",
   "Changed length of {item} to {w} cm": "Länge von {item} auf {w} cm geändert",
-  "Shift: straight, at right angles.": "Umschalt: gerade, rechtwinklig."
+  "Shift: straight, at right angles.": "Umschalt: gerade, rechtwinklig.",
+  "Dismiss finding": "Befund abhaken",
+  "1 finding dismissed": "1 Befund abgehakt",
+  "{n} findings dismissed": "{n} Befunde abgehakt",
+  "Show again": "Wieder zeigen"
 }

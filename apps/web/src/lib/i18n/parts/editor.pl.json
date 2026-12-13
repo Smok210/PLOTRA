@@ -415,5 +415,9 @@
   "Drag an end to change the length (Shift: 30 cm units), the middle to move it.": "Przeciągnij koniec, aby zmienić długość (Shift: moduły 30 cm), środek, aby przesunąć.",
   "Drag to change the length": "Przeciągnij, aby zmienić długość",
   "Changed length of {item} to {w} cm": "Zmieniono długość {item} na {w} cm",
-  "Shift: straight, at right angles.": "Shift: prosto, pod kątem prostym."
+  "Shift: straight, at right angles.": "Shift: prosto, pod kątem prostym.",
+  "Dismiss finding": "Odhacz uwagę",
+  "1 finding dismissed": "1 uwaga odhaczona",
+  "{n} findings dismissed": "Odhaczone uwagi: {n}",
+  "Show again": "Pokaż ponownie"
 }

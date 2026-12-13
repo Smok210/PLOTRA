@@ -49,7 +49,7 @@
   import { floorName } from '../lib/workspace/floorName';
   import { blockFloors } from '../lib/scene/facade3d';
   import { t } from '../lib/i18n/index.svelte';
-  import { planEditor, planEditKey } from '../lib/workspace/planEditor.svelte';
+  import { issueKey, planEditor, planEditKey } from '../lib/workspace/planEditor.svelte';
   import SheetViewControls from './SheetViewControls.svelte';
   import { planEditApiFor } from '../lib/workspace/planEditApi';
   import { applyPlanOps, clampDoorT, dtoRoomOf, freeDoorT, furnitureBack, partOfDoor, partOfFurniture, partOfRoom, placeFurniture, rotateFurniture, toModel, type PlanIssue, type PlanOp } from '../lib/workspace/planEdit';
@@ -299,7 +299,8 @@
     for (const x of detailed) { const s = planEditor.shown(building.id, x.blockIndex); if (s && 'pending' in s) void planEditor.ensureBase(building.id, x.blockIndex); }
   });
   const editMap = $derived(Object.fromEntries(shown.flatMap((x) => (x.live ? [[x.blockIndex, { base: x.live.base, edit: { parts: x.live.res.parts!, touchedWalls: x.live.res.touchedWalls, removed: x.live.res.removed } }]] : []))));
-  const issues = $derived(shown.flatMap((x) => x.live?.issues ?? []));
+  // abgehakte Befunde (planEditor.dismissed) erscheinen weder in der Hinweiszeile noch als Hervorhebung
+  const issues = $derived(shown.flatMap((x) => (building ? (x.live?.issues ?? []).filter((i) => !planEditor.isDismissed(building.id, x.blockIndex, issueKey(i))).map((i) => ({ ...i, blockIndex: x.blockIndex })) : [])));
   // Hinweise (Bewegungsfläche unter der Empfehlung) markieren kein Bauteil
   const flagged = $derived(new Set([...issues.filter((i) => i.severity !== 'hint').map((i) => i.id), ...(building ? planEditor.checkIds(building.id) : [])]));
   /** Windmühlen-Punkthaus (Dok. 69 §13): Grundrisse ja, Editor nein – das Bauteilmodell stuft die randabgebildeten Wohnungen als Stufe 3 (skew.rectified) ein; eigener Sperrgrund 'pinwheel' */
@@ -3425,7 +3426,7 @@
           <span use:tooltip={t('Check clearance zones for barrier-free use (DIN 18040-2)')}><Checkbox checked={planEditor.clearanceMode !== 'standard'} label={t('Barrier-free')} onchange={(v) => planEditor.setClearanceMode(v ? 'BF' : 'standard')} /></span>
           {#if baseNotes.length}<span class="warn soft" role="status" title={baseNotes.map(baseNoteText).join(' · ')}>{baseNoteText(baseNotes[0]!)}{baseNotes.length > 1 ? ` (+${baseNotes.length - 1})` : ''}</span>{/if}
           {#if adjustNotes.length}<span class="warn soft" role="status" title={adjustNotes.map(adjustNoteText).join(' · ')}>{adjustNoteText(adjustNotes[0]!)}{adjustNotes.length > 1 ? ` (+${adjustNotes.length - 1})` : ''}</span>{/if}
-          {#if issues.length}<span class="warn" class:soft={issues[0].severity === 'hint'} class:err={issues[0].severity === 'error'} title={issues.map(issueText).join(' · ')}>{issueText(issues[0])}{issues.length > 1 ? ` (+${issues.length - 1})` : ''}</span>{/if}
+          {#if issues.length}<span class="warn" class:soft={issues[0].severity === 'hint'} class:err={issues[0].severity === 'error'} title={issues.map(issueText).join(' · ')}>{issueText(issues[0])}{issues.length > 1 ? ` (+${issues.length - 1})` : ''}</span><IconButton size="small" icon="check" label={t('Dismiss finding')} placement="bottom" onclick={() => building && planEditor.dismiss(building.id, issues[0]!.blockIndex, issueKey(issues[0]!))} />{/if}
           <span class="state" class:err={activeEntry?.save === 'error'}>{activeEntry?.save === 'saving' || activeEntry?.save === 'dirty' ? t('Saving …') : activeEntry?.save === 'error' ? (activeEntry.error === 'conflict' ? t('Not saved – someone else edited this section. Reload the page.') : activeEntry.error === 'skipped' ? t('Not saved – the server could not apply the last step. Undo it and try again.') : activeEntry.error === 'replay-time' || activeEntry.error === 'replay-ops' ? t('Not saved – the edit has become too large to check. Reset part of it.') : t('Not saved')) : activeEntry?.save === 'saved' ? t('Saved') : ''}</span>
           {#if activeEntry && (activeEntry.ops.length || activeEntry.revision > 0)}<IconButton size="small" icon="eraser" label={t('Reset edits')} placement="bottom" onclick={resetEdits} />{/if}
           <Button variant="primary" size="small" onclick={stopEditing}>{t('Done')}</Button>

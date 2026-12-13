@@ -415,5 +415,9 @@
   "Drag an end to change the length (Shift: 30 cm units), the middle to move it.": "Sleep een uiteinde om de lengte te wijzigen (Shift: modules van 30 cm), het midden om te verplaatsen.",
   "Drag to change the length": "Sleep om de lengte te wijzigen",
   "Changed length of {item} to {w} cm": "Lengte van {item} gewijzigd naar {w} cm",
-  "Shift: straight, at right angles.": "Shift: recht, haaks."
+  "Shift: straight, at right angles.": "Shift: recht, haaks.",
+  "Dismiss finding": "Bevinding afvinken",
+  "1 finding dismissed": "1 bevinding afgevinkt",
+  "{n} findings dismissed": "{n} bevindingen afgevinkt",
+  "Show again": "Opnieuw tonen"
 }

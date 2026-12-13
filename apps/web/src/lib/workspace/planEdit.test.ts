@@ -362,3 +362,25 @@ describe('compactOps und Rückgängig-Gruppen (Feld group)', () => {
     expect(compactOps([mv(1), mv(2)])).toEqual([mv(2)]);
   });
 });
+
+describe('Tisch mit der Stirnseite an die Wand (Nutzer 13.12.2026)', () => {
+  it('Esstisch an der Querwand behält seine Drehung und steht mit der Stirnseite an der Wandfläche', () => {
+    const p = part();
+    const table = { id: 't1', type: 'esstisch', roomId: 'r1', refWallId: 'w1', t: 2.5, offset: 1.6, rotation: 0, w: 1.8, d: 0.8 };
+    // Länge längs x, Stirnseite 0,10 m vor der Fläche der linken Wand w2 (x = 0,1)
+    const pl = placeFurniture(p, table, [1.1, 1.6], 0, { turn: true });
+    expect(pl.rotation).toBe(0);
+    const r = furnitureRect(p, { ...table, ...pl })!;
+    expect(Math.min(...r.map((q) => q[0]))).toBeCloseTo(0.1, 3);
+    expect(Math.min(...r.map((q) => q[1]))).toBeCloseTo(1.6, 3);
+    // ein Schrank gleicher Maße nahe der Wand dreht sich weiter mit der Rückseite an die Wand
+    const wardrobe = placeFurniture(p, { ...table, id: 'k', type: 'kleiderschrank' }, [0.6, 1.6], 0, { turn: true });
+    expect(wardrobe).toMatchObject({ refWallId: 'w2', rotation: 270, snapped: true });
+  });
+  it('leicht schräg gezogen richtet sich der Tisch genau quer zur Wand aus', () => {
+    const p = part();
+    const table = { id: 't1', type: 'esstisch', roomId: 'r1', refWallId: 'w1', t: 2.5, offset: 1.6, rotation: 0, w: 1.8, d: 0.8 };
+    const pl = placeFurniture(p, table, [1.1, 1.6], 8, { turn: true });
+    expect(pl.rotation).toBe(0);
+  });
+});
