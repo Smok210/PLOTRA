@@ -38,5 +38,10 @@
  "Areas that are not enclosed on all sides (DIN 277 special case): balconies and loggias from the floor plans. Balconies are not part of the GFA above; without floor plans the value is 0.": "Niet aan alle zijden omsloten oppervlakken (DIN 277 bijzonder): balkons en loggia's uit de plattegronden. Balkons horen niet bij het BVO hierboven; zonder plattegronden is de waarde 0.",
  "Regular case (DIN 277): floor areas enclosed on all sides up to full height. The BGF without loggias.": "Regulier (DIN 277): vloeroppervlakken die aan alle zijden over de volle hoogte omsloten zijn. De BGF zonder loggia's.",
  "Special case (DIN 277): floor areas not enclosed on all sides – balconies and loggias from the floor plans. Balconies are not part of the BGF above; without floor plans the value is 0.": "Bijzonder (DIN 277): vloeroppervlakken die niet aan alle zijden omsloten zijn – balkons en loggia's uit de plattegronden. Balkons horen niet bij de BGF hierboven; zonder plattegronden is de waarde 0.",
- "Living area of the apartments. With floor plans according to WoFlV: rooms in full, balconies and loggias with their share (usually a quarter); otherwise approximated from the division.": "Woonoppervlak van de woningen. Met plattegronden volgens WoFlV: ruimten volledig, balkons en loggia's voor hun aandeel (meestal een kwart); anders benaderd uit de indeling."
+ "Living area of the apartments. With floor plans according to WoFlV: rooms in full, balconies and loggias with their share (usually a quarter); otherwise approximated from the division.": "Woonoppervlak van de woningen. Met plattegronden volgens WoFlV: ruimten volledig, balkons en loggia's voor hun aandeel (meestal een kwart); anders benaderd uit de indeling.",
+ "Bays 3.125 m": "Traveeën van 3,125 m",
+ "Like the building": "Zoals het gebouw",
+ "No grid": "Geen raster",
+ "Grid of this side": "Raster van deze zijde",
+ "Fine grid": "Fijn raster"
 }

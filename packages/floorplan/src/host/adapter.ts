@@ -138,7 +138,7 @@ export interface ProjectSettings {
   /** Hauptwindrichtung (Herkunft, Grad ab Nord im Uhrzeigersinn) für die Freisitzlage (UMW-W1); ohne: keine Windregel */
   windFromDeg?: number;
   /** Fassadenraster (Dok. 94 §7 Schritt 1): Fenster auf Feldmitten, Breiten aus der Familie (GenInput.options.facadeGrid) */
-  facadeGrid?: { fieldMm: number; widthsMm: number[] };
+  facadeGrid?: { fieldMm: number; widthsMm: number[]; sides?: Partial<Record<'N' | 'E' | 'S' | 'W', { fieldMm: number; widthsMm: number[] } | null>> };
   /**
    * Lärmstufe der Straßenseite (Projekteinstellung der App, UMW-L*): gilt für jede Seite mit Tag 'street' (geschlossener
    * Blockrand, ringSideTags), die keine eigene Lärmangabe (sideNoise) hat. Ohne Angabe gilt das Tag (laut).

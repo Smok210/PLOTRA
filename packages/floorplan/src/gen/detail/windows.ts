@@ -28,7 +28,24 @@ export interface WindowOptions {
    * Fassadenlinie statt auf der Achse nächst der Raummitte, Breiten nur aus der Formatfamilie. Braucht ein Raum mehr Licht,
    * bekommt er ein zweites Fenster im nächsten Feld statt eines breiteren. Passt in einen Raum kein Feld, gilt das Achsraster.
    */
-  facadeGrid?: { fieldMm: Mm; widthsMm: readonly Mm[] };
+  facadeGrid?: FacadeGridSpec & {
+    /**
+     * Raster je Fassadenseite (Nutzer 13.12.2026: „das übergeordnete Raster kann je Achse variieren“): Himmelsrichtung der Außennormalen
+     * (N, E, S, W); null = auf dieser Seite kein Raster. Fehlt die Seite, gilt das Raster oben.
+     */
+    sides?: Partial<Record<'N' | 'E' | 'S' | 'W', FacadeGridSpec | null>>;
+  };
+}
+export interface FacadeGridSpec { fieldMm: Mm; widthsMm: readonly Mm[] }
+
+/** Himmelsrichtung einer Außennormalen (Azimut im Uhrzeigersinn ab Nord) */
+export const gridSideOf = (az: number): 'N' | 'E' | 'S' | 'W' => (['N', 'E', 'S', 'W'] as const)[Math.round((((az % 360) + 360) % 360) / 90) % 4]!;
+/** Raster der Fassade: das ihrer Seite, sonst das allgemeine; null ohne Raster */
+export function gridOfFacade(g: WindowOptions['facadeGrid'] | undefined, az: number): { fieldMm: Mm; family: Mm[] } | null {
+  if (!g) return null;
+  const s = g.sides?.[gridSideOf(az)];
+  const use = s !== undefined ? s : g.fieldMm > 0 ? g : null;
+  return use && use.widthsMm.length ? { fieldMm: use.fieldMm, family: [...use.widthsMm].sort((a, b) => a - b) } : null;
 }
 
 /**
@@ -129,8 +146,8 @@ export function placeWindows(
   const frenchMin = mm(win.frenchDoorMin);
   const wallIdFor = opts.wallIdFor ?? ((f: FacadeEdge) => `wall:outer:${f.id}`);
   const usable = facades.filter((f) => !f.tags.includes('noWindows'));
-  const fg = opts.facadeGrid && opts.facadeGrid.widthsMm.length ? opts.facadeGrid : null;
-  const family = fg ? [...fg.widthsMm].sort((a, b) => a - b) : null;
+  const gridOf = (f: FacadeEdge) => gridOfFacade(opts.facadeGrid, f.outwardAzimuth);
+  const anyGrid = usable.some((f) => gridOf(f) !== null);
 
   const placements: Placement[] = [];
   for (const room of u.rooms) {
@@ -151,6 +168,7 @@ export function placeWindows(
         if (hi - lo < w0) continue;
         let p = Math.round((lo + hi) / 2 / GRID_MM) * GRID_MM;
         // Fassadenraster: das Badfenster auf dem Viertelfeld der Linie, das der Mitte am nächsten liegt
+        const fg = gridOf(f);
         const fc = fg ? fieldCentres(usable, f, fg.fieldMm) : [];
         if (fg && fc.length) {
           const step = fg.fieldMm / 4;
@@ -193,6 +211,8 @@ export function placeWindows(
     let frenchDone = false;
     for (const c of contacts) {
       // Fassadenraster: Aufenthaltsräume füllen auch ihre weiteren Fassaden (nicht die Galerie) – ein Fenster je Feld
+      const fg = gridOf(c.facade);
+      const family = fg ? fg.family : null;
       const fillMore = !!fg && required && !isGallery(c.facade, typology);
       if (achieved >= goal && !fillMore) break;
       const f = c.facade;
@@ -294,8 +314,8 @@ export function placeWindows(
     const lawGoal = ratio * room.areaNet * 1e6;
     // Fassadenraster: fehlt noch Licht, wachsen die Fenster des Raums an ihrer Stelle auf die nächste Katalogbreite (Mitte bleibt
     // auf dem Raster), bevor die Wand unten neu gepackt wird
-    if (fg && (required || (preferred && room.type === 'KUECHE')) && achieved < lawGoal) {
-      for (const p of placements.filter((x) => x.room.id === room.id)) {
+    if (anyGrid && (required || (preferred && room.type === 'KUECHE')) && achieved < lawGoal) {
+      for (const p of placements.filter((x) => x.room.id === room.id && gridOf(x.contact.facade))) {
         if (achieved >= lawGoal) break;
         const horiz = p.contact.side === 'S' || p.contact.side === 'N';
         const m = horiz ? p.w.center.x : p.w.center.y;

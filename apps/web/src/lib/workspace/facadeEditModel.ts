@@ -3,6 +3,7 @@
 // Ansicht (u nach rechts von außen gesehen, m). Die Bearbeitung selbst läuft über die Planoperationen (window.*, balcony.*), damit
 // Grundriss, 3D und Kennzahlen aus derselben Quelle folgen.
 import { fpModelToBuilding, fpWallPoint, type FpModel, type FpModelBalcony, type FpModelWall, type FpModelWindow, type FpUnit, type PtM } from './floorPlanDto';
+import { snapWindowRaster, type RasterSpec } from '@plotra/planedit/planRaster';
 import { balconyEditable, isRecess, wallOutside, clampBalconyT, snapLoggia, LOGGIA_DEPTH_M } from '@plotra/planedit/planBalcony';
 import { WINDOW_WIDTHS, clampWindowT, placeNewWindow, roomOnWall, snapWindowT, wallJoints, windowPartner } from './planOpening';
 import type { PlanOp } from './planEditTypes';
@@ -126,12 +127,13 @@ const partOf = (blocks: readonly EditBlock[], r: Ref): FpModel | null => blocks.
 const wallOf = (side: EditSide, r: Ref, wallId: string): EditWall | undefined => side.walls.find((w) => w.blockIndex === r.blockIndex && w.partIndex === r.partIndex && w.wall.id === wallId);
 
 /** Fenster um `du` (m in der Ansicht) ziehen: Operation auf dem Achsraster der Wand, sonst so weit es geht; null ohne Änderung */
-export function dragWindow(blocks: readonly EditBlock[], side: EditSide, f: EditWindow, du: number): PlanOp | null {
+export function dragWindow(blocks: readonly EditBlock[], side: EditSide, f: EditWindow, du: number, raster?: (part: FpModel, wallId: string) => RasterSpec): PlanOp | null {
   const part = partOf(blocks, f), w = wallOf(side, f, f.wallId);
   const mf = part?.windows.find((x) => x.id === f.id);
   if (!part || !w || !mf) return null;
   const want = mf.t + du / w.k;
-  const t = snapWindowT(part, mf, want) ?? clampWindowT(part, mf, want);
+  // auf dem Fassadenraster der Seite (Nutzer 13.12.2026), ohne Raster nach der Generatorregel
+  const t = (raster ? snapWindowRaster(part, mf, want, raster(part, mf.wallId)) : snapWindowT(part, mf, want)) ?? clampWindowT(part, mf, want);
   return t === null || Math.abs(t - mf.t) < 0.001 ? null : { op: 'window.move', id: f.id, t };
 }
 
@@ -152,7 +154,7 @@ export function usualWindowWidth(parts: readonly FpModel[]): number {
 }
 
 /** Stelle für ein neues Fenster unter der Lage u: auf der Wand dieser Seite, im Raum dahinter; null ohne Platz */
-export function newWindowAt(blocks: readonly EditBlock[], side: EditSide, u: number): { blockIndex: number; wallId: string; t: number; width: number; u: number } | null {
+export function newWindowAt(blocks: readonly EditBlock[], side: EditSide, u: number, raster?: (part: FpModel, wallId: string) => RasterSpec): { blockIndex: number; wallId: string; t: number; width: number; u: number } | null {
   const hit = wallAt(side, u);
   if (!hit) return null;
   const bl = blocks.find((b) => b.blockIndex === hit.wall.blockIndex), part = bl?.parts[hit.wall.partIndex];
@@ -161,6 +163,12 @@ export function newWindowAt(blocks: readonly EditBlock[], side: EditSide, u: num
   if (!roomId) return null;
   const spot = placeNewWindow(part, bl.units, roomId, fpWallPoint(hit.wall.wall, hit.t), usualWindowWidth(bl.parts));
   if (!spot || spot.wallId !== hit.wall.wall.id) return null;
+  if (raster) {
+    // neues Fenster auf das Raster: nächste Rasterlage am Zeiger, wo es passt
+    const probe: FpModelWindow = { id: '\u0000neu', wallId: spot.wallId, t: spot.t, width: spot.width, height: 1.3, sill: 0.9, roomId, frenchDoor: false };
+    const t = snapWindowRaster({ ...part, windows: [...part.windows, probe] }, probe, hit.t, raster(part, spot.wallId));
+    if (t !== null) spot.t = t;
+  }
   return { blockIndex: bl.blockIndex, ...spot, u: r3(hit.wall.uA + hit.wall.k * spot.t) };
 }
 
@@ -189,3 +197,4 @@ export function dragBalcony(blocks: readonly EditBlock[], side: EditSide, b: Edi
 }
 
 export type { FpModelWindow };
+export type { RasterSpec };

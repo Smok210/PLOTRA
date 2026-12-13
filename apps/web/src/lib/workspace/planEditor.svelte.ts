@@ -9,7 +9,7 @@ import { applyPlanOps, checkPlanEdit, compactOps, dtoRoomOf, partOfRoom, type Pl
 import { parseFpModel, type FpVariant } from './floorPlanDto';
 import { withEditedMetrics } from './planMetrics';
 import { isBasementBlock, isGroundBlock } from './groundBlock';
-import { isEditFinding, opsSignature, type PlanCheckResult, type PlanCheckState } from './planCheck';
+import { isEditFinding, opsSignature, type PlanCheckResult, type PlanCheckState, type PlanFinding } from './planCheck';
 import type { ClearanceMode } from '@plotra/engine/clearances';
 
 /** gespeicherte Bearbeitung, wie der Server sie führt (ohne Ausgangsfassung) */
@@ -49,6 +49,32 @@ interface Entry {
 }
 
 const keyOf = (buildingId: string, blockIndex: number): string => `${buildingId}:${blockIndex}`;
+
+/** Schlüssel eines Server-Befunds zum Abhaken: Code, Hauptbauteil, Hindernis */
+export const findingKey = (f: Pick<PlanFinding, 'code' | 'ids'>): string => `${f.code}|${f.ids[0] ?? ''}|${f.ids[1] ?? ''}`;
+/** Schlüssel eines Live-Befunds (gleich gebildet wie findingKey, damit Abhaken in der Liste auch die Hinweiszeile leert) */
+export const issueKey = (i: Pick<PlanIssue, 'code' | 'id' | 'other'>): string => `${i.code}|${i.id}|${i.other ?? ''}`;
+const DISMISS_PREFIX = 'plotra.befunde.abgehakt.';
+function loadDismissed(projectId: string, scenarioId: string): Record<string, true> {
+  try {
+    const raw = globalThis.localStorage?.getItem(`${DISMISS_PREFIX}${projectId}.${scenarioId}`);
+    const list = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(list) ? Object.fromEntries(list.filter((k): k is string => typeof k === 'string').map((k) => [k, true as const])) : {};
+  } catch {
+    return {};
+  }
+}
+function saveDismissed(projectId: string, scenarioId: string, d: Record<string, true>): void {
+  if (!projectId) return;
+  try {
+    const keys = Object.keys(d);
+    const k = `${DISMISS_PREFIX}${projectId}.${scenarioId}`;
+    if (keys.length) globalThis.localStorage?.setItem(k, JSON.stringify(keys));
+    else globalThis.localStorage?.removeItem(k);
+  } catch {
+    // ohne Speicher gilt das Abhaken nur bis zum Neuladen
+  }
+}
 const SAVE_DELAY_MS = 700;
 /** Prüfung nach dem Speichern: entprellt, damit schnelle Folgen von Schritten nur einmal geprüft werden */
 const CHECK_DELAY_MS = 400;
@@ -82,6 +108,11 @@ class PlanEditor {
   loading = $state(false);
   /** Server-Prüfung je Abschnitt (Schlüssel wie entries) */
   checks = $state<Record<string, PlanCheckState>>({});
+  /**
+   * Abgehakte Befunde (Nutzer 13.12.2026: Befunde lassen sich abhaken und verschwinden dann), je Projekt und Variante im Browser
+   * gespeichert. Schlüssel: Abschnitt, Code, Hauptbauteil und Hindernis – ein neuer Befund am selben Bauteil (anderes Hindernis) erscheint wieder.
+   */
+  dismissed = $state<Record<string, true>>({});
   /**
    * Prüfmodus der Bewegungsflächen (Dok. 58): Standard oder barrierefrei nach DIN 18040-2 ('BF'). Projekte und Wohnungen kennen keine
    * Markierung „barrierefrei“, deshalb ein Schalter in der Editor-Leiste; Vorgabe aus.
@@ -122,6 +153,7 @@ class PlanEditor {
     this.checks = {};
     this.#projectId = projectId;
     this.#scenarioId = scenarioId;
+    this.dismissed = loadDismissed(projectId, scenarioId);
     this.#api = api;
     this.readOnly = readOnly;
     this.entries = {};
@@ -307,14 +339,36 @@ class PlanEditor {
     return this.checks[keyOf(buildingId, blockIndex)] ?? null;
   }
 
-  /** Ids der Bauteile mit Befunden aus der Bearbeitung (Server), für die Hervorhebung im Plan */
+  /** Ids der Bauteile mit Befunden aus der Bearbeitung (Server), für die Hervorhebung im Plan; abgehakte zählen nicht */
   checkIds(buildingId: string): string[] {
     const out: string[] = [];
     for (const [k, c] of Object.entries(this.checks)) {
       if (!k.startsWith(`${buildingId}:`) || !c.result) continue;
-      for (const f of c.result.findings) if (isEditFinding(f) && f.ids[0]) out.push(f.ids[0]);
+      const blockIndex = Number(k.slice(buildingId.length + 1));
+      for (const f of c.result.findings) if (isEditFinding(f) && f.ids[0] && !this.isDismissed(buildingId, blockIndex, findingKey(f))) out.push(f.ids[0]);
     }
     return out;
+  }
+
+  /** Befund abgehakt? `key` aus findingKey bzw. issueKey */
+  isDismissed(buildingId: string, blockIndex: number, key: string): boolean {
+    return !!this.dismissed[`${keyOf(buildingId, blockIndex)}|${key}`];
+  }
+  /** Befund abhaken (verschwindet aus Liste, Hinweiszeile und Hervorhebung) */
+  dismiss(buildingId: string, blockIndex: number, key: string): void {
+    this.dismissed = { ...this.dismissed, [`${keyOf(buildingId, blockIndex)}|${key}`]: true };
+    saveDismissed(this.#projectId, this.#scenarioId, this.dismissed);
+  }
+  /** Zahl der abgehakten Befunde in den Abschnitten */
+  dismissedCount(buildingId: string, blocks: readonly number[]): number {
+    const pre = blocks.map((b) => `${keyOf(buildingId, b)}|`);
+    return Object.keys(this.dismissed).filter((k) => pre.some((p) => k.startsWith(p))).length;
+  }
+  /** abgehakte Befunde der Abschnitte wieder zeigen */
+  restoreDismissed(buildingId: string, blocks: readonly number[]): void {
+    const pre = blocks.map((b) => `${keyOf(buildingId, b)}|`);
+    this.dismissed = Object.fromEntries(Object.entries(this.dismissed).filter(([k]) => !pre.some((p) => k.startsWith(p))));
+    saveDismissed(this.#projectId, this.#scenarioId, this.dismissed);
   }
 
   /** Bearbeitung eines Abschnitts beginnen: friert die gezeigte Variante als Ausgangsfassung ein (falls noch keine besteht) */

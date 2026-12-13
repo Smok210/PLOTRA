@@ -13,6 +13,10 @@
   import { compassOf, type Compass } from '../lib/scene/facadeStats';
   import { dragBalcony, dragWindow, editableParts, facadeSides, newWindowAt, resizeWindow, type EditBalcony, type EditBlock, type EditSide, type EditWindow } from '../lib/workspace/facadeEditModel';
   import { stepWindowT, windowPartner, windowWidthChoices, WINDOW_SILL_M } from '../lib/workspace/planOpening';
+  import { rasterLines, stepWindowRaster, wallRaster } from '@plotra/planedit/planRaster';
+  import { rasterSpecFor } from '../lib/workspace/facadeRaster';
+  import { loggiaFurnishOps } from '../lib/workspace/loggiaFurnish';
+  import { DEFAULT_FACADE_GRID, FACADE_GRIDS, FACADE_GRID_LABEL, MINOR_GRIDS, minorGridOf, sideOf, type FacadeDesign, type FacadeGrid, type Side } from '../lib/scene/facadeDesign';
   import { LOGGIA_MAX_DEPTH_M, LOGGIA_MIN_DEPTH_M, snapLoggia } from '@plotra/planedit/planBalcony';
   import { editId, modelIds } from '../lib/workspace/planFurniture';
   import Button from '../components/ui/Button.svelte';
@@ -22,8 +26,8 @@
   import { t } from '../lib/i18n/index.svelte';
   import { formatNumber } from '../lib/util/math';
 
-  interface Props { building: BuildingObject; readOnly?: boolean }
-  let { building, readOnly = false }: Props = $props();
+  interface Props { building: BuildingObject; readOnly?: boolean; /** Gestaltung ändern (Raster je Seite, Unterraster) */ onDesign?: (p: Partial<FacadeDesign>) => void }
+  let { building, readOnly = false, onDesign }: Props = $props();
 
   const ELEVATION: Record<Compass, () => string> = {
     N: () => t('North elevation'), NE: () => t('North-east elevation'), E: () => t('East elevation'), SE: () => t('South-east elevation'),
@@ -57,6 +61,9 @@
   const sideNow = $derived(sidesNow.find((s) => s.key === sideKey) ?? sidesNow[0] ?? null);
   const side = $derived(sidesLive.find((s) => s.key === sideNow?.key) ?? sideNow);
   const rotation = $derived(building.transformation.rotation ?? 0);
+  const design = $derived(building.properties?.facadeDesign as FacadeDesign | undefined);
+  /** Fassadenraster einer Wand (Seite aus ihrer Außennormalen) */
+  const rasterOf = (part: FpModel, wallId: string) => rasterSpecFor(design, rotation, part, wallId);
   const sideOptions = $derived(sidesNow.map((s) => ({ value: s.key, label: `${ELEVATION[compassOf(s.n, rotation)]()} · ${formatNumber(s.width, 1)} m` })));
 
   // ---- Geschosse je Abschnitt (wie das 3D: bis zum ersten veränderten Geschoss des Stapels) ----
@@ -114,7 +121,15 @@
   }
   function commit(bi: number, op: PlanOp): boolean {
     begin(bi);
-    const ok = planEditor.push(building.id, bi, op);
+    // Balkon ↔ Loggia bzw. Loggia verschoben: der Raum dahinter richtet sich in einem Schritt mit neu ein
+    const e = planEditor.entry(building.id, bi);
+    let furn: PlanOp[] = [];
+    if (e?.base && (op.op === 'balcony.set' || op.op === 'balcony.move')) {
+      const ids = modelIds(partsNow(bi));
+      const n = e.ops.length;
+      furn = loggiaFurnishOps(e.base, e.ops, op, (k) => editId('nf', `loggia:${op.id}:${n}:${k}`, (x) => ids.has(x) || ids.has(`${x}.r`) || ids.has(`${x}.d`)));
+    }
+    const ok = furn.length ? planEditor.pushGroup(building.id, bi, [op, ...furn], 'furnish') : planEditor.push(building.id, bi, op);
     if (ok) { history = [...history, bi]; undone = []; note = null; }
     else note = t('This change does not fit here.');
     return ok;
@@ -156,14 +171,14 @@
     if (!svg || !sideNow) return;
     const p = at(e);
     if (!drag) {
-      if (adding && !readOnly) ghost = p.y >= PAD && p.y <= PAD + elevH + GAP + (INSIDE + OUTSIDE) * S ? newWindowAt(now.blocks, sideNow, (p.x - PAD - LABEL) / S) : null;
+      if (adding && !readOnly) ghost = p.y >= PAD && p.y <= PAD + elevH + GAP + (INSIDE + OUTSIDE) * S ? newWindowAt(now.blocks, sideNow, (p.x - PAD - LABEL) / S, rasterOf) : null;
       return;
     }
     if (!drag.moved && Math.hypot(p.x - drag.x, p.y - drag.y) < 3) return;
     drag.moved = true;
     const du = (p.x - drag.x) / S;
     let op: PlanOp | null;
-    if (drag.kind === 'window') op = dragWindow(now.blocks, sideNow, drag.item as EditWindow, du);
+    if (drag.kind === 'window') op = dragWindow(now.blocks, sideNow, drag.item as EditWindow, du, rasterOf);
     else {
       const r = dragBalcony(now.blocks, sideNow, drag.item as EditBalcony, du, drag.plan ? INSIDE - (p.y - stripTop) / S : null);
       op = r.op;
@@ -208,7 +223,8 @@
     const w = sideNow?.walls.find((x) => x.blockIndex === selWindow.blockIndex && x.partIndex === selWindow.partIndex && x.wall.id === selWindow.wallId);
     if (!part || !f || !w) return;
     const right = e.key === 'ArrowRight';
-    const tt = stepWindowT(part, f, (right ? 1 : -1) * (w.k > 0 ? 1 : -1) as 1 | -1, e.shiftKey);
+    const dir = (right ? 1 : -1) * (w.k > 0 ? 1 : -1) as 1 | -1;
+    const tt = (e.shiftKey ? null : stepWindowRaster(part, f, dir, rasterOf(part, f.wallId))) ?? stepWindowT(part, f, dir, e.shiftKey);
     if (tt !== null) commit(selWindow.blockIndex, { op: 'window.move', id: f.id, t: tt });
   }
 
@@ -241,6 +257,32 @@
   const hasDoor = (f: EditWindow): boolean => { const p = partsNow(f.blockIndex)[f.partIndex]; const m = p?.windows.find((x) => x.id === f.id); return !!(p && m && windowPartner(p, m)); };
   const isSel = (kind: Sel['kind'], id: string, bi: number) => sel?.kind === kind && sel.id === id && sel.blockIndex === bi;
   const floorsOfWall = (bi: number) => floors.get(bi) ?? [];
+  /** Raster beim Ziehen eines Fensters bzw. beim Einfügen: Linien der Wand in der Ansicht (u) */
+  const rasterWall = $derived.by(() => {
+    if (!sideNow) return null;
+    const f = drag?.moved && drag.kind === 'window' ? (drag.item as EditWindow) : null;
+    const ref = f ? { blockIndex: f.blockIndex, partIndex: f.partIndex, wallId: f.wallId } : adding && ghost ? { blockIndex: ghost.blockIndex, partIndex: sideNow.walls.find((w) => w.blockIndex === ghost!.blockIndex && w.wall.id === ghost!.wallId)?.partIndex ?? 0, wallId: ghost.wallId } : null;
+    if (!ref) return null;
+    const w = sideNow.walls.find((x) => x.blockIndex === ref.blockIndex && x.partIndex === ref.partIndex && x.wall.id === ref.wallId);
+    const part = partsNow(ref.blockIndex)[ref.partIndex];
+    const r = part && w ? wallRaster(part, ref.wallId, rasterOf(part, ref.wallId)) : null;
+    if (!r || !w) return null;
+    return { blockIndex: ref.blockIndex, lines: rasterLines(r, r.lo, r.hi).map((l) => ({ u: w.uA + w.k * l.t, kind: l.kind })).filter((l) => l.u >= -0.5 && l.u <= (sideNow?.width ?? 0) + 0.5) };
+  });
+  // ---- Raster dieser Seite ----
+  const sideDir = $derived<Side | null>(sideNow ? sideOf(sideNow.n, rotation) : null);
+  const sideGrid = $derived(sideDir ? design?.gridSides?.[sideDir] ?? 'all' : 'all');
+  const allGrid = $derived(design?.grid ?? DEFAULT_FACADE_GRID);
+  const gridOptions = $derived([{ value: 'all', label: `${t('Like the building')} (${t(FACADE_GRID_LABEL[allGrid])})` }, ...FACADE_GRIDS.map((g) => ({ value: g, label: g === 'plan' ? t('No grid') : t(FACADE_GRID_LABEL[g]) }))]);
+  function setSideGrid(v: string) {
+    if (!sideDir || !onDesign) return;
+    const next = { ...(design?.gridSides ?? {}) };
+    if (v === 'all') delete next[sideDir];
+    else next[sideDir] = v as FacadeGrid;
+    onDesign({ gridSides: Object.keys(next).length ? next : undefined });
+  }
+  const minorOptions = MINOR_GRIDS.map((m) => ({ value: String(m), label: `${formatNumber(m * 100, 2)} cm` }));
+
   const multi = $derived((side?.blocks.length ?? 0) > 0 && Math.max(...[...floors.values()].map((f) => f.filter((x) => !x.commercial).length), 0) > 1);
 </script>
 
@@ -258,6 +300,15 @@
       <IconButton icon="redo" size="small" label={t('Redo')} disabled={redoBlock === undefined} onclick={redo} />
     {/if}
   </div>
+  {#if onDesign}
+    <!-- Fassadenraster dieser Seite (übergeordnet, je Seite) und Feinraster (untergeordnet, für das Gebäude) -->
+    <div class="grids">
+      <label><span>{t('Grid of this side')}</span>
+        <div class="sel g"><Select stretch size="small" ariaLabel={t('Grid of this side')} value={sideGrid} disabled={readOnly} options={gridOptions} onchange={setSideGrid} /></div></label>
+      <label><span>{t('Fine grid')}</span>
+        <div class="sel m"><Select stretch size="small" ariaLabel={t('Fine grid')} value={String(minorGridOf(design))} disabled={readOnly} options={minorOptions} onchange={(v) => onDesign?.({ gridMinor: Number(v) })} /></div></label>
+    </div>
+  {/if}
 
   <div class="sheet" bind:clientWidth={boxW}>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -269,6 +320,13 @@
           <rect class="wall" class:shop={fl.commercial} class:gallery={w.gallery} x={X(w.u0)} y={Y(fl.z + fl.h)} width={(w.u1 - w.u0) * S} height={fl.h * S} />
         {/each}
       {/each}
+      {#if rasterWall}
+        {@const fls = floorsOfWall(rasterWall.blockIndex)}
+        {@const top = fls.length ? Math.max(...fls.map((x) => x.z + x.h)) : 0}
+        <g class="raster" pointer-events="none">
+          {#each rasterWall.lines as l, i (i)}<line class={l.kind} x1={X(l.u)} x2={X(l.u)} y1={Y(top) - (l.kind === 'major' ? 8 : 4)} y2={Y(0)} />{/each}
+        </g>
+      {/if}
       {#each side.blocks as bi (bi)}
         {#each floorsOfWall(bi) as fl, fi (fi)}
           {#if bi === side.blocks[0]}<text class="lv" x={PAD + LABEL - 6} y={Y(fl.z + fl.h / 2) + 3} text-anchor="end">{fi === 0 ? t('GF') : fi}</text>{/if}
@@ -420,6 +478,13 @@
   .win.on rect, .pwin.on rect { fill: var(--petrol-10); stroke: var(--petrol-100); stroke-width: 2; }
   .door { fill: var(--fog-25); stroke: var(--fog-150); stroke-width: 1; }
   .door.back { fill: var(--fog-50); }
+  .raster line { stroke: var(--ui-select); stroke-width: 0.75; stroke-opacity: 0.35; }
+  .raster line.major { stroke-width: 1.5; stroke-opacity: 0.85; }
+  .raster line.centre { stroke-opacity: 0.6; stroke-dasharray: 3 3; }
+  .grids { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-top: 8px; }
+  .grids label { display: flex; align-items: center; gap: 8px; font-size: var(--p-schrift-12); color: var(--graphite-75); }
+  .grids .sel.g { width: 220px; min-width: 0; }
+  .grids .sel.m { width: 104px; min-width: 0; }
   .recess { fill: var(--fog-75); stroke: var(--fog-150); stroke-width: 1; }
   .recess.on { stroke: var(--petrol-100); stroke-width: 2; }
   .bal { cursor: ew-resize; }

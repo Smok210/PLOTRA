@@ -136,7 +136,10 @@ export function planSignature(b: BuildingObject, legalState: LegalState, streetN
   // „wie im Grundriss“ ausdrücklich gewählt = `grid:none`
   const fd = b.properties?.facadeDesign as FacadeDesign | undefined;
   const grid = facadeGridOption(fd);
-  return `${buildingSignature(b)}|${JSON.stringify([legalState, environmentBody(streetNoise, wind)])}${grid ? `|grid:${grid.fieldMm}:${grid.widthsMm.join(',')}` : fd?.grid === 'plan' ? '|grid:none' : ''}`;
+  // Raster je Seite (13.12.2026): nur angehängt, wenn eine Seite ein eigenes hat
+  const sides = planGridOption(fd)?.sides;
+  const sideSig = sides ? `|sides:${Object.entries(sides).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, g]) => `${k}=${g ? g.fieldMm : 'none'}`).join(',')}` : '';
+  return `${buildingSignature(b)}|${JSON.stringify([legalState, environmentBody(streetNoise, wind)])}${grid ? `|grid:${grid.fieldMm}:${grid.widthsMm.join(',')}` : fd?.grid === 'plan' ? '|grid:none' : ''}${sideSig}`;
 }
 
 function validStreetNoise(v: unknown): StreetNoiseSetting {

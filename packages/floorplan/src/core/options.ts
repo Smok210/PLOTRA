@@ -18,13 +18,30 @@ function liftStoreys(v: unknown, fallback: number | null): number | null {
   return typeof v === 'number' && Number.isInteger(v) && v >= 1 ? v : fallback;
 }
 
-/** Fassadenraster prüfen: Feldmaß 1875–6000 mm, 1–3 Breiten 760–3010 mm (aufsteigend, ohne Doppel); sonst keins */
-function facadeGrid(v: unknown): FacadeGridOption | null {
+/** ein Feldraster prüfen: Feldmaß 1875–6000 mm, 1–3 Breiten 760–3010 mm (aufsteigend, ohne Doppel); sonst keins */
+function gridSpec(v: unknown): { fieldMm: number; widthsMm: number[] } | null {
   if (!v || typeof v !== 'object') return null;
   const o = v as { fieldMm?: unknown; widthsMm?: unknown };
   if (typeof o.fieldMm !== 'number' || !Number.isFinite(o.fieldMm) || o.fieldMm < 1875 || o.fieldMm > 6000) return null;
   const ws = Array.isArray(o.widthsMm) ? [...new Set(o.widthsMm.filter((w): w is number => typeof w === 'number' && Number.isFinite(w) && w >= 760 && w <= 3010 && w < (o.fieldMm as number)).map(Math.round))].sort((a, b) => a - b).slice(0, 3) : [];
   return ws.length ? { fieldMm: Math.round(o.fieldMm), widthsMm: ws } : null;
+}
+/** Fassadenraster prüfen: allgemeines Raster (gridSpec) und je Seite eins oder null (kein Raster); ohne beides keins */
+function facadeGrid(v: unknown): FacadeGridOption | null {
+  if (!v || typeof v !== 'object') return null;
+  const base = gridSpec(v);
+  const raw = (v as { sides?: unknown }).sides;
+  const sides: NonNullable<FacadeGridOption['sides']> = {};
+  if (raw && typeof raw === 'object') {
+    for (const k of ['N', 'E', 'S', 'W'] as const) {
+      const x = (raw as Record<string, unknown>)[k];
+      if (x === null) sides[k] = null;
+      else if (x !== undefined) { const g = gridSpec(x); if (g) sides[k] = g; }
+    }
+  }
+  const hasSides = Object.keys(sides).length > 0;
+  if (!base && !hasSides) return null;
+  return { ...(base ?? { fieldMm: 0, widthsMm: [] }), ...(hasSides ? { sides } : {}) };
 }
 
 /** GenInput.options (partial, possibly from old UI state) → complete ProjectOptions. Invalid values fall back to defaults. */

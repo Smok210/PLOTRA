@@ -12,6 +12,9 @@
  */
 import { Router } from 'express';
 import { z } from 'zod';
+
+/** Feldraster: Feldmaß und Fensterbreiten in mm (Dok. 94 §7 Schritt 1) */
+const gridSpecSchema = z.object({ fieldMm: z.number().min(1875).max(6000), widthsMm: z.array(z.number().min(760).max(3010)).min(1).max(3) }).strict();
 import type { Ctx } from '../context.js';
 import { PERMISSIONS } from '../db.js';
 import { authOf, requireAuth } from '../lib/auth.js';
@@ -103,7 +106,16 @@ export function floorplanRouter(ctx: Ctx): Router {
          */
         streetNoise: z.enum(['quiet', 'moderate', 'loud', 'very_loud']).optional(),
         /** Fassadenraster aus der Fassadengestaltung des Gebäudes (Dok. 94 §7 Schritt 1): Feldmaß und Fensterbreiten in mm */
-        facadeGrid: z.object({ fieldMm: z.number().min(1875).max(6000), widthsMm: z.array(z.number().min(760).max(3010)).min(1).max(3) }).strict().optional(),
+        // je Seite ein eigenes Raster oder null (kein Raster); fieldMm 0 mit leeren Breiten = nur die Seiten (Nutzer 13.12.2026)
+        facadeGrid: z
+          .object({
+            fieldMm: z.number().min(0).max(6000),
+            widthsMm: z.array(z.number().min(760).max(3010)).max(3),
+            sides: z.object(Object.fromEntries((['N', 'E', 'S', 'W'] as const).map((k) => [k, gridSpecSchema.nullable().optional()])) as Record<'N' | 'E' | 'S' | 'W', z.ZodOptional<z.ZodNullable<typeof gridSpecSchema>>>).strict().optional()
+          })
+          .strict()
+          .refine((g) => (g.fieldMm === 0 ? g.widthsMm.length === 0 && !!g.sides : g.fieldMm >= 1875 && g.widthsMm.length >= 1), { message: 'facadeGrid: Feldmaß 1875–6000 mm mit Breiten, oder 0 mit Seiten' })
+          .optional(),
         /** Baukörper der übrigen Gebäude des Szenarios (Projekt-Koordinaten, Traufhöhe) für die Besonnung (UMW-B5) */
         scenarioPrisms: z
           .array(z.object({ polygon: z.array(z.object({ x: z.number().finite(), y: z.number().finite() })).min(3).max(400), height: z.number().min(0).max(1000), base: z.number().min(0).max(1000).optional() }))

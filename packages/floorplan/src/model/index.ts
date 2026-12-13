@@ -1207,7 +1207,13 @@ export interface HochhausAssessment {
 
 /** Partial user input; missing fields fall back to DEFAULT_PROJECT_OPTIONS field by field. */
 /** Fassadenraster: Fenster auf Feldmitten je Fassadenlinie, Breiten aus der Familie (gen/detail/windows.ts) */
-export interface FacadeGridOption { fieldMm: Mm; widthsMm: Mm[] }
+export interface FacadeGridOption {
+  /** Feldmaß; 0 = ohne allgemeines Raster (dann nur die Seiten in `sides`) */
+  fieldMm: Mm;
+  widthsMm: Mm[];
+  /** Raster je Fassadenseite (Himmelsrichtung der Außennormalen); null = Seite ohne Raster (Nutzer 13.12.2026) */
+  sides?: Partial<Record<'N' | 'E' | 'S' | 'W', { fieldMm: Mm; widthsMm: Mm[] } | null>>;
+}
 
 export interface ProjectOptionsInput {
   storage?: Partial<StorageOptions>;
