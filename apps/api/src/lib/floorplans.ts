@@ -49,6 +49,8 @@ export interface FloorplanModule {
   createServerGenerator(o?: { workers?: number; deriveStorePath?: string }): GeneratorLike;
   resultToDTO(r: GenResultLike, frame: unknown, ctx: { buildingId: string; blockIndex: number; attribution: string | null; maxVariants?: number }): FloorplanDTO;
   placeDTO<T>(dto: T, frame: unknown, skew?: unknown[]): T;
+  /** Bauteilmodell durch eine Abbildung des Gebäuderahmens (Gelenk-Scherung); optional (ältere Pakete: Modell bleibt rechteckig) */
+  warpModel?<M>(md: M, f: (p: Pt) => Pt): M;
   /** Filter der Kandidaten vor der Auswahl (schiefe Ecken: nur Varianten, die sich regelsicher zurückdrehen lassen); optional (ältere Pakete) */
   skewAcceptor?(frame: unknown, skew: unknown[] | undefined): ((v: any) => boolean) | null;
   attributionText(): string | null;
@@ -912,8 +914,13 @@ function placeMitred<T>(mod: FloorplanModule, dto: T, frame: unknown, skew: unkn
   const placed = b.covered?.length ? coverDTO(placed1, b.covered) : placed1;
   if (!b.mitre) return placed;
   const f = mitreWarp(b.mitre.line[0], b.mitre.line[1], b.mitre);
-  const walk = (v: unknown): unknown => {
-    if (Array.isArray(v)) return v.map(walk);
+  const walk = (v: unknown, key?: string): unknown => {
+    if (Array.isArray(v)) {
+      // Bauteilmodell (variants[].model): Wände, Öffnungen, Möbel über den Rahmen mitscheren (Nutzer 13.12.2026: sonst zeichnete die App
+      // die Wände am Gelenk rechtwinklig, die Räume schräg – die Flügel eines Verbunds überlappten an der Fuge)
+      if (key === 'model' && mod.warpModel) return v.map((md) => (md && typeof md === 'object' && (md as { frame?: unknown }).frame ? mod.warpModel!(md, f) : md));
+      return v.map((x) => walk(x));
+    }
     if (v && typeof v === 'object') {
       const o = v as Record<string, unknown>;
       if (typeof o.x === 'number' && typeof o.y === 'number' && Object.keys(o).every((k) => k === 'x' || k === 'y' || k === 'z')) {
@@ -921,9 +928,9 @@ function placeMitred<T>(mod: FloorplanModule, dto: T, frame: unknown, skew: unkn
         return { ...o, x: q.x, y: q.y };
       }
       const out: Record<string, unknown> = {};
-      // Bauteilmodell: lokale Punkte über den affinen Rahmen {o, ox, oy} – der Rahmen darf nicht geschert werden (das Modell bliebe
-      // sonst verzerrt); das Modell bleibt am Gelenk rechteckig
-      for (const [k, x] of Object.entries(o)) out[k] = k === 'frame' ? x : walk(x);
+      // Bauteilmodell ohne warpModel (ältere Pakete): lokale Punkte über den affinen Rahmen {o, ox, oy} – der Rahmen darf nicht geschert
+      // werden (das Modell bliebe sonst verzerrt); das Modell bleibt am Gelenk rechteckig
+      for (const [k, x] of Object.entries(o)) out[k] = k === 'frame' ? x : walk(x, k);
       return out;
     }
     return v;

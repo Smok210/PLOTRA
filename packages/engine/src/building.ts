@@ -900,13 +900,27 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
     // Abschnitt ganz ohne Ersatz (U: Zweispänner 13,8 m mit 2 × 3 Zi ohne Grundriss): dieselben Felder je eine Stufe kleiner. Auch
     // am Eckabschnitt (Nutzer 13.12.2026, gezeichnete Linien: Dresden Haus 1 mit zwei Knicken, Ecken mit 2 × 3 Zi auf 107 m² NUF –
     // „Wohnungen passen nicht“, die Ecke blieb ohne Grundriss, weil die Eckteilung keinen Ersatz hatte)
-    if (plan.teilung?.fields.length && !plan.teilung.alt && plan.teilung.access !== 'laubengang') {
-      const ORDER: UnitType[] = ['Studio', '1-bed', '2-bed', '3-bed', '4-bed'];
-      const fields = plan.teilung.fields.map((f) => {
-        const k = ORDER.indexOf(f.unitType as UnitType);
-        return k > 1 ? { ...f, unitType: ORDER[k - 1]! } : f;
-      });
-      if (fields.some((f, i) => f.unitType !== plan.teilung!.fields[i]!.unitType)) plan.teilung.alt = { ...plan.teilung, fields } as Teilung;
+    // Ebenso am Ende einer kurzen Ersatzkette (U 40/25/40, Giebelabschnitt 14,3 m: 3 + 2 Zi, Ersatz 2 + 2 Zi – beide „Wohnungen passen
+    // nicht“ auf 134 m² NUF; der Server probiert bis zu vier Ersatzteilungen)
+    if (plan.teilung?.fields.length && plan.teilung.access !== 'laubengang') {
+      let last: Teilung = plan.teilung;
+      let depth = 0;
+      while (last.alt) {
+        last = last.alt;
+        depth++;
+      }
+      if (depth < 2) {
+        const ORDER: UnitType[] = ['Studio', '1-bed', '2-bed', '3-bed', '4-bed'];
+        const fields = last.fields.map((f) => {
+          const k = ORDER.indexOf(f.unitType as UnitType);
+          return k > 1 ? { ...f, unitType: ORDER[k - 1]! } : f;
+        });
+        if (fields.some((f, i) => f.unitType !== last.fields[i]!.unitType)) {
+          const { alt: _a, ...base } = last;
+          void _a;
+          last.alt = { ...base, fields } as Teilung;
+        }
+      }
     }
     if (lgAltPick && plan.teilung?.access === 'laubengang' && !plan.teilung.alt) {
       let last = plan.teilung;
