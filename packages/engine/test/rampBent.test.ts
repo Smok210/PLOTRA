@@ -49,3 +49,23 @@ describe('Form der gebogenen Rampe (Editor)', () => {
     }
   });
 });
+
+describe('Bogen unten (Längsrampe um die Ecke)', () => {
+  it('gerade an der Wand, dann 90° in die Gasse; Länge 21 m; Form lesbar', async () => {
+    const { rampMouthBent, bendShape, RAMP_MOUTH_TAIL } = await import('../src/garage');
+    const straight = [{ x: 5, y: 0.42 }, { x: 5, y: 3.92 }, { x: 26, y: 3.92 }, { x: 26, y: 0.42 }];
+    const r = rampMouthBent(straight, -1, { angle: 90, radius: 5 });
+    expect(r.at).toBe('mouth');
+    // Portal bleibt
+    expect(r.bend[0]!.x).toBeCloseTo(5, 6);
+    // Mündung zeigt nach +y (von der Wand weg in die Garage)
+    const d = { x: (r.ramp[2]!.x + r.ramp[3]!.x - r.ramp[0]!.x - r.ramp[1]!.x) / 2, y: (r.ramp[2]!.y + r.ramp[3]!.y - r.ramp[0]!.y - r.ramp[1]!.y) / 2 };
+    expect(d.y).toBeCloseTo(RAMP_MOUTH_TAIL, 3);
+    expect(Math.abs(d.x)).toBeLessThan(1e-6);
+    const sh = bendShape(r.bend)!;
+    expect(sh.spec.at).toBe('mouth');
+    expect(sh.spec.angle).toBeCloseTo(90, 0);
+    expect(sh.spec.radius).toBeCloseTo(5, 1);
+    expect(sh.turn).toBe(-1);
+  });
+});

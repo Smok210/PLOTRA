@@ -70,5 +70,5 @@ export function rampBendOf(g: { ramp: readonly Point2[] | null; rampBend?: reado
 
 /** gebogene Rampe am Zeiger `p` (Welt) */
 export function followBentRamp(s: RampSite, p: Point2, spec?: BendSpec) {
-  return rampBentFollow(s.outline, s.cores, p, s.width, s.streets, spec);
+  return rampBentFollow(s.outline, s.cores, p, s.width, s.streets, spec, s.buildings);
 }

@@ -65,8 +65,37 @@ export function bendLength(bend: Ring): number {
  */
 export function rampPartSections(part: { ramp: Ring; bend: Ring | null }, slope = 1 / RAMP_SLOPE): { open: Ring[]; covered: Ring | null; cut: [P, P] | null } {
   if (!part.bend) { const s = rampSections(part.ramp, slope); return { open: [s.open], covered: s.covered, cut: s.cut }; }
-  const s = rampSections(part.ramp, slope, Math.max(0, rampCoverFrom(slope) - bendLength(part.bend)));
+  const from = rampCoverFrom(slope);
+  // Bogen unten (gerades Stück an der Wand, dann der Bogen): der Deckenbeginn liegt im Bogenring – offen nur bis dorthin
+  if (bendLength(part.bend) > from + 0.1) {
+    const b = bendUntil(part.bend, from);
+    return { open: [b.open], covered: part.ramp, cut: b.cut };
+  }
+  const s = rampSections(part.ramp, slope, Math.max(0, from - bendLength(part.bend)));
   return { open: [part.bend, ...(s.open[1] === s.open[2] ? [] : [s.open])], covered: s.covered, cut: s.cut };
+}
+
+/** Bogenring bis `at` m längs der Mittellinie (offener Teil) und die Schnittlinie dort */
+export function bendUntil(bend: Ring, at: number): { open: Ring; cut: [P, P] } {
+  const n = bend.length / 2;
+  const s0: P[] = [bend[0]!], s1: P[] = [bend[bend.length - 1]!];
+  const mid = (k: number): P => [(bend[k]![0] + bend[bend.length - 1 - k]![0]) / 2, (bend[k]![1] + bend[bend.length - 1 - k]![1]) / 2];
+  let acc = 0;
+  for (let k = 0; k + 1 < n; k++) {
+    const L = Math.hypot(mid(k + 1)[0] - mid(k)[0], mid(k + 1)[1] - mid(k)[1]);
+    if (acc + L >= at) {
+      const f = L > 0 ? (at - acc) / L : 0;
+      const lp = (p: P, q: P): P => [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f];
+      const c0 = lp(bend[k]!, bend[k + 1]!), c1 = lp(bend[bend.length - 1 - k]!, bend[bend.length - 2 - k]!);
+      s0.push(c0);
+      s1.push(c1);
+      return { open: [...s0, ...s1.reverse()], cut: [c0, c1] };
+    }
+    acc += L;
+    s0.push(bend[k + 1]!);
+    s1.push(bend[bend.length - 2 - k]!);
+  }
+  return { open: bend, cut: [bend[n - 1]!, bend[n]!] };
 }
 
 /** Querstriche eines Rampenbogens je `step` m Mittellinie (Gefälle wie beim geraden Stück) */

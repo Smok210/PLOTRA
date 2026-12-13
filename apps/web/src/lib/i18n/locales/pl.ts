@@ -5598,5 +5598,7 @@ const dict: Record<string, string> = {
   "Make the ramp curved (90°)": "Rampa łukowa (90°)",
   "Drag to change the bend angle": "Przeciągnij, aby zmienić kąt łuku",
   "Drag to change the bend radius": "Przeciągnij, aby zmienić promień łuku",
+  "Curve the ramp at the bottom into the aisle": "Zakręć rampę na dole w stronę alejki",
+  "Curve the ramp at the entrance instead": "Zamiast tego łuk przy wjeździe",
 };
 export default dict;

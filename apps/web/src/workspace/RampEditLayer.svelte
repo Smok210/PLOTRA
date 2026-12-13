@@ -8,7 +8,7 @@
   import type { BasementGarage } from '../lib/workspace/basementPlan';
   import { localOf, worldOf } from '@plotra/engine/basement';
   import { followBentRamp, followRamp, rampSiteOf, type RampSite } from '../lib/workspace/garageRamp';
-  import { bendShape, rampBentAt, rampBentProblem, RAMP_BEND_INNER_R } from '@plotra/engine/garage';
+  import { bendAngleToFrame, bendShape, garageFrame, rampBentAt, rampBentProblem, rampMouthBent, RAMP_BEND_INNER_R } from '@plotra/engine/garage';
   import { formatNumber } from '../lib/util/math';
   import { t } from '../lib/i18n/index.svelte';
 
@@ -49,7 +49,7 @@
     const sh = bw ? bendShape(bw) : null;
     const n = g.bend ? g.bend.length / 2 : 0;
     const midOf = (k: number): [number, number] => { const a = bend![k]!, b = bend![bend!.length - 1 - k]!; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; };
-    const handles = bend && sh ? { angle: midOf(n - 1), radius: midOf(Math.floor((n - 1) / 2)) } : null;
+    const handles = bend && sh ? { angle: midOf(n - 1), radius: midOf(sh.midIndex) } : null;
     return { id: g.id, ring, bend, c, local: [...g.ramp!, ...(g.bend ?? [])], shape: sh, handles };
   }));
 
@@ -73,13 +73,13 @@
     const q = toPlan(e.clientX, e.clientY);
     if (!q) return;
     const w = W(unrot(q.x, q.y));
-    const { p, u, width, turn, centre } = sd.shape;
+    const { p, u, width, turn, centre, arcStart: A } = sd.shape;
     let spec = { ...sd.shape.spec };
     const ut = { x: u.x * turn, y: u.y * turn }, nn = { x: -u.y, y: u.x };
-    const dx = w.x - p.x, dy = w.y - p.y;
+    const dx = w.x - A.x, dy = w.y - A.y;
     if (sd.kind === 'angle') {
       // Winkel um den Bogenmittelpunkt, ab der Einfahrt gemessen, auf 15° gerastet
-      const a0 = Math.atan2(p.y - centre.y, p.x - centre.x), a1 = Math.atan2(w.y - centre.y, w.x - centre.x);
+      const a0 = Math.atan2(A.y - centre.y, A.x - centre.x), a1 = Math.atan2(w.y - centre.y, w.x - centre.x);
       let da = ((a1 - a0) * 180) / Math.PI;
       // Drehsinn des Bogens: positiv in Fahrtrichtung
       const sgn = (ut.x * nn.y - ut.y * nn.x) > 0 ? -1 : 1;
@@ -110,7 +110,10 @@
   let drag = $state<{ id: string; pointer: number; site: RampSite; bent: boolean; spec?: { angle: number; radius: number } } | null>(null);
   let preview = $state<{ ring: [number, number][]; bendRing: [number, number][] | null; ramp: Point2[]; bend: Point2[] | null; ok: boolean; label: string; at: [number, number] } | null>(null);
 
-  /** gerade ↔ gebogen (Nutzer 13.12.2026): neue Lage an derselben Stelle, Drehrichtung wie die Engine sie am nächsten findet */
+  /**
+   * Form umschalten: gerade → Bogen unten (Vorgabe, Nutzer 13.12.2026: die Längsrampe führt unten um die Ecke in die Fahrgasse) → Bogen
+   * an der Einfahrt → gerade. Der Bogen unten behält Portal und Richtung der geraden Rampe und dreht von der Wand weg.
+   */
   function toggleBend(e: MouseEvent, id: string) {
     e.stopPropagation();
     const it = items.find((x) => x.id === id);
@@ -120,12 +123,29 @@
     const n = it.local.length;
     const cl = it.local.reduce((s0, q) => ({ x: s0.x + q[0] / n, y: s0.y + q[1] / n }), { x: 0, y: 0 });
     const p = W(cl);
-    if (it.bend) {
+    if (!it.bend) {
+      const straight = it.local.slice(0, 4).map(([x, y]) => W({ x, y }));
+      const m0 = { x: (straight[0]!.x + straight[1]!.x) / 2, y: (straight[0]!.y + straight[1]!.y) / 2 };
+      const m1 = { x: (straight[2]!.x + straight[3]!.x) / 2, y: (straight[2]!.y + straight[3]!.y) / 2 };
+      const L = Math.hypot(m1.x - m0.x, m1.y - m0.y) || 1;
+      const d0 = { x: (m1.x - m0.x) / L, y: (m1.y - m0.y) / L };
+      const frame = garageFrame(site.outline);
+      for (const turn of [1, -1] as const) {
+        const r = rampMouthBent(straight, turn, { angle: bendAngleToFrame(d0, turn, frame), radius: RAMP_BEND_INNER_R });
+        if (!rampBentProblem(site.outline, site.cores, r, site.width)) return oncommit(id, r.ramp, r.bend);
+      }
+      const fb = followBentRamp(site, p, { angle: 0, radius: RAMP_BEND_INNER_R, at: 'mouth' });
+      if (fb && !fb.problem) return oncommit(id, fb.ramp, fb.bend);
+      const fp = followBentRamp(site, p);
+      if (fp && !fp.problem) oncommit(id, fp.ramp, fp.bend);
+    } else if (it.shape?.spec.at === 'mouth') {
+      const fp = followBentRamp(site, p);
+      if (fp && !fp.problem) return oncommit(id, fp.ramp, fp.bend);
       const fr = followRamp(site, p);
       if (fr && !fr.problem) oncommit(id, fr.ramp, null);
     } else {
-      const fr = followBentRamp(site, p);
-      if (fr && !fr.problem) oncommit(id, fr.ramp, fr.bend);
+      const fr = followRamp(site, p);
+      if (fr && !fr.problem) oncommit(id, fr.ramp, null);
     }
   }
 
@@ -202,8 +222,8 @@
     <circle cx={c[0]} cy={c[1]} r={px * 7} fill={PAL.white} stroke={PAL.petrol100} stroke-width={px * 2} pointer-events="none" />
     <path d={`M${c[0] - px * 3.5} ${c[1]}H${c[0] + px * 3.5}M${c[0]} ${c[1] - px * 3.5}V${c[1] + px * 3.5}`} stroke={PAL.petrol100} stroke-width={px * 1.5} pointer-events="none" />
     <!-- gerade ↔ gebogen -->
-    <g class="ramp-toggle" role="button" tabindex="0" aria-label={it.bend ? t('Make the ramp straight') : t('Make the ramp curved (90°)')} style:cursor="pointer" onclick={(e) => toggleBend(e, it.id)} onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && toggleBend(e as unknown as MouseEvent, it.id)} onpointerdown={(e) => e.stopPropagation()}>
-      <title>{it.bend ? t('Make the ramp straight') : t('Make the ramp curved (90°)')}</title>
+    <g class="ramp-toggle" role="button" tabindex="0" aria-label={!it.bend ? t('Curve the ramp at the bottom into the aisle') : it.shape?.spec.at === 'mouth' ? t('Curve the ramp at the entrance instead') : t('Make the ramp straight')} style:cursor="pointer" onclick={(e) => toggleBend(e, it.id)} onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && toggleBend(e as unknown as MouseEvent, it.id)} onpointerdown={(e) => e.stopPropagation()}>
+      <title>{!it.bend ? t('Curve the ramp at the bottom into the aisle') : it.shape?.spec.at === 'mouth' ? t('Curve the ramp at the entrance instead') : t('Make the ramp straight')}</title>
       <circle cx={c[0] + px * 20} cy={c[1]} r={px * 7} fill={PAL.white} stroke={PAL.petrol100} stroke-width={px * 2} />
       {#if it.bend}
         <path d={`M${c[0] + px * 20} ${c[1] + px * 3.5}V${c[1] - px * 3.5}`} stroke={PAL.petrol100} stroke-width={px * 1.5} fill="none" />
