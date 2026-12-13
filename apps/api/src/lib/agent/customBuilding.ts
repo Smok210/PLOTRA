@@ -72,7 +72,7 @@ export const stackJson = {
       toFloor: { type: 'integer', description: 'polygon: last floor (default: top).' },
       depth: { type: 'number', description: 'staffel/ruecksprung/auskragung: metres.' },
       sides: sideJson,
-      keepCoreSide: { type: 'boolean', description: 'staffel: the facade with the stair core stays flush (no set-back there), so the set-back floor gets floor plans. Set true unless the user explicitly wants the set-back on every side.' },
+      keepCoreSide: { type: 'boolean', description: 'staffel: the facade with the stair core stays flush (no set-back there), so the set-back floor gets floor plans. Stair cores at the facade always stay flush anyway; the flag also keeps free-standing cores (point houses) flush. Set true unless the user explicitly wants the set-back on every side.' },
       degPerFloor: { type: 'number', description: 'drehung: degrees per floor, −45…45 (2–6 is a typical twist).' },
       polygon: { type: 'array', items: ptJson, description: 'polygon: outline points in metres.' },
     },

@@ -5685,5 +5685,9 @@ const dict: Record<string, string> = {
   "Refurnished {n} rooms.": "{n} rum möblerade om.",
   "{n} room(s) without a fitting standard furnishing.": "{n} rum utan passande standardmöblering.",
   "{n} clearance(s) remain short.": "{n} rörelseyta/-ytor är fortfarande för snäva.",
+  "Room type · heating room": "Rumstyp · pannrum",
+  "Room type · other": "Rumstyp · övrigt",
+  "Upper floor dashed": "Övre plan streckat",
+  "Stair cores at the facade always stay flush. The switch also keeps the core side flush for free-standing cores (point houses).": "Trapphus vid fasaden ligger alltid i liv. Reglaget håller kärnsidan i liv även för fristående kärnor (punkthus).",
 };
 export default dict;

@@ -222,8 +222,9 @@ function deriveUncached(ctx: SlotContext, lib: readonly UnitPattern[], cert: Lib
   // RFC 013: template-variant instances (option „Vorlagenvarianten“) only go through the additional variant search at
   // the end – the regular GENERIC/zone fallbacks see the base instances exactly as with the option off
   const variantInst = (cert.instancesByType[ctx.unitType] ?? []).filter((i) => i.variant);
+  const headWc = ctx.staffel ? variantInst.filter((i) => i.variant?.id === 'gaeste-wc') : [];
   const baseCert: LibraryCertification = variantInst.length
-    ? { ...cert, instancesByType: { ...cert.instancesByType, [ctx.unitType]: (cert.instancesByType[ctx.unitType] ?? []).filter((i) => !i.variant) } }
+    ? { ...cert, instancesByType: { ...cert.instancesByType, [ctx.unitType]: (cert.instancesByType[ctx.unitType] ?? []).filter((i) => !i.variant) }, ...(headWc.length ? { headWcInstances: headWc } : {}) }
     : cert;
   // D4 (RFC 011): kitchen mode filters the patterns by the kitchen of their contract; 'auto' tries the kitchen of
   // its own (closed / separable bay) before the merged kitchens

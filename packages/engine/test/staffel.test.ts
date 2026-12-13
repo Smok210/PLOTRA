@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { adoptFloorplan } from '../src/adoptFloorplan.js';
 import { dot, norm, polygonArea, sub, type V } from '../src/geometry.js';
-import { coreSideEdges, floorOutlines, stackAdjustedMeshes, stackOps, stackParts, staffelKeptEdges } from '../src/stack.js';
+import { coreSideEdges, floorOutlines, stackAdjustedMeshes, stackOps, stackParts, staffelCoreAtFacade, staffelKeepOp, staffelKeptEdges } from '../src/stack.js';
 import { STAFFEL_BLOCK, STAFFEL_MIX, STAFFEL_MIX_SMALL, isStaffelBlock, staffelBlocks, staffelCenterline, staffelFloors, staffelMixFor, staffelPlanBuilding } from '../src/staffel.js';
 import { generateOnParcel } from '../src/index.js';
 import { FUGE_ID, KEIL_ID } from '../src/knot.js';
@@ -61,32 +61,26 @@ describe('Staffelgeschoss mit Grundriss (Dok. 118)', () => {
     for (const f of s.teilung.fields) for (const q of f.rects.flat().map(Ls)) expect(Math.abs(q.v)).toBeLessThanOrEqual(5.5 + 1e-6);
   });
 
-  it('Staffel rundum: Kern ragt heraus → Felder (A), nur Kerne (B), Kerne auf den Umriss geschnitten (C); Umriss = Rechteck ∪ Kern', () => {
+  it('Staffel rundum mit Kern an der Fassade: Kernseite bleibt bündig (Nutzerregel 13.12.2026), kein herausragender Kern', () => {
     const b = withStack(b0, [{ type: 'staffel', floors: 1, depth: 2 }]);
     const r = staffelBlocks(b)!;
     const s = r.blocks.find((x) => x.blockIndex === 0);
     expect(s).toBeTruthy();
-    expect(s!.width).toBeCloseTo(9, 3);
-    expect(s!.cores.length).toBe(1);
+    expect(s!.width).toBeCloseTo(11, 3);
+    expect(s!.cores).toEqual([]);
+    expect(s!.teilung.cores).toEqual(det0.blocks[0]!.teilung!.cores);
     expect(s!.teilung.fields.length).toBeGreaterThan(0);
-    const B = s!.teilung.alt!;
-    expect(B.fields).toEqual([]);
-    expect(B.cores[0]!.rect).toEqual(s!.teilung.cores[0]!.rect);
-    // C: Kern innerhalb des Staffelrechtecks (kleiner), danach keine weitere Ersatzteilung
-    const C = B.alt!;
-    expect(C.fields).toEqual([]);
-    expect(polygonArea(C.cores[0]!.rect)).toBeLessThan(polygonArea(B.cores[0]!.rect) - 1);
-    expect(C.alt).toBeUndefined();
-    const rectArea = (Math.hypot(s!.centerline[1].x - s!.centerline[0].x, s!.centerline[1].y - s!.centerline[0].y)) * 9;
-    expect(polygonArea(s!.outline)).toBeGreaterThan(rectArea + 1);
-    // stackParts: der veränderte Teil von Abschnitt 0 enthält den Kern
+    // dasselbe wie „Treppenhausseite bündig“
+    const k = staffelBlocks(withStack(b0, [{ type: 'staffel', floors: 1, depth: 2, keepCoreSide: true }]))!.blocks.find((x) => x.blockIndex === 0)!;
+    expect(polygonArea(s!.outline)).toBeCloseTo(polygonArea(k.outline), 6);
+    // stackParts: derselbe Umriss in 3D
     const st = stackParts(b)!;
     const top = st.parts.find((p) => p.blockIndex === 0 && p.modified)!;
     expect(polygonArea(top.polygon)).toBeCloseTo(polygonArea(s!.outline), 1);
   });
 
   it('zu schmal: Abschnitt ohne Grundriss mit Grund', () => {
-    const b = withStack(b0, [{ type: 'staffel', floors: 1, depth: 3 }]);
+    const b = withStack(b0, [{ type: 'staffel', floors: 1, depth: 6 }]);
     const r = staffelBlocks(b)!;
     expect(r.blocks.length).toBe(0);
     expect(r.skipped.some((x) => x.reason === 'too-small')).toBe(true);
@@ -170,16 +164,26 @@ describe('Staffelgeschoss an Ecken und Verbindern (Dok. 118 §7)', () => {
     expect([...g.widths].sort()).toEqual([11, 13]);
   });
 
-  it('Ecke mit Rücksprung auf einer Seite: Teilung nach dem Eckmodul, Kern bleibt, Ersatz nur Kerne', () => {
+  it('Ecke mit Rücksprung auf einer Seite: Teilung nach dem Eckmodul, Kern bleibt; Seiten am Kern springen nicht zurück', () => {
+    let planned = 0;
     for (const side of ['S', 'W', 'N', 'E']) {
-      const s = staffelBlocks(withStack(b0, [{ type: 'staffel', floors: 1, depth: 2, sides: [side] }]))!.blocks.find((x) => x.blockIndex === ci)!;
+      const r = staffelBlocks(withStack(b0, [{ type: 'staffel', floors: 1, depth: 2, sides: [side] }]))!;
+      const s = r.blocks.find((x) => x.blockIndex === ci);
+      // Seite mit dem Kern an der Fassade: bleibt bündig (Nutzerregel 13.12.2026) – kein eigenes Staffelgeschoss
+      if (!s) {
+        expect(r.skipped.find((x) => x.blockIndex === ci)?.reason, side).toBe('no-staffel');
+        continue;
+      }
+      planned++;
       expect(s.teilung.fields.length, side).toBeGreaterThanOrEqual(2);
       expect(s.teilung.cores[0]!.rect).toEqual(det0.blocks[ci]!.teilung!.cores[0]!.rect);
+      expect(s.cores, side).toEqual([]);
       expect(lastAlt(s.teilung)?.fields).toEqual([]);
       // Felder liegen im Staffelvieleck (Toleranz Wandstärke)
       const area = s.teilung.fields.reduce((a, f) => a + f.rects.reduce((b, r) => b + polygonArea(r), 0), 0);
       expect(area).toBeLessThanOrEqual(polygonArea(s.outline) + 1);
     }
+    expect(planned).toBeGreaterThanOrEqual(2);
   });
 
   it('Abschnitte ohne eigenen Kern gehören zum Nachbarn (covers) und werden nicht eigens geplant', () => {
@@ -188,10 +192,12 @@ describe('Staffelgeschoss an Ecken und Verbindern (Dok. 118 §7)', () => {
     for (const j of covered) expect(r.blocks.some((x) => x.covers.includes(j))).toBe(true);
   });
 
-  it('kompakte Ecke rundum (Kern ragt in die Hofterrasse, kurze Schenkel): Grund statt aussichtslosem Generatorlauf', () => {
+  it('Ecke rundum: Hofseiten am Eckkern bleiben bündig (Nutzerregel 13.12.2026), die Ecke bekommt Felder statt Grund', () => {
     const r = staffelBlocks(withStack(b0, [{ type: 'staffel', floors: 1, depth: 2 }]))!;
-    expect(r.skipped.find((x) => x.blockIndex === ci)?.reason).toBe('corner-compact');
-    expect(r.blocks.some((x) => x.blockIndex === ci)).toBe(false);
+    expect(r.skipped.find((x) => x.blockIndex === ci)).toBeUndefined();
+    const s = r.blocks.find((x) => x.blockIndex === ci)!;
+    expect(s.cores).toEqual([]);
+    expect(s.teilung.fields.length).toBeGreaterThanOrEqual(2);
   });
 
   it('Mix nach Fläche je Kern: kleine Staffelgeschosse bekommen kleinere Wohnungen', () => {
@@ -226,6 +232,29 @@ describe('Staffelgeschoss: Treppenhausseite bündig (keepCoreSide, Dok. 118 §9)
     expect(Math.max(...top.map((p) => p.y))).toBeCloseTo(10);
     expect(Math.min(...top.map((p) => p.y))).toBeCloseTo(2);
     expect(stackOps({ properties: { stack: [{ type: 'staffel', floors: 1, depth: 2, keepCoreSide: true }] } })[0]).toMatchObject({ keepCoreSide: true });
+  });
+});
+
+describe('Staffelgeschoss: Kern an der Fassade bleibt immer bündig (Nutzerregel 13.12.2026)', () => {
+  const poly = [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 12 }, { x: 0, y: 12 }];
+  it('Kern an der Längsseite: auch ohne Schalter bündig', () => {
+    const t = { cores: [{ rect: [{ x: 18, y: 0 }, { x: 22, y: 0 }, { x: 22, y: 6 }, { x: 18, y: 6 }] }] };
+    expect(staffelCoreAtFacade(poly, t)).toBe(true);
+    expect(staffelKeepOp({ type: 'staffel', floors: 1, depth: 2 }, poly, t)).toMatchObject({ keepCoreSide: true });
+  });
+  it('Laubengangkern 0,5 m hinter der Kante zählt als Fassadenkern', () => {
+    const t = { cores: [{ rect: [{ x: 18, y: 0.5 }, { x: 22, y: 0.5 }, { x: 22, y: 6 }, { x: 18, y: 6 }] }] };
+    expect(staffelCoreAtFacade(poly, t)).toBe(true);
+  });
+  it('frei stehender Kern (Punkthaus): Wahl bleibt, rundum möglich', () => {
+    const t = { cores: [{ rect: [{ x: 18, y: 4 }, { x: 22, y: 4 }, { x: 22, y: 8 }, { x: 18, y: 8 }] }] };
+    expect(staffelCoreAtFacade(poly, t)).toBe(false);
+    expect(staffelKeepOp({ type: 'staffel', floors: 1, depth: 2 }, poly, t)).toBeNull();
+  });
+  it('Kern nur an der Trennwand zum Nachbarn: kein Fassadenkern', () => {
+    const t = { cores: [{ rect: [{ x: 0, y: 4 }, { x: 4, y: 4 }, { x: 4, y: 8 }, { x: 0, y: 8 }] }] };
+    const party = (a: V, b: V) => a.x === 0 && b.x === 0;
+    expect(staffelCoreAtFacade(poly, t, party)).toBe(false);
   });
 });
 

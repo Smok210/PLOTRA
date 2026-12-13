@@ -61,7 +61,7 @@ export function groundFloorVariants(gp: GroundFloorPlan, plans: Plans, wallT: nu
     if (bl.blockIndex === undefined) continue;
     const up = plans.find((p) => p.blockIndex === bl.blockIndex);
     const parts = up ? parseFpModel(up.variant) : null;
-    if (!up || !parts || parts.length !== 1 || parts[0]!.skew) continue;
+    if (!up || !parts || parts.length !== 1 || parts[0]!.skew?.rectified) continue;
     const v = groundVariant(bl, up.variant, parts[0]!, drw);
     if (v) out.push({ blockIndex: EG_BLOCK + bl.blockIndex, variant: v });
   }
@@ -272,7 +272,9 @@ function pip(p: Pt, r: readonly Pt[]): boolean {
  */
 export function groundFloorEditable(blocks: readonly number[], plans: Plans): boolean {
   const mine = plans.filter((p) => blocks.includes(p.blockIndex));
-  return mine.length > 0 && mine.every((p) => { const parts = parseFpModel(p.variant); return !!parts && parts.length === 1 && !parts[0]!.skew; });
+  // mindestens ein Abschnitt mit einfachem Modell (Nutzer 13.12.2026: „Im Erdgeschoss lässt sich gar nichts auswählen“ – eine schiefe
+  // Ecke sperrte das ganze EG); die übrigen zeigt das Blatt als gesperrte Ebene (PlanSheet groundRest)
+  return mine.length > 0 && mine.some((p) => { const parts = parseFpModel(p.variant); return !!parts && parts.length === 1 && !parts[0]!.skew?.rectified; });
 }
 
 /**

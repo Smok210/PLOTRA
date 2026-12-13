@@ -109,7 +109,7 @@ export const SMALL_ROOM_M2 = 4;
 export const DEFAULT_ROOM_LABEL: Record<string, string> = { NEBENRAUM: 'Nebenraum', ZIMMER: 'Zimmer', ABSTELL: 'Abstellraum', SCHLAFEN: 'Schlafen', KUECHE: 'Küche', BAD: 'Bad', WC: 'WC', HWR: 'HWR', FLUR: 'Flur', DIELE: 'Diele', ESSEN: 'Essen', WOHNEN: 'Wohnen', WOHNKUECHE: 'Wohnküche' };
 
 /** Raumarten des Untergeschosses, aus denen neue Räume Nebenräume werden */
-const UG_SOURCE: ReadonlySet<string> = new Set(['GARAGE', 'NEBENRAUM', 'KELLER', 'KELLERABTEIL', 'FAHRRAD', 'MUELL', 'TECHNIK', 'HAUSANSCHLUSS', 'SCHLEUSE']);
+const UG_SOURCE: ReadonlySet<string> = new Set(['GARAGE', 'NEBENRAUM', 'KELLER', 'KELLERABTEIL', 'FAHRRAD', 'MUELL', 'TECHNIK', 'HEIZUNG', 'SONSTIGES', 'HAUSANSCHLUSS', 'SCHLEUSE']);
 
 // ---- Ergebnis ----
 export interface GraphEditOptions {

@@ -81,6 +81,8 @@
   import RampEditLayer from './RampEditLayer.svelte';
   import { rampBendOf, rampToLocal } from '../lib/workspace/garageRamp';
   import GroundFloorLayer from './GroundFloorLayer.svelte';
+  import { alignRoomPolygons } from '@plotra/planedit/planGraph/align';
+  import { drawFromModel } from '../lib/workspace/planModelDraw';
   import { groundFloorOf, hasGroundFloorPlan } from '../lib/workspace/groundFloorOf';
   import { outerWallThickness as wallOf } from '../lib/workspace/outerWall';
   import { normalizeContextBuildings } from '../lib/scene/contextData';
@@ -295,6 +297,30 @@
   const groundPlans = $derived(ground?.plans ?? null);
   /** EG-Plan: Stützen, Achsen und Briefkästen zeichnet das Blatt zusätzlich (wie das EG-Blatt) */
   const groundGp = $derived(ground?.gp ?? null);
+  /** UG: Wände des 1. Obergeschosses gestrichelt einblenden (Nutzer 13.12.2026: „im UG die Obergeschosse gestrichelt einblenden“) */
+  let showUpper = $state(true);
+  const upperPaths = $derived.by(() => {
+    if (!groundLv || !showUpper || !building) return [];
+    const out: string[] = [];
+    for (const p of plansOnFloor(building, 1)) {
+      let dr: ReturnType<typeof drawFromModel> = null;
+      try { dr = drawFromModel(p.variant); } catch { dr = null; }
+      for (const w of dr?.walls ?? []) out.push(w.ring.map((q, i) => { const [X, Y] = rot(q.x, q.y); return `${i ? 'L' : 'M'}${X.toFixed(2)} ${Y.toFixed(2)}`; }).join(' ') + 'Z');
+    }
+    return out;
+  });
+  /** EG: Garagen des 1. UG, deren Rampe sich hier ziehen lässt (Nutzer 13.12.2026: „Sogar die Rampe sollte sich bearbeiten lassen und der
+   * UG-Grundriss daraufhin anpassen“) – commitRamp plant das UG neu */
+  const egGarages = $derived(groundGp && building && !ws.readOnly ? (ugPlansOf(building, ws.objects, 1)?.lv.garages.filter((g) => !!g.ramp) ?? []) : []);
+  /** EG-Abschnitte ohne bearbeitbares Modell (schiefe Ecke): als gesperrte Ebene gezeichnet, die übrigen bearbeitet der Editor */
+  const groundRest = $derived.by(() => {
+    if (!groundGp || !groundPlans || !building) return null;
+    const have = new Set(groundPlans.map((g) => g.blockIndex - EG_BLOCK));
+    const blocks = groundGp.blocks.filter((b) => b.blockIndex !== undefined && !have.has(b.blockIndex));
+    if (!blocks.length) return null;
+    const pl = effectivePlans(building);
+    return { gp: { ...groundGp, blocks }, plans: pl, wallT: wallOf(pl) };
+  });
   /** Abschnitt des Gebäudes zu einer Abschnittsnummer des Editors (EG: EG_BLOCK + Abschnitt) */
   const srcBlock = (bi: number) => (isStaffelBlock(bi) ? bi - STAFFEL_BLOCK : isBasementBlock(bi) ? -1 : isGroundBlock(bi) ? bi - EG_BLOCK : bi);
   /** während der Berechnung: fertige Abschnitte + vorläufig beste Variante der laufenden; danach die gewählten */
@@ -314,7 +340,9 @@
   /** je Abschnitt: berechneter Plan oder – mit Bearbeitung – die bearbeitete Fassung */
   const shown = $derived(detailed.map((x) => {
     const live = building && mode === 'final' ? planEditor.shown(building.id, x.blockIndex) : null;
-    return live && 'res' in live && live.res.parts ? { ...x, variant: live.res.variant, live } : { ...x, live: null };
+    // Raumgrenzen auf den Modellwänden auch beim Bearbeiten (Nutzer 13.12.2026: „Die Wände auf den Raumgrenzen bei verzerrten /
+    // gedrehten Grundrissen hat noch nicht geklappt“ – alignRoomPolygons lief nur in effectivePlans, nicht auf dem Ergebnis des Editors)
+    return live && 'res' in live && live.res.parts ? { ...x, variant: alignRoomPolygons(live.res.variant), live } : { ...x, live: null };
   }));
   // gespeicherte Bearbeitung ohne geladene Ausgangsfassung: nachladen
   $effect(() => {
@@ -536,7 +564,7 @@
   const RES_TYPES: [string, string][] = [['WOHNEN', 'Room type · living room'], ['WOHNKUECHE', 'Room type · living room with kitchen'], ['KUECHE', 'Room type · kitchen'], ['ESSEN', 'Room type · dining'], ['SCHLAFEN', 'Room type · bedroom'], ['ZIMMER', 'Room type · room'], ['BAD', 'Room type · bathroom'], ['WC', 'Room type · WC'], ['DIELE', 'Room type · hall'], ['FLUR', 'Room type · corridor'], ['ABSTELL', 'Room type · storage'], ['HWR', 'Room type · utility room']];
   // UG (Tiefgarage): Nebenräume der Garage statt Wohnräume (Nutzer 13.12.2026: „bei Neuabtrennungen sollten keine Raumarten von
   // Wohnnutzungen erscheinen sondern Nebenräume der Tiefgarage“)
-  const UG_TYPES: [string, string][] = [['NEBENRAUM', 'Room type · ancillary room'], ['KELLER', 'Room type · cellar'], ['KELLERABTEIL', 'Room type · cellar compartment'], ['FAHRRAD', 'Room type · bicycle room'], ['MUELL', 'Room type · waste room'], ['TECHNIK', 'Room type · technical room'], ['HAUSANSCHLUSS', 'Room type · service connection'], ['FLUR', 'Room type · corridor'], ['GARAGE', 'Room type · parking garage']];
+  const UG_TYPES: [string, string][] = [['NEBENRAUM', 'Room type · ancillary room'], ['KELLER', 'Room type · cellar'], ['KELLERABTEIL', 'Room type · cellar compartment'], ['FAHRRAD', 'Room type · bicycle room'], ['MUELL', 'Room type · waste room'], ['TECHNIK', 'Room type · technical room'], ['HEIZUNG', 'Room type · heating room'], ['HAUSANSCHLUSS', 'Room type · service connection'], ['FLUR', 'Room type · corridor'], ['GARAGE', 'Room type · parking garage'], ['SONSTIGES', 'Room type · other']];
   const ROOM_TYPES = $derived(groundLv ? UG_TYPES : RES_TYPES);
   const MOD_KEY = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl';
   const ISSUE_TEXT: Record<string, string> = { 'MOEBEL-AUSSERHALB': 'The furniture extends beyond its room.', 'TUER-PFEILER': 'No pier is left between the door and the next opening.', 'TUER-AUSSERHALB': 'The door is too close to the end of the wall.', 'RAUM-ZUGANG': 'The room cannot be reached from the apartment door.', 'RAUM-DURCHGANG': 'The room can only be reached through another room.', 'FENSTER-PFEILER': 'No pier is left between the window and the next opening.', 'FENSTER-AUSSERHALB': 'The window is too close to the end of the wall or to a wall.', 'RAUM-FENSTER': 'The habitable room has no window.', 'RAUM-BELICHTUNG': 'The window area is less than one eighth of the floor area.', 'FENSTER-GALERIE': 'A bedroom window faces the access gallery.', 'RAUM-RETTUNGSFENSTER': 'The apartment no longer has a rescue window of the required size.' };
@@ -1126,6 +1154,9 @@
   function withAuto(bi: number, ops: readonly PlanOp[], retypeNew = false): PlanOp[] {
     const base = building ? baseOf(bi) : null;
     if (!building || !base || !ops.length) return [...ops];
+    // UG (Nutzer 13.12.2026: „nach dem Zeichnen als Bad vorgeschlagen und möbliert“): keine Wohnungsautomatik – neue Räume bleiben
+    // Nebenraum, nichts wird eingerichtet, die Stellplätze (Bauteile wie Möbel) bleiben, wo sie sind
+    if (groundLv) return [...ops];
     try {
       const prev = planEditor.entry(building.id, bi)?.ops ?? [];
       return [...ops, ...autoFinish(base, prev, ops, { newId: (prefix, seed) => newId(bi, prefix, `auto:${seed}`), labelOf: roomTypeLabel, retypeNew })];
@@ -3208,6 +3239,7 @@
         </span>
       {/if}
       <span class="spacer"></span>
+      {#if groundLv}<span class="room-colors"><Toggle checked={showUpper} label={t('Upper floor dashed')} onchange={(v) => (showUpper = v)} /></span>{/if}
       <span class="room-colors"><Toggle checked={plan.layers.roomColors} label={t('Room colours')} onchange={(v) => plan.setRoomColors(v)} /></span>
       <span class="legend">
         {#each legendTypes as ty (ty)}
@@ -3431,6 +3463,11 @@
         {#if detailed.length}
           <g class="detailed-wrap" class:interim={mode === 'interim'}>
             <DetailedPlanLayer items={shown} tf={rot} {fs} {px} ugOuter={!!groundLv} labels={plan.layers.labels} roomColors={plan.layers.roomColors} {order} selectedKey={editing ? null : plan.unitKey} onselect={(k) => (plan.unitKey = k)} edits={editMap} {editing} selectedFp={editing ? (planEditor.selection?.id ?? null) : null} selectedBlock={editing && planEditor.selection ? (sel?.blockIndex ?? -1) : null} selectedLine={editing ? selectedLine : null} {flagged} />
+            {#if upperPaths.length}
+              <g class="upper-dashed" pointer-events="none">
+                {#each upperPaths as pd, i (i)}<path d={pd} fill="none" stroke={SK.graphite75} stroke-width="0.7" stroke-dasharray="5 4" vector-effect="non-scaling-stroke" />{/each}
+              </g>
+            {/if}
             {#if groundLv}
               <!-- UG: Rampe, Fahrpfeile, Stützen (nicht bearbeitbar; die Stellplätze sind Bauteile des Modells, basementModel.ts) -->
               <GarageMarksLayer garages={groundLv.garages} tf={rot} ink={SK.graphite100} fill={SK.fog10} />
@@ -3438,6 +3475,13 @@
                 <!-- Rampe ziehen (Nutzer 11.12.2026: „Mache die Rampe beweglich … im Editor“) -->
                 <RampEditLayer {building} objects={ws.objects} garages={groundLv.garages} {rot} {unrot} {toPlan} {px} {fs} oncommit={commitRamp} />
               {/if}
+            {/if}
+            {#if editing && egGarages.length && building}
+              <RampEditLayer {building} objects={ws.objects} garages={egGarages} {rot} {unrot} {toPlan} {px} {fs} oncommit={commitRamp} />
+            {/if}
+            {#if groundRest}
+              <!-- EG-Abschnitte mit schiefer Ecke: nur Anzeige, Klick nennt den Grund -->
+              <g data-fp-lock="stage3"><GroundFloorLayer gp={groundRest.gp} plans={groundRest.plans} wallT={groundRest.wallT} tf={rot} {fs} labels={plan.layers.labels} roomColors={plan.layers.roomColors} hatch="core-hatch" /></g>
             {/if}
             {#if groundGp}
               <!-- EG: Stützen und Briefkästen wie im EG-Blatt (nicht bearbeitbar; ohne Zeigerereignisse, der Editor greift durch) -->

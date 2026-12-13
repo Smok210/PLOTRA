@@ -7,7 +7,7 @@ import { DEFAULT_UNIT_DISTRIBUTION, regenerateBuilding } from '@plotra/engine';
 import { STAFFEL_BLOCK, STAFFEL_MIX, STAFFEL_MIX_SMALL } from '@plotra/engine/staffel';
 import { closeContext, createApp, createContext } from '../src/app.js';
 import type { Ctx } from '../src/context.js';
-import { betterStage, byShaftMatch, loadFloorplan, planArea, staffelGap, staffelJobs, withoutBalconies } from '../src/lib/floorplans.js';
+import { betterStage, byCoreMatch, byShaftMatch, loadFloorplan, sameCoresAsBelow, planArea, staffelGap, staffelJobs, withoutBalconies } from '../src/lib/floorplans.js';
 import { DEMO_EMAIL } from '../src/seed.js';
 
 const PASSWORD = 'demo-password-123';
@@ -125,7 +125,8 @@ describe('Staffelgeschoss im Grundriss-Auftrag (Dok. 118)', () => {
   it('zu tiefer Rücksprung: Block mit Grund statt Grundriss', async () => {
     const mod = (await loadFloorplan())!;
     const b = riegel();
-    b.properties.stack = [{ type: 'staffel', floors: 1, depth: 3 }];
+    // Kernseite bleibt bündig (Nutzerregel 13.12.2026): erst 6 m Rücksprung an der Gegenseite lassen zu wenig Tiefe (13 − 6 = 7 m)
+    b.properties.stack = [{ type: 'staffel', floors: 1, depth: 6 }];
     const r = staffelJobs(mod, { building: b }, mod.blocksOfBuilding(b), null, {});
     expect(r.jobs).toEqual([]);
     expect(r.skipped.length).toBeGreaterThan(0);
@@ -183,9 +184,10 @@ describe('Staffelgeschoss im Grundriss-Auftrag (Dok. 118)', () => {
       const oy = v.outline.map((p: any) => p.y), ox = v.outline.map((p: any) => p.x);
       const keep = (below.shafts as any[][]).filter((r) => r.every((c) => c.x > Math.min(...ox) + 0.05 && c.x < Math.max(...ox) - 0.05 && c.y > Math.min(...oy) + 0.05 && c.y < Math.max(...oy) - 0.05));
       expect(keep.length).toBeGreaterThan(0);
-      // (ein Schacht darf entfallen, wo die Wohnung darüber anders geschnitten ist)
+      // (Schächte dürfen entfallen, wo die Wohnung darüber anders geschnitten ist; seit „Kerne in allen Geschossen gleich“ (Nutzer
+      // 13.12.2026) geht der gleiche Kern vor – im Abschnitt 2 dieses Riegels hat keine Variante mit gleichem Kern mehr als 2 von 4)
       const same = keep.filter((r) => (v.shafts as any[][]).some((q) => Math.hypot(mid(q).x - mid(r).x, mid(q).y - mid(r).y) < 0.3)).length;
-      expect(same).toBeGreaterThanOrEqual(Math.max(1, keep.length - 1));
+      expect(same).toBeGreaterThanOrEqual(Math.max(1, Math.ceil(keep.length / 2)));
       expect(v?.units?.length ?? 0).toBeGreaterThan(0);
       // Südseite 2 m zurück: kein Punkt des Plans südlicher als −6,5 + 2 m (Toleranz Raster)
       const ys = v.outline.map((p: any) => p.y);
@@ -294,5 +296,33 @@ describe('Staffelgeschoss: Fläche ohne Wohnung wird gemeldet', () => {
     expect(staffelGap(geom, plan(L))).toBeNull();
     expect(staffelGap({ centerline: [], width: 13 } as never, plan(sq(17.125, 13)))).toBeNull();
     expect(staffelGap(geom, { schema: 'x', buildingId: 'b', blockIndex: 3001, variants: [], notice_de: null, attribution: null } as never)).toBeNull();
+  });
+});
+
+describe('Staffelgeschoss: Kerne wie im Regelgeschoss (Nutzer 13.12.2026)', () => {
+  const sq = (x: number, y: number, w: number, h: number) => [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }];
+  const ref = [{ stair: sq(-6.15, -2.18, 3.75, 3.12), lift: sq(-4.9, 0.94, 2.5, 2) }];
+  const same = { key: 'a', aborted: false, rank: 0, conform: true, cores: [{ stair: sq(-6.15, -2.18, 3.75, 3.12), landing: [], lift: sq(-4.9, 0.94, 2.5, 2) }] };
+  // gespiegelt: Aufzug unten, Treppe oben
+  const mirrored = { key: 'b', aborted: false, rank: 1, conform: true, cores: [{ stair: sq(-6.15, -0.56, 3.5, 2.75), landing: [], lift: sq(-5.4, -2.18, 2.75, 1.62) }] };
+  const plan = (v: object) => ({ variants: [v] }) as never;
+  it('sameCoresAsBelow: Treppe und Aufzug an derselben Stelle; ohne Bezug undefined', () => {
+    expect(sameCoresAsBelow(plan(same), ref)).toBe(true);
+    expect(sameCoresAsBelow(plan(mirrored), ref)).toBe(false);
+    expect(sameCoresAsBelow(plan(same), undefined)).toBeUndefined();
+    expect(sameCoresAsBelow(plan({ ...same, cores: [] }), ref)).toBeUndefined();
+  });
+  it('betterStage: gleicher Kern schlägt anderen Kern, auch mit kleinerem Erschließungsanteil oder regelkonform', () => {
+    const a = { conform: true, share: 0.2, noise: null, area: 400, sameCores: true };
+    expect(betterStage({ conform: true, share: 0.1, noise: null, area: 400, sameCores: false }, a)).toBe(false);
+    expect(betterStage({ conform: true, share: 0.1, noise: null, area: 400, sameCores: false }, { ...a, conform: false })).toBe(false);
+    expect(betterStage(a, { conform: true, share: 0.1, noise: null, area: 400, sameCores: false })).toBe(true);
+    // ohne Angabe: wie bisher
+    expect(betterStage({ conform: true, share: 0.1, noise: null, area: 400 }, { conform: true, share: 0.2, noise: null, area: 400 })).toBe(true);
+  });
+  it('byCoreMatch: Varianten mit den Kernen von unten zuerst, Rangnummern bleiben am Platz', () => {
+    const out = byCoreMatch([mirrored, same] as never[], ref) as { key: string; rank: number }[];
+    expect(out.map((v) => v.key)).toEqual(['a', 'b']);
+    expect(out.map((v) => v.rank)).toEqual([1, 0]);
   });
 });

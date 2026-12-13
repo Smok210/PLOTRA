@@ -1668,12 +1668,39 @@ function innerCoreStart(u0: Mm, u1: Mm, w: Mm, gableLo: Mm | null, gableHi: Mm |
  * der Gebäude unter der Grenze (Treppenraum mit Fenster, ein Aufzug) sind dort unzulässig (HH-VORRAUM, HH-FWA, HH-AUFZUG-2).
  */
 export function enumerateSkeletons(plate: PlateContext, pre: PrecheckResult, P: ProfileView, input: GenInput, budget: GenBudget): { skeletons: Skeleton[]; rejections: Rejection[] } {
-  const r = enumerateSkeletonsAll(plate, pre, P, input, budget);
+  const r = sameCoreLayout(plate, enumerateSkeletonsAll(plate, pre, P, input, budget));
   if (!pre.hochhaus?.built) return r;
   const ok = r.skeletons.filter((s) => s.cores.length > 0 && s.cores.every((c) => !!c.baustein.hochhaus || c.baustein.kind === 'stairOutside' || c.baustein.kind === 'stairOutside1'));
   for (const s of r.skeletons) {
     if (!ok.includes(s)) r.rejections.push(rejection('skeleton', s.key, 'HH-VORRAUM', `Hochhaus: Skelett mit ${[...new Set(s.cores.map((c) => c.baustein.kind))].join(', ')} verworfen – im Hochhaus nur Kerne mit Sicherheitstreppenraum, Vorraum und Feuerwehraufzug (Dok. 78)`));
   }
+  return { skeletons: ok, rejections: r.rejections };
+}
+
+/** Abstand (mm), bis zu dem Treppe bzw. Aufzug eines Kerns als „an derselben Stelle“ gelten */
+const CORE_LAYOUT_TOL = 300;
+
+/**
+ * Kerne wie im Geschoss darunter (GenInput.fixedCoreLayouts, Nutzer 13.12.2026: „Treppen und Aufzug (generell Kerne) sollten in allen
+ * Geschossen immer gleich sein!“): Gibt es Skelette, deren Kerne Treppe und Aufzug dort haben, wo sie darunter liegen, bleiben nur
+ * diese – das gespiegelte Gegenstück desselben Kerns fällt weg. Sonst bleibt die Liste, wie sie ist.
+ */
+export function sameCoreLayout(plate: PlateContext, r: { skeletons: Skeleton[]; rejections: Rejection[] }): { skeletons: Skeleton[]; rejections: Rejection[] } {
+  const hints = plate.fixedCoreLayoutsLocal ?? [];
+  if (!hints.length || r.skeletons.length < 2) return r;
+  const mid = (q: Rect) => ({ x: (q.x0 + q.x1) / 2, y: (q.y0 + q.y1) / 2 });
+  const near = (a: Rect, b: Rect) => { const p = mid(a), q = mid(b); return Math.hypot(p.x - q.x, p.y - q.y) <= CORE_LAYOUT_TOL; };
+  const inside = (q: Rect, R: Rect) => { const p = mid(q); return p.x >= R.x0 && p.x <= R.x1 && p.y >= R.y0 && p.y <= R.y1; };
+  const fits = (s: Skeleton) => s.cores.every((c) => {
+    const h = hints.find((x) => inside(x.stair, c.rect));
+    if (!h) return true;
+    if (!near(applyD4Rect(c.transform, c.baustein.stair), h.stair)) return false;
+    if (h.lift && c.baustein.lift && !near(applyD4Rect(c.transform, c.baustein.lift), h.lift)) return false;
+    return true;
+  });
+  const ok = r.skeletons.filter(fits);
+  if (!ok.length || ok.length === r.skeletons.length) return r;
+  for (const s of r.skeletons) if (!ok.includes(s)) r.rejections.push(rejection('skeleton', s.key, 'KERN-GLEICH', 'Kern anders als im Geschoss darunter (Treppe/Aufzug gespiegelt) – verworfen, weil ein Skelett mit gleichem Kern vorliegt'));
   return { skeletons: ok, rejections: r.rejections };
 }
 

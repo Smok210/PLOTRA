@@ -5685,5 +5685,9 @@ const dict: Record<string, string> = {
   "Refurnished {n} rooms.": "{n} pièces réaménagées.",
   "{n} room(s) without a fitting standard furnishing.": "{n} pièce(s) sans aménagement standard adapté.",
   "{n} clearance(s) remain short.": "{n} surface(s) de mouvement restent trop justes.",
+  "Room type · heating room": "Type de pièce · chaufferie",
+  "Room type · other": "Type de pièce · autre",
+  "Upper floor dashed": "Étage en pointillés",
+  "Stair cores at the facade always stay flush. The switch also keeps the core side flush for free-standing cores (point houses).": "Les cages d’escalier en façade restent toujours alignées. L’interrupteur garde aussi le côté du noyau aligné pour les noyaux isolés (plots).",
 };
 export default dict;
