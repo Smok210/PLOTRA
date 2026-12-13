@@ -1,4 +1,5 @@
 import type { BoxSide, Rect, RoomRect, SlotContext, UnitDerivation } from '@/model';
+import { GRID_MM } from '@/model';
 import { fmtM2, makeId, roundScore, trace } from '@/core';
 import { retagPiece } from './retag';
 import type { UnitParams } from './engine/params';
@@ -47,7 +48,17 @@ const depthOf = (q: Rect, side: BoxSide): number => (side === 'S' || side === 'N
 
 export function loggiaCutVariant(d: UnitDerivation, ctx: SlotContext, params: UnitParams): UnitDerivation | null {
   if (d.rooms.some((r) => r.type === 'FREISITZ')) return null;
-  const depth = Math.max(params.freisitz.minDepth, Math.min(LOGGIA_DEPTH_MM, params.freisitz.maxDepth));
+  const depth0 = Math.max(params.freisitz.minDepth, Math.min(LOGGIA_DEPTH_MM, params.freisitz.maxDepth));
+  // cuts lie on the 125-mm grid (the slot edge need not: 15,30 m deep strips): the loggia depth is the grid line nearest to
+  // depth0 from the facade, within the FREISITZ depth band
+  const gridDepth = (edge: number, dir: 1 | -1): number | null => {
+    const c = Math.round((edge + dir * depth0) / GRID_MM) * GRID_MM;
+    for (const v of [c, c + dir * GRID_MM, c - dir * GRID_MM]) {
+      const dd = Math.abs(v - edge);
+      if (dd >= params.freisitz.minDepth && dd <= params.freisitz.maxDepth) return dd;
+    }
+    return null;
+  };
   const b = ctx.box;
   const edgeOf = (side: BoxSide): number => (side === 'S' ? b.y0 : side === 'N' ? b.y1 : side === 'W' ? b.x0 : b.x1);
   // the facade stretches of the slot (no gallery facade), day side first
@@ -62,6 +73,8 @@ export function loggiaCutVariant(d: UnitDerivation, ctx: SlotContext, params: Un
         const along = side === 'S' || side === 'N';
         for (let qi = 0; qi < r.rects.length; qi++) {
           const q = r.rects[qi] as Rect;
+          const depth = gridDepth(edgeOf(side), side === 'S' || side === 'W' ? 1 : -1);
+          if (depth === null) continue;
           const fp = facadePiece(q, side, edgeOf(side), depth);
           if (!fp) continue;
           const lo = Math.max(fp.lo, lab.interval.lo), hi = Math.min(fp.lo + fp.width, lab.interval.hi);
@@ -72,11 +85,17 @@ export function loggiaCutVariant(d: UnitDerivation, ctx: SlotContext, params: Un
           // partial: the loggia at one end of the facade piece, the room keeps facade beside it (L)
           const w = Math.min(MAX_WIDTH, hi - lo - BESIDE_MIN);
           if (r.rects.length === 1 && w >= MIN_WIDTH && D - depth >= BEHIND_MIN) {
-            for (const end of [lo, hi - w]) {
-              if (end !== fp.lo && end + w !== fp.lo + fp.width) continue;
-              const pc = along ? { ...fp.piece, x0: end, x1: end + w } : { ...fp.piece, y0: end, y1: end + w };
-              const behind = along ? { ...fp.rest, x0: end, x1: end + w } : { ...fp.rest, y0: end, y1: end + w };
-              const beside = along ? (end === fp.lo ? { ...q, x0: end + w } : { ...q, x1: end }) : end === fp.lo ? { ...q, y0: end + w } : { ...q, y1: end };
+            for (const end0 of [lo, hi - w]) {
+              if (end0 !== fp.lo && end0 + w !== fp.lo + fp.width) continue;
+              // the inner cut of the loggia on the grid (the loggia gets narrower, not the room)
+              const atLo = end0 === fp.lo;
+              const inner = atLo ? Math.floor((end0 + w) / GRID_MM) * GRID_MM : Math.ceil(end0 / GRID_MM) * GRID_MM;
+              const end = atLo ? end0 : inner;
+              const wg = atLo ? inner - end0 : end0 + w - inner;
+              if (wg < MIN_WIDTH) continue;
+              const pc = along ? { ...fp.piece, x0: end, x1: end + wg } : { ...fp.piece, y0: end, y1: end + wg };
+              const behind = along ? { ...fp.rest, x0: end, x1: end + wg } : { ...fp.rest, y0: end, y1: end + wg };
+              const beside = along ? (atLo ? { ...q, x0: end + wg } : { ...q, x1: end }) : atLo ? { ...q, y0: end + wg } : { ...q, y1: end };
               cands.push({ piece: pc, rest: [behind, beside] });
             }
           }

@@ -4,7 +4,7 @@ import { certifyLibrary } from '@/graph';
 import { makeProfileView, makeRulesJson } from '../../../test/fixtures/builders';
 import { deriveUnit, LIBRARY } from './index';
 import { zoneDerive } from './zones';
-import { ctxZ2, referenceContexts } from './__tests__/helpers';
+import { ctxZ2, derivationProblems, referenceContexts } from './__tests__/helpers';
 
 /**
  * RFC 017 § 11 – Auslöser der Loggia in der Musterwahl: Option „Freisitz“, Flächenzuteilung über dem Zielwert des
@@ -121,5 +121,15 @@ describe('RFC 017 § 11 – Loggiaband in der Zonen-Suche', () => {
     const rl = deriveUnit(ctx, LIBRARY, CERT, P, BUDGETS.normal, resolveProjectOptions({ freisitz: 'loggia' }));
     expect(rl.derivations.length).toBeGreaterThan(0);
     for (const d of rl.derivations) expect(d.rooms.some((x) => x.type === 'FREISITZ'), d.patternId).toBe(true);
+  });
+});
+
+describe('Loggia-Einschnitt auf dem 125-mm-Raster (13.12.2026)', () => {
+  it.each([14050, 14300])('Platz 9,05 × %i mm (Kanten neben dem Raster): jede eingeschnittene Loggia ohne Befund (Schnitte auf dem Raster)', (D) => {
+    const ctx = ctxZ2('3Zi', 9050, D);
+    const r = deriveUnit(ctx, LIBRARY, CERT, P, BUDGETS.normal);
+    const cut = r.derivations.filter((d) => d.trace.some((t) => t.code === 'LOGGIA_CUT'));
+    expect(cut.length, 'Loggia-Einschnitt').toBeGreaterThan(0);
+    for (const d of cut) expect(derivationProblems(d, ctx)).toEqual([]);
   });
 });
