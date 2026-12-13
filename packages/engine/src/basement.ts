@@ -1013,8 +1013,12 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
   const gx = outline.map((v) => v.x), gy = outline.map((v) => v.y);
   const feetP: P[][] = [];
   const bldsB: { fp: Footprint; w: (p: V) => V }[] = [];
+  // jedes Gebäude einmal (wie `houses` oben: der Generator reicht Gebäude doppelt herein). Sonst unterschied sich der Schlüssel von dem
+  // der Statistik, die dieselbe Garage ohne Doppelte abfragt, und die Nebenraumplanung lief ein zweites Mal (Messung 13.12.2026: 2 s)
+  const feetIds = new Set<string>();
   for (const b of objects as Building[]) {
     if (b.type !== 'building' || !b.footprint) continue;
+    if (b.id !== undefined) { if (feetIds.has(b.id)) continue; feetIds.add(b.id); }
     const w = worldOf(b);
     const f = footprintOutline(b.footprint).map((q) => w(q));
     if (f.length < 3 || Math.max(...f.map((v) => v.x)) < Math.min(...gx) || Math.min(...f.map((v) => v.x)) > Math.max(...gx) || Math.max(...f.map((v) => v.y)) < Math.min(...gy) || Math.min(...f.map((v) => v.y)) > Math.max(...gy)) continue;
