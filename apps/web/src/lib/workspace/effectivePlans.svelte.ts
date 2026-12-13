@@ -9,6 +9,7 @@ import type { BuildingObject } from '../types';
 import { detailedPlans } from './detailedPlans.svelte';
 import type { FpPlan, FpVariant } from './floorPlanDto';
 import { planEditor } from './planEditor.svelte';
+import { alignRoomPolygons } from '@plotra/planedit/planGraph/align';
 
 export interface EffectivePlan {
   blockIndex: number;
@@ -54,12 +55,15 @@ export function effectivePlans(b: BuildingObject, applyEdits = true): EffectiveP
     if (byBlock.has(f.blockIndex)) continue;
     byBlock.set(f.blockIndex, { blockIndex: f.blockIndex, plan: stubPlan(b.id, f.blockIndex, f.base), variant: f.base, base: f.base, edited: false, frozenOnly: true, editKey: '', computed: null });
   }
+  // Raumgrenzen auf die Wände des Modells (schiefe Ecken: Polygon des Generators mit altem Winkel, Nutzer 13.12.2026); die
+  // Ausgangsfassung bearbeiteter Abschnitte bleibt unverändert (Grundlage der Bearbeitungen)
+  const aligned = (x: EffectivePlan): EffectivePlan => ({ ...x, variant: alignRoomPolygons(x.variant), base: x.edited ? x.base : alignRoomPolygons(x.base) });
   const out = [...byBlock.values()].sort((a, c) => a.blockIndex - c.blockIndex);
-  if (!applyEdits) return out;
+  if (!applyEdits) return out.map(aligned);
   return out.map((x) => {
-    if (!x.edited) return x;
+    if (!x.edited) return aligned(x);
     const c = planEditor.committed(b.id, x.blockIndex);
-    return c && c.res.parts ? { ...x, variant: c.res.variant, editKey: c.sig } : x;
+    return aligned(c && c.res.parts ? { ...x, variant: c.res.variant, editKey: c.sig } : x);
   });
 }
 

@@ -335,15 +335,27 @@ function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out:
 
   // Seite des Aufschlags: +1 = links der Achse a → b
   const roomAt = new Map<string, FpModelPt>();
-  for (const r of md.rooms) roomAt.set(r.id, r.at);
+  const roomType = new Map<string, string>();
+  for (const r of md.rooms) { roomAt.set(r.id, r.at); roomType.set(r.id, r.type); }
   const sideOf = (ax: Axis, d: FpModelDoor): 1 | -1 => {
     if (d.swingInto === null) return 1;
     if (ax.w.roomLeft === d.swingInto && ax.w.roomRight !== d.swingInto) return 1;
     if (ax.w.roomRight === d.swingInto && ax.w.roomLeft !== d.swingInto) return -1;
-    const p = roomAt.get(d.swingInto);
-    if (!p) return 1;
+    // Wand ohne Raumseiten (Kernwand): Seite aus dem Bezugspunkt eines Raums. Der Bezugspunkt eines verwinkelten Raums (L-förmige
+    // Diele um die Kernecke) kann hinter dem Wandende auf der falschen Seite liegen – die Wohnungstür schlug dann ins Treppenhaus
+    // (Nutzer 13.12.2026: „Wohnungstüren IMMER nach innen aufgehend“). Daher zuerst der Raum, dessen Bezugspunkt vor der Wand liegt,
+    // bei gleichwertigen der Raum auf der anderen Seite (Podest, Flur: rechteckig, Bezugspunkt sicher), sonst wie bisher.
     const c = fpWallPoint(ax.w, d.t);
-    return (p[0] - c[0]) * -ax.ey + (p[1] - c[1]) * ax.ex >= 0 ? 1 : -1;
+    const a0 = fpWallPoint(ax.w, 0);
+    const sideAt = (p: FpModelPt): 1 | -1 => ((p[0] - c[0]) * -ax.ey + (p[1] - c[1]) * ax.ex >= 0 ? 1 : -1);
+    const facing = (p: FpModelPt) => { const t = (p[0] - a0[0]) * ax.ex + (p[1] - a0[1]) * ax.ey; return t > -0.2 && t < ax.len + 0.2; };
+    const p = roomAt.get(d.swingInto);
+    const otherId = d.rooms.find((r) => r && r !== d.swingInto) ?? null;
+    const q = otherId ? roomAt.get(otherId) : undefined;
+    const qType = otherId ? roomType.get(otherId) : undefined;
+    if (q && (qType === 'LANDING' || qType === 'FLUR_ALLG' || !p || !facing(p)) && facing(q)) return sideAt(q) === 1 ? -1 : 1;
+    if (!p) return 1;
+    return sideAt(p);
   };
   for (const d of md.doors) {
     const ax = axes.get(d.wallId);
@@ -691,6 +703,95 @@ function isSliver(p: readonly PtM[]): boolean {
   return L >= 1 && Math.abs(a) / 2 / L < 0.04;
 }
 
+/** Punkt im Vieleck (gerade Anzahl Schnitte = außen) */
+function inPoly(q: PtM, p: readonly PtM[]): boolean {
+  let c = false;
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+    const a = p[i]!, b = p[j]!;
+    if (a.y > q.y !== b.y > q.y && q.x < ((b.x - a.x) * (q.y - a.y)) / (b.y - a.y) + a.x) c = !c;
+  }
+  return c;
+}
+
+/** Abstand eines Punkts von einer Strecke */
+function segDist(q: PtM, a: PtM, b: PtM): number {
+  const dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy;
+  const t = L2 > 1e-12 ? Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / L2)) : 0;
+  return Math.hypot(q.x - a.x - t * dx, q.y - a.y - t * dy);
+}
+
+/** Länge, auf der zwei Vielecke eine Kante gemeinsam haben (gleiche Gerade, überlappend) */
+function sharedEdge(p: readonly PtM[], q: readonly PtM[]): number {
+  let best = 0;
+  for (let i = 0; i < p.length; i++) {
+    const a = p[i]!, b = p[(i + 1) % p.length]!, L = dist(a, b);
+    if (L < 1e-6) continue;
+    const ux = (b.x - a.x) / L, uy = (b.y - a.y) / L;
+    for (let j = 0; j < q.length; j++) {
+      const c = q[j]!, d = q[(j + 1) % q.length]!;
+      const off = (r: PtM) => Math.abs((r.x - a.x) * uy - (r.y - a.y) * ux);
+      if (off(c) > 0.02 || off(d) > 0.02) continue;
+      const t = (r: PtM) => (r.x - a.x) * ux + (r.y - a.y) * uy;
+      const lo = Math.max(0, Math.min(t(c), t(d))), hi = Math.min(L, Math.max(t(c), t(d)));
+      best = Math.max(best, hi - lo);
+    }
+  }
+  return best;
+}
+
+/**
+ * Podeste eines Treppenhauses, die aneinanderstoßen, als eine Fläche (Nutzer 13.12.2026: „Die beiden Podeste im Treppenhaus
+ * sollten verbunden werden“ – die Trennlinie las sich wie eine Wand, an die die Wohnungstür schlägt). Podest = Kernfläche ohne
+ * Linie darin (Treppenlauf: Stufen, Aufzug: Kreuz); gleiche Flächen doppelt bleiben einmal.
+ */
+function joinLandings(core: FpDraw[]): FpDraw[] {
+  const lines = core.filter((d) => d.k === 'line' && d.p.length >= 2);
+  const mid = (l: FpDraw) => ({ x: (l.p[0]!.x + l.p[l.p.length - 1]!.x) / 2, y: (l.p[0]!.y + l.p[l.p.length - 1]!.y) / 2 });
+  const edgeDist = (q: PtM, p: readonly PtM[]) => Math.min(...p.map((a, i) => segDist(q, a, p[(i + 1) % p.length]!)));
+  // Aufzugstür und Schwelle liegen als Linien knapp hinter der Podestkante, Stufen und Kreuz mitten in der Fläche
+  const isLanding = (d: FpDraw) => d.k === 'poly' && d.s === 'core' && d.p.length >= 3 && !lines.some((l) => inPoly(mid(l), d.p) && edgeDist(mid(l), d.p) > 0.15);
+  const same = (a: FpDraw, b: FpDraw) => a.p.length === b.p.length && a.p.every((q) => b.p.some((r) => dist(q, r) < 0.01));
+  const out: FpDraw[] = [];
+  const landings: FpDraw[] = [];
+  let at = -1;
+  for (const d of core) {
+    if (!isLanding(d)) { out.push(d); continue; }
+    if (at < 0) at = out.length;
+    if (landings.some((l) => same(l, d))) continue;
+    landings.push(d);
+  }
+  // zusammenwachsen lassen, solange zwei Podeste eine Kante von mindestens 0,5 m teilen
+  for (let merged = true; merged; ) {
+    merged = false;
+    for (let i = 0; i < landings.length && !merged; i++) for (let j = i + 1; j < landings.length && !merged; j++) {
+      if (sharedEdge(landings[i]!.p, landings[j]!.p) < 0.5) continue;
+      const ring = (p: readonly PtM[]): Polygon => [[...p.map((q) => [q.x, q.y] as [number, number]), [p[0]!.x, p[0]!.y]]];
+      let u: MultiPolygon;
+      // Ecken des zweiten Podests, die knapp neben einer Kante des ersten liegen, auf die Kante legen (sonst bleibt ein Haarspalt)
+      const a0 = landings[i]!.p;
+      const snapped = landings[j]!.p.map((q) => {
+        for (let k = 0; k < a0.length; k++) {
+          const a = a0[k]!, b = a0[(k + 1) % a0.length]!, L = dist(a, b);
+          if (L < 1e-6 || segDist(q, a, b) > 0.02) continue;
+          const t = ((q.x - a.x) * (b.x - a.x) + (q.y - a.y) * (b.y - a.y)) / (L * L);
+          return { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) };
+        }
+        return q;
+      });
+      try { u = polygonClipping.union(ring(a0), ring(snapped)); } catch { continue; }
+      if (u.length !== 1) continue;
+      const pts = u[0]![0]!.slice(0, -1).map(([x, y]) => ({ x: x!, y: y! }));
+      // Punkte auf einer Geraden (Rest der gemeinsamen Kante) weglassen
+      const clean = pts.filter((q, k) => { const a = pts[(k + pts.length - 1) % pts.length]!, b = pts[(k + 1) % pts.length]!; return Math.abs((q.x - a.x) * (b.y - a.y) - (q.y - a.y) * (b.x - a.x)) / Math.max(dist(a, b), 1e-9) > 0.005; });
+      landings.splice(j, 1);
+      landings[i] = { ...landings[i]!, p: clean };
+      merged = true;
+    }
+  }
+  out.splice(Math.max(at, 0), 0, ...landings);
+  return out;
+}
+
 /** Flächen mit Rechteck um jede (für schnelle Punktabfragen) */
 class SpatialIndex {
   readonly items: { ring: readonly PtM[]; x0: number; y0: number; x1: number; y1: number }[];
@@ -954,7 +1055,7 @@ export function drawFromModel(v: Pick<FpVariant, 'model' | 'drawing'>, edit?: Pl
   parts.forEach((md0, i) => partDrawing(md0, edit?.parts[i] ?? md0, drawing, out, edit, sweeps, openings));
   // Treppenhaus verschoben (core.move): Treppe, Podest, Aufzug und Aufzugswände der Zeichnung wandern mit
   const shift = coreShift(parts, edit);
-  out.core = drawing.filter((d) => CORE_STYLES.has(d.s) || isCoreDoor(d, drawing)).map((d) => shift(d) ?? d);
+  out.core = joinLandings(drawing.filter((d) => CORE_STYLES.has(d.s) || isCoreDoor(d, drawing)).map((d) => shift(d) ?? d));
   // Wandflächen und Möbel ohne Bauteilverweis (Aufzugsschacht, ältere Ergebnisse); nach einer Bearbeitung entfallen die, die im
   // überstrichenen Band einer geänderten Wand liegen
   for (const d of drawing) {
