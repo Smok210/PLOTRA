@@ -83,6 +83,15 @@ describe('dtoChecks', () => {
     expect(holes.length).toBeGreaterThan(0);
     expect(countByRule(checkPlanDTO(bad)).LOCH).toBe(holes.length);
   });
+  it('F: eingezogene Loggia samt Rückwand im Wohnungspolygon ist keine Lücke (Nutzer 13.12.)', () => {
+    // Wohnung 0..9 × 0..5, Loggia 0..3 × 0..1,5 an der Fassade y = 0, Rückwand 0,36 m, Raum dahinter
+    const v = variant({
+      units: [unit([room('WOHNEN', [{ x: 0, y: 1.86 }, { x: 3, y: 1.86 }, { x: 3, y: 0 }, { x: 9, y: 0 }, { x: 9, y: 5 }, { x: 0, y: 5 }])], [{ kind: 'loggia', polygon: rect(0, 0, 3, 1.5), areaM2: 2.25 }], rect(0, 0, 9, 5))],
+    });
+    expect(checkPlanDTO(v).filter((x) => x.rule === 'LOCH')).toEqual([]);
+    const ohne = variant({ units: [unit([room('WOHNEN', [{ x: 0, y: 1.86 }, { x: 3, y: 1.86 }, { x: 3, y: 0 }, { x: 9, y: 0 }, { x: 9, y: 5 }, { x: 0, y: 5 }])], [], rect(0, 0, 9, 5))] });
+    expect(checkPlanDTO(ohne).filter((x) => x.rule === 'LOCH').length).toBeGreaterThan(0);
+  });
 
   it('G: Öffnungen einer Wand überlappen nicht und lassen einen Pfeiler; Freisitztür und Fenstertür zählen als eine', () => {
     const FRAME = { o: { x: 0, y: 0 }, ox: { x: 100, y: 0 }, oy: { x: 0, y: 100 } };

@@ -64,6 +64,8 @@ export interface FacadeFreisitz {
   b: PtM;
   n: PtM;
   depth: number;
+  /** Loggia einer Teil-Loggia: offen nach vorn in die Auskragung, ohne Brüstung in der Fassadenebene */
+  open?: boolean;
 }
 /** Hauseingang am Treppenhaus (EG) und Treppenhausfenster darüber */
 export interface FacadeCoreFace { a: PtM; b: PtM; n: PtM }
@@ -204,7 +206,12 @@ export function facadeLayout(v: FpVariant): FacadeLayout {
         if (bc.recess && bc.kind === 'loggia') {
           // offene Vorderkante in der Außenebene der Fassadenwand, Tiefe nach innen
           const fc = face(w, bc.t, bc.width);
-          if (fc) freisitze.push({ kind: 'loggia', a: fc.a, b: fc.b, n: fc.n, depth: bc.depth });
+          if (fc) {
+            // Teil-Loggia (Nutzer 13.12.2026): davor kragt eine Platte wie ein Balkon aus, das Geländer läuft um sie herum
+            const pr = Math.max(0, bc.project ?? 0);
+            freisitze.push({ kind: 'loggia', a: fc.a, b: fc.b, n: fc.n, depth: bc.depth, ...(pr > 0.05 ? { open: true } : {}) });
+            if (pr > 0.05) freisitze.push({ kind: 'balcony', a: fc.a, b: fc.b, n: fc.n, depth: pr });
+          }
           continue;
         }
         // Rückkante (offset quer zur Wandachse); die Tiefe zeigt in Richtung des Versatzes, sonst nach außen
@@ -577,6 +584,8 @@ export interface Placed {
   sill: boolean;
   /** Raum hinter der Öffnung (FacadeOpening.room) */
   room?: string;
+  /** Loggia einer Teil-Loggia: keine Brüstung in der Fassadenebene (FacadeFreisitz.open) */
+  open?: boolean;
   /** Index in `layout.openings` (Fassadenregeln) */
   src?: number;
   /** geschlossene Paneele im Fensterband (FacadeOpening.panels) */
@@ -680,7 +689,9 @@ function floorOpenings(layout: FacadeLayout, fl: FacadeFloor, ground: boolean, p
     });
     for (const f of layout.freisitze) {
       if (f.kind !== 'loggia') continue;
-      out.push(place('loggia', f.a, f.b, f.n, fl.z + (ground ? 0 : 0.02), fl.z + fl.h - 0.28));
+      const pl = place('loggia', f.a, f.b, f.n, fl.z + (ground ? 0 : 0.02), fl.z + fl.h - 0.28);
+      if (pl && f.open) pl.open = true;
+      out.push(pl);
     }
     for (const g of layout.galleries) {
       if (!g.inside) continue;
@@ -1801,7 +1812,7 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
           if (!ground) {
             fbox(bucket(m, 'slab'), a, u, nrm, 0, L, 0, depth + 0.02, fl.z - 0.2, fl.z + 0.02);
             const o = add(a, nrm, depth);
-            railing(m, add(o, u, L), o, nrm, fl.z + 0.02, design);
+            if (!p.open) railing(m, add(o, u, L), o, nrm, fl.z + 0.02, design);
           }
           continue;
         }

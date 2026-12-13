@@ -416,7 +416,7 @@
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <g class="bal" class:on={isSel('balcony', b.id, b.blockIndex)} class:fixed={!b.editable || readOnly} onpointerdown={(e) => down(e, 'balcony', b.id, b.blockIndex, false)}>
             <rect class="rail" x={X(b.u - b.width / 2)} y={Y(fl.z + 1)} width={b.width * S} height={1 * S} />
-            {#if !b.recess && !b.loggia}<rect class="slab" x={X(b.u - b.width / 2) - 1} y={Y(fl.z) - 2} width={b.width * S + 2} height="3" />{/if}
+            {#if (!b.recess && !b.loggia) || b.project > 0.05}<rect class="slab" x={X(b.u - b.width / 2) - 1} y={Y(fl.z) - 2} width={b.width * S + 2} height="3" />{/if}
           </g>
         {/each}
       {/each}
