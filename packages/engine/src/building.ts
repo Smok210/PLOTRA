@@ -526,7 +526,6 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
     let altPick: (() => { typologyId: string; variantId: string; units: UnitType[] }) | null = null;
     let altFallback: ((primary: Teilung, primarySig?: string) => Teilung[]) | null = null;
     let lgAltPick: (() => { typologyId: string; variantId: string; units: UnitType[] }[]) | null = null;
-    const twoDepthCorner = !!bs.corner && !!widths && widths.some((x) => Math.abs(x - widths[0]) > 1e-6);
     // Gebäude mit Tiefe je Schenkel: auch gerade Abschnitte bekommen eine Ersatzteilung (Ring 80 × 62 m, 96°: ein 13-m-Abschnitt
     // mit der Teilung 2 Zi/1 Zi/1 Zi blieb ohne Grundriss, die nächste Variante des Mix plant)
     const altStraight = !bs.corner && !!spec.widths?.some((x) => Math.abs(x - spec.width) > 1e-6);
@@ -681,7 +680,9 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
         // 13/14 m: drei L-Felder ohne Grundriss, die Teilung 1 Zi/Studio/1 Zi/1 Zi mit einem L-Feld plant). Gerade Abschnitte eines
         // Gebäudes mit Tiefe je Schenkel: die nächste planbare Variante des Mix mit anderen Feldern. Laubengang hat seine eigene Kette
         // (lgAltPick, Regel LG-6/6a: andere Wohnungsfolge an derselben Galerie, zuletzt die Galerie ohne Kerne und Felder).
-        if ((twoDepthCorner || altStraight) && !fam.laubengang) {
+        // Auch gleich tiefe Ecken (Nutzer 13.12.2026, Leipziger 1: „ein Ecktreppenhaus erschließt vier Wohnungen in beiden Schenkeln“ –
+        // Darmstadt 13,5 m: drei Felder, zwei davon L um die Ecke ohne Grundriss; die Kette bietet die Teilung mit den wenigsten L-Feldern an)
+        if ((bs.corner || altStraight) && !fam.laubengang) {
           altFallback = (primary: Teilung, primarySig?: string) => {
             const primaryKey = JSON.stringify(primary.fields);
             const found: { t: Teilung; score: number; order: number }[] = [];
@@ -800,7 +801,7 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
       if (alt && JSON.stringify(alt.fields) !== JSON.stringify(plan.teilung.fields)) plan.teilung.alt = alt;
     }
     // Ersatzteilungen der Tiefe je Schenkel an die Kette hängen (hinter die des 4-Zi-Eckmusters), höchstens MAX_ALT_CHAIN insgesamt
-    if (altFallback && plan.teilung && plan.cornerViolations === 0) {
+    if (altFallback && plan.teilung && (plan.cornerViolations === 0 || bs.corner)) {
       let tail: Teilung = plan.teilung;
       let n = 0;
       const have = new Set<string>([JSON.stringify(plan.teilung.fields)]);

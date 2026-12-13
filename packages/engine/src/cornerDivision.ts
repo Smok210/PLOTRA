@@ -627,8 +627,12 @@ export function divideCorner(g: CornerGeom, shares: number[]): CornerField[] | n
   const res = g.variant
     ? search(g, shares, 'strip', gKey) ?? search(g, shares, 'measured', gKey) ?? search(g, shares, 'free', gKey)
     : search(g, shares, 'measured', gKey) ?? search(g, shares, 'strip', gKey) ?? search(g, shares, 'free', gKey);
-  cache.set(key, res);
-  return res;
+  // Rückfall (Nutzer 13.12.2026, Leipziger 1: „ein Ecktreppenhaus erschließt vier Wohnungen in beiden Schenkeln“): ist das Stück vor dem
+  // Kern lang (U-Ecke 16,8/11,4 m bei 13 m: 10,15 m), trägt es ungeteilt keine Wohnung – Schnitte dort wie bei Lärm (Regel UMW-L12);
+  // sonst fiel die Ecke auf die alte Teilung mit zwei L-Wohnungen ohne Grundriss
+  const res2 = res ?? (g.noise ? null : search(g, shares, g.variant ? 'strip' : 'measured', gKey, true) ?? search(g, shares, 'free', gKey, true));
+  cache.set(key, res2);
+  return res2;
 }
 
 /**
@@ -638,7 +642,7 @@ export function divideCorner(g: CornerGeom, shares: number[]): CornerField[] | n
  */
 const groupCache = new Map<string, Map<number, CornerField | null>>();
 
-function search(g: CornerGeom, shares: number[], mode: SearchMode, gKey?: string): CornerField[] | null {
+function search(g: CornerGeom, shares: number[], mode: SearchMode, gKey?: string, leftCuts = false): CornerField[] | null {
   const N = shares.length;
   const D = g.y1 - g.y0;
   const DA = g.armD ?? D;
@@ -678,7 +682,9 @@ function search(g: CornerGeom, shares: number[], mode: SearchMode, gKey?: string
   // Regel UMW-L12: zusätzlich Schnitte im Stück vor dem Kern (xa … xs), damit dort durchgesteckte Felder entstehen, die ein Band an
   // der lauten Seite bis an den Kern mitnehmen (L-Feld mit Fassade an der ruhigen Seite)
   const leftOpts: (number | null)[] = [null];
-  if (g.noise) for (const v of [g.xa + MIN_PIECE, g.xs - MIN_PIECE, (g.xa + g.xs) / 2, g.xs - 4.5, g.xs - 5.5]) {
+  // Rückfall ohne Lärm (leftCuts): Schnitte wie bei Lärm und eine durchgesteckte Wohnung am Anfang des Stücks, 5–6,5 m breit
+  const leftVals = g.noise ? [g.xa + MIN_PIECE, g.xs - MIN_PIECE, (g.xa + g.xs) / 2, g.xs - 4.5, g.xs - 5.5] : leftCuts ? [g.xa + MIN_PIECE, g.xs - MIN_PIECE, (g.xa + g.xs) / 2, g.xs - 4.5, g.xs - 5.5, ...[5, 5.5, 6, 6.5].map((w) => g.xa + w)] : [];
+  for (const v of leftVals) {
     const c = r3(v);
     if (c - g.xa >= MIN_PIECE - EPS && g.xs - c >= MIN_PIECE - EPS && !leftOpts.some((o) => o !== null && Math.abs(o - c) < 0.05)) leftOpts.push(c);
   }
