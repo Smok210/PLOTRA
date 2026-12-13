@@ -219,6 +219,9 @@
       if (d.type !== 'detailed' || !d.blocks[i]) return;
       d.blocks[i].typologyId = v.typologyId;
       d.blocks[i].variantId = v.variantId;
+      // ein gewählter Vorschlag ersetzt die von Hand bearbeitete Teilung des Abschnitts (Nutzer 12.12.2026: „beim Umstellen der
+      // Teilungsvorschläge passiert nichts“ – die Engine behielt die Handteilung, weil Lage und Typologie nach dem Umstellen passten)
+      if (d.blocks[i].teilung?.user) delete d.blocks[i].teilung.user;
     }, 'detailing');
   }
 

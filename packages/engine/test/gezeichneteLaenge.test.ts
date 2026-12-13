@@ -16,8 +16,9 @@ describe('gezeichnete Länge', () => {
   it('Knick, Ausrichtung rechts: die Abschnitte reichen bis zum gezeichneten Ende', () => {
     const r = regenerateBuilding({ building, options: { changedParameter: 'unit_mix' } } as never);
     expect(r.success).toBe(true);
-    const b = r.plotraObjects.find((o) => o.type === 'building') as { detailing: { blocks: { centerline: { x: number; y: number }[] }[] } };
-    const blocks = b.detailing.blocks;
+    // Knick 32°: seit 13.12.2026 auf Gehrung in zwei Flügel geteilt (Eckabschnitt dort nicht planbar) – Abschnitte aller Flügel
+    const bs = r.plotraObjects.filter((o) => o.type === 'building') as unknown as { detailing: { blocks: { centerline: { x: number; y: number }[] }[] } }[];
+    const blocks = bs.flatMap((b) => b.detailing.blocks);
     const end = blocks.at(-1)!.centerline.at(-1)!;
     // Ende der Mittellinie: gezeichneter Endpunkt um die halbe Tiefe versetzt
     const [p, q] = [footprint.points[1]!, footprint.points[2]!];
