@@ -187,7 +187,7 @@ export interface PlanModelEdit { parts: readonly FpModel[]; touchedWalls: Readon
  * Wände, Türen und Fenster kommen aus `md`; die Form eines Möbelsymbols aus der Zeichnung in der Lage von `md0`, seine Lage
  * aus `md`.
  */
-function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out: PlanModelDrawing, edit: PlanModelEdit | undefined, sweeps: Sweep[]): void {
+function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out: PlanModelDrawing, edit: PlanModelEdit | undefined, sweeps: Sweep[], openings: PtM[][] = []): void {
   const extraFrom = out.extraWalls.length;
   const B = (p: FpModelPt): PtM => fpModelToBuilding(md.frame, p);
   const axes = new Map<string, Axis>();
@@ -349,6 +349,13 @@ function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out:
     const ax = axes.get(d.wallId);
     if (!ax) continue;
     const e = ax.w.thickness / 2;
+    // Tür in der Kernwand: Podest- und Treppenhausfläche reichen in der Zeichnung bis zur Wandmitte, die Laibung stünde halb grau,
+    // halb weiß (Nutzer 13.12.2026, Diele 12,3 m²) – die Öffnung ist über die ganze Wandstärke weiß wie jede andere Tür
+    if (ax.w.kind === 'kern' && d.kind !== 'freisitz') {
+      // an den Enden um die Strichbreite eingerückt: die Kanten der Laibung (Konturen der Wandstücke) bleiben sichtbar
+      const h = d.width / 2 - 0.015, k = Math.max(e, CORE_WALL_M / 2);
+      openings.push([at(ax, d.t - h, k), at(ax, d.t + h, k), at(ax, d.t + h, -k), at(ax, d.t - h, -k)]);
+    }
     // Freisitztür: Fensterzeichen (Glaslinie und beide Wandkanten), kein Flügel
     if (d.kind === 'freisitz') {
       const h = d.width / 2;
@@ -931,7 +938,8 @@ export function drawFromModel(v: Pick<FpVariant, 'model' | 'drawing'>, edit?: Pl
   const out: PlanModelDrawing = { walls: [], extraWalls: [], doors: [], windows: [], symbols: [], looseFurniture: [], core: [] };
   // `v` ist die Ausgangsfassung; mit `edit` wird die bearbeitete Fassung gezeichnet (gleiche Teilstücke, gleiche Reihenfolge)
   const sweeps: Sweep[] = [];
-  parts.forEach((md0, i) => partDrawing(md0, edit?.parts[i] ?? md0, drawing, out, edit, sweeps));
+  const openings: PtM[][] = [];
+  parts.forEach((md0, i) => partDrawing(md0, edit?.parts[i] ?? md0, drawing, out, edit, sweeps, openings));
   // Treppenhaus verschoben (core.move): Treppe, Podest, Aufzug und Aufzugswände der Zeichnung wandern mit
   const shift = coreShift(parts, edit);
   out.core = drawing.filter((d) => CORE_STYLES.has(d.s) || isCoreDoor(d, drawing)).map((d) => shift(d) ?? d);
@@ -944,7 +952,7 @@ export function drawFromModel(v: Pick<FpVariant, 'model' | 'drawing'>, edit?: Pl
     else if (!sweeps.some((sw) => penetrates(d.p, sw.core, SWEEP_DEPTH_M))) out.extraWalls.push(d);
   }
   out.looseFurniture.push(...drawing.filter((d) => d.s === 'furniture' && !d.e));
-  out.fills = wallFills([...out.walls.map((w) => w.ring), ...out.extraWalls.filter((x) => x.k === 'poly' && x.p.length >= 3).map((x) => x.p)]);
+  out.fills = wallFills([...out.walls.map((w) => w.ring), ...out.extraWalls.filter((x) => x.k === 'poly' && x.p.length >= 3).map((x) => x.p), ...openings]);
   return out;
 }
 
