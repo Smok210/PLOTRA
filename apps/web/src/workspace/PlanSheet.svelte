@@ -12,7 +12,7 @@
   import IconButton from '../components/ui/IconButton.svelte';
   import Button from '../components/ui/Button.svelte';
   import { garageEdgeAt, movedGarageOutline } from '../lib/workspace/garageOutline';
-  import { bendLength, rampCoverFrom, rampLaneMarks, rampSections } from '../lib/workspace/rampCover';
+  import { bendLength, rampCoverFrom, rampLaneMarks, rampOutline, rampSections } from '../lib/workspace/rampCover';
   import { RAMP_SLOPE } from '@plotra/engine/garage';
   import Select from '../components/ui/Select.svelte';
   import DivisionEditLayer from './DivisionEditLayer.svelte';
@@ -174,7 +174,7 @@
       const mk = rampLaneMarks({ ramp: r.map((q) => { const v = w(q); return [v.x, v.y] as [number, number]; }), bend: bw ? bw.map((q) => { const v = w(q); return [v.x, v.y] as [number, number]; }) : null });
       const toS = (ps: [number, number][]) => ps.map(([x, y]) => tf(x, y));
       const lanes = { centre: toS(mk.centre), twoLane: mk.twoLane, arrows: mk.arrows.map((a) => ({ shaft: toS(a.shaft), head: pathOf(toS(a.head)) })) };
-      return [{ bend, lanes, ring: under ? (sec.open as [number, number][]) : ring, covered: under ? (sec.covered as [number, number][]) : null, cut: under ? (sec.cut as [[number, number], [number, number]]) : null, coverLabel: under ? cl : null, label: under && cm ? mid(top, cm) : mid(top, low) }];
+      return [{ bend, outline: bend && !under ? rampOutline(ring, bend) : null, lanes, ring: under ? (sec.open as [number, number][]) : ring, covered: under ? (sec.covered as [number, number][]) : null, cut: under ? (sec.cut as [[number, number], [number, number]]) : null, coverLabel: under ? cl : null, label: under && cm ? mid(top, cm) : mid(top, low) }];
     });
     return { site, context, ramps };
   });
@@ -1907,6 +1907,30 @@
     const B = (p: readonly number[]) => ({ x: f.o.x + ((f.ox.x - f.o.x) * p[0]! + (f.oy.x - f.o.x) * p[1]!) * k, y: f.o.y + ((f.ox.y - f.o.y) * p[0]! + (f.oy.y - f.o.y) * p[1]!) * k });
     return garageEdgeAt(building, ws.objects, B(sel.wall.a), B(sel.wall.b), sel.wall.thickness / 2 + 0.1);
   });
+  /**
+   * Außenwand des UG ziehen (Nutzer 13.12.2026: „Die Außenwände im UG sollten sich anpassen lassen, damit auch im Nachhinein die Größe der
+   * Tiefgarage und die Lage der Rampe verändert werden können“): Zug quer zur Wand, beim Loslassen auf 5 cm gerundet über die Garage
+   */
+  let ugDrag = $state<{ part: FpModel; wall: FpModelWall; p0: FpModelPt; n: [number, number]; delta: number; moved: boolean } | null>(null);
+  function startUgDrag(part: FpModel, w: FpModelWall, p0: FpModelPt): void {
+    const L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) || 1;
+    let n: [number, number] = [-(w.b[1] - w.a[1]) / L, (w.b[0] - w.a[0]) / L];
+    // außen: die Seite ohne Raum (Mitte der Wand + Normale außerhalb des Achsrings der Außenwände)
+    const ring = part.walls.filter((x) => /^w\d+$/.test(x.id)).map((x) => [x.a[0], x.a[1]] as [number, number]);
+    const m: [number, number] = [(w.a[0] + w.b[0]) / 2 + n[0] * 0.5, (w.a[1] + w.b[1]) / 2 + n[1] * 0.5];
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const a = ring[i]!, b = ring[j]!; if (a[1] > m[1] !== b[1] > m[1] && m[0] < ((b[0] - a[0]) * (m[1] - a[1])) / (b[1] - a[1]) + a[0]) inside = !inside; }
+    if (inside) n = [-n[0], -n[1]];
+    ugDrag = { part, wall: w, p0, n, delta: 0, moved: false };
+  }
+  const ugDragLine = $derived.by(() => {
+    const g = ugDrag;
+    if (!g || !g.moved) return null;
+    const B = (p: readonly [number, number]) => { const b = fpModelToBuilding(g.part.frame, [p[0], p[1]]); return rot(b.x, b.y); };
+    const sh = (p: readonly number[]): [number, number] => [p[0]! + g.n[0] * g.delta, p[1]! + g.n[1] * g.delta];
+    const a = B(sh(g.wall.a)), b = B(sh(g.wall.b));
+    return { a, b, mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as [number, number], text: `${g.delta >= 0 ? '+' : '−'}${formatNumber(Math.abs(g.delta), 2)} m` };
+  });
   /** Außenwand des UG um `delta` m nach außen (negativ: innen); Stellplätze, Rampe und Räume rechnen neu (Bearbeitungen gehen mit) */
   function moveUgOuterWall(delta: number) {
     const e = ugEdge;
@@ -2379,8 +2403,10 @@
       planEditor.selection = { key: planEditKey(building.id, blockIndex), kind, id };
       const l = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) || 1;
       lastPick = { id, t: ((p0[0] - w.a[0]) * (w.b[0] - w.a[0]) + (p0[1] - w.a[1]) * (w.b[1] - w.a[1])) / l };
-      // nicht verschiebbar (gesperrte Kette), aber vielleicht löschbar: nur wählen
-      if (!chain) return true;
+      // nicht verschiebbar (gesperrte Kette), aber vielleicht löschbar: nur wählen; Außenwand des UG: nur wählen (Verschieben über die
+      // Garage in der Leiste)
+      if (w.kind === 'aussen' && groundLv) { startUgDrag(part, w, p0); (e.currentTarget as HTMLElement | null)?.setPointerCapture?.(e.pointerId); return true; }
+      if (!chain || w.kind === 'aussen') return true;
       grab = { kind, id, blockIndex, part, variant, geom: snapGeometry(part, variant.units, { chain }), chain, p0, x: e.clientX, y: e.clientY, moved: false, op: null };
     } else if (kind === 'window') {
       const part = parts.find((p) => p.windows.some((f) => f.id === id));
@@ -2410,6 +2436,15 @@
   }
   function editMove(e: PointerEvent): boolean {
     notePtr(e);
+    if (ugDrag) {
+      const q = modelPoint(ugDrag.part, e.clientX, e.clientY);
+      if (q) {
+        const d = (q[0] - ugDrag.p0[0]) * ugDrag.n[0] + (q[1] - ugDrag.p0[1]) * ugDrag.n[1];
+        ugDrag.delta = Math.round(d * 20) / 20;
+        if (Math.abs(d) > 0.05) ugDrag.moved = true;
+      }
+      return true;
+    }
     if (roomPress && editing) {
       if (roomDrag) { roomDragAt(e.clientX, e.clientY); return true; }
       const far = Math.hypot(e.clientX - roomPress.x, e.clientY - roomPress.y);
@@ -2729,6 +2764,13 @@
     return true;
   }
   function editUp(): boolean {
+    if (ugDrag) {
+      const g = ugDrag;
+      ugDrag = null;
+      if (g.moved && Math.abs(g.delta) >= 0.05 && ugEdge) moveUgOuterWall(g.delta);
+      moved = true;
+      return true;
+    }
     if (roomPress) {
       const rp = roomPress;
       roomPress = null;
@@ -3239,11 +3281,16 @@
         {#if siteLayer}
           {#each siteLayer.ramps as rm, i (i)}
             <g pointer-events="none">
-              {#if rm.bend}
-                <path d={pathOf(rm.bend)} fill={SK.fog10} stroke={SK.graphite100} stroke-width="1" vector-effect="non-scaling-stroke"><title>{t('Curved ramp')}</title></path>
+              {#if rm.outline}
+                <!-- Bogen und gerades Stück als eine Fläche, ohne Stoßkante (Nutzer 13.12.2026) -->
+                <path d={pathOf(rm.outline)} fill={SK.fog10} stroke={SK.graphite100} stroke-width="1" vector-effect="non-scaling-stroke"><title>{t('Curved ramp')}</title></path>
+              {:else}
+                {#if rm.bend}
+                  <path d={pathOf(rm.bend)} fill={SK.fog10} stroke={SK.graphite100} stroke-width="1" vector-effect="non-scaling-stroke"><title>{t('Curved ramp')}</title></path>
+                {/if}
+                <path d={pathOf(rm.ring)} fill={SK.fog10} stroke={SK.graphite100} stroke-width="1" vector-effect="non-scaling-stroke"><title>{t('Garage ramp')}</title></path>
               {/if}
-              <path d={pathOf(rm.ring)} fill={SK.fog10} stroke={SK.graphite100} stroke-width="1" vector-effect="non-scaling-stroke"><title>{t('Garage ramp')}</title></path>
-              <path d={rm.lanes.centre.map((p, k) => `${k ? 'L' : 'M'}${p[0].toFixed(2)} ${p[1].toFixed(2)}`).join(' ')} fill="none" stroke={SK.graphite75} stroke-width="0.7" stroke-dasharray={rm.lanes.twoLane ? '6 4' : '10 3 2 3'} vector-effect="non-scaling-stroke" />
+              <path d={rm.lanes.centre.map((p, k) => `${k ? 'L' : 'M'}${p[0].toFixed(2)} ${p[1].toFixed(2)}`).join(' ')} fill="none" stroke={SK.graphite75} stroke-width="0.9" stroke-dasharray={rm.lanes.twoLane ? '6 4' : '10 3 2 3'} vector-effect="non-scaling-stroke" />
               {#each rm.lanes.arrows as a, k (k)}
                 {#if a.shaft.length}<path d={a.shaft.map((p, j) => `${j ? 'L' : 'M'}${p[0].toFixed(2)} ${p[1].toFixed(2)}`).join(' ')} fill="none" stroke={SK.graphite100} stroke-width="0.6" stroke-opacity="0.35" vector-effect="non-scaling-stroke" />{/if}
                 <path d={a.head} fill={SK.graphite100} fill-opacity="0.35" stroke="none" />
@@ -3312,7 +3359,7 @@
         {/each}
         {#if detailed.length}
           <g class="detailed-wrap" class:interim={mode === 'interim'}>
-            <DetailedPlanLayer items={shown} tf={rot} {fs} {px} labels={plan.layers.labels} roomColors={plan.layers.roomColors} {order} selectedKey={editing ? null : plan.unitKey} onselect={(k) => (plan.unitKey = k)} edits={editMap} {editing} selectedFp={editing ? (planEditor.selection?.id ?? null) : null} selectedBlock={editing && planEditor.selection ? (sel?.blockIndex ?? -1) : null} selectedLine={editing ? selectedLine : null} {flagged} />
+            <DetailedPlanLayer items={shown} tf={rot} {fs} {px} ugOuter={!!groundLv} labels={plan.layers.labels} roomColors={plan.layers.roomColors} {order} selectedKey={editing ? null : plan.unitKey} onselect={(k) => (plan.unitKey = k)} edits={editMap} {editing} selectedFp={editing ? (planEditor.selection?.id ?? null) : null} selectedBlock={editing && planEditor.selection ? (sel?.blockIndex ?? -1) : null} selectedLine={editing ? selectedLine : null} {flagged} />
             {#if groundLv}
               <!-- UG: Rampe, Fahrpfeile, Stützen (nicht bearbeitbar; die Stellplätze sind Bauteile des Modells, basementModel.ts) -->
               <GarageMarksLayer garages={groundLv.garages} tf={rot} ink={SK.graphite100} fill={SK.fog10} />
@@ -3337,6 +3384,12 @@
             {#if roomHandles}<PlanRoomHandles blockIndex={roomHandles.blockIndex} corners={roomHandles.corners} edges={roomHandles.edges} centre={roomHandles.centre} tf={rot} {px} />{/if}
             {#if editing}<PlanDrawLayer pieces={draw.pieces} lines={drawLines} guides={draw.guides.filter((g) => shown.some((x) => x.blockIndex === g.blockIndex))} measure={draw.measure} handles={nodeHandles?.handles ?? []} mid={nodeHandles?.mid ?? null} wallId={nodeHandles && sel?.kind === 'wall' ? sel.id : null} blockIndex={nodeHandles && sel?.kind === 'wall' ? sel.blockIndex : null} axis={wallAxisFb} tf={rot} {px} />{/if}
             {#if editing && rasterFb}<PlanRasterLayer ticks={rasterFb.ticks} tf={rot} />{/if}
+            {#if ugDragLine}
+              <g pointer-events="none">
+                <line x1={ugDragLine.a[0]} y1={ugDragLine.a[1]} x2={ugDragLine.b[0]} y2={ugDragLine.b[1]} stroke={SK.graphite100} stroke-width="2" stroke-dasharray="6 3" vector-effect="non-scaling-stroke" />
+                <text x={ugDragLine.mid[0]} y={ugDragLine.mid[1]} font-size={fs * 0.7} text-anchor="middle" fill={SK.graphite100} paint-order="stroke" stroke={SK.white} stroke-width={fs * 0.25}>{ugDragLine.text}</text>
+              </g>
+            {/if}
             {#if editing && snapFb}<PlanSnapLayer kind={snapFb.kind} marker={snapFb.marker} guides={snapFb.guides} tf={rot} {px} />{/if}
           </g>
           <!-- Kerne der Abschnitte ohne Grundriss (ihre Wohnungsumrisse liegen als Unterlage darunter) -->
@@ -3532,7 +3585,7 @@
               <div class="sel" use:tooltip={t('Drag the wall past the short wall with the door to align it with the next wall. The door then turns into this wall or is removed.')}><Select size="small" ariaLabel={t('Door when the short wall goes')} value={collapseMode} options={[{ value: 'rotate', label: t('Turn door into the wall') }, { value: 'remove', label: t('Remove door') }]} onchange={(v) => (collapseMode = v === 'remove' ? 'remove' : 'rotate')} /></div>
             {/if}
             {#if ugEdge}
-              <span class="hint">{t('Garage outer wall: parking spaces, ramp and rooms follow.')}</span>
+              <span class="hint">{t('Garage outer wall: drag it or use the buttons; parking spaces, ramp and rooms follow.')}</span>
               <IconButton size="small" icon="minus" label={t('Move outer wall inward by 0.5 m')} placement="bottom" onclick={() => moveUgOuterWall(-0.5)} />
               <IconButton size="small" icon="plus" label={t('Move outer wall outward by 0.5 m')} placement="bottom" onclick={() => moveUgOuterWall(0.5)} />
               <label class="depth">{t('Move by')}

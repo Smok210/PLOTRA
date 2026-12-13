@@ -5675,5 +5675,7 @@ const dict: Record<string, string> = {
   "Curve the ramp at the bottom into the aisle": "Böj rampen nedtill in i körgången",
   "Curve the ramp at the entrance instead": "Böj i stället vid infarten",
   "the mouth does not lead into an aisle": "mynningen leder inte in i en körgång",
+  "Garage outer wall: drag it or use the buttons; parking spaces, ramp and rooms follow.": "Garagets yttervägg: dra den eller använd knapparna; parkeringsplatser, ramp och rum följer med.",
+  "Walls of the stairwell and airlock stay in place (fire protection).": "Väggarna i trapphus och sluss står kvar (brandskydd)."
 };
 export default dict;
