@@ -29,6 +29,8 @@ export interface FreisitzOptions {
   attachTag?: string;
   /** axis rects of the other units (LOCAL): a balcony must not stand in front of one (inner corner of an L) */
   neighbours?: readonly Rect[];
+  /** Anteil an der Wohnfläche (Projektoption freisitzShare); ohne: law.woflv.balconyTerraceDefault */
+  share?: number;
 }
 
 /**
@@ -90,7 +92,7 @@ export function placeFreisitz(u: DetailedUnit, facades: readonly FacadeEdge[], P
   const T = wallThicknesses(P);
   const fz = P.get('design.freisitz');
   const pier = mm(P.get('design.windowPier'));
-  const share = P.get('law.woflv').balconyTerraceDefault;
+  const share = opts.share ?? P.get('law.woflv').balconyTerraceDefault;
   const usable = facades.filter((f) => !f.tags.includes('gallery') && !f.tags.includes('noWindows'));
   const contacts: FacadeContact[] = [];
   for (const r of room.axisRects) contacts.push(...facadeContacts(r, usable, T.outer));
@@ -174,11 +176,11 @@ export function loggiaOpenSides(axis: Rect, facades: readonly FacadeEdge[], tolO
  * loggia walls, walls.ts 'wall:outer:loggia…'; parapets on the open sides do not inset). Depth = net extent
  * perpendicular to the longest open side; WoFlV share as for balconies.
  */
-export function loggiaFromLeaf(unitId: Id, leaf: RoomRect, walls: readonly Wall[], facades: readonly FacadeEdge[], P: ProfileView, attachedRoomId: Id): Freisitz {
+export function loggiaFromLeaf(unitId: Id, leaf: RoomRect, walls: readonly Wall[], facades: readonly FacadeEdge[], P: ProfileView, attachedRoomId: Id, shareOpt?: number): Freisitz {
   const T = wallThicknesses(P);
   const axis = leaf.rects[0] as Rect;
   const rect = netRect(axis, walls);
-  const share = P.get('law.woflv').balconyTerraceDefault;
+  const share = shareOpt ?? P.get('law.woflv').balconyTerraceDefault;
   const open = loggiaOpenSides(axis, facades, T.outer);
   const longest = [...open].sort((a, b) => b.len - a.len || SIDE_ORDER.indexOf(a.side) - SIDE_ORDER.indexOf(b.side))[0];
   const depth = !longest || longest.side === 'S' || longest.side === 'N' ? rect.y1 - rect.y0 : rect.x1 - rect.x0;

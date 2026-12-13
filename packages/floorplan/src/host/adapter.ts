@@ -139,6 +139,8 @@ export interface ProjectSettings {
   windFromDeg?: number;
   /** Fassadenraster (Dok. 94 §7 Schritt 1): Fenster auf Feldmitten, Breiten aus der Familie (GenInput.options.facadeGrid) */
   facadeGrid?: { fieldMm: number; widthsMm: number[]; sides?: Partial<Record<'N' | 'E' | 'S' | 'W', { fieldMm: number; widthsMm: number[] } | null>> };
+  /** Freisitze auf die Wohnfläche: 0,25 (Regel nach § 4 Nr. 4 WoFlV) oder bis 0,5 (GenInput.options.freisitzShare) */
+  freisitzShare?: number;
   /**
    * Lärmstufe der Straßenseite (Projekteinstellung der App, UMW-L*): gilt für jede Seite mit Tag 'street' (geschlossener
    * Blockrand, ringSideTags), die keine eigene Lärmangabe (sideNoise) hat. Ohne Angabe gilt das Tag (laut).
@@ -568,6 +570,7 @@ export function blockToGenInput(blockIn: BlockGeometry, project: ProjectSettings
   const custom = validCustomPatterns(project.customPatterns);
   if (custom.length) input.options = { ...(input.options ?? {}), customPatterns: custom };
   if (project.facadeGrid) input.options = { ...(input.options ?? {}), facadeGrid: project.facadeGrid };
+  if (typeof project.freisitzShare === 'number' && project.freisitzShare > 0.2501 && project.freisitzShare <= 0.5) input.options = { ...(input.options ?? {}), freisitzShare: project.freisitzShare };
   const frame: BlockFrame = { origin: { ...cl[0]! }, ex, ey, shift: { x: minX, y: minY }, ...(cuts.length ? { cuts } : {}) };
   if (block.fixedShafts?.length) {
     const o = input.outline.outer;

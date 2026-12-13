@@ -5679,6 +5679,10 @@ const dict: Record<string, string> = {
   "Walls of the stairwell and airlock stay in place (fire protection).": "Les murs de la cage d’escalier et du sas restent en place (protection incendie).",
   "Room type · heating room": "Type de pièce · chaufferie",
   "Room type · other": "Type de pièce · autre",
-  "Upper floor dashed": "Étage en pointillés"
+  "Upper floor dashed": "Étage en pointillés",
+  "Balconies and loggias in the living area": "Balcons et loggias dans la surface habitable",
+  "one quarter (usual)": "un quart (usuel)",
+  "one half (maximum)": "la moitié (maximum)",
+  "Balconies ½": "Balcons ½"
 };
 export default dict;

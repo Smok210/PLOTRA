@@ -13,7 +13,7 @@
   import { highRiseBlocks, HIGH_RISE_LIMIT, type HighRiseBlock } from '../../lib/workspace/highRise';
   import { highRiseLawOf, highRiseTier } from '../../lib/workspace/highRiseLaw';
   import Badge from '../../components/ui/Badge.svelte';
-  import { detailedPlans, type LegalState, type StreetNoiseSetting, type WindChoice } from '../../lib/workspace/detailedPlans.svelte';
+  import { type FreisitzShare, detailedPlans, type LegalState, type StreetNoiseSetting, type WindChoice } from '../../lib/workspace/detailedPlans.svelte';
   import { environmentData } from '../../lib/workspace/environmentData.svelte';
   import { ASSUMED_WIND_DEG, LAND_NAMES_DE, LAW_NAME, LEGAL_STATES, noiseFallbackActive, noiseMapFinding, noiseMapStateOf, noiseSourceOf, type LandCode } from '../../lib/workspace/siteDefaults';
   import { windCompassKey, windLine } from '../../lib/workspace/siteWind';
@@ -257,7 +257,7 @@
   <!-- Dok. 74 Stufe 5: eine Zeile statt Kasten; die ausführlichen Herkünfte stehen im Tooltip und beim Ändern -->
   <div class="detected-line">
     <span class="det-sum" use:tooltip={{ text: t('Detected'), description: `${t('Building law')}: ${lawText}\n${t('Street noise')}: ${noiseText}\n${t('Main wind direction')}: ${windText}`, placement: 'top' }}>
-      <span class="teil" class:own={lawOverridden}>{lawShort}</span> · <span class="teil" class:own={noiseFallback}>{t('Noise')}</span> · <span class="teil" class:own={windOverridden}>{t('Wind')} {windShort}</span>
+      <span class="teil" class:own={lawOverridden}>{lawShort}</span> · <span class="teil" class:own={noiseFallback}>{t('Noise')}</span> · <span class="teil" class:own={windOverridden}>{t('Wind')} {windShort}</span>{#if detailedPlans.freisitzShare === 0.5} · <span class="teil own">{t('Balconies ½')}</span>{/if}
     </span>
     <button type="button" class="link" aria-expanded={editing} aria-controls="fp-detected-edit" onclick={() => (editing = !editing)}>{editing ? t('Done') : t('Change')}</button>
   </div>
@@ -317,6 +317,19 @@
           { value: 315, label: t('from the north-west') }
         ]}
         onchange={(v: WindChoice) => detailedPlans.setWindFromDeg(v)}
+      />
+      <!-- Nutzer 13.12.2026: „Freisitze einstellbar zu 1/4 oder 1/2 der Wohnfläche anrechnen“ (§ 4 Nr. 4 WoFlV) -->
+      <Select
+        label={t('Balconies and loggias in the living area')}
+        size="small"
+        stretch
+        disabled={readOnly}
+        value={detailedPlans.freisitzShare}
+        options={[
+          { value: 0.25, label: t('one quarter (usual)') },
+          { value: 0.5, label: t('one half (maximum)') }
+        ]}
+        onchange={(v: FreisitzShare) => detailedPlans.setFreisitzShare(v)}
       />
       {#if noiseFallback}
         <!-- Handschalter nur beim Rückfall: Lärmkarte nicht (oder nur teilweise) abrufbar -->
