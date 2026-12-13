@@ -5650,5 +5650,6 @@ const dict: Record<string, string> = {
   "No free corner for this kitchen shape.": "Er is geen vrije hoek voor deze keukenvorm.",
   "Drag an end to lengthen or shorten it to any length (1 cm steps; Shift snaps to the module), the other end stays. Type a number while dragging for an exact length.": "Sleep een uiteinde om traploos te verlengen of in te korten (stappen van 1 cm; Shift klikt op de module), het andere uiteinde blijft staan. Typ tijdens het slepen een getal voor een exacte lengte.",
   "Drag an end to change the length (Shift: {n} cm steps), the middle to move it.": "Sleep een uiteinde om de lengte te wijzigen (Shift: stappen van {n} cm), het midden om te verplaatsen.",
+  "Stair cores at the facade always stay flush. The switch also keeps the core side flush for free-standing cores (point houses).": "Trappenhuizen aan de gevel blijven altijd in lijn. De schakelaar houdt ook bij vrijstaande kernen (punthuizen) de kernzijde in lijn.",
 };
 export default dict;

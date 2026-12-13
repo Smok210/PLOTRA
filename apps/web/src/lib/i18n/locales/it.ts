@@ -5650,5 +5650,6 @@ const dict: Record<string, string> = {
   "No free corner for this kitchen shape.": "Nessun angolo libero per questa forma di cucina.",
   "Drag an end to lengthen or shorten it to any length (1 cm steps; Shift snaps to the module), the other end stays. Type a number while dragging for an exact length.": "Trascina un’estremità per allungare o accorciare liberamente (passi di 1 cm; Maiusc aggancia al modulo), l’altra estremità resta. Digita un numero durante il trascinamento per una lunghezza esatta.",
   "Drag an end to change the length (Shift: {n} cm steps), the middle to move it.": "Trascina un’estremità per cambiare la lunghezza (Maiusc: passi di {n} cm), il centro per spostare.",
+  "Stair cores at the facade always stay flush. The switch also keeps the core side flush for free-standing cores (point houses).": "I vani scala in facciata restano sempre a filo. L’interruttore mantiene a filo il lato del nucleo anche per i nuclei isolati (edifici a torre).",
 };
 export default dict;

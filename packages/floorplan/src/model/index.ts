@@ -956,6 +956,12 @@ export interface GenInput {
   fixedCores?: FixedCore[];
   fixedShafts?: Polygon[];
   /**
+   * Treppe und Aufzug der Kerne im Geschoss darunter (Staffelgeschoss, Nutzer 13.12.2026: „Treppen und Aufzug (generell Kerne) sollten
+   * in allen Geschossen immer gleich sein“): Skelette, deren Kerne Treppe und Aufzug an derselben Stelle haben, gehen allen anderen
+   * vor. Ohne Angabe oder ohne passendes Skelett: keine Wirkung.
+   */
+  fixedCoreLayouts?: { stair: Polygon; lift?: Polygon }[];
+  /**
    * Schiefe Ecken (host/skew): Eckgelenke, die der Host nach dem Planen um die Innenecke zurückdreht. Der Generator bevorzugt
    * dort Grundrisse, die sich starr zurückdrehen lassen (Kosten 'skewChain' / 'skewCorner', gen/unit/skewJoint.ts). Ohne
    * Angabe: keine Wirkung.
@@ -1345,6 +1351,8 @@ export interface PlateContext {
   residualLocal?: Polygon[];
   fixedCoresLocal: { id: Id; rect: Rect; kind: FixedCore['kind']; /** externer Kern (FixedCore.external) im LOCAL-Rahmen */ external?: { a: Vec2; b: Vec2; own?: true } }[];
   fixedShaftsLocal: Rect[];
+  /** GenInput.fixedCoreLayouts im LOCAL-Rahmen; fehlt ohne Angabe */
+  fixedCoreLayoutsLocal?: { stair: Rect; lift?: Rect }[];
   /** schiefe Eckgelenke (GenInput.skewJoints) im LOCAL-Rahmen; fehlt ohne Angabe */
   skewJointsLocal?: SkewSlotCtx[];
   /** Tagzonen der verankerten Felder (AnchoredField.dayZone) im LOCAL-Rahmen; fehlt ohne Angabe */

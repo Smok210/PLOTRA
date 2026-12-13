@@ -346,6 +346,28 @@ export function staffelBaseTeilung<T extends { cores?: readonly unknown[]; field
 }
 
 /**
+ * Nutzerregel 13.12.2026: „rundum die Staffelung funktioniert mit den Kernen außen überhaupt nicht. Also sollten Treppenkerne an der
+ * Fassade immer bündig bleiben.“ Steht ein Kern (eigener oder des Nachbarn im Keil) an einer Außenkante – höchstens 1 m davon, der
+ * Laubengangkern liegt 0,5 m hinter der Galeriekante –, gilt „Treppenhausseite bündig“ auch ohne den Schalter. Frei stehende Kerne
+ * (Punkthaus) bleiben bei der Wahl.
+ */
+export function staffelCoreAtFacade(polyIn: readonly V[], t: StaffelTeilung | undefined, party: (a: V, b: V) => boolean = () => false): boolean {
+  const cores = [...(t?.cores ?? []), ...(t?.externalCores ?? [])].map((c) => c.rect).filter((c) => c.length >= 3);
+  const n = polyIn.length;
+  return cores.some((c) => polyIn.some((a, i) => {
+    const b = polyIn[(i + 1) % n]!;
+    return !party(a, b) && Math.min(...c.map((p) => distPointSegment(p, a, b))) <= 1;
+  }));
+}
+
+/** Staffel-Schritt, nach dem die bündigen Kanten gerechnet werden: mit „Treppenhausseite bündig“, wenn gewählt oder ein Kern an der
+ *  Fassade steht (staffelCoreAtFacade), sonst null */
+export function staffelKeepOp(op: Extract<StackOp, { type: 'staffel' }>, poly: readonly V[], t: StaffelTeilung | undefined, party: (a: V, b: V) => boolean = () => false): Extract<StackOp, { type: 'staffel' }> | null {
+  if (op.keepCoreSide) return op;
+  return staffelCoreAtFacade(poly, t, party) ? { ...op, keepCoreSide: true } : null;
+}
+
+/**
  * Kanten, die bei „Treppenhausseite bündig“ (keepCoreSide) im Staffelgeschoss stehen bleiben – dieselbe Regel für 3D, Kennzahlen und
  * Grundriss. Regelfall: die Kernseite (coreSideEdges). Mittelkern (Punkthaus): Der Kern steht ringsum innen, und nach dem Rücksprung
  * bliebe auf keiner Seite STAFFEL_MIN_ROOM_DEPTH. Dann springen nur zwei gegenüberliegende Seiten zurück – die mit der Südseite –, die
@@ -450,7 +472,8 @@ export function stackParts(b: Pick<Building, 'footprint' | 'detailing' | 'proper
       const heights = Array.from({ length: bl.numberOfFloors }, (_, f) => (f === 0 ? bl.firstFloorHeight : bl.floorHeight));
       const others = outlines.filter((_, j) => j !== bi);
       const party = (a: V, c: V) => others.some((o) => onBoundary(mul(add(a, c), 0.5), o));
-      const keepOp = ops.find((o): o is Extract<StackOp, { type: 'staffel' }> => o.type === 'staffel' && !!o.keepCoreSide);
+      const stOp = ops.find((o): o is Extract<StackOp, { type: 'staffel' }> => o.type === 'staffel');
+      const keepOp = stOp ? staffelKeepOp(stOp, outlines[bi], staffelBaseTeilung(bl.teilung), party) : null;
       // Knotenmodul „Kern im Keil“: bleibt auch ohne „Treppenhausseite bündig“ in voller Höhe – zurückgesetzt ist die Eckwohnung nicht planbar
       const knot = !!(staffelBaseTeilung(bl.teilung) as StaffelTeilung | undefined)?.knot && ops.some((o) => o.type === 'staffel');
       const keepCore = keepOp ? staffelKeptEdges(outlines[bi], staffelBaseTeilung(bl.teilung), keepOp, rot, party) : knot ? () => true : null;

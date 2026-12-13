@@ -20,7 +20,7 @@ import { add, dist, dot, ensureCCW, mul, norm, pointInPolygonTol, polygonArea, s
 import { mergeTeilungFields, sharedEdgeLength } from './handTeilung.js';
 import { cornerFieldType } from './cornerDivision.js';
 import { UNIT_SIZES } from './typologies.js';
-import { blockOutline, floorOutlines, footprintOutline, stackOps, staffelBaseTeilung, staffelKeptEdges, staffelOnly, STAFFEL_MIN_ROOM_DEPTH, withCores } from './stack.js';
+import { blockOutline, floorOutlines, footprintOutline, stackOps, staffelBaseTeilung, staffelKeepOp, staffelKeptEdges, staffelOnly, STAFFEL_MIN_ROOM_DEPTH, withCores } from './stack.js';
 export { STAFFEL_MIN_ROOM_DEPTH };
 import type { Teilung, TeilungField } from './floorplan.js';
 import type { Building } from './types.js';
@@ -527,7 +527,9 @@ export function staffelBlocks(b: Pick<Building, 'footprint' | 'detailing' | 'pro
     if (!t) return out.skipped.push(skip(bi, 'no-teilung'));
     const others = outlines.filter((_, j) => j !== bi);
     const party = (a: V, c: V) => others.some((o) => onBoundary(mul(add(a, c), 0.5), o));
-    const keepCore = st.keepCoreSide ? staffelKeptEdges(outlines[bi]!, t, st, rot, party) : (t as { knot?: unknown }).knot ? () => true : null;
+    // Kern an der Fassade: immer bündig (Nutzerregel 13.12.2026, staffelKeepOp)
+    const keepOp = staffelKeepOp(st, outlines[bi]!, t, party);
+    const keepCore = keepOp ? staffelKeptEdges(outlines[bi]!, t, keepOp, rot, party) : (t as { knot?: unknown }).knot ? () => true : null;
     const fixed = keepCore ? (a: V, c: V) => party(a, c) || keepCore(a, c) : party;
     // derselbe Umriss wie in 3D und Kennzahlen (stackParts), ohne die Kerne
     const r = floorOutlines(outlines[bi]!, bl.numberOfFloors, [st], rot, fixed);

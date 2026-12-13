@@ -112,7 +112,7 @@
       </div>
       <Slider label={t('Depth')} unit="m" value={staffel.depth} min={0.5} max={8} step={0.1} decimals={1} {disabled} onchange={(v) => patch('staffel', staffel, { depth: v })} />
       {@render sidePicker('staffel', staffel)}
-      <div use:tooltip={{ text: t('Keep stair-core side flush'), description: t('The facade at the stair core does not step back – the top floor then usually gets full floor plans.') }}>
+      <div use:tooltip={{ text: t('Keep stair-core side flush'), description: t('Stair cores at the facade always stay flush. The switch also keeps the core side flush for free-standing cores (point houses).') }}>
         <Toggle checked={!!staffel.keepCoreSide} label={t('Keep stair-core side flush')} {disabled} onchange={(v) => patch('staffel', staffel, { keepCoreSide: v || undefined })} />
       </div>
     </div>
