@@ -422,13 +422,21 @@ export function shaftMatches(v: { shafts?: unknown }, below: { x: number; y: num
   return below.filter((r) => r.length).map(c).filter((p) => mine.some((q) => Math.abs(q.x - p.x) < 0.3 && Math.abs(q.y - p.y) < 0.3)).length;
 }
 
-/** Varianten eines Staffelgeschosses: regelkonforme zuerst, darunter nach weitergeführten Schächten, sonst in der bisherigen Reihenfolge */
+/** Befunde „Nassraum am Schacht“ (C-H8) einer Variante: Bad/WC fern vom Schacht – Fallleitung über Verzug */
+export function wetShaftFindings(v: { findings?: unknown }): number {
+  return ((v.findings as { refs?: string[] }[] | undefined) ?? []).filter((f) => (f.refs ?? []).includes('C-H8')).length;
+}
+
+/**
+ * Varianten eines Staffelgeschosses: regelkonforme zuerst, darunter nach weitergeführten Schächten, dann die mit Bad/WC am Schacht
+ * (weniger C-H8-Befunde, 13.12.2026: sonst stand ein Bad 6,55 m vom Schacht vorn), sonst in der bisherigen Reihenfolge
+ */
 export function byShaftMatch<T extends object>(variants: T[], below: { x: number; y: number }[][]): T[] {
-  type V = { conform?: boolean; shafts?: unknown; rank?: number };
+  type V = { conform?: boolean; shafts?: unknown; rank?: number; findings?: unknown };
   const ranks = variants.map((v) => (v as V).rank);
   const sorted = variants
-    .map((v, i) => ({ v, i, ok: (v as V).conform !== false ? 1 : 0, n: shaftMatches(v as V, below) }))
-    .sort((x, y) => y.ok - x.ok || y.n - x.n || x.i - y.i)
+    .map((v, i) => ({ v, i, ok: (v as V).conform !== false ? 1 : 0, n: shaftMatches(v as V, below), w: wetShaftFindings(v as V) }))
+    .sort((x, y) => y.ok - x.ok || y.n - x.n || x.w - y.w || x.i - y.i)
     .map((x) => x.v);
   // die Rangnummern bleiben an ihrem Platz (1, 2, 3 …)
   return sorted.map((v, i) => (ranks[i] !== undefined && (v as V).rank !== undefined ? { ...v, rank: ranks[i] } : v));

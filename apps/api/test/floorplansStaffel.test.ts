@@ -214,6 +214,17 @@ describe('Staffelgeschoss: Reihenfolge der Varianten nach den Schächten von unt
     expect(out.map((v) => v.key)).toEqual(['c', 'a', 'd', 'b']);
     expect(out.map((v) => v.rank)).toEqual([1, 2, 3, 4]);
   });
+
+  it('bei gleich vielen Schächten: Bad/WC am Schacht vor Bad fern vom Schacht (C-H8, 13.12.2026)', () => {
+    const far = { severity: 'warning', title: 'Nassräume am Schacht', refs: ['C-H8'] };
+    const other = { severity: 'warning', title: 'Seitenverhältnis je Raum', refs: ['B-02'] };
+    const vs = [
+      { key: 'a', rank: 1, conform: true, shafts: [sq(0, 0)], findings: [far, far, other] },
+      { key: 'b', rank: 2, conform: true, shafts: [sq(0, 0)], findings: [other, other] },
+      { key: 'c', rank: 3, conform: true, shafts: [sq(0, 0), sq(0, 5)], findings: [far] },
+    ];
+    expect(byShaftMatch(vs, below).map((v) => v.key)).toEqual(['c', 'b', 'a']);
+  });
 });
 
 /** Winkelbau 24 + 30 m, 13 m tief, 5 Geschosse; Staffelgeschoss 2 m, Treppenhausseite bündig */
