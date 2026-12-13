@@ -67,6 +67,18 @@
       void planEditor.rebase(building.id, s.blockIndex, s.computed, absorbed(s.blockIndex));
     }
   });
+  // Rampe verschoben: Stellplätze (UG) und Räume (EG) folgen der neuen Lage – die Bearbeitungen gehen ohne Rückfrage auf den neu
+  // abgeleiteten Plan über (wie „Neu anwenden“); je Abschnitt einmal je Verschiebung
+  $effect(() => {
+    if (readOnly) return;
+    const rm = planEditor.rampMoves[building.id];
+    if (!rm) return;
+    for (const s of stale) {
+      if (!s.derived || !s.computed || rm.done.includes(s.blockIndex)) continue;
+      rm.done.push(s.blockIndex);
+      void planEditor.rebase(building.id, s.blockIndex, s.computed);
+    }
+  });
   const preview = $derived(target ? planEditor.rebasePreview(building.id, target.blockIndex, target.computed, absorbed(target.blockIndex)) : null);
 
   const OP_TEXT: Record<string, string> = {

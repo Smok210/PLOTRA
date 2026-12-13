@@ -1,0 +1,19 @@
+{
+  "Room type · ancillary room": "Rodzaj · Pomieszczenie pomocnicze",
+  "Room type · cellar": "Rodzaj · Piwnica",
+  "Room type · cellar compartment": "Rodzaj · Komórka lokatorska",
+  "Room type · bicycle room": "Rodzaj · Rowerownia",
+  "Room type · waste room": "Rodzaj · Śmietnik",
+  "Room type · technical room": "Rodzaj · Pomieszczenie techniczne",
+  "Room type · service connection": "Rodzaj · Przyłącza",
+  "Room type · parking garage": "Rodzaj · Garaż podziemny",
+  "Garage outer wall: parking spaces, ramp and rooms follow.": "Ściana zewnętrzna garażu: miejsca postojowe, rampa i pomieszczenia dopasują się.",
+  "Move outer wall inward by 0.5 m": "Przesuń ścianę zewnętrzną o 0,5 m do wewnątrz",
+  "Move outer wall outward by 0.5 m": "Przesuń ścianę zewnętrzną o 0,5 m na zewnątrz",
+  "Move by": "Przesuń o",
+  "Move the garage outer wall outward by m (negative: inward)": "Przesuń ścianę zewnętrzną garażu o m na zewnątrz (ujemnie: do wewnątrz)",
+  "The outer wall cannot be moved that far.": "Ściany zewnętrznej nie można przesunąć tak daleko.",
+  "Garage ramp below the ground-floor slab (clear height 2.10 m)": "Rampa pod stropem parteru (wysokość w świetle 2,10 m)",
+  "Ramp covered": "Rampa zabudowana",
+  "Ramp opening": "Otwór rampy"
+}

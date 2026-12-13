@@ -49,10 +49,15 @@ export function alignRoomPolygons<V extends Pick<FpVariant, 'model' | 'units'>>(
       if (md.rooms.some((o) => o !== r && f === faceAt(faces, o.at as Pt))) continue;
       const atB = toBuilding(md.frame, r.at as Pt);
       const src = units ?? v.units;
-      let hitU = -1, hitR = -1;
-      for (let ui = 0; ui < src.length && hitU < 0; ui++) {
+      // kleinstes Polygon mit dem Punkt (das der Garage umschließt die Nebenräume)
+      let hitU = -1, hitR = -1, hitA = Infinity;
+      for (let ui = 0; ui < src.length; ui++) {
         const rs = src[ui]!.rooms;
-        for (let ri = 0; ri < rs.length; ri++) if (rs[ri]!.polygon?.length >= 3 && pointInRing([atB.x, atB.y], ptsOf(rs[ri]!.polygon))) { hitU = ui; hitR = ri; break; }
+        for (let ri = 0; ri < rs.length; ri++) {
+          if (!(rs[ri]!.polygon?.length >= 3) || !pointInRing([atB.x, atB.y], ptsOf(rs[ri]!.polygon))) continue;
+          const a = areaOf(rs[ri]!.polygon);
+          if (a < hitA) { hitA = a; hitU = ui; hitR = ri; }
+        }
       }
       if (hitU < 0) continue;
       const old = src[hitU]!.rooms[hitR]!.polygon;

@@ -1,0 +1,19 @@
+{
+  "Room type · ancillary room": "Type · Nevenruimte",
+  "Room type · cellar": "Type · Kelder",
+  "Room type · cellar compartment": "Type · Kelderberging",
+  "Room type · bicycle room": "Type · Fietsenstalling",
+  "Room type · waste room": "Type · Afvalruimte",
+  "Room type · technical room": "Type · Technische ruimte",
+  "Room type · service connection": "Type · Meterkast",
+  "Room type · parking garage": "Type · Parkeergarage",
+  "Garage outer wall: parking spaces, ramp and rooms follow.": "Buitenmuur van de garage: parkeerplaatsen, helling en ruimtes volgen.",
+  "Move outer wall inward by 0.5 m": "Buitenmuur 0,5 m naar binnen",
+  "Move outer wall outward by 0.5 m": "Buitenmuur 0,5 m naar buiten",
+  "Move by": "Verschuiven met",
+  "Move the garage outer wall outward by m (negative: inward)": "Buitenmuur van de garage m naar buiten verschuiven (negatief: naar binnen)",
+  "The outer wall cannot be moved that far.": "Zo ver kan de buitenmuur niet worden verschoven.",
+  "Garage ramp below the ground-floor slab (clear height 2.10 m)": "Helling onder de begane-grondvloer (vrije hoogte 2,10 m)",
+  "Ramp covered": "Helling overbouwd",
+  "Ramp opening": "Hellingopening"
+}

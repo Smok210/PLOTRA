@@ -1,0 +1,19 @@
+{
+  "Room type · ancillary room": "Type · Local annexe",
+  "Room type · cellar": "Type · Cave",
+  "Room type · cellar compartment": "Type · Box de cave",
+  "Room type · bicycle room": "Type · Local vélos",
+  "Room type · waste room": "Type · Local poubelles",
+  "Room type · technical room": "Type · Local technique",
+  "Room type · service connection": "Type · Local branchements",
+  "Room type · parking garage": "Type · Parking souterrain",
+  "Garage outer wall: parking spaces, ramp and rooms follow.": "Mur extérieur du parking : places, rampe et locaux suivent.",
+  "Move outer wall inward by 0.5 m": "Déplacer le mur extérieur de 0,5 m vers l’intérieur",
+  "Move outer wall outward by 0.5 m": "Déplacer le mur extérieur de 0,5 m vers l’extérieur",
+  "Move by": "Déplacer de",
+  "Move the garage outer wall outward by m (negative: inward)": "Déplacer le mur extérieur du parking de m vers l’extérieur (négatif : vers l’intérieur)",
+  "The outer wall cannot be moved that far.": "Le mur extérieur ne peut pas être déplacé aussi loin.",
+  "Garage ramp below the ground-floor slab (clear height 2.10 m)": "Rampe sous la dalle du rez-de-chaussée (hauteur libre 2,10 m)",
+  "Ramp covered": "Rampe couverte",
+  "Ramp opening": "Trémie de rampe"
+}

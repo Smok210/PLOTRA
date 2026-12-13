@@ -78,6 +78,15 @@ class PlanEditor {
   /** ausgewähltes Bauteil im Bearbeitungsmodus */
   selection = $state<{ key: string; kind: 'furniture' | 'door' | 'room' | 'wall' | 'window'; id: string } | null>(null);
   readOnly = $state(false);
+  /**
+   * Rampe der Tiefgarage verschoben (Nutzer 13.12.2026: „Beim Verschieben der Rampe im UG sollten automatisch die Stellplätze neu
+   * geordnet werden“): je Gebäude die abgeleiteten Abschnitte (UG, EG), die schon auf die neue Lage übertragen sind
+   */
+  rampMoves = $state<Record<string, { done: number[] }>>({});
+  /** nach dem Verschieben der Rampe: abgeleitete Abschnitte des Gebäudes beim nächsten neuen Stand ohne Rückfrage neu anwenden */
+  rampMoved(buildingId: string): void {
+    this.rampMoves = { ...this.rampMoves, [buildingId]: { done: [] } };
+  }
   /** gespeicherte Bearbeitungen und ihre Ausgangsfassungen werden geladen (Kennzahlen erst danach ablegen) */
   loading = $state(false);
   /** Server-Prüfung je Abschnitt (Schlüssel wie entries) */

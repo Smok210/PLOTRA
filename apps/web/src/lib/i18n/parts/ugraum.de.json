@@ -1,0 +1,19 @@
+{
+  "Room type · ancillary room": "Raumart · Nebenraum",
+  "Room type · cellar": "Raumart · Keller",
+  "Room type · cellar compartment": "Raumart · Kellerabteil",
+  "Room type · bicycle room": "Raumart · Fahrradraum",
+  "Room type · waste room": "Raumart · Müllraum",
+  "Room type · technical room": "Raumart · Technik",
+  "Room type · service connection": "Raumart · Hausanschluss",
+  "Room type · parking garage": "Raumart · Tiefgarage",
+  "Garage outer wall: parking spaces, ramp and rooms follow.": "Außenwand der Tiefgarage: Stellplätze, Rampe und Räume folgen.",
+  "Move outer wall inward by 0.5 m": "Außenwand 0,5 m nach innen",
+  "Move outer wall outward by 0.5 m": "Außenwand 0,5 m nach außen",
+  "Move by": "Verschieben um",
+  "Move the garage outer wall outward by m (negative: inward)": "Außenwand der Tiefgarage um m nach außen verschieben (negativ: nach innen)",
+  "The outer wall cannot be moved that far.": "So weit lässt sich die Außenwand nicht verschieben.",
+  "Garage ramp below the ground-floor slab (clear height 2.10 m)": "Rampe unter der EG-Decke (lichte Höhe 2,10 m)",
+  "Ramp covered": "Rampe überbaut",
+  "Ramp opening": "Rampenöffnung"
+}

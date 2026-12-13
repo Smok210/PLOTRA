@@ -1,0 +1,19 @@
+{
+  "Room type · ancillary room": "Typ · Biutrymme",
+  "Room type · cellar": "Typ · Källare",
+  "Room type · cellar compartment": "Typ · Källarförråd",
+  "Room type · bicycle room": "Typ · Cykelrum",
+  "Room type · waste room": "Typ · Soprum",
+  "Room type · technical room": "Typ · Teknikrum",
+  "Room type · service connection": "Typ · Serviscentral",
+  "Room type · parking garage": "Typ · Garage",
+  "Garage outer wall: parking spaces, ramp and rooms follow.": "Garagets yttervägg: parkeringsplatser, ramp och rum följer med.",
+  "Move outer wall inward by 0.5 m": "Flytta ytterväggen 0,5 m inåt",
+  "Move outer wall outward by 0.5 m": "Flytta ytterväggen 0,5 m utåt",
+  "Move by": "Flytta",
+  "Move the garage outer wall outward by m (negative: inward)": "Flytta garagets yttervägg m utåt (negativt: inåt)",
+  "The outer wall cannot be moved that far.": "Ytterväggen kan inte flyttas så långt.",
+  "Garage ramp below the ground-floor slab (clear height 2.10 m)": "Ramp under bottenplanets bjälklag (fri höjd 2,10 m)",
+  "Ramp covered": "Ramp överbyggd",
+  "Ramp opening": "Rampöppning"
+}
