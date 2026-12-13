@@ -3,7 +3,7 @@
 // Editor“). Die Generierung legt die Rampe mit den Kernen der Baukörper; der UG-Plan zeigt die Treppenräume aus den Grundrissen
 // (garageCoresOf) – Ziehen, Neuwahl und Prüfung rechnen deshalb mit diesen.
 import { garageRampSite } from '@plotra/engine/basement';
-import { bestRamp, convexOverlap, garageSizeProps, rampFollow, type GarageProps } from '@plotra/engine/garage';
+import { bestRamp, convexOverlap, garageSizeProps, rampBentFollow, rampFollow, type GarageProps } from '@plotra/engine/garage';
 import type { ParkingObject, Point2, PlotraObject } from '../types';
 import { transformPoints } from '../util/geo';
 import { toLocalPoint } from './complexes';
@@ -54,4 +54,21 @@ export function autoRampOf(o: ParkingObject, objects: readonly PlotraObject[], f
 /** Rampenlage am Zeiger `p` (Welt) */
 export function followRamp(s: RampSite, p: Point2) {
   return rampFollow(s.outline, s.cores, p, s.width, s.streets, s.buildings);
+}
+
+/**
+ * Bogen einer gebogenen Rampe (Garagenkoordinaten), null ohne Bogen oder wenn er nicht mehr an das gerade Stück anschließt (eine
+ * neu gelegte gerade Rampe – Automatik, Kernausweichen – lässt einen alten Bogen stehen; er gilt dann nicht)
+ */
+export function rampBendOf(g: { ramp: readonly Point2[] | null; rampBend?: readonly Point2[] | null } | undefined): Point2[] | null {
+  const r = g?.ramp, b = g?.rampBend;
+  if (!r || r.length !== 4 || !b || b.length < 6 || b.length % 2) return null;
+  const n = b.length / 2;
+  const near = (p: Point2, q: Point2) => Math.hypot(p.x - q.x, p.y - q.y) < 0.02;
+  return near(b[n - 1]!, r[0]!) && near(b[n]!, r[1]!) ? [...b] : null;
+}
+
+/** gebogene Rampe am Zeiger `p` (Welt) */
+export function followBentRamp(s: RampSite, p: Point2) {
+  return rampBentFollow(s.outline, s.cores, p, s.width, s.streets);
 }

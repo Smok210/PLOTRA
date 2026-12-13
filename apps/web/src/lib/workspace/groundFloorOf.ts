@@ -3,8 +3,8 @@
 // (Vorgabe an, wie die Engine – hasCellar).
 import { hasCellar } from '@plotra/engine/basement';
 import type { BuildingObject, PlotraObject } from '../types';
-import { basementPlan, garageRampsOf } from './basementPlan';
-import { rampSections } from './rampCover';
+import { basementPlan, garageRampPartsOf } from './basementPlan';
+import { rampPartSections } from './rampCover';
 import { cellarUnitsFromPlans } from './cellarUnits';
 import type { FpVariant } from './floorPlanDto';
 import type { P, Ring } from './floorPlan';
@@ -55,7 +55,7 @@ export function groundFloorOf(b: BuildingObject, objects: readonly PlotraObject[
     storageMissing,
     garage: !!ug?.garages.length,
     // offene Rampenteile (bis zum Deckenbeginn): dort keine EG-Räume und keine Eingänge (Nutzer 13.12.2026)
-    rampOpen: garageRampsOf(b, objects).map((r) => rampSections(r).open),
+    rampOpen: garageRampPartsOf(b, objects).flatMap((r) => rampPartSections(r).open),
   });
   return gp ? { ...gp, sources } : null;
 }

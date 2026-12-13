@@ -26,6 +26,7 @@
   import { formatNumber } from '../lib/util/math';
   import { rotationToRad } from '../lib/util/geo';
   import { GARAGE_LEVEL_HEIGHT, RAMP_SLOPE } from '@plotra/engine/garage';
+  import { bendTicks } from '../lib/workspace/rampCover';
   import type { BuildingObject } from '../lib/types';
   import { t } from '../lib/i18n/index.svelte';
   import { PanZoom } from '../lib/workspace/panZoom.svelte';
@@ -355,6 +356,17 @@
           {#each g.rests ?? [] as s, i (i)}
             <path d={d(s)} fill="none" stroke={PAL.graphite50} stroke-width="0.7" vector-effect="non-scaling-stroke" />
           {/each}
+        {/each}
+        <!-- Bogen gebogener Rampen (Nutzer 13.12.2026) -->
+        {#each lv.garages as g (g.id)}
+          {#if g.bend}
+            <path d={d(g.bend)} fill={PAL.white} stroke={PAL.graphite100} stroke-width="0.9" vector-effect="non-scaling-stroke"><title>{t('Curved ramp')}</title></path>
+            {#each bendTicks(g.bend) as [a, b], k (k)}
+              {@const A = rot(a[0], a[1])}
+              {@const B = rot(b[0], b[1])}
+              <line x1={A[0]} y1={A[1]} x2={B[0]} y2={B[1]} stroke={PAL.graphite50} stroke-width="0.5" vector-effect="non-scaling-stroke" />
+            {/each}
+          {/if}
         {/each}
         <!-- Rampe: Steigungskeil zum hohen Ende, Querstriche, Höhenkoten -->
         {#each ramps as r, i (i)}

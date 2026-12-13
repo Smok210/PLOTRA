@@ -5593,5 +5593,8 @@ const dict: Record<string, string> = {
   "Garage ramp below the ground-floor slab (clear height 2.10 m)": "Helling onder de begane-grondvloer (vrije hoogte 2,10 m)",
   "Ramp covered": "Helling overbouwd",
   "Ramp opening": "Hellingopening",
+  "Curved ramp": "Gebogen helling",
+  "Make the ramp straight": "Helling recht",
+  "Make the ramp curved (90°)": "Helling gebogen (90°)",
 };
 export default dict;

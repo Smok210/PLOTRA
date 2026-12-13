@@ -3270,7 +3270,140 @@ export function rampAt(outline: V[], i: number, t: number, width: number, frame?
   }
   const r0 = add(p, mul(u, -width / 2));
   const r1 = add(p, mul(u, width / 2));
-  return [r0, r1, add(r1, mul(inward, RAMP_LENGTH)), add(r0, mul(inward, RAMP_LENGTH))];
+  const q = [r0, r1, add(r1, mul(inward, RAMP_LENGTH)), add(r0, mul(inward, RAMP_LENGTH))];
+  // nicht auf den Nachbarwänden (Nutzer 13.12.2026: „die Außenwand nicht überdecken, sondern innenseitig daran anschließen“): liegt
+  // eine Seite näher als die Wandstärke an der Kontur, rückt die Rampe quer zu sich davon weg
+  for (let k = 0; k < 3; k++) {
+    const lo = rampSideGap(P, q, -1), hi = rampSideGap(P, q, 1);
+    const need = RAMP_WALL_INSET - 0.02;
+    const sh = lo < need && hi > need + (need - lo) ? need - lo : hi < need && lo > need + (need - hi) ? -(need - hi) : 0;
+    if (Math.abs(sh) < 0.005) break;
+    for (let i = 0; i < 4; i++) q[i] = add(q[i]!, mul(u, sh));
+  }
+  // Rampe im Rahmen der Gebäude an einer schiefen Wand: das Portal folgt dem Wandwinkel (Nutzer 13.12.2026) – beide Portalecken längs
+  // der Rampe bis an die Wandflucht, kein Keil zwischen Tor und Wand
+  if (dot(inward, { x: -norm(sub(b, a)).y, y: norm(sub(b, a)).x }) < 0.9995) {
+    const ue = norm(sub(b, a));
+    const back = mul(inward, -1);
+    const den = cross(back, ue);
+    if (Math.abs(den) > 1e-6) for (const i of [0, 1]) {
+      const t = cross(sub(a, q[i]!), ue) / den;
+      if (Math.abs(t) < width) q[i] = add(q[i]!, mul(back, t));
+    }
+  }
+  return q;
+}
+
+/**
+ * kleinster Abstand einer Rampenseite zur Garagenkontur (m): `side` −1 = Seite r0–r3, +1 = Seite r1–r2; die ersten Meter am Portal zählen
+ * nicht (dort durchstößt die Rampe die Wand), dazu die halbe Mündung auf dieser Seite
+ */
+export function rampSideGap(outline: V[], ramp: V[], side: -1 | 1): number {
+  const [r0, r1, r2, r3] = ramp as [V, V, V, V];
+  const [a, b] = side < 0 ? [r0, r3] : [r1, r2];
+  const m = mul(add(r2, r3), 0.5);
+  const L = dist(a, b) || 1;
+  let g = Infinity;
+  for (let k = 0; k <= 20; k++) {
+    const t = k / 20;
+    if (t * L < RAMP_WALL_INSET + 0.1) continue;
+    g = Math.min(g, distToPolygonBoundary(add(a, mul(sub(b, a), t)), outline));
+  }
+  for (let k = 0; k <= 4; k++) g = Math.min(g, distToPolygonBoundary(add(b, mul(sub(m, b), k / 4)), outline));
+  return g;
+}
+
+/**
+ * Innenradius einer gebogenen Rampe (m): EAR 05 Abschnitt 4.5 – Wendel- und Kurvenrampen mit Innenradius ab 5,00 m (darunter fährt ein
+ * Pkw nicht ohne Rangieren durch); dazu Fahrbahn ≥ 3,50 m bei gewendelten Rampen (M-GarVO § 4 Abs. 3), hier die Rampenbreite.
+ */
+export const RAMP_BEND_INNER_R = 5;
+
+/** gebogene Rampe: `bend` = Bogen von der Einfahrt an der Wand (bend[0]/bend[last]) bis zum geraden Stück `ramp` (Viereck wie rampAt) */
+export interface BentRamp { ramp: V[]; bend: V[]; turn: 1 | -1; arc: number }
+
+/**
+ * Rampe mit 90°-Bogen (Nutzer 13.12.2026: „Rampen, die z. B. 90 Grad gebogen in die Garage führen“): Einfahrt an Kante i bei t, quer zur
+ * Wand, der Bogen dreht zur Seite `turn` (+1 zum Kantenende), danach gerade bis zur Mündung; Länge der Mittellinie zusammen RAMP_LENGTH.
+ * `bend` als Ring: Einfahrt r0, Bogen auf der r0-Seite, Bogenende r0/r1 des geraden Stücks, Bogen auf der r1-Seite zurück zu r1.
+ */
+export function rampBent(outline: V[], i: number, t: number, width: number, turn: 1 | -1, segs = 12): BentRamp {
+  const P = ensureCCW(outline);
+  const a = P[i % P.length]!, b = P[(i + 1) % P.length]!;
+  const u = norm(sub(b, a));
+  const n = { x: -u.y, y: u.x };
+  const p = add(a, mul(sub(b, a), t));
+  const Rc = RAMP_BEND_INNER_R + width / 2;
+  const ut = mul(u, turn);
+  const C = add(p, mul(ut, Rc));
+  const rad = (th: number) => add(mul(ut, -Math.cos(th)), mul(n, Math.sin(th)));
+  const r0R = Rc + (turn * width) / 2, r1R = Rc - (turn * width) / 2;
+  const side0: V[] = [], side1: V[] = [];
+  for (let k = 0; k <= segs; k++) {
+    const th = (k / segs) * (Math.PI / 2);
+    side0.push(add(C, mul(rad(th), r0R)));
+    side1.push(add(C, mul(rad(th), r1R)));
+  }
+  const arc = (Math.PI / 2) * Rc;
+  const Ls = Math.max(2, RAMP_LENGTH - arc);
+  const d = ut;
+  const q0 = side0[segs]!, q1 = side1[segs]!;
+  const ramp = [q0, q1, add(q1, mul(d, Ls)), add(q0, mul(d, Ls))];
+  return { ramp, bend: [...side0, ...side1.reverse()], turn, arc };
+}
+
+/** konvexe Stücke eines Bogens aus rampBent (je Bogenschritt ein Viereck) – für die Prüfung gegen Kerne */
+export function bendPieces(bend: V[]): V[][] {
+  const n = bend.length / 2;
+  const out: V[][] = [];
+  for (let k = 0; k + 1 < n; k++) out.push([bend[k]!, bend[k + 1]!, bend[bend.length - 2 - k]!, bend[bend.length - 1 - k]!]);
+  return out;
+}
+
+/** warum eine gebogene Rampe hier nicht geht (null = zulässig): Bogen innen an den Wänden, frei von Kernen; gerades Stück wie rampProblem */
+export function rampBentProblem(outline: V[], cores: V[][], r: BentRamp, width: number): 'outside' | 'core' | null {
+  const P = ensureCCW(outline);
+  if (!polygonInside(r.bend, P, 0.05) || !polygonInside(r.ramp, P, 0.05)) return 'outside';
+  // Bogen: alle Punkte ab dem zweiten Schritt um die Wandstärke von der Kontur (die Einfahrt selbst durchstößt die Wand)
+  const n = r.bend.length / 2;
+  const far = r.bend.filter((_, k) => (k >= 1 && k < n) || (k >= n && k < r.bend.length - 1));
+  if (far.some((q) => distToPolygonBoundary(q, P) < RAMP_WALL_INSET - 0.05)) return 'outside';
+  if (Math.min(rampSideGap(P, r.ramp, -1), rampSideGap(P, r.ramp, 1)) < RAMP_WALL_INSET - 0.05) return 'outside';
+  if (cores.some((c) => bendPieces(r.bend).some((q) => convexOverlap(q, grow(ensureCCW(c), 0.3))))) return 'core';
+  const z = rampZones(r.ramp, width);
+  if (cores.some((c) => convexOverlap(r.ramp, grow(ensureCCW(c), 0.3)) || z.maneuvering.some((q) => convexOverlap(q, c)))) return 'core';
+  return null;
+}
+
+/**
+ * gebogene Rampe am Zeiger `p` ziehen: an der Kante mit dem nächsten Bogen, Drehrichtung zur Zeigerseite (beide geprüft, die nähere
+ * zulässige gilt); Einfahrt mit 0,1 m Abstand zu den Kantenenden
+ */
+export function rampBentFollow(outline: V[], cores: V[][], p: V, width: number, streetEdges: StreetEdge[] = []): (BentRamp & { problem: 'outside' | 'core' | 'street' | null }) | null {
+  const P = ensureCCW(outline);
+  const cs: { r: BentRamp; d: number }[] = [];
+  const centre = (r: BentRamp) => { const all = [...r.bend, ...r.ramp]; return mul(all.reduce((s0, q) => add(s0, q), { x: 0, y: 0 }), 1 / all.length); };
+  for (let i = 0; i < P.length; i++) {
+    const a = P[i]!, b = P[(i + 1) % P.length]!;
+    const len = dist(a, b);
+    if (len < width + 0.2) continue;
+    const u = norm(sub(b, a));
+    const lo = (width / 2 + 0.1) / len;
+    for (const turn of [1, -1] as const) {
+      // Zeiger etwa im Bogen: Einfahrt um den halben Bogen gegen die Drehrichtung versetzt
+      const s0 = dot(sub(p, a), u) - turn * (RAMP_BEND_INNER_R + width / 2) * 0.5;
+      const r = rampBent(P, i, Math.max(lo, Math.min(1 - lo, s0 / len)), width, turn);
+      cs.push({ r, d: dist(centre(r), p) });
+    }
+  }
+  if (!cs.length) return null;
+  cs.sort((x, y) => x.d - y.d);
+  const street = (r: BentRamp) => !streetEdges.length || rampOnStreet([r.bend[0]!, r.bend[r.bend.length - 1]!, r.ramp[2]!, r.ramp[3]!], streetEdges);
+  const prob = (r: BentRamp) => rampBentProblem(P, cores, r, width) ?? (street(r) ? null : 'street');
+  const near = cs[0]!;
+  const ok = cs.find((c) => c.d <= near.d + 1.5 && !prob(c.r));
+  const c = ok ?? near;
+  return { ...c.r, problem: ok ? null : prob(near.r) };
 }
 
 /** the ramp at the outline point nearest to p (kept a little away from the corners) – for dragging it by hand */
@@ -3369,6 +3502,8 @@ export function rampFollow(
 export function rampProblem(outline: V[], cores: V[][], ramp: V[], width: number, clearance = 1, parallel = false): 'outside' | 'core' | null {
   const P = ensureCCW(outline);
   if (!polygonInside(ramp, P, 0.05)) return 'outside';
+  // Seiten und Mündung innen an der Außenwand, nicht auf ihr (Nutzer 13.12.2026)
+  if (Math.min(rampSideGap(P, ramp, -1), rampSideGap(P, ramp, 1)) < RAMP_WALL_INSET - 0.05) return 'outside';
   if (cores.some((c) => convexOverlap(ramp, grow(ensureCCW(c), clearance)))) return 'core';
   // the ramp must not end at (or start next to) a core: its occupied and manoeuvring zones stay clear of them. Längsrampe an der Wand:
   // vor dem Portal wird auf Straßenniveau rangiert, hinter der Mündung liegt die Quergasse – nur Körper und Spur zählen

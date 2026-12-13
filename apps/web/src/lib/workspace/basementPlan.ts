@@ -25,6 +25,7 @@ import { coreAxis, offsetConvex, oneSkewSide } from './groundFloorPlan';
 export { BIKE_M2, BIKES_PER_UNIT, CELLAR_M2, CELLAR_W, CORRIDOR_W, AISLE_W, UTILITY_M2, technicalM2, type BasementRoom, type BasementRoomKind, type HighRiseBasement } from '@plotra/engine/basement';
 import { CELLAR_M2 } from '@plotra/engine/basement';
 import { garageTick } from '../engine/garageJobs.svelte';
+import { rampBendOf } from './garageRamp';
 
 export interface BasementGarage {
   id: string;
@@ -47,6 +48,8 @@ export interface BasementGarage {
   /** schmale Restflächen vor der Fassadenflucht (Garagenboden, blass wie die Stellplätze; Nutzer 09.12.2026), nur 1. UG */
   rests?: Ring[];
   ramp: Ring | null;
+  /** Bogen einer gebogenen Rampe (Einfahrt bis zum geraden Stück `ramp`), null bei gerader Rampe */
+  bend?: Ring | null;
   levels: number;
   /** Stellplätze dieses Geschosses laut Engine (Layout bzw. Fläche/Stellplatz) */
   spotsPerLevel: number;
@@ -181,6 +184,24 @@ export function garageRampsOf(b: BuildingObject, objects: readonly PlotraObject[
   return out;
 }
 
+/** Rampen wie garageRampsOf, mit dem Bogen einer gebogenen Rampe (gebäudelokal; Bogen: Einfahrt bend[0]/bend[last]) */
+export function garageRampPartsOf(b: BuildingObject, objects: readonly PlotraObject[]): { ramp: Ring; bend: Ring | null }[] {
+  const bb = basementOf(b, objects);
+  if (!bb) return [];
+  const loc = localOf(b);
+  const out: { ramp: Ring; bend: Ring | null }[] = [];
+  const seen = new Set<string>();
+  for (const g of bb.garages) {
+    const gp = (g.o.properties as ParkingObject['properties']).garage;
+    const r = gp?.ramp;
+    if (!r || r.length !== 4 || seen.has(g.o.id)) continue;
+    seen.add(g.o.id);
+    const w = worldOf(g.o);
+    out.push({ ramp: r.map((q) => loc(w(q))), bend: rampBendOf(gp)?.map((q) => loc(w(q))) ?? null });
+  }
+  return out;
+}
+
 /** Zahl der Untergeschosse eines Gebäudes (0 = keins) */
 export function basementLevels(b: BuildingObject, objects: readonly PlotraObject[]): number {
   const bb = basementOf(b, objects);
@@ -250,6 +271,7 @@ export function basementPlan(
       restLanes: lanesOf(gl?.rest),
       aisles: (gl?.rest.perimeterLines ?? []).map(locRing),
       ramp: p.garage?.ramp ? p.garage.ramp.map((q) => loc(worldOf(g.o)(q))) : null,
+      bend: rampBendOf(p.garage)?.map((q) => loc(worldOf(g.o)(q))) ?? null,
       areaSpots: Math.max(0, Math.floor(area / Math.max(1, p.areaPerParkingSpot || 25))),
       areaOnly: !gl
     };
@@ -332,6 +354,7 @@ export function basementPlan(
         ...(lvl === 1 && l.transfer ? { transfer: l.transfer } : {}),
         ...(lvl === 1 && l.rests.length ? { rests: l.rests } : {}),
         ramp: l.ramp,
+        ...(l.bend ? { bend: l.bend } : {}),
         levels: l.g.levels,
         spotsPerLevel: l.areaOnly ? l.areaSpots : spots.length,
         areaOnly: l.areaOnly
@@ -392,7 +415,7 @@ export function basementOverview(
     for (const g of lv.garages) {
       if (seen.has(g.id)) continue;
       seen.add(g.id);
-      out.garages.push({ ...g, outline: W(g.outline), spots: g.spots.map(W), aisles: g.aisles.map(W), ...(g.columns ? { columns: g.columns.map(W) } : {}), ...(g.transfer ? { transfer: { ...g.transfer, segs: g.transfer.segs.map(W) } } : {}), ramp: g.ramp ? W(g.ramp) : null });
+      out.garages.push({ ...g, outline: W(g.outline), spots: g.spots.map(W), aisles: g.aisles.map(W), ...(g.columns ? { columns: g.columns.map(W) } : {}), ...(g.transfer ? { transfer: { ...g.transfer, segs: g.transfer.segs.map(W) } } : {}), ramp: g.ramp ? W(g.ramp) : null, ...(g.bend ? { bend: W(g.bend) } : {}) });
       out.spots += g.spots.length;
     }
     out.gfa = Math.max(out.gfa, lv.gfa);

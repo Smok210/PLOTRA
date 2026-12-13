@@ -12,7 +12,8 @@
   import IconButton from '../components/ui/IconButton.svelte';
   import Button from '../components/ui/Button.svelte';
   import { garageEdgeAt, movedGarageOutline } from '../lib/workspace/garageOutline';
-  import { rampSections } from '../lib/workspace/rampCover';
+  import { bendLength, bendTicks, rampCoverFrom, rampSections } from '../lib/workspace/rampCover';
+  import { RAMP_SLOPE } from '@plotra/engine/garage';
   import Select from '../components/ui/Select.svelte';
   import DivisionEditLayer from './DivisionEditLayer.svelte';
   import { commitTeilung, editableBlocks, hasUserDivision, mergeUnits, setUnitType, splitUnit, withoutUserDivisions } from '../lib/workspace/divisionEdit';
@@ -75,7 +76,7 @@
   import PlanClearanceLayer from './PlanClearanceLayer.svelte';
   import GarageMarksLayer from './GarageMarksLayer.svelte';
   import RampEditLayer from './RampEditLayer.svelte';
-  import { rampToLocal } from '../lib/workspace/garageRamp';
+  import { rampBendOf, rampToLocal } from '../lib/workspace/garageRamp';
   import GroundFloorLayer from './GroundFloorLayer.svelte';
   import { groundFloorOf, hasGroundFloorPlan } from '../lib/workspace/groundFloorOf';
   import { outerWallThickness as wallOf } from '../lib/workspace/outerWall';
@@ -154,7 +155,9 @@
       const L = Math.hypot(low[0] - top[0], low[1] - top[1]) || 1;
       const u: [number, number] = [(low[0] - top[0]) / L, (low[1] - top[1]) / L];
       // offen bis zum Deckenbeginn, dahinter unter einem Haus überbaut und gestrichelt (rampCover.ts, Nutzer 13.12.2026)
-      const sec = rampSections(ring);
+      const bw = rampBendOf(pr.garage);
+      const bend = bw ? bw.map((q) => { const v = w(q); return tf(v.x, v.y); }) : null;
+      const sec = rampSections(ring, 1 / RAMP_SLOPE, Math.max(0, rampCoverFrom() - (bend ? bendLength(bend) : 0)));
       const cm = sec.cut ? mid(sec.cut[0], sec.cut[1]) : null;
       const cl = sec.covered && cm ? mid(cm, mid(sec.covered[2]!, sec.covered[3]!)) : null;
       const under = !!cl && houseRings.some((h) => inSheetRing(cl, h));
@@ -164,7 +167,7 @@
       const tip: [number, number] = [top[0] + u[0] * Math.min(L - 1, 6), top[1] + u[1] * Math.min(L - 1, 6)];
       const n: [number, number] = [-u[1], u[0]];
       const head = pathOf([tip, [tip[0] - u[0] * 0.7 + n[0] * 0.35, tip[1] - u[1] * 0.7 + n[1] * 0.35], [tip[0] - u[0] * 0.7 - n[0] * 0.35, tip[1] - u[1] * 0.7 - n[1] * 0.35]]);
-      return [{ ring: under ? (sec.open as [number, number][]) : ring, covered: under ? (sec.covered as [number, number][]) : null, cut: under ? (sec.cut as [[number, number], [number, number]]) : null, coverLabel: under ? cl : null, ticks, arrow: [top, tip] as [[number, number], [number, number]], head, label: under && cm ? mid(top, cm) : mid(top, low) }];
+      return [{ bend, bendTicks: bend ? (bendTicks(bend) as [[number, number], [number, number]][]) : [], ring: under ? (sec.open as [number, number][]) : ring, covered: under ? (sec.covered as [number, number][]) : null, cut: under ? (sec.cut as [[number, number], [number, number]]) : null, coverLabel: under ? cl : null, ticks, arrow: [top, tip] as [[number, number], [number, number]], head, label: under && cm ? mid(top, cm) : mid(top, low) }];
     });
     return { site, context, ramps };
   });
@@ -1887,10 +1890,10 @@
     planEditor.rampMoved(building.id);
   }
   /** Rampe aus dem UG-Editor (Welt) an der Garage speichern – mit Rückgängig */
-  function commitRamp(parkingId: string, ramp: { x: number; y: number }[]) {
+  function commitRamp(parkingId: string, ramp: { x: number; y: number }[], bend: { x: number; y: number }[] | null = null) {
     ws.update(parkingId, (x) => {
       const q = x as ParkingObject;
-      return { ...q, properties: { ...q.properties, garage: { ...q.properties.garage!, ramp: rampToLocal(q, ramp) } } } as typeof x;
+      return { ...q, properties: { ...q.properties, garage: { ...q.properties.garage!, ramp: rampToLocal(q, ramp), rampBend: bend ? rampToLocal(q, bend) : null } } } as typeof x;
     });    if (building) planEditor.rampMoved(building.id);
   }
   function toPlan(clientX: number, clientY: number): { x: number; y: number } | null {
@@ -3145,6 +3148,10 @@
         {#if siteLayer}
           {#each siteLayer.ramps as rm, i (i)}
             <g pointer-events="none">
+              {#if rm.bend}
+                <path d={pathOf(rm.bend)} fill={SK.fog10} stroke={SK.graphite100} stroke-width="1" vector-effect="non-scaling-stroke"><title>{t('Curved ramp')}</title></path>
+                {#each rm.bendTicks as [p, q], k (k)}<line x1={p[0]} y1={p[1]} x2={q[0]} y2={q[1]} stroke={SK.graphite50} stroke-width="0.5" vector-effect="non-scaling-stroke" />{/each}
+              {/if}
               <path d={pathOf(rm.ring)} fill={SK.fog10} stroke={SK.graphite100} stroke-width="1" vector-effect="non-scaling-stroke"><title>{t('Garage ramp')}</title></path>
               {#each rm.ticks as [p, q], k (k)}<line x1={p[0]} y1={p[1]} x2={q[0]} y2={q[1]} stroke={SK.graphite50} stroke-width="0.5" vector-effect="non-scaling-stroke" />{/each}
               <line x1={rm.arrow[0][0]} y1={rm.arrow[0][1]} x2={rm.arrow[1][0]} y2={rm.arrow[1][1]} stroke={SK.graphite100} stroke-width="1" vector-effect="non-scaling-stroke" />

@@ -59,3 +59,19 @@ describe('EG mit offener Rampe (Nutzer 13.12.2026)', () => {
     expect(b.partitions.filter((w) => w.t === 0.25 && Math.abs(w.a[0] - w.b[0]) < 0.01).length).toBeGreaterThanOrEqual(2);
   });
 });
+
+describe('gebogene Rampe im EG (Nutzer 13.12.2026)', () => {
+  it('Bogen bleibt offen, Decke im geraden Stück entsprechend früher', async () => {
+    const { rampBent } = await import('@plotra/engine/garage');
+    const { bendLength, rampPartSections } = await import('./rampCover');
+    const r = rampBent([{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 30 }, { x: 0, y: 30 }], 0, 0.3, 3.5, 1);
+    const ring = (q: { x: number; y: number }[]): Ring => q.map((p) => [p.x, p.y] as [number, number]);
+    const bend = ring(r.bend);
+    expect(bendLength(bend)).toBeCloseTo(r.arc, 1);
+    const s = rampPartSections({ ramp: ring(r.ramp), bend });
+    expect(s.open[0]).toBe(bend);
+    expect(s.covered).not.toBeNull();
+    const cutAt = Math.hypot(s.cut![0][0] - r.ramp[0]!.x, s.cut![0][1] - r.ramp[0]!.y);
+    expect(cutAt + r.arc).toBeCloseTo(rampCoverFrom(), 1);
+  });
+});

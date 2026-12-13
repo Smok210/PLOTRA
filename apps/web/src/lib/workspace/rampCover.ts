@@ -32,16 +32,61 @@ export function rampCoverFrom(slope = 1 / RAMP_SLOPE): number {
  * Rampe (Punkte 0–1 Portal auf Geländehöhe, 2–3 Mündung im UG) geteilt in den offenen Teil bis zum Deckenbeginn und den überbaubaren
  * Teil dahinter (null, wenn die Rampe kürzer ist); `cut` = Linie des Deckenbeginns
  */
-export function rampSections(ramp: Ring, slope = 1 / RAMP_SLOPE): { open: Ring; covered: Ring | null; cut: [P, P] | null } {
+export function rampSections(ramp: Ring, slope = 1 / RAMP_SLOPE, from = rampCoverFrom(slope)): { open: Ring; covered: Ring | null; cut: [P, P] | null } {
   if (ramp.length !== 4) return { open: ramp, covered: null, cut: null };
   const [r0, r1, r2, r3] = ramp as [P, P, P, P];
   const m0: P = [(r0[0] + r1[0]) / 2, (r0[1] + r1[1]) / 2];
   const m1: P = [(r2[0] + r3[0]) / 2, (r2[1] + r3[1]) / 2];
   const L = Math.hypot(m1[0] - m0[0], m1[1] - m0[1]);
-  const x = rampCoverFrom(slope);
+  const x = from;
   if (!(L > x + 0.1)) return { open: ramp, covered: null, cut: null };
+  if (x <= 0) return { open: [r0, r1, r1, r0], covered: ramp, cut: [r0, r1] };
   const k = x / L;
   const lerp = (a: P, b: P): P => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
   const c1 = lerp(r1, r2), c0 = lerp(r0, r3);
   return { open: [r0, r1, c1, c0], covered: [c0, c1, r2, r3], cut: [c0, c1] };
+}
+
+/** Länge der Mittellinie eines Rampenbogens (Ring aus rampBent: Seite 0 hin, Seite 1 zurück) */
+export function bendLength(bend: Ring): number {
+  const n = bend.length / 2;
+  let L = 0;
+  for (let k = 0; k + 1 < n; k++) {
+    const m0: P = [(bend[k]![0] + bend[bend.length - 1 - k]![0]) / 2, (bend[k]![1] + bend[bend.length - 1 - k]![1]) / 2];
+    const m1: P = [(bend[k + 1]![0] + bend[bend.length - 2 - k]![0]) / 2, (bend[k + 1]![1] + bend[bend.length - 2 - k]![1]) / 2];
+    L += Math.hypot(m1[0] - m0[0], m1[1] - m0[1]);
+  }
+  return L;
+}
+
+/**
+ * offene und überbaubare Teile einer Rampe mit oder ohne Bogen: die Decke beginnt rampCoverFrom() längs der Mittellinie hinter der
+ * Einfahrt – bei einer gebogenen Rampe zuerst durch den Bogen (bleibt offen; liegt der Deckenbeginn schon im Bogen, ab dem geraden Stück)
+ */
+export function rampPartSections(part: { ramp: Ring; bend: Ring | null }, slope = 1 / RAMP_SLOPE): { open: Ring[]; covered: Ring | null; cut: [P, P] | null } {
+  if (!part.bend) { const s = rampSections(part.ramp, slope); return { open: [s.open], covered: s.covered, cut: s.cut }; }
+  const s = rampSections(part.ramp, slope, Math.max(0, rampCoverFrom(slope) - bendLength(part.bend)));
+  return { open: [part.bend, ...(s.open[1] === s.open[2] ? [] : [s.open])], covered: s.covered, cut: s.cut };
+}
+
+/** Querstriche eines Rampenbogens je `step` m Mittellinie (Gefälle wie beim geraden Stück) */
+export function bendTicks(bend: Ring, step = 1): [P, P][] {
+  const n = bend.length / 2;
+  const pairs: [P, P][] = [];
+  for (let k = 0; k < n; k++) pairs.push([bend[k]!, bend[bend.length - 1 - k]!]);
+  const mid = (s: [P, P]): P => [(s[0][0] + s[1][0]) / 2, (s[0][1] + s[1][1]) / 2];
+  const out: [P, P][] = [];
+  let acc = 0, next = step;
+  for (let k = 0; k + 1 < pairs.length; k++) {
+    const a = pairs[k]!, b = pairs[k + 1]!;
+    const L = Math.hypot(mid(b)[0] - mid(a)[0], mid(b)[1] - mid(a)[1]);
+    while (L > 0 && next <= acc + L) {
+      const f = (next - acc) / L;
+      const lp = (p: P, q: P): P => [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f];
+      out.push([lp(a[0], b[0]), lp(a[1], b[1])]);
+      next += step;
+    }
+    acc += L;
+  }
+  return out;
 }

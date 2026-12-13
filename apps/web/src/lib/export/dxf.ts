@@ -173,6 +173,7 @@ function basementEntities(lv: BasementLevel, L: typeof FLOOR_LAYERS, B: typeof B
   for (const g of lv.garages) {
     for (const s of g.spots) es.push({ kind: 'polyline', layer: B.spot.name, pts: world(s) });
     for (const s of g.columns ?? []) es.push({ kind: 'polyline', layer: B.column.name, pts: world(s) });
+    if (g.bend) es.push({ kind: 'polyline', layer: B.ramp.name, pts: world(g.bend) });
     if (g.ramp) {
       es.push({ kind: 'polyline', layer: B.ramp.name, pts: world(g.ramp) });
       const c = centroid(world(g.ramp));
@@ -255,6 +256,7 @@ export function floorPlanDXF(b: BuildingObject, floors: number[] | 'all', label:
         for (const r of lv.outline) es.push({ kind: 'polyline', layer: L.outline.name, pts: world(r) });
         for (const r of [...lv.otherCores, ...lv.stairs, ...lv.lifts, ...lv.shafts]) es.push({ kind: 'polyline', layer: L.core.name, pts: world(r) });
         for (const g of lv.garages) if (g.ramp) {
+          if (g.bend) es.push({ kind: 'polyline', layer: B.ramp.name, pts: world(g.bend) });
           es.push({ kind: 'polyline', layer: B.ramp.name, pts: world(g.ramp) });
           const c = centroid(world(g.ramp));
           es.push({ kind: 'text', layer: L.text.name, x: c.x, y: c.y, height: 0.35, text: label('Ramp'), center: true });

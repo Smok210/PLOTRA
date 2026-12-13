@@ -5,6 +5,7 @@
   import { garageMarks } from '../lib/workspace/garageMarks';
   import type { BasementGarage } from '../lib/workspace/basementPlan';
   import { RAMP_SLOPE } from '@plotra/engine/garage';
+  import { bendTicks } from '../lib/workspace/rampCover';
 
   interface Props {
     garages: readonly BasementGarage[];
@@ -25,6 +26,11 @@
 <g class="garage-marks" pointer-events="none">
   {#each garages as g (g.id)}
     {#if g.ramp}<path d={d(g.ramp)} fill={fill} stroke={ink} stroke-width="1" vector-effect="non-scaling-stroke"><title>{t('Ramp access')}</title></path>{/if}
+    {#if g.bend}
+      <!-- Bogen der gebogenen Rampe (Nutzer 13.12.2026), Querstriche je Meter wie am geraden Stück -->
+      <path d={d(g.bend)} fill={fill} stroke={ink} stroke-width="1" vector-effect="non-scaling-stroke"><title>{t('Curved ramp')}</title></path>
+      {#each bendTicks(g.bend) as s, i (i)}<path d={d(s, false)} fill="none" stroke={ink} stroke-width="0.5" stroke-opacity="0.45" vector-effect="non-scaling-stroke" />{/each}
+    {/if}
     {#each g.columns ?? [] as c, i (i)}<path d={d(c)} fill={ink} stroke="none"><title>{t('Column')}</title></path>{/each}
   {/each}
   {#each marks.ticks as s, i (i)}<path d={d(s, false)} fill="none" stroke={ink} stroke-width="0.5" stroke-opacity="0.45" vector-effect="non-scaling-stroke" />{/each}
