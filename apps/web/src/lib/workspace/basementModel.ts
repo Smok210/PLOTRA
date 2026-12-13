@@ -751,7 +751,11 @@ function buildVariant(lv0: BasementLevel, wallT: number, fixedSpots: readonly Ri
       return faces.filter((f) => f.area > 0 && f.wallIds.includes(w.id) && pointInRing(m as P, f.axis as never)).sort((x, y) => x.area - y.area)[0];
     };
     const same = (w: FpModelWall) => [0.3, 0.5, 0.7].every((k) => [0.06, w.thickness / 2 + 0.05].every((off) => { const l = side(w, 1, k, off), r = side(w, -1, k, off); return !!l && l === r; }));
-    const idle = new Set(walls0.filter((w) => !w.id.startsWith('w') && w.kind === 'innen' && same(w)).map((w) => w.id));
+    // Wand ohne Raum auf beiden Seiten (Nutzer 13.12.2026: „merkwürdige Wandfetzen“): ein Keil des Restbodens längs einer schrägen
+    // Außenwand liegt größtenteils in der Wand, seine Innenkante blieb als freie Wand mit Zacke an der Ecke stehen
+    const roomFace = (f: Face | undefined) => !!f && f.area >= 0.3 && pointInRing(faceSeed(f) as P, outlineRing);
+    const noRoom = (w: FpModelWall) => [0.25, 0.5, 0.75].every((k) => [1, -1].every((sg) => !roomFace(side(w, sg as 1 | -1, k, w.thickness / 2 + 0.05))));
+    const idle = new Set(walls0.filter((w) => !w.id.startsWith('w') && w.kind === 'innen' && (same(w) || noRoom(w))).map((w) => w.id));
     if (!idle.size) break;
     walls0 = walls0.filter((w) => !idle.has(w.id));
     pruneStubs();

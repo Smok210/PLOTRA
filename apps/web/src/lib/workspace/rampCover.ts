@@ -124,6 +124,18 @@ export function bendTicks(bend: Ring, step = 1): [P, P][] {
 export const RAMP_TWO_LANE_M = 5;
 
 /**
+ * Umriss einer Rampe mit Bogen als ein Ring (Nutzer 13.12.2026: „Rampe … mit Querlinien“): Bogen und gerades Stück stoßen an der
+ * Einfahrtskante des geraden Stücks aneinander (bend[n−1] = ramp[0], bend[n] = ramp[1]); gezeichnet ohne die Stoßkante.
+ */
+export function rampOutline<T extends readonly [number, number]>(ramp: readonly T[], bend: readonly T[] | null): T[] {
+  if (!bend || bend.length < 4 || bend.length % 2 || ramp.length !== 4) return [...ramp];
+  const n = bend.length / 2;
+  const near = (a: T, b: T) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.05 * Math.max(1, Math.hypot(ramp[1]![0] - ramp[0]![0], ramp[1]![1] - ramp[0]![1]));
+  if (!near(bend[n - 1]!, ramp[0]!) || !near(bend[n]!, ramp[1]!)) return [...ramp];
+  return [...bend.slice(0, n), ramp[3]!, ramp[2]!, ...bend.slice(n)];
+}
+
+/**
  * Markierung einer Rampe (Nutzer 13.12.2026: „Querlinien auf der Rampe löschen … je nach Breite, ob ein- oder zweispurig, mit Mittellinie
  * und Richtungspfeilen zeichnen“): Mittellinie über Bogen und gerades Stück; zweispurig gestrichelt als Spurtrennung mit je einem Pfeil
  * je Spur (Rechtsverkehr: hinab rechts, hinauf links), einspurig als Achse mit einem Pfeil in beide Richtungen.

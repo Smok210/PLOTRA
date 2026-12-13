@@ -46,6 +46,8 @@
     selectedFp?: string | null;
     /** Abschnitt der Auswahl: Kennungen (r5, w3 …) wiederholen sich je Abschnitt – nur dort markieren */
     selectedBlock?: number | null;
+    /** UG: Außenwände wählbar (Garagenaußenwand verschieben, PlanSheet ugEdge) */
+    ugOuter?: boolean;
     /** übrige Stücke der gewählten Wandlinie (werden mit verschoben; schwächer hervorgehoben) */
     selectedLine?: ReadonlySet<string> | null;
     /** Bauteile mit Hinweis aus der schnellen Prüfung */
@@ -53,7 +55,7 @@
     /** Blatt-Einheiten je Bildschirmpixel (Auswahlrahmen) */
     px?: number;
   }
-  let { items: rawItems, tf, fs, labels, furniture = true, roomColors = false, unitFill = false, unitLabels = false, order, selectedKey, onselect, edits, editing = false, selectedFp = null, selectedBlock = null, selectedLine = null, flagged, px }: Props = $props();
+  let { items: rawItems, tf, fs, labels, furniture = true, roomColors = false, unitFill = false, unitLabels = false, order, selectedKey, onselect, edits, editing = false, selectedFp = null, selectedBlock = null, ugOuter = false, selectedLine = null, flagged, px }: Props = $props();
   // Raumgrenzen auf die Wände des Modells (schiefe Ecken, Nutzer 13.12.2026; zwischengespeichert je Variante)
   const items = $derived(rawItems.map((x) => ({ ...x, variant: alignRoomPolygons(x.variant) })));
 
@@ -137,11 +139,13 @@
       : items.map(({ variant }) =>
           (parseFpModel(variant) ?? [])
             .filter((p) => !p.skew?.rectified)
-            .flatMap((p) => p.walls.filter((w) => isEditableWall(w) || (w.kind === 'schacht' && w.thickness > 0)).map((w) => {
+            .flatMap((p) => p.walls.filter((w) => isEditableWall(w) || (w.kind === 'schacht' && w.thickness > 0) || (ugOuter && w.kind === 'aussen')).map((w) => {
               const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
               const h = w.thickness / 2;
               // nicht verschiebbar (Kette über eine feste Wand, kein Spielraum): wählbar (löschen, Tür), mit Hinweis beim Überfahren
-              return { id: w.id, lock: wallLock(p, w), ring: [fpWallPoint(w, 0, -h), fpWallPoint(w, len, -h), fpWallPoint(w, len, h), fpWallPoint(w, 0, h)].map((q) => fpModelToBuilding(p.frame, q)) };
+              // UG-Außenwand (Nutzer 13.12.2026: „Außenwände im UG lassen sich immer noch nicht bearbeiten“): wählbar, die Leiste zeigt das
+              // Verschieben über die Garage
+              return { id: w.id, lock: ugOuter && w.kind === 'aussen' && /^w\d+$/.test(w.id) ? null : wallLock(p, w), ring: [fpWallPoint(w, 0, -h), fpWallPoint(w, len, -h), fpWallPoint(w, len, h), fpWallPoint(w, 0, h)].map((q) => fpModelToBuilding(p.frame, q)) };
             }))
         )
   );
