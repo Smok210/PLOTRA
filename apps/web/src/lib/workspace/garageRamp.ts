@@ -3,7 +3,7 @@
 // Editor“). Die Generierung legt die Rampe mit den Kernen der Baukörper; der UG-Plan zeigt die Treppenräume aus den Grundrissen
 // (garageCoresOf) – Ziehen, Neuwahl und Prüfung rechnen deshalb mit diesen.
 import { garageRampSite } from '@plotra/engine/basement';
-import { bestRamp, convexOverlap, garageSizeProps, rampBentFollow, rampFollow, type GarageProps } from '@plotra/engine/garage';
+import { bestRamp, convexOverlap, garageSizeProps, rampBentFollow, rampFollow, type BendSpec, type GarageProps } from '@plotra/engine/garage';
 import type { ParkingObject, Point2, PlotraObject } from '../types';
 import { transformPoints } from '../util/geo';
 import { toLocalPoint } from './complexes';
@@ -69,6 +69,6 @@ export function rampBendOf(g: { ramp: readonly Point2[] | null; rampBend?: reado
 }
 
 /** gebogene Rampe am Zeiger `p` (Welt) */
-export function followBentRamp(s: RampSite, p: Point2) {
-  return rampBentFollow(s.outline, s.cores, p, s.width, s.streets);
+export function followBentRamp(s: RampSite, p: Point2, spec?: BendSpec) {
+  return rampBentFollow(s.outline, s.cores, p, s.width, s.streets, spec);
 }

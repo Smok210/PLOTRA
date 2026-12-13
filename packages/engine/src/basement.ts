@@ -20,7 +20,7 @@
  */
 import polygonClipping, { type MultiPolygon, type Polygon } from 'polygon-clipping';
 import { ACCESSIBLE_W, placeAccessible, accessibleCount, partyWalls, transferWalls, type TransferReport } from './garageColumns.js';
-import { aisleDir, convexOverlap, drivesToWalls, GARAGE_PARALLEL, rampSweep, rampTurnBodies, rampTurnClear, rampTurnStarts, fullAisleOf, garageDeadEnds, garageFarReach, trimDeadEnds, garageFrame, garageLayout, garageSizeProps, spotSideGaps, rampZones, reachableWith, spotsToWalls, type GarageLayout, type GarageProps } from './garage.js';
+import { aisleDir, bendObstacles, convexOverlap, drivesToWalls, GARAGE_PARALLEL, rampSweep, rampTurnBodies, rampTurnClear, rampTurnStarts, fullAisleOf, garageDeadEnds, garageFarReach, trimDeadEnds, garageFrame, garageLayout, garageSizeProps, spotSideGaps, rampZones, reachableWith, spotsToWalls, type GarageLayout, type GarageProps } from './garage.js';
 import type { Block, Building, Footprint, MeshData, Parking, Point2 } from './types.js';
 import { HOCHHAUS_ABOVE_M } from './coreDepth.js';
 import { offsetPolyline, pointInPolygon, polygonInside, rotate } from './geometry.js';
@@ -987,6 +987,8 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
   const outline = (p.footprint.type === 'polygon' ? p.footprint.polygon : []).map(tw);
   const cores = garageCoresOf(p, objects, meshesOf);
   const ramp = pr.garage?.ramp ? pr.garage.ramp.map(tw) : null;
+  // gebogene Rampe: der Bogen ist ein Hindernis der Aufstellung (Nutzer 13.12.2026)
+  const bendObs = bendObstacles({ ramp, rampBend: pr.garage?.rampBend ? pr.garage.rampBend.map(tw) : null });
   const props = garagePropsOf(pr);
   // Gebäude über dieser Garage: Einheiten und Kerne (Welt)
   // planN: die ersten planN Kerne sind Treppenräume aus dem Grundriss, die übrigen Kerne von Abschnitten ohne Grundriss (0: keine
@@ -1012,7 +1014,7 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
     bldsB.push({ fp: b.footprint, w });
   }
   // Geschosse und Stellplatzbedarf bestimmen, wie viele Plätze im 1. UG bleiben müssen (minFirst unten) – gehören in den Schlüssel
-  const key = JSON.stringify([outline, cores, ramp, props, houses, feetP, bikesPerUnitOf(objects as never), pr.numberOfStoreys ?? 1, pr.requiredSpots ?? null]);
+  const key = JSON.stringify([outline, cores, ramp, bendObs, props, houses, feetP, bikesPerUnitOf(objects as never), pr.numberOfStoreys ?? 1, pr.requiredSpots ?? null]);
   const memo = roomsMemo.get(p);
   if (!giveUp.length && memo?.key === key) return memo.value;
   const known = giveUp.length ? undefined : roomsByKey.get(key);
@@ -1030,7 +1032,7 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
     }
   }
 
-  const rest = garageLayout(outline, cores, ramp, props);
+  const rest = garageLayout(outline, cores, ramp, props, bendObs);
   // 1. UG: Stellplätze um das Nebenraumband (bandOf) geplant – keiner liegt unter dem Band; reicht die Zahl nicht, bleibt das volle Layout
   let bandM = bandOf(outline, cores, bldsB, ramp, Math.max(props.aisleWidth ?? 6.5, 5.5));
   let lay1 = rest;
@@ -1165,7 +1167,7 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
         const Q = (ramp && ramp.length === 4 ? rampPiece(yard) : null) ?? [...yard].sort((a, b) => areaV(b) - areaV(a))[0];
         if (!Q) return null;
         const inQ = (K: V[]) => K.every((v) => pointInRing([v.x, v.y], Q.map(toP)) || segDistMin(v, Q) < 0.05);
-        return { l: garageLayout(Q, cores.filter(inQ), ramp, props), Q };
+        return { l: garageLayout(Q, cores.filter(inQ), ramp, props, bendObs), Q };
       };
       const okL = (l: GarageLayout) => l.spots.length >= 0.6 * Math.min(minB, rest.spots.length);
       let r1 = layQ();
@@ -4736,10 +4738,11 @@ export function garageLevels(p: Parking, objects: readonly { type: string }[], m
   const outline = p.footprint.polygon.map(tw);
   const cores = garageCoresOf(p, objects, meshesOf);
   const ramp = pr.garage.ramp ? pr.garage.ramp.map(tw) : null;
+  const bendObs = bendObstacles({ ramp, rampBend: pr.garage.rampBend ? pr.garage.rampBend.map(tw) : null });
   const props = garagePropsOf(pr);
   const levels = Math.max(1, Math.round(Number(pr.numberOfStoreys ?? 1)));
   const gr = isUndergroundGarage(p) ? garageRooms(p, objects, meshesOf) : null;
-  const rest = gr ? gr.rest : restToWalls(outline, cores, ramp, props, garageLayout(outline, cores, ramp, props));
+  const rest = gr ? gr.rest : restToWalls(outline, cores, ramp, props, garageLayout(outline, cores, ramp, props, bendObs));
   const first = gr ? gr.first : rest;
   const obstacles: V[][] = gr ? gr.obstacles : [];
   const res = { first, rest, levels, spots: first.spots.length + rest.spots.length * (levels - 1), displaced: rest.spots.length - first.spots.length, obstacles };

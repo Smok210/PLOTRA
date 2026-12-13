@@ -8,6 +8,7 @@
   import type { BasementGarage } from '../lib/workspace/basementPlan';
   import { localOf, worldOf } from '@plotra/engine/basement';
   import { followBentRamp, followRamp, rampSiteOf, type RampSite } from '../lib/workspace/garageRamp';
+  import { bendShape, rampBentAt, rampBentProblem, RAMP_BEND_INNER_R } from '@plotra/engine/garage';
   import { formatNumber } from '../lib/util/math';
   import { t } from '../lib/i18n/index.svelte';
 
@@ -43,10 +44,70 @@
     // Griff in der Mitte der ganzen Rampe (mit Bogen), Schalter gerade/gebogen daneben
     const all = [...ring, ...(bend ?? [])];
     const c = all.reduce((s0, q) => [s0[0] + q[0] / all.length, s0[1] + q[1] / all.length], [0, 0]) as [number, number];
-    return { id: g.id, ring, bend, c, local: [...g.ramp!, ...(g.bend ?? [])] };
+    // Formgriffe (Nutzer 13.12.2026: „die Rampenform sollte sich im Editor anpassen lassen“): Winkel am Bogenende, Radius in der Bogenmitte
+    const bw = g.bend ? g.bend.map(([x, y]) => W({ x, y })) : null;
+    const sh = bw ? bendShape(bw) : null;
+    const n = g.bend ? g.bend.length / 2 : 0;
+    const midOf = (k: number): [number, number] => { const a = bend![k]!, b = bend![bend!.length - 1 - k]!; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; };
+    const handles = bend && sh ? { angle: midOf(n - 1), radius: midOf(Math.floor((n - 1) / 2)) } : null;
+    return { id: g.id, ring, bend, c, local: [...g.ramp!, ...(g.bend ?? [])], shape: sh, handles };
   }));
 
-  let drag = $state<{ id: string; pointer: number; site: RampSite; bent: boolean } | null>(null);
+  let shapeDrag = $state<{ id: string; pointer: number; kind: 'angle' | 'radius'; site: RampSite; shape: NonNullable<ReturnType<typeof bendShape>> } | null>(null);
+  function beginShape(e: PointerEvent, id: string, kind: 'angle' | 'radius') {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const it = items.find((x) => x.id === id);
+    const o = objects.find((x) => x.id === id) as ParkingObject | undefined;
+    const site = o ? rampSiteOf(o, objects) : null;
+    if (!it?.shape || !site) return;
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    shapeDrag = { id, pointer: e.pointerId, kind, site, shape: it.shape };
+    preview = null;
+  }
+  function moveShape(e: PointerEvent) {
+    const sd = shapeDrag;
+    if (!sd || e.pointerId !== sd.pointer) return;
+    e.stopPropagation();
+    const q = toPlan(e.clientX, e.clientY);
+    if (!q) return;
+    const w = W(unrot(q.x, q.y));
+    const { p, u, width, turn, centre } = sd.shape;
+    let spec = { ...sd.shape.spec };
+    const ut = { x: u.x * turn, y: u.y * turn }, nn = { x: -u.y, y: u.x };
+    const dx = w.x - p.x, dy = w.y - p.y;
+    if (sd.kind === 'angle') {
+      // Winkel um den Bogenmittelpunkt, ab der Einfahrt gemessen, auf 15° gerastet
+      const a0 = Math.atan2(p.y - centre.y, p.x - centre.x), a1 = Math.atan2(w.y - centre.y, w.x - centre.x);
+      let da = ((a1 - a0) * 180) / Math.PI;
+      // Drehsinn des Bogens: positiv in Fahrtrichtung
+      const sgn = (ut.x * nn.y - ut.y * nn.x) > 0 ? -1 : 1;
+      da = (((da * sgn) % 360) + 360) % 360;
+      spec.angle = Math.max(30, Math.min(180, Math.round(da / 15) * 15));
+    } else {
+      // Radius aus dem Zeiger an der Bogenmitte (kleinste Quadrate), Innenradius ab 5 m auf 0,25 m gerastet
+      const ph = ((spec.angle / 2) * Math.PI) / 180;
+      const a = 1 - Math.cos(ph), b = Math.sin(ph);
+      const rc = ((dx * ut.x + dy * ut.y) * a + (dx * nn.x + dy * nn.y) * b) / (a * a + b * b);
+      spec.radius = Math.max(RAMP_BEND_INNER_R, Math.min(30, Math.round((rc - width / 2) * 4) / 4));
+    }
+    const r = rampBentAt(p, u, width, turn, spec);
+    const pr = rampBentProblem(sd.site.outline, sd.site.cores, r, width);
+    const label = pr === 'core' ? t('Ramp collides with a core') : pr ? t('Ramp leaves the garage') : `${formatNumber(spec.angle, 0)}° · R ${formatNumber(spec.radius, 2)} m`;
+    preview = { ring: r.ramp.map(sheet), bendRing: r.bend.map(sheet), ramp: r.ramp, bend: r.bend, ok: !pr, label, at: [q.x, q.y] };
+  }
+  function endShape(e: PointerEvent) {
+    const sd = shapeDrag;
+    if (!sd || e.pointerId !== sd.pointer) return;
+    e.stopPropagation();
+    const p = preview;
+    shapeDrag = null;
+    preview = null;
+    if (p?.ok && p.bend) oncommit(sd.id, p.ramp, p.bend);
+  }
+
+  let drag = $state<{ id: string; pointer: number; site: RampSite; bent: boolean; spec?: { angle: number; radius: number } } | null>(null);
   let preview = $state<{ ring: [number, number][]; bendRing: [number, number][] | null; ramp: Point2[]; bend: Point2[] | null; ok: boolean; label: string; at: [number, number] } | null>(null);
 
   /** gerade ↔ gebogen (Nutzer 13.12.2026): neue Lage an derselben Stelle, Drehrichtung wie die Engine sie am nächsten findet */
@@ -76,7 +137,8 @@
     const site = o ? rampSiteOf(o, objects) : null;
     if (!site) return;
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
-    drag = { id, pointer: e.pointerId, site, bent: !!items.find((x) => x.id === id)?.bend };
+    const it0 = items.find((x) => x.id === id);
+    drag = { id, pointer: e.pointerId, site, bent: !!it0?.bend, spec: it0?.shape?.spec };
     preview = null;
   }
   function moveTo(e: PointerEvent) {
@@ -87,9 +149,9 @@
     const loc = unrot(q.x, q.y);
     const why = (p: 'outside' | 'core' | 'street' | null) => (p === 'core' ? t('Ramp collides with a core') : p === 'street' ? t('The ramp must start at a street, not at a neighbouring plot') : p ? t('Ramp leaves the garage') : null);
     if (drag.bent) {
-      const fb = followBentRamp(drag.site, W(loc));
+      const fb = followBentRamp(drag.site, W(loc), drag.spec);
       if (!fb) return;
-      preview = { ring: fb.ramp.map(sheet), bendRing: fb.bend.map(sheet), ramp: fb.ramp, bend: fb.bend, ok: !fb.problem, label: why(fb.problem) ?? t('Curved ramp'), at: [q.x, q.y] };
+      preview = { ring: fb.ramp.map(sheet), bendRing: fb.bend.map(sheet), ramp: fb.ramp, bend: fb.bend, ok: !fb.problem, label: why(fb.problem) ?? `${t('Curved ramp')} ${formatNumber(drag.spec?.angle ?? 90, 0)}°`, at: [q.x, q.y] };
       return;
     }
     const fr = followRamp(drag.site, W(loc));
@@ -149,6 +211,27 @@
         <path d={`M${c[0] + px * 17} ${c[1] + px * 3.5}V${c[1]}A${px * 3} ${px * 3} 0 0 1 ${c[0] + px * 20} ${c[1] - px * 3}H${c[0] + px * 23.5}`} stroke={PAL.petrol100} stroke-width={px * 1.5} fill="none" />
       {/if}
     </g>
+    {#if it.handles}
+      {#each [['angle', it.handles.angle], ['radius', it.handles.radius]] as const as [kind, at] (kind)}
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <rect
+          x={at[0] - px * 5}
+          y={at[1] - px * 5}
+          width={px * 10}
+          height={px * 10}
+          rx={kind === 'radius' ? px * 5 : px * 1.5}
+          fill={PAL.white}
+          stroke={PAL.petrol100}
+          stroke-width={px * 2}
+          style:cursor={kind === 'angle' ? 'grab' : 'ew-resize'}
+          data-testid={`ramp-${kind}`}
+          onpointerdown={(e) => beginShape(e, it.id, kind)}
+          onpointermove={moveShape}
+          onpointerup={endShape}
+          onpointercancel={endShape}
+        ><title>{kind === 'angle' ? t('Drag to change the bend angle') : t('Drag to change the bend radius')} ({formatNumber(it.shape!.spec.angle, 0)}° · R {formatNumber(it.shape!.spec.radius, 2)} m)</title></rect>
+      {/each}
+    {/if}
   {/each}
 </g>
 

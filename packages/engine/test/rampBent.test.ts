@@ -32,3 +32,20 @@ describe('gebogene Rampe (Nutzer 13.12.2026)', () => {
     expect(r2.problem).toBeNull();
   });
 });
+
+describe('Form der gebogenen Rampe (Editor)', () => {
+  it('bendShape liest Winkel, Radius und Drehrichtung zurück', async () => {
+    const { bendShape, rampBentAt } = await import('../src/garage');
+    for (const [angle, radius, turn] of [[90, 5, 1], [45, 7.5, -1], [135, 6, 1]] as const) {
+      const r = rampBent(G, 0, 0.4, 3.5, turn, 12, { angle, radius });
+      const sh = bendShape(r.bend)!;
+      expect(sh.turn).toBe(turn);
+      expect(sh.spec.angle).toBeCloseTo(angle, 0);
+      expect(sh.spec.radius).toBeCloseTo(radius, 1);
+      // an derselben Einfahrt neu gelegt: gleicher Ring
+      const again = rampBentAt(sh.p, sh.u, sh.width, sh.turn, sh.spec);
+      expect(again.bend[0]!.x).toBeCloseTo(r.bend[0]!.x, 3);
+      expect(again.ramp[2]!.x).toBeCloseTo(r.ramp[2]!.x, 1);
+    }
+  });
+});

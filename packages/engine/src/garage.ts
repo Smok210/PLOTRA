@@ -3227,6 +3227,8 @@ export function garageLayoutRing(outline: V[], cores: V[][], ramp: V[] | null, p
 export interface GaragePlan {
   polygon: V[];
   ramp: V[] | null;
+  /** Bogen einer gebogenen Rampe (rampBent), sonst fehlt er */
+  bend?: V[] | null;
   cores: V[][];
   spotsPerLevel: number;
   levels: number;
@@ -3327,29 +3329,63 @@ export interface BentRamp { ramp: V[]; bend: V[]; turn: 1 | -1; arc: number }
  * Wand, der Bogen dreht zur Seite `turn` (+1 zum Kantenende), danach gerade bis zur Mündung; Länge der Mittellinie zusammen RAMP_LENGTH.
  * `bend` als Ring: Einfahrt r0, Bogen auf der r0-Seite, Bogenende r0/r1 des geraden Stücks, Bogen auf der r1-Seite zurück zu r1.
  */
-export function rampBent(outline: V[], i: number, t: number, width: number, turn: 1 | -1, segs = 12): BentRamp {
+export interface BendSpec { /** Bogenwinkel in Grad (30–180) */ angle: number; /** Innenradius (m, ≥ RAMP_BEND_INNER_R) */ radius: number }
+export const BEND_DEFAULT: BendSpec = { angle: 90, radius: RAMP_BEND_INNER_R };
+
+export function rampBent(outline: V[], i: number, t: number, width: number, turn: 1 | -1, segs = 12, spec: BendSpec = BEND_DEFAULT): BentRamp {
   const P = ensureCCW(outline);
   const a = P[i % P.length]!, b = P[(i + 1) % P.length]!;
   const u = norm(sub(b, a));
+  return rampBentAt(add(a, mul(sub(b, a), t)), u, width, turn, spec, segs);
+}
+
+/** gebogene Rampe mit Einfahrtsmitte p, Einfahrt längs u (r0 → r1), Fahrtrichtung in die Garage links von u */
+export function rampBentAt(p: V, u: V, width: number, turn: 1 | -1, spec: BendSpec = BEND_DEFAULT, segs = 12): BentRamp {
   const n = { x: -u.y, y: u.x };
-  const p = add(a, mul(sub(b, a), t));
-  const Rc = RAMP_BEND_INNER_R + width / 2;
+  const ang = (Math.max(30, Math.min(180, spec.angle)) * Math.PI) / 180;
+  const Rc = Math.max(RAMP_BEND_INNER_R, spec.radius) + width / 2;
   const ut = mul(u, turn);
   const C = add(p, mul(ut, Rc));
   const rad = (th: number) => add(mul(ut, -Math.cos(th)), mul(n, Math.sin(th)));
   const r0R = Rc + (turn * width) / 2, r1R = Rc - (turn * width) / 2;
   const side0: V[] = [], side1: V[] = [];
-  for (let k = 0; k <= segs; k++) {
-    const th = (k / segs) * (Math.PI / 2);
+  const steps = Math.max(4, Math.round((segs * ang) / (Math.PI / 2)));
+  for (let k = 0; k <= steps; k++) {
+    const th = (k / steps) * ang;
     side0.push(add(C, mul(rad(th), r0R)));
     side1.push(add(C, mul(rad(th), r1R)));
   }
-  const arc = (Math.PI / 2) * Rc;
+  const arc = ang * Rc;
   const Ls = Math.max(2, RAMP_LENGTH - arc);
-  const d = ut;
-  const q0 = side0[segs]!, q1 = side1[segs]!;
+  // Fahrtrichtung am Bogenende: Tangente bei ang
+  const d = add(mul(ut, Math.sin(ang)), mul(n, Math.cos(ang)));
+  const q0 = side0[steps]!, q1 = side1[steps]!;
   const ramp = [q0, q1, add(q1, mul(d, Ls)), add(q0, mul(d, Ls))];
   return { ramp, bend: [...side0, ...side1.reverse()], turn, arc };
+}
+
+/**
+ * Form eines gespeicherten Bogens (Ring aus rampBent): Einfahrtsmitte, Richtung, Breite, Drehrichtung, Winkel (Grad) und Innenradius –
+ * aus Einfahrt, Bogenmitte und Bogenende der Mittellinie (Umkreis)
+ */
+export function bendShape(bend: V[]): { p: V; u: V; width: number; turn: 1 | -1; spec: BendSpec; centre: V; rc: number } | null {
+  const n = bend.length / 2;
+  if (n < 3 || bend.length % 2) return null;
+  const mid = (k: number) => mul(add(bend[k]!, bend[bend.length - 1 - k]!), 0.5);
+  const p = mid(0), m = mid(Math.floor((n - 1) / 2)), e = mid(n - 1);
+  const width = dist(bend[0]!, bend[bend.length - 1]!);
+  const u = norm(sub(bend[bend.length - 1]!, bend[0]!));
+  // Umkreismittelpunkt
+  const d = 2 * (p.x * (m.y - e.y) + m.x * (e.y - p.y) + e.x * (p.y - m.y));
+  if (Math.abs(d) < 1e-9) return null;
+  const sq = (q: V) => q.x * q.x + q.y * q.y;
+  const C = { x: (sq(p) * (m.y - e.y) + sq(m) * (e.y - p.y) + sq(e) * (p.y - m.y)) / d, y: (sq(p) * (e.x - m.x) + sq(m) * (p.x - e.x) + sq(e) * (m.x - p.x)) / d };
+  const rc = dist(C, p);
+  const turn: 1 | -1 = dot(sub(C, p), u) >= 0 ? 1 : -1;
+  const a0 = sub(p, C), a1 = sub(e, C);
+  const ang = Math.acos(Math.max(-1, Math.min(1, dot(a0, a1) / (rc * dist(C, e) || 1))));
+  // über 180° hinaus nicht (rampBent begrenzt auf 180)
+  return { p, u, width, turn, spec: { angle: Math.round((ang * 180) / Math.PI), radius: Math.round((rc - width / 2) * 100) / 100 }, centre: C, rc };
 }
 
 /** konvexe Stücke eines Bogens aus rampBent (je Bogenschritt ein Viereck) – für die Prüfung gegen Kerne */
@@ -3379,7 +3415,7 @@ export function rampBentProblem(outline: V[], cores: V[][], r: BentRamp, width: 
  * gebogene Rampe am Zeiger `p` ziehen: an der Kante mit dem nächsten Bogen, Drehrichtung zur Zeigerseite (beide geprüft, die nähere
  * zulässige gilt); Einfahrt mit 0,1 m Abstand zu den Kantenenden
  */
-export function rampBentFollow(outline: V[], cores: V[][], p: V, width: number, streetEdges: StreetEdge[] = []): (BentRamp & { problem: 'outside' | 'core' | 'street' | null }) | null {
+export function rampBentFollow(outline: V[], cores: V[][], p: V, width: number, streetEdges: StreetEdge[] = [], spec: BendSpec = BEND_DEFAULT): (BentRamp & { problem: 'outside' | 'core' | 'street' | null }) | null {
   const P = ensureCCW(outline);
   const cs: { r: BentRamp; d: number }[] = [];
   const centre = (r: BentRamp) => { const all = [...r.bend, ...r.ramp]; return mul(all.reduce((s0, q) => add(s0, q), { x: 0, y: 0 }), 1 / all.length); };
@@ -3391,8 +3427,8 @@ export function rampBentFollow(outline: V[], cores: V[][], p: V, width: number, 
     const lo = (width / 2 + 0.1) / len;
     for (const turn of [1, -1] as const) {
       // Zeiger etwa im Bogen: Einfahrt um den halben Bogen gegen die Drehrichtung versetzt
-      const s0 = dot(sub(p, a), u) - turn * (RAMP_BEND_INNER_R + width / 2) * 0.5;
-      const r = rampBent(P, i, Math.max(lo, Math.min(1 - lo, s0 / len)), width, turn);
+      const s0 = dot(sub(p, a), u) - turn * (Math.max(RAMP_BEND_INNER_R, spec.radius) + width / 2) * 0.5;
+      const r = rampBent(P, i, Math.max(lo, Math.min(1 - lo, s0 / len)), width, turn, 12, spec);
       cs.push({ r, d: dist(centre(r), p) });
     }
   }
@@ -3664,7 +3700,77 @@ export function rampAlong(outline: V[], i: number, dir: 1 | -1, wd: number, aisl
  * sind Straßenkanten bekannt, liegt die Rampe nur an einer Kante zur Straße – bevorzugt an der schmalsten (Nebenstraße); gibt es
  * dort keine Lage, gibt es keine Rampe (null, 0 Plätze), und die Größenwahl vergrößert die Garage bis an die Straße.
  */
-export function bestRamp(outline: V[], cores: V[][], streetEdges: StreetEdge[], props: GarageProps, maxPerEdge = 8, fast = false, buildings: V[][] = []): { ramp: V[] | null; spots: number; cls?: number } {
+/** Bogen einer gespeicherten Rampe, solange er an das gerade Stück anschließt (sonst null: eine neu gelegte gerade Rampe lässt ihn stehen) */
+export function storedBend(g: { ramp?: V[] | null; rampBend?: V[] | null } | null | undefined): V[] | null {
+  const r = g?.ramp, b = g?.rampBend;
+  if (!r || r.length !== 4 || !b || b.length < 6 || b.length % 2) return null;
+  const n = b.length / 2;
+  return dist(b[n - 1]!, r[0]!) < 0.02 && dist(b[n]!, r[1]!) < 0.02 ? b : null;
+}
+/** Hindernisse einer gespeicherten gebogenen Rampe für garageLayout (Bogenstücke) */
+export const bendObstacles = (g: { ramp?: V[] | null; rampBend?: V[] | null } | null | undefined): V[][] => { const b = storedBend(g); return b ? bendPieces(b) : []; };
+
+/** Mehrplatz, ab dem der Generator eine gebogene statt einer sauberen geraden Rampe nimmt (Nutzer 13.12.2026) */
+export const BENT_GAIN = 1.05;
+
+/**
+ * gebogene Rampe für den Generator (Nutzer 13.12.2026: „Wann wird sie vom Generator ausgespuckt?“): Einfahrt an einer Straßenkante,
+ * 90° mit Innenradius 5 m, beide Drehrichtungen, sechs Lagen je Kante. `fast`: Schätzung aus der groben Aufstellung (Plätze unter Bogen und
+ * Rampe fallen weg); sonst bekommen die zwei besten das volle Layout mit dem Bogen als Hindernis.
+ */
+function bestBentRamp(P: V[], cores: V[][], streetEdges: StreetEdge[], props: GarageProps, fast: boolean, buildings: V[][]): { ramp: V[]; bend: V[]; spots: number } | null {
+  const { a } = gp(props);
+  const width = rampSectionOf(props.land, Math.abs(polygonArea(P))).width;
+  const cs: BentRamp[] = [];
+  for (let i = 0; i < P.length; i++) {
+    const A = P[i]!, B = P[(i + 1) % P.length]!;
+    const len = dist(A, B);
+    if (len < width + 2 * (RAMP_BEND_INNER_R + width)) continue;
+    for (let k = 1; k <= 6; k++)
+      for (const turn of [1, -1] as const) {
+        const r = rampBent(P, i, k / 7, width, turn);
+        if (rampBentProblem(P, cores, r, a)) continue;
+        if (streetEdges.length && !rampOnStreet([r.bend[0]!, r.bend[r.bend.length - 1]!, r.ramp[2]!, r.ramp[3]!], streetEdges)) continue;
+        // Einfahrt nicht im Haus über der Garage (wie portalBlocked der geraden Rampe): davor liegt die Zufahrt im Freien
+        const e0 = mul(add(r.bend[0]!, r.bend[r.bend.length - 1]!), 0.5);
+        const out = add(e0, mul(norm(sub(e0, mul(add(r.bend[1]!, r.bend[r.bend.length - 2]!), 0.5))), 2));
+        if (buildings.some((b) => b.length >= 3 && polygonInside([out], b, 0))) continue;
+        cs.push(r);
+      }
+  }
+  if (!cs.length) return null;
+  const base = coarseLayout(P, cores, props);
+  const est = cs.map((r) => {
+    const z = rampZones(r.ramp, a);
+    const zs = [...bendPieces(r.bend), z.body, z.occupied, ...z.maneuvering];
+    return { r, n: base.spots.length - base.spots.filter((q) => zs.some((x) => convexOverlap(q, x))).length };
+  }).sort((x, y) => y.n - x.n);
+  if (fast) return { ramp: est[0]!.r.ramp, bend: est[0]!.r.bend, spots: Math.max(0, est[0]!.n) };
+  let best: { ramp: V[]; bend: V[]; spots: number } | null = null;
+  for (const { r } of est.slice(0, 2)) {
+    const l = garageLayout(P, cores, r.ramp, props, bendPieces(r.bend));
+    if (l.rampLinked === false) continue;
+    if (!best || l.spots.length > best.spots) best = { ramp: r.ramp, bend: r.bend, spots: l.spots.length };
+  }
+  return best;
+}
+
+/**
+ * Rampenlage mit den meisten Plätzen, gerade oder gebogen: gebogen, wenn keine gerade Lage sauber passt (keine, nur halb unter dem
+ * Gebäude, ohne Wendefläche oder ohne Anschluss an eine Fahrgasse) oder die gebogene über 5 % mehr Plätze bringt
+ */
+export function bestRamp(outline: V[], cores: V[][], streetEdges: StreetEdge[], props: GarageProps, maxPerEdge = 8, fast = false, buildings: V[][] = []): { ramp: V[] | null; spots: number; cls?: number; bend?: V[] } {
+  const s0 = bestStraightRamp(outline, cores, streetEdges, props, maxPerEdge, fast, buildings);
+  const clean = !!s0.ramp && (s0.cls ?? 0) < 4;
+  // Rechenzeit: in der Größenwahl (fast) nur ohne saubere gerade Lage
+  if (fast && clean) return s0;
+  const b = bestBentRamp(ensureCCW(outline), cores, streetEdges, { ...props, aisleWider: null, sizeVariants: null }, fast, buildings);
+  if (!b) return s0;
+  if (!clean ? b.spots >= s0.spots * 0.9 || !s0.ramp : b.spots > s0.spots * BENT_GAIN) return { ramp: b.ramp, bend: b.bend, spots: b.spots, cls: 0 };
+  return s0;
+}
+
+function bestStraightRamp(outline: V[], cores: V[][], streetEdges: StreetEdge[], props: GarageProps, maxPerEdge = 8, fast = false, buildings: V[][] = []): { ramp: V[] | null; spots: number; cls?: number } {
   // Rampensuche mit der schmaleren Gasse allein (Rechenzeit); die breitere rechnet erst das Layout der gewählten Rampe mit
   props = { ...props, aisleWider: null, sizeVariants: null };
   const P = ensureCCW(outline);
@@ -3900,12 +4006,12 @@ function distSeg(p: V, a: V, b: V): number {
 export function planGarage(zone: V[], cores: V[][], streetEdges: StreetEdge[], required: number, maxLevels: number, props: GarageProps): GaragePlan | null {
   if (required <= 0) return null;
   const P = ensureCCW(zone);
-  const { ramp, spots: perLevel } = bestRamp(P, cores, streetEdges, props);
+  const { ramp, spots: perLevel, bend } = bestRamp(P, cores, streetEdges, props);
   if (perLevel <= 0) return null;
   const wanted = Math.ceil(required / perLevel);
   const limit = Math.max(1, Math.floor(maxLevels));
   const levels = Math.max(1, Math.min(limit, wanted));
-  return { polygon: P, ramp, cores, spotsPerLevel: perLevel, levels, spots: perLevel * levels, limited: wanted > limit };
+  return { polygon: P, ramp, ...(bend ? { bend } : {}), cores, spotsPerLevel: perLevel, levels, spots: perLevel * levels, limited: wanted > limit };
 }
 
 /**
@@ -4292,7 +4398,7 @@ export function planGarageSized(
     }
     if (r.spots * levels >= required || s >= sMax) {
       const wanted = Math.ceil(required / Math.max(1, r.spots));
-      return { polygon: PP, ramp: r.ramp, cores: coresIn(PP), spotsPerLevel: r.spots, levels, spots: r.spots * levels, limited: wanted > limit, hint };
+      return { polygon: PP, ramp: r.ramp, ...(r.bend ? { bend: r.bend } : {}), cores: coresIn(PP), spotsPerLevel: r.spots, levels, spots: r.spots * levels, limited: wanted > limit, hint };
     }
     s = Math.min(sMax, s + 2);
   }
@@ -4300,7 +4406,7 @@ export function planGarageSized(
   if (Pmax) {
     const cs = coresIn(Pmax);
     const r = bestRamp(Pmax, cs, streetEdges, fullProps, 8, false, buildingParts);
-    if (r.spots > 0) return { polygon: Pmax, ramp: r.ramp, cores: cs, spotsPerLevel: r.spots, levels, spots: r.spots * levels, limited: Math.ceil(required / r.spots) > limit, hint };
+    if (r.spots > 0) return { polygon: Pmax, ramp: r.ramp, ...(r.bend ? { bend: r.bend } : {}), cores: cs, spotsPerLevel: r.spots, levels, spots: r.spots * levels, limited: Math.ceil(required / r.spots) > limit, hint };
   }
   return null;
 }
