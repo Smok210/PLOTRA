@@ -5650,5 +5650,7 @@ const dict: Record<string, string> = {
   "No free corner for this kitchen shape.": "Brak wolnego narożnika dla tego kształtu kuchni.",
   "Drag an end to lengthen or shorten it to any length (1 cm steps; Shift snaps to the module), the other end stays. Type a number while dragging for an exact length.": "Przeciągnij koniec, aby płynnie wydłużyć lub skrócić (kroki 1 cm; Shift przyciąga do modułu), drugi koniec zostaje. Wpisz liczbę podczas przeciągania, aby uzyskać dokładną długość.",
   "Drag an end to change the length (Shift: {n} cm steps), the middle to move it.": "Przeciągnij koniec, aby zmienić długość (Shift: kroki {n} cm), środek, aby przesunąć.",
+  "Drag to change the depth of the loggia": "Przeciągnij, aby zmienić głębokość loggii",
+  "Drag to change the width of the loggia": "Przeciągnij, aby zmienić szerokość loggii",
 };
 export default dict;

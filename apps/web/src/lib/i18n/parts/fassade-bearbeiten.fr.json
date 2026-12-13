@@ -43,5 +43,7 @@
  "Like the building": "Comme le bâtiment",
  "No grid": "Sans trame",
  "Grid of this side": "Trame de cette façade",
- "Fine grid": "Trame fine"
+ "Fine grid": "Trame fine",
+ "Drag to change the depth of the loggia": "Faire glisser modifie la profondeur de la loggia",
+ "Drag to change the width of the loggia": "Faire glisser modifie la largeur de la loggia"
 }

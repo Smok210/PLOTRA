@@ -10,10 +10,12 @@ export interface LoggiaDrawing {
   floor: PtM[];
   /** neue Wände (Rückwand, Seitenwände): gefüllt wie Außenwände */
   walls: PtM[][];
+  /** dieselben Wände mit ihrer Rolle (Editor: Rückwand → Tiefe, Seitenwand a/b → Breite, planBalcony loggiaResize) */
+  edges: { ring: PtM[]; edge: 'back' | 'a' | 'b' }[];
   /** Brüstung in der Außenebene */
   parapet: [PtM, PtM];
   /** Türen in der Rückwand: Öffnung (weiß) und Glaslinie */
-  doors: { gap: PtM[]; glass: [PtM, PtM] }[];
+  doors: { gap: PtM[]; glass: [PtM, PtM]; /** Fenster(tür) des Modells (auf der Fassadenwand geführt) */ windowId: string }[];
   /** Mitte für das Schild */
   at: PtM;
   areaM2: number;
@@ -35,14 +37,16 @@ export function loggiaDrawings(part: FpModel): LoggiaDrawing[] {
     const rect = (ta: number, tb: number, oa: number, ob: number): PtM[] => [B(ta, oa), B(tb, oa), B(tb, ob), B(ta, ob)];
     const s = balconyStretch(part, b);
     const sideA = !s || t0 > s[0] + 0.05, sideB = !s || t1 < s[1] - 0.05;
-    const walls: PtM[][] = [rect(t0 - (sideA ? th : 0), t1 + (sideB ? th : 0), back, back - o * th)];
-    if (sideA) walls.push(rect(t0 - th, t0, front, back));
-    if (sideB) walls.push(rect(t1, t1 + th, front, back));
+    const edges: LoggiaDrawing['edges'] = [{ ring: rect(t0 - (sideA ? th : 0), t1 + (sideB ? th : 0), back, back - o * th), edge: 'back' }];
+    if (sideA) edges.push({ ring: rect(t0 - th, t0, front, back), edge: 'a' });
+    if (sideB) edges.push({ ring: rect(t1, t1 + th, front, back), edge: 'b' });
+    const walls = edges.map((e) => e.ring);
     const doors = balconyWindows(part, b).map((f) => ({
       gap: rect(f.t - f.width / 2, f.t + f.width / 2, back + o * 0.01, back - o * (th + 0.01)),
       glass: [B(f.t - f.width / 2, back - (o * th) / 2), B(f.t + f.width / 2, back - (o * th) / 2)] as [PtM, PtM],
+      windowId: f.id,
     }));
-    out.push({ id: b.id, floor: rect(t0, t1, front + o * 0.02, back), walls, parapet: [B(t0, front - o * 0.06), B(t1, front - o * 0.06)], doors, at: B(b.t, (front + back) / 2), areaM2: Math.round(b.width * b.depth * 100) / 100 });
+    out.push({ id: b.id, floor: rect(t0, t1, front + o * 0.02, back), walls, edges, parapet: [B(t0, front - o * 0.06), B(t1, front - o * 0.06)], doors, at: B(b.t, (front + back) / 2), areaM2: Math.round(b.width * b.depth * 100) / 100 });
   }
   return out;
 }

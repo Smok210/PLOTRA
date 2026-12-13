@@ -197,7 +197,9 @@ const FLUR_BAND = 1125;
  */
 const LOGGIA_FULL_MAX_W = 4500;
 const LOGGIA_PREF_W = 3750;
-const LOGGIA_ARM_MIN = 1500;
+/** Nutzer 13.12.2026: „Die verbleibenden Flächen rund um die Loggia sollten alle noch gut nutzbar und zu möblieren sein“ – the arm
+ *  beside the band is furnishable (as loggiaCut BESIDE_MIN and the editor LOGGIA_BESIDE_MIN_M); before: 1,50 m */
+const LOGGIA_ARM_MIN = 2500;
 /** tag of the loggia leaf (rules.json FREISITZ node 'f', as in the loggia patterns) */
 const LOGGIA_TAG = 'f';
 /** RFC 017: plausibility cap of the loggia band (m², as engine/params FREISITZ_CAP_M2) */

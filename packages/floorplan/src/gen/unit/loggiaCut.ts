@@ -25,9 +25,14 @@ const MAX_WIDTH = 4500;
 const MIN_WIDTH = 1500;
 /** full-width cut: the room behind keeps at least this depth (mm), as the editor (planedit LOGGIA_ROOM_REST_M) */
 const REST_DEPTH = 2400;
-/** partial cut (L-shaped room): the room keeps this much facade beside the loggia and this depth behind it (mm) */
+/**
+ * partial cut (L-shaped room): the room keeps this much facade beside the loggia and this depth behind it (mm). Behind the loggia
+ * the room stays as deep as behind a full-width cut (Nutzer 13.12.2026: „Die verbleibenden Flächen rund um die Loggia sollten alle
+ * noch gut nutzbar und zu möblieren sein“ – a 1 m strip behind the loggia is only a passage), as the editor (planedit
+ * LOGGIA_BESIDE_MIN_M, LOGGIA_ROOM_REST_M)
+ */
 const BESIDE_MIN = 2500;
-const BEHIND_MIN = 1000;
+const BEHIND_MIN = REST_DEPTH;
 const LIVING_ORDER = ['WOHNEN', 'WOHNKUECHE'] as const;
 
 const area = (rs: readonly Rect[], wall: number): number =>

@@ -55,7 +55,7 @@
   import { planEditApiFor } from '../lib/workspace/planEditApi';
   import { applyPlanOps, clampDoorT, dtoRoomOf, freeDoorT, furnitureBack, partOfDoor, partOfFurniture, partOfRoom, placeFurniture, rotateFurniture, toModel, type PlanIssue, type PlanOp } from '../lib/workspace/planEdit';
   import { fpModelToBuilding, parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWall, type FpModelWindow, type FpUnit, type FpModelBalcony } from '../lib/workspace/floorPlanDto';
-  import { clampBalconyT, isRecess, LOGGIA_DEPTH_M, snapLoggia, wallOutside } from '@plotra/planedit/planBalcony';
+  import { clampBalconyT, isRecess, LOGGIA_DEPTH_M, loggiaResize, snapLoggia, wallOutside } from '@plotra/planedit/planBalcony';
   import { LOGGIA_PULL_IN_M, LOGGIA_PULL_OUT_M } from '../lib/workspace/facadeEditModel';
   import { editableParts } from '@plotra/planedit/planSharedRooms';
   import { WALL_GRID_M, roomDepths, toLocal, wallChain, wallCollapses, wallMoveRange, type WallChain, type WallCollapse } from '../lib/workspace/planWall';
@@ -1936,7 +1936,7 @@
     | (GrabCommon & { kind: 'door'; d: FpModelDoor; s0: number })
     | (GrabCommon & { kind: 'window'; f: FpModelWindow; s0: number })
     | (GrabCommon & { kind: 'wall'; chain: WallChain; p0: FpModelPt })
-    | (GrabCommon & { kind: 'balcony'; b: FpModelBalcony; w: FpModelWall; p0: FpModelPt; blocked?: boolean });
+    | (GrabCommon & { kind: 'balcony'; b: FpModelBalcony; w: FpModelWall; p0: FpModelPt; blocked?: boolean; /** Wand der eingezogenen Loggia: Rückwand → Tiefe, Seitenwand → Breite */ edge?: 'back' | 'a' | 'b' });
   let grab: Grab | null = null;
 
   // ---- E1: Fang und Maßeingabe (Dok. 57) ----
@@ -2290,7 +2290,7 @@
       target.setPointerCapture(pid);
       return true;
     }
-    const kind = el.dataset.fpKind as 'furniture' | 'door' | 'wall' | 'window' | 'balcony';
+    const kind = el.dataset.fpKind as 'furniture' | 'door' | 'wall' | 'window' | 'balcony' | 'loggiaWall';
     const id = el.dataset.fp ?? '';
     const blockIndex = Number(el.dataset.block);
     const item = detailed.find((x) => x.blockIndex === blockIndex);
@@ -2353,14 +2353,16 @@
       if (!part || !f || !p0) return true;
       planEditor.selection = { key: planEditKey(building.id, blockIndex), kind, id };
       grab = { kind, id, blockIndex, part, variant, geom: snapGeometry(part, variant.units), f, s0: alongWall(part, f, p0), x: e.clientX, y: e.clientY, moved: false, op: null };
-    } else if (kind === 'balcony') {
+    } else if (kind === 'balcony' || kind === 'loggiaWall') {
       // Balkon bzw. eingezogene Loggia (Nutzer 13.12.2026): in die Wohnung ziehen → Loggia, hinaus → Balkon, längs → verschieben
       const part = parts.find((p) => p.balconies.some((b) => b.id === id));
       const b = part?.balconies.find((x) => x.id === id);
       const w = b?.facadeWallId ? part?.walls.find((x) => x.id === b.facadeWallId) : undefined;
       const p0 = part ? modelPoint(part, e.clientX, e.clientY) : null;
       if (!part || !b || !w || !p0) return true;
-      grab = { kind, id, blockIndex, part, variant, geom: snapGeometry(part, variant.units), b, w, p0, x: e.clientX, y: e.clientY, moved: false, op: null };
+      // Wand der Loggia (Nutzer 13.12.2026: „wie andere Räume auch“): Rückwand bzw. Seitenwand ziehen
+      const edge = kind === 'loggiaWall' && isRecess(b) ? (el.dataset.fpEdge as 'back' | 'a' | 'b' | undefined) : undefined;
+      grab = { kind: 'balcony', id, blockIndex, part, variant, geom: snapGeometry(part, variant.units), b, w, p0, x: e.clientX, y: e.clientY, moved: false, op: null, ...(edge ? { edge } : {}) };
     } else {
       const part = partOfDoor(parts, id);
       const d = part?.doors.find((x) => x.id === id);
@@ -2638,7 +2640,11 @@
       const inward = -wallOutside(grab.part, w) * (mx * -ey + my * ex);
       const want = b.t + along;
       grab.blocked = false;
-      if (!isRecess(b) && inward > LOGGIA_PULL_IN_M) {
+      if (grab.edge) {
+        // Rückwand nach innen → tiefer; Seitenwand längs der Fassade → breiter bzw. schmaler (Raster, Raumseiten, Grenzen: loggiaResize)
+        const r = loggiaResize(grab.part, b, grab.edge, grab.edge === 'back' ? inward : along);
+        grab.op = !r || (Math.abs(r.depth - b.depth) < 0.001 && Math.abs(r.width - b.width) < 0.001 && Math.abs(r.t - b.t) < 0.001) ? null : { op: 'balcony.set', id: grab.id, kind: 'loggia', ...r };
+      } else if (!isRecess(b) && inward > LOGGIA_PULL_IN_M) {
         const sn = snapLoggia(grab.part, b, want, Math.max(b.depth, LOGGIA_DEPTH_M));
         grab.op = sn ? { op: 'balcony.set', id: grab.id, kind: 'loggia', t: sn.t, width: sn.width, depth: sn.depth } : null;
         grab.blocked = !sn;
@@ -2652,7 +2658,10 @@
       // Mitte auf dem Achsraster der Fassade nach der Generatorregel (Alt: frei wie bisher, mit den Fängen)
       const tRaw = grab.f.t + alongWall(grab.part, grab.f, q) - grab.s0;
       let t: number | null;
-      if (so.free) {
+      // Fenstertür in der Rückwand einer eingezogenen Loggia: kein Fassadenraster (die Rückwand ist keine Fassade), frei mit den Fängen
+      const gf = grab.f;
+      const inLoggia = grab.part.balconies.some((b) => isRecess(b) && b.facadeWallId === gf.wallId && Math.abs(b.t - gf.t) <= b.width / 2);
+      if (so.free || inLoggia) {
         const r = snapOpeningDrag({ part: grab.part, wallId: grab.f.wallId, width: grab.f.width, geom: grab.geom, t0: grab.f.t, exclude: new Set(partner ? [grab.f.id, partner.id] : [grab.f.id]) }, tRaw, so);
         snap = r.snap;
         t = clampWindowT(grab.part, grab.f, r.t);

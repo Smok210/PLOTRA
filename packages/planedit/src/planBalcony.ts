@@ -11,7 +11,7 @@
 //
 // Reine Funktionen wie planOpening.ts.
 
-import { fpModelToBuilding, fpWallPoint, type FpModel, type FpModelBalcony, type FpModelWall, type FpModelWindow, type FpUnit, type PtM } from './floorPlanDto.js';
+import { fpModelToBuilding, fpWallPoint, type FpModel, type FpModelBalcony, type FpModelPt, type FpModelWall, type FpModelWindow, type FpUnit, type PtM } from './floorPlanDto.js';
 import type { PlanOp } from './planEditTypes.js';
 import { clampOpeningT, markLightRoom, OPENING_PIER_M, recessEdges, wallInside, wallJoints, wallStretch, windowPartner } from './planOpening.js';
 import { dtoRoomAt, fromRing, robustClip } from './planWall.js';
@@ -20,14 +20,22 @@ import polygonClipping from 'polygon-clipping';
 export type BalconyOp = Extract<PlanOp, { op: 'balcony.move' | 'balcony.set' }>;
 export const isBalconyOp = (op: PlanOp): op is BalconyOp => op.op === 'balcony.move' || op.op === 'balcony.set';
 
-/** Tiefe einer Loggia (m): kleinste nutzbare, Vorgabe, größte */
+/** Tiefe einer Loggia (m): kleinste nutzbare, Vorgabe, größte beim automatischen Einziehen (von Hand: bis kurz vor die Gegenwand) */
 export const LOGGIA_MIN_DEPTH_M = 1.25;
 export const LOGGIA_DEPTH_M = 1.75;
 export const LOGGIA_MAX_DEPTH_M = 2.5;
+/** von Hand: zwischen Rückwand der Loggia und Gegenwand des Raums bleibt mindestens ein Durchgang (m) */
+export const LOGGIA_HAND_CLEAR_M = 0.6;
 /** kleinste Breite einer Loggia (m) */
 export const LOGGIA_MIN_WIDTH_M = 1.5;
-/** Raum hinter der Loggia: bleibt mindestens so tief (m) */
+/**
+ * Raum hinter der Loggia: bleibt mindestens so tief (m) – beim Einziehen über die ganze Raumbreite und hinter einer seitlichen Loggia
+ * (Nutzer 13.12.2026: „Die verbleibenden Flächen rund um die Loggia sollten alle noch gut nutzbar und zu möblieren sein“; wie der
+ * Generator, floorplan loggiaCut REST_DEPTH)
+ */
 export const LOGGIA_ROOM_REST_M = 2.4;
+/** seitliche Loggia: daneben bleibt an der Fassade mindestens so viel Raum (m), sonst nimmt sie die ganze Raumbreite (Generator BESIDE_MIN) */
+export const LOGGIA_BESIDE_MIN_M = 2.5;
 /** Anteil des Freisitzes an der Wohnfläche, wenn der Plan keinen erkennen lässt (WoFlV § 4 Nr. 4: in der Regel ein Viertel) */
 export const FREISITZ_SHARE = 0.25;
 /** Fangweite beim Einrasten an den Raumseiten (m) */
@@ -114,9 +122,14 @@ export function clampBalconyT(part: FpModel, b: FpModelBalcony, t: number): numb
 export interface LoggiaSnap { t: number; width: number; depth: number; /** woran: linke bzw. rechte Raumseite, ganzer Raum, frei im Raum */ at: 'a' | 'b' | 'full' | 'free' }
 
 /**
- * Passende Stellen für eine Loggia hinter dem Freisitz: im Raumabschnitt seiner Fenstertür, bündig an einer der beiden Raumseiten
- * (dort ersetzt die Raumwand eine Seitenwand) oder über die ganze Raumbreite, wenn der Balkon fast so breit ist. Leer, wenn der Raum
- * zu schmal ist oder die Wand keine gewöhnliche Fassade.
+ * Passende Stellen für eine Loggia hinter dem Freisitz (Balkon nach innen ziehen): im Raumabschnitt seiner Fenstertür, so bemessen,
+ * dass die Restflächen nutzbar und möblierbar bleiben (Nutzer 13.12.2026):
+ *  - über die ganze Raumbreite, wenn neben einer seitlichen Loggia weniger als LOGGIA_BESIDE_MIN_M blieben – dahinter bleiben
+ *    LOGGIA_ROOM_REST_M Raum (sonst wird die Loggia flacher, nie unter LOGGIA_MIN_DEPTH_M);
+ *  - sonst bündig an einer Raumseite (dort ersetzt die Raumwand eine Seitenwand): daneben ≥ LOGGIA_BESIDE_MIN_M, dahinter wieder
+ *    ≥ LOGGIA_ROOM_REST_M.
+ * Breite mindestens 1,50 m und so breit, dass die Fenstertüren mit Pfeilern hineinpassen. Leer, wenn der Raum zu klein ist oder die
+ * Wand keine gewöhnliche Fassade.
  */
 export function loggiaSnaps(part: FpModel, b: FpModelBalcony, depth?: number): LoggiaSnap[] {
   const w = part.walls.find((x) => x.id === b.facadeWallId);
@@ -124,11 +137,17 @@ export function loggiaSnaps(part: FpModel, b: FpModelBalcony, depth?: number): L
   const s = balconyStretch(part, b);
   if (!s) return [];
   const room = s[1] - s[0];
-  if (room < LOGGIA_MIN_WIDTH_M - EPS) return [];
-  const D = r3(Math.max(LOGGIA_MIN_DEPTH_M, Math.min(LOGGIA_MAX_DEPTH_M, depth ?? Math.max(b.depth, LOGGIA_DEPTH_M))));
-  const W = r3(Math.max(LOGGIA_MIN_WIDTH_M, Math.min(b.width, room)));
+  const minW = Math.max(LOGGIA_MIN_WIDTH_M, ...balconyWindows(part, b).map((f) => f.width + 2 * OPENING_PIER_M));
+  if (room < minW - EPS) return [];
+  const want = Math.max(LOGGIA_MIN_DEPTH_M, Math.min(LOGGIA_MAX_DEPTH_M, depth ?? Math.max(b.depth, LOGGIA_DEPTH_M)));
+  // Tiefe ab Außenkante, die hinter der Loggia LOGGIA_ROOM_REST_M Raum lässt (ohne Raumtiefe: keine Grenze)
+  const rd = loggiaRoomDepth(part, { ...b, t: (s[0] + s[1]) / 2, width: room });
+  const fit = rd === null ? Infinity : rd + w.thickness - LOGGIA_ROOM_REST_M - loggiaWall(w);
+  const D = r3(Math.floor(Math.min(want, fit) / LOGGIA_GRID_M + 1e-6) * LOGGIA_GRID_M);
+  if (D < LOGGIA_MIN_DEPTH_M - EPS) return [];
+  const W = r3(Math.max(minW, Math.min(b.width, room)));
   const out: LoggiaSnap[] = [];
-  if (W >= room - 0.75) out.push({ t: r3((s[0] + s[1]) / 2), width: r3(room), depth: D, at: 'full' });
+  if (W > room - LOGGIA_BESIDE_MIN_M + EPS) out.push({ t: r3((s[0] + s[1]) / 2), width: r3(room), depth: D, at: 'full' });
   else {
     out.push({ t: r3(s[0] + W / 2), width: W, depth: D, at: 'a' });
     out.push({ t: r3(s[1] - W / 2), width: W, depth: D, at: 'b' });
@@ -136,15 +155,100 @@ export function loggiaSnaps(part: FpModel, b: FpModelBalcony, depth?: number): L
   return out.filter((c) => !clash(part, b, c.t, c.width));
 }
 
-/** Stelle, an der die Loggia beim Ziehen an die Lage `t` einrastet: die nächste Raumseite in Fangweite, sonst frei im Raum */
+/**
+ * Stelle, an der die Loggia beim Ziehen an die Lage `t` einrastet: die nächste Raumseite in Fangweite; frei im Raum nur, wenn auf
+ * beiden Seiten nutzbare Fassadenstücke (≥ LOGGIA_BESIDE_MIN_M) bleiben – sonst die nächste Raumseite.
+ */
 export function snapLoggia(part: FpModel, b: FpModelBalcony, t: number, depth?: number): LoggiaSnap | null {
   const snaps = loggiaSnaps(part, b, depth);
   if (!snaps.length) return null;
   const near = snaps.reduce((m, c) => (Math.abs(c.t - t) < Math.abs(m.t - t) ? c : m), snaps[0]!);
   if (near.at === 'full' || Math.abs(near.t - t) <= LOGGIA_SNAP_M) return near;
   const s = balconyStretch(part, b)!;
-  const free = r3(Math.max(s[0] + near.width / 2, Math.min(s[1] - near.width / 2, t)));
+  const lo = s[0] + LOGGIA_BESIDE_MIN_M + near.width / 2, hi = s[1] - LOGGIA_BESIDE_MIN_M - near.width / 2;
+  if (hi < lo - EPS) return near;
+  const free = r3(Math.max(lo, Math.min(hi, t)));
   return clash(part, b, free, near.width) ? near : { ...near, t: free, at: 'free' };
+}
+
+/** Raster, auf dem die Wände der Loggia beim Ziehen einrasten (Ausbauraster wie planWall WALL_GRID_M) */
+export const LOGGIA_GRID_M = 0.0625;
+/** Fangweite einer Seitenwand der Loggia an der Raumseite (dort entfällt sie, die Raumwand übernimmt) */
+const LOGGIA_SIDE_SNAP_M = 0.2;
+
+/**
+ * Lichte Tiefe des Raums hinter der Loggia (m ab Innenkante der Fassadenwand bis zur nächsten gleichgerichteten Wand des Raums
+ * im Bereich der Loggia); null ohne Raum.
+ */
+export function loggiaRoomDepth(part: FpModel, b: FpModelBalcony): number | null {
+  const w = part.walls.find((x) => x.id === b.facadeWallId);
+  const room = b.roomId ? part.rooms.find((r) => r.id === b.roomId) : undefined;
+  if (!w || !room) return null;
+  const len = wallLen(w);
+  const ex = (w.b[0] - w.a[0]) / len, ey = (w.b[1] - w.a[1]) / len;
+  const inS = -wallOutside(part, w);
+  let best: number | null = null;
+  const t0 = b.t - b.width / 2, t1 = b.t + b.width / 2;
+  for (const id of room.wallIds) {
+    const o = part.walls.find((x) => x.id === id);
+    if (!o || o.id === w.id) continue;
+    const ol = wallLen(o);
+    if (!(ol > 0) || Math.abs(((o.b[0] - o.a[0]) * ey - (o.b[1] - o.a[1]) * ex) / ol) > 0.02) continue;
+    const acr = (p: FpModelPt) => inS * (-(p[0] - w.a[0]) * ey + (p[1] - w.a[1]) * ex);
+    const alo = (p: FpModelPt) => (p[0] - w.a[0]) * ex + (p[1] - w.a[1]) * ey;
+    const d = acr(o.a);
+    if (d <= w.thickness / 2 + 0.3) continue;
+    const s0 = Math.min(alo(o.a), alo(o.b)), s1 = Math.max(alo(o.a), alo(o.b));
+    if (s1 <= t0 + 0.05 || s0 >= t1 - 0.05) continue;
+    const clear = d - o.thickness / 2 - w.thickness / 2;
+    if (best === null || clear < best) best = clear;
+  }
+  return best === null ? null : r3(best);
+}
+
+/** größte Tiefe einer Loggia von Hand (m ab Außenkante): bis LOGGIA_HAND_CLEAR_M vor die Gegenwand des Raums; ohne Raumtiefe 6 m */
+export function loggiaMaxDepth(part: FpModel, b: FpModelBalcony): number {
+  const w = part.walls.find((x) => x.id === b.facadeWallId);
+  const rd = loggiaRoomDepth(part, b);
+  if (!w || rd === null) return 6;
+  return r3(Math.max(LOGGIA_MIN_DEPTH_M, rd + w.thickness - loggiaWall(w) - LOGGIA_HAND_CLEAR_M));
+}
+
+/**
+ * Loggia wie einen Raum an ihren Wänden ändern (Nutzer 13.12.2026: „Die Loggia sollte sich mit ihren Wänden und Fenstern genauso
+ * bearbeiten lassen wie andere Räume auch“): Rückwand (`back`) um `delta` nach innen bzw. außen → Tiefe; Seitenwand `a` bzw. `b`
+ * um `delta` längs der Fassadenwand → Breite und Lage. Rastet auf dem Ausbauraster und an den Raumseiten ein; von Hand so groß
+ * wie gewünscht (Nutzer 13.12.2026): Breite ≥ 1,50 m und ≥ Fenstertür samt Pfeilern bis zur ganzen Breite des Raumabschnitts, Tiefe
+ * ≥ 1,25 m bis kurz vor die Gegenwand (loggiaMaxDepth). Null, wenn es nicht geht.
+ */
+export function loggiaResize(part: FpModel, b: FpModelBalcony, edge: 'back' | 'a' | 'b', delta: number): { t: number; width: number; depth: number } | null {
+  if (!isRecess(b) || !Number.isFinite(delta)) return null;
+  const s = balconyStretch(part, b);
+  if (!s) return null;
+  const grid = (x: number) => Math.round(x / LOGGIA_GRID_M) * LOGGIA_GRID_M;
+  if (edge === 'back') {
+    // von Hand so tief wie gewünscht (Nutzer 13.12.2026): bis kurz vor die Gegenwand des Raums
+    const hi = Math.max(loggiaMaxDepth(part, b), b.depth);
+    const depth = r3(Math.max(LOGGIA_MIN_DEPTH_M, Math.min(hi, grid(b.depth + delta))));
+    return { t: b.t, width: b.width, depth };
+  }
+  let t0 = b.t - b.width / 2, t1 = b.t + b.width / 2;
+  // die Fenstertüren passen mit ihren Pfeilern hinein
+  const minW = Math.max(LOGGIA_MIN_WIDTH_M, ...balconyWindows(part, b).map((f) => f.width + 2 * OPENING_PIER_M));
+  if (edge === 'a') {
+    t0 = grid(t0 + delta);
+    if (Math.abs(t0 - s[0]) <= LOGGIA_SIDE_SNAP_M || t0 < s[0]) t0 = s[0];
+    t0 = Math.min(t0, t1 - minW);
+  } else {
+    t1 = grid(t1 + delta);
+    if (Math.abs(t1 - s[1]) <= LOGGIA_SIDE_SNAP_M || t1 > s[1]) t1 = s[1];
+    t1 = Math.max(t1, t0 + minW);
+  }
+  if (t0 < s[0] - 0.011 || t1 > s[1] + 0.011) return null;
+  t0 = Math.max(t0, s[0]); t1 = Math.min(t1, s[1]);
+  const width = r3(t1 - t0), t = r3((t0 + t1) / 2);
+  if (clash(part, b, t, width)) return null;
+  return { t, width, depth: b.depth };
 }
 
 /** Zahl der neuen Seitenwände einer Loggia: Seiten, die nicht an einer Raumseite liegen */
@@ -198,7 +302,7 @@ export function applyBalconyOp(parts: FpModel[], op: BalconyOp, touchedWalls: Se
     const s = balconyStretch(part, b);
     if (!s) return false;
     const width = r3(op.width ?? b.width), depth = r3(op.depth ?? Math.max(b.depth, LOGGIA_DEPTH_M)), t = op.t ?? b.t;
-    if (!(width >= LOGGIA_MIN_WIDTH_M - EPS) || !(depth >= LOGGIA_MIN_DEPTH_M - EPS) || depth > LOGGIA_MAX_DEPTH_M + EPS) return false;
+    if (!(width >= LOGGIA_MIN_WIDTH_M - EPS) || !(depth >= LOGGIA_MIN_DEPTH_M - EPS) || depth > loggiaMaxDepth(part, { ...b, t, width }) + 0.011) return false;
     if (t - width / 2 < s[0] - 0.011 || t + width / 2 > s[1] + 0.011 || clash(part, b, t, width)) return false;
     // die Fenstertür muss hinter der Loggia liegen: sonst bliebe sie ohne Freisitz
     const wins = balconyWindows(part, b);

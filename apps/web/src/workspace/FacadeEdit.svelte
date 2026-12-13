@@ -21,7 +21,7 @@
   import { rasterSpecFor } from '../lib/workspace/facadeRaster';
   import { loggiaFurnishOps } from '../lib/workspace/loggiaFurnish';
   import { DEFAULT_FACADE_GRID, FACADE_GRIDS, FACADE_GRID_LABEL, MINOR_GRIDS, minorGridOf, sideOf, type FacadeDesign, type FacadeGrid, type Side } from '../lib/scene/facadeDesign';
-  import { LOGGIA_MAX_DEPTH_M, LOGGIA_MIN_DEPTH_M, snapLoggia } from '@plotra/planedit/planBalcony';
+  import { LOGGIA_MIN_DEPTH_M, snapLoggia } from '@plotra/planedit/planBalcony';
   import { editId, modelIds } from '../lib/workspace/planFurniture';
   import Button from '../components/ui/Button.svelte';
   import IconButton from '../components/ui/IconButton.svelte';
@@ -281,7 +281,7 @@
     commit(selBalcony.blockIndex, { op: 'balcony.set', id: selBalcony.id, kind: 'loggia', t: s.t, width: s.width, depth: s.depth });
   }
   const toBalcony = () => selBalcony && commit(selBalcony.blockIndex, { op: 'balcony.set', id: selBalcony.id, kind: 'balcony' });
-  const setDepth = (cm: number) => selBalcony?.recess && Number.isFinite(cm) && commit(selBalcony.blockIndex, { op: 'balcony.set', id: selBalcony.id, kind: 'loggia', t: selBalcony.t, width: selBalcony.width, depth: Math.max(LOGGIA_MIN_DEPTH_M, Math.min(LOGGIA_MAX_DEPTH_M, cm / 100)) });
+  const setDepth = (cm: number) => selBalcony?.recess && Number.isFinite(cm) && commit(selBalcony.blockIndex, { op: 'balcony.set', id: selBalcony.id, kind: 'loggia', t: selBalcony.t, width: selBalcony.width, depth: Math.max(LOGGIA_MIN_DEPTH_M, cm / 100) });
 
   const hasDoor = (f: EditWindow): boolean => { const p = partsNow(f.blockIndex)[f.partIndex]; const m = p?.windows.find((x) => x.id === f.id); return !!(p && m && windowPartner(p, m)); };
   const isSel = (kind: Sel['kind'], id: string, bi: number) => sel?.kind === kind && sel.id === id && sel.blockIndex === bi;
@@ -495,7 +495,7 @@
       <span class="dim">{formatNumber(selBalcony.width, 2)} × {formatNumber(selBalcony.depth, 2)} m</span>
       {#if selBalcony.recess}
         <label><span>{t('Depth')}</span>
-          <span class="unit"><input class="in" type="number" min={LOGGIA_MIN_DEPTH_M * 100} max={LOGGIA_MAX_DEPTH_M * 100} step="12.5" value={Math.round(selBalcony.depth * 1000) / 10} disabled={readOnly} onchange={(e) => setDepth(Number(e.currentTarget.value))} />cm</span></label>
+          <span class="unit"><input class="in" type="number" min={LOGGIA_MIN_DEPTH_M * 100} step="12.5" value={Math.round(selBalcony.depth * 1000) / 10} disabled={readOnly} onchange={(e) => setDepth(Number(e.currentTarget.value))} />cm</span></label>
       {/if}
       <span class="grow"></span>
       {#if !selBalcony.editable}

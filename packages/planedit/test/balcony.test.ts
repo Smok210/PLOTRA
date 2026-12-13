@@ -2,8 +2,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { applyPlanOps, withEditedMetrics, type FpModel, type FpVariant, type PlanOp } from '../src/index.js';
-import { balconyPolygon, balconyStretch, balconyWindows, clampBalconyT, isRecess, loggiaRoomLoss, loggiaSnaps, snapLoggia } from '../src/planBalcony.js';
-import { clampOpeningT, recessEdges, windowPartner } from '../src/planOpening.js';
+import { balconyPolygon, balconyStretch, balconyWindows, clampBalconyT, isRecess, LOGGIA_BESIDE_MIN_M, LOGGIA_HAND_CLEAR_M, LOGGIA_MIN_WIDTH_M, LOGGIA_ROOM_REST_M, loggiaMaxDepth, loggiaResize, loggiaRoomDepth, loggiaRoomLoss, loggiaSideWalls, loggiaSnaps, snapLoggia } from '../src/planBalcony.js';
+import { clampOpeningT, OPENING_PIER_M, recessEdges, windowPartner } from '../src/planOpening.js';
 import type { FpModelWindow } from '../src/floorPlanDto.js';
 
 const BASE = JSON.parse(readFileSync(new URL('../../../apps/web/src/lib/workspace/__fixtures__/planModel-laubengang.json', import.meta.url), 'utf8')) as FpVariant;
@@ -92,7 +92,7 @@ describe('balcony.set: Balkon → Loggia → Balkon', () => {
     const s = balconyStretch(P, B0)!;
     expect(applyPlanOps(BASE, [{ ...toLoggia, t: s[1] + 2 } as PlanOp]).skipped).toBe(1);
     expect(applyPlanOps(BASE, [{ ...toLoggia, width: 0.8 } as PlanOp]).skipped).toBe(1);
-    expect(applyPlanOps(BASE, [{ ...toLoggia, depth: 4 } as PlanOp]).skipped).toBe(1);
+    expect(applyPlanOps(BASE, [{ ...toLoggia, depth: 20 } as PlanOp]).skipped).toBe(1);
     expect(applyPlanOps(BASE, [{ op: 'balcony.set', id: B0.id, kind: 'balcony' }]).skipped).toBe(1);
     const other = loggiaSnaps(P, B0).find((c) => Math.abs(c.t - snap.t) > 0.1);
     if (other) {
@@ -124,7 +124,11 @@ describe('Fenster und Loggia überlagern sich nie (Nutzer 13.12.)', () => {
     }
   });
   it('ein Fenster über der Kante rückt beim Einziehen weg; ziehen und einfügen rasten nicht über der Kante ein', () => {
-    const { b, c } = cases.find(({ c }) => c.at !== 'full')!;
+    // seitliche Loggia (von Hand schmal gezogen, bündig an Raumseite a): eine Kante liegt frei in der Fassade
+    const { b, c: c0 } = cases.find(({ b }) => balconyStretch(P, b) && balconyStretch(P, b)![1] - balconyStretch(P, b)![0] > 3.2)!;
+    const s0 = balconyStretch(P, b)!;
+    const W = Math.max(LOGGIA_MIN_WIDTH_M, ...balconyWindows(P, b).map((f) => f.width + 2 * OPENING_PIER_M));
+    const c = { t: s0[0] + W / 2, width: W, depth: c0.depth, at: 'a' as const };
     const r0 = applyPlanOps(BASE, [{ op: 'balcony.set', id: b.id, kind: 'loggia', t: c.t, width: c.width, depth: c.depth }]);
     const p = r0.parts![0]!;
     const lb = p.balconies.find((x) => x.id === b.id)!;
@@ -140,5 +144,81 @@ describe('Fenster und Loggia überlagern sich nie (Nutzer 13.12.)', () => {
     const f = { id: 'fy', wallId: b.facadeWallId!, t: edge, width: 0.885, height: 1.3, sill: 0.9, roomId: lb.roomId ?? null, frenchDoor: false } as FpModelWindow;
     const t = clampOpeningT(p, f.wallId, f.width, edge, new Set([f.id]));
     if (t !== null) expect(overEdge({ ...p, windows: [...p.windows, { ...f, t }] }, f.wallId).map((x) => x.id)).not.toContain('fy');
+  });
+});
+
+describe('Loggia an ihren Wänden ändern wie einen Raum (Nutzer 13.12.)', () => {
+  const snap = loggiaSnaps(P, B0)[0]!;
+  const toLoggia: PlanOp = { op: 'balcony.set', id: B0.id, kind: 'loggia', t: snap.t, width: snap.width, depth: snap.depth };
+  const L = run([toLoggia]).p;
+  const b = L.balconies.find((x) => x.id === B0.id)!;
+  const set = (r: { t: number; width: number; depth: number }): PlanOp => ({ op: 'balcony.set', id: b.id, kind: 'loggia', ...r });
+  it('Rückwand von Hand: Tiefe auf dem Raster, so tief wie gewünscht bis kurz vor die Gegenwand', () => {
+    const rd = loggiaRoomDepth(L, b)!;
+    expect(rd).toBeGreaterThan(2);
+    const a = loggiaResize(L, b, 'back', -0.3)!;
+    expect(a.depth).toBeCloseTo(b.depth - 0.3125, 3);
+    const deep = loggiaResize(L, b, 'back', 20)!;
+    const w = L.walls.find((x) => x.id === b.facadeWallId)!;
+    expect(deep.depth).toBeCloseTo(loggiaMaxDepth(L, b), 1);
+    expect(deep.depth).toBeGreaterThan(2.5);
+    // bis zur Gegenwand bleibt der Durchgang
+    expect(rd + w.thickness - w.thickness - deep.depth).toBeGreaterThanOrEqual(LOGGIA_HAND_CLEAR_M - 0.07);
+    for (const op of [set(a), set(deep)]) {
+      const r = run([toLoggia, op]);
+      expect(r.skipped).toBe(0);
+      expect(r.p.balconies.find((x) => x.id === b.id)!.depth).toBeCloseTo((op as { depth: number }).depth, 3);
+    }
+    // Raum hinter der Loggia gewinnt beim Flacherziehen Fläche zurück
+    expect(run([toLoggia, set(a)]).p.rooms.find((x) => x.id === b.roomId)!.areaM2).toBeGreaterThan(L.rooms.find((x) => x.id === b.roomId)!.areaM2);
+  });
+  it('Seitenwand: Breite ändern, an der Raumseite entfällt die Seitenwand, nie schmaler als 1,50 m', () => {
+    // schmaler: Seitenwand a nach innen – mindestens 1,50 m, eine neue Seitenwand entsteht
+    const narrow = loggiaResize(L, b, 'a', 10)!;
+    const minW = Math.max(LOGGIA_MIN_WIDTH_M, ...balconyWindows(L, b).map((f) => f.width + 2 * OPENING_PIER_M));
+    expect(narrow.width).toBeGreaterThanOrEqual(minW - 1e-6);
+    expect(narrow.width).toBeLessThan(b.width);
+    const r1 = run([toLoggia, set(narrow)]);
+    expect(r1.skipped).toBe(0);
+    const nb = r1.p.balconies.find((x) => x.id === b.id)!;
+    expect(loggiaSideWalls(r1.p, nb)).toBe(loggiaSideWalls(L, b) + 1);
+    // die Fenstertür bleibt in der Loggia
+    for (const f of balconyWindows(r1.p, nb)) expect(Math.abs(f.t - nb.t)).toBeLessThanOrEqual(nb.width / 2 - f.width / 2 + 1e-6);
+    // ein Stück zurück: auf dem Raster; bis kurz vor die Raumseite: rastet bündig ein, die Seitenwand entfällt
+    const mid1 = loggiaResize(r1.p, nb, 'a', -0.5)!;
+    expect(mid1.width).toBeCloseTo(narrow.width + 0.5, 1);
+    const s = balconyStretch(r1.p, nb)!;
+    const back = loggiaResize(r1.p, nb, 'a', -(nb.t - nb.width / 2 - s[0]) + 0.1)!;
+    expect(back.t - back.width / 2).toBeCloseTo(s[0], 2);
+    const r2 = run([toLoggia, set(narrow), set(back)]);
+    expect(r2.skipped).toBe(0);
+    expect(loggiaSideWalls(r2.p, r2.p.balconies.find((x) => x.id === b.id)!)).toBe(loggiaSideWalls(L, b));
+  });
+  it('nur eingezogene Loggien', () => expect(loggiaResize(P, B0, 'back', 0.5)).toBeNull());
+});
+
+describe('Einziehen: Maße und Lage passen zum Raum, Restflächen bleiben möblierbar (Nutzer 13.12.)', () => {
+  const cases = P.balconies.filter((b) => b.kind === 'balcony' && b.facadeWallId && balconyWindows(P, b).length > 0);
+  it('es gibt Fälle', () => expect(cases.length).toBeGreaterThan(2));
+  it('hinter der Loggia bleiben 2,40 m Raum; daneben an der Fassade nichts oder mindestens 2,50 m', () => {
+    let n = 0;
+    for (const b0 of cases) {
+      const s = balconyStretch(P, b0);
+      if (!s) continue;
+      for (const c of loggiaSnaps(P, b0)) {
+        n++;
+        const w = P.walls.find((x) => x.id === b0.facadeWallId)!;
+        const rd = loggiaRoomDepth(P, { ...b0, t: c.t, width: c.width });
+        if (rd !== null) expect(rd + w.thickness - c.depth - w.thickness).toBeGreaterThanOrEqual(LOGGIA_ROOM_REST_M - 1e-6);
+        for (const beside of [c.t - c.width / 2 - s[0], s[1] - c.t - c.width / 2]) expect(beside < 0.01 || beside >= LOGGIA_BESIDE_MIN_M - 1e-6).toBe(true);
+        expect(c.width).toBeGreaterThanOrEqual(LOGGIA_MIN_WIDTH_M - 1e-6);
+        // freie Lage beim Ziehen hält dieselben Regeln ein
+        for (const t of [s[0], (s[0] + s[1]) / 2, s[1]]) {
+          const f = snapLoggia(P, b0, t)!;
+          for (const beside of [f.t - f.width / 2 - s[0], s[1] - f.t - f.width / 2]) expect(beside < 0.01 || beside >= LOGGIA_BESIDE_MIN_M - 1e-6).toBe(true);
+        }
+      }
+    }
+    expect(n).toBeGreaterThan(0);
   });
 });

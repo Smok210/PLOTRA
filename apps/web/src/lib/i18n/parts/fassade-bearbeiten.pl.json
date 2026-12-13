@@ -43,5 +43,7 @@
  "Like the building": "Jak budynek",
  "No grid": "Bez siatki",
  "Grid of this side": "Siatka tej strony",
- "Fine grid": "Siatka drobna"
+ "Fine grid": "Siatka drobna",
+ "Drag to change the depth of the loggia": "Przeciągnij, aby zmienić głębokość loggii",
+ "Drag to change the width of the loggia": "Przeciągnij, aby zmienić szerokość loggii"
 }

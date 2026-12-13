@@ -43,5 +43,7 @@
  "Like the building": "Zoals het gebouw",
  "No grid": "Geen raster",
  "Grid of this side": "Raster van deze zijde",
- "Fine grid": "Fijn raster"
+ "Fine grid": "Fijn raster",
+ "Drag to change the depth of the loggia": "Slepen wijzigt de diepte van de loggia",
+ "Drag to change the width of the loggia": "Slepen wijzigt de breedte van de loggia"
 }

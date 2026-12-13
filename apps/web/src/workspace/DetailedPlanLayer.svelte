@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { variantLoggias } from '../lib/workspace/loggiaDraw';
+  import { loggiaDrawings, variantLoggias } from '../lib/workspace/loggiaDraw';
   import { balconyEditable, balconyPolygon } from '@plotra/planedit/planBalcony';
   import { PAL } from '../lib/palette.gen';
   // Detaillierter Grundriss (Ergebnis des Grundrissgenerators auf dem Server) im Plan-Blatt.
@@ -387,6 +387,16 @@
         {#each part.balconies.filter(balconyEditable) as b (b.id)}
           {@const poly = balconyPolygon(part, b)}
           {#if poly}<path class="fp-balcony pick" data-fp={b.id} data-fp-kind="balcony" data-block={blockIndex} d={d(poly)} fill="transparent" stroke="none" pointer-events="all" />{/if}
+        {/each}
+        <!-- Wände und Fenstertüren der eingezogenen Loggia greifbar wie die eines Raums (Nutzer 13.12.2026): Rückwand → Tiefe,
+             Seitenwand → Breite, Fenstertür längs der Rückwand -->
+        {#each loggiaDrawings(part) as lg (lg.id)}
+          {#each lg.edges as e (e.edge)}
+            <path class="wall-hit pick fp-loggia-wall" data-fp={lg.id} data-fp-kind="loggiaWall" data-fp-edge={e.edge} data-block={blockIndex} d={d(e.ring)} fill={sf === lg.id ? SEL : 'transparent'} fill-opacity={sf === lg.id ? 0.28 : 0} stroke="transparent" stroke-width="6" vector-effect="non-scaling-stroke" pointer-events="all"><title>{e.edge === 'back' ? t('Drag to change the depth of the loggia') : t('Drag to change the width of the loggia')}</title></path>
+          {/each}
+          {#each lg.doors as dr (dr.windowId)}
+            <path class="fp-window pick" data-fp={dr.windowId} data-fp-kind="window" data-block={blockIndex} d={d(dr.gap)} fill={sf === dr.windowId ? SEL : 'transparent'} fill-opacity={sf === dr.windowId ? 0.25 : 0} stroke="transparent" stroke-width="8" vector-effect="non-scaling-stroke" pointer-events="all" />
+          {/each}
         {/each}
       {/each}
     {/if}
