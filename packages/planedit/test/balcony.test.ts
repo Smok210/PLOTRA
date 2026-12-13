@@ -321,3 +321,48 @@ describe('Einziehen bei flachem Raum: Teil-Loggia statt nichts (Nutzer 13.12., L
     expect(nb.project).toBeCloseTo(0.75, 3);
   });
 });
+
+describe('Schräge Loggia: Eckpunkte ziehen (Nutzer 13.12.)', () => {
+  const snap = loggiaSnaps(P, B0)[0]!;
+  const L = run([{ op: 'balcony.set', id: B0.id, kind: 'loggia', t: snap.t, width: snap.width, depth: snap.depth }]);
+  const b = L.p.balconies.find((x) => x.id === B0.id)!;
+
+  it('hintere Ecke tiefer und seitlich: schräg, Fläche und Freisitz folgen, zurück rechtwinklig', async () => {
+    const { loggiaCorner, loggiaFloorArea, isSkewed } = await import('../src/planBalcony.js');
+    const c = loggiaCorner(L.p, b, 'b', -0.5, 0.5)!;
+    expect(c).not.toBeNull();
+    expect(c.skew).toEqual([0, 0, -0.5, 0.5]);
+    const S = run([{ op: 'balcony.set', id: B0.id, kind: 'loggia', t: snap.t, width: snap.width, depth: snap.depth }, { op: 'balcony.set', id: B0.id, kind: 'loggia', ...c }]);
+    expect(S.skipped).toBe(0);
+    const sb = S.p.balconies.find((x) => x.id === B0.id)!;
+    expect(isSkewed(sb)).toBe(true);
+    // Trapez: Breite oben w, unten w − 0,5; Tiefe links d, rechts d + 0,5
+    const fl = loggiaFloorArea(sb);
+    expect(fl).not.toBeCloseTo(snap.width * snap.depth, 2);
+    expect(area(balconyPolygon(S.p, sb)!)).toBeCloseTo(fl, 2);
+    // Freisitz der Wohnung = schräger Umriss
+    const u = unitOf(S.v, mid(balconyPolygon(S.p, sb)!));
+    expect(u.freisitze!.some((f) => Math.abs(area(f.polygon) - fl) < 0.05)).toBe(true);
+    // zurückziehen rastet rechtwinklig ein
+    const back = loggiaCorner(S.p, sb, 'b', 0.45, -0.45)!;
+    expect(back.skew).toBeNull();
+    const R = run([{ op: 'balcony.set', id: B0.id, kind: 'loggia', t: snap.t, width: snap.width, depth: snap.depth }, { op: 'balcony.set', id: B0.id, kind: 'loggia', ...c }, { op: 'balcony.set', id: B0.id, kind: 'loggia', ...back }]);
+    expect(isSkewed(R.p.balconies.find((x) => x.id === B0.id)!)).toBe(false);
+  });
+  it('nicht konvex, zu flach oder Rückwand zu schmal: abgelehnt', async () => {
+    const { loggiaCorner } = await import('../src/planBalcony.js');
+    expect(loggiaCorner(L.p, b, 'a', 0, -(b.depth - 0.3))).toBeNull();
+    expect(loggiaCorner(L.p, b, 'a', b.width - 0.5, 0)).toBeNull();
+  });
+  it('Seite und Rückwand ziehen behält die Schräge', async () => {
+    const { loggiaCorner, loggiaResize } = await import('../src/planBalcony.js');
+    const c = loggiaCorner(L.p, b, 'a', 0, 0.5)!;
+    const S = run([{ op: 'balcony.set', id: B0.id, kind: 'loggia', t: snap.t, width: snap.width, depth: snap.depth }, { op: 'balcony.set', id: B0.id, kind: 'loggia', ...c }]);
+    const sb = S.p.balconies.find((x) => x.id === B0.id)!;
+    const r = loggiaResize(S.p, sb, 'back', 0.25)!;
+    expect(r).not.toBeNull();
+    const T = run([{ op: 'balcony.set', id: B0.id, kind: 'loggia', t: snap.t, width: snap.width, depth: snap.depth }, { op: 'balcony.set', id: B0.id, kind: 'loggia', ...c }, { op: 'balcony.set', id: B0.id, kind: 'loggia', ...r }]);
+    expect(T.skipped).toBe(0);
+    expect(T.p.balconies.find((x) => x.id === B0.id)!.skew).toEqual([0, 0.5, 0, 0]);
+  });
+});

@@ -52,5 +52,6 @@
  "Refurnished {n} rooms.": "{n} rum möblerade om.",
  "{n} room(s) without a fitting standard furnishing.": "{n} rum utan passande standardmöblering.",
  "{n} clearance(s) remain short.": "{n} rörelseyta/-ytor är fortfarande för snäva.",
- "Drag outwards to let the loggia project beyond the facade like a balcony": "Dra utåt: loggian skjuter ut från fasaden som en balkong"
+ "Drag outwards to let the loggia project beyond the facade like a balcony": "Dra utåt: loggian skjuter ut från fasaden som en balkong",
+ "Drag the corner to slant the loggia": "Dra i hörnet för att göra loggian sned"
 }

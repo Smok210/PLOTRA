@@ -52,5 +52,6 @@
  "Refurnished {n} rooms.": "{n} Räume neu eingerichtet.",
  "{n} room(s) without a fitting standard furnishing.": "{n} Raum/Räume ohne passende Standardeinrichtung.",
  "{n} clearance(s) remain short.": "{n} Bewegungsfläche(n) bleiben zu knapp.",
- "Drag outwards to let the loggia project beyond the facade like a balcony": "Nach außen ziehen: die Loggia kragt wie ein Balkon über die Fassade aus"
+ "Drag outwards to let the loggia project beyond the facade like a balcony": "Nach außen ziehen: die Loggia kragt wie ein Balkon über die Fassade aus",
+ "Drag the corner to slant the loggia": "Ecke ziehen: die Loggia wird schräg"
 }

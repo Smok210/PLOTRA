@@ -2,7 +2,10 @@
 // Fassadenwand und den Raum dahinter in ihrer Breite ab; gezeichnet werden Rück- und Seitenwände, die Brüstung in der Außenebene und
 // die Türen (die Fenstertüren des Modells, an die Rückwand versetzt).
 import { fpModelToBuilding, fpWallPoint, parseFpModel, type FpModel, type FpVariant, type PtM } from './floorPlanDto';
-import { balconyStretch, balconyWindows, isRecess, loggiaProject, loggiaWall, wallOutside } from '@plotra/planedit/planBalcony';
+import { balconyWindows, isRecess, loggiaFloorArea, loggiaProject, loggiaQuad, loggiaSides, loggiaWall, offsetRing, wallOutside, type LoggiaPt } from '@plotra/planedit/planBalcony';
+
+/** greifbare Teile einer eingezogenen Loggia */
+export type LoggiaEdge = 'back' | 'a' | 'b' | 'front' | 'ca' | 'cb';
 
 export interface LoggiaDrawing {
   id: string;
@@ -10,8 +13,11 @@ export interface LoggiaDrawing {
   floor: PtM[];
   /** neue Wände (Rückwand, Seitenwände): gefüllt wie Außenwände */
   walls: PtM[][];
-  /** dieselben Wände mit ihrer Rolle (Editor: Rückwand → Tiefe, Seitenwand a/b → Breite, planBalcony loggiaResize) */
-  edges: { ring: PtM[]; edge: 'back' | 'a' | 'b' | 'front'; /** nur Griff, keine Wand (bündige Seite, Vorderkante) */ grip?: boolean }[];
+  /** dieselben Wände mit ihrer Rolle (Editor: Rückwand → Tiefe, Seitenwand a/b → Breite, planBalcony loggiaResize; hintere Ecke
+   *  ca/cb → schräg, loggiaCorner) */
+  edges: { ring: PtM[]; edge: LoggiaEdge; /** nur Griff, keine Wand (bündige Seite, Vorderkante, Ecke) */ grip?: boolean }[];
+  /** hintere Ecken (Griffpunkte zum Schrägstellen) */
+  corners: { edge: 'ca' | 'cb'; at: PtM }[];
   /** weißer Streifen vor der Außenfläche: deckt die Kontur der abgedeckten Fassadenwand (Teil-Loggia: Boden deckt sie, null) */
   cover: PtM[] | null;
   /** Kanten ohne eigene Seitenwand (bündig an der Raumwand): Schnitt durch die Außenwand und Raumwandkante, die die Bodenfläche
@@ -37,32 +43,50 @@ export function loggiaDrawings(part: FpModel): LoggiaDrawing[] {
     const th = loggiaWall(w);
     const B = (t: number, off: number): PtM => fpModelToBuilding(part.frame, fpWallPoint(w, t, off));
     const front = (o * w.thickness) / 2;
-    const back = front - o * b.depth;
+    // Wandkoordinaten: t längs der Fassadenwand, d Tiefe nach innen ab Außenkante (schräge Loggia: hintere Ecken versetzt)
+    const P = ([t, d]: LoggiaPt): PtM => B(t, front - o * d);
+    const Q = loggiaQuad(b);
     // Teil-Loggia: Vorderkante vor der Außenfläche (Auskragung wie ein Balkon)
-    const pr = loggiaProject(b), outer = front + o * pr;
+    const pr = loggiaProject(b);
     const t0 = b.t - b.width / 2, t1 = b.t + b.width / 2;
-    const rect = (ta: number, tb: number, oa: number, ob: number): PtM[] => [B(ta, oa), B(tb, oa), B(tb, ob), B(ta, ob)];
-    const s = balconyStretch(part, b);
-    const sideA = !s || t0 > s[0] + 0.05, sideB = !s || t1 < s[1] - 0.05;
-    const edges: LoggiaDrawing['edges'] = [{ ring: rect(t0 - (sideA ? th : 0), t1 + (sideB ? th : 0), back, back - o * th), edge: 'back' }];
-    if (sideA) edges.push({ ring: rect(t0 - th, t0, front, back), edge: 'a' });
-    if (sideB) edges.push({ ring: rect(t1, t1 + th, front, back), edge: 'b' });
+    const [sideA, sideB] = loggiaSides(part, b);
+    // Wände auf Gehrung: Rückwand und eigene Seitenwände um die Wandstärke nach außen versetzt
+    const E = offsetRing(Q, [0, sideB ? th : 0, th, sideA ? th : 0]);
+    const edges: LoggiaDrawing['edges'] = [{ ring: [Q[3]!, Q[2]!, E[2]!, E[3]!].map(P), edge: 'back' }];
+    if (sideA) edges.push({ ring: [Q[0]!, Q[3]!, E[3]!, E[0]!].map(P), edge: 'a' });
+    if (sideB) edges.push({ ring: [Q[1]!, Q[2]!, E[2]!, E[1]!].map(P), edge: 'b' });
     const walls = edges.map((e) => e.ring);
     // bündige Seite ohne eigene Wand (raumbreite Loggia): schmaler Griff innen an der Kante, damit die Breite trotzdem ziehbar ist
     const grip = Math.min(0.2, (t1 - t0) / 4);
-    if (!sideA) edges.push({ ring: rect(t0, t0 + grip, front, back), edge: 'a', grip: true });
-    if (!sideB) edges.push({ ring: rect(t1 - grip, t1, front, back), edge: 'b', grip: true });
+    if (!sideA) { const G = offsetRing(Q, [0, 0, 0, -grip]); edges.push({ ring: [Q[0]!, Q[3]!, G[3]!, G[0]!].map(P), edge: 'a', grip: true }); }
+    if (!sideB) { const G = offsetRing(Q, [0, -grip, 0, 0]); edges.push({ ring: [Q[1]!, Q[2]!, G[2]!, G[1]!].map(P), edge: 'b', grip: true }); }
     // Vorderkante: nach außen ziehen → Auskragung (Nutzer 13.12.2026: „halb Loggia halb Balkon“)
-    edges.push({ ring: rect(t0, t1, outer, outer - o * Math.min(0.2, (b.depth + pr) / 4)), edge: 'front', grip: true });
-    const doors = balconyWindows(part, b).map((f) => ({
-      gap: rect(f.t - f.width / 2, f.t + f.width / 2, back + o * 0.01, back - o * (th + 0.01)),
-      glass: [B(f.t - f.width / 2, back - (o * th) / 2), B(f.t + f.width / 2, back - (o * th) / 2)] as [PtM, PtM],
-      jambs: [f.t - f.width / 2, f.t + f.width / 2].map((t) => [B(t, back), B(t, back - o * th)] as [PtM, PtM]),
-      windowId: f.id,
-    }));
-    const cuts: [PtM, PtM][] = [...(sideA ? [] : [t0]), ...(sideB ? [] : [t1])].map((t) => [B(t, front), B(t, back)]);
-    const parapet = pr > 0.005 ? [B(t0, front), B(t0, outer), B(t1, outer), B(t1, front)] : [B(t0, front - o * 0.06), B(t1, front - o * 0.06)];
-    out.push({ id: b.id, floor: rect(t0, t1, outer, back), cover: pr > 0.005 ? null : rect(t0, t1, front + o * 0.03, front), cuts, walls, edges, parapet, doors, at: B(b.t, (outer + back) / 2), areaM2: Math.round(b.width * (b.depth + pr) * 100) / 100 });
+    const fg = Math.min(0.2, (b.depth + pr) / 4);
+    edges.push({ ring: ([[t0, -pr], [t1, -pr], [t1, -pr + fg], [t0, -pr + fg]] as LoggiaPt[]).map(P), edge: 'front', grip: true });
+    // hintere Ecken: ziehen macht die Loggia schräg (Nutzer 13.12.2026); über den Wänden, damit sie greifbar bleiben
+    const cg = 0.22;
+    const corners: LoggiaDrawing['corners'] = [{ edge: 'ca', at: P(Q[3]!) }, { edge: 'cb', at: P(Q[2]!) }];
+    for (const [edge, c] of [['ca', Q[3]!], ['cb', Q[2]!]] as const) edges.push({ ring: ([[c[0] - cg, c[1] - cg], [c[0] + cg, c[1] - cg], [c[0] + cg, c[1] + cg], [c[0] - cg, c[1] + cg]] as LoggiaPt[]).map(P), edge, grip: true });
+    // Türen in der (ggf. schrägen) Rückwand: an ihrer Lage längs der Fassade auf die Rückwand projiziert
+    const bu: LoggiaPt = [Q[2]![0] - Q[3]![0], Q[2]![1] - Q[3]![1]];
+    const bl = Math.hypot(bu[0], bu[1]) || 1;
+    const u: LoggiaPt = [bu[0] / bl, bu[1] / bl], n: LoggiaPt = [-u[1], u[0]];
+    const on = (t: number): LoggiaPt => { const k = Math.abs(bu[0]) > 1e-9 ? (t - Q[3]![0]) / bu[0] : 0.5; return [Q[3]![0] + bu[0] * k, Q[3]![1] + bu[1] * k]; };
+    const mv = (p: LoggiaPt, a: number, c: number): LoggiaPt => [p[0] + u[0] * a + n[0] * c, p[1] + u[1] * a + n[1] * c];
+    const doors = balconyWindows(part, b).map((f) => {
+      const c = on(f.t), h = f.width / 2;
+      return {
+        gap: [mv(c, -h, -0.01), mv(c, h, -0.01), mv(c, h, th + 0.01), mv(c, -h, th + 0.01)].map(P),
+        glass: [P(mv(c, -h, th / 2)), P(mv(c, h, th / 2))] as [PtM, PtM],
+        jambs: [-h, h].map((a) => [P(mv(c, a, 0)), P(mv(c, a, th))] as [PtM, PtM]),
+        windowId: f.id,
+      };
+    });
+    const cuts: [PtM, PtM][] = [...(sideA ? [] : [[Q[0]!, Q[3]!]]), ...(sideB ? [] : [[Q[1]!, Q[2]!]])].map(([a, c]) => [P(a as LoggiaPt), P(c as LoggiaPt)]);
+    const parapet = pr > 0.005 ? [B(t0, front), B(t0, front + o * pr), B(t1, front + o * pr), B(t1, front)] : [B(t0, front - o * 0.06), B(t1, front - o * 0.06)];
+    const floor = pr > 0.005 ? ([[t0, -pr], [t1, -pr], Q[1]!, Q[2]!, Q[3]!, Q[0]!] as LoggiaPt[]).map(P) : Q.map(P);
+    const mid: LoggiaPt = [(Q[0]![0] + Q[1]![0] + Q[2]![0] + Q[3]![0]) / 4, (-pr + (Q[2]![1] + Q[3]![1]) / 2) / 2];
+    out.push({ id: b.id, floor, cover: pr > 0.005 ? null : [B(t0, front + o * 0.03), B(t1, front + o * 0.03), B(t1, front), B(t0, front)], cuts, walls, edges, corners, parapet, doors, at: P(mid), areaM2: Math.round(loggiaFloorArea(b) * 100) / 100 });
   }
   return out;
 }

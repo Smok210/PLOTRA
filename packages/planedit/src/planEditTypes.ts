@@ -60,7 +60,7 @@ export type PlanOpBody =
    * Balkon in die Wohnung ziehen → Loggia (Einschnitt in den Raum dahinter: Mitte t, Breite und Tiefe ab Außenkante) bzw. zurück
    * zum Balkon. Raumfläche, Freisitz und Wohnfläche der Wohnung folgen
    */
-  | { op: 'balcony.set'; id: string; kind: 'balcony' | 'loggia'; t?: number; width?: number; depth?: number; /** Loggia: Auskragung vor die Außenkante (m), fehlt = bleibt */ project?: number }
+  | { op: 'balcony.set'; id: string; kind: 'balcony' | 'loggia'; t?: number; width?: number; depth?: number; /** Loggia: Auskragung vor die Außenkante (m), fehlt = bleibt */ project?: number; /** Loggia: Versatz der hinteren Ecken (FpModelBalcony.skew), fehlt = bleibt, null = rechtwinklig */ skew?: [number, number, number, number] | null }
   /** Tür: Rohbaubreite aus dem Katalog (DIN 18100, lichte Breite = Rohbau − 0,075 m) und Art (Drehtür ↔ Schiebetür) */
   | { op: 'door.set'; id: string; width?: number; swing?: 'in' | 'out' | 'sliding' }
   /** Innentür auf eine andere Innenwand eines ihrer Räume setzen (Dok. 52 §2.2), Lage t auf der neuen Wand */

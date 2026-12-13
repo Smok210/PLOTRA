@@ -52,5 +52,6 @@
  "Refurnished {n} rooms.": "{n} locali riarredati.",
  "{n} room(s) without a fitting standard furnishing.": "{n} locale/i senza arredo standard adatto.",
  "{n} clearance(s) remain short.": "{n} spazio/i di manovra restano troppo stretti.",
- "Drag outwards to let the loggia project beyond the facade like a balcony": "Trascina verso l’esterno: la loggia sporge dalla facciata come un balcone"
+ "Drag outwards to let the loggia project beyond the facade like a balcony": "Trascina verso l’esterno: la loggia sporge dalla facciata come un balcone",
+ "Drag the corner to slant the loggia": "Trascina l'angolo per rendere obliqua la loggia"
 }

@@ -255,6 +255,8 @@ function checkRectangular(v: FloorPlanVariantDTO, tol: number): DtoViolation[] {
   const fac = edgesOf(dedupe(v.outline)).filter(([a, b]) => dist(a, b) >= 1);
   for (const u of v.units) {
     for (const f of u.freisitze) {
+      // von Hand schräg gestellt (Nutzer 13.12.2026): die Winkel sind gewollt
+      if (f.slanted) continue;
       const c = centroid(f.polygon);
       const bad = cornerAngles(f.polygon, 0.02).filter((x) => !isRightAngled(x.deg, tol));
       if (bad.length) { out.push({ rule: 'RECHTWINKLIG', code: 'BALKON-SCHIEF', where: `W${u.index} ${fmt(c)}`, detail: `${f.kind} mit Winkel ${bad.map((x) => r2(x.deg)).join('/')}°`, at: c }); continue; }

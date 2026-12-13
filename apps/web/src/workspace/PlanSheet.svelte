@@ -58,8 +58,9 @@
   import { planEditApiFor } from '../lib/workspace/planEditApi';
   import { applyPlanOps, clampDoorT, dtoRoomOf, freeDoorT, furnitureBack, partOfDoor, partOfFurniture, partOfRoom, placeFurniture, rotateFurniture, toModel, type PlanIssue, type PlanOp } from '../lib/workspace/planEdit';
   import { fpModelToBuilding, parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWall, type FpModelWindow, type FpUnit, type FpModelBalcony } from '../lib/workspace/floorPlanDto';
-  import { applyBalconyOp, balconyPolygon, clampBalconyT, isRecess, LOGGIA_DEPTH_M, LOGGIA_MIN_RECESS_M, loggiaProject, loggiaResize, loggiaShift, snapLoggia, wallOutside, type BalconyOp } from '@plotra/planedit/planBalcony';
+  import { applyBalconyOp, balconyPolygon, clampBalconyT, isRecess, LOGGIA_DEPTH_M, LOGGIA_MIN_RECESS_M, loggiaCorner, loggiaFloorArea, loggiaProject, loggiaResize, loggiaShift, snapLoggia, wallOutside, type BalconyOp } from '@plotra/planedit/planBalcony';
   import { LOGGIA_PULL_IN_M } from '../lib/workspace/facadeEditModel';
+  import type { LoggiaEdge } from '../lib/workspace/loggiaDraw';
   /** Loggia in der Tiefe verschieben: ab diesem Versatz quer zur Fassade (m) */
   const LOGGIA_SHIFT_M = 0.15;
   import { editableParts } from '@plotra/planedit/planSharedRooms';
@@ -2063,7 +2064,7 @@
     | (GrabCommon & { kind: 'door'; d: FpModelDoor; s0: number })
     | (GrabCommon & { kind: 'window'; f: FpModelWindow; s0: number })
     | (GrabCommon & { kind: 'wall'; chain: WallChain; p0: FpModelPt })
-    | (GrabCommon & { kind: 'balcony'; b: FpModelBalcony; w: FpModelWall; p0: FpModelPt; blocked?: boolean; /** Wand der eingezogenen Loggia: Rückwand → Tiefe, Seitenwand → Breite */ edge?: 'back' | 'a' | 'b' | 'front' });
+    | (GrabCommon & { kind: 'balcony'; b: FpModelBalcony; w: FpModelWall; p0: FpModelPt; blocked?: boolean; /** Wand der eingezogenen Loggia: Rückwand → Tiefe, Seitenwand → Breite, hintere Ecke → schräg */ edge?: LoggiaEdge });
   let grab: Grab | null = null;
   /** Balkon bzw. Loggia verschieben wie einen Raum (Nutzer 13.12.2026): Quelle, Fläche am Zeiger, Endlage gestrichelt; das Modell
    *  ändert sich erst beim Loslassen */
@@ -2079,7 +2080,7 @@
       if (applyBalconyOp(parts, g.op as BalconyOp, new Set())) {
         const nb = parts[0]!.balconies.find((x) => x.id === g.id);
         const ring = nb ? balconyPolygon(parts[0]!, nb) : null;
-        if (nb && ring) out.push({ ring, kind: 'move', active: true, label: `${t(nb.kind === 'loggia' ? 'Loggia' : 'Balcony')} ${formatNumber(nb.width * (nb.depth + (isRecess(nb) ? loggiaProject(nb) : 0)), 1)} m²` });
+        if (nb && ring) out.push({ ring, kind: 'move', active: true, label: `${t(nb.kind === 'loggia' ? 'Loggia' : 'Balcony')} ${formatNumber(isRecess(nb) ? loggiaFloorArea(nb) : nb.width * nb.depth, 1)} m²` });
       }
     }
     return out;
@@ -2510,7 +2511,7 @@
       if (!part || !b || !w || !p0) return true;
       planEditor.selection = { key: planEditKey(building.id, blockIndex), kind: 'balcony', id };
       // Wand der Loggia (Nutzer 13.12.2026: „wie andere Räume auch“): Rückwand bzw. Seitenwand ziehen
-      const edge = kind === 'loggiaWall' && isRecess(b) ? (el.dataset.fpEdge as 'back' | 'a' | 'b' | 'front' | undefined) : undefined;
+      const edge = kind === 'loggiaWall' && isRecess(b) ? (el.dataset.fpEdge as LoggiaEdge | undefined) : undefined;
       grab = { kind: 'balcony', id, blockIndex, part, variant, geom: snapGeometry(part, variant.units), b, w, p0, x: e.clientX, y: e.clientY, moved: false, op: null, ...(edge ? { edge } : {}) };
     } else {
       const part = partOfDoor(parts, id);
@@ -2803,7 +2804,13 @@
       if (!across && (!rasterFb || rasterFb.wallId !== w.id)) rasterFb = { wallId: w.id, ticks: rasterTicks(grab.part, w.id, spec) };
       const want = wr && !grab.edge ? snapSpanRaster(wr, b.t + along, b.width) : b.t + along;
       grab.blocked = false;
-      if (grab.edge) {
+      if (grab.edge === 'ca' || grab.edge === 'cb') {
+        // hintere Ecke ziehen → schräge Loggia (Nutzer 13.12.2026: „Eckpunkte … ziehen, um sie schräg zu machen“)
+        const r = loggiaCorner(grab.part, b, grab.edge === 'ca' ? 'a' : 'b', along, inward);
+        const same = r && (r.skew ?? [0, 0, 0, 0]).every((x, i) => Math.abs(x - (b.skew?.[i] ?? 0)) < 1e-4);
+        grab.op = r && !same ? { op: 'balcony.set', id: grab.id, kind: 'loggia', ...r } : null;
+        grab.blocked = !r;
+      } else if (grab.edge) {
         // Rückwand nach innen → tiefer; Seitenwand längs der Fassade → breiter bzw. schmaler (Raster, Raumseiten, Grenzen: loggiaResize)
         // Vorderkante nach außen → Auskragung (Teil-Loggia)
         const r = loggiaResize(grab.part, b, grab.edge, grab.edge === 'back' ? inward : grab.edge === 'front' ? -inward : along, wr && !across ? (x) => snapToRaster(wr, x) : undefined);

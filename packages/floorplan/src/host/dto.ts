@@ -45,7 +45,7 @@ export interface FloorPlanUnitDTO {
   persons: number;
   polygon: PtM[];
   rooms: FloorPlanRoomDTO[];
-  freisitze: { kind: 'loggia' | 'balcony'; polygon: PtM[]; areaM2: number }[];
+  freisitze: { kind: 'loggia' | 'balcony'; polygon: PtM[]; areaM2: number; /** von Hand schräg gestellte Loggia (Editor, planBalcony skew): Winkel gewollt, keine Prüfung auf rechte Winkel */ slanted?: true }[];
 }
 export interface FloorPlanOpeningDTO { a: PtM; b: PtM }
 export interface FloorPlanDoorDTO extends FloorPlanOpeningDTO { kind: 'entrance' | 'interior' | 'freisitz'; swing: 'in' | 'out' | 'sliding'; hinge: 'a' | 'b' }

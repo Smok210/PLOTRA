@@ -14,7 +14,7 @@ export interface FpUnit {
   persons: number;
   polygon: PtM[];
   rooms: FpRoom[];
-  freisitze: { kind: 'loggia' | 'balcony'; polygon: PtM[]; areaM2: number }[];
+  freisitze: { kind: 'loggia' | 'balcony'; polygon: PtM[]; areaM2: number; /** von Hand schräg gestellte Loggia (Editor, planBalcony skew): Winkel gewollt, keine Prüfung auf rechte Winkel */ slanted?: true }[];
   /** Name statt Wohnungstyp (EG: „Gewerbe 1“, „Allgemeinflächen“, groundFloorModel.ts); Wohnungen ohne */
   name?: string;
   /** Nummer für Raumnummern (R n.m) statt `index`, wenn der Index nur im Abschnitt gilt (EG über alle Abschnitte, groundFloorModel.ts) */
@@ -164,7 +164,7 @@ export interface FpModelWindow { id: string; wallId: string; t: number; width: n
 export interface FpModelOpening { id: string; wallId: string; t: number; width: number; rooms: [string | null, string | null] }
 /** Möbel: Mitte der Rückseite bei `t` längs der Bezugswand, `offset` von der Achse (links positiv); Drehung = Wandwinkel + k·90° */
 export interface FpModelFurniture { id: string; type: string; roomId: string; refWallId: string | null; t: number; offset: number; rotation: number; w: number; d: number; /** Hauptobjekt der Gruppe (Stühle, Couchtisch); fehlt = eigene ID */ group?: string }
-export interface FpModelBalcony { id: string; kind: 'balcony' | 'loggia'; facadeWallId: string | null; t: number; offset: number; width: number; depth: number; unitId: string; roomId: string | null; areaM2: number; /** in die Wohnung eingezogene Loggia (Editor, planBalcony.ts): t/Breite längs der Fassadenwand, Tiefe ab Außenkante nach innen */ recess?: boolean; /** Teil-Loggia (Nutzer 13.12.2026: „halb Loggia, halb Balkon“): so weit (m) kragt die eingezogene Loggia vor die Außenkante aus */ project?: number; /** Maße des Balkons vor dem Einziehen (für den Rückweg) */ was?: { width: number; depth: number; offset: number; areaM2: number } }
+export interface FpModelBalcony { id: string; kind: 'balcony' | 'loggia'; facadeWallId: string | null; t: number; offset: number; width: number; depth: number; unitId: string; roomId: string | null; areaM2: number; /** in die Wohnung eingezogene Loggia (Editor, planBalcony.ts): t/Breite längs der Fassadenwand, Tiefe ab Außenkante nach innen */ recess?: boolean; /** Teil-Loggia (Nutzer 13.12.2026: „halb Loggia, halb Balkon“): so weit (m) kragt die eingezogene Loggia vor die Außenkante aus */ project?: number; /** schräge Loggia (Nutzer 13.12.2026: „Eckpunkte ziehen, um sie schräg zu machen“): Versatz der hinteren Ecken a und b gegenüber dem Rechteck – [längs a, tiefer a, längs b, tiefer b] (m) */ skew?: [number, number, number, number]; /** Maße des Balkons vor dem Einziehen (für den Rückweg) */ was?: { width: number; depth: number; offset: number; areaM2: number } }
 export interface FpModelRoom { id: string; type: string; unitId: string | null; wallIds: string[]; at: FpModelPt; areaM2: number }
 /** Vorsatzschale (Dok. 56 G3, ab DTO 30): Keil eines Nebenraums an einer schiefen Ecke, vor der Wand `wallId` im Raum `roomId` */
 export interface FpModelLining { id: string; wallId: string | null; roomId: string | null; poly: FpModelPt[]; areaM2: number }

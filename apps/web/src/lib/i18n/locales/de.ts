@@ -5689,6 +5689,7 @@ const dict: Record<string, string> = {
   "Room type · other": "Raumart · Sonstiges",
   "Upper floor dashed": "Obergeschoss gestrichelt",
   "Stair cores at the facade always stay flush. The switch also keeps the core side flush for free-standing cores (point houses).": "Treppenkerne an der Fassade bleiben immer bündig. Der Schalter hält die Kernseite auch bei frei stehenden Kernen (Punkthaus) bündig.",
-  "Drag outwards to let the loggia project beyond the facade like a balcony": "Nach außen ziehen: die Loggia kragt wie ein Balkon über die Fassade aus"
+  "Drag outwards to let the loggia project beyond the facade like a balcony": "Nach außen ziehen: die Loggia kragt wie ein Balkon über die Fassade aus",
+  "Drag the corner to slant the loggia": "Ecke ziehen: die Loggia wird schräg"
 };
 export default dict;

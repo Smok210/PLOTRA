@@ -56,3 +56,23 @@ describe('Teil-Loggia: 3D zeigt Einschnitt und Auskragung', () => {
     expect(lg[0]!.depth).toBeCloseTo(0.8, 2);
   });
 });
+
+describe('Schräge Loggia: Zeichnung, 3D und Prüfung folgen (Nutzer 13.12.)', () => {
+  const part = parseFpModel(base)![0]!;
+  const b = part.balconies.find((x) => x.kind === 'balcony' && x.facadeWallId && snapLoggia(part, x, x.t))!;
+  const s = snapLoggia(part, b, b.t)!;
+  const res = applyPlanOps(base, [{ op: 'balcony.set', id: b.id, kind: 'loggia', t: s.t, width: s.width, depth: s.depth, skew: [0, 0, 0, 0.5] }]);
+
+  it('Zeichnung mit schräger Rückwand und Eckgriffen, 3D-Boden als Umriss, Freisitz als gewollt schräg markiert', () => {
+    expect(res.skipped).toBe(0);
+    const d = variantLoggias(res.variant)[0]!;
+    expect(d.corners.map((c) => c.edge)).toEqual(['ca', 'cb']);
+    expect(d.edges.some((e) => e.edge === 'ca') && d.edges.some((e) => e.edge === 'cb')).toBe(true);
+    expect(d.areaM2).toBeCloseTo(s.width * (s.depth + 0.25), 1);
+    const l = facadeLayout(res.variant);
+    const lg = l.freisitze.find((f) => f.kind === 'loggia' && f.floor);
+    expect(lg?.floor).toHaveLength(4);
+    expect(lg!.depth).toBeCloseTo(s.depth + 0.25, 2);
+    expect(res.variant.units.some((u) => (u.freisitze ?? []).some((f) => f.slanted))).toBe(true);
+  });
+});

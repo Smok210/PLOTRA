@@ -21,6 +21,7 @@
 
 import type { Block, MeshData } from '../types';
 import { fpModelToBuilding, fpWallPoint, parseFpModel, type FpModelWall, type FpVariant, type PtM } from '../workspace/floorPlanDto';
+import { loggiaMeanDepth, loggiaQuad } from '@plotra/planedit/planBalcony';
 
 import { openingAxes, ruleActionAt, ruleHash, type FacadeRule, type RuleAction } from './facadeRules';
 import { BALCONY, LOW_SILL, WALL_REF, cornerMatFor, facadeGridOption, finishParts, formatTransom, groupKey, isLoud, isOutlineShape, partMat, partOutline, partsFor, resolveDesign, resolveParts, sideOf, wallFor, type FacadeNoise, type Front, type OpeningKind, type GuardAt, type PartBox, type ResolvedDesign, type SymPart, type Side, type TrimKind, type WindowFormat, type Zone } from './facadeDesign';
@@ -64,6 +65,8 @@ export interface FacadeFreisitz {
   b: PtM;
   n: PtM;
   depth: number;
+  /** schräge Loggia: Boden des Einschnitts (gebäudelokal); fehlt = Rechteck aus a, b und Tiefe */
+  floor?: PtM[];
   /** Teil-Loggia: Loggia offen nach vorn in die Auskragung (ohne Brüstung in der Fassadenebene), Auskragung mit Seitengeländern ab
    * der Fassadenebene (die Wandschicht ist dort ausgeschnitten) */
   open?: boolean;
@@ -210,7 +213,10 @@ export function facadeLayout(v: FpVariant): FacadeLayout {
           if (fc) {
             // Teil-Loggia (Nutzer 13.12.2026): davor kragt eine Platte wie ein Balkon aus, das Geländer läuft um sie herum
             const pr = Math.max(0, bc.project ?? 0);
-            freisitze.push({ kind: 'loggia', a: fc.a, b: fc.b, n: fc.n, depth: bc.depth, ...(pr > 0.05 ? { open: true } : {}) });
+            // schräge Loggia (Nutzer 13.12.2026): Boden aus dem Umriss des Einschnitts, Tiefe im Mittel
+            const sk = bc.skew && bc.skew.some((x) => Math.abs(x) > 1e-4);
+            const floor = sk ? (() => { const sd = sideOf(w, bc.t) || 1, face0 = (sd * w.thickness) / 2; return loggiaQuad(bc).map(([t, d]) => B(fpWallPoint(w, t, face0 - sd * d))); })() : undefined;
+            freisitze.push({ kind: 'loggia', a: fc.a, b: fc.b, n: fc.n, depth: sk ? loggiaMeanDepth(bc) : bc.depth, ...(pr > 0.05 ? { open: true } : {}), ...(floor ? { floor } : {}) });
             if (pr > 0.05) freisitze.push({ kind: 'balcony', a: fc.a, b: fc.b, n: fc.n, depth: pr, open: true });
           }
           continue;
@@ -587,6 +593,8 @@ export interface Placed {
   room?: string;
   /** Loggia einer Teil-Loggia: keine Brüstung in der Fassadenebene (FacadeFreisitz.open) */
   open?: boolean;
+  /** schräge Loggia: Boden des Einschnitts (FacadeFreisitz.floor) */
+  floor?: PtM[];
   /** Index in `layout.openings` (Fassadenregeln) */
   src?: number;
   /** geschlossene Paneele im Fensterband (FacadeOpening.panels) */
@@ -692,6 +700,7 @@ function floorOpenings(layout: FacadeLayout, fl: FacadeFloor, ground: boolean, p
       if (f.kind !== 'loggia') continue;
       const pl = place('loggia', f.a, f.b, f.n, fl.z + (ground ? 0 : 0.02), fl.z + fl.h - 0.28);
       if (pl && f.open) pl.open = true;
+      if (pl && f.floor) pl.floor = f.floor;
       out.push(pl);
     }
     for (const g of layout.galleries) {
@@ -1811,7 +1820,8 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
           // Einschnitt im Schatten: dunkle Rückfläche auf dem Rohbau, Deckenstirn bleibt Wand; Brüstung als Glas in der Außenebene
           fbox(bucket(m, 'recess'), a, u, nrm, 0, L, 0.002, 0.012, p.z0, p.z1);
           if (!ground) {
-            fbox(bucket(m, 'slab'), a, u, nrm, 0, L, 0, depth + 0.02, fl.z - 0.2, fl.z + 0.02);
+            if (p.floor) prism(bucket(m, 'slab'), p.floor, fl.z - 0.2, fl.z + 0.02);
+            else fbox(bucket(m, 'slab'), a, u, nrm, 0, L, 0, depth + 0.02, fl.z - 0.2, fl.z + 0.02);
             const o = add(a, nrm, depth);
             if (!p.open) railing(m, add(o, u, L), o, nrm, fl.z + 0.02, design);
           }
