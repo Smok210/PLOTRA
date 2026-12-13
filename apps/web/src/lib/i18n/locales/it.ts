@@ -5689,6 +5689,10 @@ const dict: Record<string, string> = {
   "Room type · other": "Tipo di locale · altro",
   "Upper floor dashed": "Piano superiore tratteggiato",
   "Stair cores at the facade always stay flush. The switch also keeps the core side flush for free-standing cores (point houses).": "I vani scala in facciata restano sempre a filo. L’interruttore mantiene a filo il lato del nucleo anche per i nuclei isolati (edifici a torre).",
-  "Drag outwards to let the loggia project beyond the facade like a balcony": "Trascina verso l’esterno: la loggia sporge dalla facciata come un balcone"
+  "Drag outwards to let the loggia project beyond the facade like a balcony": "Trascina verso l’esterno: la loggia sporge dalla facciata come un balcone",
+  "Balconies and loggias in the living area": "Balconi e logge nella superficie abitabile",
+  "one quarter (usual)": "un quarto (abituale)",
+  "one half (maximum)": "metà (massimo)",
+  "Balconies ½": "Balconi ½"
 };
 export default dict;

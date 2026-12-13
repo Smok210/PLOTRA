@@ -129,6 +129,18 @@ describe('detailFloor (Z2 fixture)', () => {
     }
   });
 
+  it('counts the balcony at one half with the project option freisitzShare 0.5 (§ 4 Nr. 4 WoFlV)', () => {
+    const P = makeProfileView('SN');
+    const plate = makePlate25x13();
+    const half = { ...plate, input: { ...plate.input, options: { ...(plate.input.options ?? {}), freisitzShare: 0.5 } } };
+    const [asm] = assembleFloor(makeSkeletonZ2(), z2Partition(), z2ShaftPlan(), half, z2Derived(), P, resolveBudget('normal'));
+    const df = detailFloor(asm!, z2Cert(), P);
+    for (const u of df.units) {
+      const f = u.freisitz[0]!;
+      expect(f.areaWoFlV).toBeCloseTo((((f.rect.x1 - f.rect.x0) * f.depth) / 1e6) * 0.5, 3);
+    }
+  });
+
   it('wet-room doors open outwards in BF and slide in R', () => {
     const bf = floorFor('SN', 'BF');
     const bathBF = bf.units[0]!.doors.find((d) => d.accessEdge?.b === 'b')!;

@@ -191,6 +191,8 @@ export const floorPlanApi = {
     windFromDeg?: number | null;
     /** Lärmstufe der Straßenseite im geschlossenen Blockrand (Regeln UMW-L*); ohne Angabe laut */
     streetNoise?: StreetNoise;
+    /** Balkone und Loggien zur Hälfte auf die Wohnfläche; ohne: ein Viertel */
+    freisitzShare?: 0.5;
     /** Baukörper der übrigen Gebäude des Szenarios (Projekt-Koordinaten, Traufhöhe) für die Besonnung (UMW-B5) */
     scenarioPrisms?: { polygon: { x: number; y: number }[]; height: number }[];
     /** Projekteinstellungen der Engine für die Teilung nach Lärm (Regel UMW-L12) */

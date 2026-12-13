@@ -105,6 +105,8 @@ export function floorplanRouter(ctx: Ctx): Router {
          * Kartierungsschwelle) – und diese Angabe entfällt (Antwort: settings.noiseSource = 'map')
          */
         streetNoise: z.enum(['quiet', 'moderate', 'loud', 'very_loud']).optional(),
+        /** Balkone und Loggien auf die Wohnfläche (§ 4 Nr. 4 WoFlV): 0,25 = ein Viertel (Regel, ohne Angabe), 0,5 = die Hälfte */
+        freisitzShare: z.union([z.literal(0.25), z.literal(0.5)]).optional(),
         /** Fassadenraster aus der Fassadengestaltung des Gebäudes (Dok. 94 §7 Schritt 1): Feldmaß und Fensterbreiten in mm */
         // je Seite ein eigenes Raster oder null (kein Raster); fieldMm 0 mit leeren Breiten = nur die Seiten (Nutzer 13.12.2026)
         facadeGrid: z
@@ -189,7 +191,7 @@ export function floorplanRouter(ctx: Ctx): Router {
       ...(noise ? { noise: { blocks: noise.blocks, ...(noise.alternative ? { alternative: noise.alternative } : {}) } } : {}),
       ...(body.blockIndex !== undefined ? { blockIndex: body.blockIndex } : {}),
       adoptBase: building,
-      project: { state: body.state, ...(body.mix ? { mix: body.mix } : {}), effort: body.effort, ...(wind.windFromDeg !== null ? { windFromDeg: wind.windFromDeg } : {}), ...(streetNoise ? { streetNoise } : {}), ...(body.facadeGrid ? { facadeGrid: body.facadeGrid } : {}) },
+      project: { state: body.state, ...(body.mix ? { mix: body.mix } : {}), effort: body.effort, ...(wind.windFromDeg !== null ? { windFromDeg: wind.windFromDeg } : {}), ...(streetNoise ? { streetNoise } : {}), ...(body.facadeGrid ? { facadeGrid: body.facadeGrid } : {}), ...(body.freisitzShare === 0.5 ? { freisitzShare: 0.5 } : {}) },
       windSource: wind.windSource,
       ...(wind.wind ? { wind: wind.wind } : {}),
       noiseSource: mapState === 'map' ? 'map' : mapState === 'partial' ? 'partial' : streetNoise ? 'manual' : 'default',
