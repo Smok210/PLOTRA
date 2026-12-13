@@ -5678,6 +5678,9 @@ const dict: Record<string, string> = {
   "Curve the ramp at the entrance instead": "Curva en la entrada en su lugar",
   "the mouth does not lead into an aisle": "la salida no desemboca en un pasillo",
   "Garage outer wall: drag it or use the buttons; parking spaces, ramp and rooms follow.": "Muro exterior del garaje: arrástrelo o use los botones; plazas, rampa y locales se ajustan.",
-  "Walls of the stairwell and airlock stay in place (fire protection).": "Los muros de la escalera y de la esclusa se mantienen (protección contra incendios)."
+  "Walls of the stairwell and airlock stay in place (fire protection).": "Los muros de la escalera y de la esclusa se mantienen (protección contra incendios).",
+  "Room type · heating room": "Tipo de local · sala de calderas",
+  "Room type · other": "Tipo de local · otros",
+  "Upper floor dashed": "Planta superior discontinua"
 };
 export default dict;

@@ -160,7 +160,7 @@ export function isRemovableWall(part: FpModel, wallId: string): boolean {
   // verschiedener Gruppen – der Raum geht in der Garage bzw. im Nachbarn auf. Treppenraum und Schleuse behalten ihre Wände (Brandschutz).
   return w.kind === 'trenn' && !!rl && !!rr && UG_FREE.has(rl.type) && UG_FREE.has(rr.type) && (rl.type !== 'GARAGE' || rr.type !== 'GARAGE');
 }
-const UG_FREE = new Set(['GARAGE', 'NEBENRAUM', 'KELLERABTEIL', 'KELLER', 'FLUR', 'HAUSANSCHLUSS', 'TECHNIK', 'FAHRRAD', 'MUELL']);
+const UG_FREE = new Set(['GARAGE', 'NEBENRAUM', 'KELLERABTEIL', 'KELLER', 'FLUR', 'HAUSANSCHLUSS', 'TECHNIK', 'HEIZUNG', 'SONSTIGES', 'FAHRRAD', 'MUELL']);
 
 /**
  * Nutzer 29.11.2026 (Kochnische offen zum Wohnen, beim Löschen wuchs das Bad): offene Grenze zweier Räume einer Wohnung (virtuelle Wand,
