@@ -177,7 +177,12 @@
       : []
   );
   /** angewählter Abschnitt; ein Gebäude mit nur einem Abschnitt ist selbst der Abschnitt */
-  const focus = $derived(sectionFocus.of(building.id, blockCount) ?? (blockCount === 1 ? 0 : null));
+  // Staffelgeschoss-Abschnitte (STAFFEL_BLOCK + i) liegen jenseits von blockCount – angewählt, wenn es den Plan dazu gibt
+  const focus = $derived.by(() => {
+    const i = sectionFocus.of(building.id);
+    if (i !== null && (i < blockCount || (isStaffelBlock(i) && blocks.some((b) => b.blockIndex === i)))) return i;
+    return blockCount === 1 ? 0 : null;
+  });
   /** ausgerichtete Zeichnungen je Abschnitt und Variante (Hauptachse aus der ersten Variante des Abschnitts) */
   const thumbs = $derived.by(() => {
     const m = new Map<number, ThumbShape[]>();
