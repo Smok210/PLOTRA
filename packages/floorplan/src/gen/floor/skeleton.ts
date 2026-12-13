@@ -1035,6 +1035,8 @@ function cornerCoreSkeletons(env: ArmEnv): Skeleton[] {
 
 /** Largest deviation between the Baustein and the fixed core rectangle that is still adapted (landing depth / width) [ANNAHME]. */
 const FIXED_CORE_ADAPT_MM = 250;
+/** Mehrmaß des festen Eckkerns über die Kernart hinaus, das das Podest aufnimmt (tiefe Ecke: Engine floorplan.ts eckCoreD/eckW) */
+const FIXED_CORE_DEEP_MM = 1500;
 
 /**
  * Eckabschnitt der Baukörper-Engine (pipeline 'v2'): EIN Skelett, das den festen Kern im Gelenk unverändert lässt.
@@ -1074,7 +1076,13 @@ function fixedJointCoreSkeleton(env: ArmEnv): Skeleton | null {
   const short = input.coreInnerFlush ? Math.max(0, (facing === 'y' ? cb0.d - rh : cb0.d - rw)) : 0;
   const landD = cb0.landing.y1 - cb0.landing.y0;
   const shortOk = short > 0 && landD - short >= cb0.flightWidth + mm(P.get('design.core').coreWall) && Math.abs((facing === 'y' ? cb0.w - rw : cb0.w - rh)) <= FIXED_CORE_ADAPT_MM;
-  if (dev > FIXED_CORE_ADAPT_MM && !shortOk) {
+  // tiefe Ecke (Dok. 119 Nachtrag 3, 13.12.2026): die Engine macht den Eckkern tiefer, damit die Wohnung vor dem Kern belichtet
+  // bleibt, und breiter, damit es die Wohnung neben dem Stichflur auch bleibt – das Podest nimmt das Mehrmaß auf (Treppe und Aufzug
+  // unverändert, bis FIXED_CORE_DEEP_MM je Richtung)
+  const deep = facing === 'y' ? rh - cb0.d : rw - cb0.d;
+  const wide = facing === 'y' ? rw - cb0.w : rh - cb0.w;
+  const deepOk = kind === 'stairEck+lift' && deep >= -FIXED_CORE_ADAPT_MM && deep <= FIXED_CORE_DEEP_MM && wide >= -FIXED_CORE_ADAPT_MM && wide <= FIXED_CORE_DEEP_MM;
+  if (dev > FIXED_CORE_ADAPT_MM && !shortOk && !deepOk) {
     rejections.push(rejection('skeleton', key0, 'A-16', `Fester Eckkern ${fmtM(rw)} × ${fmtM(rh)} passt nicht zur Kernart ${kind} (${fmtM(cb0.w)} × ${fmtM(cb0.d)}) – nicht als Eckkern übernommen`, { measured: toM(dev), required: toM(FIXED_CORE_ADAPT_MM) }));
     return null;
   }

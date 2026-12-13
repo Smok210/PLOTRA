@@ -132,7 +132,7 @@ describe('Staffelgeschoss im Grundriss-Auftrag (Dok. 118)', () => {
     expect(r.skipped[0]!.reason_de).toMatch(/schmal|kurz/);
   });
 
-  it.skipIf(!process.env.REAL_FLOORPLAN)('echter Generator: Ecke ab 15 m Tiefe nennt den Grund (Belichtung), bis 14 m wird sie geplant', async () => {
+  it.skipIf(!process.env.REAL_FLOORPLAN)('echter Generator: Ecke bis 15 m Tiefe wird geplant, ab 16 m nennt sie den Grund (Belichtung)', async () => {
     const userId = (ctx.db.prepare('SELECT id FROM users WHERE email = ?').get(DEMO_EMAIL) as { id: string }).id;
     ctx.db.prepare("UPDATE users SET plan_type = 'STUDIO', credits_license = 500 WHERE id = ?").run(userId);
     const projectId = (ctx.db.prepare('SELECT project_id AS id FROM project_members WHERE user_id = ? LIMIT 1').get(userId) as { id: string }).id;
@@ -150,9 +150,9 @@ describe('Staffelgeschoss im Grundriss-Auftrag (Dok. 118)', () => {
       const bi = building.detailing.blocks.findIndex((k: any) => k.centerline.length === 3);
       return job.blocks.find((b: any) => b.blockIndex === bi);
     };
-    const ok = await corner(14);
-    expect(ok.plan?.variants?.length ?? 0).toBeGreaterThan(0);
-    const deep = await corner(15);
+    // bis 15 m Tiefe wächst der Eckkern mit (Dok. 119, 13.12.2026); 14 m bleibt wie bisher
+    for (const width of [14, 15]) expect((await corner(width)).plan?.variants?.length ?? 0, `Tiefe ${width}`).toBeGreaterThan(0);
+    const deep = await corner(16);
     expect(deep.plan?.variants?.length ?? 0).toBe(0);
     expect(`${deep.plan?.notice_de ?? ''} ${deep.reason ?? ''}`).toMatch(/zu wenig Fensterfläche/);
   }, 900_000);

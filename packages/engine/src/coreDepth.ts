@@ -85,6 +85,10 @@ export function sharedLandingDepth(): number {
  * wie coreBaustein 'stairEck+lift' (Wand + Aufzug innen + Wand + Treppenzone 4,30 + Wand = 6,75 m).
  */
 export const ECK_STICH = 1.625;
+/** größte Tiefe der Wohnung vor dem Eckkern (m): Fensterregel der Eckteilung 0,13 m Fassade je m² → 1 / 0,13 = 7,69, abgerundet (Dok. 119 Nachtrag 3) */
+export const ECK_BAND_MAX = 7.6;
+/** dasselbe für die Wohnung neben dem Stichflur (2 Zimmer brauchen 0,138 m Fassade je m² → 1 / 0,138 = 7,24) */
+export const ECK_SIDE_BAND_MAX = 7.2;
 
 /** Hochhausgrenze: Fußboden eines Geschosses mit Aufenthaltsräumen über 22 m (Generator law.hochhausAbove, § 2 Abs. 4 Nr. 1 MBO) */
 export const HOCHHAUS_ABOVE_M = 22;
