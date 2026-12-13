@@ -15,7 +15,7 @@ export interface LoggiaDrawing {
   /** Brüstung in der Außenebene */
   parapet: [PtM, PtM];
   /** Türen in der Rückwand: Öffnung (weiß) und Glaslinie */
-  doors: { gap: PtM[]; glass: [PtM, PtM]; /** Fenster(tür) des Modells (auf der Fassadenwand geführt) */ windowId: string }[];
+  doors: { gap: PtM[]; glass: [PtM, PtM]; /** Laibungen: Wandkanten quer an beiden Enden der Öffnung (Nutzer 13.12.2026) */ jambs: [PtM, PtM][]; /** Fenster(tür) des Modells (auf der Fassadenwand geführt) */ windowId: string }[];
   /** Mitte für das Schild */
   at: PtM;
   areaM2: number;
@@ -44,6 +44,7 @@ export function loggiaDrawings(part: FpModel): LoggiaDrawing[] {
     const doors = balconyWindows(part, b).map((f) => ({
       gap: rect(f.t - f.width / 2, f.t + f.width / 2, back + o * 0.01, back - o * (th + 0.01)),
       glass: [B(f.t - f.width / 2, back - (o * th) / 2), B(f.t + f.width / 2, back - (o * th) / 2)] as [PtM, PtM],
+      jambs: [f.t - f.width / 2, f.t + f.width / 2].map((t) => [B(t, back), B(t, back - o * th)] as [PtM, PtM]),
       windowId: f.id,
     }));
     out.push({ id: b.id, floor: rect(t0, t1, front + o * 0.02, back), walls, edges, parapet: [B(t0, front - o * 0.06), B(t1, front - o * 0.06)], doors, at: B(b.t, (front + back) / 2), areaM2: Math.round(b.width * b.depth * 100) / 100 });

@@ -96,6 +96,8 @@
   const unitKey = (blockIndex: number, index: number) => `fp:${blockIndex}:${index}`;
   const line = (pts: PtM[]) => pts.map((p, i) => { const [X, Y] = P(p); return `${i ? 'L' : 'M'}${X.toFixed(3)} ${Y.toFixed(3)}`; }).join(' ');
   const DARK = new Set(['wallOuter', 'wallParty', 'wallCore']);
+  /** Außenton der Freisitze in weißen Grundrissen (Nutzer 13.12.2026: Loggien und Balkone heben sich vom Innenraum ab) */
+  const OUTDOOR_TINT = 0.45;
   /** Zeichnung nach Ebenen (Reihenfolge = Zeichenreihenfolge) */
   const layersOf = (dr: FpDraw[]) => ({
     core: dr.filter((x) => CORE_STYLES.has(x.s)),
@@ -252,7 +254,9 @@
           <path d={d(r.polygon)} fill={unitFill ? unitTypeColor(ZI_TO_UNIT[u.unitType], order) : roomColors ? roomFill(r.type) : PAL.white} fill-opacity={roomColors && !unitFill ? 0.92 : 1} stroke={PAL.graphite50} stroke-width="0.5" vector-effect="non-scaling-stroke" />
         {/each}
         {#each u.freisitze as f, k (k)}
-          <path d={d(f.polygon)} fill={PAL.white} stroke={PAL.graphite100} stroke-width="0.9" vector-effect="non-scaling-stroke" />
+          <!-- Freisitz (Balkon, Loggia) im Außenton: hebt sich vom Innenraum ab (Nutzer 13.12.2026) -->
+          <path d={d(f.polygon)} fill={PAL.white} stroke="none" />
+          <path d={d(f.polygon)} fill={PAL.roomOutdoor} fill-opacity={roomColors || unitFill ? 0.92 : OUTDOOR_TINT} stroke={PAL.graphite100} stroke-width="0.9" vector-effect="non-scaling-stroke" />
         {/each}
         <path class="unit-outline" d={d(u.polygon)} fill="none" stroke="transparent" stroke-width="1" vector-effect="non-scaling-stroke" />
       </g>
@@ -371,9 +375,11 @@
     {#each variantLoggias(v) as lg (lg.id)}
       <g class="fp-loggia" pointer-events="none" data-fp-loggia={lg.id}>
         <path d={d(lg.floor)} fill={PAL.white} stroke="none" />
+        <path d={d(lg.floor)} fill={PAL.roomOutdoor} fill-opacity={roomColors ? 0.92 : OUTDOOR_TINT} stroke="none" />
         {#each lg.walls as ring, k (k)}<path d={d(ring)} fill={PAL.white} stroke={PAL.graphite100} stroke-width="0.9" vector-effect="non-scaling-stroke" />{/each}
         {#each lg.doors as dr, k (k)}
           <path d={d(dr.gap)} fill={PAL.white} stroke="none" />
+          {#each dr.jambs as j, q (q)}<path d={`M${P(j[0]).map((n) => n.toFixed(3)).join(' ')}L${P(j[1]).map((n) => n.toFixed(3)).join(' ')}`} fill="none" stroke={PAL.graphite100} stroke-width="0.9" vector-effect="non-scaling-stroke" />{/each}
           <path d={`M${P(dr.glass[0]).map((n) => n.toFixed(3)).join(' ')}L${P(dr.glass[1]).map((n) => n.toFixed(3)).join(' ')}`} fill="none" stroke={PAL.graphite100} stroke-width="0.9" vector-effect="non-scaling-stroke" />
         {/each}
         <path d={`M${P(lg.parapet[0]).map((n) => n.toFixed(3)).join(' ')}L${P(lg.parapet[1]).map((n) => n.toFixed(3)).join(' ')}`} fill="none" stroke={PAL.graphite100} stroke-width="1.4" vector-effect="non-scaling-stroke" />
