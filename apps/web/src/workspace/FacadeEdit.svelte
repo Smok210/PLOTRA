@@ -12,6 +12,8 @@
   import { blockFloors, buildingFacade, emptyRecord, type FacadeFloor } from '../lib/scene/facade3d';
   import { resolveDesign } from '../lib/scene/facadeDesign';
   import { primPath, sideElevation } from '../lib/workspace/facadeEditDetail';
+  import { elevationPatterns } from '../lib/scene/facadeElevation';
+  import { SHADOW } from '../lib/scene/facadeShade';
   import { compassOf, type Compass } from '../lib/scene/facadeStats';
   import { dragBalcony, dragWindow, editableParts, facadeSides, newWindowAt, resizeWindow, type EditBalcony, type EditBlock, type EditSide, type EditWindow } from '../lib/workspace/facadeEditModel';
   import { stepWindowT, windowPartner, windowWidthChoices, WINDOW_SILL_M } from '../lib/workspace/planOpening';
@@ -96,6 +98,9 @@
     return rec;
   });
   const detail = $derived(detailRec && side ? sideElevation(detailRec, resolved, side, rotation) : null);
+  /** Fugenbild je Wandmaterial im Maßstab des Blatts; Elemente hinter bzw. vor der Schattenebene */
+  const detailBack = $derived(detail ? detail.prims.filter((p) => p.depth <= detail.front) : []);
+  const detailFront = $derived(detail ? detail.prims.filter((p) => p.depth > detail.front) : []);
   const detailTop = $derived(detail ? Math.max(...detail.prims.flatMap((p) => p.rings.flatMap((r) => r.map(([, z]) => z)))) : -Infinity);
   const zRange = $derived.by(() => {
     let lo = Infinity, hi = -Infinity;
@@ -118,6 +123,8 @@
   const YS = (v: number) => stripTop + (INSIDE - v) * S;
   const svgW = $derived(side ? X(side.width) + PAD : 300);
   const svgH = $derived(stripTop + (INSIDE + OUTSIDE) * S + PAD);
+  const pats = $derived(detail ? elevationPatterns(detail, S) : []);
+  const patIds = $derived(new Set(pats.map((p) => p.mat)));
 
   // ---- Auswahl, Werkzeug, Ziehen ----
   type Sel = { kind: 'window' | 'balcony'; id: string; blockIndex: number };
@@ -339,11 +346,30 @@
       onpointermove={move} onpointerup={up} onpointercancel={up} onpointerleave={() => { if (!drag) ghost = null; }} onclick={clickSheet} onkeydown={key}>
       <!-- Ansicht: detailliert aus den Bauteilen des 3D, sonst schematisch; Fenster und Balkone liegen als Griffe darüber -->
       {#if detail}
-        <defs><clipPath id="fe-clip-{building.id}"><rect x={X(-0.6)} y="0" width={(side.width + 1.2) * S} height={stripTop - GAP / 2} /></clipPath></defs>
-        <g class="detail" pointer-events="none" clip-path="url(#fe-clip-{building.id})">
-          {#each detail.prims as p, i (i)}
-            <path d={primPath(p, X, Y)} fill={p.fill} fill-rule="evenodd" fill-opacity={p.opacity} stroke={p.stroke} stroke-width={p.stroke ? Math.max(0.5, (p.sw ?? 0.01) * S) : undefined} />
+        <defs>
+          <clipPath id="fe-clip-{building.id}"><rect x={X(-0.6)} y="0" width={(side.width + 1.2) * S} height={stripTop - GAP / 2} /></clipPath>
+          {#each pats as pt (pt.mat)}
+            <pattern id="fe-m-{building.id}-{pt.mat}" patternUnits="userSpaceOnUse" width={pt.w * S} height={pt.h * S} x={X(0)} y={Y(0) - pt.h * S}>
+              <g stroke={pt.color} stroke-width="0.6" stroke-opacity="0.75">
+                {#each pt.lines as [a, b, c, d], li (li)}<line x1={a * S} y1={(pt.h - b) * S} x2={c * S} y2={(pt.h - d) * S} />{/each}
+              </g>
+              {#each pt.dots ?? [] as [x, z, r], di (di)}<circle cx={x * S} cy={(pt.h - z) * S} r={Math.max(0.5, r * S)} fill={pt.color} />{/each}
+            </pattern>
           {/each}
+        </defs>
+        <g class="detail" pointer-events="none" clip-path="url(#fe-clip-{building.id})">
+          {#snippet prim(p: (typeof detailBack)[number])}
+            <path d={primPath(p, X, Y)} fill={p.fill} fill-rule="evenodd" fill-opacity={p.opacity} stroke={p.stroke} stroke-width={p.stroke ? Math.max(0.5, (p.sw ?? 0.01) * S) : undefined} />
+            {#if p.mat && patIds.has(p.mat)}<path d={primPath(p, X, Y)} fill="url(#fe-m-{building.id}-{p.mat})" fill-rule="evenodd" />{/if}
+          {/snippet}
+          {#each detailBack as p, i (i)}{@render prim(p)}{/each}
+          <!-- Schatten 45° von links oben: Laibungen, Platten, Geländer, Vorsprünge -->
+          {#each [false, true] as light (light)}
+            <g fill={SHADOW.fill} opacity={light ? SHADOW.light : SHADOW.opacity}>
+              {#each detail.shadows.filter((x) => !!x.light === light) as sh, si (si)}<path d={'M' + sh.ring.map(([x, z]) => `${X(x).toFixed(1)},${Y(z).toFixed(1)}`).join('L') + 'Z'} />{/each}
+            </g>
+          {/each}
+          {#each detailFront as p, i (i)}{@render prim(p)}{/each}
         </g>
       {:else}
         {#each side.walls as w (w.blockIndex + ':' + w.partIndex + ':' + w.wall.id)}

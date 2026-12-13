@@ -5,6 +5,7 @@ import type { PtM } from './floorPlanDto';
 import type { FacadeRecord } from '../scene/facade3d';
 import type { ResolvedDesign } from '../scene/facadeDesign';
 import { elevationView, type ElevPrim } from '../scene/facadeElevation';
+import type { ShadowPoly } from '../scene/facadeShade';
 import type { EditSide } from './facadeEditModel';
 
 const dot = (p: PtM, q: PtM): number => p.x * q.x + p.y * q.y;
@@ -49,6 +50,9 @@ export function sideRecord(rec: FacadeRecord, side: Pick<EditSide, 'n' | 'e' | '
 export interface SideElevation {
   /** Zeichenelemente, x bereits in u der Seite */
   prims: ElevPrim[];
+  /** Schatten (u der Seite) und Tiefe, bis zu der Elemente unter den Schatten liegen */
+  shadows: ShadowPoly[];
+  front: number;
 }
 
 /** detaillierte Ansicht einer Seite; null, wenn dort keine Wandfläche liegt */
@@ -58,7 +62,8 @@ export function sideElevation(rec: FacadeRecord, design: ResolvedDesign, side: P
   // elevationView misst x längs (−n.y, n.x) = e der Seite: u = x − origin
   const v = elevationView(r, design, side.n, rotationDeg);
   const prims = v.prims.map((p) => ({ ...p, rings: p.rings.map((ring) => ring.map(([x, z]) => [x - side.origin, z] as [number, number])) }));
-  return { prims };
+  const shadows = v.shadows.map((s) => ({ ...s, ring: s.ring.map(([x, z]) => [x - side.origin, z] as [number, number]) }));
+  return { prims, shadows, front: v.front };
 }
 
 /** SVG-Pfad eines Zeichenelements in Blattkoordinaten */
