@@ -5600,5 +5600,6 @@ const dict: Record<string, string> = {
   "Drag to change the bend radius": "Dra för att ändra bågradien",
   "Curve the ramp at the bottom into the aisle": "Böj rampen nedtill in i körgången",
   "Curve the ramp at the entrance instead": "Böj i stället vid infarten",
+  "the mouth does not lead into an aisle": "mynningen leder inte in i en körgång",
 };
 export default dict;

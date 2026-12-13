@@ -8,7 +8,7 @@
   import type { BasementGarage } from '../lib/workspace/basementPlan';
   import { localOf, worldOf } from '@plotra/engine/basement';
   import { followBentRamp, followRamp, rampSiteOf, type RampSite } from '../lib/workspace/garageRamp';
-  import { bendAngleToFrame, bendShape, garageFrame, rampBentAt, rampBentProblem, rampMouthBent, RAMP_BEND_INNER_R } from '@plotra/engine/garage';
+  import { bendAngleToFrame, bendShape, garageFrame, mouthAisle, rampBentAt, rampBentProblem, rampMouthBent, RAMP_BEND_INNER_R } from '@plotra/engine/garage';
   import { formatNumber } from '../lib/util/math';
   import { t } from '../lib/i18n/index.svelte';
 
@@ -130,12 +130,15 @@
       const L = Math.hypot(m1.x - m0.x, m1.y - m0.y) || 1;
       const d0 = { x: (m1.x - m0.x) / L, y: (m1.y - m0.y) / L };
       const frame = garageFrame(site.outline);
-      for (const turn of [1, -1] as const) {
-        const r = rampMouthBent(straight, turn, { angle: bendAngleToFrame(d0, turn, frame), radius: RAMP_BEND_INNER_R });
-        if (!rampBentProblem(site.outline, site.cores, r, site.width)) return oncommit(id, r.ramp, r.bend);
-      }
+      // zulässige Drehrichtung mit Mündung in eine Fahrgasse (längs vor quer)
+      const ok = ([1, -1] as const)
+        .map((turn) => rampMouthBent(straight, turn, { angle: bendAngleToFrame(d0, turn, frame), radius: RAMP_BEND_INNER_R }))
+        .filter((r) => !rampBentProblem(site.outline, site.cores, r, site.width))
+        .sort((x, y) => mouthAisle(y.ramp, site.drives, site.props.aisleWidth ?? 6.5) - mouthAisle(x.ramp, site.drives, site.props.aisleWidth ?? 6.5));
+      if (ok[0] && mouthAisle(ok[0].ramp, site.drives, site.props.aisleWidth ?? 6.5) > 0) return oncommit(id, ok[0].ramp, ok[0].bend);
       const fb = followBentRamp(site, p, { angle: 0, radius: RAMP_BEND_INNER_R, at: 'mouth' });
-      if (fb && !fb.problem) return oncommit(id, fb.ramp, fb.bend);
+      if (fb && !fb.problem && fb.aisle) return oncommit(id, fb.ramp, fb.bend);
+      if (ok[0]) return oncommit(id, ok[0].ramp, ok[0].bend);
       const fp = followBentRamp(site, p);
       if (fp && !fp.problem) oncommit(id, fp.ramp, fp.bend);
     } else if (it.shape?.spec.at === 'mouth') {
@@ -171,7 +174,9 @@
     if (drag.bent) {
       const fb = followBentRamp(drag.site, W(loc), drag.spec);
       if (!fb) return;
-      preview = { ring: fb.ramp.map(sheet), bendRing: fb.bend.map(sheet), ramp: fb.ramp, bend: fb.bend, ok: !fb.problem, label: why(fb.problem) ?? `${t('Curved ramp')} ${formatNumber(drag.spec?.angle ?? 90, 0)}°`, at: [q.x, q.y] };
+      // Mündung ohne Fahrgasse davor: nur als Hinweis (die Aufstellung richtet sich nach dem Loslassen neu)
+      const hint = !fb.problem && drag.site.drives.length && !fb.aisle ? ` – ${t('the mouth does not lead into an aisle')}` : '';
+      preview = { ring: fb.ramp.map(sheet), bendRing: fb.bend.map(sheet), ramp: fb.ramp, bend: fb.bend, ok: !fb.problem, label: (why(fb.problem) ?? `${t('Curved ramp')} ${formatNumber(drag.spec?.angle ?? 90, 0)}°`) + hint, at: [q.x, q.y] };
       return;
     }
     const fr = followRamp(drag.site, W(loc));

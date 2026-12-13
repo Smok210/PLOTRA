@@ -3465,7 +3465,7 @@ export function rampBentProblem(outline: V[], cores: V[][], r: BentRamp, width: 
  * gebogene Rampe am Zeiger `p` ziehen: an der Kante mit dem nächsten Bogen, Drehrichtung zur Zeigerseite (beide geprüft, die nähere
  * zulässige gilt); Einfahrt mit 0,1 m Abstand zu den Kantenenden
  */
-export function rampBentFollow(outline: V[], cores: V[][], p: V, width: number, streetEdges: StreetEdge[] = [], spec: BendSpec = BEND_DEFAULT, buildings: V[][] = []): (BentRamp & { problem: 'outside' | 'core' | 'street' | null }) | null {
+export function rampBentFollow(outline: V[], cores: V[][], p: V, width: number, streetEdges: StreetEdge[] = [], spec: BendSpec = BEND_DEFAULT, buildings: V[][] = [], drives: V[][] = [], aisle = 6.5): (BentRamp & { problem: 'outside' | 'core' | 'street' | null; aisle?: 0 | 1 | 2 }) | null {
   const P = ensureCCW(outline);
   if (spec.at === 'mouth') {
     // Bogen unten: die gerade Längsrampe folgt dem Zeiger (Zeiger etwa in ihrer Mitte), der Bogen dreht dahinter von der Wand weg
@@ -3476,8 +3476,9 @@ export function rampBentFollow(outline: V[], cores: V[][], p: V, width: number, 
     const ts = ([1, -1] as const).map((turn) => rampMouthBent(fr.ramp, turn, { ...spec, angle: spec.angle || bendAngleToFrame(d0, turn, frame) }));
     const street = (r: BentRamp) => !streetEdges.length || rampOnStreet([r.bend[0]!, r.bend[r.bend.length - 1]!, r.ramp[2]!, r.ramp[3]!], streetEdges);
     const prob = (r: BentRamp) => rampBentProblem(P, cores, r, width) ?? (street(r) ? null : 'street');
-    const ok = ts.find((r) => !prob(r));
-    return ok ? { ...ok, problem: fr.problem === 'street' ? 'street' : null } : { ...ts[0]!, problem: prob(ts[0]!) };
+    // Drehrichtung: zulässig, dann Mündung in eine Gasse (längs vor quer)
+    const ok = ts.filter((r) => !prob(r)).sort((x, y) => mouthAisle(y.ramp, drives, aisle) - mouthAisle(x.ramp, drives, aisle))[0];
+    return ok ? { ...ok, problem: fr.problem === 'street' ? 'street' : null, aisle: mouthAisle(ok.ramp, drives, aisle) } : { ...ts[0]!, problem: prob(ts[0]!) };
   }
   const cs: { r: BentRamp; d: number }[] = [];
   const centre = (r: BentRamp) => { const all = [...r.bend, ...r.ramp]; return mul(all.reduce((s0, q) => add(s0, q), { x: 0, y: 0 }), 1 / all.length); };
@@ -3499,9 +3500,10 @@ export function rampBentFollow(outline: V[], cores: V[][], p: V, width: number, 
   const street = (r: BentRamp) => !streetEdges.length || rampOnStreet([r.bend[0]!, r.bend[r.bend.length - 1]!, r.ramp[2]!, r.ramp[3]!], streetEdges);
   const prob = (r: BentRamp) => rampBentProblem(P, cores, r, width) ?? (street(r) ? null : 'street');
   const near = cs[0]!;
-  const ok = cs.find((c) => c.d <= near.d + 1.5 && !prob(c.r));
+  const okAll = cs.filter((c) => c.d <= near.d + 1.5 && !prob(c.r));
+  const ok = okAll.sort((x, y) => mouthAisle(y.r.ramp, drives, aisle) - mouthAisle(x.r.ramp, drives, aisle) || x.d - y.d)[0];
   const c = ok ?? near;
-  return { ...c.r, problem: ok ? null : prob(near.r) };
+  return { ...c.r, problem: ok ? null : prob(near.r), aisle: mouthAisle(c.r.ramp, drives, aisle) };
 }
 
 /** the ramp at the outline point nearest to p (kept a little away from the corners) – for dragging it by hand */
@@ -3772,7 +3774,44 @@ export function storedBend(g: { ramp?: V[] | null; rampBend?: V[] | null } | nul
 /** Hindernisse einer gespeicherten gebogenen Rampe für garageLayout (Bogenstücke) */
 export const bendObstacles = (g: { ramp?: V[] | null; rampBend?: V[] | null } | null | undefined): V[][] => { const b = storedBend(g); return b ? bendPieces(b) : []; };
 
-/** Mehrplatz, ab dem der Generator eine gebogene statt einer sauberen geraden Rampe nimmt (Nutzer 13.12.2026) */
+/**
+ * Mündung einer Rampe in eine Fahrgasse (Nutzer 13.12.2026: „Bogen mündet jetzt in Stellplätzen. Genau das sollte die bogenförmige Rampe
+ * vermeiden“): 2: die Verlängerung hinter der Mündung liegt in einer Gasse und läuft längs mit ihr; 1: sie trifft eine Gasse quer
+ * (T-Anschluss); 0: keine Gasse vor der Mündung. `drives` = Fahrgassen einer Aufstellung (GarageLayout.drives).
+ */
+export function mouthAisle(ramp: V[], drives: V[][], aisle: number): 0 | 1 | 2 {
+  if (ramp.length !== 4 || !drives.length) return 0;
+  const m0 = mul(add(ramp[0]!, ramp[1]!), 0.5), m1 = mul(add(ramp[2]!, ramp[3]!), 0.5);
+  const d = norm(sub(m1, m0));
+  let best: 0 | 1 | 2 = 0;
+  for (const q of drives) {
+    if (q.length < 3) continue;
+    // Gassenachse = längste Kante
+    let ax = { x: 1, y: 0 }, L = 0;
+    for (let i = 0; i < q.length; i++) { const e = sub(q[(i + 1) % q.length]!, q[i]!); const l = Math.hypot(e.x, e.y); if (l > L) { L = l; ax = mul(e, 1 / l); } }
+    const par = Math.abs(dot(ax, d)) > 0.94;
+    // Verlängerung hinter der Mündung (halbe Rampenbreite, eine halbe Gasse tief) überdeckt die Gasse
+    const c0 = add(m1, mul(sub(ramp[3]!, m1), 0.5)), c1 = add(m1, mul(sub(ramp[2]!, m1), 0.5));
+    const ext = [c0, c1, add(c1, mul(d, aisle / 2)), add(c0, mul(d, aisle / 2))];
+    if (!convexOverlap(ext, q)) continue;
+    best = Math.max(best, par ? 2 : 1) as 0 | 1 | 2;
+    if (best === 2) break;
+  }
+  return best;
+}
+
+/** Anteil (0…1) einer Rampe mit Bogen unter Gebäuden – Stichproben über Bogen und gerades Stück */
+export function rampUnderShare(r: { ramp: V[]; bend?: V[] | null }, buildings: V[][]): number {
+  const bs = buildings.filter((b) => b.length >= 3);
+  if (!bs.length) return 0;
+  const pts: V[] = [];
+  const strip = (a: V, b: V, c: V, e: V) => { for (const f of [0.25, 0.5, 0.75]) for (const g of [0.2, 0.5, 0.8]) pts.push(add(add(a, mul(sub(b, a), g)), mul(sub(add(e, mul(sub(c, e), g)), add(a, mul(sub(b, a), g))), f))); };
+  if (r.bend) for (const q of bendPieces(r.bend)) strip(q[0]!, q[1]!, q[2]!, q[3]!);
+  strip(r.ramp[0]!, r.ramp[3]!, r.ramp[2]!, r.ramp[1]!);
+  return pts.filter((x) => bs.some((b) => polygonInside([x], b, 0))).length / pts.length;
+}
+
+/** Vorrang des Bogens unten vor dem Bogen an der Einfahrt (Nutzer 13.12.2026) */
 export const BENT_GAIN = 1.05;
 
 /**
@@ -3819,21 +3858,25 @@ function bestBentRamp(P: V[], cores: V[][], streetEdges: StreetEdge[], props: Ga
   }
   if (!cs.length) return null;
   const base = coarseLayout(P, cores, props);
-  // Bogen unten geht vor: er zählt 5 % mehr
+  // Wertung: Bogen unten +5 %; Mündung längs in eine Gasse der Aufstellung +5 %, quer (T) ±0, keine Gasse −30 %; neben dem Gebäude vor
+  // darunter (Nutzer 13.12.2026: „wenn möglich immer neben dem Gebäude“) −15 %
+  const weight = (r: BentRamp, drives: V[][]) => (r.at === 'mouth' ? BENT_GAIN : 1) * [0.7, 1, 1.05][mouthAisle(r.ramp, drives, a)]! * (rampUnderShare(r, buildings) > 0.02 ? 0.85 : 1);
   const est = cs.map((r) => {
     const z = rampZones(r.ramp, a);
     const zs = [...bendPieces(r.bend), z.body, z.occupied, ...z.maneuvering];
     const n = base.spots.length - base.spots.filter((q) => zs.some((x) => convexOverlap(q, x))).length;
-    return { r, n, w: n * (r.at === 'mouth' ? BENT_GAIN : 1) };
+    return { r, n, w: n * weight(r, base.drives) };
   }).sort((x, y) => y.w - x.w);
   if (fast) return { ramp: est[0]!.r.ramp, bend: est[0]!.r.bend, spots: Math.max(0, est[0]!.n), at: est[0]!.r.at };
   let best: { ramp: V[]; bend: V[]; spots: number; w: number; at?: 'portal' | 'mouth' } | null = null;
   // die zwei besten und immer der beste Bogen unten
-  const top = [...[...est].sort((x, y) => y.n - x.n).slice(0, 2), ...est.filter((x) => x.r.at === 'mouth').slice(0, 1)].filter((x, i, all) => all.indexOf(x) === i);
+  const top = [...est.slice(0, 2), ...[...est].sort((x, y) => y.n - x.n).slice(0, 2), ...est.filter((x) => x.r.at === 'mouth').slice(0, 1)].filter((x, i, all) => all.indexOf(x) === i);
   for (const { r } of top) {
     const l = garageLayout(P, cores, r.ramp, props, bendPieces(r.bend));
-    if (l.rampLinked === false) continue;
-    const w = l.spots.length * (r.at === 'mouth' ? BENT_GAIN : 1);
+    // die Mündung muss in eine Gasse der endgültigen Aufstellung führen, kein Stellplatz davor
+    if (l.rampLinked === false || !mouthAisle(r.ramp, l.drives ?? [], a)) continue;
+    if (l.spots.some((q) => bendPieces(r.bend).some((x) => convexOverlap(q, x)))) continue;
+    const w = l.spots.length * weight(r, l.drives ?? []);
     if (!best || w > best.w) best = { ramp: r.ramp, bend: r.bend, spots: l.spots.length, w, at: r.at };
   }
   return best && { ramp: best.ramp, bend: best.bend, spots: best.spots, at: best.at };
@@ -3850,10 +3893,10 @@ export function bestRamp(outline: V[], cores: V[][], streetEdges: StreetEdge[], 
   if (fast && clean) return s0;
   const b = bestBentRamp(ensureCCW(outline), cores, streetEdges, { ...props, aisleWider: null, sizeVariants: null }, fast, buildings);
   if (!b) return s0;
-  // Längsrampe an der Wand: der Bogen unten gewinnt schon bei gleich vielen Plätzen – die Mündung zeigt dann in die Gasse statt längs der
-  // Wand (Nutzer 13.12.2026)
-  const along = !!s0.ramp && Math.min(rampSideGap(ensureCCW(outline), s0.ramp, -1), rampSideGap(ensureCCW(outline), s0.ramp, 1)) < 1;
-  const need = !clean ? s0.spots * 0.9 : b.at === 'mouth' && along ? s0.spots : s0.spots * BENT_GAIN + 1e-9;
+  // eine saubere gerade Rampe geht vor (Nutzer 13.12.2026: „eine gerade Rampe … sollte bevorzugt werden, gebogene Rampen eher für
+  // andere Situationen“): gebogen nur, wenn keine gerade Lage sauber passt, oder mit über 10 % mehr Plätzen; unter dem Gebäude mit über 20 %
+  const under = rampUnderShare(b, buildings) > 0.02;
+  const need = !clean ? s0.spots * 0.9 : s0.spots * (under ? 1.2 : 1.1) + 1e-9;
   if (!s0.ramp || b.spots >= need) return { ramp: b.ramp, bend: b.bend, spots: b.spots, cls: 0 };
   return s0;
 }

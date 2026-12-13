@@ -12,7 +12,7 @@
   import IconButton from '../components/ui/IconButton.svelte';
   import Button from '../components/ui/Button.svelte';
   import { garageEdgeAt, movedGarageOutline } from '../lib/workspace/garageOutline';
-  import { bendLength, bendTicks, rampCoverFrom, rampSections } from '../lib/workspace/rampCover';
+  import { bendLength, rampCoverFrom, rampLaneMarks, rampSections } from '../lib/workspace/rampCover';
   import { RAMP_SLOPE } from '@plotra/engine/garage';
   import Select from '../components/ui/Select.svelte';
   import DivisionEditLayer from './DivisionEditLayer.svelte';
@@ -162,12 +162,12 @@
       const cl = sec.covered && cm ? mid(cm, mid(sec.covered[2]!, sec.covered[3]!)) : null;
       const under = !!cl && houseRings.some((h) => inSheetRing(cl, h));
       const openL = under && sec.cut ? Math.hypot(sec.cut[0][0] - ring[0]![0], sec.cut[0][1] - ring[0]![1]) : L;
-      const ticks: [[number, number], [number, number]][] = [];
-      for (let k = 1; k < openL; k += 1) ticks.push([[ring[0]![0] + u[0] * k, ring[0]![1] + u[1] * k], [ring[1]![0] + u[0] * k, ring[1]![1] + u[1] * k]]);
-      const tip: [number, number] = [top[0] + u[0] * Math.min(L - 1, 6), top[1] + u[1] * Math.min(L - 1, 6)];
-      const n: [number, number] = [-u[1], u[0]];
-      const head = pathOf([tip, [tip[0] - u[0] * 0.7 + n[0] * 0.35, tip[1] - u[1] * 0.7 + n[1] * 0.35], [tip[0] - u[0] * 0.7 - n[0] * 0.35, tip[1] - u[1] * 0.7 - n[1] * 0.35]]);
-      return [{ bend, bendTicks: bend ? (bendTicks(bend) as [[number, number], [number, number]][]) : [], ring: under ? (sec.open as [number, number][]) : ring, covered: under ? (sec.covered as [number, number][]) : null, cut: under ? (sec.cut as [[number, number], [number, number]]) : null, coverLabel: under ? cl : null, ticks, arrow: [top, tip] as [[number, number], [number, number]], head, label: under && cm ? mid(top, cm) : mid(top, low) }];
+      void openL;
+      // Mittellinie und Pfeile in Weltkoordinaten (Rechtsverkehr), dann aufs Blatt
+      const mk = rampLaneMarks({ ramp: r.map((q) => { const v = w(q); return [v.x, v.y] as [number, number]; }), bend: bw ? bw.map((q) => { const v = w(q); return [v.x, v.y] as [number, number]; }) : null });
+      const toS = (ps: [number, number][]) => ps.map(([x, y]) => tf(x, y));
+      const lanes = { centre: toS(mk.centre), twoLane: mk.twoLane, arrows: mk.arrows.map((a) => ({ shaft: toS(a.shaft), head: pathOf(toS(a.head)) })) };
+      return [{ bend, lanes, ring: under ? (sec.open as [number, number][]) : ring, covered: under ? (sec.covered as [number, number][]) : null, cut: under ? (sec.cut as [[number, number], [number, number]]) : null, coverLabel: under ? cl : null, label: under && cm ? mid(top, cm) : mid(top, low) }];
     });
     return { site, context, ramps };
   });
@@ -3150,12 +3150,13 @@
             <g pointer-events="none">
               {#if rm.bend}
                 <path d={pathOf(rm.bend)} fill={SK.fog10} stroke={SK.graphite100} stroke-width="1" vector-effect="non-scaling-stroke"><title>{t('Curved ramp')}</title></path>
-                {#each rm.bendTicks as [p, q], k (k)}<line x1={p[0]} y1={p[1]} x2={q[0]} y2={q[1]} stroke={SK.graphite50} stroke-width="0.5" vector-effect="non-scaling-stroke" />{/each}
               {/if}
               <path d={pathOf(rm.ring)} fill={SK.fog10} stroke={SK.graphite100} stroke-width="1" vector-effect="non-scaling-stroke"><title>{t('Garage ramp')}</title></path>
-              {#each rm.ticks as [p, q], k (k)}<line x1={p[0]} y1={p[1]} x2={q[0]} y2={q[1]} stroke={SK.graphite50} stroke-width="0.5" vector-effect="non-scaling-stroke" />{/each}
-              <line x1={rm.arrow[0][0]} y1={rm.arrow[0][1]} x2={rm.arrow[1][0]} y2={rm.arrow[1][1]} stroke={SK.graphite100} stroke-width="1" vector-effect="non-scaling-stroke" />
-              <path d={rm.head} fill={SK.graphite100} stroke="none" />
+              <path d={rm.lanes.centre.map((p, k) => `${k ? 'L' : 'M'}${p[0].toFixed(2)} ${p[1].toFixed(2)}`).join(' ')} fill="none" stroke={SK.graphite75} stroke-width="0.7" stroke-dasharray={rm.lanes.twoLane ? '6 4' : '10 3 2 3'} vector-effect="non-scaling-stroke" />
+              {#each rm.lanes.arrows as a, k (k)}
+                {#if a.shaft.length}<path d={a.shaft.map((p, j) => `${j ? 'L' : 'M'}${p[0].toFixed(2)} ${p[1].toFixed(2)}`).join(' ')} fill="none" stroke={SK.graphite100} stroke-width="0.6" stroke-opacity="0.35" vector-effect="non-scaling-stroke" />{/if}
+                <path d={a.head} fill={SK.graphite100} fill-opacity="0.35" stroke="none" />
+              {/each}
               {#if rm.covered && rm.cut && rm.coverLabel}
                 <path d={pathOf(rm.covered)} fill="none" stroke={SK.graphite100} stroke-width="1" stroke-dasharray="6 3" vector-effect="non-scaling-stroke"><title>{t('Garage ramp below the ground-floor slab (clear height 2.10 m)')}</title></path>
                 <line x1={rm.cut[0][0]} y1={rm.cut[0][1]} x2={rm.cut[1][0]} y2={rm.cut[1][1]} stroke={SK.graphite100} stroke-width="1.6" vector-effect="non-scaling-stroke" />

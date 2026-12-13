@@ -22,5 +22,6 @@
   "Drag to change the bend angle": "Ziehen ändert den Bogenwinkel",
   "Drag to change the bend radius": "Ziehen ändert den Bogenradius",
   "Curve the ramp at the bottom into the aisle": "Rampe unten im Bogen in die Fahrgasse führen",
-  "Curve the ramp at the entrance instead": "Bogen stattdessen an der Einfahrt"
+  "Curve the ramp at the entrance instead": "Bogen stattdessen an der Einfahrt",
+  "the mouth does not lead into an aisle": "die Mündung führt in keine Fahrgasse"
 }

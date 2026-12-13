@@ -7,9 +7,9 @@ import { bestRamp, convexOverlap, garageSizeProps, rampBentFollow, rampFollow, t
 import type { ParkingObject, Point2, PlotraObject } from '../types';
 import { transformPoints } from '../util/geo';
 import { toLocalPoint } from './complexes';
-import { streetEdgesOf } from './parkingLayout';
+import { plannedGarageLayout, streetEdgesOf } from './parkingLayout';
 
-export type RampSite = { outline: Point2[]; cores: Point2[][]; buildings: Point2[][]; width: number; props: GarageProps; streets: ReturnType<typeof streetEdgesOf> };
+export type RampSite = { outline: Point2[]; cores: Point2[][]; buildings: Point2[][]; width: number; props: GarageProps; streets: ReturnType<typeof streetEdgesOf>; /** Fahrgassen der jetzigen Aufstellung (Mündung der Rampe) */ drives: Point2[][] };
 
 /** Rampenbreite wie beim Ziehen in der Karte: die Fahrgasse, mindestens 5,5 m */
 export const rampWidthOf = (o: ParkingObject): number => Math.max(garageSizeProps(o.properties).aisleWidth ?? 6.5, 5.5);
@@ -22,7 +22,8 @@ export function rampSiteOf(o: ParkingObject, objects: readonly PlotraObject[]): 
     ...s,
     width: rampWidthOf(o),
     props: { ...garageSizeProps(o.properties), arrangement: g.arrangement ?? null, land: g.land ?? null, maxSpotsPerRow: o.properties.maxSpotsPerRow ?? null, spotAngle: g.angle ?? null },
-    streets: streetEdgesOf(objects)
+    streets: streetEdgesOf(objects),
+    drives: plannedGarageLayout(o).drives ?? []
   };
 }
 
@@ -70,5 +71,5 @@ export function rampBendOf(g: { ramp: readonly Point2[] | null; rampBend?: reado
 
 /** gebogene Rampe am Zeiger `p` (Welt) */
 export function followBentRamp(s: RampSite, p: Point2, spec?: BendSpec) {
-  return rampBentFollow(s.outline, s.cores, p, s.width, s.streets, spec, s.buildings);
+  return rampBentFollow(s.outline, s.cores, p, s.width, s.streets, spec, s.buildings, s.drives, s.props.aisleWidth ?? 6.5);
 }
