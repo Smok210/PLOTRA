@@ -679,6 +679,18 @@ function clipThroughHeavy(out: PlanModelDrawing, from: number, B: (p: FpModelPt)
   }
 }
 
+/** schmaler Splitter: mindestens 1 m lang, mittlere Breite (Fläche / Länge) unter 4 cm */
+function isSliver(p: readonly PtM[]): boolean {
+  if (p.length < 3) return false;
+  let a = 0, L = 0;
+  for (let i = 0; i < p.length; i++) {
+    const q = p[i]!, r = p[(i + 1) % p.length]!;
+    a += q.x * r.y - r.x * q.y;
+    L = Math.max(L, dist(q, r));
+  }
+  return L >= 1 && Math.abs(a) / 2 / L < 0.04;
+}
+
 /** Flächen mit Rechteck um jede (für schnelle Punktabfragen) */
 class SpatialIndex {
   readonly items: { ring: readonly PtM[]; x0: number; y0: number; x1: number; y1: number }[];
@@ -947,6 +959,9 @@ export function drawFromModel(v: Pick<FpVariant, 'model' | 'drawing'>, edit?: Pl
   // überstrichenen Band einer geänderten Wand liegen
   for (const d of drawing) {
     if (d.k !== 'poly' || !d.s.startsWith('wall') || d.e) continue;
+    // Keilsplitter älterer Ergebnisse (bis DTO 70 an schiefen Ecken): lang, im Mittel keine 4 cm breit, laufen spitz neben der
+    // eigentlichen Wand aus – gezeichnet stand dort eine schräge Doppelkontur (Nutzer 13.12.2026, Keilwand mit Fenster)
+    if (d.s !== 'wallCore' && isSliver(d.p)) continue;
     const moved = shift(d);
     if (moved) out.extraWalls.push(moved);
     else if (!sweeps.some((sw) => penetrates(d.p, sw.core, SWEEP_DEPTH_M))) out.extraWalls.push(d);
