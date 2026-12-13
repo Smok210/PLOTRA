@@ -419,5 +419,19 @@
   "Dismiss finding": "Befund abhaken",
   "1 finding dismissed": "1 Befund abgehakt",
   "{n} findings dismissed": "{n} Befunde abgehakt",
-  "Show again": "Wieder zeigen"
+  "Show again": "Wieder zeigen",
+  "Corner sofa {w} cm": "Ecksofa {w} cm",
+  "Seating group with sofa, coffee table and armchairs": "Sitzgruppe mit Sofa, Couchtisch und Sesseln",
+  "Bar counter with stools {w} cm": "Bartresen mit Hockern {w} cm",
+  "Sideboard {w} cm": "Sideboard {w} cm",
+  "Chest of drawers {w} cm": "Kommode {w} cm",
+  "Shelf {w} cm": "Regal {w} cm",
+  "Bedside table": "Nachttisch",
+  "Kitchen shape": "Küchenform",
+  "Single-run kitchen": "Küchenzeile",
+  "L-shaped kitchen": "L-Küche",
+  "U-shaped kitchen": "U-Küche",
+  "No free corner for this kitchen shape.": "Für diese Küchenform ist keine freie Ecke da.",
+  "Drag an end to lengthen or shorten it to any length (1 cm steps; Shift snaps to the module), the other end stays. Type a number while dragging for an exact length.": "Ein Ende ziehen verlängert oder kürzt stufenlos (1-cm-Schritte; Umschalt rastet auf das Modulmaß), das andere Ende bleibt. Beim Ziehen eine Zahl tippen für eine genaue Länge.",
+  "Drag an end to change the length (Shift: {n} cm steps), the middle to move it.": "Ende ziehen ändert die Länge (Umschalt: {n}-cm-Schritte), die Mitte verschiebt."
 }

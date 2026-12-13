@@ -132,11 +132,39 @@ export function furnitureBoxes(type: string, w: number, d: number, H: number): B
     }
     case 'stuhl':
       return [all(0.43, 0.47), [-hw, hw, 0, 0.05, 0.47, 0.85], ...legs(0.43)];
-    case 'sofa':
+    case 'sofa': {
+      // Sitzkissen je Platz (Teilung wie im Plan, planFurniture.ts seatCount)
+      const x0 = -hw + 0.14, x1 = hw - 0.14, n = Math.max(1, Math.round((x1 - x0) / 0.6)), g = 0.01;
+      const cushions: Box[] = Array.from({ length: n }, (_, k) => [x0 + ((x1 - x0) * k) / n + g, x0 + ((x1 - x0) * (k + 1)) / n - g, 0.22, d, 0.42, 0.5]);
+      return [all(0.1, 0.42), [-hw, hw, 0, 0.22, 0.42, 0.78], [-hw, -hw + 0.14, 0.22, d, 0.42, 0.6], [hw - 0.14, hw, 0.22, d, 0.42, 0.6], ...cushions, ...legs(0.1, 0, d, 0.04)];
+    }
     case 'sessel':
       return [all(0.1, 0.42), [-hw, hw, 0, 0.22, 0.42, 0.78], [-hw, -hw + 0.14, 0.22, d, 0.42, 0.6], [hw - 0.14, hw, 0.22, d, 0.42, 0.6], ...legs(0.1, 0, d, 0.04)];
     case 'couchtisch':
       return [all(0.36, 0.4), all(0.06, 0.36, 0.06)];
+    case 'ecksofa': {
+      // L-Form: Bank an der Rückseite (0,90 m), Récamiere am Ende (+x)
+      const b = Math.min(0.9, d), c = Math.min(0.9, hw);
+      return [[-hw, hw, 0, b, 0.1, 0.42], [hw - c, hw, b, d, 0.1, 0.42], [-hw, hw, 0, 0.22, 0.42, 0.78], [hw - 0.22, hw, 0.22, d, 0.42, 0.78], [-hw, -hw + 0.14, 0.22, b, 0.42, 0.6]];
+    }
+    case 'sitzgruppe': {
+      const sd = 0.85, ty0 = sd + 0.35, ty1 = ty0 + 0.55, cw = 0.75, tw = Math.min(1.2, w - 0.6), cx = Math.min(0.55, hw - cw / 2);
+      const chair = (x: number): Box[] => [[x - cw / 2, x + cw / 2, d - cw, d, 0.1, 0.42], [x - cw / 2, x + cw / 2, d - 0.2, d, 0.42, 0.78]];
+      return [[-hw, hw, 0, sd, 0.1, 0.42], [-hw, hw, 0, 0.22, 0.42, 0.78], [-tw / 2, tw / 2, ty0, ty1, 0.36, 0.4], [-tw / 2 + 0.06, tw / 2 - 0.06, ty0 + 0.06, ty1 - 0.06, 0.06, 0.36], ...chair(-cx), ...chair(cx)];
+    }
+    case 'bartresen': {
+      const top = Math.min(0.6, d), n = Math.max(1, Math.floor(w / 0.6));
+      const stools: Box[] = Array.from({ length: n }, (_, k) => { const x = -hw + (w * (k + 0.5)) / n, y = Math.min(d - 0.18, top + 0.3); return [x - 0.16, x + 0.16, y - 0.16, y + 0.16, 0.6, 0.75] as Box; });
+      return [[-hw, hw, 0, top, 0.1, 1.05], [-hw, hw, 0, top + 0.05, 1.05, 1.1], ...stools, ...stools.map((b): Box => [b[0] + 0.13, b[1] - 0.13, b[2] + 0.13, b[3] - 0.13, 0, 0.6])];
+    }
+    case 'sideboard':
+      return [all(0.15, 0.8), ...legs(0.15)];
+    case 'kommode':
+      return [all(0.1, 0.9), ...legs(0.1)];
+    case 'regal':
+      return [all(0, Math.min(2, H - 0.1))];
+    case 'nachttisch':
+      return [all(0.1, 0.5), ...legs(0.1)];
     case 'kuechenzeile':
       return H > 2.3 ? [all(0.1, 0.87), all(0.87, 0.91), [-hw, hw, 0, 0.35, 1.45, Math.min(2.2, H - 0.05)]] : [all(0.1, 0.87), all(0.87, 0.91)];
     case 'kochinsel':

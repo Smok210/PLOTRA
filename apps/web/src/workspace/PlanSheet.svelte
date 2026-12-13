@@ -63,7 +63,7 @@
   import { furnishRoom, refurnishRoom, suggestRoomType, FURNISH_PROGRAMMES } from '../lib/workspace/planFurnish';
   import { autoFinish } from '../lib/workspace/planComplete';
   import { RESIZABLE, furnitureEnds, resizable, resizeAt, resizeTo } from '../lib/workspace/planFurnitureResize';
-  import { foldKitchen } from '../lib/workspace/planKitchenFold';
+  import { foldKitchen, kitchenShapeOf, kitchenShapeOps, type KitchenShape } from '../lib/workspace/planKitchenFold';
   import { DOOR_WIDTHS, HABITABLE, WINDOW_AXIS_M, WINDOW_MIN_HEIGHT_M, WINDOW_RATIO, clampOpeningT, clampWindowT, placeNewWindow, rehostTarget, roomDaylight, snapWindowT, snapWindowWidthOkta, stepWindowT, stepWindowWidthOkta, windowPartner, windowWidthChoices } from '../lib/workspace/planOpening';
   import { liveDims } from '../lib/workspace/planLiveDims';
   import { LOCK_TEXT, wallLock, type LockReason } from '../lib/workspace/planLock';
@@ -1646,6 +1646,17 @@
     }
     const pl = swapPlacement(sel.part, sel.f, e.w, e.d);
     if (pl) pushOp(sel.blockIndex, { op: 'furniture.swap', id: sel.f.id, type: e.type, w: e.w, d: e.d, t: pl.t, offset: pl.offset, rotation: pl.rotation, refWallId: pl.refWallId });
+  }
+  /** Küchenform wählen (Nutzer 13.12.2026): Zeile, L- oder U-Küche; Hinweis, wenn in keiner Ecke ein Schenkel Platz hat */
+  let shapeNote = $state<{ id: string; text: string } | null>(null);
+  function setKitchenShape(v: string) {
+    if (sel?.kind !== 'furniture' || !building || (v !== 'I' && v !== 'L' && v !== 'U')) return;
+    const bi = sel.blockIndex, fid = sel.f.id;
+    const ops = kitchenShapeOps(sel.part, sel.f, v as KitchenShape, { rooms: roomPolys(bi), newId: (k) => newId(bi, 'm', `shape:${fid}:${v}:${k}`) });
+    if (!ops) { shapeNote = { id: fid, text: t('No free corner for this kitchen shape.') }; return; }
+    shapeNote = null;
+    editBlock = bi;
+    planEditor.pushGroup(building.id, bi, ops);
   }
   const entryName = (e: CatalogEntry) => t(e.name, e.values ? Object.fromEntries(Object.entries(e.values).map(([k, v]) => [k, String(v)])) : undefined);
 
@@ -3309,9 +3320,14 @@
             {#if opts.length > 1}
               <div class="sel" use:tooltip={t('Replace with …')}><Select stretch size="small" ariaLabel={t('Replace with …')} value={cur?.key ?? ''} placeholder={t('Replace with …')} options={opts.map((o) => ({ value: o.key, label: entryName(o) }))} onchange={(v) => swapFurniture(v)} /></div>
             {/if}
+            {#if sel.f.type === 'kuechenzeile'}
+              {@const shape = kitchenShapeOf(sel.part, sel.f)}
+              <div class="sel" use:tooltip={t('Kitchen shape')}><Select stretch size="small" ariaLabel={t('Kitchen shape')} value={shape ?? ''} options={[{ value: 'I', label: t('Single-run kitchen') }, { value: 'L', label: t('L-shaped kitchen') }, { value: 'U', label: t('U-shaped kitchen') }]} onchange={(v) => setKitchenShape(v)} /></div>
+              {#if shapeNote && shapeNote.id === sel.f.id}<span class="hint" role="status">{shapeNote.text}</span>{/if}
+            {/if}
             {#if endGrab?.limited === 'max'}<span class="hint" role="status">{t('The run stops at the next wall, door, low window or piece of furniture.')}</span>
             {:else if endGrab?.limited === 'min'}<span class="hint" role="status">{t('The minimum length is {n} m.', { n: formatNumber(RESIZABLE[endGrab.f.type]?.min ?? 0, 2) })}</span>
-            {:else if furnEnds || endGrab}<span class="hint" title={t('Drag an end to lengthen or shorten it to any length (1 cm steps; Shift snaps to 30 cm units), the other end stays. Type a number while dragging for an exact length.')}>{t('Drag an end to change the length (Shift: 30 cm units), the middle to move it.')}</span>
+            {:else if furnEnds || endGrab}<span class="hint" title={t('Drag an end to lengthen or shorten it to any length (1 cm steps; Shift snaps to the module), the other end stays. Type a number while dragging for an exact length.')}>{t('Drag an end to change the length (Shift: {n} cm steps), the middle to move it.', { n: String(Math.round((RESIZABLE[(endGrab?.f ?? sel.f).type]?.step ?? 0.3) * 100)) })}</span>
             {:else}<span class="hint" title={t('Drag to move or type a value. R rotates freely, Del removes.')}>{t('Drag to move or type a value. R rotates freely, Del removes.')}</span>{/if}
           {:else if sel?.kind === 'door'}
             <IconButton size="small" icon="swap" label={t('Flip hinge side')} placement="bottom" onclick={flipHinge} />

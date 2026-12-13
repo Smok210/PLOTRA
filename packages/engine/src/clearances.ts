@@ -116,6 +116,15 @@ export const CLEARANCES: Readonly<Record<string, ClearanceDef>> = {
   sofa: { family: 'sofa', dat_de: 'dem Sofa', zones: [MOEBEL_VORN(RP_ALLG)] },
   sessel: { family: 'armchair', dat_de: 'dem Sessel', zones: [MOEBEL_VORN(RP_ALLG)] },
   couchtisch: { family: 'coffee', dat_de: 'dem Couchtisch', zones: [] },
+  // neue Katalogmöbel (Nutzer 13.12.2026): Ecksofa wie Sofa; Sitzgruppe mit Wegen innen ohne eigene Fläche; Sideboard, Kommode, Regal
+  // wie Schränke; Nachttisch ohne Fläche; Bartresen mit Hockern: 0,70 m hinter den Hockern (wie Stühle am Esstisch, Raumpilot G 45:219)
+  ecksofa: { family: 'sofa', dat_de: 'dem Ecksofa', zones: [MOEBEL_VORN(RP_ALLG)] },
+  sitzgruppe: { family: 'sofa', dat_de: 'der Sitzgruppe', zones: [] },
+  sideboard: { ...wardrobe, dat_de: 'dem Sideboard' },
+  kommode: { ...wardrobe, dat_de: 'der Kommode' },
+  regal: { ...wardrobe, dat_de: 'dem Regal' },
+  nachttisch: { family: 'coffee', dat_de: 'dem Nachttisch', zones: [] },
+  bartresen: { family: 'desk', dat_de: 'dem Bartresen', zones: [front({ standard: { min: 0.7 } }, 'Raumpilot G 45:219–220')] },
   stuhl: { family: 'chair', dat_de: 'dem Stuhl', zones: [] },
   esstisch: { family: 'dining', dat_de: 'dem Esstisch', zones: [], dining: { wall: 0.3, obj: 0.7, chair: 0.5, src: 'Raumpilot G 45:219–220' } },
   // Küche: 1,20 m vor der Zeile (DIN 18022 Tab. 1); keine Empfehlung 1,50 – Nutzer 11.12.2026: Bewegungsfläche vor Küchen 120 cm

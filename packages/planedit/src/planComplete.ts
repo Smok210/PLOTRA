@@ -253,6 +253,8 @@ const FURNITURE_ROOMS: Readonly<Record<string, ReadonlySet<string>>> = {
   esstisch: new Set(['WOHNEN', 'ESSEN', 'WOHNKUECHE', 'KUECHE']),
   sofa: new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'ZIMMER']), sessel: new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'ZIMMER', 'SCHLAFEN']),
   couchtisch: new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'ZIMMER']),
+  ecksofa: new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'ZIMMER']), sitzgruppe: new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'ZIMMER']),
+  bartresen: KITCHEN_ROOMS, nachttisch: new Set(['SCHLAFEN', 'ZIMMER']),
   schreibtisch: new Set(['ZIMMER', 'SCHLAFEN', 'WOHNEN', 'WOHNKUECHE', 'ESSEN']),
   kleiderschrank: new Set(['SCHLAFEN', 'ZIMMER', 'DIELE', 'FLUR', 'WOHNEN', 'ABSTELL'])
 };

@@ -12,7 +12,7 @@
 // Modelle im rechtwinkligen Rahmen einer schiefen Ecke (`skew.rectified`: Stufe 3, vor DTO 29 auch Stufe 1 und 2) lassen sich
 // nicht direkt zeichnen; drawFromModel gibt dann null zurück und das Web zeichnet wie bisher aus `drawing`.
 
-import { furnitureShapes } from './planFurniture';
+import { furnitureShapes, kitchenJoins, type ShapeJoins } from './planFurniture';
 import { liningRing } from '@plotra/planedit/planGraph/match';
 import { toModelPt } from '@plotra/planedit/planGraph/sync';
 import { fpModelToBuilding, fpWallPoint, parseFpModel, type FpDraw, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWall, type FpVariant, type PtM } from './floorPlanDto';
@@ -302,6 +302,14 @@ function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out:
   const base0 = new Map(md0.furniture.map((f) => [f.id, f]));
   const catalog = new Set(edit?.catalog ?? []);
   if (md !== md0) for (const f of md.furniture) { const f0 = base0.get(f.id); if (!f0 || f0.type !== f.type || f0.w !== f.w || f0.d !== f.d) catalog.add(f.id); }
+  // Küchenzeilen über Eck bzw. in Flucht: aus dem Katalog gezeichnet, damit der Stoß ohne Trennlinie bleibt (Nutzer 13.12.2026)
+  const joins = new Map<string, ShapeJoins>();
+  for (const f of md.furniture) {
+    if (f.type !== 'kuechenzeile') continue;
+    const j = kitchenJoins(md, f);
+    if (j) joins.set(f.id, j);
+  }
+  for (const id of joins.keys()) catalog.add(id);
   const place = (f: FpModelFurniture, sym: PmSymbol & { deg: number }): void => {
     const now = edited.get(f.id);
     // nicht mehr im bearbeiteten Modell (entfernt, mit dem Hauptmöbel getauscht)
@@ -353,7 +361,7 @@ function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out:
       if (!catalog.has(f.id) || (f.group !== undefined && f.group !== f.id)) continue;
       const ax = f.refWallId ? axes.get(f.refWallId) : undefined;
       if (!ax) continue;
-      out.symbols.push({ id: f.id, type: f.type, ...poseOf(f, ax, B, f.rotation), shapes: furnitureShapes(f.type, f.w, f.d) });
+      out.symbols.push({ id: f.id, type: f.type, ...poseOf(f, ax, B, f.rotation), shapes: furnitureShapes(f.type, f.w, f.d, joins.get(f.id)) });
     }
   }
   // Linien mit Verweis auf ein Möbel, das dieses Teilstück nicht kennt: bleiben für die anderen Teilstücke bzw. lose
