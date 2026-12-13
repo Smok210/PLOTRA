@@ -3656,11 +3656,27 @@ function zoneDeriveOver(ctx: SlotContext, cert: LibraryCertification, P: Profile
   // Staffelgeschoss am Kernkopf (Nutzer 13.12.2026): liegt der Abstellraum/HWR im Flurband über dem Kern neben dem Fortsatz der
   // Wohnküche, zwei Fassungen auf derselben Geometrie – A: Abstellraum/HWR klein (STAFFEL_STORE_M2), der Rest geht an die
   // Küchennische; B (Skizze des Nutzers): die Wohnküche nimmt den ganzen Streifen, der Abstellraum liegt klein am Ende des Dielenarms
-  const headStores = (lay: Layout, x: Inst, wf: WF): Layout[] => {
+  // … und C (Nutzer 13.12.2026 zu A: „Auch Variante 2 sollte das Flurende nutzen indem die Zimmertür nach oben verschoben wird“ –
+  // „Unten HWR und der HWR wird WC“): auf A der kleine Raum neben der Küchennische als WC, der Abstellraum/HWR am Ende des Dielenarms
+  // (Instanz desselben Graphen mit WC an der Diele: wcTwin); C ersetzt A, wenn es regelgerecht ist
+  const wcTwins = new Map<Inst, Inst | null>();
+  const wcTwin = (x: Inst): Inst | null => {
+    if (wcTwins.has(x)) return wcTwins.get(x)!;
+    const ids = (z: Inst) => z.inst.nodes.map((n) => n.id).sort().join(',');
+    const want = [...x.inst.nodes.map((n) => n.id), 'wc'].sort().join(',');
+    const edge = (e: { a: string; b: string; kind: string }) => `${[e.a, e.b].sort().join('-')}:${e.kind}`;
+    const own = new Set(x.inst.accessEdges.map(edge));
+    const pool = [...ranked, ...(cert.headWcInstances ?? []).map((i) => prepInstance(i, params, ctx.rooms)).filter((y): y is Inst => y !== null)];
+    const t = x.inst.nodes.some((n) => n.id === 'wc') ? null : pool.find((y) => y.kitchenKind === x.kitchenKind && ids(y) === want
+      && [...own].every((k) => y.inst.accessEdges.some((e) => edge(e) === k))) ?? null;
+    wcTwins.set(x, t);
+    return t;
+  };
+  const headStores = (lay: Layout, x: Inst, wf: WF): { lay: Layout; x: Inst }[] => {
     if (!ctx.staffel) return [];
     const livingTag = x.rooms.find((r) => r.living)?.tag;
     if (!livingTag) return [];
-    const out: Layout[] = [];
+    const out: { lay: Layout; x: Inst }[] = [];
     for (const st of lay.placed) {
       const ty = x.rooms.find((r) => r.tag === st.tag)?.type;
       if (ty !== 'ABSTELL' || lay.placed.filter((p) => p.tag === st.tag).length !== 1) continue;
@@ -3673,10 +3689,11 @@ function zoneDeriveOver(ctx: SlotContext, cert: LibraryCertification, P: Profile
       const depth = r.y1 - r.y0;
       // A: kleiner Abstellraum, größere Küchennische
       const w = Math.max(STORE_LEG_MIN + 2 * HALF_INNER, Math.ceil(STAFFEL_STORE_M2 * 1e6 / depth / G) * G);
+      let aPlaced: Placed[] | null = null;
       if (r.x1 - r.x0 - w >= G) {
         const cut = left ? r.x1 - w : r.x0 + w;
-        const placed = lay.placed.map((p) => (p === st ? { tag: p.tag, rect: left ? { ...r, x0: cut } : { ...r, x1: cut } } : p === ext ? { tag: p.tag, rect: left ? { ...p.rect, x1: cut } : { ...p.rect, x0: cut } } : p));
-        out.push({ ...lay, placed, key: `${lay.key}|kopfA` });
+        aPlaced = lay.placed.map((p) => (p === st ? { tag: p.tag, rect: left ? { ...r, x0: cut } : { ...r, x1: cut } } : p === ext ? { tag: p.tag, rect: left ? { ...p.rect, x1: cut } : { ...p.rect, x0: cut } } : p));
+        out.push({ lay: { ...lay, placed: aPlaced, key: `${lay.key}|kopfA` }, x });
       }
       // B: Abstellraum ans Ende des Dielenarms im Rückband (über dem Kern liegt der Streifen, der Arm läuft neben dem Kern)
       const dTag = x.rooms.find((q) => q.type === 'DIELE')?.tag;
@@ -3703,7 +3720,14 @@ function zoneDeriveOver(ctx: SlotContext, cert: LibraryCertification, P: Profile
         else placed.push(p);
       }
       placed.push({ tag: st.tag, rect: { x0: arm.rect.x0, y0, x1: arm.rect.x1, y1 } });
-      out.push({ ...lay, placed, key: `${lay.key}|kopfB` });
+      out.push({ lay: { ...lay, placed, key: `${lay.key}|kopfB` }, x });
+      // C: auf A das WC neben der Küchennische, der Abstellraum/HWR am Ende des Dielenarms
+      const xw = aPlaced ? wcTwin(x) : null;
+      if (aPlaced && xw) {
+        const pc: Placed[] = aPlaced.map((p) => (p.tag === st.tag ? { tag: 'wc', rect: p.rect } : p.tag === dTag && p.rect === arm.rect ? { tag: p.tag, rect: below ? { ...p.rect, y1: y0 } : { ...p.rect, y0: y1 } } : p));
+        pc.push({ tag: st.tag, rect: { x0: arm.rect.x0, y0, x1: arm.rect.x1, y1 } });
+        out.push({ lay: { ...lay, placed: pc, key: `${lay.key}|kopfC` }, x: xw });
+      }
     }
     return out;
   };
@@ -3822,7 +3846,7 @@ function zoneDeriveOver(ctx: SlotContext, cert: LibraryCertification, P: Profile
               all.push({ it, ...c });
               // Fassung A ersetzt die Ausgangslage mit großem Abstellraum über dem Kern (Nutzer 13.12.2026: „mit kleinerem HWR und
               // größerer Küchennische“) – die Ausgangslage fällt weg, sobald A regelgerecht ist
-              const pushHead = (base: Layout, x: Inst, baseCost: number): void => { for (const hl of headStores(base, x, c.wf)) {
+              const pushHead = (base: Layout, x0: Inst, baseCost: number): void => { for (const { lay: hl, x } of headStores(base, x0, c.wf)) {
                 const evH = evaluate(hl.placed, x, c.wf, params, ctx.rooms, tier);
                 if ('ruleId' in evH) continue;
                 if (tier === 3) evH.wetTier = !('ruleId' in evaluate(hl.placed, x, c.wf, params, ctx.rooms, 2, true));
@@ -3831,6 +3855,10 @@ function zoneDeriveOver(ctx: SlotContext, cert: LibraryCertification, P: Profile
                 all.push({ it: x, wf: c.wf, lay: hl, ev: evH });
                 if (hl.key.endsWith('|kopfA')) {
                   const i = all.findIndex((q) => q.lay === base && q.it === x);
+                  if (i >= 0) all.splice(i, 1);
+                }
+                if (hl.key.endsWith('|kopfC')) {
+                  const i = all.findIndex((q) => q.lay.key === `${base.key}|kopfA` && q.it === x0);
                   if (i >= 0) all.splice(i, 1);
                 }
               } };

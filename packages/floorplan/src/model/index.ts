@@ -1749,6 +1749,9 @@ export interface LibraryCertification {
   bindings: ContractBinding[];
   coverage: CoverageEntry[];
   errors: Rejection[];                // authoring errors (also failing CI tests)
+  /** Staffelgeschoss am Kernkopf (gen/unit/zones.ts headStores, Nutzer 13.12.2026): Instanzen der Vorlagenvariante „Gäste-WC“ für
+   * die Fassung mit WC neben der Küchennische; nur in der Zonen-Suche, nie als eigene Suche */
+  headWcInstances?: CertifiedInstance[];
 }
 
 // =====================================================================================
