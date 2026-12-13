@@ -168,6 +168,21 @@ export function planArea(p: FloorplanDTO | undefined): number {
   return Math.abs(a) / 2;
 }
 
+/**
+ * Staffelgeschoss mit eigenem Umriss (Eckabschnitt): Fläche ohne Wohnung in m², wenn der Plan mehr als STAGE_AREA_TOL des Umrisses
+ * auslässt – sonst null. Formenmatrix 13.12.2026: am 15 m tiefen Winkel trägt nur die freie Suche, sie lässt den kurzen Schenkel
+ * (4,1 × 13 m, 53 m²) aus; der Nutzer soll das sehen statt eines scheinbar vollständigen Plans.
+ */
+export function staffelGap(geom: FloorplanBlockGeometry | undefined, plan: FloorplanDTO | undefined): number | null {
+  const o = (geom?.['staffel'] as { outline?: { x: number; y: number }[] } | undefined)?.outline;
+  if (!o || o.length < 3 || !plan?.variants.length) return null;
+  let a = 0;
+  for (let i = 0; i < o.length; i++) a += o[i]!.x * o[(i + 1) % o.length]!.y - o[(i + 1) % o.length]!.x * o[i]!.y;
+  const want = Math.abs(a) / 2;
+  const got = planArea(plan);
+  return got > 0 && got < want * (1 - STAGE_AREA_TOL) ? Math.round(want - got) : null;
+}
+
 /** Plan mit mindestens einer regelkonformen Variante (ältere DTOs ohne Feld `conform` gelten als regelkonform) */
 function conformPlan(p: FloorplanDTO | undefined): boolean {
   return !!p?.variants.some((v) => v.conform !== false);
@@ -214,6 +229,8 @@ export interface BlockJob {
   reason?: string;
   /** schiefe Ecke: in gerade Teilstücke geteilt */
   split?: boolean;
+  /** Staffelgeschoss: Fläche ohne Wohnung in m² (staffelGap) */
+  gapM2?: number;
   plan?: FloorplanDTO;
   /** Teilstücke (1 ohne schiefe Ecke); je Teilstück eigener Cache-Eintrag */
   parts: PartJob[];
@@ -582,7 +599,7 @@ export class FloorplanService {
       generatorVersion: this.mod?.generatorVersion() ?? null,
       // Regel UMW-L12: Blöcke mit neu abgeleiteter Teilung und Laubengang-Alternative (Bericht)
       noiseTeilung: job.noise ? { blocks: job.noise.blocks, alternative: job.noise.alternative ?? null } : null,
-      blocks: job.blocks.map((b) => ({ blockIndex: b.blockIndex, status: b.status, reason: b.reason ?? null, split: b.split ?? false, plan: b.plan ?? null, preview: b.plan ? null : (b.preview ?? null), ...(b.teilungAlt ? { teilungAlt: b.teilungAlt } : {}) })),
+      blocks: job.blocks.map((b) => ({ blockIndex: b.blockIndex, status: b.status, reason: b.reason ?? null, split: b.split ?? false, plan: b.plan ?? null, preview: b.plan ? null : (b.preview ?? null), ...(b.teilungAlt ? { teilungAlt: b.teilungAlt } : {}), ...(b.gapM2 ? { gapM2: b.gapM2 } : {}) })),
     };
   }
 
@@ -686,6 +703,9 @@ export class FloorplanService {
       else delete b.split;
       if (b.best.depth > 0) b.teilungAlt = b.best.depth;
       else delete b.teilungAlt;
+      const gap = b.blockIndex >= STAFFEL_BLOCK ? staffelGap(b.geom, b.plan) : null;
+      if (gap) b.gapM2 = gap;
+      else delete b.gapM2;
       delete b.best;
       delete b.preview;
       return false;
@@ -738,6 +758,9 @@ export class FloorplanService {
       const hint = 'Die Wohnungsteilung dieses Punkthauses stammt aus einer älteren Version (Kern ohne Stichflur) – bitte den Baukörper neu generieren und die Grundrisse danach berechnen.';
       b.plan = { ...b.plan, notice_de: b.plan.notice_de ? `${b.plan.notice_de} ${hint}` : hint };
     }
+    const gap = b.blockIndex >= STAFFEL_BLOCK ? staffelGap(b.geom, b.plan) : null;
+    if (gap) b.gapM2 = gap;
+    else delete b.gapM2;
     delete b.preview;
     b.status = status;
     for (const p of b.parts) delete p.input;

@@ -437,7 +437,7 @@
             </button>
           {:else}
             <button type="button" class="sec-row" class:on={focus === b.blockIndex} aria-pressed={focus === b.blockIndex} onclick={() => toggleSection(b.blockIndex)}>
-              <span class="sec">{blockName(b.blockIndex)}{#if editedBlock(b.blockIndex)}<span class="edited-tag small">{t('Edited')}</span>{/if}{#if b.split}<span class="approx" title={t('Oblique corner: planned as two straight arms, the wedge at the outer corner stays free.')}> · {t('corner split')}</span>{/if}</span>
+              <span class="sec">{blockName(b.blockIndex)}{#if editedBlock(b.blockIndex)}<span class="edited-tag small">{t('Edited')}</span>{/if}{#if b.split}<span class="approx" title={t('Oblique corner: planned as two straight arms, the wedge at the outer corner stays free.')}> · {t('corner split')}</span>{/if}{#if b.gapM2}<span class="approx" title={t('{n} m² of this storey stay without an apartment: no floor plan covers the whole outline.', { n: b.gapM2 })}> · {t('{n} m² unplanned', { n: b.gapM2 })}</span>{/if}</span>
               {#if b.plan?.variants.length}
                 <span class="muted">{t('Variant {i} of {n}', { i: ci + 1, n: b.plan.variants.length })}{#if b.plan.variants[ci] && !b.plan.variants[ci].conform} · <span class="bad">{t('not compliant')}</span>{/if}</span>
               {:else}

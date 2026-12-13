@@ -5587,5 +5587,7 @@ const dict: Record<string, string> = {
   "Cut line": "Schnittlinie",
   "Drag a line across a unit to split it there. Hold Shift for a horizontal or vertical line.": "Linie über eine Wohnung ziehen, um sie dort zu teilen. Mit Umschalt waagrecht oder senkrecht.",
   "Snapped: {hint}": "Eingerastet: {hint}",
+  "{n} m² unplanned": "{n} m² ohne Wohnung",
+  "{n} m² of this storey stay without an apartment: no floor plan covers the whole outline.": "{n} m² dieses Geschosses bleiben ohne Wohnung: Kein Grundriss deckt den ganzen Umriss.",
 };
 export default dict;

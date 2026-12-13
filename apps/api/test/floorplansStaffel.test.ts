@@ -7,7 +7,7 @@ import { DEFAULT_UNIT_DISTRIBUTION, regenerateBuilding } from '@plotra/engine';
 import { STAFFEL_BLOCK, STAFFEL_MIX, STAFFEL_MIX_SMALL } from '@plotra/engine/staffel';
 import { closeContext, createApp, createContext } from '../src/app.js';
 import type { Ctx } from '../src/context.js';
-import { betterStage, byShaftMatch, loadFloorplan, planArea, staffelJobs, withoutBalconies } from '../src/lib/floorplans.js';
+import { betterStage, byShaftMatch, loadFloorplan, planArea, staffelGap, staffelJobs, withoutBalconies } from '../src/lib/floorplans.js';
 import { DEMO_EMAIL } from '../src/seed.js';
 
 const PASSWORD = 'demo-password-123';
@@ -245,4 +245,18 @@ describe('Staffelgeschoss am Winkelbau: kein ausgelassener Schenkel', () => {
     expect(v.outline.length).toBeGreaterThan(4);
     expect(v.units.length).toBe(3);
   }, 1_200_000);
+});
+
+describe('Staffelgeschoss: Fläche ohne Wohnung wird gemeldet', () => {
+  const sq = (w: number, h: number) => [{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }];
+  const plan = (o: { x: number; y: number }[]) => ({ schema: 'plotra-floorplan/1', buildingId: 'b', blockIndex: 3001, variants: [{ outline: o }], notice_de: null, attribution: null }) as never;
+  // L-Umriss 276 m² (15 m tiefer Winkel, Formenmatrix 13.12.2026), beplant nur das Rechteck 17,125 × 13 m
+  const L = [{ x: 0, y: 4.125 }, { x: 4.125, y: 4.125 }, { x: 4.125, y: 0 }, { x: 17.125, y: 0 }, { x: 17.125, y: 17.125 }, { x: 0, y: 17.125 }];
+  it('Lücke über der Toleranz: gerundete Quadratmeter; voller Plan, gerader Abschnitt und Abschnitt ohne Plan: null', () => {
+    const geom = { centerline: [], width: 13, staffel: { cores: [], outline: L } } as never;
+    expect(staffelGap(geom, plan(sq(17.125, 13)))).toBe(54);
+    expect(staffelGap(geom, plan(L))).toBeNull();
+    expect(staffelGap({ centerline: [], width: 13 } as never, plan(sq(17.125, 13)))).toBeNull();
+    expect(staffelGap(geom, { schema: 'x', buildingId: 'b', blockIndex: 3001, variants: [], notice_de: null, attribution: null } as never)).toBeNull();
+  });
 });
