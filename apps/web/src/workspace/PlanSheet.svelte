@@ -54,7 +54,9 @@
   import SheetViewControls from './SheetViewControls.svelte';
   import { planEditApiFor } from '../lib/workspace/planEditApi';
   import { applyPlanOps, clampDoorT, dtoRoomOf, freeDoorT, furnitureBack, partOfDoor, partOfFurniture, partOfRoom, placeFurniture, rotateFurniture, toModel, type PlanIssue, type PlanOp } from '../lib/workspace/planEdit';
-  import { fpModelToBuilding, parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWall, type FpModelWindow, type FpUnit } from '../lib/workspace/floorPlanDto';
+  import { fpModelToBuilding, parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWall, type FpModelWindow, type FpUnit, type FpModelBalcony } from '../lib/workspace/floorPlanDto';
+  import { clampBalconyT, isRecess, LOGGIA_DEPTH_M, snapLoggia, wallOutside } from '@plotra/planedit/planBalcony';
+  import { LOGGIA_PULL_IN_M, LOGGIA_PULL_OUT_M } from '../lib/workspace/facadeEditModel';
   import { editableParts } from '@plotra/planedit/planSharedRooms';
   import { WALL_GRID_M, roomDepths, toLocal, wallChain, wallCollapses, wallMoveRange, type WallChain, type WallCollapse } from '../lib/workspace/planWall';
   import { NEW_DOOR } from '../lib/workspace/planRoomEdit';
@@ -1916,7 +1918,8 @@
     | (GrabCommon & { kind: 'furniture'; f: FpModelFurniture; back0: FpModelPt; p0: FpModelPt })
     | (GrabCommon & { kind: 'door'; d: FpModelDoor; s0: number })
     | (GrabCommon & { kind: 'window'; f: FpModelWindow; s0: number })
-    | (GrabCommon & { kind: 'wall'; chain: WallChain; p0: FpModelPt });
+    | (GrabCommon & { kind: 'wall'; chain: WallChain; p0: FpModelPt })
+    | (GrabCommon & { kind: 'balcony'; b: FpModelBalcony; w: FpModelWall; p0: FpModelPt; blocked?: boolean });
   let grab: Grab | null = null;
 
   // ---- E1: Fang und Maßeingabe (Dok. 57) ----
@@ -2006,6 +2009,7 @@
   }
   /** Maßeingabe zum laufenden Ziehen (nur Anzeige) */
   function dimOfGrab(g: Grab): Pick<DimSession, 'blockIndex' | 'fields' | 'apply'> | null {
+    if (g.kind === 'balcony') return null;
     if (g.kind === 'wall') return dimFor({ kind: 'wall', blockIndex: g.blockIndex, part: g.part, variant: g.variant, id: g.id, chain: g.chain }, g.op);
     if (g.kind === 'furniture') return dimFor({ kind: 'furniture', blockIndex: g.blockIndex, part: g.part, variant: g.variant, f: g.f }, g.op);
     if (g.kind === 'door') return g.op?.op === 'door.rehost' ? null : dimFor({ kind: 'door', blockIndex: g.blockIndex, part: g.part, d: g.d }, g.op);
@@ -2267,7 +2271,7 @@
       target.setPointerCapture(pid);
       return true;
     }
-    const kind = el.dataset.fpKind as 'furniture' | 'door' | 'wall' | 'window';
+    const kind = el.dataset.fpKind as 'furniture' | 'door' | 'wall' | 'window' | 'balcony';
     const id = el.dataset.fp ?? '';
     const blockIndex = Number(el.dataset.block);
     const item = detailed.find((x) => x.blockIndex === blockIndex);
@@ -2330,6 +2334,14 @@
       if (!part || !f || !p0) return true;
       planEditor.selection = { key: planEditKey(building.id, blockIndex), kind, id };
       grab = { kind, id, blockIndex, part, variant, geom: snapGeometry(part, variant.units), f, s0: alongWall(part, f, p0), x: e.clientX, y: e.clientY, moved: false, op: null };
+    } else if (kind === 'balcony') {
+      // Balkon bzw. eingezogene Loggia (Nutzer 13.12.2026): in die Wohnung ziehen → Loggia, hinaus → Balkon, längs → verschieben
+      const part = parts.find((p) => p.balconies.some((b) => b.id === id));
+      const b = part?.balconies.find((x) => x.id === id);
+      const w = b?.facadeWallId ? part?.walls.find((x) => x.id === b.facadeWallId) : undefined;
+      const p0 = part ? modelPoint(part, e.clientX, e.clientY) : null;
+      if (!part || !b || !w || !p0) return true;
+      grab = { kind, id, blockIndex, part, variant, geom: snapGeometry(part, variant.units), b, w, p0, x: e.clientX, y: e.clientY, moved: false, op: null };
     } else {
       const part = partOfDoor(parts, id);
       const d = part?.doors.find((x) => x.id === id);
@@ -2597,6 +2609,25 @@
           if (!hadAbsorb) noteRoom(plan.sliver ? t('Release to add the narrow strip of the {from} to the {into}.', { from: plan.fromLabel, into: plan.intoLabel }) : t('Release to add the {from} to the {into}: a wall with a door closes off the rest of the hallway.', { from: plan.fromLabel, into: plan.intoLabel }));
         }
       }
+    } else if (grab.kind === 'balcony') {
+      const { b, w } = grab;
+      const dx = w.b[0] - w.a[0], dy = w.b[1] - w.a[1], l = Math.hypot(dx, dy) || 1;
+      const ex = dx / l, ey = dy / l;
+      const mx = q[0] - grab.p0[0], my = q[1] - grab.p0[1];
+      // Versatz längs der Wand und nach innen (Normale links von a→b, Innenseite = Gegenseite von wallOutside)
+      const along = mx * ex + my * ey;
+      const inward = -wallOutside(grab.part, w) * (mx * -ey + my * ex);
+      const want = b.t + along;
+      grab.blocked = false;
+      if (!isRecess(b) && inward > LOGGIA_PULL_IN_M) {
+        const sn = snapLoggia(grab.part, b, want, Math.max(b.depth, LOGGIA_DEPTH_M));
+        grab.op = sn ? { op: 'balcony.set', id: grab.id, kind: 'loggia', t: sn.t, width: sn.width, depth: sn.depth } : null;
+        grab.blocked = !sn;
+      } else if (isRecess(b) && inward < -LOGGIA_PULL_OUT_M) grab.op = { op: 'balcony.set', id: grab.id, kind: 'balcony', t: Math.round(want * 1000) / 1000 };
+      else {
+        const tt = clampBalconyT(grab.part, b, want);
+        grab.op = tt === null || Math.abs(tt - b.t) < 0.001 ? null : { op: 'balcony.move', id: grab.id, t: tt };
+      }
     } else if (grab.kind === 'window') {
       const partner = windowPartner(grab.part, grab.f);
       // Mitte auf dem Achsraster der Fassade nach der Generatorregel (Alt: frei wie bisher, mit den Fängen)
@@ -2705,6 +2736,11 @@
     dragging = false;
     snapFb = null;
     if (dim && !dim.editing) dim = null;
+    if (g.kind === 'balcony' && g.moved && !g.op) {
+      planEditor.setPreview(building.id, g.blockIndex, null);
+      if (g.blocked) noteRoom(t('No room for a loggia here: the room behind is too narrow.'));
+      return true;
+    }
     if (g.moved && g.op && g.absorb) {
       editBlock = g.blockIndex;
       if (planEditor.pushGroup(building.id, g.blockIndex, [...(g.pre ?? []), g.op], 'absorb')) noteRoom(t('{into} now reaches the wall ({area} m²); the {from} keeps a door to it.', { into: g.absorb.intoLabel, from: g.absorb.fromLabel, area: formatNumber(g.absorb.areaM2, 1) }));

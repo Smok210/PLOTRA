@@ -18,6 +18,7 @@ import { ASPECT_SEVERE } from '@/rules';
 import { stichLast, trimStich } from './stich';
 import { SKEW_CHAIN_COST, SKEW_CHAIN_TERM } from './skewJoint';
 import { wohnflurVariant } from './wohnflur';
+import { loggiaCutVariant } from './loggiaCut';
 import { strategyDerive } from './strategies';
 
 export {
@@ -81,6 +82,8 @@ function severeAspect(d: UnitDerivation, P: ProfileView): boolean {
 }
 /** RFC 017 § 11: share of the zone-search budget for the Loggiaband beside pattern layouts without loggia (only the loggia pass; ANNAHME, run time – G9-SN finds no band at 0,25 or 0,5, measured 05.11.2026) */
 const LOGGIA_BESIDE_SHARE = 0.25;
+/** Nutzer 13.12.2026: unit depth (mm) from which the loggia cut is offered – 14-m-Gebäude (Wohnungstiefe ≈ 13,3 m) */
+const LOGGIA_CUT_FROM_MM = 13000;
 /** Dreispänner-Mitte nach Büroskizze (library/einseitig.ts): its slots also get the zone search (variety) */
 const MITTE_ID = 'Z3-2Zi-MITTE-a';
 const DESIGN_FLAG_DE: Record<Fx2Rule, string> = {
@@ -529,6 +532,18 @@ function deriveUncached(ctx: SlotContext, lib: readonly UnitPattern[], cert: Lib
       if (wf) withWf.push(wf);
     }
     derivations = withWf.slice(0, Math.max(derivations.length, budget.derivationsPerContext));
+  }
+  // Nutzer 13.12.2026 (Loggien bei tiefen Baukörpern, „ab 14 oder 15 m Tiefe … direkt über den Generator“): in slots from
+  // LOGGIA_CUT_FROM_MM unit depth (14-m-Gebäude) each layout without loggia is offered with a loggia cut into the living
+  // room at the day facade (loggiaCut.ts), directly before its base layout; the floor score decides
+  if (opts.freisitz !== 'balkon' && f.D >= LOGGIA_CUT_FROM_MM) {
+    const withCut: UnitDerivation[] = [];
+    for (const d of derivations) {
+      const lc = loggiaCutVariant(d, ctx, params);
+      if (lc) withCut.push(lc);
+      withCut.push(d);
+    }
+    derivations = withCut;
   }
   if (provCands.length) {
     // within the context budget: the provisional layout takes the place of the last regular one when the list is full
