@@ -1148,6 +1148,9 @@ export interface ProjectOptions {
   wheelchairUnits?: boolean;
   /** Fassadenraster (Dok. 94 §7 Schritt 1): Feldmaß und Formatfamilie der Fensterbreiten (Rohbau, mm); nur gesetzt, wenn gewählt */
   facadeGrid?: FacadeGridOption;
+  /** Anrechnung von Balkonen und Loggien auf die Wohnfläche (§ 4 Nr. 4 WoFlV: in der Regel ein Viertel, höchstens die Hälfte;
+   *  Nutzer 13.12.2026 „Freisitze einstellbar zu 1/4 oder 1/2 der Wohnfläche anrechnen“). Nur gesetzt, wenn ≠ law.woflv-Vorgabe. */
+  freisitzShare?: number;
 }
 
 /** Dok. 78 § 2.2: Brandschutzweg im Hochhaus. A baulich ohne Sprinkler (Sicherheitstreppenraum außen am offenen Gang),
@@ -1247,6 +1250,9 @@ export interface ProjectOptionsInput {
   wheelchairUnits?: boolean;
   /** Fassadenraster (Dok. 94 §7 Schritt 1): Feldmaß und Formatfamilie der Fensterbreiten (Rohbau, mm); nur gesetzt, wenn gewählt */
   facadeGrid?: FacadeGridOption;
+  /** Anrechnung von Balkonen und Loggien auf die Wohnfläche (§ 4 Nr. 4 WoFlV: in der Regel ein Viertel, höchstens die Hälfte;
+   *  Nutzer 13.12.2026 „Freisitze einstellbar zu 1/4 oder 1/2 der Wohnfläche anrechnen“). Nur gesetzt, wenn ≠ law.woflv-Vorgabe. */
+  freisitzShare?: number;
 }
 
 /** Office defaults (decision 2026-10-30, D1–D4; RFC 012; RFC 013; RFC 014; RFC 017 E3). Single source for UI defaults and core.resolveProjectOptions(). */

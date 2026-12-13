@@ -5690,6 +5690,10 @@ const dict: Record<string, string> = {
   "Upper floor dashed": "Övre plan streckat",
   "Stair cores at the facade always stay flush. The switch also keeps the core side flush for free-standing cores (point houses).": "Trapphus vid fasaden ligger alltid i liv. Reglaget håller kärnsidan i liv även för fristående kärnor (punkthus).",
   "Drag outwards to let the loggia project beyond the facade like a balcony": "Dra utåt: loggian skjuter ut från fasaden som en balkong",
-  "Drag the corner to slant the loggia": "Dra i hörnet för att göra loggian sned"
+  "Drag the corner to slant the loggia": "Dra i hörnet för att göra loggian sned",
+  "Balconies and loggias in the living area": "Balkonger och loggior i bostadsytan",
+  "one quarter (usual)": "en fjärdedel (vanligt)",
+  "one half (maximum)": "hälften (högst)",
+  "Balconies ½": "Balkonger ½",
 };
 export default dict;

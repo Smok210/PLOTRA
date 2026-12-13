@@ -264,7 +264,7 @@ export function detailFloor(asm: FloorAssembly, cert: LibraryCertification, P: P
       if (loggiaLeaf) {
         // RFC 017: loggia from the leaf; the rooms beside it get pseudo facades on the loggia walls for their windows
         const att = attachRoom(u, attachTag);
-        const fs = loggiaFromLeaf(unitId, loggiaLeaf, allWalls, asm.plate.facades, P, att?.id ?? '');
+        const fs = loggiaFromLeaf(unitId, loggiaLeaf, allWalls, asm.plate.facades, P, att?.id ?? '', options.freisitzShare);
         u.freisitz = [fs];
         unitFacades = [...facadesAll, ...loggiaFacades(fs, loggiaLeaf, asm.plate.facades, T.outer)];
         // (same edges as before the net rooms: the Freisitz id is makeId('fs', unitId))
@@ -272,7 +272,7 @@ export function detailFloor(asm: FloorAssembly, cert: LibraryCertification, P: P
       } else {
         // Nutzer 03.11.2026: no balcony in the inner corner in front of another unit
         const neighbours = asm.slots.filter((s) => s.id !== p.slotId).flatMap((s) => s.rects);
-        u.freisitz = placeFreisitz(u, plateFacades, P, { ...(attachTag ? { attachTag } : {}), neighbours });
+        u.freisitz = placeFreisitz(u, plateFacades, P, { ...(attachTag ? { attachTag } : {}), neighbours, ...(options.freisitzShare ? { share: options.freisitzShare } : {}) });
         const att = u.freisitz[0] ? u.rooms.find((r) => r.id === u.freisitz[0]?.attachedRoomId) : undefined;
         u.trace.push(u.freisitz.length
           ? trace('detail', 'FREISITZ_PLACED', `Freisitz (Balkon) an ${att?.label_de ?? 'Wohnen'}, Tiefe ${fmtM(u.freisitz[0]!.depth)}`, ['C-S9'], { unitId })

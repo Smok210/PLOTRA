@@ -5690,6 +5690,10 @@ const dict: Record<string, string> = {
   "Upper floor dashed": "Verdieping gestreept",
   "Stair cores at the facade always stay flush. The switch also keeps the core side flush for free-standing cores (point houses).": "Trappenhuizen aan de gevel blijven altijd in lijn. De schakelaar houdt ook bij vrijstaande kernen (punthuizen) de kernzijde in lijn.",
   "Drag outwards to let the loggia project beyond the facade like a balcony": "Naar buiten slepen: de loggia steekt als een balkon buiten de gevel uit",
-  "Drag the corner to slant the loggia": "Hoek slepen: de loggia wordt schuin"
+  "Drag the corner to slant the loggia": "Hoek slepen: de loggia wordt schuin",
+  "Balconies and loggias in the living area": "Balkons en loggia's in het woonoppervlak",
+  "one quarter (usual)": "een kwart (gebruikelijk)",
+  "one half (maximum)": "de helft (maximaal)",
+  "Balconies ½": "Balkons ½",
 };
 export default dict;

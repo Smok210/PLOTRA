@@ -25,6 +25,9 @@ export type WindSetting = number | null;
 /** Wahl des Nutzers für die Windrichtung: 'auto' = nicht übersteuert (Wert aus den Stationsdaten des Standorts, sonst Annahme) */
 export type WindChoice = 'auto' | WindSetting;
 
+/** Anrechnung der Freisitze auf die Wohnfläche: ein Viertel (Regel nach § 4 Nr. 4 WoFlV) oder die Hälfte (Nutzer 13.12.2026) */
+export type FreisitzShare = 0.25 | 0.5;
+
 const STREET_NOISE: readonly StreetNoiseSetting[] = ['auto', 'quiet', 'moderate', 'loud', 'very_loud'];
 
 /**
@@ -35,6 +38,8 @@ export interface SiteOverrides {
   state?: LegalState;
   wind?: WindSetting;
   streetNoise?: StreetNoise;
+  /** Balkone und Loggien zur Hälfte auf die Wohnfläche (§ 4 Nr. 4 WoFlV); fehlt = ein Viertel (Regel) */
+  freisitzShare?: 0.5;
 }
 
 /** Gespeicherte Übersteuerungen prüfen (fremde oder alte Werte fallen weg) */
@@ -45,6 +50,7 @@ export function validOverrides(v: unknown): SiteOverrides {
   if (o['wind'] === null || (typeof o['wind'] === 'number' && WIND_DIRS.includes(o['wind']))) out.wind = o['wind'] as WindSetting;
   const n = validStreetNoise(o['streetNoise']);
   if (n !== 'auto') out.streetNoise = n;
+  if (o['freisitzShare'] === 0.5) out.freisitzShare = 0.5;
   return out;
 }
 
@@ -130,7 +136,7 @@ export function buildingSignature(b: BuildingObject): string {
  * für den Wind „automatisch“ (kein Gradwert): der Server bestimmt ihn je Projektstandort; ein Ergebnis wird nicht veraltet, nur
  * weil die Auskunft zur Windrichtung erst nach dem Start der Berechnung eintrifft.
  */
-export function planSignature(b: BuildingObject, legalState: LegalState, streetNoise: StreetNoiseSetting, wind: WindChoice): string {
+export function planSignature(b: BuildingObject, legalState: LegalState, streetNoise: StreetNoiseSetting, wind: WindChoice, freisitzShare: FreisitzShare = 0.25): string {
   // Fassadenraster (Dok. 94): nur angehängt, wenn gewählt – ohne Raster bleiben die bisherigen Signaturen gültig
   // Seit 13.12.2026 ist das Raster die Vorgabe: ohne Wahl kein Anhang (ältere Ergebnisse bleiben gültig, neue rechnen mit Raster),
   // „wie im Grundriss“ ausdrücklich gewählt = `grid:none`
@@ -139,7 +145,7 @@ export function planSignature(b: BuildingObject, legalState: LegalState, streetN
   // Raster je Seite (13.12.2026): nur angehängt, wenn eine Seite ein eigenes hat
   const sides = planGridOption(fd)?.sides;
   const sideSig = sides ? `|sides:${Object.entries(sides).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, g]) => `${k}=${g ? g.fieldMm : 'none'}`).join(',')}` : '';
-  return `${buildingSignature(b)}|${JSON.stringify([legalState, environmentBody(streetNoise, wind)])}${grid ? `|grid:${grid.fieldMm}:${grid.widthsMm.join(',')}` : fd?.grid === 'plan' ? '|grid:none' : ''}${sideSig}`;
+  return `${buildingSignature(b)}|${JSON.stringify([legalState, environmentBody(streetNoise, wind)])}${grid ? `|grid:${grid.fieldMm}:${grid.widthsMm.join(',')}` : fd?.grid === 'plan' ? '|grid:none' : ''}${sideSig}${freisitzShare === 0.5 ? '|fs:0.5' : ''}`;
 }
 
 function validStreetNoise(v: unknown): StreetNoiseSetting {
@@ -271,9 +277,19 @@ class DetailedPlans {
     this.saveOverrides(d === 'auto' ? rest : validOverrides({ ...rest, wind: d }));
   }
 
+  /** Freisitze auf die Wohnfläche: ein Viertel (Regel) oder die Hälfte */
+  get freisitzShare(): FreisitzShare {
+    return this.overrides.freisitzShare ?? 0.25;
+  }
+  setFreisitzShare(v: FreisitzShare) {
+    const { freisitzShare: _f, ...rest } = this.overrides;
+    void _f;
+    this.saveOverrides(v === 0.5 ? { ...rest, freisitzShare: 0.5 } : rest);
+  }
+
   /** Signatur für den Baukörper mit den aktuellen Einstellungen */
   signatureOf(b: BuildingObject): string {
-    return planSignature(b, this.legalState, this.streetNoise, this.windChoice);
+    return planSignature(b, this.legalState, this.streetNoise, this.windChoice, this.freisitzShare);
   }
 
   entry(buildingId: string): Entry | undefined {
@@ -399,6 +415,7 @@ class DetailedPlans {
         effort,
         ...(Object.keys(mix).length ? { mix } : {}),
         ...environmentBody(this.streetNoise, this.windChoice),
+        ...(this.freisitzShare === 0.5 ? { freisitzShare: 0.5 as const } : {}),
         ...(scenarioPrisms.length ? { scenarioPrisms } : {}),
         ...(opts.userProjectDefaults ? { userProjectDefaults: opts.userProjectDefaults } : {}),
         ...(planGridOption(b.properties?.facadeDesign as FacadeDesign | undefined) ? { facadeGrid: planGridOption(b.properties?.facadeDesign as FacadeDesign | undefined)! } : {})

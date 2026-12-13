@@ -107,4 +107,11 @@ describe('RFC 019: group weights (presets and own setting)', () => {
     expect(one.verkehr / one.licht).toBeCloseTo(GROUP_WEIGHTS.verkehr / GROUP_WEIGHTS.licht, 9);
     expect(sum(one)).toBeCloseTo(1, 9);
   });
+
+  it('freisitzShare: only one half is kept, one quarter is the rule (hashes stable)', () => {
+    expect(resolveProjectOptions({ freisitzShare: 0.5 }).freisitzShare).toBe(0.5);
+    expect(resolveProjectOptions({ freisitzShare: 0.25 }).freisitzShare).toBeUndefined();
+    expect(resolveProjectOptions({ freisitzShare: 0.8 }).freisitzShare).toBeUndefined();
+    expect(resolveProjectOptions({}).freisitzShare).toBeUndefined();
+  });
 });

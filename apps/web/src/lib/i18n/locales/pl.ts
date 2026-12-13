@@ -5690,6 +5690,10 @@ const dict: Record<string, string> = {
   "Upper floor dashed": "Piętro linią przerywaną",
   "Stair cores at the facade always stay flush. The switch also keeps the core side flush for free-standing cores (point houses).": "Klatki schodowe przy elewacji zawsze pozostają w licu. Przełącznik utrzymuje w licu stronę trzonu także przy trzonach wolnostojących (punktowce).",
   "Drag outwards to let the loggia project beyond the facade like a balcony": "Przeciągnij na zewnątrz: loggia wysunie się poza elewację jak balkon",
-  "Drag the corner to slant the loggia": "Przeciągnij narożnik, aby ukosować loggię"
+  "Drag the corner to slant the loggia": "Przeciągnij narożnik, aby ukosować loggię",
+  "Balconies and loggias in the living area": "Balkony i loggie w powierzchni mieszkalnej",
+  "one quarter (usual)": "jedna czwarta (zwykle)",
+  "one half (maximum)": "połowa (maksymalnie)",
+  "Balconies ½": "Balkony ½",
 };
 export default dict;

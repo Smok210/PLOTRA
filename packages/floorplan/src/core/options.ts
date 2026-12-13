@@ -88,6 +88,8 @@ export function resolveProjectOptions(input?: ProjectOptionsInput | null): Proje
     ...(input?.wheelchairUnits === true ? { wheelchairUnits: true } : {}),
     // Fassadenraster (Dok. 94): Feld 1,875–6,0 m, bis zu drei Okta-Breiten 0,76–3,01 m; nur gesetzt, wenn gültig (Hashes stabil)
     ...(facadeGrid(input?.facadeGrid) ? { facadeGrid: facadeGrid(input?.facadeGrid)! } : {}),
+    // Freisitze auf die Wohnfläche: ein Viertel bis zur Hälfte (§ 4 Nr. 4 WoFlV); nur gesetzt, wenn ≠ ein Viertel (Hashes stabil)
+    ...(typeof input?.freisitzShare === 'number' && input.freisitzShare > 0.2501 && input.freisitzShare <= 0.5 ? { freisitzShare: input.freisitzShare } : {}),
     ...(typeof input?.skewRoomMinScale === 'number' && input.skewRoomMinScale > 1.0001 ? { skewRoomMinScale: Math.min(1.15, input.skewRoomMinScale) } : {}),
   };
 }
