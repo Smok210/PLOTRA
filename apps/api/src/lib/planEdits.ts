@@ -79,6 +79,9 @@ const planOpSchema = z.discriminatedUnion('op', [
   z.object({ ...group, op: z.literal('furniture.swap'), id, type: furnitureType, w: size, d: size, t: num, offset: num, rotation: num, refWallId: id.nullable().optional() }),
   // Fenster (Rohbaubreite 0,5–4 m, Brüstung 0–2 m) und Türen (Rohbaubreite, Dreh- bzw. Schiebetür, andere Wand)
   z.object({ ...group, op: z.literal('window.move'), id, t: num }),
+  // Balkone und Loggien (planBalcony.ts): verschieben, Balkon ↔ Loggia (Breite 1,5–12 m, Tiefe 1,25–2,5 m)
+  z.object({ ...group, op: z.literal('balcony.move'), id, t: num }),
+  z.object({ ...group, op: z.literal('balcony.set'), id, kind: z.enum(['balcony', 'loggia']), t: num.optional(), width: z.number().min(1.5).max(12).optional(), depth: z.number().min(1.25).max(2.5).optional() }),
   z.object({ ...group, op: z.literal('window.resize'), id, width: windowWidth, t: num.optional() }),
   z.object({ ...group, op: z.literal('window.add'), id, wallId: id, t: num, width: windowWidth, sill: sill.optional(), frenchDoor: z.boolean().optional() }),
   z.object({ ...group, op: z.literal('window.remove'), id }),
@@ -139,6 +142,8 @@ export const PLAN_OP_NAMES = [
   'room.set',
   'core.move',
   'shaft.move',
+  'balcony.move',
+  'balcony.set',
 ] as const;
 
 export interface PlanEdit {

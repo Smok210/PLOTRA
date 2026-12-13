@@ -339,6 +339,12 @@ export function facadeGridOption(d: { grid?: FacadeGrid } | null | undefined): {
   return g && g !== 'plan' && g in GRID_SPEC ? { ...GRID_SPEC[g], widthsMm: [...GRID_SPEC[g].widthsMm] } : null;
 }
 
+/** Vorgabe des Rasters, wenn die Gestaltung keins nennt: gleichmäßige Felder wie bei Baukörpern ohne Grundriss (Nutzer 13.12.2026) */
+export const DEFAULT_FACADE_GRID: FacadeGrid = 'narrow';
+/** Raster für neue Grundrisse: die Wahl der Gestaltung, sonst die Vorgabe; `plan` schaltet es ab */
+export const planGridOption = (d: { grid?: FacadeGrid } | null | undefined): { fieldMm: number; widthsMm: number[] } | null =>
+  facadeGridOption({ grid: d?.grid ?? DEFAULT_FACADE_GRID });
+
 export type Railing = 'glass' | 'bars' | 'solid';
 export const RAILINGS: readonly Railing[] = ['glass', 'bars', 'solid'];
 

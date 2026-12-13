@@ -14,6 +14,7 @@ import { NEW_DOOR, graphCapable, graphDrawWall, graphMoveCore, graphMoveNode, gr
 import { clearGraphFailure, lastGraphFailure, nextUnitType, setGraphFailure, type GraphEditResult } from './planGraph/sync.js';
 import { opFailure, restoreOpFailure } from './planGraph/ops.js';
 import { applyOpeningOp, checkOpenings, isOpeningOp, lightRoomsOf, markLightRoom, mergeOpeningOps, type OpeningIssueCode } from './planOpening.js';
+import { applyBalconyOp, finishBalconies, isBalconyOp } from './planBalcony.js';
 import { checkFacades, type FacadeIssueCode } from './planFacade.js';
 import { adjustOpenings, openingState, slideDoors, turnDoors, type OpeningState, type PlanAdjustment as OpeningAdjustment } from './planAdjust.js';
 import { carryFurniture, carryState, newHits, obstacles, type CarryState } from './planCarry.js';
@@ -941,6 +942,9 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
     } else if (isOpeningOp(op)) {
       // Fenster und Türen (planOpening.ts)
       if (!applyOpeningOp(parts, units, op, touchedWalls)) skipped++;
+    } else if (isBalconyOp(op)) {
+      // Balkone und Loggien (planBalcony.ts)
+      if (!applyBalconyOp(parts, op, touchedWalls)) skipped++;
     }
   }
   if (memo && ops.length && (!ck || ck.keys.length < ops.length)) {
@@ -950,6 +954,8 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
       adjusted: adjusted.map((a) => ({ ...a })), graphFailure: lastGraphFailure, opFailure, light: lightRoomsOf(parts)
     });
   }
+  // Freisitze und Raumflächen den bearbeiteten Balkonen nachführen (nach dem Merkstand: der hält die Operationen, nicht den Abschluss)
+  units = finishBalconies(parts, parsed, units);
   const v1 = withAreas(base, units, parts);
   const sh1 = Array.isArray(base.shafts) ? shaftsAfter(base.shafts, parsed, parts) : null;
   return { variant: sh1 && sh1 !== base.shafts ? { ...v1, shafts: sh1 } : v1, parts, touchedWalls, removed, catalog, newRooms, skipped, skippedAt, baseParts: parsed, ...(based.length ? { based } : {}), ...(adjusted.length ? { adjusted } : {}) };
@@ -1100,7 +1106,8 @@ export function roomAtFurniture(part: FpModel, v: Pick<FpVariant, 'units'>, f: F
  */
 function withAreas(base: FpVariant, units: FpUnit[], parts: FpModel[]): FpVariant {
   if (units === base.units) return { ...base, units, model: parts };
-  const sum = (u: FpUnit) => u.rooms.reduce((s, r) => s + r.areaM2, 0);
+  // Räume voll, Freisitze mit ihrer angerechneten Fläche (ändert sich, wenn ein Balkon zur Loggia wird – planBalcony.ts)
+  const sum = (u: FpUnit) => u.rooms.reduce((s, r) => s + r.areaM2, 0) + (u.freisitze ?? []).reduce((s, f) => s + f.areaM2, 0);
   const next = units.map((u) => {
     const u0 = base.units.find((x) => x.index === u.index);
     if (!u0 || u === u0) return u;

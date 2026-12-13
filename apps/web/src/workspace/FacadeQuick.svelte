@@ -4,7 +4,7 @@
   // Stil, Material, abgesetzte Geschosse, Rahmenfarbe, Fensterform, Sonnenschutz, Geländer, Gliederung. Keine Maße; die
   // Bauteile mit Zentimetern liegen in den Feinheiten (FacadeEditor.svelte).
   import {
-    DIVISIONS, DIVISION_LABEL, FACADE_GRIDS, FACADE_GRID_LABEL, FACADE_STYLES, FRAME_MATS, MAIN_STYLES, PITCHED_ROOF_MATS, WINDOW_FORMATS, WINDOW_FORMAT_LABEL, finishParts, RAILINGS, ROOF_MATS, SHADE_KINDS, TRIM_DEFAULT, TRIM_KINDS, TRIM_LABEL, WALL_MATS, matOf, partMat, resolveParts, styleOf,
+    DEFAULT_FACADE_GRID, DIVISIONS, DIVISION_LABEL, FACADE_GRIDS, FACADE_GRID_LABEL, FACADE_STYLES, FRAME_MATS, MAIN_STYLES, PITCHED_ROOF_MATS, WINDOW_FORMATS, WINDOW_FORMAT_LABEL, finishParts, RAILINGS, ROOF_MATS, SHADE_KINDS, TRIM_DEFAULT, TRIM_KINDS, TRIM_LABEL, WALL_MATS, matOf, partMat, resolveParts, styleOf,
     type Division, type FacadeDesign, type FacadeGrid, type FacadeStyle, type Railing, type WindowFormat, type ResolvedDesign, type Scope, type ShadeKind, type TrimKind,
   } from '../lib/scene/facadeDesign';
   import { decimalSeparator, t } from '../lib/i18n/index.svelte';
@@ -321,7 +321,7 @@
     shareLow: 'opening share (windows and loggias) below the target ({s} %)',
     shareHigh: 'opening share (windows and loggias) above the target ({s} %)',
   };
-  const gridAdvice = $derived(!!order && order.grid !== 'plan' && (raw.grid ?? 'plan') !== order.grid);
+  const gridAdvice = $derived(!!order && order.grid !== 'plan' && (raw.grid ?? DEFAULT_FACADE_GRID) !== order.grid);
   // Dach passend zur Fassade (Nutzer 29.11.2026): Deckung bei geneigtem Dach, Vorschlag der Dachform zur Ordnung bzw. zum Stil
   const pitched = $derived(roofType !== 'flat');
   const roofAdvice = $derived.by(() => {
@@ -458,13 +458,13 @@
     {#if FORMAT_HINT[design.format]}<p class="hint">{t(FORMAT_HINT[design.format])}</p>{/if}
     <div class="line">
       <span class="k">{t('Grid')}</span>
-      <div class="sel"><Select stretch size="small" ariaLabel={t('Grid')} value={raw.grid ?? 'plan'} disabled={readOnly} options={FACADE_GRIDS.map((g) => ({ value: g, label: t(FACADE_GRID_LABEL[g]) }))} onchange={(v) => { const { grid: _g, ...rest } = raw; write(v === 'plan' ? { ...rest, style: design.style } : { ...rest, style: design.style, grid: v as FacadeGrid }); }} /></div>
+      <div class="sel"><Select stretch size="small" ariaLabel={t('Grid')} value={raw.grid ?? DEFAULT_FACADE_GRID} disabled={readOnly} options={FACADE_GRIDS.map((g) => ({ value: g, label: t(FACADE_GRID_LABEL[g]) }))} onchange={(v) => { const { grid: _g, ...rest } = raw; write(v === DEFAULT_FACADE_GRID ? { ...rest, style: design.style } : { ...rest, style: design.style, grid: v as FacadeGrid }); }} /></div>
     </div>
-    {#if (raw.grid ?? 'plan') !== 'plan'}<p class="hint">{t('Windows sit on the centres of equal bays and come in two widths; a room that needs more light gets a second window. Takes effect when the floor plans are calculated.')}</p>{/if}
+    {#if (raw.grid ?? DEFAULT_FACADE_GRID) !== 'plan'}<p class="hint">{t('Windows of one width sit on the centres of equal bays, one per bay of a room. Takes effect when the floor plans are calculated.')}</p>{/if}
     {#if plansStale}
       <p class="hint warn-line">{t('The floor plans no longer match the building or its facade grid.')}</p>
     {/if}
-    {#if (plansStale || (hasPlans && (raw.grid ?? 'plan') !== 'plan') || plansRunning) && !readOnly && onRecalc}
+    {#if (plansStale || (hasPlans && (raw.grid ?? DEFAULT_FACADE_GRID) !== 'plan') || plansRunning) && !readOnly && onRecalc}
       <button type="button" class="more" disabled={plansRunning} onclick={onRecalc}>{plansRunning ? t('Calculating …') : t('Recalculate floor plans')}</button>
     {/if}
     <p class="k sub">{t('Special features')}</p>
@@ -554,7 +554,7 @@
       {/if}
       {#if unruly && insight.order && !misses.length}
         <p class="warn">{t('Restless facade: {n} window widths, bays {p} % even.', { n: insight.order.widths, p: Math.round((insight.order.rhythm ?? 1) * 100) })}{#if insight.order.pierRatio !== null && insight.order.pierRatio < 0.6}{' '}{t('Narrowest pier {m} m.', { m: (insight.order.minPier ?? 0).toFixed(2).replace('.', decimalSeparator()) })}{/if}</p>
-        {#if (raw.grid ?? 'plan') === 'plan' && !order && !readOnly}<button type="button" class="more" onclick={() => patch({ grid: 'narrow' })}>{t('Order the windows on a 2.50 m grid')}</button>{/if}
+        {#if (raw.grid ?? DEFAULT_FACADE_GRID) === 'plan' && !order && !readOnly}<button type="button" class="more" onclick={() => patch({ grid: 'narrow' })}>{t('Order the windows on a 2.50 m grid')}</button>{/if}
       {/if}
       {#if misses.length && order && insight.order}
         <p class="warn">{t('Misses the targets of “{order}”:', { order: t(order.label) })} {misses.map((k) => t(MISS_TEXT[k]!, { n: order.target.widths, p: Math.round(order.target.rhythm * 100), s: Math.round((insight.share ?? 0) * 100) })).join('; ')}.</p>

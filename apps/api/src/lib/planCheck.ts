@@ -346,8 +346,9 @@ const roomSum = (u: Pick<CheckUnit, 'rooms'>): number => u.rooms.reduce((s, r) =
  * Wohnfläche (WoFlV) einer Wohnung: mit Ausgangsfassung deren Wohnfläche plus die Änderung der Raumflächen, sonst Räume + Freisitze
  * (Freisitze tragen im DTO schon ihren angerechneten Anteil, Vorgabe 25 %).
  */
-export function unitWoflv(u: Pick<CheckUnit, 'rooms' | 'freisitze'>, base?: Pick<CheckUnit, 'rooms' | 'woflvM2'> | null): number {
-  if (base && base.woflvM2 > 0) return r2(base.woflvM2 + roomSum(u) - roomSum(base));
+const fsSum = (u: { freisitze?: { areaM2: number }[] }): number => (u.freisitze ?? []).reduce((s, f) => s + f.areaM2, 0);
+export function unitWoflv(u: Pick<CheckUnit, 'rooms' | 'freisitze'>, base?: (Pick<CheckUnit, 'rooms' | 'woflvM2'> & { freisitze?: { areaM2: number }[] }) | null): number {
+  if (base && base.woflvM2 > 0) return r2(base.woflvM2 + roomSum(u) - roomSum(base) + fsSum(u) - fsSum(base));
   return r2(roomSum(u) + (u.freisitze ?? []).reduce((s, f) => s + f.areaM2, 0));
 }
 

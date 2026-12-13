@@ -3,6 +3,7 @@
   // auf alle Öffnungen der Gruppe im 3D. Gespeichert je Gebäude als `properties.facadeDesign` (normales Speichern mit Undo).
   import { onDestroy, onMount } from 'svelte';
   import FacadeQuick from './FacadeQuick.svelte';
+  import FacadeEdit from './FacadeEdit.svelte';
   import { getWorkspace } from '../lib/workspace/context';
   import { effectivePlans } from '../lib/workspace/effectivePlans.svelte';
   import { stackParts } from '@plotra/engine/stack';
@@ -209,11 +210,18 @@
   // Arbeitsmodus (Dok. 61): nur im Modus „Entwurf“ steht der Schalter zu den Feinheiten oben und die letzte Ansicht wird gemerkt.
   // In den übrigen Modi (frühe Phase) öffnet der Editor immer einfach; die Feinheiten bleiben über eine Zeile am Ende erreichbar.
   const designMode = $derived(ws.project?.effectiveMode === 'design');
-  let mode = $state<'simple' | 'detail'>(ws.project?.effectiveMode === 'design' && storage.get<string>('facadeEditorMode', 'simple') === 'detail' ? 'detail' : 'simple');
-  function setMode(m: 'simple' | 'detail') {
+  // „Fenster und Balkone“ (13.12.2026): Ansicht aus den Grundrissen zum Ziehen, in jedem Arbeitsmodus, sobald Grundrisse da sind
+  let mode = $state<'simple' | 'detail' | 'edit'>(ws.project?.effectiveMode === 'design' && storage.get<string>('facadeEditorMode', 'simple') === 'detail' ? 'detail' : 'simple');
+  function setMode(m: 'simple' | 'detail' | 'edit') {
     mode = m;
-    storage.set('facadeEditorMode', m);
+    if (m !== 'edit') storage.set('facadeEditorMode', m);
   }
+  const canEdit = $derived(!!building && building.detailing.type === 'detailed' && effectivePlans(building, false).length > 0);
+  const modeOptions = $derived([
+    { value: 'simple' as const, label: t('Simple') },
+    ...(canEdit || mode === 'edit' ? [{ value: 'edit' as const, label: t('Windows and balconies') }] : []),
+    ...(designMode || mode === 'detail' ? [{ value: 'detail' as const, label: t('Fine details') }] : []),
+  ]);
   /**
    * In der einfachen Ansicht gilt eine Änderung für alle Gebäude – in der frühen Planung hat der Entwurf ein Erscheinungsbild.
    * Haben die Gebäude schon verschiedene Gestaltungen, gilt sie zunächst nur für das gewählte.
@@ -672,23 +680,23 @@
   const partMats = $derived([{ value: WALL_REF, label: t('Like the wall') }, ...FACADE_MATS.map((m) => ({ value: m.id, label: t(m.label) }))]);
 </script>
 
-<aside class="fe" class:simple={mode === 'simple'} aria-label={t('Design facade')}>
+<aside class="fe" class:simple={mode === 'simple'} class:edit={mode === 'edit'} aria-label={t('Design facade')}>
   <header>
     <h2>{t('Design facade')}</h2>
-    {#if buildings.length > 1 && mode === 'detail'}
+    {#if buildings.length > 1 && mode !== 'simple'}
       <div class="sel"><Select stretch size="small" ariaLabel={t('Building')} value={building?.id ?? ''} options={buildings.map((b, i) => ({ value: b.id, label: `${t('Building')} ${i + 1}` }))} onchange={(v) => { buildingId = v; groupSel = null; partSel = null; }} /></div>
     {/if}
     <span class="grow"></span>
-    {#if designMode}
-      <SegmentedControl label={t('View')} value={mode} options={[{ value: 'simple' as const, label: t('Simple') }, { value: 'detail' as const, label: t('Fine details') }]} onchange={(v) => setMode(v)} />
-    {:else if mode === 'detail'}
-      <button type="button" class="link" onclick={() => setMode('simple')}>{t('Simple view')}</button>
+    {#if modeOptions.length > 1}
+      <SegmentedControl label={t('View')} value={mode} options={modeOptions} onchange={(v) => setMode(v)} />
     {/if}
     <IconButton icon="x" size="small" label={t('Close')} onclick={() => (ws.facadeEditorOpen = false)} />
   </header>
 
   {#if !building}
     <p class="empty">{t('No building with sections yet. Generate or draw a building first.')}</p>
+  {:else if mode === 'edit'}
+    {#key building.id}<FacadeEdit {building} readOnly={ws.readOnly} />{/key}
   {:else if mode === 'simple'}
     {#if buildings.length > 1}
       <SegmentedControl stretch label={t('Applies to')} value={allBuildings ? 'all' : 'one'} options={[{ value: 'all', label: t('All buildings'), disabled: ws.readOnly && !allBuildings }, { value: 'one', label: t('This building only') }]} onchange={(v) => { if (v === 'all') { if (ws.readOnly) return; allBuildings = true; if (!sameEverywhere()) applyToAll(); } else allBuildings = false; }} />
@@ -1069,6 +1077,8 @@
   }
   /* einfache Ansicht: schmale Spalte, die Szene bleibt groß */
   .fe.simple { width: 372px; min-width: 340px; gap: 12px; }
+  /* Fenster und Balkone: breite Ansicht der Fassade */
+  .fe.edit { width: min(860px, calc(100% - var(--ws-panel, 0px) - var(--ws-right, 0px) - 300px)); }
   /* Auswahlfelder (Select) füllen ihren Wrapper; Breiten legen die Wrapper fest */
   .sel { min-width: 0; flex: none; }
   .swsel > .sel { flex: 1; }

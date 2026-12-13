@@ -182,9 +182,11 @@ export function facadeLayout(v: FpVariant): FacadeLayout {
         const fc = face(w, L / 2, L);
         if (fc) galleryWalls.push([fc.a, fc.b]);
       }
+      // in die Wohnung eingezogene Loggien (planBalcony.ts): die Fenstertür dahinter liegt an der Rückwand, nicht in der Fassade
+      const recessed = (wallId: string, t: number): boolean => md.balconies.some((bc) => bc.recess && bc.kind === 'loggia' && bc.facadeWallId === wallId && Math.abs(bc.t - t) <= bc.width / 2);
       for (const f of md.windows) {
         const w = walls.get(f.wallId);
-        if (!isFacade(w)) continue;
+        if (!isFacade(w) || recessed(f.wallId, f.t)) continue;
         const fc = face(w, f.t, f.width);
         const inner = sideOf(w, f.t) === 1 ? w.roomRight : w.roomLeft;
         const rt = inner ? roomType.get(inner) : undefined;
@@ -192,13 +194,19 @@ export function facadeLayout(v: FpVariant): FacadeLayout {
       }
       for (const d of md.doors) {
         const w = walls.get(d.wallId);
-        if (!isFacade(w) || (d.kind !== 'freisitz' && d.kind !== 'wohnungseingang')) continue;
+        if (!isFacade(w) || (d.kind !== 'freisitz' && d.kind !== 'wohnungseingang') || recessed(d.wallId, d.t)) continue;
         const fc = face(w, d.t, d.width);
         if (fc) openings.push({ kind: d.kind === 'freisitz' ? 'glassDoor' : 'door', ...fc, sill: 0, height: d.height > 1.8 ? d.height : 2.2 });
       }
       for (const bc of md.balconies) {
         const w = bc.facadeWallId ? walls.get(bc.facadeWallId) : undefined;
         if (!w || bc.width < 0.3 || bc.depth < 0.3) continue;
+        if (bc.recess && bc.kind === 'loggia') {
+          // offene Vorderkante in der Außenebene der Fassadenwand, Tiefe nach innen
+          const fc = face(w, bc.t, bc.width);
+          if (fc) freisitze.push({ kind: 'loggia', a: fc.a, b: fc.b, n: fc.n, depth: bc.depth });
+          continue;
+        }
         // Rückkante (offset quer zur Wandachse); die Tiefe zeigt in Richtung des Versatzes, sonst nach außen
         const s = Math.abs(bc.offset) > 1e-3 ? Math.sign(bc.offset) : sideOf(w, bc.t) || 1;
         const back0 = B(fpWallPoint(w, bc.t - bc.width / 2, bc.offset)), back1 = B(fpWallPoint(w, bc.t + bc.width / 2, bc.offset));

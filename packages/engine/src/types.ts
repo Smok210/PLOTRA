@@ -145,6 +145,9 @@ export interface MeshProperties {
   grossFloorArea: number;
   grossInternalArea: number;
   netInternalArea: number;
+  /** Wohnung aus einem Grundriss: Grundfläche ihrer Freisitze (BGF Sonderfall) und davon Loggien im Umriss (adoptFloorplan) */
+  openArea?: number;
+  recessArea?: number;
   footprintArea: number;
   facadeArea: number;
   numberOfFloors: number;

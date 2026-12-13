@@ -149,7 +149,14 @@ export function placeWindows(
         const lo = c.lo + (c.lo - segLo <= T.outer && !reflexEnd(c, segLo) ? corner : pier);
         const hi = c.hi - (segHi - c.hi <= T.outer && !reflexEnd(c, segHi) ? corner : pier);
         if (hi - lo < w0) continue;
-        const p = Math.round((lo + hi) / 2 / GRID_MM) * GRID_MM;
+        let p = Math.round((lo + hi) / 2 / GRID_MM) * GRID_MM;
+        // Fassadenraster: das Badfenster auf dem Viertelfeld der Linie, das der Mitte am nächsten liegt
+        const fc = fg ? fieldCentres(usable, f, fg.fieldMm) : [];
+        if (fg && fc.length) {
+          const step = fg.fieldMm / 4;
+          const q = Math.round(((fc[0] as Mm) + Math.round((p - (fc[0] as Mm)) / step) * step) / GRID_MM) * GRID_MM;
+          if (q - w0 / 2 >= lo && q + w0 / 2 <= hi) p = q;
+        }
         if (p - w0 / 2 < lo || p + w0 / 2 > hi) continue;
         const wSill = Math.max(sill, head - 1135);
         placements.push({
@@ -185,7 +192,9 @@ export function placeWindows(
     let achieved = 0;
     let frenchDone = false;
     for (const c of contacts) {
-      if (achieved >= goal) break;
+      // Fassadenraster: Aufenthaltsräume füllen auch ihre weiteren Fassaden (nicht die Galerie) – ein Fenster je Feld
+      const fillMore = !!fg && required && !isGallery(c.facade, typology);
+      if (achieved >= goal && !fillMore) break;
       const f = c.facade;
       const segLo = Math.min(f.seg.a.x === f.seg.b.x ? f.seg.a.y : f.seg.a.x, f.seg.a.x === f.seg.b.x ? f.seg.b.y : f.seg.b.x);
       const segHi = Math.max(f.seg.a.x === f.seg.b.x ? f.seg.a.y : f.seg.a.x, f.seg.a.x === f.seg.b.x ? f.seg.b.y : f.seg.b.x);
@@ -196,6 +205,51 @@ export function placeWindows(
       const isFrench = !frenchDone && !gallery && fsContact(c);
       const mid = (c.lo + c.hi) / 2;
       const prefer = isFrench && fs ? ((c.side === 'S' || c.side === 'N' ? fs.rect.x0 + fs.rect.x1 : fs.rect.y0 + fs.rect.y1) / 2) : mid;
+      // Gleichmäßiges Fassadenraster (Nutzer 13.12.2026): eine Breite, ein Fenster in jedem Feld des Raums. Passt keine Feldmitte
+      // (Trennwand auf der Achse) oder fehlt Licht, rückt das Fenster auf das halbe, dann das Viertelfeld – dieselbe Teilung der
+      // Linie in allen Wohnungen und Geschossen, die Fenster bleiben also im Takt.
+      const base = fg && family ? fieldCentres(usable, f, fg.fieldMm) : [];
+      if (fg && family && base.length) {
+        const W0 = family[0] as Mm;
+        const taken: { lo: Mm; hi: Mm }[] = [];
+        let count = 0;
+        const entry = achieved >= goal;
+        for (let tier = 0; tier < (entry ? 1 : 4); tier++) {
+          // letzte Stufe: 125-mm-Raster, nur wenn der Raum sonst ohne Fenster bliebe (Breite bleibt die der Familie)
+          if (tier === 3 && count > 0) break;
+          const step = tier === 3 ? GRID_MM : fg.fieldMm / 2 ** tier;
+          const pos: Mm[] = [];
+          for (let p = (base[0] as Mm) - Math.ceil(((base[0] as Mm) - lo) / step) * step; p <= hi; p += step) {
+            const q = Math.round(p / GRID_MM) * GRID_MM;
+            if (q - W0 / 2 >= lo && q + W0 / 2 <= hi && !pos.includes(q)) pos.push(q);
+          }
+          pos.sort((a, b) => Math.abs(a - prefer) - Math.abs(b - prefer) || a - b);
+          const fill = tier === 0 && required && !gallery;
+          for (const p of pos) {
+            if (count >= 2 * MAX_WINDOWS_PER_CONTACT) break;
+            if (!fill && achieved >= goal) break;
+            const french = isFrench && count === 0;
+            const wSill = french ? 0 : gallery ? gallerySill : sill;
+            const h = head - wSill;
+            const w = french && W0 < frenchMin ? (family[family.length - 1] as Mm) : W0;
+            if (maxWidthAt(p, lo, hi, taken, pier) < w) continue;
+            const k = placements.filter((x) => x.room.id === room.id).length;
+            placements.push({
+              w: {
+                id: makeId('win', u.id, room.tag, k), wallId: wallIdFor(f), roomId: room.id, center: contactPoint(c, p), roughWidth: w, roughHeight: h,
+                sill: wSill, azimuth: f.outwardAzimuth, isRescue: false, isFrenchDoor: french, onGallery: gallery,
+              },
+              contact: c, lo, hi, room,
+            });
+            taken.push({ lo: p - w / 2, hi: p + w / 2 });
+            achieved += w * h;
+            count++;
+            if (french) frenchDone = true;
+          }
+          if (achieved >= goal && count > 0) break;
+        }
+        continue;
+      }
       // Fassadenraster: Feldmitten, in die ein Fenster der kleinsten Familienbreite passt; sonst das Achsraster
       const fields = fg && family ? fieldCentres(usable, f, fg.fieldMm).filter((p) => p - (family[0] as Mm) / 2 >= lo && p + (family[0] as Mm) / 2 <= hi) : [];
       const onField = fields.length > 0;
@@ -238,6 +292,25 @@ export function placeWindows(
     // law minimum (LBO-FENSTER) not reached on the axis grid: fill the remaining free facade length with okta windows
     // on the 125 mm grid (piers kept); only the law ratio, not the design target, is chased here.
     const lawGoal = ratio * room.areaNet * 1e6;
+    // Fassadenraster: fehlt noch Licht, wachsen die Fenster des Raums an ihrer Stelle auf die nächste Katalogbreite (Mitte bleibt
+    // auf dem Raster), bevor die Wand unten neu gepackt wird
+    if (fg && (required || (preferred && room.type === 'KUECHE')) && achieved < lawGoal) {
+      for (const p of placements.filter((x) => x.room.id === room.id)) {
+        if (achieved >= lawGoal) break;
+        const horiz = p.contact.side === 'S' || p.contact.side === 'N';
+        const m = horiz ? p.w.center.x : p.w.center.y;
+        const others = placements
+          .filter((q) => q !== p && q.contact.facade.id === p.contact.facade.id && q.contact.line === p.contact.line)
+          .map((q) => ({ c: horiz ? q.w.center.x : q.w.center.y, w: q.w.roughWidth }));
+        const fits = (w: Mm) => m - w / 2 >= p.lo && m + w / 2 <= p.hi && others.every((o) => Math.abs(o.c - m) >= (o.w + w) / 2 + pier);
+        const need = p.w.roughWidth + Math.ceil((lawGoal - achieved) / p.w.roughHeight);
+        const ok = widths.filter((x) => x > p.w.roughWidth && fits(x));
+        const w = ok.find((x) => x >= need) ?? ok[ok.length - 1];
+        if (w === undefined) continue;
+        achieved += (w - p.w.roughWidth) * p.w.roughHeight;
+        p.w.roughWidth = w;
+      }
+    }
     // Fixer round 1 (Phase C): a Küche at the facade ('preferred' daylight) gets its window here too when the axis grid
     // leaves none (G1/SN: Küche with 1,8 m of south facade and no window)
     if ((required || (preferred && room.type === 'KUECHE')) && achieved < lawGoal) {

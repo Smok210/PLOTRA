@@ -137,6 +137,8 @@ function describe(op: PlanOp, v: FpVariant, parts: readonly FpModel[]): OpText {
       const w = wall(op.wallId);
       return withPlace('Added window', 'Added window ({place})', w ? betweenText(w.roomLeft, w.roomRight) : null);
     }
+    case 'balcony.move': return { key: 'Moved balcony' };
+    case 'balcony.set': return { key: op.kind === 'loggia' ? 'Balcony turned into a loggia' : 'Loggia turned into a balcony' };
     case 'window.set':
       if (op.frenchDoor !== undefined) return withPlace(op.frenchDoor ? 'Changed window to French door' : 'Changed French door to window', op.frenchDoor ? 'Changed window to French door ({place})' : 'Changed French door to window ({place})', windowRoom(op.id));
       return withPlace('Changed sill height', 'Changed sill height ({place})', windowRoom(op.id));

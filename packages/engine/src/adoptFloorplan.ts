@@ -23,7 +23,11 @@ export interface AdoptFloorplanBlock {
   /** Kennung des übernommenen Grundrisses (z. B. Variantenschlüssel), landet in Block.floorplanKey */
   key: string;
   /** Wohnungen eines Wohngeschosses, gebäude-lokale Meter (derselbe Rahmen wie meshDatas) */
-  units: { unitType: string; polygon: V[]; /** Wohnfläche nach WoFlV (m²) aus dem Grundriss; ohne Angabe die Umrissfläche */ woflvM2?: number }[];
+  units: {
+    unitType: string; polygon: V[]; /** Wohnfläche nach WoFlV (m²) aus dem Grundriss; ohne Angabe die Umrissfläche */ woflvM2?: number;
+    /** Grundfläche der Freisitze (Balkone und Loggien, m²): BGF Sonderfall (DIN 277, nicht allseitig umschlossen) */ openM2?: number;
+    /** davon Loggien im Umriss des Baukörpers (m²): zählen nicht zur BGF Regelfall */ recessM2?: number;
+  }[];
   /** Treppenräume des Grundrisses, je Kern die Punkte von Treppe, Podest und Aufzug (Volumen = konvexe Hülle); nur wenn sie von den
    * Kernen der Teilung abweichen (freie Suche) */
   cores?: V[][];
@@ -85,7 +89,7 @@ export function adoptFloorplan(req: AdoptFloorplanRequest): ComputeResult {
         const mesh: Mesh = { positions: [], indices: [] };
         pushPrism(mesh, u.polygon, fl.z0, fl.z1);
         fresh.push({
-          properties: { ...tmpl, type: 'apartment', netInternalArea: round(nias[ui]!, 3), grossInternalArea: round(areas[ui]!, 3), floorIndex: f, unitIndex: ui, unitTypeName: ZI_TO_UNIT_TYPE[u.unitType] ?? u.unitType, ...(only ? { stackPlan: true } : {}), ...(only && a.covers?.length ? { stackCovers: [...a.covers] } : {}) },
+          properties: { ...tmpl, type: 'apartment', netInternalArea: round(nias[ui]!, 3), grossInternalArea: round(areas[ui]!, 3), openArea: round(u.openM2 ?? 0, 3), recessArea: round(u.recessM2 ?? 0, 3), floorIndex: f, unitIndex: ui, unitTypeName: ZI_TO_UNIT_TYPE[u.unitType] ?? u.unitType, ...(only ? { stackPlan: true } : {}), ...(only && a.covers?.length ? { stackCovers: [...a.covers] } : {}) },
           mesh,
         });
         const ring = ccw(u.polygon);
