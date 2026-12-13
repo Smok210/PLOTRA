@@ -92,6 +92,9 @@ const variantMemo = new Map<string, FpVariant | null>();
  * `fixedSpots`: Stellplätze einer gemeinsamen Tiefgarage, die ein anderes Haus führt (planSpots.svelte.ts) – gezeichnet, nicht als
  * Bauteile (hier nicht bearbeitbar), gebäudelokal
  */
+/** Bogen (rampBent-Ring) als Vierecke je Schritt */
+const bendQuads = (b: readonly (readonly [number, number])[]): [number, number][][] => { const n = b.length / 2; const out: [number, number][][] = []; for (let k = 0; k + 1 < n; k++) out.push([b[k], b[k + 1], b[b.length - 2 - k], b[b.length - 1 - k]].map((q) => [q![0], q![1]] as [number, number])); return out; };
+
 export function basementVariant(lv: BasementLevel, wallT: number, fixedSpots?: readonly Ring[] | null): FpVariant | null {
   const sig = `${wallT}|${JSON.stringify(lv)}|${fixedSpots ? JSON.stringify(fixedSpots) : ''}`;
   if (variantMemo.has(sig)) return variantMemo.get(sig)!;
@@ -834,7 +837,11 @@ function buildVariant(lv0: BasementLevel, wallT: number, fixedSpots: readonly Ri
   const blockers = [
     ...lv.cores.map((r) => ({ r, t: CORE_WALL })),
     ...own.map((r) => ({ r: r.ring, t: r.kind === 'cellar' ? CELLAR_WALL : WALL })),
-    ...lv.otherRooms.filter((r) => r.kind !== 'storage' && r.kind !== 'installation').map((r) => ({ r: r.ring, t: WALL }))
+    ...lv.otherRooms.filter((r) => r.kind !== 'storage' && r.kind !== 'installation').map((r) => ({ r: r.ring, t: WALL })),
+    // Rampe: kein Platz darunter (Platzliste eines älteren Rampenstands, Nutzer 13.12.2026: „sonst welche von der Rampe verdeckt“)
+    ...lv.garages.flatMap((g) => (g.ramp && g.ramp.length >= 3 ? [{ r: g.ramp as Pt[], t: 0.04 }] : [])),
+    // Bogen einer gebogenen Rampe: je Bogenschritt ein Viereck (konvex für den Versatz)
+    ...lv.garages.flatMap((g) => (g.bend ? bendQuads(g.bend).map((r) => ({ r: r as Pt[], t: 0.04 })) : []))
   ].map(({ r, t }) => { const ring = inset(r, -(t / 2 - 0.02)); return { ring, bb: bbox(ring) }; });
   const poly = (q: readonly Pt[]): Polygon => [[...q.map((c) => [c[0], c[1]] as [number, number]), [q[0]![0], q[0]![1]]]];
   const areaMP = (mp: ReturnType<typeof polygonClipping.intersection>) => mp.reduce((s, pg) => s + pg.reduce((t, ring, i) => t + (i ? -1 : 1) * Math.abs(area2(ring)), 0), 0);

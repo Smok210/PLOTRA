@@ -209,7 +209,7 @@ export interface ParkingObject {
     /** Herleitung des Bedarfs nach Ortsrecht (Engine parkingDemand), wenn er aus einer Regel stammt */
     demand?: import('@plotra/engine/parkingDemand').ParkingDemand;
     /** underground garage planned by the generator (object-relative coordinates) */
-    garage?: { ramp: Point2[] | null; cores: Point2[][]; spotsPerLevel: number; maxLevels: number; limited: boolean; arrangement?: string | null; land?: string | null; angle?: number | null; sizeLevel?: 'min' | 'standard' | 'comfort' | 'custom' | null; columns?: 'short' | 'none' | null };
+    garage?: { ramp: Point2[] | null; /** gebogene Rampe: Bogen von der Einfahrt bis zum geraden Stück `ramp` (garage.ts rampBent), gilt nur, solange er an `ramp` anschließt */ rampBend?: Point2[] | null; cores: Point2[][]; spotsPerLevel: number; maxLevels: number; limited: boolean; arrangement?: string | null; land?: string | null; angle?: number | null; sizeLevel?: 'min' | 'standard' | 'comfort' | 'custom' | null; columns?: 'short' | 'none' | null };
   };
 }
 

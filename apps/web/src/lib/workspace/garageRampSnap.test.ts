@@ -8,7 +8,8 @@ const site: RampSite = {
   buildings: [],
   width: 6.5,
   props: {},
-  streets: [[{ x: -10, y: 60 }, { x: 40, y: 60 }]] as never
+  streets: [[{ x: -10, y: 60 }, { x: 40, y: 60 }]] as never,
+  drives: []
 };
 
 describe('Rampe einrasten (Nutzer 13.12.2026)', () => {

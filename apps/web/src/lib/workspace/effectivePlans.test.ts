@@ -12,6 +12,9 @@ const selected = { list: [{ blockIndex: 0, plan, variant }] };
 vi.mock('./detailedPlans.svelte', () => ({ detailedPlans: { selected: () => selected.list } }));
 
 const { effectivePlans, hasEdits } = await import('./effectivePlans.svelte');
+const { alignRoomPolygons } = await import('@plotra/planedit/planGraph/align');
+// Raumgrenzen auf den Modellwänden (zwischengespeichert: immer dieselbe Variante)
+const shown = alignRoomPolygons(variant);
 const { planEditor } = await import('./planEditor.svelte');
 const { adoptionBlocks, planKey } = await import('./adoptPlan');
 const b = { id: 'b1' } as BuildingObject;
@@ -25,7 +28,8 @@ describe('wirksamer Plan (effectivePlans) für 3D, Kennzahlen und Export', () =>
   it('ohne Bearbeitung: der berechnete Plan, ohne Bearbeitungsstand', () => {
     const [x] = effectivePlans(b);
     expect(x).toMatchObject({ blockIndex: 0, edited: false, editKey: '' });
-    expect(x!.variant).toBe(variant);
+    expect(x!.variant).toBe(shown);
+    expect(effectivePlans(b)[0]!.variant).toBe(shown);
   });
 
   it('bearbeitet: gespeicherter Stand mit neu berechneten Wohnflächen; Vorschau beim Ziehen zählt nicht; Schlüssel mit Bearbeitungsstand', () => {
@@ -67,7 +71,8 @@ describe('wirksamer Plan (effectivePlans) für 3D, Kennzahlen und Export', () =>
     planEditor.undo('b1', 0);
     selected.list = [];
     const [x] = effectivePlans(b);
-    expect(x).toMatchObject({ edited: false, frozenOnly: true, variant });
+    expect(x).toMatchObject({ edited: false, frozenOnly: true });
+    expect(x!.variant.key).toBe(variant.key);
     expect(hasEdits('b1')).toBe(false);
   });
 

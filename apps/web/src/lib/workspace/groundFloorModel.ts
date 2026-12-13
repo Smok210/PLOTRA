@@ -28,8 +28,8 @@ export { EG_BLOCK, isGroundBlock } from './groundBlock';
 type Plans = readonly { blockIndex: number; variant: FpVariant }[];
 type Pt = [number, number];
 
-const TYPE: Record<GroundRoomKind, string> = { commercial: 'GEWERBE', foyer: 'FOYER', waste: 'MUELL', pram: 'KINDERWAGEN', bike: 'FAHRRAD', utility: 'HAUSANSCHLUSS', technical: 'TECHNIK', storage: 'NEBENRAUM', sanitary: 'WC' };
-const LABEL: Record<GroundRoomKind, string> = { commercial: 'Gewerbe', foyer: 'Eingangshalle', waste: 'Müllraum', pram: 'Kinderwagenraum', bike: 'Fahrradraum', utility: 'Hausanschluss', technical: 'Technik', storage: 'Nebenraum', sanitary: 'WC / Teeküche' };
+const TYPE: Record<GroundRoomKind, string> = { commercial: 'GEWERBE', foyer: 'FOYER', waste: 'MUELL', pram: 'KINDERWAGEN', bike: 'FAHRRAD', utility: 'HAUSANSCHLUSS', technical: 'TECHNIK', storage: 'NEBENRAUM', sanitary: 'WC', ramp: 'RAMPE' };
+const LABEL: Record<GroundRoomKind, string> = { commercial: 'Gewerbe', foyer: 'Eingangshalle', waste: 'Müllraum', pram: 'Kinderwagenraum', bike: 'Fahrradraum', utility: 'Hausanschluss', technical: 'Technik', storage: 'Nebenraum', sanitary: 'WC / Teeküche', ramp: 'Rampe' };
 
 const sub = (a: Pt, b: Pt): Pt => [a[0] - b[0], a[1] - b[1]];
 const dot = (a: Pt, b: Pt) => a[0] * b[0] + a[1] * b[1];

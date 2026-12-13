@@ -26,6 +26,7 @@
   import { formatNumber } from '../lib/util/math';
   import { rotationToRad } from '../lib/util/geo';
   import { GARAGE_LEVEL_HEIGHT, RAMP_SLOPE } from '@plotra/engine/garage';
+  import { rampLaneMarks } from '../lib/workspace/rampCover';
   import type { BuildingObject } from '../lib/types';
   import { t } from '../lib/i18n/index.svelte';
   import { PanZoom } from '../lib/workspace/panZoom.svelte';
@@ -205,6 +206,9 @@
   const AREA_FILL = PAL.frost25;
   const removed = $derived((lv?.garages ?? []).reduce((s, g) => s + g.displaced, 0));
   const ramps = $derived((lv?.garages ?? []).flatMap((g) => (g.ramp ? [g.ramp] : [])));
+  // Mittellinie und Richtungspfeile je Rampe (ein- oder zweispurig, Nutzer 13.12.2026) statt Querstrichen
+  const laneMarks = $derived((lv?.garages ?? []).flatMap((g) => (g.ramp ? [rampLaneMarks({ ramp: g.ramp, bend: g.bend ?? null })] : [])));
+  const polyD = (ps: readonly (readonly [number, number])[], close = false) => ps.map(([x, y], i) => { const [X, Y] = rot(x, y); return `${i ? 'L' : 'M'}${X.toFixed(2)} ${Y.toFixed(2)}`; }).join(' ') + (close ? 'Z' : '');
   // Stützen aus der Aufstellung der Garage (Nutzer 05.12.2026): in der Mitte der Doppelreihen, alle drei Plätze – nie in Gassen oder
   // auf Plätzen. Das Gewerbe-EG übernimmt sie (groundFloorOf).
   const egColumns = $derived(lv?.garages.length ? garageColumns((lv?.garages ?? []).flatMap((g) => g.spots)) : []);
@@ -356,15 +360,17 @@
             <path d={d(s)} fill="none" stroke={PAL.graphite50} stroke-width="0.7" vector-effect="non-scaling-stroke" />
           {/each}
         {/each}
-        <!-- Rampe: Steigungskeil zum hohen Ende, Querstriche, Höhenkoten -->
+        <!-- Bogen gebogener Rampen (Nutzer 13.12.2026) -->
+        {#each lv.garages as g (g.id)}
+          {#if g.bend}
+            <path d={d(g.bend)} fill={PAL.white} stroke={PAL.graphite100} stroke-width="0.9" vector-effect="non-scaling-stroke"><title>{t('Curved ramp')}</title></path>
+          {/if}
+        {/each}
+        <!-- Rampe: Mittellinie, Richtungspfeile, Höhenkoten -->
         {#each ramps as r, i (i)}
           {@const sl = rampSlope(r)}
           <path d={d(r)} fill={PAL.white} stroke={PAL.graphite100} stroke-width="0.9" vector-effect="non-scaling-stroke" />
           {#if sl}
-            {#each sl.ticks as [a, b], k (k)}
-              <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke={PAL.graphite50} stroke-width="0.5" vector-effect="non-scaling-stroke" />
-            {/each}
-            <path d={`M${sl.wedge.map((p) => `${p[0].toFixed(2)} ${p[1].toFixed(2)}`).join('L')}Z`} fill={PAL.graphite25} fill-opacity="0.55" stroke={PAL.graphite75} stroke-width="0.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"><title>{t('The ramp rises towards the tip of the wedge.')}</title></path>
             <text x={sl.mid[0]} y={sl.mid[1] + fs * 0.22} font-size={fs * 0.62} text-anchor="middle" fill={PAL.graphite100} paint-order="stroke" stroke={PAL.white} stroke-width={fs * 0.25}>{t('Ramp')} {formatNumber(100 / RAMP_SLOPE, 0)} %</text>
             <text x={sl.high.at[0]} y={sl.high.at[1] + fs * 0.18} font-size={fs * 0.5} text-anchor="middle" fill={PAL.graphite100} paint-order="stroke" stroke={PAL.white} stroke-width={fs * 0.2}>{sl.high.text}</text>
             <text x={sl.low.at[0]} y={sl.low.at[1] + fs * 0.18} font-size={fs * 0.5} text-anchor="middle" fill={PAL.graphite100} paint-order="stroke" stroke={PAL.white} stroke-width={fs * 0.2}>{sl.low.text}</text>
@@ -372,6 +378,13 @@
             {@const c = centroid(r)}
             <text x={c[0]} y={c[1]} font-size={fs * 0.7} text-anchor="middle" fill={PAL.graphite100}>{t('Ramp')}</text>
           {/if}
+        {/each}
+        {#each laneMarks as m, i (i)}
+          <path d={polyD(m.centre)} fill="none" stroke={PAL.graphite75} stroke-width="0.7" stroke-dasharray={m.twoLane ? '6 4' : '10 3 2 3'} vector-effect="non-scaling-stroke" pointer-events="none" />
+          {#each m.arrows as a, k (k)}
+            {#if a.shaft.length}<path d={polyD(a.shaft)} fill="none" stroke={PAL.graphite100} stroke-width="0.6" stroke-opacity="0.35" vector-effect="non-scaling-stroke" pointer-events="none" />{/if}
+            <path d={polyD(a.head, true)} fill={PAL.graphite100} fill-opacity="0.35" stroke="none" pointer-events="none" />
+          {/each}
         {/each}
         <!-- Nebenräume, Schleusen, Flure: einfache Flächen; nach dem Generieren mit Wänden und den einzelnen Kellerabteilen -->
         {#each areas as r, i (i)}

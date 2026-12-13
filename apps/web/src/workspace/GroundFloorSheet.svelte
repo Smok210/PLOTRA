@@ -11,7 +11,9 @@
   import { effectivePlans } from '../lib/workspace/effectivePlans.svelte';
   import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
   import { groundFloorOf } from '../lib/workspace/groundFloorOf';
-  import { garageRampsOf } from '../lib/workspace/basementPlan';
+  import { garageRampPartsOf } from '../lib/workspace/basementPlan';
+  import { bendLength, rampCoverFrom, rampLaneMarks, rampSections } from '../lib/workspace/rampCover';
+  import { RAMP_SLOPE } from '@plotra/engine/garage';
   import type { GroundRoom } from '../lib/workspace/groundFloorPlan';
   import { floorName } from '../lib/workspace/floorName';
   import type { Ring } from '../lib/workspace/floorPlan';
@@ -70,16 +72,19 @@
    */
   const ramps = $derived.by(() => {
     if (!building) return [];
-    return garageRampsOf(building, ws.objects).map((r) => {
+    return garageRampPartsOf(building, ws.objects).map(({ ramp: r, bend }) => {
       const mid = (p: [number, number], q: [number, number]): [number, number] => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
       const top = mid(r[0] as [number, number], r[1] as [number, number]), low = mid(r[2] as [number, number], r[3] as [number, number]);
       const L = Math.hypot(low[0] - top[0], low[1] - top[1]) || 1;
       const u: [number, number] = [(low[0] - top[0]) / L, (low[1] - top[1]) / L];
-      const ticks: [Ring[number], Ring[number]][] = [];
-      for (let k = 1; k < L; k += 1) ticks.push([[r[0][0] + u[0] * k, r[0][1] + u[1] * k], [r[1][0] + u[0] * k, r[1][1] + u[1] * k]]);
-      const covered = rings.some((o) => pointInRing(mid(top, low), o));
-      const arrow: Ring = [top, [top[0] + u[0] * Math.min(L - 1, 6), top[1] + u[1] * Math.min(L - 1, 6)]];
-      return { ring: r, ticks, covered, arrow, label: mid(top, low) };
+      // offen bis zum Deckenbeginn (rampCover.ts: lichte Höhe 2,10 m + Decke 0,45 m), dahinter unter dem Haus überbaut (Nutzer 13.12.2026)
+      // gebogene Rampe: der Bogen liegt vor dem geraden Stück und bleibt offen, die Decke beginnt entsprechend früher im geraden Stück
+      const sec = rampSections(r, 1 / RAMP_SLOPE, Math.max(0, rampCoverFrom() - (bend ? bendLength(bend) : 0)));
+      const lowCov = sec.covered ? mid(sec.covered[2] as [number, number], sec.covered[3] as [number, number]) : null;
+      const under = !!sec.covered && rings.some((o) => pointInRing(mid(sec.cut![0] as [number, number], lowCov!), o));
+      const openL = under ? Math.hypot(sec.cut![0][0] - r[0][0], sec.cut![0][1] - r[0][1]) : L;
+      void openL;
+      return { bend, marks: rampLaneMarks({ ramp: r, bend }), ring: under ? sec.open : r, coveredRing: under ? sec.covered : null, cut: under ? sec.cut : null, label: under ? mid(top, mid(sec.cut![0] as [number, number], sec.cut![1] as [number, number])) : mid(top, low), coverLabel: under ? mid(mid(sec.cut![0] as [number, number], sec.cut![1] as [number, number]), lowCov!) : null };
     });
   });
   // Grundstück und Umgebung (Nutzer 04.12.2026): Grundstücksgrenze, Nachbargebäude (Kontext) und die anderen Häuser des Entwurfs,
@@ -118,6 +123,7 @@
     return [x * c - y * s, -(x * s + y * c)];
   };
   const d = (r: Ring) => r.map(([x, y], i) => { const [X, Y] = rot(x, y); return `${i ? 'L' : 'M'}${X.toFixed(2)} ${Y.toFixed(2)}`; }).join(' ') + 'Z';
+  const dl = (r: Ring) => r.map(([x, y], i) => { const [X, Y] = rot(x, y); return `${i ? 'L' : 'M'}${X.toFixed(2)} ${Y.toFixed(2)}`; }).join(' ');
   const centroid = (r: Ring): [number, number] => {
     let a = 0, cx = 0, cy = 0;
     for (let i = 0; i < r.length; i++) {
@@ -209,7 +215,7 @@
     return (Math.atan2(X, -Y) * 180) / Math.PI;
   });
 
-  const FILL: Record<GroundRoom['kind'], string> = { foyer: PAL.fog10, waste: PAL.fog25, pram: PAL.frost25, bike: PAL.frost50, utility: PAL.frost50, technical: PAL.frost50, storage: PAL.frost25, commercial: PAL.white, sanitary: PAL.fog25 };
+  const FILL: Record<GroundRoom['kind'], string> = { foyer: PAL.fog10, waste: PAL.fog25, pram: PAL.frost25, bike: PAL.frost50, utility: PAL.frost50, technical: PAL.frost50, storage: PAL.frost25, commercial: PAL.white, sanitary: PAL.fog25, ramp: PAL.fog10 };
   const roomName = (r: GroundRoom) => (r.kind === 'commercial' ? `${t('Commercial unit')} ${r.no ?? ''}`.trim() : t(r.label));
   const has = (k: GroundRoom['kind']) => blocks.some((b) => b.rooms.some((r) => r.kind === k));
   const label = $derived(floorName(plan.floor));
@@ -305,17 +311,25 @@
         {#if drw?.core.length}<PlanCoreShapes shapes={drw.core} tf={rot} {fs} labels />{/if}
         <!-- Rampe der Tiefgarage -->
         {#each ramps as rm, i (i)}
-          <path d={d(rm.ring)} fill={rm.covered ? 'none' : PAL.fog10} stroke={PAL.graphite100} stroke-width="1" stroke-dasharray={rm.covered ? '6 3' : 'none'} vector-effect="non-scaling-stroke"><title>{t('Garage ramp')}</title></path>
-          {#if !rm.covered}
-            {#each rm.ticks as [p, q], k (k)}
-              {@const a = rot(p[0], p[1])}
-              {@const e = rot(q[0], q[1])}
-              <line x1={a[0]} y1={a[1]} x2={e[0]} y2={e[1]} stroke={PAL.graphite50} stroke-width="0.5" vector-effect="non-scaling-stroke" />
-            {/each}
+          {#if rm.bend}
+            <path d={d(rm.bend)} fill={PAL.fog10} stroke={PAL.graphite100} stroke-width="1" vector-effect="non-scaling-stroke"><title>{t('Curved ramp')}</title></path>
+
           {/if}
-          {@const a0 = rot(rm.arrow[0][0], rm.arrow[0][1])}
-          {@const a1 = rot(rm.arrow[1][0], rm.arrow[1][1])}
-          <line x1={a0[0]} y1={a0[1]} x2={a1[0]} y2={a1[1]} stroke={PAL.graphite100} stroke-width="1.2" vector-effect="non-scaling-stroke" marker-end="url(#eg-ramp-arrow)" />
+          <path d={d(rm.ring)} fill={PAL.fog10} stroke={PAL.graphite100} stroke-width="1" vector-effect="non-scaling-stroke"><title>{t('Garage ramp')}</title></path>
+          <path d={dl(rm.marks.centre)} fill="none" stroke={PAL.graphite75} stroke-width="0.7" stroke-dasharray={rm.marks.twoLane ? '6 4' : '10 3 2 3'} vector-effect="non-scaling-stroke" />
+          {#each rm.marks.arrows as a, k (k)}
+            {#if a.shaft.length}<path d={dl(a.shaft)} fill="none" stroke={PAL.graphite100} stroke-width="0.6" stroke-opacity="0.35" vector-effect="non-scaling-stroke" />{/if}
+            <path d={dl(a.head) + 'Z'} fill={PAL.graphite100} fill-opacity="0.35" stroke="none" />
+          {/each}
+          {#if rm.coveredRing && rm.cut && rm.coverLabel}
+            <!-- überbauter Teil unter der EG-Decke: gestrichelt (verdeckte Kante), Deckenkante als kräftige Linie -->
+            <path d={d(rm.coveredRing)} fill="none" stroke={PAL.graphite100} stroke-width="1" stroke-dasharray="6 3" vector-effect="non-scaling-stroke"><title>{t('Garage ramp below the ground-floor slab (clear height 2.10 m)')}</title></path>
+            {@const k0 = rot(rm.cut[0][0], rm.cut[0][1])}
+            {@const k1 = rot(rm.cut[1][0], rm.cut[1][1])}
+            <line x1={k0[0]} y1={k0[1]} x2={k1[0]} y2={k1[1]} stroke={PAL.graphite100} stroke-width="1.6" vector-effect="non-scaling-stroke" />
+            {@const cl = rot(rm.coverLabel[0], rm.coverLabel[1])}
+            <text x={cl[0]} y={cl[1]} font-size={fs * 0.5} text-anchor="middle" fill={PAL.graphite50} paint-order="stroke" stroke={PAL.white} stroke-width={fs * 0.2}>{t('Ramp covered')}</text>
+          {/if}
           {@const c = rot(rm.label[0], rm.label[1])}
           <text x={c[0]} y={c[1]} font-size={fs * 0.6} text-anchor="middle" fill={PAL.graphite100} paint-order="stroke" stroke={PAL.white} stroke-width={fs * 0.2}>{t('Garage ramp')}</text>
         {/each}

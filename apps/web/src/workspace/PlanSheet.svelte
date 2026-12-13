@@ -11,6 +11,9 @@
   import Icon from '../components/ui/Icon.svelte';
   import IconButton from '../components/ui/IconButton.svelte';
   import Button from '../components/ui/Button.svelte';
+  import { garageEdgeAt, movedGarageOutline } from '../lib/workspace/garageOutline';
+  import { bendLength, rampCoverFrom, rampLaneMarks, rampSections } from '../lib/workspace/rampCover';
+  import { RAMP_SLOPE } from '@plotra/engine/garage';
   import Select from '../components/ui/Select.svelte';
   import DivisionEditLayer from './DivisionEditLayer.svelte';
   import { commitTeilung, cutUnit, editableBlocks, hasUserDivision, mergeUnits, setUnitType, splitUnit, withoutUserDivisions } from '../lib/workspace/divisionEdit';
@@ -76,7 +79,7 @@
   import PlanClearanceLayer from './PlanClearanceLayer.svelte';
   import GarageMarksLayer from './GarageMarksLayer.svelte';
   import RampEditLayer from './RampEditLayer.svelte';
-  import { rampToLocal } from '../lib/workspace/garageRamp';
+  import { rampBendOf, rampToLocal } from '../lib/workspace/garageRamp';
   import GroundFloorLayer from './GroundFloorLayer.svelte';
   import { groundFloorOf, hasGroundFloorPlan } from '../lib/workspace/groundFloorOf';
   import { outerWallThickness as wallOf } from '../lib/workspace/outerWall';
@@ -144,6 +147,9 @@
     const zs = sb.length ? sb : zones.filter((z) => z.properties.type === 'generative-zone');
     const site = zs.map((z) => { const w = worldOfObj(z as never); return z.footprint.polygon.map((q) => { const v = w(q); return tf(v.x, v.y); }); });
     const context = ws.referencePoint ? normalizeContextBuildings(ws.contextBuildings.entities, ws.referencePoint).filter((c) => !c.hidden && c.polygon.length >= 3).map((c) => c.polygon.map((q) => tf(q.x, q.y))) : [];
+    // Hausumrisse auf dem Blatt: liegt der hintere Rampenteil darunter, ist er überbaut
+    const houseRings = plan.floor !== 0 ? [] : planHouses.flatMap((b) => { const hf = houseTf(b); return sheetFrame(b, ws.objects).rings.map((r) => r.map(([x, y]) => hf(x, y))); });
+    const inSheetRing = (q: [number, number], r: [number, number][]) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i]!, e = r[j]!; if (a[1] > q[1] !== e[1] > q[1] && q[0] < ((e[0] - a[0]) * (q[1] - a[1])) / (e[1] - a[1]) + a[0]) c = !c; } return c; };
     const ramps = plan.floor !== 0 ? [] : ws.objects.flatMap((o) => {
       if (o.type !== 'parking') return [];
       const pr = (o as ParkingObject).properties;
@@ -155,12 +161,20 @@
       const top = mid(ring[0]!, ring[1]!), low = mid(ring[2]!, ring[3]!);
       const L = Math.hypot(low[0] - top[0], low[1] - top[1]) || 1;
       const u: [number, number] = [(low[0] - top[0]) / L, (low[1] - top[1]) / L];
-      const ticks: [[number, number], [number, number]][] = [];
-      for (let k = 1; k < L; k += 1) ticks.push([[ring[0]![0] + u[0] * k, ring[0]![1] + u[1] * k], [ring[1]![0] + u[0] * k, ring[1]![1] + u[1] * k]]);
-      const tip: [number, number] = [top[0] + u[0] * Math.min(L - 1, 6), top[1] + u[1] * Math.min(L - 1, 6)];
-      const n: [number, number] = [-u[1], u[0]];
-      const head = pathOf([tip, [tip[0] - u[0] * 0.7 + n[0] * 0.35, tip[1] - u[1] * 0.7 + n[1] * 0.35], [tip[0] - u[0] * 0.7 - n[0] * 0.35, tip[1] - u[1] * 0.7 - n[1] * 0.35]]);
-      return [{ ring, ticks, arrow: [top, tip] as [[number, number], [number, number]], head, label: mid(top, low) }];
+      // offen bis zum Deckenbeginn, dahinter unter einem Haus überbaut und gestrichelt (rampCover.ts, Nutzer 13.12.2026)
+      const bw = rampBendOf(pr.garage);
+      const bend = bw ? bw.map((q) => { const v = w(q); return tf(v.x, v.y); }) : null;
+      const sec = rampSections(ring, 1 / RAMP_SLOPE, Math.max(0, rampCoverFrom() - (bend ? bendLength(bend) : 0)));
+      const cm = sec.cut ? mid(sec.cut[0], sec.cut[1]) : null;
+      const cl = sec.covered && cm ? mid(cm, mid(sec.covered[2]!, sec.covered[3]!)) : null;
+      const under = !!cl && houseRings.some((h) => inSheetRing(cl, h));
+      const openL = under && sec.cut ? Math.hypot(sec.cut[0][0] - ring[0]![0], sec.cut[0][1] - ring[0]![1]) : L;
+      void openL;
+      // Mittellinie und Pfeile in Weltkoordinaten (Rechtsverkehr), dann aufs Blatt
+      const mk = rampLaneMarks({ ramp: r.map((q) => { const v = w(q); return [v.x, v.y] as [number, number]; }), bend: bw ? bw.map((q) => { const v = w(q); return [v.x, v.y] as [number, number]; }) : null });
+      const toS = (ps: [number, number][]) => ps.map(([x, y]) => tf(x, y));
+      const lanes = { centre: toS(mk.centre), twoLane: mk.twoLane, arrows: mk.arrows.map((a) => ({ shaft: toS(a.shaft), head: pathOf(toS(a.head)) })) };
+      return [{ bend, lanes, ring: under ? (sec.open as [number, number][]) : ring, covered: under ? (sec.covered as [number, number][]) : null, cut: under ? (sec.cut as [[number, number], [number, number]]) : null, coverLabel: under ? cl : null, label: under && cm ? mid(top, cm) : mid(top, low) }];
     });
     return { site, context, ramps };
   });
@@ -513,7 +527,11 @@
   });
   /** Text eines Befunds der Bearbeitung: Bewegungsflächen mit Maß und Fundstelle, sonst je Regel */
   const issueText = (i: PlanIssue): string => (i.text ? t(i.text, i.params) : t(ISSUE_TEXT[i.code] ?? i.message_de));
-  const ROOM_TYPES: [string, string][] = [['WOHNEN', 'Room type · living room'], ['WOHNKUECHE', 'Room type · living room with kitchen'], ['KUECHE', 'Room type · kitchen'], ['ESSEN', 'Room type · dining'], ['SCHLAFEN', 'Room type · bedroom'], ['ZIMMER', 'Room type · room'], ['BAD', 'Room type · bathroom'], ['WC', 'Room type · WC'], ['DIELE', 'Room type · hall'], ['FLUR', 'Room type · corridor'], ['ABSTELL', 'Room type · storage'], ['HWR', 'Room type · utility room']];
+  const RES_TYPES: [string, string][] = [['WOHNEN', 'Room type · living room'], ['WOHNKUECHE', 'Room type · living room with kitchen'], ['KUECHE', 'Room type · kitchen'], ['ESSEN', 'Room type · dining'], ['SCHLAFEN', 'Room type · bedroom'], ['ZIMMER', 'Room type · room'], ['BAD', 'Room type · bathroom'], ['WC', 'Room type · WC'], ['DIELE', 'Room type · hall'], ['FLUR', 'Room type · corridor'], ['ABSTELL', 'Room type · storage'], ['HWR', 'Room type · utility room']];
+  // UG (Tiefgarage): Nebenräume der Garage statt Wohnräume (Nutzer 13.12.2026: „bei Neuabtrennungen sollten keine Raumarten von
+  // Wohnnutzungen erscheinen sondern Nebenräume der Tiefgarage“)
+  const UG_TYPES: [string, string][] = [['NEBENRAUM', 'Room type · ancillary room'], ['KELLER', 'Room type · cellar'], ['KELLERABTEIL', 'Room type · cellar compartment'], ['FAHRRAD', 'Room type · bicycle room'], ['MUELL', 'Room type · waste room'], ['TECHNIK', 'Room type · technical room'], ['HAUSANSCHLUSS', 'Room type · service connection'], ['FLUR', 'Room type · corridor'], ['GARAGE', 'Room type · parking garage']];
+  const ROOM_TYPES = $derived(groundLv ? UG_TYPES : RES_TYPES);
   const MOD_KEY = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl';
   const ISSUE_TEXT: Record<string, string> = { 'MOEBEL-AUSSERHALB': 'The furniture extends beyond its room.', 'TUER-PFEILER': 'No pier is left between the door and the next opening.', 'TUER-AUSSERHALB': 'The door is too close to the end of the wall.', 'RAUM-ZUGANG': 'The room cannot be reached from the apartment door.', 'RAUM-DURCHGANG': 'The room can only be reached through another room.', 'FENSTER-PFEILER': 'No pier is left between the window and the next opening.', 'FENSTER-AUSSERHALB': 'The window is too close to the end of the wall or to a wall.', 'RAUM-FENSTER': 'The habitable room has no window.', 'RAUM-BELICHTUNG': 'The window area is less than one eighth of the floor area.', 'FENSTER-GALERIE': 'A bedroom window faces the access gallery.', 'RAUM-RETTUNGSFENSTER': 'The apartment no longer has a rescue window of the required size.' };
   function startEditing() {
@@ -1036,7 +1054,7 @@
   }
   /** Raumart-Vorschlag eines leeren Raums (planFurnish.ts suggestRoomType): nur, wenn er von der jetzigen Art abweicht */
   const suggested = $derived.by(() => {
-    if (sel?.kind !== 'room' || sel.common || sel.part.furniture.some((f) => f.roomId === sel.id)) return null;
+    if (groundLv || sel?.kind !== 'room' || sel.common || sel.part.furniture.some((f) => f.roomId === sel.id)) return null;
     const ty = suggestRoomType(sel.part, sel.id);
     return ty && ty !== sel.room.type ? ROOM_TYPES.find(([x]) => x === ty) ?? null : null;
   });
@@ -1882,16 +1900,34 @@
   });
 
   /** screen point → plan units (respects the letterboxing of preserveAspectRatio) */
+  /** gewählte Außenwand des UG auf einer Kante der Tiefgarage: verschiebbar über die Garage (garageOutline.ts) */
+  const ugEdge = $derived.by(() => {
+    if (!groundLv || !building || !ws || sel?.kind !== 'wall' || sel.wall.kind !== 'aussen') return null;
+    const f = sel.part.frame, k = 1 / 100;
+    const B = (p: readonly number[]) => ({ x: f.o.x + ((f.ox.x - f.o.x) * p[0]! + (f.oy.x - f.o.x) * p[1]!) * k, y: f.o.y + ((f.ox.y - f.o.y) * p[0]! + (f.oy.y - f.o.y) * p[1]!) * k });
+    return garageEdgeAt(building, ws.objects, B(sel.wall.a), B(sel.wall.b), sel.wall.thickness / 2 + 0.1);
+  });
+  /** Außenwand des UG um `delta` m nach außen (negativ: innen); Stellplätze, Rampe und Räume rechnen neu (Bearbeitungen gehen mit) */
+  function moveUgOuterWall(delta: number) {
+    const e = ugEdge;
+    if (!e || !building || !Number.isFinite(delta) || Math.abs(delta) < 0.005) return;
+    const o = ws.objects.find((x) => x.id === e.parkingId) as ParkingObject | undefined;
+    const poly = o ? movedGarageOutline(o, e.index, delta) : null;
+    if (!o || !poly) { noteRoom(t('The outer wall cannot be moved that far.')); return; }
+    ws.update(o.id, (x) => ({ ...x, footprint: { type: 'polygon', polygon: poly } }) as typeof x);
+    planEditor.rampMoved(building.id);
+  }
   /** Rampe aus dem UG-Editor (Welt) an der Garage speichern – mit Rückgängig */
-  function commitRamp(parkingId: string, ramp: { x: number; y: number }[]) {
+  function commitRamp(parkingId: string, ramp: { x: number; y: number }[], bend: { x: number; y: number }[] | null = null) {
     ws.update(parkingId, (x) => {
       const q = x as ParkingObject;
       // Stellplatzordnung (Nutzer 13.12.2026: nach dem Verschieben „automatische Neuberechnung der Stellplätze und Stellplatzordnung“):
       // eine fest gewählte Aufstellung und der Hinweis der Generierung gelten für die alte Rampe – zurück auf „Automatisch“, die Engine
       // wählt die Aufstellung mit den meisten Plätzen für die neue Lage
       const { arrangement: _a, hint: _h, ...g } = q.properties.garage! as typeof q.properties.garage & { arrangement?: unknown; hint?: unknown };
-      return { ...q, properties: { ...q.properties, garage: { ...g, ramp: rampToLocal(q, ramp) } } } as typeof x;
+      return { ...q, properties: { ...q.properties, garage: { ...g, ramp: rampToLocal(q, ramp), rampBend: bend ? rampToLocal(q, bend) : null } } } as typeof x;
     });
+    if (building) planEditor.rampMoved(building.id);
   }
   function toPlan(clientX: number, clientY: number): { x: number; y: number } | null {
     const m = svgEl?.getScreenCTM();
@@ -3212,10 +3248,20 @@
         {#if siteLayer}
           {#each siteLayer.ramps as rm, i (i)}
             <g pointer-events="none">
+              {#if rm.bend}
+                <path d={pathOf(rm.bend)} fill={SK.fog10} stroke={SK.graphite100} stroke-width="1" vector-effect="non-scaling-stroke"><title>{t('Curved ramp')}</title></path>
+              {/if}
               <path d={pathOf(rm.ring)} fill={SK.fog10} stroke={SK.graphite100} stroke-width="1" vector-effect="non-scaling-stroke"><title>{t('Garage ramp')}</title></path>
-              {#each rm.ticks as [p, q], k (k)}<line x1={p[0]} y1={p[1]} x2={q[0]} y2={q[1]} stroke={SK.graphite50} stroke-width="0.5" vector-effect="non-scaling-stroke" />{/each}
-              <line x1={rm.arrow[0][0]} y1={rm.arrow[0][1]} x2={rm.arrow[1][0]} y2={rm.arrow[1][1]} stroke={SK.graphite100} stroke-width="1" vector-effect="non-scaling-stroke" />
-              <path d={rm.head} fill={SK.graphite100} stroke="none" />
+              <path d={rm.lanes.centre.map((p, k) => `${k ? 'L' : 'M'}${p[0].toFixed(2)} ${p[1].toFixed(2)}`).join(' ')} fill="none" stroke={SK.graphite75} stroke-width="0.7" stroke-dasharray={rm.lanes.twoLane ? '6 4' : '10 3 2 3'} vector-effect="non-scaling-stroke" />
+              {#each rm.lanes.arrows as a, k (k)}
+                {#if a.shaft.length}<path d={a.shaft.map((p, j) => `${j ? 'L' : 'M'}${p[0].toFixed(2)} ${p[1].toFixed(2)}`).join(' ')} fill="none" stroke={SK.graphite100} stroke-width="0.6" stroke-opacity="0.35" vector-effect="non-scaling-stroke" />{/if}
+                <path d={a.head} fill={SK.graphite100} fill-opacity="0.35" stroke="none" />
+              {/each}
+              {#if rm.covered && rm.cut && rm.coverLabel}
+                <path d={pathOf(rm.covered)} fill="none" stroke={SK.graphite100} stroke-width="1" stroke-dasharray="6 3" vector-effect="non-scaling-stroke"><title>{t('Garage ramp below the ground-floor slab (clear height 2.10 m)')}</title></path>
+                <line x1={rm.cut[0][0]} y1={rm.cut[0][1]} x2={rm.cut[1][0]} y2={rm.cut[1][1]} stroke={SK.graphite100} stroke-width="1.6" vector-effect="non-scaling-stroke" />
+                <text x={rm.coverLabel[0]} y={rm.coverLabel[1]} font-size={fs * 0.5} text-anchor="middle" fill={SK.graphite50} paint-order="stroke" stroke={SK.white} stroke-width={fs * 0.2}>{t('Ramp covered')}</text>
+              {/if}
               <text x={rm.label[0]} y={rm.label[1]} font-size={fs * 0.6} text-anchor="middle" fill={SK.graphite100} paint-order="stroke" stroke={SK.white} stroke-width={fs * 0.2}>{t('Garage ramp')}</text>
             </g>
           {/each}
@@ -3486,13 +3532,21 @@
             {:else if previewReason && (multiGrab || nodeGrab)}<span class="hint bad" role="status">{t(DRAW_REASON_TEXT[previewReason])}</span>
             {:else if nMulti > 1}<span class="hint">{t('Drag one of the walls to move all selected walls together; the joints stay connected. Drag a handle to move one joint. Shift + click adds or removes walls.')}</span>
             {:else if nodeHandles && (wl === 'schacht' || wl === 'kern' || wl === 'chain' || wl === 'clear')}<span class="hint">{t('Drag an end handle to reshape the wall; double-click the wall (or K) adds a bend point. Shift + click selects several walls.')}</span>
-            {:else if wl}<span class="hint lock" title={t(LOCK_TEXT[wl])}>{t(LOCK_TEXT[wl])}</span>
+            {:else if wl && !ugEdge}<span class="hint lock" title={t(LOCK_TEXT[wl])}>{t(LOCK_TEXT[wl])}</span>
             {:else if nodeHandles}<span class="hint">{t('Drag an end handle along the wall to shorten or lengthen it (it snaps to junctions), sideways to turn the wall; drag the middle or the wall to move it. R rotates it about an end.')}</span>
             {:else if !graphOk(sel.blockIndex, sel.part)}<span class="hint lock" title={t(DRAW_REASON_TEXT.locked)}>{t(DRAW_REASON_TEXT.locked)}</span>
             {:else if sel.chain}<span class="hint">{sel.removable ? t('Drag the wall, type a value or use the arrow keys (62.5 mm, Shift: 1 cm). Del deletes it.') : t('Drag the wall, type a value or use the arrow keys (62.5 mm, Shift: 1 cm).')}</span>{/if}
             {#if sel.chain && wallCollapses(sel.part, sel.chain).some((c) => c.doors.length)}
               <!-- Wand über eine kurze Querwand mit Tür hinaus schieben: was mit der Tür geschieht (Nutzer 9.12.2026) -->
               <div class="sel" use:tooltip={t('Drag the wall past the short wall with the door to align it with the next wall. The door then turns into this wall or is removed.')}><Select size="small" ariaLabel={t('Door when the short wall goes')} value={collapseMode} options={[{ value: 'rotate', label: t('Turn door into the wall') }, { value: 'remove', label: t('Remove door') }]} onchange={(v) => (collapseMode = v === 'remove' ? 'remove' : 'rotate')} /></div>
+            {/if}
+            {#if ugEdge}
+              <span class="hint">{t('Garage outer wall: parking spaces, ramp and rooms follow.')}</span>
+              <IconButton size="small" icon="minus" label={t('Move outer wall inward by 0.5 m')} placement="bottom" onclick={() => moveUgOuterWall(-0.5)} />
+              <IconButton size="small" icon="plus" label={t('Move outer wall outward by 0.5 m')} placement="bottom" onclick={() => moveUgOuterWall(0.5)} />
+              <label class="depth">{t('Move by')}
+                <input type="number" step="0.05" value="0.00" aria-label={t('Move the garage outer wall outward by m (negative: inward)')} onchange={(e) => { moveUgOuterWall(Number(e.currentTarget.value.replace(',', '.'))); e.currentTarget.value = '0.00'; }} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+                m</label>
             {/if}
             {#if sel.chain?.line && !wl && !lockReason}<span class="hint" title={t('The whole straight wall line moves; walls joining from the side lengthen or shorten. Hold Alt when grabbing to move only this piece.')}>{t('Whole wall line · Alt: this piece only')}</span>{/if}
           {:else if sel?.kind === 'room' && sel.common}
