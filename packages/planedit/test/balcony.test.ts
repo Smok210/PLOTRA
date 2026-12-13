@@ -295,3 +295,29 @@ describe('Teil-Loggia: in der Tiefe verschieben, halb Loggia halb Balkon (Nutzer
     expect(B.depth).toBeCloseTo(B0.depth, 3);
   });
 });
+
+describe('Einziehen bei flachem Raum: Teil-Loggia statt nichts (Nutzer 13.12., Leipziger Westflügel)', () => {
+  it('jeder Vorschlag schneidet mindestens 0,50 m ein und ist zusammen mindestens 1,25 m tief; Auskragung nur, wenn der Raum zu flach ist', async () => {
+    const { LOGGIA_MIN_DEPTH_M, LOGGIA_MIN_RECESS_M, LOGGIA_MAX_PROJECT_M } = await import('../src/planBalcony.js');
+    let n = 0;
+    for (const b0 of P.balconies.filter((b) => b.kind === 'balcony' && b.facadeWallId)) {
+      for (const c of loggiaSnaps(P, b0)) {
+        n++;
+        expect(c.depth).toBeGreaterThanOrEqual(LOGGIA_MIN_RECESS_M - 1e-6);
+        expect(c.depth + c.project).toBeGreaterThanOrEqual(LOGGIA_MIN_DEPTH_M - 1e-6);
+        expect(c.project).toBeLessThanOrEqual(LOGGIA_MAX_PROJECT_M + 1e-6);
+        if (c.depth >= LOGGIA_MIN_DEPTH_M - 1e-6) expect(c.project).toBe(0);
+      }
+    }
+    expect(n).toBeGreaterThan(0);
+  });
+  it('mit Auskragung angewendet: Teil-Loggia, nicht übersprungen', () => {
+    const snap = loggiaSnaps(P, B0)[0]!;
+    const r = run([{ op: 'balcony.set', id: B0.id, kind: 'loggia', t: snap.t, width: snap.width, depth: 0.75, project: 0.75 }]);
+    expect(r.skipped).toBe(0);
+    const nb = r.p.balconies.find((x) => x.id === B0.id)!;
+    expect(isRecess(nb)).toBe(true);
+    expect(nb.depth).toBeCloseTo(0.75, 3);
+    expect(nb.project).toBeCloseTo(0.75, 3);
+  });
+});

@@ -278,7 +278,7 @@
     const part = partsNow(selBalcony.blockIndex)[selBalcony.partIndex], b = part?.balconies.find((x) => x.id === selBalcony.id);
     const s = part && b ? snapLoggia(part, b, b.t) : null;
     if (!s) { note = t('No room for a loggia here: the room behind is too narrow.'); return; }
-    commit(selBalcony.blockIndex, { op: 'balcony.set', id: selBalcony.id, kind: 'loggia', t: s.t, width: s.width, depth: s.depth });
+    commit(selBalcony.blockIndex, { op: 'balcony.set', id: selBalcony.id, kind: 'loggia', t: s.t, width: s.width, depth: s.depth, project: s.project });
   }
   const toBalcony = () => selBalcony && commit(selBalcony.blockIndex, { op: 'balcony.set', id: selBalcony.id, kind: 'balcony' });
   const setDepth = (cm: number) => selBalcony?.recess && Number.isFinite(cm) && commit(selBalcony.blockIndex, { op: 'balcony.set', id: selBalcony.id, kind: 'loggia', t: selBalcony.t, width: selBalcony.width, depth: Math.max(LOGGIA_MIN_DEPTH_M, cm / 100) });

@@ -2810,7 +2810,7 @@
         grab.op = !r || (Math.abs(r.depth - b.depth) < 0.001 && Math.abs(r.width - b.width) < 0.001 && Math.abs(r.t - b.t) < 0.001 && Math.abs(r.project - loggiaProject(b)) < 0.001) ? null : { op: 'balcony.set', id: grab.id, kind: 'loggia', ...r };
       } else if (!isRecess(b) && inward > LOGGIA_PULL_IN_M) {
         const sn = snapLoggia(grab.part, b, want, Math.max(b.depth, LOGGIA_DEPTH_M));
-        grab.op = sn ? { op: 'balcony.set', id: grab.id, kind: 'loggia', t: sn.t, width: sn.width, depth: sn.depth } : null;
+        grab.op = sn ? { op: 'balcony.set', id: grab.id, kind: 'loggia', t: sn.t, width: sn.width, depth: sn.depth, project: sn.project } : null;
         grab.blocked = !sn;
       } else if (isRecess(b) && Math.abs(inward) > LOGGIA_SHIFT_M && Math.abs(inward) > Math.abs(along)) {
         // in der Tiefe verschieben (Nutzer 13.12.2026): Einschnitt und Auskragung wandern gemeinsam; ganz hinaus → Balkon

@@ -192,7 +192,7 @@ export function dragBalcony(blocks: readonly EditBlock[], side: EditSide, b: Edi
   if (inward !== null && !b.recess && inward > LOGGIA_PULL_IN_M) {
     const s = snapLoggia(part, mb, want, Math.max(mb.depth, LOGGIA_DEPTH_M));
     if (!s) return { op: null, blocked: true };
-    return { op: { op: 'balcony.set', id: b.id, kind: 'loggia', t: s.t, width: s.width, depth: s.depth }, snap: s.at };
+    return { op: { op: 'balcony.set', id: b.id, kind: 'loggia', t: s.t, width: s.width, depth: s.depth, project: s.project }, snap: s.at };
   }
   if (inward !== null && b.recess && inward < -LOGGIA_PULL_OUT_M) return { op: { op: 'balcony.set', id: b.id, kind: 'balcony', t: r3(want) } };
   const t = clampBalconyT(part, mb, want);

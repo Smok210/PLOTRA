@@ -130,7 +130,7 @@ export function clampBalconyT(part: FpModel, b: FpModelBalcony, t: number): numb
 }
 
 /** Lage und Breite, an denen ein Balkon als Loggia einrastet */
-export interface LoggiaSnap { t: number; width: number; depth: number; /** woran: linke bzw. rechte Raumseite, ganzer Raum, frei im Raum */ at: 'a' | 'b' | 'full' | 'free' }
+export interface LoggiaSnap { t: number; width: number; depth: number; /** Teil-Loggia: Auskragung vor die Fassade (m), 0 = reine Loggia */ project: number; /** woran: linke bzw. rechte Raumseite, ganzer Raum, frei im Raum */ at: 'a' | 'b' | 'full' | 'free' }
 
 /**
  * Passende Stellen für eine Loggia hinter dem Freisitz (Balkon nach innen ziehen): im Raumabschnitt seiner Fenstertür, so bemessen,
@@ -155,13 +155,19 @@ export function loggiaSnaps(part: FpModel, b: FpModelBalcony, depth?: number): L
   const rd = loggiaRoomDepth(part, { ...b, t: (s[0] + s[1]) / 2, width: room });
   const fit = rd === null ? Infinity : rd + w.thickness - LOGGIA_ROOM_REST_M - loggiaWall(w);
   const D = r3(Math.floor(Math.min(want, fit) / LOGGIA_GRID_M + 1e-6) * LOGGIA_GRID_M);
-  if (D < LOGGIA_MIN_DEPTH_M - EPS) return [];
+  // flacher Raum (Nutzer 13.12.2026, Leipziger Str.: Balkon ließ sich nicht einziehen): so weit einschneiden, wie der Raum hergibt,
+  // der Rest kragt als Teil-Loggia aus – die Freisitztiefe bleibt
+  let P = 0;
+  if (D < LOGGIA_MIN_DEPTH_M - EPS) {
+    if (D < LOGGIA_MIN_RECESS_M - EPS) return [];
+    P = r3(Math.min(LOGGIA_MAX_PROJECT_M, Math.max(want, LOGGIA_MIN_DEPTH_M) - D));
+  }
   const W = r3(Math.max(minW, Math.min(b.width, room)));
   const out: LoggiaSnap[] = [];
-  if (W > room - LOGGIA_BESIDE_MIN_M + EPS) out.push({ t: r3((s[0] + s[1]) / 2), width: r3(room), depth: D, at: 'full' });
+  if (W > room - LOGGIA_BESIDE_MIN_M + EPS) out.push({ t: r3((s[0] + s[1]) / 2), width: r3(room), depth: D, project: P, at: 'full' });
   else {
-    out.push({ t: r3(s[0] + W / 2), width: W, depth: D, at: 'a' });
-    out.push({ t: r3(s[1] - W / 2), width: W, depth: D, at: 'b' });
+    out.push({ t: r3(s[0] + W / 2), width: W, depth: D, project: P, at: 'a' });
+    out.push({ t: r3(s[1] - W / 2), width: W, depth: D, project: P, at: 'b' });
   }
   return out.filter((c) => !clash(part, b, c.t, c.width));
 }
