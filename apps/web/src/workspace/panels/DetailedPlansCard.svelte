@@ -32,7 +32,7 @@
   import { commonFrame, fpVariantShape, mainAxisAngle, orient, shapeBounds, type ThumbShape } from '../../lib/workspace/planThumbs';
   import { effectivePlans } from '../../lib/workspace/effectivePlans.svelte';
   import { STAFFEL_BLOCK, isStaffelBlock } from '../../lib/workspace/groundBlock';
-  import { planEditor } from '../../lib/workspace/planEditor.svelte';
+  import { findingKey, planEditor } from '../../lib/workspace/planEditor.svelte';
   import { isEditFinding } from '../../lib/workspace/planCheck';
   import { pinwheelFan, planBlockCount } from '../../lib/workspace/floorPlan';
 
@@ -59,9 +59,9 @@
   const selected = $derived(effectivePlans(building));
   const anyEdited = $derived(selected.some((s) => s.edited));
   const editedBlock = (i: number) => selected.find((s) => s.blockIndex === i && s.edited) ?? null;
-  /** Befunde der Server-Prüfung, die durch die Bearbeitung entstanden sind (Dok. 52 E3) */
+  /** Befunde der Server-Prüfung, die durch die Bearbeitung entstanden sind (Dok. 52 E3); abgehakte nicht */
   const editFindings = $derived(
-    selected.flatMap((s) => (s.edited ? (planEditor.checkOf(building.id, s.blockIndex)?.result?.findings ?? []).filter(isEditFinding).map((f) => ({ ...f, blockIndex: s.blockIndex })) : []))
+    selected.flatMap((s) => (s.edited ? (planEditor.checkOf(building.id, s.blockIndex)?.result?.findings ?? []).filter((f) => isEditFinding(f) && !planEditor.isDismissed(building.id, s.blockIndex, findingKey(f))).map((f) => ({ ...f, blockIndex: s.blockIndex })) : []))
   );
   // Grundriss → 3D und Kennzahlen: übernimmt der Arbeitsbereich (Workspace.svelte), auch wenn diese Karte nicht angezeigt wird
   /** Zwischenstände während der Berechnung (beste Variante bisher je Abschnitt) */

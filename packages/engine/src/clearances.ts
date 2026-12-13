@@ -116,6 +116,15 @@ export const CLEARANCES: Readonly<Record<string, ClearanceDef>> = {
   sofa: { family: 'sofa', dat_de: 'dem Sofa', zones: [MOEBEL_VORN(RP_ALLG)] },
   sessel: { family: 'armchair', dat_de: 'dem Sessel', zones: [MOEBEL_VORN(RP_ALLG)] },
   couchtisch: { family: 'coffee', dat_de: 'dem Couchtisch', zones: [] },
+  // neue Katalogmöbel (Nutzer 13.12.2026): Ecksofa wie Sofa; Sitzgruppe mit Wegen innen ohne eigene Fläche; Sideboard, Kommode, Regal
+  // wie Schränke; Nachttisch ohne Fläche; Bartresen mit Hockern: 0,70 m hinter den Hockern (wie Stühle am Esstisch, Raumpilot G 45:219)
+  ecksofa: { family: 'sofa', dat_de: 'dem Ecksofa', zones: [MOEBEL_VORN(RP_ALLG)] },
+  sitzgruppe: { family: 'sofa', dat_de: 'der Sitzgruppe', zones: [] },
+  sideboard: { ...wardrobe, dat_de: 'dem Sideboard' },
+  kommode: { ...wardrobe, dat_de: 'der Kommode' },
+  regal: { ...wardrobe, dat_de: 'dem Regal' },
+  nachttisch: { family: 'coffee', dat_de: 'dem Nachttisch', zones: [] },
+  bartresen: { family: 'desk', dat_de: 'dem Bartresen', zones: [front({ standard: { min: 0.7 } }, 'Raumpilot G 45:219–220')] },
   stuhl: { family: 'chair', dat_de: 'dem Stuhl', zones: [] },
   esstisch: { family: 'dining', dat_de: 'dem Esstisch', zones: [], dining: { wall: 0.3, obj: 0.7, chair: 0.5, src: 'Raumpilot G 45:219–220' } },
   // Küche: 1,20 m vor der Zeile (DIN 18022 Tab. 1); keine Empfehlung 1,50 – Nutzer 11.12.2026: Bewegungsfläche vor Küchen 120 cm
@@ -444,6 +453,41 @@ function slidZone(prep: Prepared, f: CFurniture, fr: FurnitureFrame, spec: ZoneS
   return best;
 }
 
+/**
+ * Länge, die eine Bewegungsfläche über die ganze Kante (ohne feste Breite) mindestens frei haben muss: Schräge Wände, Vorsprünge und
+ * Möbelecken, die nur wenige Zentimeter der Länge berühren, sind kein Befund (Nutzer 13.12.2026). Die Fläche darf dazu längs der Kante
+ * wandern. Bett-Langseiten: die Fläche muss nicht über die ganze Bettlänge reichen, sie liegt frei vor der Langseite (Nutzer 13.12.2026).
+ */
+export const ZONE_END_TOL = 0.15;
+export const BED_SIDE_LEN = 1.2;
+const SLIDE_STEP = 0.025;
+
+/**
+ * Fläche über die ganze Kante: wenn sie nicht frei ist, die kürzere Lage `len` längs der Kante, die frei ist (der Mitte am nächsten);
+ * sonst die mit dem kleinsten Fehlmaß. Ganz frei bleibt die volle Kante.
+ */
+function windowZone(prep: Prepared, f: CFurniture, fr: FurnitureFrame, spec: ZoneSpec, len: number): ZoneSpec {
+  const [a, b] = spec.lat;
+  const span = b - a;
+  if (!(len > 0) || len >= span - 1e-6) return spec;
+  const s0 = zoneState(prep, f, fr, spec);
+  if (s0.status === 'ok') return spec;
+  // Rang: frei > Hinweis (kleineres Fehlmaß besser) > Fehler (kleineres Fehlmaß besser)
+  const rank = (st: ZoneState): number => (st.status === 'ok' ? Infinity : st.status === 'hint' ? 100 - st.missing : -st.missing);
+  let best = spec, bestRank = rank(s0);
+  const mid = (a + b) / 2;
+  const n = Math.max(1, Math.ceil((span - len) / SLIDE_STEP));
+  const centers = Array.from({ length: n + 1 }, (_, k) => a + len / 2 + ((span - len) * k) / n).sort((p, q) => Math.abs(p - mid) - Math.abs(q - mid));
+  for (const c of centers) {
+    const lat: [number, number] = [c - len / 2, c + len / 2];
+    const z: ZoneSpec = { ...spec, lat, showLat: lat };
+    const r = rank(zoneState(prep, f, fr, z));
+    if (r === Infinity) return z;
+    if (r > bestRank + 1e-6) { best = z; bestRank = r; }
+  }
+  return best;
+}
+
 /** Zonen eines Möbels im gewählten Modus (ohne Messung) */
 function zoneSpecs(prep: Prepared, f: CFurniture, fr: FurnitureFrame, def: ClearanceDef, mode: ClearanceMode): ZoneSpec[] {
   const out: ZoneSpec[] = [];
@@ -457,7 +501,7 @@ function zoneSpecs(prep: Prepared, f: CFurniture, fr: FurnitureFrame, def: Clear
     const showLat: [number, number] = wdt ? [-wdt / 2, wdt / 2] : full;
     const lat: [number, number] = wdt ? [Math.max(full[0], -wdt / 2), Math.min(full[1], wdt / 2)] : full;
     const spec: ZoneSpec = { id: z.id, edge: z.edge, base: 0, lat, showLat, min: r.min, minWall: r.wall ?? r.min, rec: mode === 'standard' && r.rec && r.rec > r.min ? r.rec : null, src: mode !== 'standard' && z.rule[mode] ? (z.srcBF ?? z.src) : z.src };
-    out.push(wdt && r.slide ? slidZone(prep, f, fr, spec, full, wdt, r.slide) : spec);
+    out.push(wdt ? (r.slide ? slidZone(prep, f, fr, spec, full, wdt, r.slide) : spec) : windowZone(prep, f, fr, spec, full[1] - full[0] - ZONE_END_TOL));
   }
   if (def.bedSides) {
     const s = (mode !== 'standard' ? def.bedSides[mode] : undefined) ?? def.bedSides.standard;
@@ -472,7 +516,8 @@ function zoneSpecs(prep: Prepared, f: CFurniture, fr: FurnitureFrame, def: Clear
       const min = s.min[k]!;
       if (!(min > 0)) continue;
       const rec = s.rec?.[k];
-      out.push({ id: edge === 'left' ? 'links' : 'rechts', edge, base: 0, lat: [0, fr.d], showLat: [0, fr.d], min, minWall: min, rec: rec && rec > min ? rec : null, src });
+      const spec: ZoneSpec = { id: edge === 'left' ? 'links' : 'rechts', edge, base: 0, lat: [0, fr.d], showLat: [0, fr.d], min, minWall: min, rec: rec && rec > min ? rec : null, src };
+      out.push(windowZone(prep, f, fr, spec, Math.min(BED_SIDE_LEN, fr.d - ZONE_END_TOL)));
     }
   }
   if (def.dining) {
@@ -502,7 +547,8 @@ function zoneSpecs(prep: Prepared, f: CFurniture, fr: FurnitureFrame, def: Clear
     }
     for (const [edge, base] of sides) {
       const lat = latOf(edge);
-      out.push({ id: `stuehle-${edge}`, edge, base, lat, showLat: lat, min: def.dining.obj, minWall: def.dining.wall, rec: null, src: def.dining.src });
+      const spec: ZoneSpec = { id: `stuehle-${edge}`, edge, base, lat, showLat: lat, min: def.dining.obj, minWall: def.dining.wall, rec: null, src: def.dining.src };
+      out.push(windowZone(prep, f, fr, spec, lat[1] - lat[0] - ZONE_END_TOL));
     }
   }
   return out;
