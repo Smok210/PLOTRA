@@ -93,6 +93,24 @@ export function wallObstacles(part: FpModel, wallId: string): [number, number][]
   return wallJoints(part, wallId).map((j): [number, number] => [j.lo, j.hi]);
 }
 
+/**
+ * Kanten eingezogener Loggien auf der Wand (Fassadenwerkzeug): ihre Seitenwände in der Stärke der Fassadenwand, außerhalb der
+ * Loggiabreite, als Lagebereich [t0, t1] mit Achse. Eine Öffnung liegt ganz in der Loggia (an ihrer Rückwand) oder ganz daneben –
+ * nie über ihrer Kante (Nutzer 13.12.: Fenster und Loggia dürfen sich nicht überlagern).
+ */
+export function recessEdges(part: FpModel, wallId: string): { lo: number; hi: number; at: number }[] {
+  const w = part.walls.find((x) => x.id === wallId);
+  if (!w) return [];
+  const d = w.thickness;
+  const out: { lo: number; hi: number; at: number }[] = [];
+  for (const b of part.balconies ?? []) {
+    if (b.kind !== 'loggia' || b.recess !== true || b.facadeWallId !== wallId) continue;
+    const l0 = b.t - b.width / 2, l1 = b.t + b.width / 2;
+    out.push({ lo: l0 - d, hi: l0, at: l0 - d / 2 }, { lo: l1, hi: l1 + d, at: l1 + d / 2 });
+  }
+  return out;
+}
+
 /** Öffnungen auf der Wand (Türen, Fenster, Wandöffnungen) außer `exclude`, als [Kennung, Mitte, Breite] */
 function openingsOn(part: FpModel, wallId: string, exclude: ReadonlySet<string>): { id: string; t: number; width: number }[] {
   return [...part.doors, ...part.windows, ...(part.openings ?? [])].filter((o) => o.wallId === wallId && !exclude.has(o.id)).map((o) => ({ id: o.id, t: o.t, width: o.width }));
@@ -111,6 +129,7 @@ export function freeSlots(part: FpModel, wallId: string, exclude: ReadonlySet<st
   if (within) { lo = Math.max(lo, within[0]); hi = Math.min(hi, within[1]); }
   const blocked: [number, number][] = [
     ...wallObstacles(part, wallId).map(([a, b]): [number, number] => [a - P, b + P]),
+    ...recessEdges(part, wallId).map((e): [number, number] => [e.lo - P, e.hi + P]),
     ...openingsOn(part, wallId, exclude).map((o): [number, number] => [o.t - o.width / 2 - P, o.t + o.width / 2 + P])
   ].sort((a, b) => a[0] - b[0]);
   const out: [number, number][] = [];
@@ -424,6 +443,7 @@ export function windowSlots(part: FpModel, wallId: string, exclude: ReadonlySet<
       const c = opts.relaxed ? 0 : outerCorner(w, j, side) ? WINDOW_CORNER_M : WINDOW_PIER_M;
       return [Math.min(j.at - c, j.lo - P), Math.max(j.at + c, j.hi + P)];
     }),
+    ...recessEdges(part, wallId).map((e): [number, number] => { const c = opts.relaxed ? 0 : WINDOW_PIER_M; return [Math.min(e.at - c, e.lo - P), Math.max(e.at + c, e.hi + P)]; }),
     ...openingsOn(part, wallId, exclude).map((o): [number, number] => { const p = opts.relaxed ? P : WINDOW_PIER_M; return [o.t - o.width / 2 - p, o.t + o.width / 2 + p]; })
   ].sort((a, b) => a[0] - b[0]);
   const out: [number, number][] = [];
@@ -792,7 +812,7 @@ export function checkOpenings(res: { parts: FpModel[] | null; newRooms: Readonly
       if (!w) return;
       const len = wallLen(w);
       const a = t - width / 2, b = t + width / 2;
-      const out1 = a < OPENING_PIER_M - EPS || b > len - OPENING_PIER_M + EPS || wallObstacles(part, wallId).some(([x0, x1]) => b > x0 + EPS && a < x1 - EPS);
+      const out1 = a < OPENING_PIER_M - EPS || b > len - OPENING_PIER_M + EPS || wallObstacles(part, wallId).some(([x0, x1]) => b > x0 + EPS && a < x1 - EPS) || recessEdges(part, wallId).some((e) => b > e.lo - OPENING_PIER_M + EPS && a < e.hi + OPENING_PIER_M - EPS);
       if (out1) push({ id, code: door ? 'TUER-AUSSERHALB' : 'FENSTER-AUSSERHALB', message_de: door ? 'Die Tür sitzt zu nah am Wandende.' : 'Das Fenster sitzt zu nah am Wandende oder an einer Wand.' });
       if (openingsOn(part, wallId, exclude).some((o) => Math.abs(o.t - t) < (o.width + width) / 2 + OPENING_PIER_M - EPS)) {
         push({ id, code: door ? 'TUER-PFEILER' : 'FENSTER-PFEILER', message_de: door ? 'Zwischen Tür und nächster Öffnung bleibt kein Pfeiler.' : 'Zwischen Fenster und nächster Öffnung bleibt kein Pfeiler.' });

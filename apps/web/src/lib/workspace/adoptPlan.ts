@@ -37,6 +37,18 @@ function inRing(q: Point2, r: Point2[], tol: number): boolean {
   return false;
 }
 
+const ringArea = (r: readonly Point2[]): number => Math.abs(r.reduce((s, p, i) => s + p.x * r[(i + 1) % r.length]!.y - r[(i + 1) % r.length]!.x * p.y, 0)) / 2;
+/**
+ * Freisitze einer Wohnung für die Kennzahlen (DIN 277): Grundfläche aller Freisitze (BGF Sonderfall) und davon die Loggien – sie
+ * liegen im Umriss des Baukörpers und zählen deshalb nicht zur BGF Regelfall
+ */
+export function freisitzAreas(u: { freisitze?: { kind: 'loggia' | 'balcony'; polygon: Point2[] }[] }): { openM2?: number; recessM2?: number } {
+  const fs = (u.freisitze ?? []).filter((f) => f.polygon.length >= 3);
+  if (!fs.length) return {};
+  const open = fs.reduce((s, f) => s + ringArea(f.polygon), 0), recess = fs.filter((f) => f.kind === 'loggia').reduce((s, f) => s + ringArea(f.polygon), 0);
+  return { openM2: Math.round(open * 100) / 100, ...(recess > 0 ? { recessM2: Math.round(recess * 100) / 100 } : {}) };
+}
+
 /**
  * Schlüssel eines gewählten Grundrisses je Abschnitt (Variante); bei einem bearbeiteten Plan mit dem Bearbeitungsstand (`editKey`,
  * effectivePlans), damit 3D und Kennzahlen nach jedem gespeicherten Schritt neu übernommen werden.
@@ -61,7 +73,7 @@ export function adoptionBlocks(b: BuildingObject, selected: { blockIndex: number
       const floors = sb?.floors;
       const key = planKey(s.plan, s.variant, s.editKey);
       if (!bl || !floors?.length || bl.staffelPlanKey === key || !s.variant.units.length) continue;
-      out.push({ blockIndex: bi, key, floors, ...(sb?.covers.length ? { covers: [...sb.covers] } : {}), units: s.variant.units.map((u) => ({ unitType: u.unitType, polygon: u.polygon, ...(u.woflvM2 > 0 ? { woflvM2: u.woflvM2 } : {}) })) });
+      out.push({ blockIndex: bi, key, floors, ...(sb?.covers.length ? { covers: [...sb.covers] } : {}), units: s.variant.units.map((u) => ({ unitType: u.unitType, polygon: u.polygon, ...(u.woflvM2 > 0 ? { woflvM2: u.woflvM2 } : {}), ...freisitzAreas(u) })) });
       continue;
     }
     const bl = blocks[s.blockIndex];
@@ -73,7 +85,7 @@ export function adoptionBlocks(b: BuildingObject, selected: { blockIndex: number
     out.push({
       blockIndex: s.blockIndex,
       key,
-      units: s.variant.units.map((u) => ({ unitType: u.unitType, polygon: u.polygon, ...(u.woflvM2 > 0 ? { woflvM2: u.woflvM2 } : {}) })),
+      units: s.variant.units.map((u) => ({ unitType: u.unitType, polygon: u.polygon, ...(u.woflvM2 > 0 ? { woflvM2: u.woflvM2 } : {}), ...freisitzAreas(u) })),
       ...(same ? {} : { cores: pCores }),
     });
   }

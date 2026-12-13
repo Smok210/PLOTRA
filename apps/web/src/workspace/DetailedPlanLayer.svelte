@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { variantLoggias } from '../lib/workspace/loggiaDraw';
   import { PAL } from '../lib/palette.gen';
   // Detaillierter Grundriss (Ergebnis des Grundrissgenerators auf dem Server) im Plan-Blatt.
   // Koordinaten: gebäudelokale Meter; `tf` bildet sie auf das (gedrehte) Blatt ab, wie im übrigen PlanSheet.
@@ -361,6 +362,23 @@
         <path d={gap(dr.a, dr.b)} fill={PAL.white} stroke="none" />
       {/each}
     {/if}
+
+    <!-- eingezogene Loggien (Fassadenwerkzeug): über Fassadenwand und Raum, mit Rück- und Seitenwänden, Brüstung und Tür -->
+    {#each variantLoggias(v) as lg (lg.id)}
+      <g class="fp-loggia" pointer-events="none" data-fp-loggia={lg.id}>
+        <path d={d(lg.floor)} fill={PAL.white} stroke="none" />
+        {#each lg.walls as ring, k (k)}<path d={d(ring)} fill={PAL.white} stroke={PAL.graphite100} stroke-width="0.9" vector-effect="non-scaling-stroke" />{/each}
+        {#each lg.doors as dr, k (k)}
+          <path d={d(dr.gap)} fill={PAL.white} stroke="none" />
+          <path d={`M${P(dr.glass[0]).map((n) => n.toFixed(3)).join(' ')}L${P(dr.glass[1]).map((n) => n.toFixed(3)).join(' ')}`} fill="none" stroke={PAL.graphite100} stroke-width="0.9" vector-effect="non-scaling-stroke" />
+        {/each}
+        <path d={`M${P(lg.parapet[0]).map((n) => n.toFixed(3)).join(' ')}L${P(lg.parapet[1]).map((n) => n.toFixed(3)).join(' ')}`} fill="none" stroke={PAL.graphite100} stroke-width="1.4" vector-effect="non-scaling-stroke" />
+        {#if labels}
+          {@const [lx, ly] = P(lg.at)}
+          <text x={lx} y={ly} text-anchor="middle" dominant-baseline="middle" font-size={fs * 0.5} fill={PAL.graphite75}>{t('Loggia')} {formatNumber(lg.areaM2, 1)} m²</text>
+        {/if}
+      </g>
+    {/each}
 
     <!-- Beschriftung -->
     {#if labels}

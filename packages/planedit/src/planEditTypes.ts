@@ -53,6 +53,14 @@ export type PlanOpBody =
   | { op: 'window.remove'; id: string }
   /** Fenster ↔ Fenstertür (Brüstung 0) und Brüstungshöhe (m); die Sturzhöhe bleibt */
   | { op: 'window.set'; id: string; frenchDoor?: boolean; sill?: number }
+  // ---- Balkone und Loggien (planBalcony.ts, Fassadenwerkzeug) ----
+  /** Balkon bzw. eingezogene Loggia längs der Fassadenwand verschieben: Mitte t (m ab a); Fenstertür und Freisitztür wandern mit */
+  | { op: 'balcony.move'; id: string; t: number }
+  /**
+   * Balkon in die Wohnung ziehen → Loggia (Einschnitt in den Raum dahinter: Mitte t, Breite und Tiefe ab Außenkante) bzw. zurück
+   * zum Balkon. Raumfläche, Freisitz und Wohnfläche der Wohnung folgen
+   */
+  | { op: 'balcony.set'; id: string; kind: 'balcony' | 'loggia'; t?: number; width?: number; depth?: number }
   /** Tür: Rohbaubreite aus dem Katalog (DIN 18100, lichte Breite = Rohbau − 0,075 m) und Art (Drehtür ↔ Schiebetür) */
   | { op: 'door.set'; id: string; width?: number; swing?: 'in' | 'out' | 'sliding' }
   /** Innentür auf eine andere Innenwand eines ihrer Räume setzen (Dok. 52 §2.2), Lage t auf der neuen Wand */

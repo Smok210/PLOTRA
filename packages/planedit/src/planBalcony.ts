@@ -1,0 +1,322 @@
+// Balkone und Loggien bearbeiten (Fassadenwerkzeug, Nutzer 13.12.2026): Balkon längs seiner Fassadenwand verschieben und einen Balkon
+// in die Wohnung ziehen – er wird zur Loggia (Einschnitt in den Raum dahinter) und umgekehrt.
+//
+// Modell: ein Balkon bleibt `balconies[]` an seiner Fassadenwand. Die eingezogene Loggia trägt `recess: true`: Lage `t` und Breite
+// längs der Fassadenwand, Tiefe von der Außenkante der Wand nach innen. Die Fenstertür (und ihre Freisitztür) bleiben im Modell auf
+// der Fassadenwand – gezeichnet werden sie an der Rückwand der Loggia (planModelDraw.ts, facade3d.ts).
+//
+// Flächen (finishBalconies, nach allen Operationen): die Loggia nimmt dem Raum dahinter Breite × Tiefe samt neuer Seitenwände;
+// der Freisitz der Wohnung (units[].freisitze: Polygon, Art, angerechnete Fläche) folgt dem Modell. Daraus ergeben sich Wohnfläche
+// (WoFlV: Raum voll, Freisitz mit seinem Anteil) und BGF Regel-/Sonderfall (DIN 277: Loggia und Balkon nicht allseitig umschlossen).
+//
+// Reine Funktionen wie planOpening.ts.
+
+import { fpModelToBuilding, fpWallPoint, type FpModel, type FpModelBalcony, type FpModelWall, type FpModelWindow, type FpUnit, type PtM } from './floorPlanDto.js';
+import type { PlanOp } from './planEditTypes.js';
+import { clampOpeningT, markLightRoom, OPENING_PIER_M, recessEdges, wallInside, wallJoints, wallStretch, windowPartner } from './planOpening.js';
+import { dtoRoomAt } from './planWall.js';
+
+export type BalconyOp = Extract<PlanOp, { op: 'balcony.move' | 'balcony.set' }>;
+export const isBalconyOp = (op: PlanOp): op is BalconyOp => op.op === 'balcony.move' || op.op === 'balcony.set';
+
+/** Tiefe einer Loggia (m): kleinste nutzbare, Vorgabe, größte */
+export const LOGGIA_MIN_DEPTH_M = 1.25;
+export const LOGGIA_DEPTH_M = 1.75;
+export const LOGGIA_MAX_DEPTH_M = 2.5;
+/** kleinste Breite einer Loggia (m) */
+export const LOGGIA_MIN_WIDTH_M = 1.5;
+/** Raum hinter der Loggia: bleibt mindestens so tief (m) */
+export const LOGGIA_ROOM_REST_M = 2.4;
+/** Anteil des Freisitzes an der Wohnfläche, wenn der Plan keinen erkennen lässt (WoFlV § 4 Nr. 4: in der Regel ein Viertel) */
+export const FREISITZ_SHARE = 0.25;
+/** Fangweite beim Einrasten an den Raumseiten (m) */
+export const LOGGIA_SNAP_M = 0.6;
+
+const EPS = 1e-6;
+const r2 = (n: number): number => Math.round(n * 100) / 100;
+const r3 = (n: number): number => Math.round(n * 1000) / 1000;
+const wallLen = (w: Pick<FpModelWall, 'a' | 'b'>): number => Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+
+/** in die Wohnung eingezogene Loggia (aus einem Balkon entstanden) */
+export const isRecess = (b: FpModelBalcony): boolean => b.kind === 'loggia' && b.recess === true;
+/** Balkon bzw. eingezogene Loggia, die das Fassadenwerkzeug bearbeiten kann (nicht die Loggien des Generators) */
+export const balconyEditable = (b: FpModelBalcony): boolean => !!b.facadeWallId && (b.kind === 'balcony' || isRecess(b));
+
+export function findBalcony(parts: readonly FpModel[], id: string): { part: FpModel; b: FpModelBalcony; w: FpModelWall } | null {
+  for (const part of parts) {
+    const b = part.balconies.find((x) => x.id === id);
+    const w = b?.facadeWallId ? part.walls.find((x) => x.id === b.facadeWallId) : undefined;
+    if (b && w) return { part, b, w };
+  }
+  return null;
+}
+
+/** Fenster (Fenstertüren) hinter dem Freisitz: auf seiner Wand, Mitte innerhalb seiner Breite */
+export const balconyWindows = (part: FpModel, b: FpModelBalcony): FpModelWindow[] =>
+  part.windows.filter((f) => f.wallId === b.facadeWallId && Math.abs(f.t - b.t) <= b.width / 2 + EPS && (f.frenchDoor || isRecess(b)));
+
+/** Seite der Wand nach außen (+1 = links der Achse a→b) */
+export const wallOutside = (part: FpModel, w: FpModelWall): 1 | -1 => (wallInside(part, w) === 1 ? -1 : 1);
+
+/** Anteil der Freisitzfläche an der Wohnfläche, wie ihn der Plan führt (angerechnete Fläche / Grundfläche), sonst ein Viertel */
+export function freisitzShare(b: Pick<FpModelBalcony, 'areaM2' | 'width' | 'depth'>): number {
+  const g = b.width * b.depth;
+  const s = g > 0.5 ? b.areaM2 / g : 0;
+  return s >= 0.2 && s <= 0.55 ? s : FREISITZ_SHARE;
+}
+
+/** Raumabschnitt der Fassadenwand hinter dem Freisitz (zwischen den anstoßenden Innenwänden) */
+export function balconyStretch(part: FpModel, b: FpModelBalcony): [number, number] | null {
+  const f = balconyWindows(part, b)[0];
+  return wallStretch(part, b.facadeWallId!, f ? f.t : b.t);
+}
+
+/** andere Freisitze auf derselben Wand überlappen den Bereich [lo, hi]? */
+const clash = (part: FpModel, b: FpModelBalcony, t: number, width = b.width): boolean =>
+  part.balconies.some((o) => o.id !== b.id && o.facadeWallId === b.facadeWallId && Math.abs(o.t - t) < (o.width + width) / 2 - 0.01);
+
+/**
+ * Zulässige Mitte des Freisitzes beim Verschieben, möglichst nah an `t`: die Fenstertür bleibt in ihrem Raum (Pfeiler zu Wänden und
+ * Öffnungen), der Balkon auf seiner Wand, die Loggia in ihrem Raumabschnitt; null, wenn es nicht geht.
+ */
+export function clampBalconyT(part: FpModel, b: FpModelBalcony, t: number): number | null {
+  const w = part.walls.find((x) => x.id === b.facadeWallId);
+  if (!w || !Number.isFinite(t)) return null;
+  const L = wallLen(w);
+  let lo = b.width / 2, hi = L - b.width / 2;
+  const wins = balconyWindows(part, b);
+  if (isRecess(b)) {
+    const s = balconyStretch(part, b);
+    if (!s) return null;
+    lo = Math.max(lo, s[0] + b.width / 2);
+    hi = Math.min(hi, s[1] - b.width / 2);
+  }
+  if (hi < lo - EPS) { lo = hi = Math.max(0, Math.min(L, b.t)); }
+  let d = Math.max(lo, Math.min(hi, t)) - b.t;
+  if (!isRecess(b)) {
+    // jede Fenstertür in ihrem Raumabschnitt halten: der kleinste erreichbare Versatz gilt für alle
+    for (const f of wins) {
+      const p = windowPartner(part, f);
+      const s = wallStretch(part, f.wallId, f.t);
+      if (!s) return null;
+      const c = clampOpeningT(part, f.wallId, f.width, f.t + d, new Set(p ? [f.id, p.id] : [f.id]), s);
+      if (c === null) return null;
+      const df = c - f.t;
+      if (Math.abs(df) < Math.abs(d)) d = df;
+    }
+  }
+  const out = r3(b.t + d);
+  return clash(part, b, out) ? null : out;
+}
+
+/** Lage und Breite, an denen ein Balkon als Loggia einrastet */
+export interface LoggiaSnap { t: number; width: number; depth: number; /** woran: linke bzw. rechte Raumseite, ganzer Raum, frei im Raum */ at: 'a' | 'b' | 'full' | 'free' }
+
+/**
+ * Passende Stellen für eine Loggia hinter dem Freisitz: im Raumabschnitt seiner Fenstertür, bündig an einer der beiden Raumseiten
+ * (dort ersetzt die Raumwand eine Seitenwand) oder über die ganze Raumbreite, wenn der Balkon fast so breit ist. Leer, wenn der Raum
+ * zu schmal ist oder die Wand keine gewöhnliche Fassade.
+ */
+export function loggiaSnaps(part: FpModel, b: FpModelBalcony, depth?: number): LoggiaSnap[] {
+  const w = part.walls.find((x) => x.id === b.facadeWallId);
+  if (!w || w.kind !== 'aussen' || w.facade === 'galerie' || !balconyEditable(b)) return [];
+  const s = balconyStretch(part, b);
+  if (!s) return [];
+  const room = s[1] - s[0];
+  if (room < LOGGIA_MIN_WIDTH_M - EPS) return [];
+  const D = r3(Math.max(LOGGIA_MIN_DEPTH_M, Math.min(LOGGIA_MAX_DEPTH_M, depth ?? Math.max(b.depth, LOGGIA_DEPTH_M))));
+  const W = r3(Math.max(LOGGIA_MIN_WIDTH_M, Math.min(b.width, room)));
+  const out: LoggiaSnap[] = [];
+  if (W >= room - 0.75) out.push({ t: r3((s[0] + s[1]) / 2), width: r3(room), depth: D, at: 'full' });
+  else {
+    out.push({ t: r3(s[0] + W / 2), width: W, depth: D, at: 'a' });
+    out.push({ t: r3(s[1] - W / 2), width: W, depth: D, at: 'b' });
+  }
+  return out.filter((c) => !clash(part, b, c.t, c.width));
+}
+
+/** Stelle, an der die Loggia beim Ziehen an die Lage `t` einrastet: die nächste Raumseite in Fangweite, sonst frei im Raum */
+export function snapLoggia(part: FpModel, b: FpModelBalcony, t: number, depth?: number): LoggiaSnap | null {
+  const snaps = loggiaSnaps(part, b, depth);
+  if (!snaps.length) return null;
+  const near = snaps.reduce((m, c) => (Math.abs(c.t - t) < Math.abs(m.t - t) ? c : m), snaps[0]!);
+  if (near.at === 'full' || Math.abs(near.t - t) <= LOGGIA_SNAP_M) return near;
+  const s = balconyStretch(part, b)!;
+  const free = r3(Math.max(s[0] + near.width / 2, Math.min(s[1] - near.width / 2, t)));
+  return clash(part, b, free, near.width) ? near : { ...near, t: free, at: 'free' };
+}
+
+/** Zahl der neuen Seitenwände einer Loggia: Seiten, die nicht an einer Raumseite liegen */
+export function loggiaSideWalls(part: FpModel, b: FpModelBalcony): number {
+  const s = balconyStretch(part, b);
+  if (!s) return 2;
+  return (b.t - b.width / 2 > s[0] + 0.05 ? 1 : 0) + (b.t + b.width / 2 < s[1] - 0.05 ? 1 : 0);
+}
+/** Stärke der Wände um die Loggia (m): wie die Fassadenwand (Außenwand gegen Außenluft) */
+export const loggiaWall = (w: Pick<FpModelWall, 'thickness'>): number => w.thickness;
+/** Fläche, die die Loggia dem Raum dahinter nimmt (m²): Breite samt neuer Seitenwände × Tiefe ab Außenkante */
+export function loggiaRoomLoss(part: FpModel, b: FpModelBalcony): number {
+  const w = part.walls.find((x) => x.id === b.facadeWallId);
+  if (!w || !isRecess(b)) return 0;
+  // Tiefe ab Außenkante; die Rückwand steht dahinter, die Fassadenwand davor entfällt: dem Raum fehlt genau die Tiefe
+  return r2((b.width + loggiaSideWalls(part, b) * loggiaWall(w)) * b.depth);
+}
+
+/** Umriss des Freisitzes gebäudelokal (vier Ecken): Balkon vor der Wand, Loggia von der Außenkante nach innen */
+export function balconyPolygon(part: FpModel, b: FpModelBalcony): PtM[] | null {
+  const w = part.walls.find((x) => x.id === b.facadeWallId);
+  if (!w) return null;
+  const out = wallOutside(part, w);
+  let o0: number, o1: number;
+  if (isRecess(b)) { o0 = (out * w.thickness) / 2; o1 = o0 - out * b.depth; }
+  else { o0 = b.offset; o1 = b.offset + (Math.abs(b.offset) > 1e-3 ? Math.sign(b.offset) : out) * b.depth; }
+  const B = (t: number, off: number) => fpModelToBuilding(part.frame, fpWallPoint(w, t, off));
+  return [B(b.t - b.width / 2, o0), B(b.t + b.width / 2, o0), B(b.t + b.width / 2, o1), B(b.t - b.width / 2, o1)];
+}
+
+/** Balkon verschieben bzw. Balkon ↔ Loggia; false, wenn die Operation nicht passt */
+export function applyBalconyOp(parts: FpModel[], op: BalconyOp, touchedWalls: Set<string>): boolean {
+  const hit = findBalcony(parts, op.id);
+  if (!hit || !balconyEditable(hit.b)) return false;
+  const { part, b, w } = hit;
+  const shift = (t: number) => {
+    const d = t - b.t;
+    for (const f of balconyWindows(part, b)) {
+      const p = windowPartner(part, f);
+      f.t = r3(f.t + d);
+      if (p) p.t = f.t;
+    }
+    b.t = t;
+  };
+  if (op.op === 'balcony.move') {
+    const t = clampBalconyT(part, b, op.t);
+    if (t === null || Math.abs(t - op.t) > 0.011) return false;
+    shift(t);
+  } else if (op.kind === 'loggia') {
+    if (w.kind !== 'aussen' || w.facade === 'galerie') return false;
+    const s = balconyStretch(part, b);
+    if (!s) return false;
+    const width = r3(op.width ?? b.width), depth = r3(op.depth ?? Math.max(b.depth, LOGGIA_DEPTH_M)), t = op.t ?? b.t;
+    if (!(width >= LOGGIA_MIN_WIDTH_M - EPS) || !(depth >= LOGGIA_MIN_DEPTH_M - EPS) || depth > LOGGIA_MAX_DEPTH_M + EPS) return false;
+    if (t - width / 2 < s[0] - 0.011 || t + width / 2 > s[1] + 0.011 || clash(part, b, t, width)) return false;
+    // die Fenstertür muss hinter der Loggia liegen: sonst bliebe sie ohne Freisitz
+    const wins = balconyWindows(part, b);
+    if (!b.was) b.was = { width: b.width, depth: b.depth, offset: b.offset, areaM2: b.areaM2 };
+    const share = freisitzShare(b.was);
+    // Fenstertüren in die Loggia holen (Mitte der Loggia, wenn sie sonst daneben lägen)
+    // (mit Pfeiler zu den Seitenwänden der Loggia)
+    for (const f of wins) {
+      const room = width / 2 - f.width / 2 - OPENING_PIER_M;
+      if (Math.abs(f.t - t) <= room + EPS) continue;
+      const p = windowPartner(part, f);
+      f.t = room >= 0 ? r3(Math.max(t - room, Math.min(t + room, f.t))) : r3(t);
+      if (p) p.t = f.t;
+    }
+    b.kind = 'loggia'; b.recess = true; b.t = r3(t); b.width = width; b.depth = depth; b.offset = 0;
+    b.areaM2 = r2(width * depth * share);
+  } else {
+    if (!isRecess(b) || !b.was) return false;
+    const was = b.was;
+    const L = wallLen(w);
+    const t = r3(Math.max(was.width / 2, Math.min(L - was.width / 2, op.t ?? b.t)));
+    if (clash(part, { ...b, kind: 'balcony' }, t, was.width)) return false;
+    // Fenstertüren bleiben, wo sie sind; der Balkon muss sie überdecken
+    const wins = balconyWindows(part, b);
+    const lo = Math.min(...wins.map((f) => f.t - f.width / 2), t), hi = Math.max(...wins.map((f) => f.t + f.width / 2), t);
+    const tc = r3(Math.max(hi - was.width / 2, Math.min(lo + was.width / 2, t)));
+    b.kind = 'balcony'; delete b.recess; delete b.was;
+    b.t = wins.length && hi - lo <= was.width ? tc : t; b.width = was.width; b.depth = was.depth; b.offset = was.offset; b.areaM2 = was.areaM2;
+  }
+  clearRecessEdges(parts, part, w.id);
+  touchedWalls.add(w.id);
+  markLightRoom(parts, b.roomId);
+  return true;
+}
+
+/**
+ * Fenster, die über der Kante einer eingezogenen Loggia lägen (recessEdges), rücken auf die nächste freie Lage in ihrem Raumabschnitt –
+ * ganz in die Loggia oder ganz daneben; passt es nirgends, entfällt das Fenster (eine Balkontür bleibt in der Loggia).
+ */
+export function clearRecessEdges(parts: FpModel[], part: FpModel, wallId: string): void {
+  const edges = recessEdges(part, wallId);
+  if (!edges.length) return;
+  const P = OPENING_PIER_M;
+  const over = (f: FpModelWindow) => edges.some((e) => f.t + f.width / 2 > e.lo - P + EPS && f.t - f.width / 2 < e.hi + P - EPS);
+  // 1. Balkontüren bleiben am Freisitz: über einer Kante rücken sie ganz in ihre Loggia
+  for (const f of part.windows) {
+    const p = windowPartner(part, f);
+    if (f.wallId !== wallId || !p || !over(f)) continue;
+    const b = part.balconies.find((x) => isRecess(x) && x.facadeWallId === wallId && Math.abs(x.t - f.t) <= x.width / 2 + EPS);
+    if (!b) continue;
+    const room = b.width / 2 - f.width / 2 - P;
+    f.t = p.t = room >= 0 ? r3(Math.max(b.t - room, Math.min(b.t + room, f.t))) : r3(b.t);
+    markLightRoom(parts, f.roomId);
+  }
+  // 2. übrige Fenster über einer Kante oder ohne Pfeiler zu einer anderen Öffnung: nächste freie Lage im Raumabschnitt, sonst entfällt es
+  const openings = () => [...part.doors, ...part.windows, ...(part.openings ?? [])].filter((o) => o.wallId === wallId);
+  for (const f of [...part.windows]) {
+    if (f.wallId !== wallId || windowPartner(part, f)) continue;
+    const tight = openings().some((o) => o.id !== f.id && Math.abs(o.t - f.t) < (o.width + f.width) / 2 + P - EPS);
+    if (!over(f) && !tight) continue;
+    const s = wallStretch(part, wallId, f.t);
+    const t = s ? clampOpeningT(part, wallId, f.width, f.t, new Set([f.id]), s) : null;
+    if (t !== null) f.t = t;
+    else part.windows = part.windows.filter((x) => x.id !== f.id);
+    markLightRoom(parts, f.roomId);
+  }
+}
+
+const centroid = (r: readonly PtM[]): PtM => r.reduce((s, p) => ({ x: s.x + p.x / r.length, y: s.y + p.y / r.length }), { x: 0, y: 0 });
+const same = (a: FpModelBalcony, b: FpModelBalcony): boolean =>
+  a.kind === b.kind && !!a.recess === !!b.recess && Math.abs(a.t - b.t) < 1e-4 && Math.abs(a.width - b.width) < 1e-4 && Math.abs(a.depth - b.depth) < 1e-4 && a.facadeWallId === b.facadeWallId;
+
+/**
+ * Flächen und Freisitze der Wohnungen den bearbeiteten Balkonen nachführen (nach allen Operationen, auf dem Ergebnis):
+ *  - Freisitz der Wohnung (units[].freisitze): Polygon, Art und angerechnete Fläche des verschobenen bzw. umgewandelten Freisitzes;
+ *  - eingezogene Loggia: Raumfläche (Modell und Wohnung) um die Fläche der Loggia samt Seitenwänden kleiner.
+ * Ohne geänderten Freisitz dieselben `units`. Verändert `parts` (Raumflächen des Modells).
+ */
+export function finishBalconies(parts: FpModel[], baseParts: readonly FpModel[], units: FpUnit[]): FpUnit[] {
+  let out = units;
+  const own = () => { if (out === units) out = units.map((u) => ({ ...u, rooms: u.rooms.map((r) => ({ ...r })), freisitze: (u.freisitze ?? []).map((f) => ({ ...f })) })); return out; };
+  parts.forEach((part, pi) => {
+    const base = baseParts[pi];
+    for (const b of part.balconies) {
+      const b0 = base?.balconies.find((x) => x.id === b.id);
+      if (!b0 || same(b, b0)) continue;
+      const poly = balconyPolygon(part, b), poly0 = base ? balconyPolygon(base, b0) : null;
+      const room = b.roomId ? part.rooms.find((r) => r.id === b.roomId) : undefined;
+      if (!poly || !poly0) continue;
+      // Wohnung: über den Raum des Freisitzes, sonst über die Lage des bisherigen Freisitzes
+      const c0 = centroid(poly0);
+      let ui = room ? dtoRoomAt(units, part.frame, room.at)?.ui ?? -1 : -1;
+      let fi = -1, best = Infinity;
+      const scan = (k: number) => (units[k]!.freisitze ?? []).forEach((f, i) => {
+        if (f.polygon.length < 3) return;
+        const c = centroid(f.polygon), d = Math.hypot(c.x - c0.x, c.y - c0.y);
+        if (d < best) { best = d; fi = i; ui = k; }
+      });
+      if (ui >= 0) scan(ui);
+      if (fi < 0 || best > 1.5) { best = Infinity; fi = -1; units.forEach((_, k) => scan(k)); }
+      if (fi >= 0 && best <= 1.5) {
+        const u = own()[ui]!;
+        u.freisitze[fi] = { kind: b.kind, polygon: poly, areaM2: r2(b.areaM2) };
+      }
+      // Raumfläche hinter der Loggia
+      const loss = loggiaRoomLoss(part, b) - (base ? loggiaRoomLoss(base, b0) : 0);
+      if (room && Math.abs(loss) > 0.004) {
+        const hit = dtoRoomAt(units, part.frame, room.at);
+        room.areaM2 = r3(Math.max(0, room.areaM2 - loss));
+        if (hit) {
+          const r = own()[hit.ui]!.rooms[hit.ri]!;
+          r.areaM2 = r2(Math.max(0, r.areaM2 - loss));
+        }
+      }
+    }
+  });
+  return out;
+}
+
+/** Anstoßende Innenwände im Bereich der Loggia (sie verböten den Einschnitt): keine, weil die Loggia im Raumabschnitt bleibt */
+export const loggiaJoints = (part: FpModel, b: FpModelBalcony): number =>
+  wallJoints(part, b.facadeWallId ?? '').filter((j) => j.at > b.t - b.width / 2 + 0.05 && j.at < b.t + b.width / 2 - 0.05).length;

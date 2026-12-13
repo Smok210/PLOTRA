@@ -1458,14 +1458,62 @@ export function singleCoreWalls(md: FloorPlanModelDTO): FloorPlanModelDTO {
   const base = modelClosureIssues(md).length;
   const used = new Set([...md.doors, ...md.windows, ...(md.openings ?? [])].map((o) => o.wallId));
   /** Länge von a, die b Körper an Körper deckt */
-  const cover = (a: ModelWallDTO, b: ModelWallDTO): number => {
+  /** Stück von a (Abstand vom Anfang, m), das b Körper an Körper deckt */
+  const span = (a: ModelWallDTO, b: ModelWallDTO): [number, number] | null => {
     const vx = a.b[0] - a.a[0], vy = a.b[1] - a.a[1];
     const L = Math.hypot(vx, vy);
-    if (L < 0.3) return 0;
+    if (L < 0.3) return null;
     const d = (p: ModelPt): [number, number] => [((p[0] - a.a[0]) * vy - (p[1] - a.a[1]) * vx) / L, ((p[0] - a.a[0]) * vx + (p[1] - a.a[1]) * vy) / L];
     const A = d(b.a), B = d(b.b);
-    if (Math.abs(A[0] - B[0]) > 0.1 || Math.max(Math.abs(A[0]), Math.abs(B[0])) > (a.thickness + b.thickness) / 2 - 0.02) return 0;
-    return Math.max(0, Math.min(Math.max(A[1], B[1]), L) - Math.max(Math.min(A[1], B[1]), 0));
+    if (Math.abs(A[0] - B[0]) > 0.1 || Math.max(Math.abs(A[0]), Math.abs(B[0])) > (a.thickness + b.thickness) / 2 - 0.02) return null;
+    const lo = Math.max(Math.min(A[1], B[1]), 0), hi = Math.min(Math.max(A[1], B[1]), L);
+    return hi > lo ? [lo, hi] : null;
+  };
+  const cover = (a: ModelWallDTO, b: ModelWallDTO): number => {
+    const sp = span(a, b);
+    return sp ? sp[1] - sp[0] : 0;
+  };
+  /**
+   * Randwand, die eine Kernwand nur auf einem Stück deckt (Nutzer 13.12.2026, Prüfstand gezeichneter Linien: Fugenabschnitt am
+   * Knoten – die 10-cm-Fugenwand lief 2–2,8 m durch die 25-cm-Kernwand und stand bis 10 cm über sie hinaus): das gedeckte Stück wird
+   * virtuell (Raumgrenze bleibt), die Reststücke bleiben Wand. Nur ohne Öffnungen in der Randwand.
+   */
+  const cutCovered = (w: ModelWallDTO, by: readonly ModelWallDTO[]): void => {
+    const L = len(w);
+    const iv = by.map((o) => span(w, o)).filter((x): x is [number, number] => !!x).sort((x, y) => x[0] - y[0]);
+    const merged: [number, number][] = [];
+    for (const [lo, hi] of iv) {
+      const last = merged[merged.length - 1];
+      if (last && lo <= last[1] + 0.02) last[1] = Math.max(last[1], hi);
+      else merged.push([lo, hi]);
+    }
+    if (!merged.length) return;
+    const cuts: { lo: number; hi: number; covered: boolean }[] = [];
+    let at = 0;
+    for (const [lo, hi] of merged) {
+      if (lo - at > 0.05) cuts.push({ lo: at, hi: lo, covered: false });
+      cuts.push({ lo: Math.max(at, lo), hi, covered: true });
+      at = hi;
+    }
+    if (L - at > 0.05) cuts.push({ lo: at, hi: L, covered: false });
+    else cuts[cuts.length - 1]!.hi = L;
+    if (cuts[0]!.lo > 0) cuts[0]!.lo = 0;
+    let next = cur.walls.reduce((m, x) => Math.max(m, Number(x.id.slice(1)) || 0), 0);
+    const P = (t: number): ModelPt => [r3(w.a[0] + ((w.b[0] - w.a[0]) * t) / L), r3(w.a[1] + ((w.b[1] - w.a[1]) * t) / L)];
+    const pieces: ModelWallDTO[] = cuts.map((c, i) => ({
+      ...w,
+      id: i === 0 ? w.id : `w${++next}`,
+      a: P(c.lo),
+      b: P(c.hi),
+      ...(c.covered ? { kind: 'virtuell' as const, thickness: 0 } : {}),
+    }));
+    const ids = pieces.map((x) => x.id);
+    const out: FloorPlanModelDTO = {
+      ...cur,
+      walls: cur.walls.flatMap((x) => (x.id === w.id ? pieces : [x])),
+      rooms: cur.rooms.map((r) => (r.wallIds.includes(w.id) ? { ...r, wallIds: [...r.wallIds.filter((x) => x !== w.id), ...ids] } : r)),
+    };
+    if (modelClosureIssues(out).length <= base) cur = out;
   };
   const len = (w: ModelWallDTO): number => Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
   const drop = (id: string): void => {
@@ -1478,6 +1526,10 @@ export function singleCoreWalls(md: FloorPlanModelDTO): FloorPlanModelDTO {
     for (const w of pass === 'rand' ? rand : kern) {
       const others = (pass === 'rand' ? kern : rand.filter((o) => o.thickness >= 0.2)).filter((o) => cur.walls.some((x) => x.id === o.id && x.thickness > 0));
       const c = others.reduce((t, o) => t + cover(w, o), 0);
+      if (pass === 'rand' && c > 0.3 && c < 0.8 * len(w) && !used.has(w.id)) {
+        cutCovered(w, others);
+        continue;
+      }
       if (!(c > 0.3 && c >= 0.8 * len(w))) continue;
       if (!used.has(w.id)) { drop(w.id); continue; }
       if (pass !== 'kern') continue;

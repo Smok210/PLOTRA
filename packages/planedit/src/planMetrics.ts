@@ -15,8 +15,9 @@ const NOT_COUNTED = new Set(['SCHACHT', 'FREISITZ']);
 const roomSum = (u: Pick<FpUnit, 'rooms'>): number => u.rooms.reduce((s, r) => s + (NOT_COUNTED.has(r.type) ? 0 : r.areaM2), 0);
 
 /** Wohnfläche (WoFlV) einer Wohnung; mit Ausgangsfassung deren Wert plus Änderung der Raumflächen */
-export function unitWoflv(u: Pick<FpUnit, 'rooms' | 'freisitze'>, base?: Pick<FpUnit, 'rooms' | 'woflvM2'> | null): number {
-  if (base && base.woflvM2 > 0) return r2(base.woflvM2 + roomSum(u) - roomSum(base));
+const fsSum = (u: { freisitze?: FpUnit['freisitze'] }): number => (u.freisitze ?? []).reduce((s, f) => s + f.areaM2, 0);
+export function unitWoflv(u: Pick<FpUnit, 'rooms' | 'freisitze'>, base?: (Pick<FpUnit, 'rooms' | 'woflvM2'> & { freisitze?: FpUnit['freisitze'] }) | null): number {
+  if (base && base.woflvM2 > 0) return r2(base.woflvM2 + roomSum(u) - roomSum(base) + fsSum(u) - fsSum(base));
   return r2(roomSum(u) + (u.freisitze ?? []).reduce((s, f) => s + f.areaM2, 0));
 }
 

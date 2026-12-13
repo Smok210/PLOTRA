@@ -960,6 +960,55 @@ function finishBlock<B extends GroundFloorBlock>(v: FpVariant, g: B): B {
     const m: P = [p[0] + (q[0] - p[0]) * s, p[1] + (q[1] - p[1]) * s];
     return coreAx.some((w) => distSeg(m, w.a, w.b) < w.t / 2 + 0.08);
   });
+  // schmale Gewerbestreifen an der WC/Teeküche (Winkel: Kernband des einen Flügels, Eckstück mit WC des anderen): der Streifen steht im
+  // Raster des WC, nicht des Abschnitts – dort gemessen und dem WC zugeschlagen (Nutzer 12.12.2026: ein Arm des Gewerbes von 0,5 m
+  // zwischen Kernwand und WC/Teeküche, an seinen Enden Kerben in der Wand)
+  for (const S of g.rooms.filter((x) => x.kind === 'sanitary')) {
+    const fs = frameOf(S.ring.map((q) => ({ x: q[0], y: q[1] })));
+    for (const r of g.rooms.filter((x) => x.kind === 'commercial')) {
+      for (const piece of narrowParts(r.ring, fs, 1).parts) {
+        const pa = Math.abs(area(piece));
+        if (pa < 0.3 || pa >= SMALL_REST_M2) continue;
+        if (sharedSegments(piece, S.ring).reduce((s2, x) => s2 + segLen(x), 0) < 0.8) continue;
+        const cut = subtract(r.ring, piece);
+        if (!cut || cut.length < 3 || Math.abs(Math.abs(area(cut)) - (Math.abs(area(r.ring)) - pa)) > 0.1) continue;
+        if (!mergeInto(S, piece)) continue;
+        r.ring = cut;
+        r.area = Math.abs(area(cut));
+      }
+    }
+  }
+  // Sprung in der Grenze zweier Räume an der Kernecke (Nutzer 12.12.2026, Doppeltür der Eingangshalle: die Trennwand setzte 25 cm neben
+  // der Kernwand fort, in der Wand blieb ein Versatz): die Grenze in der Flucht der Kernwand weiterführen, der Streifen wechselt den Raum
+  let straightened = false;
+  for (let guard = 0; guard < 12 && straightenStep(g, alongCore, coreAx); guard++) straightened = true;
+  // Türen auf die nächste parallele Raumkante (sie standen in der verschobenen Grenze)
+  if (straightened)
+    for (const d of g.doors) {
+      const L = segLen([d.a, d.b]);
+      if (L < 0.3) continue;
+      const ux = (d.b[0] - d.a[0]) / L, uy = (d.b[1] - d.a[1]) / L, m: P = [(d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2];
+      let best: { off: number; n: P } | null = null;
+      for (const r of g.rooms)
+        for (let k = 0; k < r.ring.length; k++) {
+          const e0 = r.ring[k]!, e1 = r.ring[(k + 1) % r.ring.length]!, el = segLen([e0, e1]);
+          if (el < L) continue;
+          const ex = (e1[0] - e0[0]) / el, ey = (e1[1] - e0[1]) / el;
+          if (Math.abs(ex * uy - ey * ux) > 0.03) continue;
+          const t = (m[0] - e0[0]) * ex + (m[1] - e0[1]) * ey, off = (m[0] - e0[0]) * ey - (m[1] - e0[1]) * ex;
+          if (t < 0 || t > el || Math.abs(off) > 0.3) continue;
+          if (!best || Math.abs(off) < Math.abs(best.off)) best = { off, n: [ey, -ex] };
+        }
+      if (best && Math.abs(best.off) > 0.005) {
+        const { off, n } = best;
+        d.a = [d.a[0] - n[0] * off, d.a[1] - n[1] * off];
+        d.b = [d.b[0] - n[0] * off, d.b[1] - n[1] * off];
+      }
+    }
+  // Haus- und Hoftür, die nicht in der Außenwand liegt (Fuge zweier Flügel: die Straßenseite des einen ist die Trennwand zum anderen),
+  // ist eine Innentür – als Außentür rückte die Zeichnung sie um die Wandstärke neben die Wand (Nutzer 12.12.2026, Doppeltür im Laden)
+  for (const d of g.doors)
+    if ((d.kind === 'house' || d.kind === 'court') && sharedSegments([d.a, d.b], outline, 0.1).reduce((s2, x) => s2 + segLen(x), 0) < 0.5 * segLen([d.a, d.b])) d.kind = 'inner';
   // Trennwände auf jeder Raumkante, die nicht auf dem Umriss liegt (Außenwand)
   const th = upperWallThickness(v);
   for (const r of g.rooms) {
@@ -1453,6 +1502,65 @@ function mergeInto(r: GroundRoom, piece: Ring): boolean {
   return true;
 }
 
+/**
+ * Eine Stufe (≤ 35 cm) in einer Raumgrenze, deren eines Stück an einer Kernwand liegt (`alongCore`) und deren anderes Stück an einen
+ * Nachbarraum grenzt: den Streifen zwischen den Fluchten dem anderen Raum zuschlagen, so dass die Grenze in der Flucht der Kernwand weiterläuft
+ */
+function straightenStep(g: GroundFloorBlock, alongCore: (p: P, q: P) => boolean, coreAx: readonly { a: P; b: P; t: number }[]): boolean {
+  const unit = (a: P, b: P): P => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+  const proj = (p: P, a: P, d: P): P => { const t = (p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]; return [a[0] + d[0] * t, a[1] + d[1] * t]; };
+  /** Länge aller Raumkanten auf der Geraden durch `a` mit Richtung `d` */
+  const run = (a: P, d: P): number => {
+    let s2 = 0;
+    for (const o of g.rooms)
+      for (let k = 0; k < o.ring.length; k++) {
+        const u = o.ring[k]!, w = o.ring[(k + 1) % o.ring.length]!;
+        const off = (q: P) => Math.abs((q[0] - a[0]) * d[1] - (q[1] - a[1]) * d[0]);
+        if (off(u) < 0.03 && off(w) < 0.03) s2 += segLen([u, w]) + (alongCore(u, w) ? 100 : 0);
+      }
+    // Kernwände, deren Außenkante auf der Geraden liegt
+    for (const w of coreAx) {
+      const off = (q: P) => (q[0] - a[0]) * d[1] - (q[1] - a[1]) * d[0];
+      const oa = off(w.a), ob = off(w.b);
+      if (Math.abs(oa - ob) < 0.03 && Math.abs(Math.abs(oa) - w.t / 2) < 0.05) s2 += 2 * segLen([w.a, w.b]);
+    }
+    return s2;
+  };
+  for (const A of g.rooms) {
+    const R = A.ring, n = R.length;
+    if (n < 4) continue;
+    for (let i = 0; i < n; i++) {
+      const p0 = R[i]!, p1 = R[(i + 1) % n]!, p2 = R[(i + 2) % n]!, p3 = R[(i + 3) % n]!;
+      const d1 = unit(p0, p1), d2 = unit(p2, p3);
+      if (Math.abs(d1[0] * d2[1] - d1[1] * d2[0]) > 0.035 || d1[0] * d2[0] + d1[1] * d2[1] < 0) continue;
+      if (Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) > 0.4 || segLen([p0, p1]) < 0.5 || segLen([p2, p3]) < 0.5) continue;
+      // es bleibt die Gerade an einer Kernwand, sonst die mit der längeren Flucht (Raumkanten auf derselben Geraden)
+      const keep1 = run(p0, d1) >= run(p2, d2);
+      const [ka, kd, m0, m1] = keep1 ? [p0, d1, p2, p3] : [p2, d2, p0, p1];
+      const q0 = proj(m0, ka, kd), q1 = proj(m1, ka, kd);
+      const h = Math.hypot(m0[0] - q0[0], m0[1] - q0[1]);
+      if (h < 0.03 || h > 0.35) continue;
+      const B = g.rooms.find((o) => o !== A && sharedSegments([m0, m1], o.ring).reduce((s2, x) => s2 + segLen(x), 0) >= 0.8 * segLen([m0, m1]));
+      if (!B) continue;
+      const strip: Ring = [m0, m1, q1, q0];
+      const c: P = [(m0[0] + m1[0] + q0[0] + q1[0]) / 4, (m0[1] + m1[1] + q0[1] + q1[1]) / 4];
+      const [from, to] = insideRing(c, A.ring) ? [A, B] : insideRing(c, B.ring) ? [B, A] : [null, null];
+      if (!from || !to) continue;
+      const cut = subtract(from.ring, strip);
+      const sa = Math.abs(area(strip));
+      if (!cut || cut.length < 3 || Math.abs(Math.abs(area(cut)) - (from.area - sa)) > 0.05) continue;
+      const keep = to.ring;
+      if (!mergeInto(to, strip)) continue;
+      if (Math.abs(to.area - (Math.abs(area(keep)) + sa)) > 0.05) { to.ring = keep; to.area = Math.abs(area(keep)); continue; }
+      from.ring = cleanRing(cut);
+      from.area = Math.abs(area(from.ring));
+      to.ring = cleanRing(to.ring);
+      return true;
+    }
+  }
+  return false;
+}
+
 /** Strecke [a, b] ohne die kollinearen Stücke `cut` */
 function subtractSegments(s: [P, P], cut: [P, P][]): [P, P][] {
   const [a, b] = s;
@@ -1521,7 +1629,16 @@ export function groundFloorPlan(plans: readonly { blockIndex: number; variant: F
   const joint = upperWallThickness(plans[0]!.variant).heavy;
   for (let i = 0; i < blocks.length; i++)
     for (let j = i + 1; j < blocks.length; j++)
-      for (const [a, b] of sharedSegments(blocks[i]!.outline, blocks[j]!.outline, 0.1)) blocks[i]!.partitions.push({ a, b, t: joint, kind: 'core' });
+      for (const [a, b] of sharedSegments(blocks[i]!.outline, blocks[j]!.outline, 0.1)) {
+        blocks[i]!.partitions.push({ a, b, t: joint, kind: 'core' });
+        // Außentüren in der Fuge (Umriss des Abschnitts, aber keine Außenwand): Ladentür entfällt, Haus-/Hoftür wird Innentür
+        // (Nutzer 12.12.2026: Doppeltür neben einem Wandstummel mitten im Laden)
+        for (const blk of [blocks[i]!, blocks[j]!])
+          blk.doors = blk.doors.flatMap((d) => {
+            if (d.kind === 'inner' || subtractSegments([d.a, d.b], sharedSegments([d.a, d.b], [a, b], 0.1)).reduce((s2, x) => s2 + segLen(x), 0) > 0.5 * segLen([d.a, d.b])) return [d];
+            return d.kind === 'shop' ? [] : [{ ...d, kind: 'inner' as const }];
+          });
+      }
   const sum = (k: GroundRoomKind[]) => blocks.reduce((s, b) => s + b.rooms.filter((r) => k.includes(r.kind)).reduce((t, r) => t + r.area, 0), 0);
   return {
     blocks,

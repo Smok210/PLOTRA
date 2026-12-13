@@ -24,6 +24,9 @@ export interface Totals {
   unitsByType: Record<string, number>;
   floors: number[];
   approximate: boolean;
+  /** Freisitze aus den Grundrissen (DIN 277 BGF Sonderfall: Balkone und Loggien) und davon Loggien im Umriss (nicht BGF Regelfall) */
+  gfaOpen: number;
+  gfaRecess: number;
   /** Dachgeschoss (attic.ts): Grundfläche mit lichter Höhe ≥ 1,5 m – in `gfa` enthalten, nicht in der GFZ */
   roofGfa: number;
   /** Dachgeschoss: Wohnfläche nach WoFlV (gewichtet) – in `nia` enthalten */
@@ -41,6 +44,11 @@ export interface Areas {
   parkingArea: number;
   openArea?: number;
   siteArea?: number;
+  /** BGF Regelfall (DIN 277: allseitig umschlossen) = BGF ohne Loggien; BGF Sonderfall = Balkone und Loggien (aus den Grundrissen) */
+  grossFloorAreaRegular?: number;
+  grossFloorAreaSpecial?: number;
+  /** Wohnfläche der Wohnungen (WoFlV, mit Grundrissen: Räume voll, Freisitze anteilig; sonst Näherung der Teilung) */
+  livingArea?: number;
   /** Dachgeschoss-BGF (lichte Höhe ≥ 1,5 m), in grossFloorArea enthalten */
   roofStoreyArea?: number;
   /** Dachgeschoss-Wohnfläche (WoFlV), in netInternalArea enthalten */
@@ -85,6 +93,8 @@ const zeroTotals = (): Totals => ({
   unitsByType: Object.fromEntries(UNIT_TYPES.map((t) => [t, 0])),
   floors: [],
   approximate: false,
+  gfaOpen: 0,
+  gfaRecess: 0,
   roofGfa: 0,
   roofLiving: 0
 });
@@ -105,6 +115,8 @@ function addMeshes(t: Totals, meshes: MeshData[]) {
       case 'apartment':
         t.units += 1;
         t.apartmentNia += p.netInternalArea ?? 0;
+        t.gfaOpen += p.openArea ?? 0;
+        t.gfaRecess += p.recessArea ?? 0;
         if (p.unitTypeName) t.unitsByType[p.unitTypeName] = (t.unitsByType[p.unitTypeName] ?? 0) + 1;
         break;
       case 'staircase':
@@ -297,6 +309,8 @@ function aggregate(objects: PlotraObject[], plotArea: number | undefined, outerW
       totals.staircases += t.staircases;
       totals.floors.push(...t.floors);
       totals.approximate ||= t.approximate;
+      totals.gfaOpen += t.gfaOpen;
+      totals.gfaRecess += t.gfaRecess;
       totals.roofGfa += t.roofGfa;
       totals.roofLiving += t.roofLiving;
       for (const [k, v] of Object.entries(t.unitsByType)) totals.unitsByType[k] = (totals.unitsByType[k] ?? 0) + v;
@@ -315,6 +329,9 @@ function aggregate(objects: PlotraObject[], plotArea: number | undefined, outerW
     grossFloorArea: totals.gfa,
     grossInternalArea: totals.gia,
     netInternalArea: totals.nia,
+    grossFloorAreaRegular: Math.max(0, totals.gfa - totals.gfaRecess),
+    grossFloorAreaSpecial: totals.gfaOpen,
+    livingArea: totals.apartmentNia,
     averageUnitSize: totals.units > 0 ? totals.apartmentNia / totals.units : 0, // lgt
     footprintArea: totals.footprint,
     parkArea: park,
@@ -396,6 +413,9 @@ export interface StatRow {
  */
 const DIN: Record<string, [string, string]> = {
   GFA: ['BGF [m²]', 'Gross floor area (DIN 277): sum of all floor areas incl. external and internal walls. Equals the GFA here.'],
+  GFA_REGULAR: ['BGF regular case (R) [m²]', 'Regular case (DIN 277): floor areas enclosed on all sides up to full height. The BGF without loggias.'],
+  GFA_SPECIAL: ['BGF special case (S) [m²]', 'Special case (DIN 277): floor areas not enclosed on all sides – balconies and loggias from the floor plans. Balconies are not part of the BGF above; without floor plans the value is 0.'],
+  LIVING_AREA: ['Living area (WoFlV) [m²]', 'Living area of the apartments. With floor plans according to WoFlV: rooms in full, balconies and loggias with their share (usually a quarter); otherwise approximated from the division.'],
   GIA: ['BGF excl. external walls [m²]', 'Area within the external walls (incl. internal walls). Not a DIN 277 term of its own; ≈ NRF + internal walls.'],
   NIA: ['NUF [m²]', 'Usable floor area (≈ DIN 277): residential and commercial areas without circulation and technical areas. Approximated from the unit layouts, not a living area according to WoFlV.'],
   AVERAGE_UNIT_SIZE: ['Avg. unit size [m²]', 'Average usable floor area per unit (commercial areas excluded).'],
@@ -438,6 +458,12 @@ function statRowsIntl(s: Pick<ScenarioStatistics, 'areas' | 'ratios' | 'quantiti
   const pct = (v?: number) => (v === undefined ? undefined : v * 100);
   const areas: StatRow[] = [
     { key: 'GFA', label: 'GFA [m²]', value: a.grossFloorArea, decimals: -1, description: 'The total area of all floors combined. Including the external and internal walls.' },
+    ...(a.grossFloorAreaRegular !== undefined
+      ? [
+          { key: 'GFA_REGULAR', label: 'GFA regular case (R) [m²]', value: a.grossFloorAreaRegular, decimals: -1, description: 'Gross floor area that is enclosed on all sides (DIN 277 regular case): the GFA without loggias.', indent: true },
+          { key: 'GFA_SPECIAL', label: 'GFA special case (S) [m²]', value: a.grossFloorAreaSpecial ?? 0, decimals: -1, description: 'Areas that are not enclosed on all sides (DIN 277 special case): balconies and loggias from the floor plans. Balconies are not part of the GFA above; without floor plans the value is 0.', indent: true }
+        ]
+      : []),
     { key: 'GIA', label: 'GIA [m²]', value: a.grossInternalArea, decimals: -1, description: 'Gross internal area, measured to the internal face of the building envelope.' },
     { key: 'NIA', label: 'NIA [m²]', value: a.netInternalArea, decimals: -1, description: 'Internal floor area of the living units and the ground floor. Technical shafts and any additional internal walls on the ground floor are unaccounted for.' },
     ...(a.roofStoreyArea
@@ -446,6 +472,7 @@ function statRowsIntl(s: Pick<ScenarioStatistics, 'areas' | 'ratios' | 'quantiti
           { key: 'ROOF_STOREY_LIVING', label: 'Roof storey living area [m²]', value: a.roofStoreyLiving ?? 0, decimals: -1, description: 'Living area of the roof storey according to WoFlV: clear height from 2 m in full, 1–2 m by half; minus walls and stairs. Included in the NIA.', indent: true }
         ]
       : []),
+    ...(a.livingArea !== undefined ? [{ key: 'LIVING_AREA', label: 'Living area [m²]', value: a.livingArea, decimals: -1, description: 'Living area of the apartments. With floor plans according to WoFlV: rooms in full, balconies and loggias with their share (usually a quarter); otherwise approximated from the division.' }] : []),
     { key: 'AVERAGE_UNIT_SIZE', label: 'Avg. unit size [m²]', value: a.averageUnitSize, decimals: 0, description: 'Average net internal area of the apartments (commercial areas excluded).', divider: true },
     { key: 'FOOTPRINT_AREA', label: 'Footprint area [m²]', value: a.footprintArea, decimals: 0, description: 'Ground area covered by buildings.' },
     { key: 'PARK_AREA', label: 'Park area [m²]', value: a.parkArea, decimals: 0, description: 'Total area of parks.' },

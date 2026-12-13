@@ -83,6 +83,8 @@
     'window.add': 'Add window',
     'window.remove': 'Remove window',
     'window.set': 'Change window type or sill',
+    'balcony.move': 'Move balcony',
+    'balcony.set': 'Change balcony or loggia',
     'door.set': 'Change door width or type',
     'door.rehost': 'Move door to another wall'
   };

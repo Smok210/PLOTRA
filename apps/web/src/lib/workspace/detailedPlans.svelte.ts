@@ -10,7 +10,7 @@ import type { FpJob, FpPlan, FpVariant } from './floorPlanDto';
 import { reverseRegion } from '../util/mapbox';
 import { ASSUMED_WIND_DEG, FALLBACK_PROFILE, WIND_DIRS, isLegalState, lawOfRegion, resolveSetting, type DetectedLaw, type LegalState, type SiteRegion } from './siteDefaults';
 import type { SiteWind } from './siteWind';
-import { facadeGridOption, type FacadeDesign } from '../scene/facadeDesign';
+import { facadeGridOption, planGridOption, type FacadeDesign } from '../scene/facadeDesign';
 import { isStaffelBlock } from './groundBlock';
 import { stackOps } from '@plotra/engine/stack';
 
@@ -132,8 +132,11 @@ export function buildingSignature(b: BuildingObject): string {
  */
 export function planSignature(b: BuildingObject, legalState: LegalState, streetNoise: StreetNoiseSetting, wind: WindChoice): string {
   // Fassadenraster (Dok. 94): nur angehängt, wenn gewählt – ohne Raster bleiben die bisherigen Signaturen gültig
-  const grid = facadeGridOption(b.properties?.facadeDesign as FacadeDesign | undefined);
-  return `${buildingSignature(b)}|${JSON.stringify([legalState, environmentBody(streetNoise, wind)])}${grid ? `|grid:${grid.fieldMm}:${grid.widthsMm.join(',')}` : ''}`;
+  // Seit 13.12.2026 ist das Raster die Vorgabe: ohne Wahl kein Anhang (ältere Ergebnisse bleiben gültig, neue rechnen mit Raster),
+  // „wie im Grundriss“ ausdrücklich gewählt = `grid:none`
+  const fd = b.properties?.facadeDesign as FacadeDesign | undefined;
+  const grid = facadeGridOption(fd);
+  return `${buildingSignature(b)}|${JSON.stringify([legalState, environmentBody(streetNoise, wind)])}${grid ? `|grid:${grid.fieldMm}:${grid.widthsMm.join(',')}` : fd?.grid === 'plan' ? '|grid:none' : ''}`;
 }
 
 function validStreetNoise(v: unknown): StreetNoiseSetting {
@@ -395,7 +398,7 @@ class DetailedPlans {
         ...environmentBody(this.streetNoise, this.windChoice),
         ...(scenarioPrisms.length ? { scenarioPrisms } : {}),
         ...(opts.userProjectDefaults ? { userProjectDefaults: opts.userProjectDefaults } : {}),
-        ...(facadeGridOption(b.properties?.facadeDesign as FacadeDesign | undefined) ? { facadeGrid: facadeGridOption(b.properties?.facadeDesign as FacadeDesign | undefined)! } : {})
+        ...(planGridOption(b.properties?.facadeDesign as FacadeDesign | undefined) ? { facadeGrid: planGridOption(b.properties?.facadeDesign as FacadeDesign | undefined)! } : {})
       });
       const { building: adopted, alternativeBuilding, ...jobView } = job;
       let sig = signature;

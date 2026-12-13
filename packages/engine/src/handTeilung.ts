@@ -281,16 +281,6 @@ const ringsFrom = (mp: PcPoly[], minArea = 0.02): TeilungPt[][] =>
     .map((r) => (signedArea(r) < 0 ? [...r].reverse() : r));
 const validRings = (rs: readonly TeilungPt[][]): TeilungPt[][] => rs.filter((r) => r.length >= 3 && Math.abs(signedArea(r)) > EPS);
 /** Zahl der getrennten Stücke einer Fläche (Kacheln, die sich nur in einem Punkt berühren, zählen getrennt) */
-function pieces(rs: readonly TeilungPt[][]): number {
-  const v = validRings(rs);
-  if (!v.length) return 0;
-  try {
-    const [first, ...rest] = v.map(pcOf);
-    return polygonClipping.union(first!, ...rest).length;
-  } catch {
-    return 1;
-  }
-}
 const pointInRing = (q: TeilungPt, r: readonly TeilungPt[]): boolean => {
   let c = false;
   for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
@@ -299,6 +289,34 @@ const pointInRing = (q: TeilungPt, r: readonly TeilungPt[]): boolean => {
   }
   return c;
 };
+/**
+ * Zahl der zusammenhängenden Stücke. Kacheln einer Wohnung gelten als verbunden, wenn sie sich berühren oder höchstens PIECE_GAP
+ * auseinander liegen: am Eckabschnitt stehen die Kacheln der beiden Arme mit einer Fuge von rund einer halben Wandstärke
+ * nebeneinander (Darmstadt Haus 1, Nutzer 12.12.2026 – die Eckwohnung galt als zwei Stücke, kein Befehl ging durch).
+ */
+const PIECE_GAP = 0.65;
+function pieces(rs: readonly TeilungPt[][]): number {
+  const v = validRings(rs);
+  if (!v.length) return 0;
+  const dSeg = (q: TeilungPt, a: TeilungPt, b: TeilungPt): number => {
+    const vx = b.x - a.x, vy = b.y - a.y;
+    const t = Math.max(0, Math.min(1, ((q.x - a.x) * vx + (q.y - a.y) * vy) / (vx * vx + vy * vy || 1)));
+    return Math.hypot(q.x - a.x - t * vx, q.y - a.y - t * vy);
+  };
+  const near = (r1: readonly TeilungPt[], r2: readonly TeilungPt[]): boolean => {
+    for (const [p, q] of [[r1, r2], [r2, r1]] as const) {
+      for (const c of p) {
+        if (pointInRing(c, q)) return true;
+        for (let k = 0; k < q.length; k++) if (dSeg(c, q[k]!, q[(k + 1) % q.length]!) <= PIECE_GAP) return true;
+      }
+    }
+    return false;
+  };
+  const root = v.map((_, k) => k);
+  const find = (k: number): number => (root[k] === k ? k : (root[k] = find(root[k]!)));
+  for (let a = 0; a < v.length; a++) for (let b = a + 1; b < v.length; b++) if (find(a) !== find(b) && near(v[a]!, v[b]!)) root[find(a)] = find(b);
+  return new Set(v.map((_, k) => find(k))).size;
+}
 /** Feld, in dem ein Punkt liegt (Index, −1: keines) */
 export function teilungFieldAt(t: Teilung, q: TeilungPt): number {
   return t.fields.findIndex((f) => f.rects.some((r) => pointInRing(q, r)));
