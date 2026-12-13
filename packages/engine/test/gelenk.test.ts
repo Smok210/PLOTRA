@@ -50,9 +50,15 @@ describe('Gelenk an flachen Knicken (Dok. 68 Stufe 3)', () => {
     expect(buildingTotals(r.plotraObjects[0]).gfa).toBeGreaterThan(0);
   });
 
-  it('25° Knick bleibt Eckabschnitt', () => {
+  it('25° Knick: kein Eckabschnitt (die Grundrissplanung dreht nur 78…102° zurück), auf Gehrung in zwei Flügel mit Fuge 12,5°', () => {
+    // Nutzer 13.12.2026: „alle Gebäude, auch selbstgezeichnete, sollen Grundrisse erhalten“ – der Eckabschnitt am flachen Knick
+    // blieb ohne Grundriss (Teilstück ohne Treppenkern)
     const r: any = regen(basic(knickLine(25)));
-    expect(r.plotraObjects[0].detailing.blocks.some((b: any) => b.typologyId.endsWith('_corner'))).toBe(true);
+    expect(r.success).toBe(true);
+    const bs = r.plotraObjects.filter((o: any) => o.type === 'building');
+    expect(bs).toHaveLength(2);
+    expect(bs.every((b: any) => b.detailing.blocks.every((x: any) => !x.typologyId.endsWith('_corner')))).toBe(true);
+    expect(Math.abs(bs[0].footprint.joints.end)).toBeCloseTo(12.5, 5);
   });
 
   it('Polygon-Gebäude (abgeknickt) wird beim Teilen zum Liniengebäude', () => {
