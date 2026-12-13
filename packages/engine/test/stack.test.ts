@@ -136,12 +136,11 @@ describe('Geschossstapel (Dok. 68)', () => {
     const stacked = buildingTotals(a);
     expect(plain.units).toBeGreaterThan(0);
     expect(stacked.units).toBeLessThan(plain.units);
-    // BGF: oberstes Geschoss jetzt 2 × (28 × 8) und die Treppenkerne, die über den Staffelumriss hinausragen (Dok. 118: die Treppe
-    // läuft bis ins Staffelgeschoss durch)
-    const coreOut = s.parts.filter((p) => p.modified).reduce((x, p) => x + polygonArea(p.polygon), 0) - 2 * 28 * 8;
-    expect(coreOut).toBeGreaterThan(0);
-    expect(coreOut).toBeLessThan(2 * 40);
-    expect(stacked.gfa).toBeCloseTo((plain.gfa * 4) / 5 + 2 * 28 * 8 + coreOut, 0);
+    // BGF: Kerne stehen an der Fassade – diese Längsseite bleibt bündig (Nutzerregel 13.12.2026), oberstes Geschoss also
+    // 2 × (28 × 10) statt 2 × (28 × 8) mit herausragenden Kernen
+    const top = s.parts.filter((p) => p.modified).reduce((x, p) => x + polygonArea(p.polygon), 0);
+    expect(top).toBeCloseTo(2 * 28 * 10, 1);
+    expect(stacked.gfa).toBeCloseTo((plain.gfa * 4) / 5 + top, 0);
     // Drehung: beide Abschnitte drehen um den gemeinsamen Schwerpunkt, die Fuge bleibt deckungsgleich
     a.properties = { ...a.properties, stack: [{ type: 'drehung', degPerFloor: 10 }] };
     const tw = stackParts(a)!;

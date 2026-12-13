@@ -81,6 +81,9 @@ export interface BlockGeometry {
    * 12.12.2026: „Statt dem Abstellraum könnte im Staffelgeschoss doch auch das Bad sein“). Nur Schächte, die ganz im Umriss liegen.
    */
   fixedShafts?: PtM[][];
+  /** Treppe und Aufzug der Kerne des Geschosses darunter (gebäudelokal, m): das Staffelgeschoss nimmt die Kerne in derselben Lage
+   *  (Nutzer 13.12.2026: „Treppen und Aufzug (generell Kerne) sollten in allen Geschossen immer gleich sein!“) */
+  fixedCoreLayouts?: { stair: PtM[]; lift?: PtM[] }[];
   staffel?: {
     cores: PtM[][];
     /** Vieleck-Staffelgeschoss (Ecke, Knoten …): ganzer Umriss des Geschosses (gebäudelokal, inkl. Kerne), ersetzt den Umriss aus der Mittellinie */
@@ -574,6 +577,10 @@ export function blockToGenInput(blockIn: BlockGeometry, project: ProjectSettings
     const inside = (q: { x: number; y: number }) => { let c = false; for (let i = 0, j = o.length - 1; i < o.length; j = i++) { const A = o[i]!, B = o[j]!; if ((A.y > q.y) !== (B.y > q.y) && q.x < ((B.x - A.x) * (q.y - A.y)) / (B.y - A.y) + A.x) c = !c; } return c; };
     const sh = block.fixedShafts.map((r) => r.map((q) => buildingToPlan(q, frame))).filter((r) => r.length >= 3 && r.every(inside));
     if (sh.length) input.fixedShafts = sh.map((outer) => ({ outer }));
+  }
+  if (block.fixedCoreLayouts?.length) {
+    const pl = (r: PtM[]) => ({ outer: r.map((q) => buildingToPlan(q, frame)) });
+    input.fixedCoreLayouts = block.fixedCoreLayouts.filter((c) => c.stair.length >= 3).map((c) => ({ stair: pl(c.stair), ...(c.lift && c.lift.length >= 3 ? { lift: pl(c.lift) } : {}) }));
   }
   // verankerte Teilung des Baukörpers: Kerne + Felder je Feldtyp an den Generator durchreichen (sonst freie Suche)
   if (block.teilung?.eckkern) {

@@ -143,9 +143,12 @@ export function noiseKeyOf(g: FloorplanBlockGeometry | undefined): NoiseKey | nu
  * Erschließungsanteil, der Schenkel (rund 50 m²) blieb im Blatt leer (Winkelbau, 13.12.2026).
  */
 export const STAGE_AREA_TOL = 0.05;
-type StageKey = { conform: boolean; share: number; noise: NoiseKey | null; area?: number };
+type StageKey = { conform: boolean; share: number; noise: NoiseKey | null; area?: number; sameCores?: boolean };
 export function betterStage(cur: StageKey, best: StageKey | undefined): boolean {
   if (!best) return true;
+  // Staffelgeschoss (Nutzer 13.12.2026: „Treppen und Aufzug (generell Kerne) sollten in allen Geschossen immer gleich sein!“): ein Plan
+  // mit den Kernen des Regelgeschosses geht jedem mit anderem Kern vor – auch einem regelkonformen, die Treppe muss durchlaufen
+  if (cur.sameCores !== undefined && best.sameCores !== undefined && cur.sameCores !== best.sameCores) return cur.sameCores;
   if (cur.conform !== best.conform) return cur.conform;
   if (!cur.conform) return false;
   if (cur.area && best.area) {
@@ -157,6 +160,40 @@ export function betterStage(cur: StageKey, best: StageKey | undefined): boolean 
     if (cur.noise[1] !== best.noise[1]) return cur.noise[1] < best.noise[1];
   }
   return cur.share < best.share - 1e-9;
+}
+
+/** Treppe und Aufzug eines Kerns (gebäudelokal, m) – Kernlage des Regelgeschosses für das Staffelgeschoss */
+export type CoreLayoutRef = { stair: { x: number; y: number }[]; lift?: { x: number; y: number }[] };
+const CORE_SAME_TOL = 0.3;
+/**
+ * Hat die erste Variante die Kerne des Geschosses darunter – je Kern Treppe und Aufzug an derselben Stelle (Schwerpunkt ±0,3 m)?
+ * undefined ohne Bezug oder ohne Kerne im Plan.
+ */
+export function sameCoresAsBelow(plan: FloorplanDTO | undefined, ref: readonly CoreLayoutRef[] | undefined): boolean | undefined {
+  return variantSameCores(plan?.variants[0], ref);
+}
+
+/** Varianten mit den Kernen von unten (variantSameCores) vor den übrigen, sonst in ihrer Reihenfolge; Rangnummern bleiben am Platz */
+export function byCoreMatch<V extends FloorplanVariantDTO>(variants: V[], ref: readonly CoreLayoutRef[] | undefined): V[] {
+  if (!ref?.length || variants.length < 2) return variants;
+  const ok = variants.map((v) => variantSameCores(v, ref) !== false);
+  if (ok.every(Boolean) || !ok.some(Boolean)) return variants;
+  const order = variants.map((v, i) => ({ v, i })).sort((a, b) => Number(ok[b.i]) - Number(ok[a.i]) || a.i - b.i).map((x) => x.v);
+  const ranks = variants.map((v) => (v as { rank?: number }).rank);
+  return order.map((v, i) => (ranks[i] !== undefined && (v as { rank?: number }).rank !== undefined ? { ...v, rank: ranks[i] } : v));
+}
+
+function variantSameCores(v: FloorplanVariantDTO | undefined, ref: readonly CoreLayoutRef[] | undefined): boolean | undefined {
+  const cores = (v?.['cores'] as CoreLayoutRef[] | undefined) ?? [];
+  if (!ref?.length || !cores.length) return undefined;
+  const mid = (p: { x: number; y: number }[]) => ({ x: p.reduce((s, q) => s + q.x, 0) / p.length, y: p.reduce((s, q) => s + q.y, 0) / p.length });
+  const near = (a?: { x: number; y: number }[], b?: { x: number; y: number }[]) => {
+    if (!a?.length || !b?.length) return !a?.length && !b?.length;
+    const p = mid(a), q = mid(b);
+    return Math.hypot(p.x - q.x, p.y - q.y) <= CORE_SAME_TOL;
+  };
+  // jeder Kern des Plans steht über einem Kern von unten (Treppe und Aufzug)
+  return cores.every((c) => ref.some((r) => near(c.stair, r.stair) && near(c.lift, r.lift)));
 }
 
 /** beplante Fläche eines Plans: Umriss der ersten Variante (m²); 0 ohne Umriss */
@@ -241,6 +278,8 @@ export interface BlockJob {
   retried?: boolean;
   /** Staffelgeschoss: mit den Schächten des Regelgeschosses geplant (ohne Variante: noch einmal ohne) */
   shaftHint?: boolean;
+  /** Staffelgeschoss: Treppe und Aufzug der Kerne im Regelgeschoss darunter (sameCoresAsBelow) */
+  coreRef?: CoreLayoutRef[];
   /** Anzahl der schon versuchten Ersatzteilungen (Teilung.alt, dessen alt …; höchstens MAX_ALT; Laubengang: andere Wohnungsfolge,
    * dann dieselbe Galerie ohne Kerne und Felder für die freie Suche) */
   altTried?: number;
@@ -257,7 +296,7 @@ export interface BlockJob {
    * regelkonformen; unter regelkonformen der mit dem kleinsten Erschließungsanteil, unter nicht regelkonformen der erste (er passt zur
    * Teilung, die 3D und Kennzahlen zeigen)
    */
-  best?: { plan: FloorplanDTO; share: number; conform: boolean; area?: number; split?: boolean; status: BlockStatus; depth: number; noise: NoiseKey | null };
+  best?: { plan: FloorplanDTO; share: number; conform: boolean; area?: number; sameCores?: boolean; split?: boolean; status: BlockStatus; depth: number; noise: NoiseKey | null };
   /**
    * ausgelieferter Plan aus einer Ersatzteilung: Stufe der Kette Teilung.alt (1 = erste Ersatzteilung); fehlt = Teilung des Blocks.
    * Das Gebäude übernimmt diese Teilung (engine adoptTeilungAlternatives, routes/floorplans.ts).
@@ -664,7 +703,8 @@ export class FloorplanService {
       const conform = conformPlan(b.plan);
       const noise = noiseKeyOf(b.geom);
       const area = planArea(b.plan);
-      if (betterStage({ conform, share, noise, area }, b.best)) b.best = { plan: b.plan!, share, conform, area, ...(b.split ? { split: true } : {}), status: b.status, depth: b.altTried ?? 0, noise };
+      const sameCores = sameCoresAsBelow(b.plan, b.coreRef);
+      if (betterStage({ conform, share, noise, area, ...(sameCores !== undefined ? { sameCores } : {}) }, b.best)) b.best = { plan: b.plan!, share, conform, area, ...(sameCores !== undefined ? { sameCores } : {}), ...(b.split ? { split: true } : {}), status: b.status, depth: b.altTried ?? 0, noise };
     }
     const restart = (geom: FloorplanBlockGeometry, s: Record<string, unknown>, onlyIfNew = false): boolean => {
       // Lässt sich die Stufe gar nicht anlegen (z. B. Ecke teilen: beide Arme unter 6 m), bleibt der Stand davor mit seinem Hinweis
@@ -692,7 +732,10 @@ export class FloorplanService {
       if (restart(withoutEnvironmentValues(b.geom!, b.geomUser), settings)) return true;
     }
     const alt = (b.geom?.['teilung'] as { alt?: unknown } | undefined)?.alt;
-    if ((!b.best || !b.best.conform || b.best.share > CIRCULATION_LIMIT) && alt && (b.altTried ?? 0) < MAX_ALT) {
+    // Staffelgeschoss mit den Kernen von unten: die Ersatzstufen („nur Kerne“, freie Suche) ändern den Kern – nur noch, wenn kein
+    // regelkonformer Plan vorliegt
+    const keepCores = b.best?.sameCores === true && b.best.conform;
+    if ((!b.best || !b.best.conform || (b.best.share > CIRCULATION_LIMIT && !keepCores)) && alt && (b.altTried ?? 0) < MAX_ALT) {
       b.altTried = (b.altTried ?? 0) + 1;
       b.quietTried = false;
       if (restart({ ...b.geom!, teilung: alt }, settings)) return true;
@@ -820,6 +863,8 @@ export class FloorplanService {
       const below = job.blocks.find((x) => x.blockIndex === b.blockIndex - STAFFEL_BLOCK)?.plan;
       const sh = (below?.variants.find((v) => v.conform !== false) ?? below?.variants[0])?.['shafts'] as { x: number; y: number }[][] | undefined;
       if (sh?.length) b.plan = { ...b.plan!, variants: byShaftMatch(b.plan!.variants, sh) };
+      // Kerne wie darunter zuerst (Nutzer 13.12.2026) – vor allen anderen Sortierungen
+      if (b.coreRef?.length) b.plan = { ...b.plan!, variants: byCoreMatch(b.plan!.variants, b.coreRef) };
     };
     const runBlock = async (b: BlockJob): Promise<void> => {
       // Staffelgeschoss (Nutzer 12.12.2026: Bad über dem Bad des Regelgeschosses): die Schächte der ersten Variante darunter als
@@ -827,11 +872,17 @@ export class FloorplanService {
       const below = b.blockIndex >= STAFFEL_BLOCK ? job.blocks.find((x) => x.blockIndex === b.blockIndex - STAFFEL_BLOCK) : undefined;
       if (below && b.status === 'pending' && b.geom) {
         await start(below);
-        const sh = (below.plan?.variants.find((v) => v.conform !== false) ?? below.plan?.variants[0])?.['shafts'] as { x: number; y: number }[][] | undefined;
-        if (sh?.length && b.status === 'pending') {
+        const v0 = below.plan?.variants.find((v) => v.conform !== false) ?? below.plan?.variants[0];
+        const sh = v0?.['shafts'] as { x: number; y: number }[][] | undefined;
+        // Kerne wie darunter (Nutzer 13.12.2026: „Treppen und Aufzug (generell Kerne) sollten in allen Geschossen immer gleich sein!“)
+        const cl = ((v0?.['cores'] as { stair?: { x: number; y: number }[]; lift?: { x: number; y: number }[] }[] | undefined) ?? [])
+          .filter((c) => (c.stair?.length ?? 0) >= 3)
+          .map((c) => ({ stair: c.stair!, ...(c.lift && c.lift.length >= 3 ? { lift: c.lift } : {}) }));
+        if (cl.length) b.coreRef = cl;
+        if ((sh?.length || cl.length) && b.status === 'pending') {
           const g0 = b.geom;
-          b.geom = { ...g0, fixedShafts: sh } as FloorplanBlockGeometry;
-          b.shaftHint = true;
+          b.geom = { ...g0, ...(sh?.length ? { fixedShafts: sh } : {}), ...(cl.length ? { fixedCoreLayouts: cl } : {}) } as FloorplanBlockGeometry;
+          b.shaftHint = !!sh?.length;
           if (!this.plan(mod, b, b.settings ?? {})) {
             b.geom = g0;
             b.shaftHint = false;
@@ -881,6 +932,7 @@ export class FloorplanService {
           if (b.shaftHint && !conformPlan(b.plan) && b.geom) {
             // mit den Schächten von unten kein regelkonformer Grundriss: wie bisher frei planen
             b.shaftHint = false;
+            // die Kernlage von unten bleibt: sie wählt nur unter gleich guten Skeletten (Generator sameCoreLayout)
             const { fixedShafts: _drop, ...rest } = b.geom as FloorplanBlockGeometry & { fixedShafts?: unknown };
             b.geom = rest as FloorplanBlockGeometry;
             delete b.plan;

@@ -137,6 +137,31 @@ describe('enumerateSkeletons', () => {
     }
   });
 
+  it('Kerne wie im Geschoss darunter (fixedCoreLayouts, Nutzer 13.12.2026): nur Skelette mit der Treppe an derselben Stelle', () => {
+    const base = makeGenInput('G1-Z2-25x13');
+    const P = makeProfileView('SN');
+    const fixed = { ...base, fixedCores: [{ id: 'fix:1', kind: 'stair' as const, polygon: { outer: [{ x: 6000, y: 8000 }, { x: 8750, y: 8000 }, { x: 8750, y: 12650 }, { x: 6000, y: 12650 }] } }] };
+    const run = (input: typeof fixed) => { const plate = analysePlate(input, P); return { plate, ...enumerateSkeletons(plate, precheck(plate, input, P), P, input, resolveBudget('normal')) }; };
+    const free = run(fixed);
+    const mid = (q: { x0: number; y0: number; x1: number; y1: number }) => `${Math.round((q.x0 + q.x1) / 2)}/${Math.round((q.y0 + q.y1) / 2)}`;
+    const stairs = [...new Set(free.skeletons.map((s) => mid(applyD4Rect(s.cores[0]!.transform, s.cores[0]!.baustein.stair))))];
+    // ohne Vorgabe: Treppe an mehr als einer Stelle (gespiegelte Kerne)
+    expect(stairs.length).toBeGreaterThan(1);
+    // Vorgabe: die Treppe des letzten Skeletts – zurück in Planmaße (LOCAL → Plan über den Rahmen der Platte)
+    const last = free.skeletons[free.skeletons.length - 1]!;
+    const st = applyD4Rect(last.cores[0]!.transform, last.cores[0]!.baustein.stair);
+    const want = mid(st);
+    const rot = (free.plate.frameRotationDeg * Math.PI) / 180;
+    const o = free.plate.frameOrigin;
+    const toPlan = (x: number, y: number) => ({ x: o.x + x * Math.cos(rot) - y * Math.sin(rot), y: o.y + x * Math.sin(rot) + y * Math.cos(rot) });
+    const poly = { outer: [toPlan(st.x0, st.y0), toPlan(st.x1, st.y0), toPlan(st.x1, st.y1), toPlan(st.x0, st.y1)] };
+    const hinted = run({ ...fixed, fixedCoreLayouts: [{ stair: poly }] } as typeof fixed);
+    expect(hinted.skeletons.length).toBeGreaterThan(0);
+    expect(hinted.skeletons.length).toBeLessThan(free.skeletons.length);
+    for (const s of hinted.skeletons) expect(mid(applyD4Rect(s.cores[0]!.transform, s.cores[0]!.baustein.stair))).toBe(want);
+    expect(hinted.rejections.some((r) => r.ruleId === 'KERN-GLEICH')).toBe(true);
+  });
+
   it('respects a smaller budget and is deterministic', () => {
     const input = makeGenInput('G1-Z2-25x13');
     const P = makeProfileView('SN');

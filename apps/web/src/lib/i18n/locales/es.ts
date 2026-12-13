@@ -5681,6 +5681,7 @@ const dict: Record<string, string> = {
   "Walls of the stairwell and airlock stay in place (fire protection).": "Los muros de la escalera y de la esclusa se mantienen (protección contra incendios).",
   "Room type · heating room": "Tipo de local · sala de calderas",
   "Room type · other": "Tipo de local · otros",
-  "Upper floor dashed": "Planta superior discontinua"
+  "Upper floor dashed": "Planta superior discontinua",
+  "Stair cores at the facade always stay flush. The switch also keeps the core side flush for free-standing cores (point houses).": "Los núcleos de escalera en fachada quedan siempre enrasados. El interruptor también mantiene enrasado el lado del núcleo en núcleos exentos (torres).",
 };
 export default dict;
