@@ -604,9 +604,31 @@ function buildVariant(lv0: BasementLevel, wallT: number, fixedSpots: readonly Ri
       if (Math.abs(cross(sub(s.b, s.a), sub(o.b, o.a))) / (Ls * Lo) > 0.03) continue;
       const qa = lineDist(s.a, o.a, o.b), qb = lineDist(s.b, o.a, o.b);
       if (Math.max(qa.d, qb.d) > 0.2 || Math.max(qa.d, qb.d) < 1e-4) continue;
-      if (Math.min(1, Math.max(qa.s, qb.s)) - Math.max(0, Math.min(qa.s, qb.s)) < 0.1 / Lo) continue;
+      // überlappend – oder in Verlängerung bis 1,5 m Abstand (Schleuse unter dem Kern: ihre Seitenwand setzt die Kernwand fort, mit der Tür
+      // dazwischen; um Zentimeter versetzt gab das links und rechts einen Sprung, Nutzer 12.12.2026)
+      const t0 = Math.min(qa.s, qb.s), t1 = Math.max(qa.s, qb.s);
+      const gap = t0 > 1 ? (t0 - 1) * Lo : t1 < 0 ? -t1 * Lo : 0;
+      if (Math.min(1, t1) - Math.max(0, t0) < 0.1 / Lo && !(gap <= 1.5 && o.kind === 'aussen')) continue;
       const on = (t: number): Pt => rp([o.a[0] + (o.b[0] - o.a[0]) * t, o.a[1] + (o.b[1] - o.a[1]) * t]);
+      const a0 = s.a, b0 = s.b;
       s.a = on(qa.s); s.b = on(qb.s);
+      // anschließende Wände enden auf der neuen Linie (längs ihrer eigenen Richtung verlängert bzw. gekürzt) – sonst bliebe an der Ecke
+      // ein Absatz in der Versatzbreite
+      // nur an einer echten Ecke: genau eine weitere Wand endet dort (an Knoten mit mehreren Wänden bliebe sonst eine abgetrennt)
+      const at = (q: Pt) => kept.filter((r) => r !== s && (Math.hypot(r.a[0] - q[0], r.a[1] - q[1]) < 1e-3 || Math.hypot(r.b[0] - q[0], r.b[1] - q[1]) < 1e-3)).length;
+      const single = new Set([a0, b0].filter((q) => at(q) === 1));
+      for (const r of kept) {
+        if (r === s) continue;
+        for (const [k, far] of [['a', 'b'], ['b', 'a']] as const) {
+          const old = Math.hypot(r[k][0] - a0[0], r[k][1] - a0[1]) < 1e-3 ? a0 : Math.hypot(r[k][0] - b0[0], r[k][1] - b0[1]) < 1e-3 ? b0 : null;
+          if (!old || !single.has(old)) continue;
+          const dir = sub(r[k], r[far]), sd = sub(s.b, s.a);
+          // nur querende Wände von Länge (kurze Stummel und Schrägen blieben sonst als neue Kleinfläche stehen)
+          if (len(dir) < 0.5 || Math.abs(cross(dir, sd)) / (len(dir) * len(sd)) < 0.85) continue;
+          const x = hit(r[far], dir, s.a, s.b);
+          if (x && Math.hypot(x[0] - old[0], x[1] - old[1]) < 0.2) r[k] = rp(x);
+        }
+      }
       break;
     }
   }

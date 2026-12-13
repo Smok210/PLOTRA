@@ -117,6 +117,47 @@ const axisOf = (w: FpModelWall): Axis => {
   return { w, len, ex: len > 0 ? dx / len : 1, ey: len > 0 ? dy / len : 0 };
 };
 
+const STUB_ALIGN_MAX_M = 1.5;
+const STUB_ALIGN_COS = Math.cos((10 * Math.PI) / 180);
+/** so weit darf das Ende der fluchtenden Wand neben dem Knoten des Stücks liegen (T-Stoß an derselben Querwand kurz davor) */
+const STUB_NODE_M = 0.1;
+/** die fluchtende Wand muss so lang sein, dass ihr Ende ohne merkliche Drehung auf den Knoten rücken kann */
+const STUB_HOST_MIN_M = 1;
+function alignStubs(axes: Map<string, Axis>): void {
+  const lin = () => [...axes.values()].filter((x) => (x.w.kind === 'innen' || x.w.kind === 'trenn') && x.len > 0);
+  const d2 = (p: readonly number[], q: readonly number[]) => Math.hypot(p[0]! - q[0]!, p[1]! - q[1]!);
+  const done = new Set<string>();
+  for (const s0 of [...lin()].sort((x, y) => x.len - y.len)) {
+    const s = axes.get(s0.w.id)!;
+    if (s.len > STUB_ALIGN_MAX_M || done.has(s.w.id)) continue;
+    let best: { v: Axis; se: 'a' | 'b'; ve: 'a' | 'b'; c: number; d: number } | null = null;
+    for (const v of lin()) {
+      if (v.w.id === s.w.id || v.len < STUB_HOST_MIN_M || v.len <= s.len) continue;
+      for (const se of ['a', 'b'] as const) for (const ve of ['a', 'b'] as const) {
+        const d = d2(s.w[se], v.w[ve]);
+        if (d > STUB_NODE_M) continue;
+        const dx = ve === 'b' ? v.ex : -v.ex, dy = ve === 'b' ? v.ey : -v.ey;
+        const sx = se === 'a' ? s.ex : -s.ex, sy = se === 'a' ? s.ey : -s.ey;
+        const c = dx * sx + dy * sy;
+        if (c < STUB_ALIGN_COS || (c > 1 - 1e-9 && d < 1e-6)) continue;
+        if (!best || d < best.d - 1e-6 || (Math.abs(d - best.d) <= 1e-6 && c > best.c)) best = { v, se, ve, c, d };
+      }
+    }
+    if (!best) continue;
+    const n = s.w[best.se];
+    // die lange Wand endet am Knoten des Stücks …
+    const vw = { ...best.v.w, [best.ve]: [n[0]!, n[1]!] } as FpModelWall;
+    const vx = axisOf(vw);
+    axes.set(vw.id, vx);
+    // … und das Stück setzt sie gerade fort
+    const dx = best.ve === 'b' ? vx.ex : -vx.ex, dy = best.ve === 'b' ? vx.ey : -vx.ey;
+    const far: [number, number] = [n[0]! + dx * s.len, n[1]! + dy * s.len];
+    const sw = { ...s.w, a: best.se === 'a' ? s.w.a : far, b: best.se === 'a' ? far : s.w.b } as FpModelWall;
+    axes.set(sw.id, axisOf(sw));
+    done.add(sw.id).add(vw.id);
+  }
+}
+
 /** Wandstücke [von, bis] längs der Achse (m ab a) zwischen den Öffnungen, Enden um die halbe Stärke (bzw. extA/extB) verlängert */
 export function wallPieces(len: number, thickness: number, gaps: readonly { lo: number; hi: number }[], extA = thickness / 2, extB = thickness / 2): [number, number][] {
   const lo = -extA, hi = len + extB;
@@ -146,11 +187,21 @@ export interface PlanModelEdit { parts: readonly FpModel[]; touchedWalls: Readon
  * Wände, Türen und Fenster kommen aus `md`; die Form eines Möbelsymbols aus der Zeichnung in der Lage von `md0`, seine Lage
  * aus `md`.
  */
-function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out: PlanModelDrawing, edit: PlanModelEdit | undefined, sweeps: Sweep[]): void {
+function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out: PlanModelDrawing, edit: PlanModelEdit | undefined, sweeps: Sweep[], openings: PtM[][] = []): void {
   const extraFrom = out.extraWalls.length;
   const B = (p: FpModelPt): PtM => fpModelToBuilding(md.frame, p);
   const axes = new Map<string, Axis>();
   for (const w of md.walls) axes.set(w.id, axisOf(w));
+  // gedrehte Wohnungen: ein kurzes Wandstück, das eine Innen-/Trennwand am selben Knoten fast fluchtend fortsetzt, gehört oft zum Raster
+  // eines anderen Raums (Abstell, Bad) und steht wenige Grad schräg zu ihr – gerade gezeichnet entstünde am Knoten ein Knick mit Kerbe
+  // (Nutzer 12.12.2026, Abstell an der Diele). Es übernimmt die Flucht der längeren Wand; der Knoten bleibt, das freie Ende rückt um
+  // höchstens Länge · sin 10°.
+  if (md0.skew && !md0.skew.rectified && !(md0.skew.stage === 3) && md0.wallsFromModel !== true) {
+    // Innenwände werden dort 12,5 cm stark gezeichnet: auch die Anschlüsse (Verlängerung, Gehrung) mit dieser Stärke rechnen, sonst bleibt
+    // an jedem Stoß eine Kerbe von gut 1 cm
+    for (const [id, x] of axes) if (x.w.kind === 'innen' && x.w.thickness > 0 && x.w.thickness !== SKEW_INNER_WALL_M) axes.set(id, { ...x, w: { ...x.w, thickness: SKEW_INNER_WALL_M } });
+    alignStubs(axes);
+  }
   const at = (ax: Axis, t: number, off: number): PtM => B(fpWallPoint(ax.w, t, off));
 
   // Öffnungen je Wand: Türen und Fenster mit dem Rohbaumaß, Wandöffnungen ohne Tür (ab DTO 28)
@@ -298,6 +349,13 @@ function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out:
     const ax = axes.get(d.wallId);
     if (!ax) continue;
     const e = ax.w.thickness / 2;
+    // Tür in der Kernwand: Podest- und Treppenhausfläche reichen in der Zeichnung bis zur Wandmitte, die Laibung stünde halb grau,
+    // halb weiß (Nutzer 13.12.2026, Diele 12,3 m²) – die Öffnung ist über die ganze Wandstärke weiß wie jede andere Tür
+    if (ax.w.kind === 'kern' && d.kind !== 'freisitz') {
+      // an den Enden um die Strichbreite eingerückt: die Kanten der Laibung (Konturen der Wandstücke) bleiben sichtbar
+      const h = d.width / 2 - 0.015, k = Math.max(e, CORE_WALL_M / 2);
+      openings.push([at(ax, d.t - h, k), at(ax, d.t + h, k), at(ax, d.t + h, -k), at(ax, d.t - h, -k)]);
+    }
     // Freisitztür: Fensterzeichen (Glaslinie und beide Wandkanten), kein Flügel
     if (d.kind === 'freisitz') {
       const h = d.width / 2;
@@ -621,6 +679,18 @@ function clipThroughHeavy(out: PlanModelDrawing, from: number, B: (p: FpModelPt)
   }
 }
 
+/** schmaler Splitter: mindestens 1 m lang, mittlere Breite (Fläche / Länge) unter 4 cm */
+function isSliver(p: readonly PtM[]): boolean {
+  if (p.length < 3) return false;
+  let a = 0, L = 0;
+  for (let i = 0; i < p.length; i++) {
+    const q = p[i]!, r = p[(i + 1) % p.length]!;
+    a += q.x * r.y - r.x * q.y;
+    L = Math.max(L, dist(q, r));
+  }
+  return L >= 1 && Math.abs(a) / 2 / L < 0.04;
+}
+
 /** Flächen mit Rechteck um jede (für schnelle Punktabfragen) */
 class SpatialIndex {
   readonly items: { ring: readonly PtM[]; x0: number; y0: number; x1: number; y1: number }[];
@@ -880,7 +950,8 @@ export function drawFromModel(v: Pick<FpVariant, 'model' | 'drawing'>, edit?: Pl
   const out: PlanModelDrawing = { walls: [], extraWalls: [], doors: [], windows: [], symbols: [], looseFurniture: [], core: [] };
   // `v` ist die Ausgangsfassung; mit `edit` wird die bearbeitete Fassung gezeichnet (gleiche Teilstücke, gleiche Reihenfolge)
   const sweeps: Sweep[] = [];
-  parts.forEach((md0, i) => partDrawing(md0, edit?.parts[i] ?? md0, drawing, out, edit, sweeps));
+  const openings: PtM[][] = [];
+  parts.forEach((md0, i) => partDrawing(md0, edit?.parts[i] ?? md0, drawing, out, edit, sweeps, openings));
   // Treppenhaus verschoben (core.move): Treppe, Podest, Aufzug und Aufzugswände der Zeichnung wandern mit
   const shift = coreShift(parts, edit);
   out.core = drawing.filter((d) => CORE_STYLES.has(d.s) || isCoreDoor(d, drawing)).map((d) => shift(d) ?? d);
@@ -888,12 +959,15 @@ export function drawFromModel(v: Pick<FpVariant, 'model' | 'drawing'>, edit?: Pl
   // überstrichenen Band einer geänderten Wand liegen
   for (const d of drawing) {
     if (d.k !== 'poly' || !d.s.startsWith('wall') || d.e) continue;
+    // Keilsplitter älterer Ergebnisse (bis DTO 70 an schiefen Ecken): lang, im Mittel keine 4 cm breit, laufen spitz neben der
+    // eigentlichen Wand aus – gezeichnet stand dort eine schräge Doppelkontur (Nutzer 13.12.2026, Keilwand mit Fenster)
+    if (d.s !== 'wallCore' && isSliver(d.p)) continue;
     const moved = shift(d);
     if (moved) out.extraWalls.push(moved);
     else if (!sweeps.some((sw) => penetrates(d.p, sw.core, SWEEP_DEPTH_M))) out.extraWalls.push(d);
   }
   out.looseFurniture.push(...drawing.filter((d) => d.s === 'furniture' && !d.e));
-  out.fills = wallFills([...out.walls.map((w) => w.ring), ...out.extraWalls.filter((x) => x.k === 'poly' && x.p.length >= 3).map((x) => x.p)]);
+  out.fills = wallFills([...out.walls.map((w) => w.ring), ...out.extraWalls.filter((x) => x.k === 'poly' && x.p.length >= 3).map((x) => x.p), ...openings]);
   return out;
 }
 
