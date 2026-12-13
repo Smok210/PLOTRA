@@ -2072,5 +2072,6 @@ describe('PLOTRA Agent tools on the real engine', () => {
     expect(generated.search.tested).toBe(trace?.trace.tested);
     expect(generated.search.shortlist[0].chosen).toBe(true);
     expect(JSON.stringify(generated)).not.toContain('quads');
-  });
+    // die Generierung mit Tiefgarage rechnet 15–17 s (Messung 13.12.2026, davon 14 s Garagenlöser) – im ganzen Testlauf über der Vorgabe von 20 s
+  }, 120_000);
 });
