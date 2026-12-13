@@ -392,6 +392,13 @@ const LIVING_EXT_MAX = 3000;
 const LIVING_EXT_C = '~wc';
 const LIVING_EXT_C_PREF = 2000;
 const LIVING_EXT_C_MAX = 3500;
+/** Fortsatz der Wohnküche im Flurband über dem Kernkopf (Staffelgeschoss, Nutzer 13.12.2026): nimmt den Streifen bis zur Diele,
+ * der Abstellraum bleibt klein und innen */
+const LIVING_EXT_K = '~wk';
+const LIVING_EXT_K_PREF = 2500;
+const LIVING_EXT_K_MAX = 3500;
+/** Achsfläche des kleinen Abstellraums/HWR am Kernkopf (Staffelgeschoss, Nutzer 13.12.2026: „kann gerne … kleiner sein“) */
+const STAFFEL_STORE_M2 = 3.2;
 interface El { tag: string; kind: ElKind; fixed?: [number, number]; minW: number; prefW: number; grow: number; maxW?: number; softMax?: boolean; hardMaxW?: number }
 interface Placed { tag: string; rect: Rect }
 
@@ -2757,9 +2764,17 @@ function search(ctx: SlotContext, it: Inst, params: UnitParams, budget: GenBudge
                 const backs = (wf.skew || ctx.kind === 'corner') && !swap && hasBack && livingAt === 'F' ? backs0.flatMap((q) => [q, [LIVING_EXT, ...q], [...q, LIVING_EXT]]) : backs0;
                 // ohne Rückband (Eckwohnung mit Diele im Flurband): der Fortsatz am Ende des Flurbands neben dem Wohnraum
                 const cornerCorr = ctx.kind === 'corner' && !wf.skew && !swap && !hasBack && livingAt === 'F' && hC > 0;
+                // Staffelgeschoss am Kernkopf (Nutzer 13.12.2026: „kann gerne der Abstellraum innenliegend und kleiner sein und dafür
+                // die Wohnküche vergrößert werden“): liegt hinter einem Ende des Flurbands der Kern (Kerbe im Rückband bis an den
+                // Slotrand), greift die Wohnküche dort mit dem Fortsatz ins Flurband – statt eines Abstellraums am Fassadenstreifen
+                const storeAt = (ts: readonly string[]): boolean => ts.some((t) => typeOf.get(t) === 'ABSTELL');
+                const headL = !!ctx.staffel && storeAt(plan.CL) && !wf.skew && !swap && hasBack && livingAt === 'F' && hC > 0 && wf.voids.some((v) => v.x0 <= HALF_INNER && v.y0 <= y2 + HALF_INNER && v.y1 >= wf.D - HALF_INNER);
+                const headR = !!ctx.staffel && storeAt(plan.CR) && !wf.skew && !swap && hasBack && livingAt === 'F' && hC > 0 && wf.voids.some((v) => v.x1 >= wf.W - HALF_INNER && v.y0 <= y2 + HALF_INNER && v.y1 >= wf.D - HALF_INNER);
                 const corrs: [string[], string[]][] = cornerCorr
                   ? [[plan.CL, plan.CR], [[LIVING_EXT_C, ...plan.CL], plan.CR], [plan.CL, [...plan.CR, LIVING_EXT_C]]]
-                  : [[plan.CL, plan.CR]];
+                  : headL || headR
+                    ? [[plan.CL, plan.CR], ...(headL ? [[[LIVING_EXT_K, ...plan.CL], plan.CR] as [string[], string[]]] : []), ...(headR ? [[plan.CL, [...plan.CR, LIVING_EXT_K]] as [string[], string[]]] : [])]
+                    : [[plan.CL, plan.CR]];
                 for (const [corrL, corrR] of corrs) for (const front of fronts) for (const back of backs) {
                 if (hasBack && !back.length && stub?.band !== 'B') continue;
                 state.builds++;
@@ -2868,10 +2883,12 @@ function buildLayout(wf: WF, params: UnitParams, zimmer: number, it: Inst, typeO
     ? { tag, kind: 'room', minW: LIVING_EXT_MIN, prefW: LIVING_EXT_PREF, grow: 0.5, maxW: LIVING_EXT_MAX }
     : tag === LIVING_EXT_C
       ? { tag, kind: 'room', minW: LIVING_EXT_MIN, prefW: LIVING_EXT_C_PREF, grow: 1, maxW: LIVING_EXT_C_MAX }
+      : tag === LIVING_EXT_K
+        ? { tag, kind: 'room', minW: LIVING_EXT_MIN, prefW: LIVING_EXT_K_PREF, grow: 1, maxW: LIVING_EXT_K_MAX }
       : cornerBias(a, typeOf.get(tag) as RoomType, info.get(tag)?.living === true, sizeEl(tag, typeOf.get(tag) as RoomType, h, params, zimmer, info.get(tag)?.living === true, tier, it.rp.get(tag), stack));
   /** Wohnraum-Fortsatz im Rückband (schiefe Ecke): Teil des Wohnraums, als dessen Tag ausgegeben */
   const livingOf = it.rooms.find((r) => r.living)?.tag ?? LIVING_EXT;
-  const outTag = (t: string): string => (t === LIVING_EXT || t === LIVING_EXT_C ? livingOf : t);
+  const outTag = (t: string): string => (t === LIVING_EXT || t === LIVING_EXT_C || t === LIVING_EXT_K ? livingOf : t);
   // RFC 017 § 11 Loggiaband: the living-room column of the band `a.loggiaBand` is sized for the depth behind the band
   const LD = a.loggiaBand ? LOGGIA_DEPTH_MM : 0;
   const livingTag = a.loggiaBand ? (a.loggiaBand === 'F' ? a.front : a.back).find((t) => info.get(t)?.living === true) : undefined;
@@ -3636,6 +3653,60 @@ function zoneDeriveOver(ctx: SlotContext, cert: LibraryCertification, P: Profile
   // Nutzer 28.11.2026 (Leipziger 1, B1U1: HWR „genau so breit wie die Diele, ohne Versprung“): liegt die Diele neben dem HWR
   // tiefer als das gemeinsame Band (die Nachbarwohnung schneidet das Band, die Diele beginnt erst an ihrer Grenze), rückt die
   // Grenze HWR/Tagesraum auf die Dielenkante; der Streifen davor (und das abgeschnittene Dielenstück) gehören dem Tagesraum
+  // Staffelgeschoss am Kernkopf (Nutzer 13.12.2026): liegt der Abstellraum/HWR im Flurband über dem Kern neben dem Fortsatz der
+  // Wohnküche, zwei Fassungen auf derselben Geometrie – A: Abstellraum/HWR klein (STAFFEL_STORE_M2), der Rest geht an die
+  // Küchennische; B (Skizze des Nutzers): die Wohnküche nimmt den ganzen Streifen, der Abstellraum liegt klein am Ende des Dielenarms
+  const headStores = (lay: Layout, x: Inst, wf: WF): Layout[] => {
+    if (!ctx.staffel) return [];
+    const livingTag = x.rooms.find((r) => r.living)?.tag;
+    if (!livingTag) return [];
+    const out: Layout[] = [];
+    for (const st of lay.placed) {
+      const ty = x.rooms.find((r) => r.tag === st.tag)?.type;
+      if (ty !== 'ABSTELL' || lay.placed.filter((p) => p.tag === st.tag).length !== 1) continue;
+      const r = st.rect;
+      const overCore = wf.voids.some((v) => v.x0 <= r.x0 + 260 && v.x1 >= r.x1 - 260 && (Math.abs(v.y0 - r.y1) <= 260 || Math.abs(v.y1 - r.y0) <= 260));
+      if (!overCore) continue;
+      const ext = lay.placed.find((p) => p.tag === livingTag && Math.abs(p.rect.y0 - r.y0) <= 1 && Math.abs(p.rect.y1 - r.y1) <= 1 && (Math.abs(p.rect.x1 - r.x0) <= 1 || Math.abs(p.rect.x0 - r.x1) <= 1));
+      if (!ext) continue;
+      const left = Math.abs(ext.rect.x1 - r.x0) <= 1; // Fortsatz links vom Abstellraum
+      const depth = r.y1 - r.y0;
+      // A: kleiner Abstellraum, größere Küchennische
+      const w = Math.max(STORE_LEG_MIN + 2 * HALF_INNER, Math.ceil(STAFFEL_STORE_M2 * 1e6 / depth / G) * G);
+      if (r.x1 - r.x0 - w >= G) {
+        const cut = left ? r.x1 - w : r.x0 + w;
+        const placed = lay.placed.map((p) => (p === st ? { tag: p.tag, rect: left ? { ...r, x0: cut } : { ...r, x1: cut } } : p === ext ? { tag: p.tag, rect: left ? { ...p.rect, x1: cut } : { ...p.rect, x0: cut } } : p));
+        out.push({ ...lay, placed, key: `${lay.key}|kopfA` });
+      }
+      // B: Abstellraum ans Ende des Dielenarms im Rückband (über dem Kern liegt der Streifen, der Arm läuft neben dem Kern)
+      const dTag = x.rooms.find((q) => q.type === 'DIELE')?.tag;
+      const below = Math.abs(wf.voids.find((v) => v.x0 <= r.x0 + 260 && v.x1 >= r.x1 - 260)!.y0 - r.y1) <= 260; // Kern auf der y1-Seite
+      const arm = lay.placed.find((p) => p.tag === dTag && (below ? p.rect.y0 >= r.y1 - 260 && p.rect.y1 >= wf.D - 1 : p.rect.y1 <= r.y0 + 260 && p.rect.y0 <= 1));
+      if (!arm) continue;
+      const aw = arm.rect.x1 - arm.rect.x0;
+      const len = Math.max(STORE_LEG_MIN + 2 * HALF_INNER, Math.ceil(STAFFEL_STORE_M2 * 1e6 / aw / G) * G);
+      const y0 = below ? wf.D - len : 0, y1 = below ? wf.D : len;
+      const rest = below ? y0 - arm.rect.y0 : arm.rect.y1 - y1;
+      if (rest < 1500) continue;
+      // die Wohnungstür bleibt am verkürzten Dielenarm: entlang der Eingangskante muss neben dem Abstellraum Platz für die Tür bleiben
+      const e = wf.entry;
+      const ra0 = below ? arm.rect.y0 : y1, ra1 = below ? y0 : arm.rect.y1;
+      const hitsEntry = e.side === 'W' || e.side === 'E'
+        ? (Math.abs(e.c - arm.rect.x0) <= 260 || Math.abs(e.c - arm.rect.x1) <= 260) && Math.min(e.hi, ra1) - Math.max(e.lo, ra0) < params.doorEnt + 200
+        : e.c >= y0 - 1 && e.c <= y1 + 1 && Math.min(e.hi, arm.rect.x1) > Math.max(e.lo, arm.rect.x0);
+      if (hitsEntry) continue;
+      const placed: Placed[] = [];
+      for (const p of lay.placed) {
+        if (p === st) continue;
+        if (p === ext) placed.push({ tag: p.tag, rect: left ? { ...p.rect, x1: r.x1 } : { ...p.rect, x0: r.x0 } });
+        else if (p === arm) placed.push({ tag: p.tag, rect: below ? { ...p.rect, y1: y0 } : { ...p.rect, y0: y1 } });
+        else placed.push(p);
+      }
+      placed.push({ tag: st.tag, rect: { x0: arm.rect.x0, y0, x1: arm.rect.x1, y1 } });
+      out.push({ ...lay, placed, key: `${lay.key}|kopfB` });
+    }
+    return out;
+  };
   const flushStore = (lay: Layout, ev: Eval, x: Inst): Layout | null => {
     const h = lay.placed.find((p) => p.tag === 'hwr')?.rect;
     const dp = [...(ev.pieces.get('d') ?? [])].sort((a, b) => (b.x1 - b.x0) * (b.y1 - b.y0) - (a.x1 - a.x0) * (a.y1 - a.y0));
@@ -3749,6 +3820,21 @@ function zoneDeriveOver(ctx: SlotContext, cert: LibraryCertification, P: Profile
             ];
             for (const c of found) {
               all.push({ it, ...c });
+              // Fassung A ersetzt die Ausgangslage mit großem Abstellraum über dem Kern (Nutzer 13.12.2026: „mit kleinerem HWR und
+              // größerer Küchennische“) – die Ausgangslage fällt weg, sobald A regelgerecht ist
+              const pushHead = (base: Layout, x: Inst, baseCost: number): void => { for (const hl of headStores(base, x, c.wf)) {
+                const evH = evaluate(hl.placed, x, c.wf, params, ctx.rooms, tier);
+                if ('ruleId' in evH) continue;
+                if (tier === 3) evH.wetTier = !('ruleId' in evaluate(hl.placed, x, c.wf, params, ctx.rooms, 2, true));
+                applyPriors(evH, c.wf, lo);
+                if (hint && !hint.accept(toDerivation(ctx, x, c.wf, hl, evH, 0))) continue;
+                all.push({ it: x, wf: c.wf, lay: hl, ev: evH });
+                if (hl.key.endsWith('|kopfA')) {
+                  const i = all.findIndex((q) => q.lay === base && q.it === x);
+                  if (i >= 0) all.splice(i, 1);
+                }
+              } };
+              pushHead(c.lay, it, c.ev.cost);
               // Nutzer 28.11.2026 (Leipziger 1, B1U1): derselbe Grundriss mit Tür statt offener Nische zum Abstellraum –
               // die Instanz mit Tür (Kante d–a 'door|open') erreicht diese Zuteilung oft nicht im Budget; die Tür-Fassung
               // wird auf der gefundenen Geometrie geprüft und steht neben der offenen (prune verwirft dann 'openBay')
@@ -3760,6 +3846,7 @@ function zoneDeriveOver(ctx: SlotContext, cert: LibraryCertification, P: Profile
                   if (tier === 3) ev.wetTier = !('ruleId' in evaluate(lay.placed, dt, c.wf, params, ctx.rooms, 2, true));
                   applyPriors(ev, c.wf, lo);
                   if (!hint || hint.accept(toDerivation(ctx, dt, c.wf, lay, ev, 0))) all.push({ it: dt, wf: c.wf, lay, ev });
+                  pushHead(lay, dt, ev.cost);
                   // … und bündig: der HWR so tief wie die Diele, der Überstand geht an den Tagesraum daneben
                   const flush = flushStore(lay, ev, dt);
                   if (flush) {

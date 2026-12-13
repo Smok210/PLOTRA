@@ -1637,6 +1637,8 @@ export interface SlotContext {
   cornerNight?: boolean;
   /** echter Umriss der Wohnung im Slot-Rahmen (AnchoredField.realOutline); nur mit cornerNight, steht im cacheKey */
   realOutline?: Vec2[];
+  /** Staffelgeschoss (GenInput.staffelFloor): Wohnküche greift am Kernkopf ins Flurband (gen/unit/zones.ts); steht im cacheKey */
+  staffel?: boolean;
 }
 
 // =====================================================================================
