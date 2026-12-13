@@ -9,7 +9,9 @@
   import { planEditor } from '../lib/workspace/planEditor.svelte';
   import { parseFpModel, type FpModel, type FpVariant } from '../lib/workspace/floorPlanDto';
   import type { PlanOp } from '../lib/workspace/planEditTypes';
-  import { blockFloors, type FacadeFloor } from '../lib/scene/facade3d';
+  import { blockFloors, buildingFacade, emptyRecord, type FacadeFloor } from '../lib/scene/facade3d';
+  import { resolveDesign } from '../lib/scene/facadeDesign';
+  import { primPath, sideElevation } from '../lib/workspace/facadeEditDetail';
   import { compassOf, type Compass } from '../lib/scene/facadeStats';
   import { dragBalcony, dragWindow, editableParts, facadeSides, newWindowAt, resizeWindow, type EditBalcony, type EditBlock, type EditSide, type EditWindow } from '../lib/workspace/facadeEditModel';
   import { stepWindowT, windowPartner, windowWidthChoices, WINDOW_SILL_M } from '../lib/workspace/planOpening';
@@ -39,18 +41,20 @@
   $effect(() => {
     for (const x of plans) { const s = planEditor.shown(building.id, x.blockIndex); if (s && 'pending' in s) void planEditor.ensureBase(building.id, x.blockIndex); }
   });
-  const blocksOf = (live: boolean): { blocks: EditBlock[]; locked: number } => {
+  const blocksOf = (live: boolean): { blocks: EditBlock[]; locked: number; variants: { blockIndex: number; variant: FpVariant }[] } => {
     const blocks: EditBlock[] = [];
+    const variants: { blockIndex: number; variant: FpVariant }[] = [];
     let locked = 0;
     for (const x of plans) {
       let v: FpVariant = x.base;
       if (live) { const s = planEditor.shown(building.id, x.blockIndex); if (s && !('pending' in s) && s.res.parts) v = s.res.variant; }
       else { const c = planEditor.committed(building.id, x.blockIndex); if (c?.res.parts) v = c.res.variant; }
+      variants.push({ blockIndex: x.blockIndex, variant: v });
       const parts = parseFpModel(v);
       if (editableParts(parts)) blocks.push({ blockIndex: x.blockIndex, parts, units: v.units });
       else locked++;
     }
-    return { blocks, locked };
+    return { blocks, locked, variants };
   };
   const now = $derived(blocksOf(false));
   const live = $derived(blocksOf(true));
@@ -77,9 +81,27 @@
     });
     return out;
   });
+  // ---- Darstellung: schematisch oder detailliert wie das 3D (dieselben Bauteile, Nutzer 13.12.2026) ----
+  const VIEW_KEY = 'plotra.facadeEdit.view';
+  let view = $state<'simple' | 'detailed'>((typeof localStorage !== 'undefined' && localStorage.getItem(VIEW_KEY) === 'simple') ? 'simple' : 'detailed');
+  const setView = (v: string) => { view = v === 'simple' ? 'simple' : 'detailed'; try { localStorage.setItem(VIEW_KEY, view); } catch { /* privat */ } };
+  const resolved = $derived(resolveDesign(design ?? null));
+  /** Bauteile des ganzen Gebäudes wie im 3D, aus dem gezeigten Stand (mit laufender Vorschau) */
+  const detailRec = $derived.by(() => {
+    const d = building.detailing;
+    if (view !== 'detailed' || d.type !== 'detailed') return null;
+    const st = stackParts(building as never);
+    const rec = emptyRecord(resolved);
+    buildingFacade(d.blocks, live.variants, d.meshDatas, { proxy: false, seed: building.id, floorsOf: st ? (bi) => st.firstModified.get(bi) : undefined, parts: st?.parts, design: resolved, record: rec, rotation });
+    return rec;
+  });
+  const detail = $derived(detailRec && side ? sideElevation(detailRec, resolved, side, rotation) : null);
+  const detailTop = $derived(detail ? Math.max(...detail.prims.flatMap((p) => p.rings.flatMap((r) => r.map(([, z]) => z)))) : -Infinity);
   const zRange = $derived.by(() => {
     let lo = Infinity, hi = -Infinity;
     for (const bi of side?.blocks ?? []) for (const f of floors.get(bi) ?? []) { lo = Math.min(lo, f.z); hi = Math.max(hi, f.z + f.h); }
+    // Attika und Dachaufbauten der detaillierten Ansicht passen mit aufs Blatt
+    if (Number.isFinite(lo) && detailTop > hi) hi = Math.min(detailTop, hi + 4);
     return Number.isFinite(lo) ? { lo, hi } : { lo: 0, hi: 3 };
   });
 
@@ -293,6 +315,7 @@
 {:else if side && sideNow}
   <div class="bar">
     <div class="sel"><Select stretch size="small" ariaLabel={t('Elevation')} value={sideNow.key} options={sideOptions} onchange={(v) => { sideKey = v; sel = null; ghost = null; }} /></div>
+    <SegmentedControl label={t('Display')} value={view} options={[{ value: 'simple', label: t('Simple') }, { value: 'detailed', label: t('Detailed') }]} onchange={setView} />
     <span class="grow"></span>
     {#if !readOnly}
       <Button size="small" icon="plus" selected={adding} onclick={() => { adding = !adding; ghost = null; sel = null; }}>{t('Insert window')}</Button>
@@ -312,14 +335,23 @@
 
   <div class="sheet" bind:clientWidth={boxW}>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-    <svg bind:this={svg} width={svgW} height={svgH} class:adding role="application" aria-label={t('Elevation with windows and balconies')} tabindex="0"
+    <svg bind:this={svg} width={svgW} height={svgH} class:adding class:det={!!detail} role="application" aria-label={t('Elevation with windows and balconies')} tabindex="0"
       onpointermove={move} onpointerup={up} onpointercancel={up} onpointerleave={() => { if (!drag) ghost = null; }} onclick={clickSheet} onkeydown={key}>
-      <!-- Ansicht -->
-      {#each side.walls as w (w.blockIndex + ':' + w.partIndex + ':' + w.wall.id)}
-        {#each floorsOfWall(w.blockIndex) as fl, fi (fi)}
-          <rect class="wall" class:shop={fl.commercial} class:gallery={w.gallery} x={X(w.u0)} y={Y(fl.z + fl.h)} width={(w.u1 - w.u0) * S} height={fl.h * S} />
+      <!-- Ansicht: detailliert aus den Bauteilen des 3D, sonst schematisch; Fenster und Balkone liegen als Griffe darüber -->
+      {#if detail}
+        <defs><clipPath id="fe-clip-{building.id}"><rect x={X(-0.6)} y="0" width={(side.width + 1.2) * S} height={stripTop - GAP / 2} /></clipPath></defs>
+        <g class="detail" pointer-events="none" clip-path="url(#fe-clip-{building.id})">
+          {#each detail.prims as p, i (i)}
+            <path d={primPath(p, X, Y)} fill={p.fill} fill-rule="evenodd" fill-opacity={p.opacity} stroke={p.stroke} stroke-width={p.stroke ? Math.max(0.5, (p.sw ?? 0.01) * S) : undefined} />
+          {/each}
+        </g>
+      {:else}
+        {#each side.walls as w (w.blockIndex + ':' + w.partIndex + ':' + w.wall.id)}
+          {#each floorsOfWall(w.blockIndex) as fl, fi (fi)}
+            <rect class="wall" class:shop={fl.commercial} class:gallery={w.gallery} x={X(w.u0)} y={Y(fl.z + fl.h)} width={(w.u1 - w.u0) * S} height={fl.h * S} />
+          {/each}
         {/each}
-      {/each}
+      {/if}
       {#if rasterWall}
         {@const fls = floorsOfWall(rasterWall.blockIndex)}
         {@const top = fls.length ? Math.max(...fls.map((x) => x.z + x.h)) : 0}
@@ -478,6 +510,16 @@
   .win.on rect, .pwin.on rect { fill: var(--petrol-10); stroke: var(--petrol-100); stroke-width: 2; }
   .door { fill: var(--fog-25); stroke: var(--fog-150); stroke-width: 1; }
   .door.back { fill: var(--fog-50); }
+  /* detailliert: Griffe unsichtbar, beim Zeigen und in der Auswahl als Rahmen */
+  .det .win rect, .det .win.back rect { fill: transparent; stroke: transparent; }
+  .det .win line { stroke: transparent; }
+  .det .win:hover rect { stroke: var(--petrol-100); stroke-width: 1.5; }
+  .det .win.on rect { fill: color-mix(in srgb, var(--petrol-100) 12%, transparent); stroke: var(--petrol-100); stroke-width: 2; }
+  .det .door, .det .recess:not(.on) { fill: transparent; stroke: none; }
+  .det .recess.on { fill: transparent; }
+  .det .bal .rail, .det .bal .slab { fill: transparent; stroke: transparent; }
+  .det .bal:hover .rail { stroke: var(--petrol-100); stroke-width: 1.5; }
+  .det .bal.on .rail { stroke: var(--petrol-100); stroke-width: 2; fill: color-mix(in srgb, var(--petrol-100) 12%, transparent); }
   .raster line { stroke: var(--ui-select); stroke-width: 0.75; stroke-opacity: 0.35; }
   .raster line.major { stroke-width: 1.5; stroke-opacity: 0.85; }
   .raster line.centre { stroke-opacity: 0.6; stroke-dasharray: 3 3; }

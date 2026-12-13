@@ -33,6 +33,9 @@ export interface EditSide {
   /** Außennormale und Richtung nach rechts (gebäudelokal) */
   n: PtM;
   e: PtM;
+  /** Abstand der Außenflucht vom Ursprung längs n und Lage von u = 0 längs e (gebäudelokal, m) */
+  d: number;
+  origin: number;
   width: number;
   walls: EditWall[];
   windows: EditWindow[];
@@ -85,7 +88,7 @@ export function facadeSides(blocks: readonly EditBlock[]): EditSide[] {
     const e: PtM = { x: -g.n.y, y: g.n.x };
     const U = (p: PtM): number => p.x * e.x + p.y * e.y;
     const min = Math.min(...g.items.flatMap((r) => [U(r.a), U(r.b)]));
-    const side: EditSide = { key: '', n: g.n, e, width: 0, walls: [], windows: [], doors: [], balconies: [], blocks: [] };
+    const side: EditSide = { key: '', n: g.n, e, d: g.d, origin: min, width: 0, walls: [], windows: [], doors: [], balconies: [], blocks: [] };
     for (const r of g.items) {
       const L = Math.hypot(r.w.b[0] - r.w.a[0], r.w.b[1] - r.w.a[1]);
       const uA = U(r.a) - min, uB = U(r.b) - min, k = (uB - uA) / L;
