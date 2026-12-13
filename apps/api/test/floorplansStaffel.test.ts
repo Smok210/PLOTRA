@@ -132,6 +132,31 @@ describe('Staffelgeschoss im Grundriss-Auftrag (Dok. 118)', () => {
     expect(r.skipped[0]!.reason_de).toMatch(/schmal|kurz/);
   });
 
+  it.skipIf(!process.env.REAL_FLOORPLAN)('echter Generator: Ecke ab 15 m Tiefe nennt den Grund (Belichtung), bis 14 m wird sie geplant', async () => {
+    const userId = (ctx.db.prepare('SELECT id FROM users WHERE email = ?').get(DEMO_EMAIL) as { id: string }).id;
+    ctx.db.prepare("UPDATE users SET plan_type = 'STUDIO', credits_license = 500 WHERE id = ?").run(userId);
+    const projectId = (ctx.db.prepare('SELECT project_id AS id FROM project_members WHERE user_id = ? LIMIT 1').get(userId) as { id: string }).id;
+    const login = await request(app).post('/api/auth/login').send({ email: DEMO_EMAIL, password: PASSWORD }).expect(200);
+    const h = { Authorization: `Bearer ${login.body.accessToken as string}` };
+    const corner = async (width: number) => {
+      const basic = { id: `eck${width}`, type: 'building', footprint: { type: 'polyline', points: [{ x: 0, y: -30 }, { x: 0, y: 0 }, { x: 34, y: 0 }], width, alignment: 'center' }, detailing: { type: 'basic', floors: Array.from({ length: 5 }, () => ({ height: 3, functionId: 'apartments' })), niaToGfaRatio: 0.8 }, transformation: { position: { x: 0, y: 0 }, rotation: 0 }, targets: { targetUnitDistribution: structuredClone(DEFAULT_UNIT_DISTRIBUTION) }, properties: { isLocked: false, isVisible: true } };
+      const building = regenerateBuilding({ building: basic as never }).plotraObjects[0] as any;
+      const r = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building, effort: 'fast' }).expect(202);
+      let job = r.body;
+      while (job.status === 'queued' || job.status === 'running') {
+        await new Promise((res) => setTimeout(res, 500));
+        job = (await request(app).get(`/api/compute/floor-plans/${r.body.id}`).set(h).expect(200)).body;
+      }
+      const bi = building.detailing.blocks.findIndex((k: any) => k.centerline.length === 3);
+      return job.blocks.find((b: any) => b.blockIndex === bi);
+    };
+    const ok = await corner(14);
+    expect(ok.plan?.variants?.length ?? 0).toBeGreaterThan(0);
+    const deep = await corner(15);
+    expect(deep.plan?.variants?.length ?? 0).toBe(0);
+    expect(`${deep.plan?.notice_de ?? ''} ${deep.reason ?? ''}`).toMatch(/zu wenig Fensterfläche/);
+  }, 900_000);
+
   it.skipIf(!process.env.REAL_FLOORPLAN)('echter Generator: Staffelgeschoss bekommt Wohnungen im zurückgesprungenen Umriss', async () => {
     const userId = (ctx.db.prepare('SELECT id FROM users WHERE email = ?').get(DEMO_EMAIL) as { id: string }).id;
     ctx.db.prepare("UPDATE users SET plan_type = 'STUDIO', credits_license = 500 WHERE id = ?").run(userId);
