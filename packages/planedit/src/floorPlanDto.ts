@@ -2,6 +2,8 @@
 // Koordinaten in gebäudelokalen Metern – derselbe Rahmen wie meshDatas. Der Generator selbst läuft nur auf dem Server.
 // Gemeinsam für Web und API (@plotra/planedit); der Auftrag (FpJob, Web-spezifische Einstellungen) steht in apps/web floorPlanDto.ts.
 
+import { faceAt, graphAndFaces } from './planGraph/faces.js';
+
 export interface PtM { x: number; y: number }
 export type FpUnitType = '1Zi' | '2Zi' | '3Zi' | '4Zi' | '5Zi';
 export type FpWallKind = 'outer' | 'gallery' | 'parapet' | 'party' | 'core' | 'inner' | 'shaft';
@@ -248,6 +250,48 @@ function okModel(m: unknown): m is FpModel {
  * (`aussen` + `galerie`). Ältere Pläne ohne `facade` (bis DTO 33) bleiben Brüstung (wie bisher: fest, keine Fenster).
  */
 const legacyGallery = (w: FpModelWall): boolean => w.kind === 'bruestung' && w.facade === 'galerie';
+/**
+ * Offene Raumgrenze (virtuell, Stärke 0) mit nur einem eingetragenen Raum, die geometrisch aber zwei Räume derselben Wohnung trennt
+ * (Knoten/Keil: Bad | Abstell, Schlafen | Abstell; Nutzer 14.12.2026: „Räume mit keiner echten Wand aber Trennlinie lassen sich weder
+ * verzerren, noch löschen oder zusammenlegen“): die fehlende Seite aus den Flächen des Wandgraphen nachtragen. Dann gilt sie wie jede
+ * offene Grenze zwischen zwei Räumen (isEditableWall, isOpenBoundary) – anwählbar, verschiebbar, löschbar. Offene Kanten zum Schacht
+ * oder zur Loggia (dort liegt kein Raum) bleiben einseitig und fest. null: nichts zu ergänzen.
+ */
+function openSidesFilled(p: FpModel): FpModelWall[] | null {
+  const open = p.walls.filter((w) => w.kind === 'virtuell' && !(w.thickness > 0) && (!w.roomLeft || !w.roomRight || w.roomLeft === w.roomRight));
+  if (!open.length || !p.rooms.length) return null;
+  let faces;
+  try { faces = graphAndFaces(p.walls as never).faces; } catch { return null; }
+  // Fläche → Raum nur, wo genau ein Raum darin liegt
+  const byFace = new Map<unknown, string | null>();
+  for (const r of p.rooms) { const f = faceAt(faces, r.at as never); if (f) byFace.set(f, byFace.has(f) ? null : r.id); }
+  const unitOf = (id: string | undefined) => p.rooms.find((r) => r.id === id)?.unitId ?? null;
+  const fill = new Map<string, { roomLeft: string; roomRight: string }>();
+  for (const w of open) {
+    const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+    if (!(len > 0.1)) continue;
+    // Seiten an drei Stellen der Grenze (links = Normale nach links, wie fpWallPoint); alle drei müssen übereinstimmen
+    const side = (s: 1 | -1): string | null => {
+      let out: string | null | undefined;
+      for (const t of [0.25, 0.5, 0.75]) {
+        const f = faceAt(faces, fpWallPoint(w, len * t, s * 0.05) as never);
+        const id = f ? byFace.get(f) ?? null : null;
+        if (out === undefined) out = id; else if (out !== id) return null;
+      }
+      return out ?? null;
+    };
+    const L = side(1), R = side(-1);
+    if (!L || !R || L === R) continue;
+    if (w.roomLeft && w.roomLeft !== L && w.roomLeft !== R) continue;
+    if (w.roomRight && w.roomRight !== L && w.roomRight !== R) continue;
+    const u = unitOf(L);
+    if (!u || u !== unitOf(R)) continue;
+    fill.set(w.id, { roomLeft: L, roomRight: R });
+  }
+  if (!fill.size) return null;
+  return p.walls.map((w) => { const f = fill.get(w.id); return f ? { ...w, ...f } : w; });
+}
+
 /** normalisierte Fassung je Modell (gleiche Eingabe → dasselbe Ergebnis, Verweise bleiben stabil) */
 const normalized = new WeakMap<object, FpModel[]>();
 /** Modelle, deren Form schon geprüft ist (okModel) */
@@ -306,9 +350,11 @@ export function parseFpModel(v: Pick<FpVariant, 'model'> & Partial<Pick<FpVarian
   // Sperrflächen aus Kern und Schächten (neue Objekte – die Variante ist oft reaktiver Zustand und wird nie verändert); ohne Kern bzw.
   // bei schon abgeleiteten Flächen (bearbeitete Fassung, applyPlanOps) bleibt das Teilstück, wie es ist
   const keep = parts.map((p) => (p.keepOut ? [] : keepOutOf(p, v)));
-  if (!parts.some((p) => p.walls.some(legacyGallery)) && keep.every((k) => !k.length)) return parts;
+  const sides = parts.map(openSidesFilled);
+  if (!parts.some((p) => p.walls.some(legacyGallery)) && keep.every((k) => !k.length) && sides.every((x) => !x)) return parts;
   out = parts.map((p, i) => {
-    let q = p.walls.some(legacyGallery) ? { ...p, walls: p.walls.map((w) => (legacyGallery(w) ? { ...w, kind: 'aussen' as const } : w)) } : p;
+    let q = sides[i] ? { ...p, walls: sides[i]! } : p;
+    if (q.walls.some(legacyGallery)) q = { ...q, walls: q.walls.map((w) => (legacyGallery(w) ? { ...w, kind: 'aussen' as const } : w)) };
     if (keep[i]!.length) q = { ...q, keepOut: keep[i] };
     return q;
   });
