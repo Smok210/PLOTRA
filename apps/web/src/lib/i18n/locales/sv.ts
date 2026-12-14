@@ -5698,5 +5698,13 @@ const dict: Record<string, string> = {
   "one half (maximum)": "hälften (högst)",
   "Balconies ½": "Balkonger ½",
   "The stairwell runs through all floors: select a stairwell wall to move it on all floors.": "Trapphuset går genom alla våningar: välj en kärnvägg för att flytta det på alla våningar.",
+  "Building lines and limits (development plan)": "Byggnadsgränser och byggnadslinjer (detaljplan)",
+  "Loading development plan…": "Laddar detaljplan …",
+  "No digital development plan (XPlanung) here.": "Ingen digital detaljplan (XPlanung) här.",
+  "Couldn't load the development plan.": "Detaljplanen kunde inte laddas.",
+  "The development plan is available digitally ({source}): {z} zones, {w} building windows near the plot.": "Detaljplanen finns digitalt ({source}): {z} områden, {w} byggrätter vid fastigheten.",
+  "Official geometry and values from the municipality – please confirm each zone.": "Officiell geometri och värden från kommunen – bekräfta varje område.",
+  "From the digital development plan and checked.": "Från den digitala detaljplanen och kontrollerad.",
+  "From the digital development plan (XPlanung) – please confirm.": "Från den digitala detaljplanen (XPlanung) – bekräfta.",
 };
 export default dict;

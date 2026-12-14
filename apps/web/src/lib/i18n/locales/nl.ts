@@ -5698,5 +5698,13 @@ const dict: Record<string, string> = {
   "one half (maximum)": "de helft (maximaal)",
   "Balconies ½": "Balkons ½",
   "The stairwell runs through all floors: select a stairwell wall to move it on all floors.": "Het trappenhuis loopt door alle verdiepingen: selecteer een kernwand om het op alle verdiepingen te verplaatsen.",
+  "Building lines and limits (development plan)": "Bouwgrenzen en rooilijnen (bestemmingsplan)",
+  "Loading development plan…": "Bestemmingsplan laden…",
+  "No digital development plan (XPlanung) here.": "Hier is geen digitaal bestemmingsplan (XPlanung).",
+  "Couldn't load the development plan.": "Het bestemmingsplan kon niet worden geladen.",
+  "The development plan is available digitally ({source}): {z} zones, {w} building windows near the plot.": "Het bestemmingsplan is digitaal beschikbaar ({source}): {z} bestemmingsvlakken, {w} bouwvlakken bij het perceel.",
+  "Official geometry and values from the municipality – please confirm each zone.": "Officiële geometrie en waarden van de gemeente – bevestig elk vlak.",
+  "From the digital development plan and checked.": "Uit het digitale bestemmingsplan en gecontroleerd.",
+  "From the digital development plan (XPlanung) – please confirm.": "Uit het digitale bestemmingsplan (XPlanung) – graag bevestigen.",
 };
 export default dict;

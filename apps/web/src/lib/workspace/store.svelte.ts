@@ -330,6 +330,8 @@ export class WorkspaceStore {
   facadeCount = $state(0);
   /** cadastral parcel boundaries on the ground (View options → "Parcel boundaries"), remembered per browser */
   showParcels = $state<boolean>(storage.get('showParcelBoundaries', false));
+  /** zeichnerische Festsetzungen aus XPlanung (Baugrenzen, Baulinien …) auf dem Gelände (Dok. 121) */
+  showFestsetzungen = $state<boolean>(storage.get('showFestsetzungen', true));
   /** map display: base map style and terrain analysis overlay */
   basemap = $state<Basemap>(storage.get('basemapStyle', 'standard'));
   /** amtliche Luftbilder (DOP) für das Projektgebiet, beste zuerst (GET /project/:id/ortho); leer = Auswahl „Amtliches Luftbild“ fehlt */
@@ -2355,6 +2357,11 @@ export class WorkspaceStore {
   setShowParcels(v: boolean) {
     this.showParcels = v;
     storage.set('showParcelBoundaries', v);
+  }
+
+  setShowFestsetzungen(v: boolean) {
+    this.showFestsetzungen = v;
+    storage.set('showFestsetzungen', v);
   }
 
   setTool(t: Tool) {

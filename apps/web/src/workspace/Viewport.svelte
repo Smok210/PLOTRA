@@ -1,5 +1,6 @@
 <script lang="ts">
   import { pickParcel } from '../lib/workspace/parcels.svelte';
+  import { festsetzungen } from '../lib/workspace/festsetzungen.svelte';
   import { projectLoad } from '../lib/workspace/projectLoad.svelte';
   // 3D-Viewport: SceneView, Kontext, Bodentextur, Auswahl, Zeichnen, Verschieben/Drehen, Sonne/Analyse.
   import { nextSectionOnClick, sectionFocus } from '../lib/workspace/sectionFocus.svelte';
@@ -1057,6 +1058,21 @@
     const hoverId = ws.parcelMode ? ws.parcels.hoverId : null;
     view.setParcels(parcels.length ? { parcels, selectedIds, hoverId } : null);
   });
+
+  // ---- Zeichnerische Festsetzungen aus XPlanung (Dok. 121): wo ein Dienst sie führt, von selbst geladen und gezeigt ----
+  $effect(() => {
+    const id = ws.projectId;
+    const ref = ws.referencePoint;
+    const sc = ws.evaluationId || null;
+    if (!view || !id || ref[0] === 0 || !ws.showFestsetzungen) return;
+    untrack(() => void festsetzungen.load(id, ref, sc));
+  });
+  $effect(() => {
+    if (!view) return;
+    const items = festsetzungen.items;
+    view.setFestsetzungen(ws.showFestsetzungen && items.length && !ws.genPlayback && !ws.genPeek ? items : null);
+  });
+  onDestroy(() => festsetzungen.clear());
 
   /*
    * Fangen an importierten Plänen (Nutzer 01.12.2026): Eckpunkte und Linien der platzierten PDF-Pläne (Vektordaten vom Server,

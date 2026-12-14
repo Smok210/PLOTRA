@@ -5698,5 +5698,13 @@ const dict: Record<string, string> = {
   "one half (maximum)": "metà (massimo)",
   "Balconies ½": "Balconi ½",
   "The stairwell runs through all floors: select a stairwell wall to move it on all floors.": "Il vano scala attraversa tutti i piani: seleziona un muro del nucleo per spostarlo su tutti i piani.",
+  "Building lines and limits (development plan)": "Limiti e allineamenti edificabili (piano attuativo)",
+  "Loading development plan…": "Caricamento del piano attuativo…",
+  "No digital development plan (XPlanung) here.": "Qui non c’è un piano attuativo digitale (XPlanung).",
+  "Couldn't load the development plan.": "Impossibile caricare il piano attuativo.",
+  "The development plan is available digitally ({source}): {z} zones, {w} building windows near the plot.": "Il piano attuativo è disponibile in digitale ({source}): {z} zone, {w} aree edificabili vicino al lotto.",
+  "Official geometry and values from the municipality – please confirm each zone.": "Geometria e valori ufficiali del comune – confermare ogni zona.",
+  "From the digital development plan and checked.": "Dal piano attuativo digitale e verificato.",
+  "From the digital development plan (XPlanung) – please confirm.": "Dal piano attuativo digitale (XPlanung) – confermare.",
 };
 export default dict;

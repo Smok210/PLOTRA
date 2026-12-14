@@ -135,6 +135,8 @@ export interface BplanRecord {
   georef?: BplanGeoref;
   /** vom Nutzer übernommene Baufenster; der Vergleich prüft, welcher Teil des Entwurfs darin liegt */
   windows?: BplanWindow[];
+  /** 'xplan' = Baufenster aus amtlicher XPlanung-Geometrie (Dok. 121), sonst aus der eingepassten Zeichnung */
+  windowsOrigin?: 'xplan' | 'drawing';
   updatedAt?: string;
 }
 

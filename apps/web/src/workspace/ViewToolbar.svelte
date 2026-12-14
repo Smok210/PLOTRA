@@ -21,6 +21,7 @@
   import Select from '../components/ui/Select.svelte';
   import Glyph from '../components/ui/Glyph.svelte';
   import Icon from '../components/ui/Icon.svelte';
+  import { festsetzungen } from '../lib/workspace/festsetzungen.svelte';
   import { unitTypeColor } from '../lib/scene/SceneView';
   import { t } from '../lib/i18n/index.svelte';
 
@@ -161,7 +162,7 @@
   type RailId = Menu | 'facade';
   const railTools = $derived<{ id: RailId; icon: string; label: string; hint?: string; on: boolean; disabled?: boolean }[]>([
     { id: 'display', icon: 'palette', label: t('Display'), hint: displayLabel, on: menu === 'display' },
-    { id: 'checks', icon: 'setback', label: t('Layers'), hint: t('Setback areas, parcel boundaries, noise and sun on the facades'), on: menu === 'checks' || ws.showSetbacks || ws.showParcels },
+    { id: 'checks', icon: 'setback', label: t('Layers'), hint: t('Setback areas, parcel boundaries, noise and sun on the facades'), on: menu === 'checks' || ws.showSetbacks || ws.showParcels || (ws.showFestsetzungen && festsetzungen.status === 'ready') },
     { id: 'outdoor', icon: 'veg-park', label: t('Outdoor spaces'), hint: t('Planned automatically with paths; adjust here if needed'), on: menu === 'outdoor' },
     { id: 'view', icon: 'walk', label: t('View'), hint: t('Pedestrian view, section cut, two-point perspective, exploded axonometry'), on: menu === 'view' || ws.walkMode !== 'off', disabled: early },
     { id: 'facade', icon: 'facade', label: t('Facade'), hint: t('Style, materials, windows and roof of the buildings'), on: ws.facadeEditorOpen, disabled: early }
@@ -408,6 +409,11 @@
         {:else if ws.showParcels && ws.parcels.status === 'unsupported'}<span class="note">{t('Not available here (only in Germany).')}</span>
         {:else if ws.showParcels && ws.parcels.status === 'error'}<span class="note">{t("Couldn't load parcels.")}</span>
         {:else if ws.showParcels && ws.parcels.attribution}<span class="note">{ws.parcels.attribution}</span>{/if}
+        <div class="lrow"><Icon name="building-line" size={18} /><Toggle checked={ws.showFestsetzungen} label={t('Building lines and limits (development plan)')} onchange={(v) => ws.setShowFestsetzungen(v)} /></div>
+        {#if ws.showFestsetzungen && festsetzungen.status === 'loading'}<span class="note">{t('Loading development plan…')}</span>
+        {:else if ws.showFestsetzungen && festsetzungen.status === 'none'}<span class="note">{t('No digital development plan (XPlanung) here.')}</span>
+        {:else if ws.showFestsetzungen && festsetzungen.status === 'error'}<span class="note">{t("Couldn't load the development plan.")}</span>
+        {:else if ws.showFestsetzungen && festsetzungen.status === 'ready' && festsetzungen.source}<span class="note">{festsetzungen.source}{festsetzungen.plans.length ? ` · ${festsetzungen.plans.slice(0, 2).join(', ')}` : ''}</span>{/if}
         <div class="lrow"><Icon name="basement" size={18} /><Toggle checked={ws.undergroundView} label={t('Underground (garages)')} onchange={(v) => (ws.undergroundView = v)} /></div>
       </section>
     </div>

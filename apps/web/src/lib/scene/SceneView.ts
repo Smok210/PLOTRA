@@ -369,6 +369,12 @@ const SURROUND_OPACITY = 0.5;
 const PARCEL_LINE = PALN.graphite50;
 const PARCEL_HOVER = PALN.parcel25;
 const PARCEL_SELECTED = PALN.siteSelect;
+/** Festsetzungen nach Planzeichenverordnung: Baugrenze blau, Baulinie rot, Geltungsbereich dunkel, Straßenbegrenzung grün */
+const FEST_BOUNDARY = PALN.blue800;
+const FEST_LINE = PALN.fehler;
+const FEST_SCOPE = PALN.graphite100;
+const FEST_STREET = PALN.sage600;
+const FEST_ZONE = PALN.graphite75;
 /** staircase cores in the colour modes – very light grey instead of rgb(240) (user request) */
 export const STAIRCASE_COLOR = PAL.graphite25;
 /** Laubengang (Galerie): Erschließungsfläche, heller als der Kern, nicht als Wohnung gefärbt */
@@ -1277,6 +1283,85 @@ export class SceneView {
     this.dirty = true;
   }
 
+  // ---------------- Zeichnerische Festsetzungen (XPlanung, Dok. 121 §6) ----------------
+  /** Baugrenzen, Baulinien, überbaubare Flächen, Baugebiete und Geltungsbereiche auf dem Gelände; Farben nach Planzeichenverordnung */
+  festGroup = new THREE.Group();
+  setFestsetzungen(items: { kind: string; polygons: Point2[][][]; lines: Point2[][] }[] | null) {
+    disposeObject(this.festGroup);
+    this.festGroup.clear();
+    if (!this.festGroup.parent) {
+      this.scene.add(this.festGroup);
+      this.drapedRoots.push(this.festGroup);
+    }
+    if (items?.length) {
+      const { w: ew, h: eh } = this.extent;
+      const ec = this.extentCenter;
+      const box = ew > 1 && eh > 1 ? { x0: ec.x - ew / 2, x1: ec.x + ew / 2, y0: ec.y - eh / 2, y1: ec.y + eh / 2 } : null;
+      const inBox = (ring: Point2[]) => !box || ring.some((p) => p.x >= box.x0 && p.x <= box.x1 && p.y >= box.y0 && p.y <= box.y1);
+      // Reihenfolge = Zeichenfolge: Flächen unten, Baulinie oben
+      const STYLE: Record<string, { y: number; color: number; width: number; opacity: number; dash?: [number, number]; fill?: number }> = {
+        buildable: { y: 0.24, color: FEST_BOUNDARY, width: 0, opacity: 0, fill: 0.14 },
+        zone: { y: 0.26, color: FEST_ZONE, width: 1.6, opacity: 0.8, dash: [0.5, 0.9] },
+        street: { y: 0.27, color: FEST_STREET, width: 1.6, opacity: 0.9 },
+        scope: { y: 0.28, color: FEST_SCOPE, width: 3, opacity: 0.7, dash: [3, 1.5] },
+        boundary: { y: 0.3, color: FEST_BOUNDARY, width: 2.2, opacity: 0.95, dash: [2.5, 0.8] },
+        line: { y: 0.32, color: FEST_LINE, width: 2.6, opacity: 0.95, dash: [2.5, 0.8] },
+      };
+      for (const [kind, st] of Object.entries(STYLE)) {
+        const list = items.filter((f) => f.kind === kind);
+        if (!list.length) continue;
+        if (st.fill) {
+          const geos: THREE.BufferGeometry[] = [];
+          for (const f of list)
+            for (const poly of f.polygons) {
+              if (!poly[0] || !inBox(poly[0])) continue;
+              const shape = new THREE.Shape(poly[0].map((q) => new THREE.Vector2(q.x, q.y)));
+              for (const hole of poly.slice(1)) shape.holes.push(new THREE.Path(hole.map((q) => new THREE.Vector2(q.x, q.y))));
+              const g = new THREE.ShapeGeometry(shape);
+              g.rotateX(-Math.PI / 2);
+              g.translate(0, st.y, 0);
+              geos.push(g);
+            }
+          if (geos.length) {
+            const mesh = new THREE.Mesh(geos.length === 1 ? geos[0] : mergeGeometries(geos), new THREE.MeshBasicMaterial({ color: st.color, transparent: true, opacity: st.fill, depthWrite: false, side: THREE.DoubleSide, clippingPlanes: this.cutPlanes }));
+            mesh.renderOrder = 4;
+            this.festGroup.add(mesh);
+          }
+        }
+        if (!st.width) continue;
+        const segs: number[] = [];
+        const add = (pts: Point2[], closed: boolean) => {
+          const n = closed ? pts.length : pts.length - 1;
+          for (let i = 0; i < n; i++) {
+            const c = clipSegment(pts[i], pts[(i + 1) % pts.length], box);
+            if (c) segs.push(c[0].x, st.y, -c[0].y, c[1].x, st.y, -c[1].y);
+          }
+        };
+        for (const f of list) {
+          for (const poly of f.polygons) for (const ring of poly) add(ring, true);
+          for (const l of f.lines) add(l, false);
+        }
+        if (!segs.length) continue;
+        const lg = new LineSegmentsGeometry();
+        lg.setPositions(segs);
+        const lm = new LineMaterial({ color: st.color, linewidth: st.width, transparent: true, opacity: st.opacity, depthWrite: false, dashed: !!st.dash, dashSize: st.dash?.[0] ?? 1, gapSize: st.dash?.[1] ?? 1 });
+        lm.clippingPlanes = this.cutPlanes;
+        lm.resolution.set(this.container.clientWidth || 800, this.container.clientHeight || 600);
+        this.fatLineMaterials.add(lm);
+        lm.addEventListener('dispose', () => this.fatLineMaterials.delete(lm));
+        const line = new LineSegments2(lg, lm);
+        if (st.dash) {
+          line.computeLineDistances();
+          // nach dem Auflegen aufs Gelände sind die Teilstücke verdichtet: Strichlängen neu rechnen (reliefPass)
+          line.userData.redash = true;
+        }
+        line.renderOrder = kind === 'line' ? 8 : 6;
+        this.festGroup.add(line);
+      }
+    }
+    this.dirty = true;
+  }
+
   // ---------------- Generator-Suche (Nutzer 28.11.2026) ----------------
   private genGroup = new THREE.Group();
   /**
@@ -1992,7 +2077,10 @@ export class SceneView {
           const base = this.modelBase(c);
           c.position.y += base;
           this.reliefBase.set(String(c.userData.objectId), base);
-        } else drape(c, h, 0.03);
+        } else {
+          drape(c, h, 0.03);
+          if (c.userData.redash) (c as LineSegments2).computeLineDistances();
+        }
       }
     }
     if (any) this.dirty = true;
