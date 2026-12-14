@@ -4,9 +4,9 @@
 // Wohnungsvolumen neu – 3D, Kennzahlen und Sonnenstunden folgen sofort, Grundrisse planen aus der Teilung wie bisher.
 import {
   applyTeilungVolumes,
-  cutTeilungField,
+  cutTeilungFieldChord,
+  splitTeilungFieldBest,
   sweepTeilungPolygon,
-  teilungFieldAt,
   fieldArea,
   unitTypeForArea,
   mergeTeilungFields,
@@ -176,21 +176,26 @@ export function previewMoves(b: BuildingObject, blockIndex: number, moves: Bound
   // wechselt die Wohnung – die Grenze läuft über Kachelgrenzen hinweg bis an den Kern und darüber hinaus
   let cur = t;
   const moved = new Set<string>();
+  let idle = false;
   for (const m of real) {
     let s = sweepTeilungBoundary(cur, m, { tol: 0.35 });
     // Wohnungen, deren Kacheln schräg zur Grenze liegen (Eckabschnitt, Nutzer 12.12.2026): mit den Flächen selbst rechnen
     if ('error' in s && (s.error === 'no-boundary' || s.error === 'not-rectangular')) {
       const p = sweepTeilungPolygon(cur, m);
-      if (!('error' in p) || s.error === 'not-rectangular') s = p;
+      // die Flächenrechnung kennt die Grenze: ihr Ergebnis bzw. ihr genauerer Grund gilt (nur „keine Grenze“ der Kachelrechnung bleibt,
+      // wenn auch sie keine findet)
+      if (!('error' in p) || s.error === 'not-rectangular' || p.error !== 'no-boundary') s = p;
     }
     if ('error' in s) {
-      if (s.error === 'nothing') continue;
+      // noch in der Fuge zwischen beiden Wohnungen (Eckabschnitt, 0,5 m): nichts ändert sich – kein Fehler (Nutzer 13.12.2026: das
+      // erste Stück jeder Verschiebung meldete „Diese Grenze lässt sich nicht verschieben“)
+      if (s.error === 'nothing') { idle = true; continue; }
       return { error: s.error === 'not-rectangular' ? 'no-boundary' : s.error };
     }
     cur = s.teilung;
     for (const id of s.moved) moved.add(id);
   }
-  if (!moved.size) return { error: r.rejected[0]?.reason ?? 'nothing' };
+  if (!moved.size) return { error: idle ? 'nothing' : (r.rejected[0]?.reason ?? 'nothing') };
   return { teilung: retypeOutOfRange(cur, [...moved], teilungNiaRatio(b as never, blockIndex)), moved: [...moved] };
 }
 
@@ -281,34 +286,149 @@ export function splitUnit(b: BuildingObject, blockIndex: number, unitIndex: numb
   const c = fieldCenter(t, id);
   const dir = blockDirectionAt(b, blockIndex, c);
   let r = splitTeilungField(t, id, dir, { niaRatio: teilungNiaRatio(b as never, blockIndex) });
-  // schiefe Wohnung (Eckabschnitt): Schnitt durch ihre Mitte, quer zur Abschnittsrichtung
-  if ('error' in r && r.error === 'not-rectangular') r = cutTeilungField(t, id, c, { x: c.x - dir.y, y: c.y + dir.x }, { niaRatio: teilungNiaRatio(b as never, blockIndex) });
+  // schiefe Wohnung, Eckwohnung (Nutzer 13.12.2026): beste Teilung an einer Fuge zwischen ihren Kacheln oder rechtwinklig zu einer
+  // Kachelkante – ohne Keile und Streifen (vorher eine Gerade quer durch alle Kacheln)
+  if ('error' in r && r.error === 'not-rectangular') r = splitTeilungFieldBest(t, id, { niaRatio: teilungNiaRatio(b as never, blockIndex) });
   if ('error' in r) return { error: r.error };
   return { building: withTeilungVolumes(b, blockIndex, r.teilung), teilung: r.teilung };
 }
 
 /**
- * Wohnung an einer frei gezogenen Schnittlinie teilen (Nutzer 12.12.2026): geteilt wird die Wohnung unter der Linie – die erste,
- * die die Linie von ihrem Anfang her trifft. `blocks`: die bearbeitbaren Abschnitte.
+ * Wohnung an einer Schnittlinie von Kontur zu Kontur teilen (Nutzer 13.12.2026: „nicht frei gezeichnet – auf der Kontur oder den
+ * Eckpunkten einrasten und bis zu einem anderen Punkt auf der Kontur schneiden“): nur die Kacheln, die die Strecke a → c kreuzt,
+ * werden geteilt. Ohne Volumen (Vorschau beim Zeichnen); `cutUnit` baut sie dazu.
  */
-export function cutUnit(b: BuildingObject, blocks: readonly number[], a: Point2, c: Point2): DivisionEditResult {
+export function previewCut(b: BuildingObject, blockIndex: number, unitIndex: number, a: Point2, c: Point2): { teilung: Teilung; fields: string[] } | { error: Exclude<DivisionEditResult, { building: BuildingObject }>['error'] } {
+  const t = teilungOf(b, blockIndex);
+  const id = t && fieldIdAt(t, unitIndex);
+  if (!t || !id) return { error: 'not-found' };
   if (Math.hypot(c.x - a.x, c.y - a.y) < 0.5) return { error: 'nothing' };
-  let last: DivisionEditResult = { error: 'not-found' };
-  for (const k of blocks) {
-    const t = teilungOf(b, k);
-    if (!t) continue;
-    const tried = new Set<number>();
-    for (let i = 1; i < 20; i++) {
-      const q = { x: a.x + ((c.x - a.x) * i) / 20, y: a.y + ((c.y - a.y) * i) / 20 };
-      const fi = teilungFieldAt(t, q);
-      if (fi < 0 || tried.has(fi)) continue;
-      tried.add(fi);
-      const r = cutTeilungField(t, t.fields[fi]!.id, a, c, { niaRatio: teilungNiaRatio(b as never, k) });
-      if ('error' in r) { last = { error: r.error }; continue; }
-      return { building: withTeilungVolumes(b, k, r.teilung), teilung: r.teilung };
+  return cutTeilungFieldChord(t, id, a, c, { niaRatio: teilungNiaRatio(b as never, blockIndex) });
+}
+export function cutUnit(b: BuildingObject, blockIndex: number, unitIndex: number, a: Point2, c: Point2): DivisionEditResult {
+  const r = previewCut(b, blockIndex, unitIndex, a, c);
+  if ('error' in r) return r;
+  return { building: withTeilungVolumes(b, blockIndex, r.teilung), teilung: r.teilung };
+}
+
+/** Einrastpunkt der Schnittlinie auf der Kontur einer Wohnung */
+export interface CutSnap {
+  p: Point2;
+  /** Eckpunkt, rechtwinklig (zur Kante am Anfang oder zur getroffenen Kante), Kantenpunkt */
+  kind: 'vertex' | 'square' | 'edge';
+  blockIndex: number;
+  unitIndex: number;
+  /** Kante, auf der der Punkt liegt */
+  edge: [Point2, Point2];
+}
+const nearestOnSeg = (q: Point2, a: Point2, b: Point2): { p: Point2; t: number; d: number; len: number } => {
+  const vx = b.x - a.x, vy = b.y - a.y;
+  const len = Math.hypot(vx, vy);
+  const t = len < EPS ? 0 : Math.max(0, Math.min(len, ((q.x - a.x) * vx + (q.y - a.y) * vy) / len));
+  const p = len < EPS ? a : { x: a.x + (vx / len) * t, y: a.y + (vy / len) * t };
+  return { p, t, d: Math.hypot(q.x - p.x, q.y - p.y), len };
+};
+const pointIn = (q: Point2, r: readonly Point2[]): boolean => {
+  let c = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const a = r[i]!, b = r[j]!;
+    if (a.y > q.y !== b.y > q.y && q.x < ((b.x - a.x) * (q.y - a.y)) / (b.y - a.y) + a.x) c = !c;
+  }
+  return c;
+};
+/** Kanten der Kacheln einer Wohnung */
+function unitEdges(t: Teilung, unitIndex: number): [Point2, Point2][] {
+  const f = t.fields[unitIndex];
+  if (!f) return [];
+  return f.rects.flatMap((r) => r.map((p, i) => [p, r[(i + 1) % r.length]!] as [Point2, Point2])).filter(([a, b]) => Math.hypot(b.x - a.x, b.y - a.y) > 0.05);
+}
+
+/**
+ * Einrasten der Schnittlinie (gebäude-lokale Meter, `tol` = Fangradius in m). Ohne `from`: Anfang – der nächste Eckpunkt oder
+ * Kantenpunkt einer Wohnung der Abschnitte `blocks` im Fangradius. Mit `from`: Ende auf der Kontur derselben Wohnung – Eckpunkt im
+ * Fangradius, sonst ein Punkt, an dem der Schnitt rechtwinklig steht (zur Kante am Anfang oder zur getroffenen Kante), sonst der
+ * nächste Kantenpunkt (immer, auch außerhalb des Fangradius). Kantenpunkte rasten auf 12,5 cm vom nächsten Eckpunkt (`free`: 1 cm).
+ */
+export function cutSnap(b: BuildingObject, blocks: readonly number[], q: Point2, tol: number, from?: CutSnap, free = false): CutSnap | null {
+  const grid = free ? 0.01 : DIVISION_GRID_M;
+  const onEdge = (e: [Point2, Point2], k: number, u: number): CutSnap | null => {
+    const n = nearestOnSeg(q, e[0], e[1]);
+    const fromA = n.t <= n.len / 2;
+    const dist = Math.round((fromA ? n.t : n.len - n.t) / grid) * grid;
+    const tt = Math.max(0, Math.min(n.len, fromA ? dist : n.len - dist));
+    const ux = (e[1].x - e[0].x) / (n.len || 1), uy = (e[1].y - e[0].y) / (n.len || 1);
+    return { p: { x: e[0].x + ux * tt, y: e[0].y + uy * tt }, kind: 'edge', blockIndex: k, unitIndex: u, edge: e };
+  };
+  if (!from) {
+    let best: { s: CutSnap; d: number } | null = null;
+    // gemeinsame Kante zweier Wohnungen: die, in der der Zeiger steht (5 cm Abstandsvorteil)
+    const bias = (k: number, u: number) => {
+      const f = teilungOf(b, k)?.fields[u];
+      return f && f.rects.some((r) => pointIn(q, r)) ? -0.05 : 0;
+    };
+    for (const k of blocks) {
+      const t = teilungOf(b, k);
+      if (!t) continue;
+      t.fields.forEach((_, u) => {
+        const bu = bias(k, u);
+        for (const e of unitEdges(t, u)) {
+          const dv = Math.hypot(e[0].x - q.x, e[0].y - q.y);
+          // Eckpunkte vor Kantenpunkten: im Fangradius gewinnt ein Eckpunkt auch gegen eine nähere Kante
+          if (dv <= tol && (!best || best.s.kind !== 'vertex' || dv + bu < best.d)) best = { s: { p: { ...e[0] }, kind: 'vertex', blockIndex: k, unitIndex: u, edge: e }, d: dv + bu };
+          const n = nearestOnSeg(q, e[0], e[1]);
+          if (n.d <= tol && (!best || (best.s.kind !== 'vertex' && n.d + bu < best.d))) best = { s: onEdge(e, k, u)!, d: n.d + bu };
+        }
+      });
+    }
+    return best ? (best as { s: CutSnap }).s : null;
+  }
+  const t = teilungOf(b, from.blockIndex);
+  if (!t) return null;
+  const a = from.p;
+  const edges = unitEdges(t, from.unitIndex).filter((e) => nearestOnSeg(a, e[0], e[1]).d > 0.01);
+  if (!edges.length) return null;
+  // 1) Eckpunkt im Fangradius
+  let vBest: { s: CutSnap; d: number } | null = null;
+  for (const e of edges) {
+    const d = Math.hypot(e[0].x - q.x, e[0].y - q.y);
+    if (d <= tol && Math.hypot(e[0].x - a.x, e[0].y - a.y) > 0.3 && (!vBest || d < vBest.d)) vBest = { s: { p: { ...e[0] }, kind: 'vertex', blockIndex: from.blockIndex, unitIndex: from.unitIndex, edge: e }, d };
+  }
+  if (vBest) return vBest.s;
+  // 2) rechtwinklig: zur Kante am Anfang (Gerade durch a quer zu ihr) oder zur getroffenen Kante (Lot von a)
+  const se = from.edge;
+  const sl = Math.hypot(se[1].x - se[0].x, se[1].y - se[0].y) || 1;
+  const w = { x: -(se[1].y - se[0].y) / sl, y: (se[1].x - se[0].x) / sl };
+  let sBest: { s: CutSnap; d: number } | null = null;
+  for (const e of edges) {
+    // [Punkt, Vorteil]: rechtwinklig zur Anfangskante geht bei fast parallelen Kanten vor (3 cm)
+    const cands: [Point2, number][] = [];
+    const ex = e[1].x - e[0].x, ey = e[1].y - e[0].y;
+    const den = w.x * ey - w.y * ex;
+    if (Math.abs(den) > EPS) {
+      const s = ((e[0].x - a.x) * ey - (e[0].y - a.y) * ex) / den;
+      const r = ((e[0].x - a.x) * w.y - (e[0].y - a.y) * w.x) / den;
+      if (r >= -EPS && r <= 1 + EPS && Math.abs(s) > 0.3) cands.push([{ x: a.x + w.x * s, y: a.y + w.y * s }, 0.03]);
+    }
+    const foot = nearestOnSeg(a, e[0], e[1]);
+    if (foot.t > 0.01 && foot.t < foot.len - 0.01 && foot.d > 0.3) cands.push([foot.p, 0]);
+    for (const [c, adv] of cands) {
+      const d = Math.hypot(c.x - q.x, c.y - q.y) - adv;
+      if (d <= tol * 1.5 && (!sBest || d < sBest.d)) sBest = { s: { p: c, kind: 'square', blockIndex: from.blockIndex, unitIndex: from.unitIndex, edge: e }, d };
     }
   }
-  return last;
+  if (sBest) return sBest.s;
+  // 3) nächster Kantenpunkt
+  let eBest: { e: [Point2, Point2]; d: number } | null = null;
+  for (const e of edges) {
+    const d = nearestOnSeg(q, e[0], e[1]).d;
+    if (!eBest || d < eBest.d) eBest = { e, d };
+  }
+  return eBest ? onEdge(eBest.e, from.blockIndex, from.unitIndex) : null;
+}
+
+/** Kacheln einer Wohnung (Umriss für die Hervorhebung beim Schneiden) */
+export function unitRings(b: BuildingObject, blockIndex: number, unitIndex: number): Point2[][] {
+  return (teilungOf(b, blockIndex)?.fields[unitIndex]?.rects ?? []) as Point2[][];
 }
 
 /** zwei benachbarte Wohnungen zusammenlegen */

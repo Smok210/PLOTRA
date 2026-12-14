@@ -16,7 +16,7 @@
   import { RAMP_SLOPE } from '@plotra/engine/garage';
   import Select from '../components/ui/Select.svelte';
   import DivisionEditLayer from './DivisionEditLayer.svelte';
-  import { commitTeilung, cutUnit, editableBlocks, hasUserDivision, mergeUnits, setUnitType, splitUnit, withoutUserDivisions } from '../lib/workspace/divisionEdit';
+  import { commitTeilung, editableBlocks, hasUserDivision, mergeUnits, setUnitType, splitUnit, withoutUserDivisions } from '../lib/workspace/divisionEdit';
   import { notify } from '../lib/stores/ui';
   import Checkbox from '../components/ui/Checkbox.svelte';
   import { tooltip } from '../lib/actions/tooltip';
@@ -46,7 +46,7 @@
   import { rotationToRad } from '../lib/util/geo';
   import { autoViewAngle, houseViewAngle, viewTf } from '../lib/workspace/planOrientation';
   import { overviewFrameRings, sheetFrame } from '../lib/workspace/sheetFrame';
-  import { EG_BLOCK, groundPlansOf, isGroundBlock } from '../lib/workspace/groundFloorModel';
+  import { EG_BLOCK, groundPlansOf, isGroundBlock, upperCoreOp } from '../lib/workspace/groundFloorModel';
   import { isBasementBlock } from '../lib/workspace/basementModel';
   import { STAFFEL_BLOCK, isStaffelBlock } from '../lib/workspace/groundBlock';
   import { garageOwner, ugPlansOf } from '../lib/workspace/planSpots.svelte';
@@ -606,6 +606,22 @@
   }
   function pushOp(blockIndex: number, op: PlanOp): boolean {
     if (!building) return false;
+    // EG: Kernwände gehören zum Treppenhaus aller Geschosse (Nutzer 13.12.2026) – die Verschiebung gilt dem Regelgeschoss darüber,
+    // EG und UG leiten sich neu ab und übernehmen ihre Bearbeitungen ohne Rückfrage (wie nach dem Verschieben der Rampe)
+    if (isGroundBlock(blockIndex) && groundGp) {
+      const eg = groundPlans?.find((g) => g.blockIndex === blockIndex)?.variant;
+      const ub = blockIndex - EG_BLOCK;
+      const up = effectivePlans(building).find((x) => x.blockIndex === ub);
+      const upOp = eg && up ? upperCoreOp(eg, up.variant, op) : undefined;
+      if (upOp !== undefined) {
+        if (!upOp || !up) { planEditor.rejected = { key: planEditKey(building.id, blockIndex), op: op.op, at: Date.now() }; return false; }
+        planEditor.begin(building.id, ub, up.base);
+        if (!planEditor.push(building.id, ub, upOp)) { planEditor.rejected = { key: planEditKey(building.id, blockIndex), op: op.op, at: Date.now() }; return false; }
+        planEditor.rampMoved(building.id);
+        editBlock = blockIndex;
+        return true;
+      }
+    }
     editBlock = blockIndex;
     return planEditor.push(building.id, blockIndex, op);
   }
@@ -3537,15 +3553,17 @@
             <path d={d(r)} fill="url(#core-hatch)" stroke={SK.graphite100} stroke-width="1.2" vector-effect="non-scaling-stroke" />
           {/each}
         {/if}
-        {#if dividing && building && divisionBlocks.length}
-          <DivisionEditLayer {building} blocks={divisionBlocks} {rot} {unrot} {toPlan} {px} {fs} oncommit={commitDivision} onerror={divisionError} {cutting} oncut={(a, b) => { applyDivision(cutUnit(building!, divisionBlocks, a, b)); cutting = false; }} />
-        {/if}
         <!-- Auswahlrahmen der Wohnung zuletzt, damit Kerne und Laubengänge nicht darüber liegen -->
         {#each zoned as { u } (u.key)}
           {#if plan.unitKey === u.key}
             <PlanSelection rings={u.rings.map((r) => r.map(([x, y]) => rot(x, y)))} name={t(u.type)} value={`${formatNumber(u.nia, 0)} m²`} {px} />
           {/if}
         {/each}
+        <!-- Teilung bearbeiten über dem Auswahlrahmen: Griffe, Vorschau und Warnung liegen nicht unter dem Schild „1-Zi. · 37 m²“
+             (Nutzer 13.12.2026) -->
+        {#if dividing && building && divisionBlocks.length}
+          <DivisionEditLayer {building} blocks={divisionBlocks} {rot} {unrot} {toPlan} {px} {fs} oncommit={commitDivision} onerror={divisionError} {cutting} oncut={(k, teilung) => { commitDivision(k, teilung); cutting = false; }} />
+        {/if}
         {/if}
         {#if scaleBar}
           <g class="export-scale" transform="translate({scaleBar.x} {scaleBar.y})">
@@ -3561,7 +3579,7 @@
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <div class="edit-bar division-bar" data-testid="division-bar" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
             {#if cutting}
-              <span class="wall-label">{t('Drag a line across a unit to split it there. Hold Shift for a horizontal or vertical line.')}</span>
+              <span class="wall-label">{t('Drag from a point on the outline of a unit to another point on it. Corners and right angles snap; hold Alt for 1 cm steps.')}</span>
               <Button size="small" variant="ghost" onclick={() => (cutting = false)}>{t('Cancel')}</Button>
             {:else if mergeFrom}
               <span class="wall-label">{t('Click the neighbouring unit to merge with.')}</span>
@@ -3727,7 +3745,7 @@
             {#if sel.chain?.line && !wl && !lockReason}<span class="hint" title={t('The whole straight wall line moves; walls joining from the side lengthen or shorten. Hold Alt when grabbing to move only this piece.')}>{t('Whole wall line · Alt: this piece only')}</span>{/if}
           {:else if sel?.kind === 'room' && sel.common}
             <span class="wall-label">{t('Stairwell')}</span>
-            <span class="hint">{isGroundBlock(sel.blockIndex) ? t('The stairwell runs through all floors and stays fixed on this floor.') : t('Drag the cross in the middle to move the whole stairwell with stair, landing and lift; drag a wall bar to move that wall.')}</span>
+            <span class="hint">{isGroundBlock(sel.blockIndex) ? t('The stairwell runs through all floors: select a stairwell wall to move it on all floors.') : t('Drag the cross in the middle to move the whole stairwell with stair, landing and lift; drag a wall bar to move that wall.')}</span>
           {:else if sel?.kind === 'room'}
             {#key sel.id}
               <input class="room-name" type="text" maxlength="80" value={sel.room.label} title={t('Room name')} aria-label={t('Room name')} onchange={(e) => renameRoom(e.currentTarget.value)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { BuildingObject } from '../types';
-import { cutUnit, splitUnit, divisionSegments, divisionVertices, offsetAcross, previewMoves, retypeOutOfRange, snapDivision, vertexMoves } from './divisionEdit';
+import fx from './__fixtures__/darmstadtHaus3.json';
+import { applyTeilungVolumes, regenerateBuilding, ringMinWidth } from '@plotra/engine';
+import { commitTeilung, cutSnap, cutUnit, previewCut, splitUnit, divisionSegments, divisionVertices, offsetAcross, previewMoves, retypeOutOfRange, snapDivision, vertexMoves } from './divisionEdit';
 
 const R = (x0: number, y0: number, x1: number, y1: number) => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
 // drei Wohnungen: a 0–6, b 6–12 (unten), c oben über a und b, mit 0,5 m Streifen (Eckabschnitt) zwischen unten und oben
@@ -142,9 +144,103 @@ describe('Wohnungsteilung bearbeiten', () => {
     const r = splitUnit(b, 0, 1);
     expect('error' in r, JSON.stringify(r).slice(0, 200)).toBe(false);
     if (!('error' in r)) expect(r.teilung.fields).toHaveLength(3);
-    const c = cutUnit(b, [0], { x: 16, y: -1 }, { x: 16, y: 10 });
+    // Schnittlinie von Kontur zu Kontur der Wohnung b (unten y = 0, oben y = 9)
+    const c = cutUnit(b, 0, 1, { x: 16, y: 0 }, { x: 16, y: 9 });
     expect('error' in c, JSON.stringify(c).slice(0, 200)).toBe(false);
     if (!('error' in c)) expect(c.teilung.fields).toHaveLength(3);
-    expect(cutUnit(b, [0], { x: 9.4, y: -1 }, { x: 9.6, y: 10 })).toHaveProperty('error');
+    // an der schrägen Kante entlang bliebe ein Keil unter 12 m² – abgelehnt
+    expect(cutUnit(b, 0, 1, { x: 8.2, y: 0 }, { x: 10.2, y: 9 })).toHaveProperty('error');
+  });
+
+  // Darmstadt Bezirk 5, Haus 3, 1. OG (staging, Nutzer 13.12.2026): Eckwohnung 4-Zi aus zwei schiefen Kacheln; `after` ist der Stand
+  // nach der früheren Teilung mit Keilen
+  const haus3 = () => JSON.parse(JSON.stringify(fx.before)) as BuildingObject;
+  const haus3after = () => JSON.parse(JSON.stringify(fx.after)) as BuildingObject;
+  const fields = (b: BuildingObject) => (b as unknown as { detailing: { blocks: { teilung: { fields: { id: string; rects: { x: number; y: number }[][] }[] } }[] } }).detailing.blocks[0]!.teilung.fields;
+
+  it('Haus 3: „Wohnung teilen“ liefert zwei saubere Teile ohne Streifen', () => {
+    const r = splitUnit(haus3(), 0, 0);
+    if ('error' in r) throw new Error(r.error);
+    const parts = r.teilung.fields.filter((f) => f.id.startsWith('f0'));
+    expect(parts).toHaveLength(2);
+    for (const f of parts) for (const ring of f.rects) expect(ringMinWidth(ring)).toBeGreaterThan(2.2);
+  });
+
+  it('Haus 3: jede Grenze und jeder Eckpunkt lässt sich verschieben – vor und nach der früheren Teilung', () => {
+    const split = splitUnit(haus3(), 0, 0);
+    if ('error' in split) throw new Error(split.error);
+    for (const b of [haus3(), split.building, haus3after()]) {
+      const segs = divisionSegments(b, 0);
+      for (const s of segs)
+        for (const off of [0.125, 0.25, 0.5, 1, -0.125, -0.25, -0.5, -1]) {
+          const r = previewMoves(b, 0, [{ a: s.a, b: s.b, offset: off }]);
+          // „lässt sich nicht verschieben“ nie; nach der alten Teilung darf ein Keil höchstens „in zwei Stücke“ melden
+          expect('error' in r ? r.error : 'ok', `${s.fields.join('|')} ${off}`).not.toBe('no-boundary');
+        }
+      for (const v of divisionVertices(segs))
+        for (const d of [{ x: 0.5, y: 0 }, { x: -0.5, y: 0 }, { x: 0, y: 0.5 }, { x: 0, y: -0.5 }]) {
+          const r = previewMoves(b, 0, vertexMoves(v, segs, d));
+          expect('error' in r ? r.error : 'ok').not.toBe('no-boundary');
+        }
+    }
+    // nach der neuen Teilung gelingt jede dieser Verschiebungen
+    const segs = divisionSegments(split.building, 0);
+    for (const s of segs)
+      for (const off of [0.125, -0.125, 1, -1]) expect('error' in previewMoves(split.building, 0, [{ a: s.a, b: s.b, offset: off }])).toBe(false);
+  });
+
+  it('Schnittlinie rastet ein: Eckpunkt, rechtwinklig zur Anfangskante, sonst Kantenpunkt auf 12,5 cm', () => {
+    const b = haus3();
+    // nahe der Ecke (5.323, -5.912) der Eckwohnung: Eckpunkt
+    const v = cutSnap(b, [0], { x: 5.2, y: -5.85 }, 0.3)!;
+    expect(v.kind).toBe('vertex');
+    expect(v.p).toEqual({ x: 5.323, y: -5.912 });
+    // ohne Eckpunkt im Fangradius: Punkt auf der Unterkante von f0, 12,5 cm vom nächsten Eckpunkt aus gerastet
+    const a = cutSnap(b, [0], { x: 1.5, y: -5.2 }, 0.3)!;
+    expect(a.kind).toBe('edge');
+    expect(a.unitIndex).toBe(0);
+    const d = Math.min(Math.hypot(a.p.x + 2.56, a.p.y + 4.556), Math.hypot(a.p.x - 5.323, a.p.y + 5.912));
+    expect(Math.abs(d / 0.125 - Math.round(d / 0.125))).toBeLessThan(1e-6);
+    // Ende nahe der Senkrechten auf der Oberkante der Kachel: rastet rechtwinklig ein
+    const el = Math.hypot(a.edge[1].x - a.edge[0].x, a.edge[1].y - a.edge[0].y);
+    const u = { x: (a.edge[1].x - a.edge[0].x) / el, y: (a.edge[1].y - a.edge[0].y) / el };
+    const guess = { x: a.p.x - u.y * 5.3, y: a.p.y + u.x * 5.3 };
+    const e = cutSnap(b, [0], { x: guess.x + 0.12, y: guess.y }, 0.3, a)!;
+    expect(e.kind).toBe('square');
+    const ang = Math.abs(((e.p.x - a.p.x) * u.x + (e.p.y - a.p.y) * u.y) / Math.hypot(e.p.x - a.p.x, e.p.y - a.p.y));
+    expect(ang).toBeLessThan(1e-4);
+    // weit weg von der Kontur: das Ende liegt trotzdem auf ihr
+    const far = cutSnap(b, [0], { x: 20, y: 20 }, 0.3, a)!;
+    expect(far).toBeTruthy();
+    // Vorschau und Übernahme: nur die getroffene Kachel wird geteilt, keine schmalen Stücke
+    const pv = previewCut(b, 0, 0, a.p, e.p);
+    if ('error' in pv) throw new Error(pv.error);
+    for (const f of pv.teilung.fields.filter((f) => pv.fields.includes(f.id))) for (const ring of f.rects) expect(ringMinWidth(ring)).toBeGreaterThan(2);
+    const c = cutUnit(b, 0, 0, a.p, e.p);
+    expect('error' in c).toBe(false);
+    expect(fields(b)).toHaveLength(3);
+  });
+
+  it('Haus 3 mit Volumen: nach dem Ziehen der Grenze über die Fuge folgen die Wohnungsvolumen (nicht nur die Typen)', () => {
+    const res = regenerateBuilding({ building: haus3(), options: {} } as never);
+    let b = res.plotraObjects!.find((o) => o.type === 'building') as unknown as BuildingObject;
+    (b as unknown as { detailing: { blocks: { teilung: unknown }[] } }).detailing.blocks[0]!.teilung = JSON.parse(JSON.stringify((fx.before as unknown as { detailing: { blocks: { teilung: unknown }[] } }).detailing.blocks[0]!.teilung));
+    b = applyTeilungVolumes(b as never, 0) as unknown as BuildingObject;
+    const nia = (x: BuildingObject) =>
+      ((x.detailing as unknown as { meshDatas: { properties: { type: string; blockIndex: number; floorIndex: number; netInternalArea: number } }[] }).meshDatas ?? [])
+        .filter((m) => m.properties.type === 'apartment' && m.properties.blockIndex === 0 && m.properties.floorIndex === 1)
+        .map((m) => m.properties.netInternalArea);
+    const sp = splitUnit(b, 0, 0);
+    if ('error' in sp) throw new Error(sp.error);
+    const [a0, b0] = nia(sp.building);
+    const seg = divisionSegments(sp.building, 0).find((s) => s.fields.join() === 'f0,f0.2')!;
+    for (const off of [2, -2]) {
+      const p = previewMoves(sp.building, 0, [{ a: seg.a, b: seg.b, offset: off }]);
+      if ('error' in p) throw new Error(p.error);
+      const [a1, b1] = nia(commitTeilung(sp.building, 0, p.teilung));
+      // rund 2 m × 8 m wechseln die Wohnung, die Summe bleibt
+      expect(Math.abs(a1! - a0!), `${off}`).toBeGreaterThan(10);
+      expect(a1! + b1!).toBeCloseTo(a0! + b0!, 0);
+    }
   });
 });

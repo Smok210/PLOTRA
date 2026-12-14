@@ -21,5 +21,7 @@
  "Up to {n} reference images – the others were not added.": "Do {n} obrazów referencyjnych – pozostałe nie zostały dodane.",
  "Surroundings guide the character of the existing buildings and the street; mood guides light, colours and atmosphere.": "Otoczenie wyznacza charakter istniejącej zabudowy i ulicy, nastrój – światło, kolory i atmosferę.",
  "Add another reference image": "Dodaj kolejny obraz referencyjny",
- "Upload reference images": "Prześlij obrazy referencyjne"
+ "Upload reference images": "Prześlij obrazy referencyjne",
+ "Drag from a point on the outline of a unit to another point on it. Corners and right angles snap; hold Alt for 1 cm steps.": "Przeciągnij od punktu na obrysie mieszkania do innego punktu na nim. Narożniki i kąty proste są przyciągane; z Alt co 1 cm.",
+ "This unit cannot be split along this line.": "Mieszkania nie można podzielić wzdłuż tej linii."
 }

@@ -280,6 +280,24 @@ const ringsFrom = (mp: PcPoly[], minArea = 0.02): TeilungPt[][] =>
     .filter((r) => r.length >= 3 && Math.abs(signedArea(r)) > minArea)
     .map((r) => (signedArea(r) < 0 ? [...r].reverse() : r));
 const validRings = (rs: readonly TeilungPt[][]): TeilungPt[][] => rs.filter((r) => r.length >= 3 && Math.abs(signedArea(r)) > EPS);
+/**
+ * polygon-clipping mit Eingaben auf 0,1 mm gerundet und, wenn die Bibliothek trotzdem abbricht („Unable to complete output ring“),
+ * mit dem Werkzeug um Zehntelmillimeter versetzt (Nutzer 13.12.2026, Darmstadt Haus 3: die Grenze aus dem Schnitt der Ecke lag bei
+ * 1,7191999… statt 1,7192 – die Bibliothek brach ab, die Verschiebung meldete „Diese Grenze lässt sich nicht verschieben“).
+ */
+function clipSafe(op: 'intersection' | 'difference', subject: PcPoly, tool: PcPoly): PcPoly[] {
+  const s = subject.map((r) => r.map(([x, y]) => [round(x), round(y)] as [number, number]));
+  let last: unknown;
+  for (const [dx, dy] of [[0, 0], [1e-4, 0], [0, 1e-4], [-1e-4, 1e-4], [2e-4, -1e-4], [-2e-4, -2e-4]] as const) {
+    const tl = tool.map((r) => r.map(([x, y]) => [round(x) + dx, round(y) + dy] as [number, number]));
+    try {
+      return polygonClipping[op](s, tl);
+    } catch (e) {
+      last = e;
+    }
+  }
+  throw last;
+}
 /** Zahl der getrennten Stücke einer Fläche (Kacheln, die sich nur in einem Punkt berühren, zählen getrennt) */
 const pointInRing = (q: TeilungPt, r: readonly TeilungPt[]): boolean => {
   let c = false;
@@ -295,23 +313,26 @@ const pointInRing = (q: TeilungPt, r: readonly TeilungPt[]): boolean => {
  * nebeneinander (Darmstadt Haus 1, Nutzer 12.12.2026 – die Eckwohnung galt als zwei Stücke, kein Befehl ging durch).
  */
 const PIECE_GAP = 0.65;
+/** Abstand eines Punkts von der Strecke a–b */
+const dSeg = (q: TeilungPt, a: TeilungPt, b: TeilungPt): number => {
+  const vx = b.x - a.x, vy = b.y - a.y;
+  const t = Math.max(0, Math.min(1, ((q.x - a.x) * vx + (q.y - a.y) * vy) / (vx * vx + vy * vy || 1)));
+  return Math.hypot(q.x - a.x - t * vx, q.y - a.y - t * vy);
+};
+/** liegen zwei Kacheln höchstens `gap` auseinander (oder ineinander)? */
+const ringsNear = (r1: readonly TeilungPt[], r2: readonly TeilungPt[], gap = PIECE_GAP): boolean => {
+  for (const [p, q] of [[r1, r2], [r2, r1]] as const) {
+    for (const c of p) {
+      if (pointInRing(c, q)) return true;
+      for (let k = 0; k < q.length; k++) if (dSeg(c, q[k]!, q[(k + 1) % q.length]!) <= gap) return true;
+    }
+  }
+  return false;
+};
 function pieces(rs: readonly TeilungPt[][]): number {
   const v = validRings(rs);
   if (!v.length) return 0;
-  const dSeg = (q: TeilungPt, a: TeilungPt, b: TeilungPt): number => {
-    const vx = b.x - a.x, vy = b.y - a.y;
-    const t = Math.max(0, Math.min(1, ((q.x - a.x) * vx + (q.y - a.y) * vy) / (vx * vx + vy * vy || 1)));
-    return Math.hypot(q.x - a.x - t * vx, q.y - a.y - t * vy);
-  };
-  const near = (r1: readonly TeilungPt[], r2: readonly TeilungPt[]): boolean => {
-    for (const [p, q] of [[r1, r2], [r2, r1]] as const) {
-      for (const c of p) {
-        if (pointInRing(c, q)) return true;
-        for (let k = 0; k < q.length; k++) if (dSeg(c, q[k]!, q[(k + 1) % q.length]!) <= PIECE_GAP) return true;
-      }
-    }
-    return false;
-  };
+  const near = (r1: readonly TeilungPt[], r2: readonly TeilungPt[]) => ringsNear(r1, r2);
   const root = v.map((_, k) => k);
   const find = (k: number): number => (root[k] === k ? k : (root[k] = find(root[k]!)));
   for (let a = 0; a < v.length; a++) for (let b = a + 1; b < v.length; b++) if (find(a) !== find(b) && near(v[a]!, v[b]!)) root[find(a)] = find(b);
@@ -347,8 +368,8 @@ export function cutTeilungField(t: Teilung, fieldId: string, a: TeilungPt, b: Te
   const right: TeilungPt[][] = [];
   try {
     for (const r of validRings(f.rects)) {
-      left.push(...ringsFrom(polygonClipping.intersection(pcOf(r), half)));
-      right.push(...ringsFrom(polygonClipping.difference(pcOf(r), half)));
+      left.push(...ringsFrom(clipSafe('intersection', pcOf(r), half)));
+      right.push(...ringsFrom(clipSafe('difference', pcOf(r), half)));
     }
   } catch {
     return { error: 'not-rectangular' };
@@ -371,6 +392,265 @@ export function cutTeilungField(t: Teilung, fieldId: string, a: TeilungPt, b: Te
   return { teilung: markUserFields({ ...t, fields }, [f.id, nb]), fields: [f.id, nb] };
 }
 
+// ── Schnitt längs einer Sehne und beste Teilung (Nutzer 13.12.2026) ────────────────────────────────────────────────────────────────
+// „Die Schnittlinie darf nicht frei gezeichnet werden, sie soll auf der Kontur oder den Eckpunkten der Wohnung einrasten und bis zu
+// einem anderen Punkt auf der Kontur schneiden“ – und „Wohnung teilen“ teilte die schiefe Eckwohnung (Darmstadt Haus 3) mit einer
+// Geraden quer durch beide Kacheln: die 2-Zi behielt einen schmalen Keil an der Fassade. Geteilt wird jetzt nur, was die Strecke
+// trifft; Kacheln, die sie nicht berührt, bleiben ganz und gehen an die Seite, mit der sie zusammenhängen.
+
+const centroidOf = (r: readonly TeilungPt[]): TeilungPt => {
+  let a = 0, cx = 0, cy = 0;
+  for (let i = 0; i < r.length; i++) {
+    const p = r[i]!, q = r[(i + 1) % r.length]!;
+    const c = p.x * q.y - q.x * p.y;
+    a += c;
+    cx += (p.x + q.x) * c;
+    cy += (p.y + q.y) * c;
+  }
+  if (Math.abs(a) < EPS) return { x: r.reduce((s, p) => s + p.x, 0) / (r.length || 1), y: r.reduce((s, p) => s + p.y, 0) / (r.length || 1) };
+  return { x: cx / (3 * a), y: cy / (3 * a) };
+};
+
+/**
+ * Teile eines Felds längs der Strecke a → b (links bzw. rechts von ihr): Kacheln, durch die die Strecke läuft, werden an ihrer Geraden
+ * geteilt; Stücke davon, die die Strecke nicht berühren (Winkelkachel), und Kacheln, die sie nicht trifft, gehen an die Seite, mit der
+ * sie zusammenhängen (bei beiden: die Seite ihres Schwerpunkts). null: die Strecke teilt das Feld nicht.
+ */
+export function chordParts(rects: readonly TeilungPt[][], a: TeilungPt, b: TeilungPt): { left: TeilungPt[][]; right: TeilungPt[][] } | null {
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  if (!(len > 0.05)) return null;
+  const u = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+  const n = { x: -u.y, y: u.x };
+  const FAR = 2000;
+  const half: PcPoly = [[
+    [a.x - u.x * FAR, a.y - u.y * FAR],
+    [a.x + u.x * FAR, a.y + u.y * FAR],
+    [a.x + u.x * FAR + n.x * FAR, a.y + u.y * FAR + n.y * FAR],
+    [a.x - u.x * FAR + n.x * FAR, a.y - u.y * FAR + n.y * FAR],
+    [a.x - u.x * FAR, a.y - u.y * FAR],
+  ]];
+  const sideOf = (q: TeilungPt) => (q.x - a.x) * n.x + (q.y - a.y) * n.y;
+  // berührt ein Stück die Strecke (eine seiner Kanten liegt auf ihr)?
+  const a2 = { x: a.x - u.x * 0.02, y: a.y - u.y * 0.02 }, b2 = { x: b.x + u.x * 0.02, y: b.y + u.y * 0.02 };
+  const onChord = (r: readonly TeilungPt[]): boolean =>
+    r.some((p, i) => {
+      const q = r[(i + 1) % r.length]!;
+      return Math.hypot(q.x - p.x, q.y - p.y) > 0.05 && dSeg(p, a2, b2) < 0.02 && dSeg(q, a2, b2) < 0.02;
+    });
+  const left: TeilungPt[][] = [];
+  const right: TeilungPt[][] = [];
+  const free: TeilungPt[][] = [];
+  for (const r of validRings(rects)) {
+    let inside = 0;
+    for (let k = 1; k < 100; k++) if (pointInRing({ x: a.x + u.x * len * (k / 100), y: a.y + u.y * len * (k / 100) }, r)) inside++;
+    if (inside * len / 100 < 0.1) { free.push(r); continue; }
+    let L: TeilungPt[][], R: TeilungPt[][];
+    try {
+      L = ringsFrom(clipSafe('intersection', pcOf(r), half));
+      R = ringsFrom(clipSafe('difference', pcOf(r), half));
+    } catch {
+      return null;
+    }
+    for (const x of L) (onChord(x) ? left : free).push(x);
+    for (const x of R) (onChord(x) ? right : free).push(x);
+  }
+  // freie Stücke an die Seite, mit der sie zusammenhängen
+  for (let round = 0; free.length && round <= free.length + 1; round++) {
+    for (let i = free.length - 1; i >= 0; i--) {
+      const r = free[i]!;
+      const nl = left.some((x) => ringsNear(r, x)), nr = right.some((x) => ringsNear(r, x));
+      if (!nl && !nr && round <= free.length) continue;
+      const toLeft = nl && !nr ? true : nr && !nl ? false : sideOf(centroidOf(r)) > 0;
+      (toLeft ? left : right).push(r);
+      free.splice(i, 1);
+    }
+  }
+  return left.length && right.length ? { left, right } : null;
+}
+
+/** zwei Teile als neue Felder: das linke behält die Id des Felds, Typen nach Fläche */
+function withParts(t: Teilung, fi: number, left: TeilungPt[][], right: TeilungPt[][], k: number): HandTeilungResult {
+  const f = t.fields[fi]!;
+  const ids = new Set(t.fields.map((g) => g.id));
+  let m = 2;
+  while (ids.has(`${f.id}.${m}`)) m++;
+  const nb = `${f.id}.${m}`;
+  const typeA = unitTypeForArea(fieldArea({ rects: left }) * k);
+  const typeB = unitTypeForArea(fieldArea({ rects: right }) * k);
+  const fa: TeilungField = { ...f, rects: left, unitType: typeA, nominalAreaM2: UNIT_SIZES[typeA].nominal };
+  const fb: TeilungField = { ...f, id: nb, rects: right, unitType: typeB, nominalAreaM2: UNIT_SIZES[typeB].nominal };
+  delete fa.upType;
+  delete fb.upType;
+  const fields = [...t.fields.slice(0, fi), fa, fb, ...t.fields.slice(fi + 1)];
+  return { teilung: markUserFields({ ...t, fields }, [f.id, nb]), fields: [f.id, nb] };
+}
+
+/**
+ * Wohnung längs der Strecke a → b teilen (Schnittlinie von Kontur zu Kontur, Nutzer 13.12.2026): nur die Kacheln, durch die die
+ * Strecke läuft, werden geteilt. Beide Teile müssen zusammenhängen und mindestens `minArea` m² groß sein.
+ */
+export function cutTeilungFieldChord(t: Teilung, fieldId: string, a: TeilungPt, b: TeilungPt, opts: { niaRatio?: number; minArea?: number } = {}): HandTeilungResult | { error: HandTeilungError } {
+  const fi = t.fields.findIndex((f) => f.id === fieldId);
+  const f = t.fields[fi];
+  if (!f) return { error: 'not-found' };
+  const parts = chordParts(f.rects, a, b);
+  if (!parts) return { error: 'too-small' };
+  const minArea = opts.minArea ?? SWEEP_MIN_AREA;
+  if (fieldArea({ rects: parts.left }) < minArea || fieldArea({ rects: parts.right }) < minArea) return { error: 'too-small' };
+  if (pieces(parts.left) !== 1 || pieces(parts.right) !== 1) return { error: 'split' };
+  return withParts(t, fi, parts.left, parts.right, opts.niaRatio ?? 0.8);
+}
+
+/** kleinste Breite einer Kachel (m): Messschieber über ihre konvexe Hülle */
+export function ringMinWidth(r: readonly TeilungPt[]): number {
+  const pts = [...r].sort((p, q) => p.x - q.x || p.y - q.y);
+  if (pts.length < 3) return 0;
+  const cross = (o: TeilungPt, p: TeilungPt, q: TeilungPt) => (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x);
+  const lo: TeilungPt[] = [], hi: TeilungPt[] = [];
+  for (const p of pts) { while (lo.length >= 2 && cross(lo[lo.length - 2]!, lo[lo.length - 1]!, p) <= 0) lo.pop(); lo.push(p); }
+  for (const p of [...pts].reverse()) { while (hi.length >= 2 && cross(hi[hi.length - 2]!, hi[hi.length - 1]!, p) <= 0) hi.pop(); hi.push(p); }
+  const hull = [...lo.slice(0, -1), ...hi.slice(0, -1)];
+  let w = Infinity;
+  for (let i = 0; i < hull.length; i++) {
+    const p = hull[i]!, q = hull[(i + 1) % hull.length]!;
+    const l = Math.hypot(q.x - p.x, q.y - p.y);
+    if (l < EPS) continue;
+    let m = 0;
+    for (const c of hull) m = Math.max(m, Math.abs(cross(p, q, c)) / l);
+    w = Math.min(w, m);
+  }
+  return Number.isFinite(w) ? w : 0;
+}
+
+/** Kachel unter dieser Breite (m) ist ein Streifen – keine Teilung darf einen erzeugen */
+const SPLIT_MIN_WIDTH = 2.2;
+
+/**
+ * Wohnung teilen, auch schiefe Wohnungen und Eckwohnungen (Nutzer 13.12.2026: „sehr unvorteilhaft geteilt … ein merkwürdiger
+ * schmaler Reststreifen an der Fassade“). Geprüft werden die Fugen zwischen den Kacheln der Wohnung und Schnitte rechtwinklig zu
+ * jeder Kachelkante (alle 25 cm, nur durch die eine Kachel, chordParts). Gültig ist eine Teilung, deren beide Teile zusammenhängen,
+ * mindestens `minArea` m² groß sind, keine Kachel schmaler als SPLIT_MIN_WIDTH haben, Fassade behalten und – hatte die Wohnung einen
+ * Zugang am Kern, Flur oder Laubengang – beide einen Zugang behalten. Gewählt wird die mit der kleinsten Wertung aus: Abweichung vom
+ * Anteil `ratio`, schiefen neuen Ecken und ungedrungenen Kacheln; eine Fuge als Grenze wird bevorzugt.
+ */
+export function splitTeilungFieldBest(t: Teilung, fieldId: string, opts: { ratio?: number; niaRatio?: number; minArea?: number } = {}): HandTeilungResult | { error: HandTeilungError } {
+  const fi = t.fields.findIndex((f) => f.id === fieldId);
+  const f = t.fields[fi];
+  if (!f) return { error: 'not-found' };
+  const k = opts.niaRatio ?? 0.8;
+  const ratio = Math.min(0.9, Math.max(0.1, opts.ratio ?? 0.5));
+  const minArea = opts.minArea ?? (UNIT_SIZES.Studio.min * 0.85) / k;
+  const rings = validRings(f.rects);
+  if (fieldArea({ rects: rings }) < 2 * minArea) return { error: 'too-small' };
+  const access = [...t.cores.map((c) => c.rect), ...(t.galleries ?? []).map((g) => g.rect), ...(t.corridors ?? []).map((g) => g.rect)];
+  const everything = [...access, ...t.fields.flatMap((g) => g.rects)];
+  const accessLen = (rs: readonly TeilungPt[][]) => sharedEdgeLength({ rects: [...rs] }, { rects: access }, 0.65);
+  // Fassade: Kanten, vor denen (0,8 m nach außen) weder eine Wohnung noch ein Kern liegt
+  const facadeLen = (rs: readonly TeilungPt[][]) => {
+    let s = 0;
+    for (const r of rs) {
+      const ccw = signedArea(r) > 0 ? 1 : -1;
+      for (let i = 0; i < r.length; i++) {
+        const p = r[i]!, q = r[(i + 1) % r.length]!;
+        const l = Math.hypot(q.x - p.x, q.y - p.y);
+        if (l < 0.3) continue;
+        const out = { x: ((q.y - p.y) / l) * ccw, y: (-(q.x - p.x) / l) * ccw };
+        const m = { x: (p.x + q.x) / 2 + out.x * 0.8, y: (p.y + q.y) / 2 + out.y * 0.8 };
+        if (!everything.some((x) => pointInRing(m, x))) s += l;
+      }
+    }
+    return s;
+  };
+  const orig = new Set(rings.flatMap((r) => r.map((p) => `${Math.round(p.x * 100)},${Math.round(p.y * 100)}`)));
+  const isOrig = (r: readonly TeilungPt[]) => rings.some((o) => o.length === r.length && o.every((p) => r.some((q) => Math.hypot(p.x - q.x, p.y - q.y) < 0.01)));
+  /** Abweichung der neuen Ecken vom rechten Winkel (Grad) */
+  const skew = (rs: readonly TeilungPt[][]) => {
+    let s = 0;
+    for (const r of rs)
+      for (let i = 0; i < r.length; i++) {
+        const p = r[i]!;
+        if (orig.has(`${Math.round(p.x * 100)},${Math.round(p.y * 100)}`)) continue;
+        const o = r[(i + r.length - 1) % r.length]!, q = r[(i + 1) % r.length]!;
+        const v1 = { x: o.x - p.x, y: o.y - p.y }, v2 = { x: q.x - p.x, y: q.y - p.y };
+        const l = Math.hypot(v1.x, v1.y) * Math.hypot(v2.x, v2.y);
+        if (l < EPS) continue;
+        const ang = (Math.acos(Math.max(-1, Math.min(1, (v1.x * v2.x + v1.y * v2.y) / l))) * 180) / Math.PI;
+        if (Math.abs(ang - 180) < 2) continue; // Punkt auf einer Kante
+        s += Math.abs(ang - 90);
+      }
+    return s;
+  };
+  const compact = (rs: readonly TeilungPt[][]) => {
+    const A = fieldArea({ rects: [...rs] }) || 1;
+    return rs.reduce((s, r) => {
+      const a = Math.abs(signedArea(r));
+      const per = r.reduce((x, p, i) => x + Math.hypot(r[(i + 1) % r.length]!.x - p.x, r[(i + 1) % r.length]!.y - p.y), 0);
+      return s + (a / A) * (per * per / (16 * (a || 1)) - 1);
+    }, 0);
+  };
+  const facade0 = facadeLen(rings);
+  const access0 = accessLen(rings);
+  type Cand = { left: TeilungPt[][]; right: TeilungPt[][]; seam: boolean };
+  const cands: Cand[] = [];
+  // 1) Fugen: die Kacheln auf zwei Gruppen verteilen
+  if (rings.length >= 2 && rings.length <= 6) {
+    for (let mask = 1; mask < 1 << (rings.length - 1); mask++) {
+      const left = rings.filter((_, i) => mask & (1 << i));
+      const right = rings.filter((_, i) => !(mask & (1 << i)));
+      cands.push({ left, right, seam: true });
+    }
+  }
+  // 2) Schnitte rechtwinklig zu jeder Kachelkante, nur durch diese Kachel
+  for (const r of rings) {
+    const dirs: TeilungPt[] = [];
+    for (let i = 0; i < r.length; i++) {
+      const p = r[i]!, q = r[(i + 1) % r.length]!;
+      const l = Math.hypot(q.x - p.x, q.y - p.y);
+      if (l < 1) continue;
+      const d = { x: (q.x - p.x) / l, y: (q.y - p.y) / l };
+      if (!dirs.some((e) => Math.abs(e.x * d.y - e.y * d.x) < 0.02)) dirs.push(d);
+    }
+    for (const d of dirs) {
+      const w = { x: -d.y, y: d.x };
+      const ts = r.map((p) => p.x * d.x + p.y * d.y);
+      const t0 = Math.min(...ts), t1 = Math.max(...ts);
+      for (let tt = t0 + 1; tt <= t1 - 1 + EPS; tt += 0.25) {
+        // Schnittpunkte der Geraden {p·d = tt} mit den Kanten der Kachel: äußerste zwei
+        const hits: TeilungPt[] = [];
+        for (let i = 0; i < r.length; i++) {
+          const p = r[i]!, q = r[(i + 1) % r.length]!;
+          const sp = p.x * d.x + p.y * d.y - tt, sq = q.x * d.x + q.y * d.y - tt;
+          if ((sp < 0) === (sq < 0) || Math.abs(sp - sq) < EPS) continue;
+          const s = sp / (sp - sq);
+          hits.push({ x: p.x + (q.x - p.x) * s, y: p.y + (q.y - p.y) * s });
+        }
+        if (hits.length < 2) continue;
+        hits.sort((p, q) => p.x * w.x + p.y * w.y - (q.x * w.x + q.y * w.y));
+        const parts = chordParts(rings, hits[0]!, hits[hits.length - 1]!);
+        if (parts) cands.push({ ...parts, seam: false });
+      }
+    }
+  }
+  const scored = (needAccess: boolean) => {
+    let best: { c: Cand; score: number } | null = null;
+    for (const c of cands) {
+      const aL = fieldArea({ rects: c.left }), aR = fieldArea({ rects: c.right });
+      if (aL < minArea || aR < minArea) continue;
+      if ([...c.left, ...c.right].some((r) => !isOrig(r) && (ringMinWidth(r) < SPLIT_MIN_WIDTH || Math.abs(signedArea(r)) < 4))) continue;
+      if (pieces(c.left) !== 1 || pieces(c.right) !== 1) continue;
+      if (facade0 >= 2 && (facadeLen(c.left) < 2 || facadeLen(c.right) < 2)) continue;
+      if (needAccess && access0 >= 0.9 && (accessLen(c.left) < 0.9 || accessLen(c.right) < 0.9)) continue;
+      const share = aL / (aL + aR);
+      const score = Math.abs(share - ratio) * 4 + (skew([...c.left, ...c.right]) / 90) * 1.5 + (compact(c.left) + compact(c.right)) * 0.3 - (c.seam ? 0.3 : 0);
+      if (!best || score < best.score - 1e-9) best = { c, score };
+    }
+    return best;
+  };
+  const best = scored(true) ?? scored(false);
+  if (!best) return { error: 'too-small' };
+  return withParts(t, fi, best.c.left, best.c.right, k);
+}
+
 /**
  * Grenze verschieben, wenn die Kacheln keine Rechtecke im Rahmen der Grenze sind (Eckabschnitt): der Streifen längs der Grenze
  * (a → b, bis `offset` längs der linken Normalen) wechselt von der Wohnung, in die die Grenze wandert, an die Wohnung dahinter.
@@ -383,20 +663,30 @@ export function sweepTeilungPolygon(t: Teilung, mv: { a: TeilungPt; b: TeilungPt
   const u = { x: (mv.b.x - mv.a.x) / len, y: (mv.b.y - mv.a.y) / len };
   const s = mv.offset > 0 ? 1 : -1;
   const n = { x: -u.y * s, y: u.x * s };
-  const off = Math.abs(mv.offset);
-  // Wohnungen beiderseits: an mehreren Stellen längs der Grenze abtasten (Kacheln schräg zur Grenze)
-  const side = (d: number): number => {
+  // Wohnungen beiderseits: an mehreren Stellen längs der Grenze und in mehreren Tiefen abtasten (Kacheln schräg zur Grenze; ein
+  // schmaler Keil an der Grenze ist nahe der Spitze dünner als 0,3 m, eine Fuge zwischen zwei Wohnungen ist 0,5 m breit – Nutzer
+  // 13.12.2026: die Grenze an der schiefen Ecke ließ sich nicht verschieben)
+  const side = (sgn: number): number => {
     const votes = new Map<number, number>();
-    for (const k of [0.5, 0.25, 0.75, 0.1, 0.9]) {
-      const q = { x: mv.a.x + u.x * len * k + n.x * d, y: mv.a.y + u.y * len * k + n.y * d };
-      const i = teilungFieldAt(t, q);
-      if (i >= 0) votes.set(i, (votes.get(i) ?? 0) + 1);
-    }
+    for (const d of [0.05, 0.15, 0.3, 0.45, 0.7])
+      for (const k of [0.5, 0.25, 0.75, 0.1, 0.9]) {
+        const q = { x: mv.a.x + u.x * len * k + n.x * d * sgn, y: mv.a.y + u.y * len * k + n.y * d * sgn };
+        const i = teilungFieldAt(t, q);
+        if (i >= 0) votes.set(i, (votes.get(i) ?? 0) + 1 / (1 + d));
+      }
     return [...votes].sort((x, y) => y[1] - x[1])[0]?.[0] ?? -1;
   };
-  const li = side(0.3), gi = side(-0.3);
+  const li = side(1), gi = side(-1);
   if (li < 0 || gi < 0 || li === gi) return { error: 'no-boundary' };
   const loser = t.fields[li]!, gainer = t.fields[gi]!;
+  // Grenze in der Mitte einer Fuge (Eckabschnitt, 0,5 m zwischen beiden Wohnungen): die Verschiebung zählt ab der Kante der abgebenden
+  // Wohnung, sonst ändert das erste Viertelmeter nichts (Nutzer 13.12.2026)
+  let lead = 0;
+  for (let d = 0.02; d <= PIECE_GAP + 1e-9; d += 0.02) {
+    const hit = [0.5, 0.25, 0.75].some((k) => teilungFieldAt(t, { x: mv.a.x + u.x * len * k + n.x * d, y: mv.a.y + u.y * len * k + n.y * d }) === li);
+    if (hit) { lead = Math.max(0, d - 0.02); break; }
+  }
+  const off = Math.abs(mv.offset) + lead;
   const back = 0.02;
   const strip: PcPoly = [[
     [mv.a.x - n.x * back, mv.a.y - n.y * back],
@@ -409,13 +699,37 @@ export function sweepTeilungPolygon(t: Teilung, mv: { a: TeilungPt; b: TeilungPt
   const gained: TeilungPt[][] = [];
   try {
     for (const r of validRings(loser.rects)) {
-      kept.push(...ringsFrom(polygonClipping.difference(pcOf(r), strip)));
-      gained.push(...ringsFrom(polygonClipping.intersection(pcOf(r), strip)));
+      kept.push(...ringsFrom(clipSafe('difference', pcOf(r), strip)));
+      gained.push(...ringsFrom(clipSafe('intersection', pcOf(r), strip)));
     }
   } catch {
     return { error: 'no-boundary' };
   }
   if (!gained.length) return { error: 'nothing' };
+  // Fuge zwischen beiden Wohnungen geht mit: sonst liegt der übernommene Streifen durch sie getrennt von der aufnehmenden Wohnung, und
+  // ihr Volumen behält die alte Form (Nutzer 13.12.2026, Haus 3: nach dem Ziehen tauschten nur die Typen, die Umrisse blieben)
+  let gLead = 0;
+  for (let d = 0.02; d <= PIECE_GAP + 1e-9; d += 0.02) {
+    const hit = [0.5, 0.25, 0.75].some((k) => teilungFieldAt(t, { x: mv.a.x + u.x * len * k - n.x * d, y: mv.a.y + u.y * len * k - n.y * d }) === gi);
+    if (hit) { gLead = Math.max(0, d - 0.02); break; }
+  }
+  if (lead + gLead > 0.05) {
+    const o0 = -gLead - 0.01, o1 = lead + 0.01;
+    let free: PcPoly[] = [[[
+      [mv.a.x + n.x * o0, mv.a.y + n.y * o0],
+      [mv.b.x + n.x * o0, mv.b.y + n.y * o0],
+      [mv.b.x + n.x * o1, mv.b.y + n.y * o1],
+      [mv.a.x + n.x * o1, mv.a.y + n.y * o1],
+      [mv.a.x + n.x * o0, mv.a.y + n.y * o0],
+    ]]];
+    const blockers = [...t.cores.map((c) => c.rect), ...(t.galleries ?? []).map((g) => g.rect), ...(t.corridors ?? []).map((g) => g.rect), ...t.fields.flatMap((f) => validRings(f.rects)), ...gained];
+    try {
+      for (const r of blockers) free = free.flatMap((f) => clipSafe('difference', f, pcOf(r)));
+      gained.push(...ringsFrom(free, 0.05));
+    } catch {
+      /* Fuge bleibt offen */
+    }
+  }
   if (fieldArea({ rects: kept }) < SWEEP_MIN_AREA) return { error: 'too-small' };
   if (pieces(kept) !== 1) return { error: 'split' };
   const gRects = [...gainer.rects, ...gained];
@@ -651,6 +965,52 @@ export function teilungNiaRatio(b: Building, blockIndex: number): number {
 }
 
 /**
+ * Vieleck bis an den Umriss ziehen: jede Kante, vor der (nach außen, ≤ `maxGap`) eine parallele Umrisskante liegt, die sie auf mindestens
+ * der halben Länge (höchstens 0,5 m) begleitet, rückt auf diese; die Ecken sind die Schnittpunkte der verschobenen Kanten. Gilt das
+ * Ergebnis nicht (kleiner, Drehsinn gewechselt, Ecke weiter als 3 × maxGap gewandert), bleibt die Kachel.
+ */
+function extendPolygonToOutline(ring: readonly TeilungPt[], edges: readonly [TeilungPt, TeilungPt][], maxGap: number): TeilungPt[] {
+  const n = ring.length;
+  if (n < 3) return [...ring];
+  const sgn = signedArea(ring) > 0 ? 1 : -1;
+  const lines = ring.map((p, i) => {
+    const q = ring[(i + 1) % n]!;
+    const l = Math.hypot(q.x - p.x, q.y - p.y);
+    const u = l > EPS ? { x: (q.x - p.x) / l, y: (q.y - p.y) / l } : { x: 1, y: 0 };
+    const out = { x: u.y * sgn, y: -u.x * sgn };
+    let d = 0;
+    if (l > 0.3)
+      for (const [a, b] of edges) {
+        const el = Math.hypot(b.x - a.x, b.y - a.y);
+        if (el < EPS || Math.abs(((b.x - a.x) * u.y - (b.y - a.y) * u.x) / el) > 0.02) continue;
+        const oa = (a.x - p.x) * out.x + (a.y - p.y) * out.y, ob = (b.x - p.x) * out.x + (b.y - p.y) * out.y;
+        if (Math.abs(oa - ob) > 0.02) continue;
+        const o = (oa + ob) / 2;
+        if (o <= 0.01 || o > maxGap) continue;
+        const ta = (a.x - p.x) * u.x + (a.y - p.y) * u.y, tb = (b.x - p.x) * u.x + (b.y - p.y) * u.y;
+        if (Math.min(l, Math.max(ta, tb)) - Math.max(0, Math.min(ta, tb)) < Math.min(0.5, l / 2)) continue;
+        if (!d || o < d) d = o;
+      }
+    return { p: { x: p.x + out.x * d, y: p.y + out.y * d }, u, d };
+  });
+  if (lines.every((x) => !x.d)) return [...ring];
+  const res = ring.map((v, i) => {
+    const A = lines[(i + n - 1) % n]!, B = lines[i]!;
+    const den = A.u.x * B.u.y - A.u.y * B.u.x;
+    if (Math.abs(den) < 1e-6) {
+      const d = Math.max(A.d, B.d), out = { x: B.u.y * sgn, y: -B.u.x * sgn };
+      return { x: round(v.x + out.x * d), y: round(v.y + out.y * d) };
+    }
+    const s2 = ((B.p.x - A.p.x) * B.u.y - (B.p.y - A.p.y) * B.u.x) / den;
+    return { x: round(A.p.x + A.u.x * s2), y: round(A.p.y + A.u.y * s2) };
+  });
+  const a0 = signedArea(ring), a1 = signedArea(res);
+  if (Math.sign(a0) !== Math.sign(a1) || Math.abs(a1) < Math.abs(a0) - EPS) return [...ring];
+  if (res.some((p, i) => Math.hypot(p.x - ring[i]!.x, p.y - ring[i]!.y) > maxGap * 3)) return [...ring];
+  return res;
+}
+
+/**
  * Kacheln bis an den Umriss des Abschnitts ziehen: Die Teilung endet an der Innenseite der Außen- bzw. Haustrennwand, die
  * Wohnungsvolumen der Engine reichen bis an die Außenkante (Bruttofläche). Eine Kachelseite, vor der im Abstand ≤ `maxGap` eine
  * parallele Kante des Umrisses liegt, wird auf diese Kante gelegt.
@@ -661,7 +1021,9 @@ export function extendToOutline(rects: readonly TeilungPt[][], outline: readonly
   return rects.map((ring) => {
     const fr = frameOf(ring, { x: 1, y: 0 });
     const r = fr && rectIn(fr, ring);
-    if (!fr || !r) return ring;
+    // schiefe Kachel (Eckabschnitt, Schnitt an der schiefen Ecke): Kanten einzeln an den Umriss schieben – sonst behält die
+    // Nachbarwohnung den Streifen zwischen Kachel und Fassade (Nutzer 13.12.2026: „merkwürdiger schmaler Reststreifen an der Fassade“)
+    if (!fr || !r) return extendPolygonToOutline(ring, edges, maxGap);
     const out = { ...r };
     for (const [a, b] of edges) {
       const ta = along(fr, a), tb = along(fr, b), oa = across(fr, a), ob = across(fr, b);
@@ -805,7 +1167,11 @@ function keepUnitShapes(b: Building, blockIndex: number, tiles: readonly Teilung
     const rGia = floor0.reduce((x, m) => x + (m.properties.grossInternalArea ?? 0), 0) / sumA;
     const own: MP[] = tiles.map((rs) => {
       const ok = rs.filter((r) => r.length >= 3 && Math.abs(signedArea(r)) > EPS);
-      return ok.length ? polygonClipping.union(...(ok.map(mpOfRing) as [MP, ...MP[]])) : [];
+      if (!ok.length) return [];
+      // Ecken einer Kachel auf der Kante einer anderen (an den Umriss gezogene schiefe Kachel neben der Fugenkachel) als Punkt einfügen:
+      // sonst trennt polygon-clipping die Kacheln an einer Haarfuge und die Wohnung zerfällt in zwei Stücke
+      const xy = withTJunctions(ok.map((r) => [r.map((p) => [mm(p.x), mm(p.y)] as [number, number])]));
+      return polygonClipping.union(...(xy.map((rs) => mpOfRingXY(rs[0]!)) as [MP, ...MP[]]));
     });
     // bisherige Wohnung → Feld mit der größten Überdeckung
     const base: MP[][] = tiles.map(() => []);
