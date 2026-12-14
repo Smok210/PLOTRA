@@ -26,7 +26,7 @@ const DEEP_LINE_MAX = 18.5;
 /** Punkthaus bis Länge ≤ 1,8 × Tiefe (wie floorplan.isPointBlock) */
 const POINT_MAX_RATIO = 1.8;
 import { decomposePolygon } from './decompose.js';
-import { DOMINANT_RADIUS, siteContext, siteTerms, withSite, type SiteContext } from './siteRules.js';
+import { DOMINANT_RADIUS, siteContext, siteSpace, siteTerms, spaceBound, withSite, type SiteContext } from './siteRules.js';
 import { protectedRadius, solitaireCompositions, type SolitaireComposition, type SolitaireTree } from './solitaer.js';
 import { buildingTotals } from './statistics.js';
 import { DEFAULT_INPUTS, DEFAULT_UNIT_DISTRIBUTION } from './defaults.js';
@@ -805,7 +805,7 @@ function chooseWithSetbacks(
       // the generator: when that layout could not keep its Abstandsflächen (courtyard areas overlapping, areas off
       // the plot) the result was this broken layout, although the next ones would have fitted. So the search goes on
       // down the list until enough feasible layouts are known.
-      const ranked0 = rankLayouts(ls, zoneArea, capped, noneFlag);
+      const ranked0 = spaceRerank(rankLayouts(ls, zoneArea, capped, noneFlag));
       // mit Variation (Klick auf „Generieren“): je Form zuerst ihr bestes Layout prüfen (Dok. 66) – sonst füllen
       // Abwandlungen der bestbewerteten Form die wenigen Prüfplätze, und der Pool kennt nur eine Form
       const ranked = variation > 0 ? diversityFirst(ranked0) : ranked0;
@@ -818,7 +818,7 @@ function chooseWithSetbacks(
         const shortfall = Math.max(0, 0.95 * T - x.gfa) / Math.max(T, 1);
         // Lageglieder (Dok. 121 S1) mit den Geschossen nach der Abstandsprüfung (höchster Abschnitt je Gebäude)
         const fl = x.blockFloors ? x.blockFloors.map((b, i) => (b.length ? Math.max(...b) : x.floors[i])) : x.floors;
-        return Math.abs(x.gfa - T) / Math.max(T, 1) + shortfall + 0.004 * x.buildings.length + coverageTerm(inputs, avgF, S / zoneArea, lo, hi) + penalty + siteTerms(x.buildings, fl);
+        return Math.abs(x.gfa - T) / Math.max(T, 1) + shortfall + 0.004 * x.buildings.length + coverageTerm(inputs, avgF, S / zoneArea, lo, hi) + penalty + siteTerms(x.buildings, fl) + siteSpace(x.buildings, fl, undefined, true);
       };
       let feasibleCount = 0;
       const ofCap: { l: ScoredLayout; score: number; rem: number }[] = [];
@@ -917,6 +917,25 @@ function chooseWithSetbacks(
  * Reihenfolge: je Form (formKey) zuerst die zwei bestbewerteten Layouts (scheitert das beste an den Abstandsflächen, kommt
  * ein Geschwister derselben Form noch dran, Review 21.11.2026), danach der Rest in der alten Reihenfolge.
  */
+/** so viele der bestbewerteten Layouts je Höhenstufe bekommen Freiraum und Licht (S2) vor der Abstandsprüfung (Dok. 121 §11.5) */
+const SPACE_TOP = 6;
+
+/**
+ * Spitzengruppe umsortieren (Dok. 121 §11.5): die besten SPACE_TOP bekommen Freiraum- und Lichtglieder (S2) zum Score und werden
+ * unter sich neu geordnet; der Rest bleibt dahinter. Die Zahl der Abstandsprüfungen ändert sich nicht, sie treffen bessere Kandidaten.
+ */
+function spaceRerank(ranked: ScoredLayout[]): ScoredLayout[] {
+  if (ranked.length < 2) return ranked;
+  // Schranke: wer schon ohne S2 um mehr als dessen Gewichtssumme hinter dem besten liegt, kann ihn nicht überholen
+  const W = spaceBound();
+  if (W <= 0) return ranked;
+  const n = Math.min(SPACE_TOP, ranked.findIndex((l) => l.score > ranked[0].score + W) >>> 0 || 1);
+  const head = ranked.slice(0, Math.max(1, Math.min(SPACE_TOP, n))).map((l, i) => ({ l, i, s: l.score + siteSpace(l.buildings, l.floors) }));
+  if (head.every((x) => x.s === x.l.score)) return ranked;
+  head.sort((a, b) => a.s - b.s || a.i - b.i);
+  return [...head.map((x) => x.l), ...ranked.slice(head.length)];
+}
+
 function diversityFirst(ranked: ScoredLayout[], perForm = 2): ScoredLayout[] {
   const count = new Map<string, number>();
   const rounds: ScoredLayout[][] = Array.from({ length: perForm }, () => []);

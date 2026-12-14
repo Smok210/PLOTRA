@@ -58,7 +58,7 @@ export const SITE_RULES: readonly SiteRule[] = [
   { id: 'C2', group: 'C', tier: 'S2', weight: 0.02, needs: [], title: 'eine ablesbare gemeinsame Mitte' },
   { id: 'C3', group: 'C', tier: 'S1', weight: 0.01, needs: [], title: 'Hof mit Öffnung zu einem größeren Raum' },
   { id: 'C4', group: 'C', tier: 'S2', weight: 0.03, ramp: { at: 0, width: 0.5, unit: 'Fehlbetrag Hoftiefe / Traufhöhe unter 1,0' }, needs: [], derived: true, title: 'Höfe und Gassen nicht zu eng' },
-  { id: 'C5', group: 'C', tier: 'S1', weight: 0.01, needs: [], title: 'hohe Bauteile nicht auf die Südseite des Freiraums' },
+  { id: 'C5', group: 'C', tier: 'S2', weight: 0.01, needs: [], title: 'hohe Bauteile nicht auf die Südseite des Freiraums' },
   { id: 'C6', group: 'C', tier: 'S2', weight: 0.03, ramp: { at: 0, width: 0.3, unit: 'Anteil Südfassaden ohne Ersatz-Besonnung' }, needs: [], derived: true, title: 'Besonnung DIN EN 17037 (Ersatz: freie Strecke ≥ Faktor × Höhe nach Süden)' },
   { id: 'C7', group: 'C', tier: 'S1', weight: 0.02, needs: [], title: 'keine dichte, gleichförmige Zeilenschar' },
   { id: 'D1', group: 'D', tier: 'S1', weight: 0.01, needs: [], title: 'einheitliche Grundhöhe, Akzente sparsam' },
@@ -111,6 +111,11 @@ const DOMINANT_MIN_EXTRA = 9;
 export const DOMINANT_RADIUS = 300;
 /** Raster für Freiraummaße (m) */
 const CELL = 2;
+/** Rand des Rasters um die Zone (m) */
+const RASTER_MARGIN = 8;
+export const FREE = 1, BLOCKED = 0, OUTSIDE = 2;
+/** Nachbarn als Hindernisse für den Licht-Ersatz (C6): höchstens so weit (m) von der Zone */
+const SOLID_REACH = 40;
 /** Breitengrad, solange die Engine keinen kennt (Mitte Deutschlands) */
 const DEFAULT_LATITUDE = 51;
 /** angenommene GRZ für die Dichte-Vorwahl, solange keine Vorgabe kommt [Ableitung] */
@@ -180,7 +185,7 @@ export interface SiteRaster {
   nx: number;
   ny: number;
   cell: number;
-  /** 1 = frei (in der Zone, kein geschützter Baum, keine Reservierung) */
+  /** je Zelle: FREE (in der Zone, frei), BLOCKED (geschützter Baum, Reservierung), OUTSIDE (Rand außerhalb der Zone, offen) */
   free: Uint8Array;
   freeCells: number;
 }
@@ -198,6 +203,8 @@ export interface SiteSun {
 export interface SiteContext {
   area: number;
   edges: SiteEdge[];
+  /** Hauptgebäude der Nachbarn nahe der Zone (Licht-Ersatz C6) */
+  solids: { polygon: V[]; height: number }[];
   /** Ordnungssysteme (E1): Richtungen der Fluchten mod 90° (Kante und ihre Senkrechte sind ein System) */
   systems: number[];
   triggers: SiteTrigger[];
@@ -383,9 +390,14 @@ function buildSiteContext(inp: SiteContextInput): SiteContext {
     x1 = Math.max(x1, p.x);
     y1 = Math.max(y1, p.y);
   }
+  // Rand um die Zone: außen gilt als offen (Straße, Nachbargrund) – Streifen an der Grenze sind keine Restflächen (C1)
+  x0 -= RASTER_MARGIN;
+  y0 -= RASTER_MARGIN;
+  x1 += RASTER_MARGIN;
+  y1 += RASTER_MARGIN;
   const nx = Math.max(1, Math.ceil((x1 - x0) / CELL));
   const ny = Math.max(1, Math.ceil((y1 - y0) / CELL));
-  const free = new Uint8Array(nx * ny);
+  const free = new Uint8Array(nx * ny).fill(OUTSIDE);
   const trees = inp.trees ?? [];
   const reserved = (inp.reserved ?? []).filter((q) => q.length >= 3);
   let freeCells = 0;
@@ -403,9 +415,11 @@ function buildSiteContext(inp: SiteContextInput): SiteContext {
       const i1 = Math.min(nx - 1, Math.floor((xs[k + 1] - x0) / CELL - 0.5));
       for (let i = i0; i <= i1; i++) {
         const c = { x: x0 + (i + 0.5) * CELL, y };
-        if (trees.some((t) => (t.x - c.x) ** 2 + (t.y - c.y) ** 2 < t.r * t.r)) continue;
-        if (reserved.some((q) => pointInPolygon(c, q))) continue;
-        free[j * nx + i] = 1;
+        if (trees.some((t) => (t.x - c.x) ** 2 + (t.y - c.y) ** 2 < t.r * t.r) || reserved.some((q) => pointInPolygon(c, q))) {
+          free[j * nx + i] = BLOCKED;
+          continue;
+        }
+        free[j * nx + i] = FREE;
         freeCells++;
       }
     }
@@ -434,7 +448,9 @@ function buildSiteContext(inp: SiteContextInput): SiteContext {
     const d = e.dirDeg % 90;
     if (!systems.some((q) => angMod90(q, d) <= SYSTEM_TOL)) systems.push(d);
   }
-  return { area, edges, systems, triggers, neighbours, density, raster, sun, has, active, ms: 0, cached: false };
+  const near = (q: V[]) => q.some((p) => p.x > x0 - SOLID_REACH && p.x < x1 + SOLID_REACH && p.y > y0 - SOLID_REACH && p.y < y1 + SOLID_REACH);
+  const solids = nb.filter((x) => near(x.polygon));
+  return { area, edges, solids, systems, triggers, neighbours, density, raster, sun, has, active, ms: 0, cached: false };
 }
 
 /** Kurzfassung für Prüflauf und Trace */
@@ -503,13 +519,20 @@ export function withSite<T>(ctx: SiteContext | null, priority: keyof typeof GROU
   }
 }
 
+/** obere Schranke aller S2-Glieder (Spitzengruppe: wer um mehr hinter dem besten liegt, wird nicht gerechnet) */
+export function spaceBound(): number {
+  const c = ACTIVE;
+  if (!c) return 0;
+  return ['C1', 'C2', 'C4', 'C5', 'C6'].filter((id) => c.active.includes(id)).reduce((s, id) => s + RULE.get(id)!.weight * ACTIVE_FACTORS[RULE.get(id)!.group], 0);
+}
+
 /** obere Schranke aller S1-Glieder (für das Sparen in `scorePass`): ein Layout, das ohne sie schon um mehr schlechter ist, verliert */
 export function siteBound(): number {
   return ACTIVE_BOUND;
 }
 
 /** Zählwerk für den Prüflauf: wie oft `siteTerms` gerechnet bzw. durch die Schranke gespart wurde */
-export const siteStats = { computed: 0, skipped: 0, ms: 0 };
+export const siteStats = { computed: 0, skipped: 0, ms: 0, space: 0, spaceMs: 0 };
 
 /**
  * Lageglieder S1 (≥ 0, Malus) eines Layouts mit `floors` Geschossen je Gebäude. `detail` sammelt die Werte je Regel (Prüflauf).
@@ -657,4 +680,239 @@ function nearQuad(p: V, q: V[], reach: number): boolean {
   if (pointInPolygon(p, q)) return true;
   for (let k = 0; k < q.length; k++) if (distPointSegment(p, q[k], q[(k + 1) % q.length]) <= reach) return true;
   return false;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// S2: Freiraum und Licht für die Spitzengruppe (Dok. 121 §11.5)
+
+/** Restfläche: freie Zellen, in die kein Kreis dieses Halbmessers (m) passt (C1: schmaler als 12 m) [Ableitung] */
+const REST_RADIUS = 6;
+/** gegenüberliegende Fassaden: Überdeckung mindestens (m), Abstand höchstens (m) (C4) */
+const FACING_OVERLAP = 4;
+const FACING_MAX = 40;
+/** Licht-Ersatz (C6): Fensterhöhe als Anteil der eigenen Höhe – das untere Drittel darf verschattet sein [Ableitung] */
+const WINDOW_SHARE = 1 / 3;
+/** C5: der höchste Bau gilt als südlich des Freiraums, wenn so weit (m) südlich von dessen Mitte */
+const SOUTH_OF_FREE = 5;
+
+interface SpaceGeom {
+  /** Anteil Restfläche an der freien Fläche der Zone */
+  rest: number;
+  /** Anteil der größten zusammenhängenden Freifläche */
+  largest: number;
+  /** Mitte der größten Freifläche */
+  centre: V | null;
+}
+
+const SPACE_CACHE = new WeakMap<object, SpaceGeom>();
+
+/**
+ * Freiraum- und Lichtglieder S2 (≥ 0, Malus) für ein Layout. Der Rasterteil hängt nur von der Lage ab und wird je Gebäudeliste
+ * gemerkt; Hofabstände und Licht hängen von den Geschossen ab und sind billig.
+ */
+export function siteSpace(buildings: readonly SiteBuilding[], floors: readonly number[], detail?: Record<string, number>, cachedOnly = false): number {
+  const c = ACTIVE;
+  if (!c || !buildings.length) return 0;
+  // Endbewertung: Layouts außerhalb der Spitzengruppe bekommen die Schranke statt einer Rasterrechnung (wie S1)
+  if (cachedOnly && !SPACE_CACHE.has(buildings)) return spaceBound();
+  const t0 = performance.now();
+  let sum = 0;
+  const add = (id: string, x: number) => {
+    if (!(x > 0) || !c.active.includes(id)) return;
+    const r = RULE.get(id)!;
+    const v = r.weight * ACTIVE_FACTORS[r.group] * Math.min(1, x);
+    sum += v;
+    if (detail) detail[id] = (detail[id] ?? 0) + v;
+  };
+  const ramp = (id: string, x: number) => rampOf(RULE.get(id)!, x);
+  const heightOf = (f: number) => ACTIVE_FH.first + (Math.max(1, f) - 1) * ACTIVE_FH.floor;
+
+  let g = SPACE_CACHE.get(buildings);
+  if (!g) {
+    g = spaceGeom(c.raster, buildings);
+    SPACE_CACHE.set(buildings, g);
+  }
+  add('C1', ramp('C1', g.rest));
+  add('C2', Math.max(0, 0.5 - g.largest) / 0.5);
+
+  // Teile mit Höhe und nach außen zeigenden Kanten
+  const parts: { q: V[]; b: number; H: number }[] = [];
+  buildings.forEach((b, i) => b.parts.forEach((p) => parts.push({ q: p.quad, b: i, H: heightOf(floors[i]) })));
+  const facades = parts.flatMap((p, pi) => {
+    const m0 = centroidOf([p.q]);
+    return p.q.map((a, k) => {
+      const b = p.q[(k + 1) % p.q.length];
+      const L = dist(a, b);
+      const d = L > 0 ? mul(sub(b, a), 1 / L) : { x: 1, y: 0 };
+      let n = { x: d.y, y: -d.x };
+      const m = mul(add2(a, b), 0.5);
+      if (dot(sub(m, m0), n) < 0) n = mul(n, -1);
+      return { a, b, m, d, n, L, pi };
+    });
+  });
+
+  // C4 gegenüberliegende Fassaden: Abstand gegen die Höhe
+  let worst = 0;
+  for (let i = 0; i < facades.length; i++) {
+    const f1 = facades[i];
+    if (f1.L < FACING_OVERLAP) continue;
+    for (let j = i + 1; j < facades.length; j++) {
+      const f2 = facades[j];
+      if (f2.pi === f1.pi || f2.L < FACING_OVERLAP || dot(f1.n, f2.n) > -0.95) continue;
+      const gap = dot(sub(f2.m, f1.m), f1.n);
+      if (gap <= 1 || gap > FACING_MAX) continue;
+      const t = [dot(sub(f2.a, f1.a), f1.d), dot(sub(f2.b, f1.a), f1.d)].sort((x, y) => x - y);
+      if (Math.min(f1.L, t[1]) - Math.max(0, t[0]) < FACING_OVERLAP) continue;
+      const H = Math.max(parts[f1.pi].H, parts[f2.pi].H);
+      worst = Math.max(worst, 1 - gap / H);
+    }
+  }
+  add('C4', ramp('C4', worst));
+
+  // C6 Licht-Ersatz: Südfassaden, deren Strahl zur Mittagssonne ein zu hohes Hindernis trifft
+  const south = c.sun.south;
+  let lenS = 0, lenBlocked = 0;
+  const obstacles = [...parts.map((p) => ({ q: p.q, H: p.H, pi: parts.indexOf(p) })), ...c.solids.map((x) => ({ q: x.polygon, H: x.height, pi: -1 }))];
+  for (const f of facades) {
+    if (f.L < 3 || dot(f.n, south) < 0.5) continue;
+    lenS += f.L;
+    const hw = parts[f.pi].H * WINDOW_SHARE;
+    const o = add2(f.m, mul(f.n, 0.05));
+    let blocked = false;
+    for (const ob of obstacles) {
+      if (ob.pi === f.pi || ob.H <= hw) continue;
+      const t = rayHit(o, south, ob.q);
+      if (t > 0.5 && (ob.H - hw) * c.sun.factor > t) {
+        blocked = true;
+        break;
+      }
+    }
+    if (blocked) lenBlocked += f.L;
+  }
+  if (lenS > 0) add('C6', ramp('C6', lenBlocked / lenS));
+
+  // C5 hoher Bau südlich des Freiraums
+  if (g.centre && buildings.length > 1) {
+    const lo = Math.min(...floors), hi = Math.max(...floors);
+    if (hi >= lo + 2) {
+      const k = floors.indexOf(hi);
+      const cc = centroidOf(buildings[k].parts.map((p) => p.quad));
+      if (dot(sub(cc, g.centre), south) > SOUTH_OF_FREE) add('C5', 1);
+    }
+  }
+  siteStats.space++;
+  siteStats.spaceMs += performance.now() - t0;
+  return sum;
+}
+
+/** Abstand entlang des Strahls bis zum Rand des Vielecks (Infinity = kein Treffer) */
+function rayHit(o: V, d: V, q: V[]): number {
+  let best = Infinity;
+  for (let k = 0; k < q.length; k++) {
+    const a = q[k], b = q[(k + 1) % q.length];
+    const e = sub(b, a);
+    const den = d.x * e.y - d.y * e.x;
+    if (Math.abs(den) < 1e-9) continue;
+    const w = sub(a, o);
+    const t = (w.x * e.y - w.y * e.x) / den;
+    const u = (w.x * d.y - w.y * d.x) / den;
+    if (t > 0 && u >= 0 && u <= 1 && t < best) best = t;
+  }
+  return best;
+}
+
+/** Rasterteil von S2: Restflächen (Öffnen mit REST_RADIUS) und größte zusammenhängende Freifläche */
+function spaceGeom(r: SiteRaster, buildings: readonly SiteBuilding[]): SpaceGeom {
+  const { nx, ny, x0, y0, cell } = r;
+  const N = nx * ny;
+  // 0 = Hindernis (Gebäude, Baum, Reservierung), 1 = frei in der Zone, 2 = außen (offen)
+  const g = buf('g', N);
+  g.set(r.free);
+  for (const b of buildings)
+    for (const p of b.parts) {
+      let qx0 = Infinity, qy0 = Infinity, qx1 = -Infinity, qy1 = -Infinity;
+      for (const v of p.quad) {
+        qx0 = Math.min(qx0, v.x); qy0 = Math.min(qy0, v.y); qx1 = Math.max(qx1, v.x); qy1 = Math.max(qy1, v.y);
+      }
+      const i0 = Math.max(0, Math.floor((qx0 - x0) / cell)), i1 = Math.min(nx - 1, Math.floor((qx1 - x0) / cell));
+      const j0 = Math.max(0, Math.floor((qy0 - y0) / cell)), j1 = Math.min(ny - 1, Math.floor((qy1 - y0) / cell));
+      for (let j = j0; j <= j1; j++)
+        for (let i = i0; i <= i1; i++) if (g[j * nx + i] !== BLOCKED && pointInPolygon({ x: x0 + (i + 0.5) * cell, y: y0 + (j + 0.5) * cell }, p.quad)) g[j * nx + i] = BLOCKED;
+    }
+  // Abstand zum nächsten Hindernis (Chamfer, zwei Durchläufe), dann Kern = weiter als REST_RADIUS, dann Abstand zum Kern
+  const D1 = chamfer(g, nx, ny, cell, (v) => v === BLOCKED, buf('d1', N));
+  const core = buf('core', N);
+  for (let k = 0; k < N; k++) core[k] = g[k] !== BLOCKED && D1[k] >= REST_RADIUS ? 1 : 0;
+  const D2 = chamfer(core, nx, ny, cell, (v) => v === 1, buf('d2', N));
+  let inside = 0, rest = 0;
+  for (let k = 0; k < N; k++) {
+    if (g[k] !== FREE) continue;
+    inside++;
+    if (D2[k] > REST_RADIUS) rest++;
+  }
+  // größte zusammenhängende Freifläche in der Zone (4er-Nachbarschaft)
+  const seen = buf('seen', N);
+  seen.fill(0, 0, N);
+  const stack = buf('stack', N);
+  let largest = 0, centre: V | null = null;
+  for (let k0 = 0; k0 < N; k0++) {
+    if (g[k0] !== FREE || seen[k0]) continue;
+    let top = 0, size = 0, sx = 0, sy = 0;
+    stack[top++] = k0;
+    seen[k0] = 1;
+    while (top) {
+      const k = stack[--top];
+      size++;
+      const i = k % nx, j = (k / nx) | 0;
+      sx += i;
+      sy += j;
+      if (i > 0 && g[k - 1] === FREE && !seen[k - 1]) { seen[k - 1] = 1; stack[top++] = k - 1; }
+      if (i < nx - 1 && g[k + 1] === FREE && !seen[k + 1]) { seen[k + 1] = 1; stack[top++] = k + 1; }
+      if (j > 0 && g[k - nx] === FREE && !seen[k - nx]) { seen[k - nx] = 1; stack[top++] = k - nx; }
+      if (j < ny - 1 && g[k + nx] === FREE && !seen[k + nx]) { seen[k + nx] = 1; stack[top++] = k + nx; }
+    }
+    if (size > largest) {
+      largest = size;
+      centre = { x: x0 + (sx / size + 0.5) * cell, y: y0 + (sy / size + 0.5) * cell };
+    }
+  }
+  return { rest: inside ? rest / inside : 0, largest: inside ? largest / inside : 1, centre };
+}
+
+/** Chamfer-Abstand (m) jeder Zelle zur nächsten Quellzelle */
+const BUF = { d1: new Float32Array(0), d2: new Float32Array(0), core: new Uint8Array(0), seen: new Uint8Array(0), stack: new Int32Array(0), g: new Uint8Array(0) };
+function buf<K extends keyof typeof BUF>(k: K, n: number): (typeof BUF)[K] {
+  if (BUF[k].length < n) (BUF as Record<string, unknown>)[k] = new (BUF[k].constructor as new (n: number) => (typeof BUF)[K])(n);
+  return BUF[k];
+}
+
+function chamfer(src: Uint8Array, nx: number, ny: number, cell: number, isSource: (v: number) => boolean, D: Float32Array): Float32Array {
+  const N = nx * ny;
+  const a = cell, b = cell * Math.SQRT2;
+  for (let k = 0; k < N; k++) D[k] = isSource(src[k]) ? 0 : 1e9;
+  for (let j = 0; j < ny; j++)
+    for (let i = 0; i < nx; i++) {
+      const k = j * nx + i;
+      let d = D[k];
+      if (i > 0) d = Math.min(d, D[k - 1] + a);
+      if (j > 0) {
+        d = Math.min(d, D[k - nx] + a);
+        if (i > 0) d = Math.min(d, D[k - nx - 1] + b);
+        if (i < nx - 1) d = Math.min(d, D[k - nx + 1] + b);
+      }
+      D[k] = d;
+    }
+  for (let j = ny - 1; j >= 0; j--)
+    for (let i = nx - 1; i >= 0; i--) {
+      const k = j * nx + i;
+      let d = D[k];
+      if (i < nx - 1) d = Math.min(d, D[k + 1] + a);
+      if (j < ny - 1) {
+        d = Math.min(d, D[k + nx] + a);
+        if (i < nx - 1) d = Math.min(d, D[k + nx + 1] + b);
+        if (i > 0) d = Math.min(d, D[k + nx - 1] + b);
+      }
+      D[k] = d;
+    }
+  return D;
 }

@@ -1,6 +1,6 @@
 // Grundstückskontext S0 und Regeltabelle (Dok. 121 §10/§11, Schritt R1): noch ohne Wirkung auf die Wahl
 import { describe, expect, it } from 'vitest';
-import { SITE_RULES, rampOf, siteBound, siteContext, siteTerms, withSite } from '../src/siteRules.js';
+import { SITE_RULES, rampOf, siteBound, siteContext, siteSpace, siteTerms, withSite } from '../src/siteRules.js';
 import { generateOnParcel, setSiteContextSink } from '../src/generate.js';
 import { makeZone } from './helpers.js';
 import type { SiteContext } from '../src/siteRules.js';
@@ -145,4 +145,29 @@ describe('Lageglieder S1 (R2)', () => {
       expect(d.D2).toBeGreaterThan(0);
     });
   });
+});
+
+describe('Freiraum und Licht S2 (R3)', () => {
+  const z = sq(-50, -35, 100, 70);
+  const ctx = siteContext({ ...base, zone: z, streets: [{ a: z[0], b: z[1], half: 8 }], neighbours: [] });
+  const fh = { first: 3, floor: 3 };
+  const blk = (x: number, y: number, w: number, h: number) => ({ shape: 'slab', points: [{ x, y }, { x: x + w, y }], closed: false, parts: [{ quad: sq(x, y, w, h), dir: { x: 1, y: 0 } }] });
+  it('enger Abstand gegenüberliegender Fassaden wird belastet (C4), weiter Hof nicht', () => {
+    withSite(ctx, 'targets', fh, () => {
+      const narrow: Record<string, number> = {}, wide: Record<string, number> = {};
+      siteSpace([blk(-45, -30, 90, 12), blk(-45, -12, 90, 12)], [4, 4], narrow);
+      siteSpace([blk(-45, -30, 90, 12), blk(-45, 18, 90, 12)], [4, 4], wide);
+      expect(narrow.C4 ?? 0).toBeGreaterThan(0);
+      expect(wide.C4 ?? 0).toBe(0);
+    });
+  });
+  it('hoher Riegel südlich vor einer Zeile verschattet sie (C6), niedriger nicht', () => {
+    withSite(ctx, 'targets', fh, () => {
+      const hi: Record<string, number> = {}, lo: Record<string, number> = {};
+      siteSpace([blk(-45, -30, 90, 12), blk(-45, 0, 90, 12)], [10, 4], hi);
+      siteSpace([blk(-45, -30, 90, 12), blk(-45, 0, 90, 12)], [3, 4], lo);
+      expect(hi.C6 ?? 0).toBeGreaterThan(lo.C6 ?? 0);
+    });
+  });
+  it('ohne Kontext 0', () => expect(siteSpace([blk(0, 0, 10, 10)], [3])).toBe(0));
 });

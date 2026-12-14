@@ -24,7 +24,7 @@ const inputs = { setbackRules: { enabled: true, factor: 0.4, minDepth: 3 }, targ
 for (const c of CASES) {
   const t: number[] = [];
   let res: any;
-  if (eng.siteStats) Object.assign(eng.siteStats, { computed: 0, skipped: 0, ms: 0 });
+  if (eng.siteStats) Object.assign(eng.siteStats, { computed: 0, skipped: 0, ms: 0, space: 0, spaceMs: 0 });
   for (let r = 0; r < runs; r++) {
     const t0 = performance.now();
     res = eng.generateOnParcel({ generativeZone: c.zone, inputs, plotraObjects: [], contextBuildings: c.ctx, seed: 0, variation: 0, deferGarage: true });
@@ -35,7 +35,7 @@ for (const c of CASES) {
   const gfa = bs.reduce((s: number, b: any) => s + (eng.buildingTotals(b).gfa ?? 0), 0);
   const area = Math.abs(c.zone.footprint.polygon.reduce((s: number, p: P, i: number, a: P[]) => s + p.x * a[(i + 1) % a.length].y - a[(i + 1) % a.length].x * p.y, 0) / 2);
   const form = bs.map((b: any) => (b.footprint.type === 'polygon' ? 'Vieleck' : `${b.footprint.points.length - 1}S${b.footprint.closed ? 'o' : ''}`)).join(' ');
-  const st = eng.siteStats ? ` · S1 ${Math.round(eng.siteStats.computed / runs)}× (${(eng.siteStats.ms / runs).toFixed(1)} ms), gespart ${Math.round(eng.siteStats.skipped / runs)}` : '';
+  const st = eng.siteStats ? ` · S1 ${Math.round(eng.siteStats.computed / runs)}× (${(eng.siteStats.ms / runs).toFixed(1)} ms), gespart ${Math.round(eng.siteStats.skipped / runs)} · S2 ${Math.round((eng.siteStats.space ?? 0) / runs)}× (${((eng.siteStats.spaceMs ?? 0) / runs).toFixed(1)} ms)` : '';
   console.log(`${c.name.padEnd(20)} ${t[t.length >> 1].toFixed(0).padStart(5)} ms · GFZ ${(gfa / area).toFixed(2)} · ${bs.length} Geb. [${form}]${st}`);
   if (svgDir) {
     const poly = c.zone.footprint.polygon;
