@@ -352,29 +352,41 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     return [Math.max(2, Math.ceil((n * 1.0 + 1.35) / grid)), Math.max(2, Math.ceil((Math.max(1, n - 1) * 1.0 + 0.7 * n + 1.35) / grid))];
   };
   {
-    const [wd, wh] = wcAxes(Math.ceil(floorPersons / wcSets));
-    const need = (floorPersons <= 10 ? 2 : wd + wh) * grid;
-    const all = inset.filter((z) => z.kind === 'Middle' && zoneFrame(z).f.L >= 4 * grid - 1e-6);
-    // nur Stücke, in die die ganze Anlage passt; sonst das längste
-    const fit = all.filter((z) => zoneFrame(z).f.L >= need - 1e-6);
+    const all = inset.filter((z) => z.kind === 'Middle' && zoneFrame(z).f.L >= 2 * grid - 1e-6);
+    const Lz = (z: ZoneT) => zoneFrame(z).f.L;
     const dCore = (z: ZoneT) => (coreQ.length ? Math.min(...coreQ.map((cq) => len(sub(centroid(cq), centroid(z.quad))))) : 0);
-    if (fit.length) {
-      for (const z of [...fit].sort((a, b) => dCore(a) - dCore(b))) {
-        if (wcZones.size >= wcSets) break;
-        if ([...wcZones.keys()].some((o) => len(sub(centroid(o.quad), centroid(z.quad))) < 20)) continue;
-        wcZones.set(z, 'both');
+    const dist = (a: ZoneT, b: ZoneT) => len(sub(centroid(a.quad), centroid(b.quad)));
+    const cand = [...all].sort((a, b) => dCore(a) - dCore(b));
+    // n Anlagen vollständig verteilen: je Anlage ein Stück für Damen + Herren, sonst ein Paar (Damen, Herren) beidseits des Kerns
+    // (≤ 25 m auseinander); Anlagen ≥ 20 m auseinander. Gelingt das nicht, weniger, dafür größere Anlagen.
+    const allocate = (n: number, partial: boolean): Map<ZoneT, 'both' | 'D' | 'H'> | null => {
+      const [wd, wh] = wcAxes(Math.ceil(floorPersons / n));
+      const need = (floorPersons <= 10 ? 2 : wd + wh) * grid;
+      const m = new Map<ZoneT, 'both' | 'D' | 'H'>();
+      const ok = (z: ZoneT) => !m.has(z) && [...m.keys()].every((o) => dist(o, z) >= 20);
+      for (let k = 0; k < n; k++) {
+        const one = cand.find((z) => ok(z) && Lz(z) >= need - 1e-6);
+        if (one) { m.set(one, 'both'); continue; }
+        let pair: [ZoneT, ZoneT] | null = null;
+        if (floorPersons > 10)
+          for (const d of cand) {
+            if (!ok(d) || Lz(d) < wd * grid - 1e-6) continue;
+            const h = cand.find((x) => x !== d && ok(x) && Lz(x) >= wh * grid - 1e-6 && dist(x, d) <= 25);
+            if (h) { pair = [d, h]; break; }
+          }
+        if (pair) { m.set(pair[0], 'D'); m.set(pair[1], 'H'); continue; }
+        if (!partial) return null;
+        const last = cand.find((z) => ok(z) && Lz(z) >= Math.min(wd, wh) * grid - 1e-6);
+        if (last) m.set(last, 'both');
       }
-    } else {
-      // keine Mittelzone fasst die ganze Anlage: Damen und Herren beidseits des Kerns (die zwei kernnächsten Stücke)
-      const near = [...all].sort((a, b) => dCore(a) - dCore(b)).slice(0, 2);
-      if (near.length === 2 && floorPersons > 10) {
-        wcZones.set(near[0]!, 'D');
-        wcZones.set(near[1]!, 'H');
-      } else if (near.length) wcZones.set(near[0]!, 'both');
-    }
+      return m;
+    };
+    let got: Map<ZoneT, 'both' | 'D' | 'H'> | null = null;
+    for (let n = wcSets; n >= 1 && !got; n--) got = allocate(n, false);
+    for (const [z, r] of got ?? allocate(1, true) ?? []) wcZones.set(z, r);
   }
   const roles = [...wcZones.values()];
-  const setPersons = Math.ceil(floorPersons / Math.max(1, roles.filter((r) => r === 'both').length + (roles.includes('D') ? 1 : 0)));
+  const setPersons = Math.ceil(floorPersons / Math.max(1, roles.filter((r) => r === 'both').length + roles.filter((r) => r === 'D').length));
   // Nebenräume des Geschosses: Teeküche je 60, Kopie je 80, Besprechung je 40 Personen – auf die Mittelzonen mit dem meisten freien
   // Platz verteilt (jede Art höchstens einmal je Stück, Nutzer 15.12.2026: keine doppelte Teeküche nebeneinander)
   const svcZones = new Map<ZoneT, OfficeRoomKind[]>();
@@ -425,6 +437,7 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     }
   }
 
+  let osSpecial = 0;
   for (const z of inset) {
     const q = z.quad;
     const { f, fk, onFacade } = zoneFrame(z);
@@ -568,8 +581,24 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
       for (let u = grid * 1.5; u + 1.6 / 2 + MOVE_D <= f.L - 0.05; u += pitch) groups.push(u);
       const rows = Math.max(0, Math.min(2, Math.floor((f.D - 0.6) / (2 * DESK_W + 0.2 + 0.6))));
       let wp = 0;
-      for (const uc of groups) {
+      // Zonierung im Open Space (Hypar-Muster, Dok. 122; Nutzer 15.12.2026 „Kommunikations- und Ruhezonen“): ab 6 Gruppen ersetzt
+      // jede 6. Gruppe ein Sonderfeld im Wechsel – Besprechungsinsel, Lounge, Fokusboxen (Ruhe)
+      const inV = sub(at(f, 0, 1), at(f, 0, 0));
+      const put = (type: string, uu: number, vv: number, dep: V, ww: number, dd: number) => {
+        const back = at(f, uu, vv), dir = { x: dep.y, y: -dep.x };
+        furniture.push({ type, back: rp(back), rotation: r4(degOf(dir)), w: ww, d: dd, at: rp(add(back, mul(dep, dd / 2))) });
+      };
+      const special = ['meeting', 'lounge', 'focus'] as const;
+      let si = 0;
+      for (const [gi, uc] of groups.entries()) {
         if (uc - DESK_D - MOVE_D < 0.05) continue;
+        if (groups.length >= 6 && gi % 6 === 5 && f.D >= 4.2) {
+          const kind = special[si++ % special.length]!;
+          if (kind === 'meeting') put('konferenztisch', uc, f.D / 2 - 0.55, inV, 2.4, 1.1);
+          else if (kind === 'lounge') put('sitzgruppe', uc, f.D / 2 - 1.2, inV, 2.4, 2.4);
+          else for (const o of [-0.65, 0.65]) put('fokusbox', uc + o, f.D - 0.05, mul(inV, -1), 1.2, 1.2);
+          continue;
+        }
         for (let r = 0; r < rows; r++) {
           const v0 = 0.6 + r * (2 * DESK_W + 0.8);
           // zwei Paare: Tische längs v, Rücken an Rücken an der Mittellinie u = uc
@@ -601,6 +630,35 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
       // Stirnseiten: Durchgang zu Zonen derselben Einheit (Open Space über Eck, Mittelzone am Kopf)
       sideDoor(0, -1, at(f, f.L / 2, f.D / 2));
       sideDoor(f.L, 1, at(f, f.L / 2, f.D / 2));
+      // Innenband (zwischen Hauptgang vor den Tischgruppen und der Rückwand): Sonderfelder zwischen den Gruppen im Wechsel –
+      // Lounge, Besprechungsinsel, Fokusboxen, Stauraum; nie vor einer Tür (1,5 m frei)
+      {
+        const vDesk = rows ? 0.6 + rows * (2 * DESK_W + 0.8) - 0.8 : 0.6;
+        const v0 = vDesk + 1.2, band = f.D - INNER_WALL / 2 - v0;
+        const ownDoors = doors.filter((d) => pointInRing(d.at, q) || len(sub(d.at, centroid(q))) < Math.max(f.L, f.D));
+        const clear = (p: V) => ownDoors.every((d) => len(sub(d.at, p)) >= 1.5);
+        const back = f.D - INNER_WALL / 2;
+        const kinds = ['lounge', 'meeting', 'focus', 'storage'] as const;
+        let ki = osSpecial;
+        if (band >= 1.0)
+          for (let k = 0; k + 1 < groups.length; k++) {
+            const uc = (groups[k]! + groups[k + 1]!) / 2;
+            for (let t = 0; t < kinds.length; t++) {
+              const kind = kinds[(ki + t) % kinds.length]!;
+              const need = kind === 'storage' ? 0.5 : kind === 'focus' ? 1.3 : 2.5;
+              if (band < need) continue;
+              const pts = kind === 'focus' ? [uc - 0.65, uc + 0.65] : [uc];
+              if (!pts.every((u) => clear(at(f, u, back - need / 2)))) continue;
+              if (kind === 'lounge') put('sitzgruppe', uc, back - 2.45, inV, 2.4, 2.4);
+              else if (kind === 'meeting') put('konferenztisch', uc, back - 2.45, inV, 2.4, 2.3);
+              else if (kind === 'focus') for (const u of pts) put('fokusbox', u, back, mul(inV, -1), 1.2, 1.2);
+              else put('regal', uc, back, mul(inV, -1), 2.4, 0.45);
+              ki = (ki + t + 1) % kinds.length;
+              break;
+            }
+          }
+        osSpecial = ki;
+      }
       continue;
     }
 
