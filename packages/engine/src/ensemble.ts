@@ -119,7 +119,7 @@ const HEAD_MAX_DEG = 65;
 /** Ecke einer Straße: Knie eines Winkels höchstens so weit vom Auslöser (m, zusätzlich zu Rand und Tiefe) */
 const CORNER_REACH = 10;
 /** Gegenwinkel: Knie so weit (m) von der Ecke nach innen versuchen (spitze Ecken, schräge Nachbarkanten) */
-const KNEE_SHIFTS = [0, 5, 10, 15];
+const KNEE_SHIFTS = [0, 8, 15];
 /** Endauswahl: andere Rollen dürfen so viel schlechter sein als das beste Ensemble */
 const PICK_SLACK = 0.06;
 /** Grundflächenzahl, um die herum die Geschosszahlen der Suche liegen */
@@ -151,6 +151,19 @@ export function ensembleRoles(inp: Pick<EnsembleInput, 'site' | 'allowed'>): Rol
     if (e.kind === 'firewall' && e.length >= 8 && (slab || L)) roles.push({ kind: 'firewall', id: `anbau${i}`, deg: e.dirDeg, at: mul(add(e.a, e.b), 0.5), edge: { a: e.a, b: e.b, half: 0, normal: e.normal }, height: e.neighbourHeight ?? undefined });
   });
   if (L) for (const t of site.triggers) if (t.kind === 'streetCorner') roles.push({ kind: 'corner', id: `ecke@${t.at.x.toFixed(0)},${t.at.y.toFixed(0)}`, at: t.at });
+  // Winkel an den übrigen Ecken (Nutzer 15.12.2026: „die L-Winkel sind fast immer eine gute Typologie“): Innenwinkel 75…120°,
+  // beide Kanten lang genug für einen Schenkel; Schenkel entlang beliebiger Kanten (Kennung „gegenwinkel“)
+  if (L) {
+    const n = site.edges.length;
+    for (let i = 0; i < n; i++) {
+      const prev = site.edges[(i - 1 + n) % n], e = site.edges[i];
+      const at = e.a;
+      if (roles.some((r) => r.kind === 'corner' && r.at && dist(r.at, at) < 2)) continue;
+      const a = interiorAngle(prev.a, at, e.b);
+      if (a < 75 || a > 120 || Math.min(prev.length, e.length) < LEG_MIN + 10) continue;
+      roles.push({ kind: 'corner', id: `gegenwinkel@${at.x.toFixed(0)},${at.y.toFixed(0)}`, at });
+    }
+  }
   roles.push({ kind: 'fill', id: 'fuellung' });
   return roles;
 }
@@ -317,12 +330,15 @@ function cornerElls(inp: EnsembleInput, at: V, area: V[], soft: { q: V[]; g: num
   const reach = d + inp.depth + CORNER_REACH;
   const es = inp.site.edges.filter((e) => (!streetsOnly || e.kind === 'street') && Math.min(dist(e.a, at), dist(e.b, at)) < 1);
   const out: Omit<EnsembleHouse, 'role' | 'floors'>[] = [];
+  // Knie nach innen nur an schiefen Ecken (rechtwinklig passt der Winkel schon an der Ecke)
+  const skew = es.length === 2 && Math.abs(90 - Math.min(Math.abs(norm180(es[0].dirDeg - es[1].dirDeg)), 180 - Math.abs(norm180(es[0].dirDeg - es[1].dirDeg)))) > 5;
+  const shifts = !streetsOnly && skew ? KNEE_SHIFTS : [0];
   for (const e of es) {
     const [t0, t1] = lateralRange(area, e.dirDeg);
     const eT = dot(e.a, nrmOf(e.dirDeg));
     const w = dep(e.dirDeg);
     const t = Math.abs(eT - t0) < Math.abs(eT - t1) ? t0 + w / 2 + 0.05 : t1 - w / 2 - 0.05;
-    out.push(...ells(area, soft, inp.trees, e.dirDeg, [t], es.filter((o) => o !== e).map((o) => o.dirDeg).concat(norm180(e.dirDeg + 90)), dep, needFoot, inwardOf(area, e), streetsOnly ? [0] : KNEE_SHIFTS).filter((c) => dist(c.points[1], at) <= reach && (streetsOnly || dist(c.points[1], c.points[2]) >= LEG_MIN)));
+    out.push(...ells(area, soft, inp.trees, e.dirDeg, [t], es.filter((o) => o !== e).map((o) => o.dirDeg).concat(norm180(e.dirDeg + 90)), dep, needFoot, inwardOf(area, e), shifts).filter((c) => dist(c.points[1], at) <= reach && (streetsOnly || dist(c.points[1], c.points[2]) >= LEG_MIN)));
   }
   return out;
 }
@@ -664,6 +680,8 @@ export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): 
         let grown = false;
         for (const role of roles) {
           if (role.kind !== 'fill' && s.used.has(role.id)) continue;
+          // Winkel an freien Ecken: höchstens zwei je Ensemble (Gegenwinkel), nicht als Füllung des vierten Hauses
+          if (role.id.startsWith('gegen') && (s.houses.length >= 3 || s.houses.filter((h) => h.role.id.startsWith('gegen')).length >= 2)) continue;
           // Kopf nur als erstes Haus (er braucht die Spitze frei)
           if (role.kind === 'head' && s.houses.length) continue;
           const need = inp.target - s.gfa;
