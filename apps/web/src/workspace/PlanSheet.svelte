@@ -46,7 +46,7 @@
   import { rotationToRad } from '../lib/util/geo';
   import { autoViewAngle, houseViewAngle, viewTf } from '../lib/workspace/planOrientation';
   import { overviewFrameRings, sheetFrame } from '../lib/workspace/sheetFrame';
-  import { EG_BLOCK, groundPlansOf, isGroundBlock } from '../lib/workspace/groundFloorModel';
+  import { EG_BLOCK, groundPlansOf, isGroundBlock, upperCoreOp } from '../lib/workspace/groundFloorModel';
   import { isBasementBlock } from '../lib/workspace/basementModel';
   import { STAFFEL_BLOCK, isStaffelBlock } from '../lib/workspace/groundBlock';
   import { garageOwner, ugPlansOf } from '../lib/workspace/planSpots.svelte';
@@ -605,6 +605,22 @@
   }
   function pushOp(blockIndex: number, op: PlanOp): boolean {
     if (!building) return false;
+    // EG: Kernwände gehören zum Treppenhaus aller Geschosse (Nutzer 13.12.2026) – die Verschiebung gilt dem Regelgeschoss darüber,
+    // EG und UG leiten sich neu ab und übernehmen ihre Bearbeitungen ohne Rückfrage (wie nach dem Verschieben der Rampe)
+    if (isGroundBlock(blockIndex) && groundGp) {
+      const eg = groundPlans?.find((g) => g.blockIndex === blockIndex)?.variant;
+      const ub = blockIndex - EG_BLOCK;
+      const up = effectivePlans(building).find((x) => x.blockIndex === ub);
+      const upOp = eg && up ? upperCoreOp(eg, up.variant, op) : undefined;
+      if (upOp !== undefined) {
+        if (!upOp || !up) { planEditor.rejected = { key: planEditKey(building.id, blockIndex), op: op.op, at: Date.now() }; return false; }
+        planEditor.begin(building.id, ub, up.base);
+        if (!planEditor.push(building.id, ub, upOp)) { planEditor.rejected = { key: planEditKey(building.id, blockIndex), op: op.op, at: Date.now() }; return false; }
+        planEditor.rampMoved(building.id);
+        editBlock = blockIndex;
+        return true;
+      }
+    }
     editBlock = blockIndex;
     return planEditor.push(building.id, blockIndex, op);
   }
@@ -3720,7 +3736,7 @@
             {#if sel.chain?.line && !wl && !lockReason}<span class="hint" title={t('The whole straight wall line moves; walls joining from the side lengthen or shorten. Hold Alt when grabbing to move only this piece.')}>{t('Whole wall line · Alt: this piece only')}</span>{/if}
           {:else if sel?.kind === 'room' && sel.common}
             <span class="wall-label">{t('Stairwell')}</span>
-            <span class="hint">{isGroundBlock(sel.blockIndex) ? t('The stairwell runs through all floors and stays fixed on this floor.') : t('Drag the cross in the middle to move the whole stairwell with stair, landing and lift; drag a wall bar to move that wall.')}</span>
+            <span class="hint">{isGroundBlock(sel.blockIndex) ? t('The stairwell runs through all floors: select a stairwell wall to move it on all floors.') : t('Drag the cross in the middle to move the whole stairwell with stair, landing and lift; drag a wall bar to move that wall.')}</span>
           {:else if sel?.kind === 'room'}
             {#key sel.id}
               <input class="room-name" type="text" maxlength="80" value={sel.room.label} title={t('Room name')} aria-label={t('Room name')} onchange={(e) => renameRoom(e.currentTarget.value)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />

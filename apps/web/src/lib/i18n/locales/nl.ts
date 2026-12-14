@@ -5693,6 +5693,7 @@ const dict: Record<string, string> = {
   "Balconies and loggias in the living area": "Balkons en loggia's in het woonoppervlak",
   "one quarter (usual)": "een kwart (gebruikelijk)",
   "one half (maximum)": "de helft (maximaal)",
-  "Balconies ½": "Balkons ½"
+  "Balconies ½": "Balkons ½",
+  "The stairwell runs through all floors: select a stairwell wall to move it on all floors.": "Het trappenhuis loopt door alle verdiepingen: selecteer een kernwand om het op alle verdiepingen te verplaatsen."
 };
 export default dict;

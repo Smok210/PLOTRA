@@ -10,6 +10,7 @@
 import { derivedKey } from './derivedKey';
 import type { FpDraw, FpModel, FpModelDoor, FpModelRoom, FpModelWall, FpModelWindow, FpUnit, FpVariant, PtM } from './floorPlanDto';
 import { parseFpModel } from './floorPlanDto';
+import type { PlanOp } from './planEdit';
 import { faceSeed, graphAndFaces, type Face } from '../planGraph/faces';
 import { toBuilding, toModelPt } from '../planGraph/sync';
 import type { GroundFloorPlan, GroundRoom, GroundRoomKind } from './groundFloorPlan';
@@ -23,6 +24,7 @@ import polygonClipping, { type Polygon } from 'polygon-clipping';
 const area2 = (r: readonly (readonly number[])[]): number => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += r[j]![0]! * r[i]![1]! - r[i]![0]! * r[j]![1]!; return a; };
 
 import { EG_BLOCK } from './groundBlock';
+import { plansWithCoreMoves } from './coreMoves';
 export { EG_BLOCK, isGroundBlock } from './groundBlock';
 
 type Plans = readonly { blockIndex: number; variant: FpVariant }[];
@@ -54,7 +56,123 @@ function hit(p: Pt, u: Pt, a: Pt, b: Pt): Pt | null {
  * EG-Varianten je Abschnitt mit Gewerbe-EG (Abschnittsnummer EG_BLOCK + Abschnitt); Abschnitte, deren Regelgeschoss kein einfaches
  * Modell hat (mehrere Teilstücke, schiefe Ecke), fehlen – dort bleibt das EG ein reines Anzeigeblatt.
  */
-export function groundFloorVariants(gp: GroundFloorPlan, plans: Plans, wallT: number): { blockIndex: number; variant: FpVariant }[] {
+type Seg = { a: Pt; b: Pt; t: number; core: boolean };
+/** Teilweise überdeckende Stücke auf einer Linie vereinigen (siehe groundVariant); `eg` wird verändert */
+function mergeCollinear(eg: Seg[]): void {
+  const TOL = 0.02;
+  const along = (s: Seg, p: Pt): number => { const d = sub(s.b, s.a), L = len(d); return ((p[0] - s.a[0]) * d[0] + (p[1] - s.a[1]) * d[1]) / L; };
+  const onLine = (s: Seg, o: Seg): boolean => {
+    const d = sub(s.b, s.a), e = sub(o.b, o.a);
+    if (Math.abs(cross(d, e)) / (len(d) * len(e)) > 0.01) return false;
+    return [o.a, o.b].every((p) => Math.abs(cross(d, sub(p, s.a))) / len(d) < TOL);
+  };
+  const at = (s: Seg, t: number): Pt => { const d = sub(s.b, s.a), L = len(d); return rp([s.a[0] + (d[0] / L) * t, s.a[1] + (d[1] / L) * t]); };
+  const made = new Set<Seg>();
+  const ends0 = new Map<Seg, Pt[]>();
+  for (let again = true; again;) {
+    again = false;
+    for (let i = 0; i < eg.length && !again; i++) {
+      for (let j = i + 1; j < eg.length && !again; j++) {
+        const s = eg[i]!, o = eg[j]!;
+        if (!onLine(s, o)) continue;
+        const L = len(sub(s.b, s.a));
+        const t0 = Math.min(along(s, o.a), along(s, o.b)), t1 = Math.max(along(s, o.a), along(s, o.b));
+        const ov = Math.min(L, t1) - Math.max(0, t0);
+        if (ov <= TOL) continue;
+        // ganz enthalten: bleibt für den Filter unten (Stärke und Kern gehen auf die längere über)
+        if ((t0 >= -1e-3 && t1 <= L + 1e-3) || (t0 <= 1e-3 && t1 >= L - 1e-3)) continue;
+        const out: Seg[] = [];
+        if (s.core !== o.core) {
+          // Kern bleibt, die andere Wand nur außerhalb des Kerns
+          const core = s.core ? s : o, rest = s.core ? o : s;
+          const c0 = Math.min(along(rest, core.a), along(rest, core.b)), c1 = Math.max(along(rest, core.a), along(rest, core.b));
+          const RL = len(sub(rest.b, rest.a));
+          out.push(core);
+          if (c0 > 0.05) out.push({ ...rest, a: rest.a, b: at(rest, c0) });
+          if (c1 < RL - 0.05) out.push({ ...rest, a: at(rest, c1), b: rest.b });
+        } else {
+          // (alte Enden bleiben Knoten: Querwände schlossen dort über die Endpunkt-Toleranz an)
+          const ends = [...(ends0.get(s) ?? [s.a, s.b]), ...(ends0.get(o) ?? [o.a, o.b])];
+          const m: Seg = { a: at(s, Math.min(0, t0)), b: at(s, Math.max(L, t1)), t: Math.max(s.t, o.t), core: s.core };
+          ends0.set(m, ends);
+          out.push(m);
+        }
+        eg.splice(j, 1);
+        eg.splice(i, 1, ...out);
+        for (const x of out) made.add(x);
+        again = true;
+      }
+    }
+  }
+  // vereinigte Stücke an den Stößen anderer Wände teilen (je Raum eine Wand, wie im Regelgeschoss)
+  for (const s of [...made]) {
+    if (!eg.includes(s) || s.core) continue;
+    const L = len(sub(s.b, s.a));
+    const cuts = [...new Set([...eg.filter((o) => o !== s && !onLine(s, o)).flatMap((o) => [o.a, o.b]), ...(ends0.get(s) ?? [])].filter((p) => Math.abs(cross(sub(s.b, s.a), sub(p, s.a))) / L < TOL).map((p) => along(s, p)).filter((t) => t > 0.05 && t < L - 0.05).map((t) => Math.round(t * 1000) / 1000))].sort((x, y) => x - y);
+    if (!cuts.length) continue;
+    const ts = [0, ...cuts, L];
+    const parts = ts.slice(1).map((t, k) => ({ ...s, a: k === 0 ? s.a : at(s, ts[k]!), b: k === ts.length - 2 ? s.b : at(s, t) }));
+    eg.splice(eg.indexOf(s), 1, ...parts);
+  }
+}
+
+/**
+ * Freies Wandende knapp neben einer Kernecke (Trennwand des EG an der Außenseite der Kernwand statt an ihrer Achse, Spalt ≈ eine
+ * Wandstärke – Nutzer 13.12.2026): ein kurzes Stück derselben Wand schließt den Spalt, sonst hingen die Räume beiderseits über den
+ * Spalt zusammen (eingeschnürte Fläche: der Gang neben dem Kern gehörte zur Gewerbeeinheit, keine Wand ließ sich verschieben)
+ */
+function closeCoreGaps(eg: Seg[]): void {
+  const touches = (p: Pt, self: Seg) => eg.some((o) => o !== self && ([o.a, o.b].some((q) => len(sub(q, p)) < 0.02) || lineDist(p, o.a, o.b).d < 0.02 && lineDist(p, o.a, o.b).s > 0.001 && lineDist(p, o.a, o.b).s < 0.999));
+  const corners = eg.filter((o) => o.core).flatMap((o) => [o.a, o.b]);
+  const add: Seg[] = [];
+  for (const s of eg) {
+    if (s.core) continue;
+    for (const p of [s.a, s.b]) {
+      if (touches(p, s)) continue;
+      let best: Pt | null = null, bd = 0.35;
+      for (const c of corners) { const d = len(sub(c, p)); if (d > 0.02 && d < bd) { bd = d; best = c; } }
+      if (best) add.push({ a: rp(p), b: rp(best), t: s.t, core: false });
+    }
+  }
+  eg.push(...add);
+}
+
+/**
+ * Kernwand im EG verschoben (Nutzer 13.12.2026: „Auch Kernwände sollten sich verschieben lassen und automatisch in allen Geschossen
+ * anpassen“): das Treppenhaus läuft durch alle Geschosse, die Operation gilt der gleichliegenden Kernwand des Regelgeschosses
+ * (`upper`, bearbeiteter Stand). EG und UG leiten sich daraus neu ab. undefined: keine Operation an einer Kernwand (bleibt im EG);
+ * null: Kernwand, aber keine Entsprechung oben bzw. eine andere Operation an ihr (abgelehnt).
+ */
+export function upperCoreOp(eg: FpVariant, upper: FpVariant, op: PlanOp): PlanOp | null | undefined {
+  const id = 'id' in op && typeof op.id === 'string' ? op.id : null;
+  const ep = (parseFpModel(eg) ?? [])[0];
+  const w = id && ep ? ep.walls.find((x) => x.id === id) : undefined;
+  if (!w || w.kind !== 'kern') return undefined;
+  if (op.op !== 'core.move' && op.op !== 'wall.move') return null;
+  const d = sub(w.b, w.a), L = len(d);
+  if (!(L > 0)) return null;
+  const same = (a: FpModel['frame'], b: FpModel['frame']) => JSON.stringify(a) === JSON.stringify(b);
+  const ups = parseFpModel(upper) ?? [];
+  let best: { id: string; sign: number; ov: number } | null = null;
+  for (const p of [...ups.filter((x) => same(x.frame, ep!.frame)), ...ups.filter((x) => !same(x.frame, ep!.frame))]) {
+    for (const o of p.walls) {
+      if (o.kind !== 'kern') continue;
+      const e = sub(o.b, o.a), M = len(e);
+      if (!(M > 0) || Math.abs(cross(d, e)) / (L * M) > 0.02) continue;
+      if ([o.a, o.b].some((q) => Math.abs(cross(d, sub(q, w.a))) / L > 0.05)) continue;
+      const t0 = dot(sub(o.a, w.a), d) / L, t1 = dot(sub(o.b, w.a), d) / L;
+      const ov = Math.min(L, Math.max(t0, t1)) - Math.max(0, Math.min(t0, t1));
+      if (ov > 0.05 && (!best || ov > best.ov)) best = { id: o.id, sign: Math.sign(dot(d, e)), ov };
+    }
+    if (best) break;
+  }
+  if (!best) return null;
+  return op.op === 'core.move' ? { op: 'core.move', id: best.id, delta: op.delta * best.sign } : { op: 'wall.move', id: best.id, delta: op.delta * best.sign };
+}
+
+export function groundFloorVariants(gp: GroundFloorPlan, plans0: Plans, wallT: number): { blockIndex: number; variant: FpVariant }[] {
+  // Kern im Regelgeschoss verschoben: Treppe und Podest an der neuen Lage (coreMoves.ts)
+  const plans = plansWithCoreMoves(plans0);
   const drw = groundFloorDrawing(gp, plans, wallT);
   const out: { blockIndex: number; variant: FpVariant }[] = [];
   for (const bl of gp.blocks) {
@@ -117,6 +235,12 @@ function groundVariant(bl: GroundFloorPlan['blocks'][number], upper: FpVariant, 
     if (same) { same.t = Math.max(same.t, w.t); same.core ||= w.kind === 'core'; continue; }
     eg.push({ a: rp(a), b: rp(b), t: w.t, core: w.kind === 'core' });
   }
+  // Stücke auf derselben Linie, die sich teilweise überdecken (Trennwand des Regelgeschosses über zwei EG-Räume, deren eigene Wände
+  // daneben auf derselben Achse liegen – Nutzer 13.12.2026: „Nicht alle Wände im EG lassen sich verschieben“, zwei Wände übereinander
+  // sperrten einander): zu einer Wand vereinigt, an den Stößen anderer Wände geteilt. Eine Kernwand behält ihr Stück, die andere
+  // Wand nur, was über den Kern hinausreicht.
+  mergeCollinear(eg);
+  closeCoreGaps(eg);
   // Stücke, die ganz in einer längeren Wand liegen, entfallen
   const inside = (s: (typeof eg)[number], o: (typeof eg)[number]) => {
     if (s === o) return false;
@@ -124,11 +248,15 @@ function groundVariant(bl: GroundFloorPlan['blocks'][number], upper: FpVariant, 
     if (len(sub(s.b, s.a)) > L + 1e-3) return false;
     return [s.a, s.b].every((p) => { const q = lineDist(p, o.a, o.b); return q.d < 0.01 && q.s > -0.002 && q.s < 1.002; });
   };
-  const inner = eg.filter((s) => !eg.some((o) => inside(s, o)));
+  // (deckungsgleiche Stücke – nach dem Teilen vereinigter Wände möglich – schlössen sich gegenseitig aus: das erste bleibt, mit dem Kern
+  // bzw. der größeren Stärke)
+  const same = (s: (typeof eg)[number], o: (typeof eg)[number]) => inside(s, o) && inside(o, s);
+  const inner = eg.filter((s, i) => !eg.some((o, j) => inside(s, o) && (!same(s, o) || (o.core !== s.core ? o.core : o.t !== s.t ? o.t > s.t : j < i))));
+  for (const s of inner) for (const o of eg) if (o !== s && same(s, o)) { s.t = Math.max(s.t, o.t); s.core ||= o.core; }
 
   const walls0: FpModelWall[] = [
     ...outer,
-    ...inner.map((w, i): FpModelWall => ({ id: `e${i + 1}`, a: w.a, b: w.b, thickness: w.t, kind: w.core ? 'kern' : 'innen', tragend: w.core || w.t >= 0.2, ...(w.core ? { fixed: true } : {}) }))
+    ...inner.map((w, i): FpModelWall => ({ id: `e${i + 1}`, a: w.a, b: w.b, thickness: w.t, kind: w.core ? 'kern' : 'innen', tragend: w.core || w.t >= 0.2 }))
   ];
   const { faces } = graphAndFaces(walls0 as never);
   // Räume: je Fläche der EG-Raum an derselben Stelle; Flächen im Kern des EG (Treppe, Podest, Aufzug) sind der Treppenraum
