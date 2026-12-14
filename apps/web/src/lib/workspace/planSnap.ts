@@ -14,6 +14,21 @@
 // der Griff, der am besten passt, und das ganze Objekt um dieselbe Verschiebung bewegt.
 
 export type SnapPt = readonly [number, number];
+
+/** Rasterstufen (m): Baurichtmaß 6,25 cm, beim Hineinzoomen feiner bis 1 mm (CAD-Genauigkeit, Nutzer 14.12.2026) */
+export const GRID_STEPS_M: readonly number[] = [0.0625, 0.01, 0.005, 0.001];
+/** kleinster Rasterschritt, der am Bildschirm noch mindestens so viele Pixel misst */
+export const GRID_MIN_PX = 5;
+/**
+ * Rasterschritt für den Maßstab `scale` (m je Bildschirmpixel): 6,25 cm, solange ein feinerer Schritt keine 5 px misst – im
+ * üblichen Ausschnitt also wie bisher; erst stark vergrößert (Bildbreite unter ~2 m) rastet das Raster auf 1 cm, 5 mm und 1 mm.
+ */
+export function gridStepFor(scale: number): number {
+  let step = GRID_STEPS_M[0]!;
+  if (!(scale > 0)) return step;
+  for (const s of GRID_STEPS_M) if (s / scale >= GRID_MIN_PX) step = s;
+  return step;
+}
 export type SnapKind = 'endpoint' | 'intersection' | 'midpoint' | 'perpendicular' | 'face' | 'extension' | 'parallel' | 'angle' | 'step15' | 'grid';
 
 /** alle Fangarten in Prioritätsfolge (höchste zuerst) */

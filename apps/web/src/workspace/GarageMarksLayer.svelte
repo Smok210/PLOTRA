@@ -19,7 +19,7 @@
   let { garages, tf, ink, fill, arrows = true }: Props = $props();
 
   type R = readonly (readonly [number, number])[];
-  const d = (r: R, close = true) => r.map(([x, y], i) => { const [X, Y] = tf(x, y); return `${i ? 'L' : 'M'}${X.toFixed(2)} ${Y.toFixed(2)}`; }).join(' ') + (close ? 'Z' : '');
+  const d = (r: R, close = true) => r.map(([x, y], i) => { const [X, Y] = tf(x, y); return `${i ? 'L' : 'M'}${X.toFixed(3)} ${Y.toFixed(3)}`; }).join(' ') + (close ? 'Z' : '');
   const marks = $derived(garageMarks(arrows ? garages.flatMap((g) => g.lanes ?? []) : [], [], 1.5, RAMP_SLOPE));
   const laneMarks = $derived(garages.flatMap((g) => (g.ramp ? [rampLaneMarks({ ramp: g.ramp, bend: g.bend ?? null })] : [])));
 </script>

@@ -1,3 +1,11 @@
+<script lang="ts" module>
+  import type { FpModel } from '@plotra/planedit/floorPlanDto';
+  import type { LockReason as LR } from '../lib/workspace/planLock';
+  type WallHit = { id: string; lock: LR | null; ring: { x: number; y: number }[] };
+  const HITS = new WeakMap<object, WallHit[]>();
+  const HITS_UG = new WeakMap<object, WallHit[]>();
+</script>
+
 <script lang="ts">
   import { loggiaDrawings, variantLoggias } from '../lib/workspace/loggiaDraw';
   import { balconyEditable, balconyPolygon, isRecess, loggiaFloorArea } from '@plotra/planedit/planBalcony';
@@ -133,20 +141,27 @@
     return out;
   });
   /** Greifflächen der verschiebbaren Innenwände (Bearbeitungsmodus): das Wandband aus dem (bearbeiteten) Modell */
+  /** Greifflächen je Teilstück gemerkt (Messung 14.12.2026: wallLock aller Wände lief bei jedem Zugschritt, ~3 ms je Bild) */
+  const hitsOf = (p: FpModel, ug: boolean) => {
+    const memo = ug ? HITS_UG : HITS;
+    let h = memo.get(p);
+    if (!h) memo.set(p, (h = p.walls.filter((w) => isEditableWall(w) || (w.kind === 'schacht' && w.thickness > 0) || (ug && w.kind === 'aussen')).map((w) => {
+              const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+              const h = w.thickness / 2;
+              // nicht verschiebbar (Kette über eine feste Wand, kein Spielraum): wählbar (löschen, Tür), mit Hinweis beim Überfahren
+              // UG-Außenwand (Nutzer 13.12.2026: „Außenwände im UG lassen sich immer noch nicht bearbeiten“): wählbar, die Leiste zeigt das
+              // Verschieben über die Garage
+              return { id: w.id, lock: ug && w.kind === 'aussen' && /^w\d+$/.test(w.id) ? null : wallLock(p, w), ring: [fpWallPoint(w, 0, -h), fpWallPoint(w, len, -h), fpWallPoint(w, len, h), fpWallPoint(w, 0, h)].map((q) => fpModelToBuilding(p.frame, q)) };
+            })));
+    return h;
+  };
   const wallHits = $derived(
     !editing
       ? items.map(() => [])
       : items.map(({ variant }) =>
           (parseFpModel(variant) ?? [])
             .filter((p) => !p.skew?.rectified)
-            .flatMap((p) => p.walls.filter((w) => isEditableWall(w) || (w.kind === 'schacht' && w.thickness > 0) || (ugOuter && w.kind === 'aussen')).map((w) => {
-              const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
-              const h = w.thickness / 2;
-              // nicht verschiebbar (Kette über eine feste Wand, kein Spielraum): wählbar (löschen, Tür), mit Hinweis beim Überfahren
-              // UG-Außenwand (Nutzer 13.12.2026: „Außenwände im UG lassen sich immer noch nicht bearbeiten“): wählbar, die Leiste zeigt das
-              // Verschieben über die Garage
-              return { id: w.id, lock: ugOuter && w.kind === 'aussen' && /^w\d+$/.test(w.id) ? null : wallLock(p, w), ring: [fpWallPoint(w, 0, -h), fpWallPoint(w, len, -h), fpWallPoint(w, len, h), fpWallPoint(w, 0, h)].map((q) => fpModelToBuilding(p.frame, q)) };
-            }))
+            .flatMap((p) => hitsOf(p, ugOuter))
         )
   );
   /**

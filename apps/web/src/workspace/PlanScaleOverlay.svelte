@@ -12,7 +12,7 @@
   import { isCadOverlay } from '../lib/cad/cadOverlay';
   import { planFitter } from '../lib/workspace/planFit.svelte';
   import { getWorkspace } from '../lib/workspace/context';
-  import { formatNumber } from '../lib/util/math';
+  import { formatLength, formatNumber } from '../lib/util/math';
   import { t } from '../lib/i18n/index.svelte';
   import Button from '../components/ui/Button.svelte';
   import type { ContextBuildingNormalized, Point2 } from '../lib/types';
@@ -365,7 +365,7 @@
     {/if}
   </svg>
   {#each shapes.segs as s, k (k)}
-    <div class="len hk-num {s.kind}" class:live={s.live} style:left="{s.m.x}px" style:top="{s.m.y}px">{formatNumber(s.len, 2)} m</div>
+    <div class="len hk-num {s.kind}" class:live={s.live} style:left="{s.m.x}px" style:top="{s.m.y}px">{formatLength(s.len)} m</div>
   {/each}
 {/if}
 <div class="cal-box" role="status" aria-live="polite">

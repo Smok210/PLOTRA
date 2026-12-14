@@ -5,12 +5,12 @@
 import type { FpModel, FpModelPt, FpUnit, FpVariant } from './floorPlanDto';
 import type { PlanOp } from './planEditTypes';
 import { applyPlanOps } from './planEdit';
-import { isEditableWall, MIN_CLEAR_M, toLocal, wallChain, WALL_GRID_M } from './planWall';
+import { isEditableWall, MIN_CLEAR_M, toLocal, wallChain } from './planWall';
 import { graphCapable, nodeLock, type TrimRange } from './planGraphOps';
 import { graphAndFaces } from '../planGraph/faces';
 import { hostOf, wallAxis } from '../planGraph/graph';
 import { lastGraphFailure } from '../planGraph/sync';
-import { closestOnSegment, lineIntersect, snapAngle, snapPoint, SNAP_RADIUS_PX, type AngleCandidate, type SnapKind, type SnapPt, type SnapResult, type SnapSegment } from './planSnap';
+import { closestOnSegment, gridStepFor, lineIntersect, snapAngle, snapPoint, SNAP_RADIUS_PX, type AngleCandidate, type SnapKind, type SnapPt, type SnapResult, type SnapSegment } from './planSnap';
 import type { SnapGeom, SnapOpts } from './planSnapBind';
 import { polar, segLen, trimSegment, MIN_PIECE_M, type DPt, type Seg } from './planDraw';
 import { normDelta, rotatePoint } from './planRotate';
@@ -129,7 +129,7 @@ export function snapDrawPoint(ctx: DrawSnapCtx, q: DPt, o: SnapOpts): SnapResult
     const r = kinds.size ? snapPoint({ pointer: q, segments: segs, points: ctx.pts, kinds, scale: o.scale, radiusPx: o.radiusPx, constraint: { origin: b, dir: nn }, trackDirs: ctx.geom.trackDirs }) : null;
     if (r?.kind) return r;
     const t = (q[0] - b[0]) * nn[0] + (q[1] - b[1]) * nn[1];
-    const step = grid ? WALL_GRID_M : 0.001;
+    const step = grid ? gridStepFor(o.scale) : 0.001;
     const tt = Math.round(t / step) * step;
     return none([b[0] + nn[0] * tt, b[1] + nn[1] * tt]);
   }
@@ -143,7 +143,7 @@ export function snapDrawPoint(ctx: DrawSnapCtx, q: DPt, o: SnapOpts): SnapResult
       const r = all.size ? snapPoint({ pointer: q, segments: segs, points: ctx.pts, kinds: all, scale: o.scale, radiusPx: o.radiusPx, constraint: { origin: base, dir }, trackDirs: ctx.geom.trackDirs }) : null;
       if (r?.kind) return { ...r, dir };
       const t = (q[0] - base[0]) * dir[0] + (q[1] - base[1]) * dir[1];
-      const step = grid ? WALL_GRID_M : 0.001;
+      const step = grid ? gridStepFor(o.scale) : 0.001;
       const tt = Math.round(t / step) * step;
       return { ...none([base[0] + dir[0] * tt, base[1] + dir[1] * tt]), dir };
     }
@@ -155,7 +155,7 @@ export function snapDrawPoint(ctx: DrawSnapCtx, q: DPt, o: SnapOpts): SnapResult
     });
     if (r.kind) return r;
   }
-  if (base) return none(polar(base, q, grid ? WALL_GRID_M : 0.001));
+  if (base) return none(polar(base, q, grid ? gridStepFor(o.scale) : 0.001));
   return none([Math.round(q[0] * 1000) / 1000, Math.round(q[1] * 1000) / 1000]);
 }
 
@@ -307,7 +307,7 @@ export function snapNodeDrag(ctx: NodeDragCtx, q: DPt, o: SnapOpts): { op: PlanO
     if (kinds.size) snap = snapPoint({ pointer: q, segments: ctx.geom.segments, kinds, scale: o.scale, radiusPx: o.radiusPx, base: end.other, refDirs: [], angles: { extraDeg: ctx.geom.facadeDeg }, constraint: { origin: end.host.A, dir: d }, trackDirs: ctx.geom.trackDirs });
     if (snap?.kind) to = snap.point;
     else {
-      const step = grid ? WALL_GRID_M : 0.001;
+      const step = grid ? gridStepFor(o.scale) : 0.001;
       const t = (q[0] - end.p[0]) * d[0] + (q[1] - end.p[1]) * d[1];
       const tt = Math.round(t / step) * step;
       to = [end.p[0] + d[0] * tt, end.p[1] + d[1] * tt];
@@ -413,7 +413,7 @@ export function snapWallTrim(ctx: TrimDragCtx, q: DPt, o: SnapOpts): { op: PlanO
     }
   }
   if (!snap) {
-    const step = kinds.has('grid') ? WALL_GRID_M : 0.001;
+    const step = kinds.has('grid') ? gridStepFor(o.scale) : 0.001;
     len = clamp(Math.round(len / step) * step);
     const p = at(len);
     snap = { point: p, delta: [p[0] - q[0], p[1] - q[1]], kind: kinds.has('grid') ? 'grid' : null, handle: 0, marker: null, dir: null, guides: [] };

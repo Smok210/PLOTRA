@@ -29,6 +29,15 @@ export function roundDisplay(value: number, decimalPlaces: number): string {
   return (Math.round(value * t) / t).toFixed(0);
 }
 
+/**
+ * Länge in m für Maße im Grundriss-Editor: auf den Zentimeter (2 Stellen), mit Millimetern (3 Stellen), sobald das Maß nicht auf volle
+ * Zentimeter aufgeht – CAD-Genauigkeit ohne überall eine dritte Stelle (Nutzer 14.12.2026)
+ */
+export function formatLength(m: number): string {
+  const mm = Math.round(m * 1000);
+  return formatNumber(m, mm % 10 === 0 ? 2 : 3);
+}
+
 /** Tausendertrenner nach Sprache (de „10.965“, en „10,965“). */
 export function formatNumber(value: number, decimalPlaces = 0): string {
   const s = roundDisplay(value, decimalPlaces);
