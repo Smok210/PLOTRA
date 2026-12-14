@@ -1235,6 +1235,59 @@ function buildingToModel(frame: FloorPlanModelDTO['frame'], q: XY): ModelPt {
 }
 
 /**
+ * Bauteilmodell durch eine Abbildung des Gebäuderahmens schicken, die Linien längs und quer zur Achse gerade lässt (Gelenk-Scherung
+ * engine mitreWarp, Nutzer 13.12.2026: an schrägen Fugen blieb das Modell rechteckig – die App zeichnete die Wände rechtwinklig, die
+ * Räume schräg, Flügel eines Verbunds überlappten an der Fuge). Wände: Achsenpunkte; Türen, Fenster, Öffnungen: Mitte abgebildet und
+ * auf die neue Achse gelegt; Möbel und Freisitze: Rückseitenmitte abgebildet, Drehung um die der Bezugswand (Möbel ohne Bezugswand bleiben); Räume: Punkt im Raum.
+ * Der Rahmen bleibt (lokale Koordinaten werden neu berechnet). Nettoflächen bleiben (die Scherung erhält sie).
+ */
+export function warpModel(md: FloorPlanModelDTO, f: (p: PtM) => PtM): FloorPlanModelDTO {
+  const fr = md.frame;
+  const W = (q: ModelPt): ModelPt => buildingToModel(fr, f(modelToBuilding(fr, q)));
+  const walls = new Map(md.walls.map((w) => [w.id, w]));
+  const nw = new Map(md.walls.map((w) => [w.id, { ...w, a: W(w.a), b: W(w.b) }]));
+  const axis = (w: { a: ModelPt; b: ModelPt }) => {
+    const dx = w.b[0] - w.a[0], dy = w.b[1] - w.a[1];
+    const l = Math.hypot(dx, dy) || 1;
+    return { l, d: [dx / l, dy / l] as const, n: [-dy / l, dx / l] as const };
+  };
+  /** Lage t (m ab a) und Abstand off (links positiv) an der Wand id → neue Lage und Abstand, Drehung der Wand (Grad) */
+  const along = (id: string | null, t: number, off: number): { t: number; offset: number; rot: number } | null => {
+    const w0 = id ? walls.get(id) : undefined;
+    const w1 = id ? nw.get(id) : undefined;
+    if (!w0 || !w1) return null;
+    const A0 = axis(w0);
+    const A1 = axis(w1);
+    const q = W([w0.a[0] + A0.d[0] * t + A0.n[0] * off, w0.a[1] + A0.d[1] * t + A0.n[1] * off]);
+    const dx = q[0] - w1.a[0], dy = q[1] - w1.a[1];
+    const rot = ((Math.atan2(A1.d[1], A1.d[0]) - Math.atan2(A0.d[1], A0.d[0])) * 180) / Math.PI;
+    return { t: r3(dx * A1.d[0] + dy * A1.d[1]), offset: r3(dx * A1.n[0] + dy * A1.n[1]), rot };
+  };
+  const onWall = <T extends { wallId: string; t: number }>(o: T): T => {
+    const a = along(o.wallId, o.t, 0);
+    return a ? { ...o, t: a.t } : o;
+  };
+  const out: FloorPlanModelDTO = {
+    ...md,
+    walls: md.walls.map((w) => nw.get(w.id)!),
+    doors: md.doors.map(onWall),
+    windows: md.windows.map(onWall),
+    ...(md.openings ? { openings: md.openings.map(onWall) } : {}),
+    furniture: md.furniture.map((x) => {
+      const a = along(x.refWallId, x.t, x.offset);
+      return a ? { ...x, t: a.t, offset: a.offset, rotation: r3(x.rotation + a.rot) } : x;
+    }),
+    balconies: md.balconies.map((x) => {
+      const a = along(x.facadeWallId, x.t, x.offset);
+      return a ? { ...x, t: a.t, offset: a.offset } : x;
+    }),
+    rooms: md.rooms.map((r) => ({ ...r, at: W(r.at) })),
+  };
+  if (md.linings) out.linings = md.linings.map((l) => ({ ...l, poly: l.poly.map(W) }));
+  return out;
+}
+
+/**
  * Eine Wand (Achse A–B, Stärke t, gebäudelokal) an den Gebäudefugen kürzen wie die Zeichnung (clipAtParty): längs der Fuge bleibt der
  * Teil diesseits (Achse in der Mitte des Rests, Stärke = Rest), quer zur Fuge endet die Achse auf ihr. Behalten wird (q − p)·n ≤ 0.
  */

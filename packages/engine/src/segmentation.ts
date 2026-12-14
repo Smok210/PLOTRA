@@ -82,7 +82,7 @@ export function obtuseLegGrowth(dPrev: V, dNext: V, hPrev: number, hNext: number
  * Abweichung bis zur Grenze der Begradigung (12°); stumpfe Ecken werden beim Begradigen nicht kürzer. Arm bei 90°: Schenkel − halbe
  * Tiefe − Stirnfuge (0,15 m).
  */
-const ACUTE_GROW_DEG: [number, number] = [1, 12];
+const ACUTE_GROW_DEG: [number, number] = [1, 30.01];
 const ACUTE_ARM_MIN = 4.0;
 const ARM_END_FACE = 0.15;
 export function acuteLegGrowth(dPrev: V, dNext: V, width: number, leg: number): number {

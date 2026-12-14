@@ -40,6 +40,16 @@ it.skipIf(!process.env.REAL_FLOORPLAN)('Knicke im echten Grundrissgenerator: Gel
       const off = near.map((p: any) => Math.abs((p.x - c1.x) * nJ.x + (p.y - c1.y) * nJ.y));
       expect(near.length).toBeGreaterThanOrEqual(2);
       expect(Math.max(0, ...off)).toBeLessThan(0.02);
+      // Bauteilmodell (das die App zeichnet) mitgeschert: eine Außenwand am Ende liegt parallel zur Fuge (Nutzer 13.12.2026)
+      const models: any[] = job.blocks[i].plan?.variants?.[0]?.model ?? [];
+      const toB = (fr: any, q: number[]) => ({ x: fr.o.x + (fr.ox.x - fr.o.x) * 0.01 * q[0]! + (fr.oy.x - fr.o.x) * 0.01 * q[1]!, y: fr.o.y + (fr.ox.y - fr.o.y) * 0.01 * q[0]! + (fr.oy.y - fr.o.y) * 0.01 * q[1]! });
+      const endWalls = models.flatMap((md) => md.walls.filter((w: any) => w.kind === 'aussen').map((w: any) => [toB(md.frame, w.a), toB(md.frame, w.b)]))
+        .filter(([a, b]: any) => (a.x - c0.x) * d.x + (a.y - c0.y) * d.y > L - 3 && (b.x - c0.x) * d.x + (b.y - c0.y) * d.y > L - 3 && Math.hypot(b.x - a.x, b.y - a.y) > 3);
+      expect(endWalls.length).toBeGreaterThanOrEqual(1);
+      for (const [a, b] of endWalls) {
+        const l = Math.hypot(b.x - a.x, b.y - a.y);
+        expect(Math.abs(((b.x - a.x) * nJ.x + (b.y - a.y) * nJ.y) / l)).toBeLessThan(0.01);
+      }
     });
     expect(building.detailing.blocks.some((bl: any) => bl.typologyId.endsWith('_corner'))).toBe(false);
     for (const b of job.blocks) expect(b.plan?.variants?.[0]?.units?.length ?? 0).toBeGreaterThan(0);

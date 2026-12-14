@@ -486,6 +486,8 @@ export interface SkewModelOptions {
 const MAX_CUTS = 2;
 /** Kern starr in einer Lage (kein Trapezkern), Nutzer 11.12.2026 */
 const RECT_CORE = true;
+/** Kernwände durch die Innenecke liegen fest (Innenecke Kern = Innenecke Fassade) */
+const PIN_CORE_CORNER = true;
 
 export type SkewModelResult = { after: FloorPlanVariantDTO; info: string[]; trapez: string[] } | { unsafe: string[] };
 
@@ -678,6 +680,15 @@ export function skewModelVariant(vIn: FloorPlanVariantDTO, bends: readonly SkewB
     if (!pr.rigid && !(RECT_CORE && pr.kind === 'landing')) continue;
     const ls = [...new Set(pr.edges.filter((e): e is { line: number; off: number } => !!e).map((e) => e.line))];
     for (let i = 1; i < ls.length; i++) uf.union(ls[0]!, ls[i]!);
+  }
+  // Kernwände, an denen Lauf oder Aufzug anliegen, gehen mit ihnen (Nutzer 13.12.2026: „Ecktreppenhaus rechtwinklig und die Winkel in
+  // den Wohnungen ausgleichen“): an spitzen Ecken lag sonst die Kernwand zur Wohnung des zweiten Schenkels in dessen Lage und der Kern
+  // wurde zum Trapez; so bleibt der Kern ein Rechteck, den Keil nimmt die Wohnung auf
+  if (RECT_CORE) {
+    for (const c of contacts) {
+      const own = polys[c.poly]!.edges[c.edge];
+      if (own && lines[c.wall.line]?.rank === KIND_RANK.kern) uf.union(own.line, c.wall.line);
+    }
   }
   const compIx = new Map<number, number>();
   const compOf = (lineId: number): number => {
@@ -981,6 +992,20 @@ function solve(F: BendFrame, lines: readonly Line[], polys: readonly PolyRef[], 
     const anchor = add(l.p0, mul(l.dir, (l.lo + l.hi) / 2));
     return { lage: lageOfLine[l.id]!, anchor, tau: F.disp(anchor, l.pinned ? 0 : sA, l.pinned ? 0 : sB), w: l.pinned ? 0 : 1 };
   });
+  // Innenecke des Kerns = Innenecke der Fassade (Nutzer 13.12.2026, wie Leipziger 1): Kernwände, deren Achse durch die Innenecke P
+  // läuft (Verlängerung der Innenfassaden), liegen fest – nur die Drehung ihrer Lage um P, kein Gleiten mit dem Verschiebungsfeld
+  if (PIN_CORE_CORNER) {
+    for (const l of lines) {
+      if (l.pseudo || l.rank !== KIND_RANK.kern) continue;
+      const s = dot(sub(F.P, l.p0), l.dir);
+      const foot = add(l.p0, mul(l.dir, s));
+      if (len(sub(F.P, foot)) > l.thick / 2 + 0.25 || s < l.lo - 0.6 || s > l.hi + 0.6) continue;
+      const b = lineBody[l.id]!;
+      b.anchor = foot;
+      b.tau = sub(F.T(b.lage, foot), foot);
+      b.w = 0;
+    }
+  }
   // Fassaden exakt: Verschiebung der Lage quer, längs der Fassade mit dem Feld (Öffnungen, Balkone)
   for (const l of lines) {
     if (!l.facade) continue;
