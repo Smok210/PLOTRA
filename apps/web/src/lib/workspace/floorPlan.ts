@@ -143,7 +143,8 @@ export function unitFloors(b: BuildingObject): number[] {
   if (pinwheelFan(b) && b.detailing.type === 'basic') return b.detailing.floors.flatMap((f, i) => (f.functionId === 'apartments' ? [i] : []));
   if (b.detailing.type !== 'detailed') return [];
   const s = new Set<number>();
-  for (const m of (b.detailing.meshDatas ?? []) as MD[]) if (m.properties.type === 'apartment' || m.properties.type === 'commercial') s.add(m.properties.floorIndex);
+  // Bürogeschosse mit Zonenplan (Dok. 121 N3) zeigt das Blatt als Grundriss (officeFloorModel.ts)
+  for (const m of (b.detailing.meshDatas ?? []) as MD[]) if (m.properties.type === 'apartment' || m.properties.type === 'commercial' || (m.properties.type === 'room' && (m.properties as { officeForm?: string }).officeForm)) s.add(m.properties.floorIndex);
   return [...s].filter((f) => f >= 0).sort((a, b) => a - b);
 }
 

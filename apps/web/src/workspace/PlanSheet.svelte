@@ -48,7 +48,8 @@
   import { overviewFrameRings, sheetFrame } from '../lib/workspace/sheetFrame';
   import { EG_BLOCK, groundPlansOf, isGroundBlock, upperCoreOp } from '../lib/workspace/groundFloorModel';
   import { isBasementBlock } from '../lib/workspace/basementModel';
-  import { STAFFEL_BLOCK, isStaffelBlock } from '../lib/workspace/groundBlock';
+  import { OFFICE_BLOCK, STAFFEL_BLOCK, isOfficeBlock, isStaffelBlock } from '../lib/workspace/groundBlock';
+  import { officePlansOf } from '../lib/workspace/officeFloorModel';
   import { garageOwner, ugPlansOf } from '../lib/workspace/planSpots.svelte';
   import { floorName } from '../lib/workspace/floorName';
   import { blockFloors } from '../lib/scene/facade3d';
@@ -220,12 +221,14 @@
       const busy = detailedPlans.running(b.id);
       const g = plan.floor === 0 && !busy && !eg ? groundPlansOf(b, ws.objects, effectivePlans(b)) : null;
       // EG eines Hauses ohne Wohnungen im EG (Gewerbe): immer das EG, nie das Obergeschoss (Browserprüfung 11.12.2026)
-      const f = fl.includes(plan.floor) || g || eg ? plan.floor : (fl[Math.min(1, fl.length - 1)] ?? 0);
+      // Bürogeschoss (Dok. 121 N3) wie im Einzelhaus
+      const o = !g && !eg && !busy ? officePlansOf(b, plan.floor) : null;
+      const f = fl.includes(plan.floor) || g || eg || o ? plan.floor : (fl[Math.min(1, fl.length - 1)] ?? 0);
       const tf = houseTf(b);
       const hf = extractFloor(b, f, busy ? ws.divisionMeshes.get(b.id) : null);
       // EG mit Gewerbe wie im Einzelhaus (Nutzer 10.12.2026: „Bei Alle Häuser sehe ich das Obergeschoss statt Erdgeschoss“); während
       // der Berechnung die vorläufigen Grundrisse wie im Einzelhaus, auch wenn das EG selbst keine Wohnungen hat
-      const det = eg ? [] : g ? groundItems(b.id, g.variants) : busy ? detailedPlans.previews(b) : !hf || !hf.units.length ? [] : plansOnFloor(b, f);
+      const det = eg ? [] : g ? groundItems(b.id, g.variants) : o ? groundItems(b.id, o) : busy ? detailedPlans.previews(b) : !hf || !hf.units.length ? [] : plansOnFloor(b, f);
       return { b, fp: hf, tf, det, busy, eg, gp: g?.gp ?? null, done: new Set(det.map((x) => x.blockIndex)) };
     });
   });
@@ -283,7 +286,11 @@
    * dem EG-Plan im Rahmen des Regelgeschosses (groundFloorModel.ts), Abschnittsnummer EG_BLOCK + Abschnitt
    */
   const ground = $derived.by(() => {
-    if (!building || plan.floor > 0 || calculating) return null;
+    if (!building || calculating) return null;
+    // Bürogeschoss (Dok. 121 N3): Zellen, Open Space und Nebenräume aus dem Zonenplan als bearbeitbarer Grundriss je Abschnitt
+    const office = plan.floor >= 0 && !(plan.floor === 0 && groundPlansOf(building, ws.objects, effectivePlans(building))) ? officePlansOf(building, plan.floor) : null;
+    if (office) return { gp: null, lv: null, owner: null, plans: groundItems(building.id, office) };
+    if (plan.floor > 0) return null;
     if (plan.floor < 0) {
       // UG (basementModel.ts, Nutzer 10.12.2026): 1. UG als Grundriss; Stellplätze und Rampe zeichnet das Blatt zusätzlich
       // gemeinsame Tiefgarage: die Stellplätze führt das erste Haus über ihr, hier nur gezeichnet (planSpots.svelte.ts)
@@ -325,7 +332,7 @@
     return { gp: { ...groundGp, blocks }, plans: pl, wallT: wallOf(pl) };
   });
   /** Abschnitt des Gebäudes zu einer Abschnittsnummer des Editors (EG: EG_BLOCK + Abschnitt) */
-  const srcBlock = (bi: number) => (isStaffelBlock(bi) ? bi - STAFFEL_BLOCK : isBasementBlock(bi) ? -1 : isGroundBlock(bi) ? bi - EG_BLOCK : bi);
+  const srcBlock = (bi: number) => (isOfficeBlock(bi) ? bi - OFFICE_BLOCK : isStaffelBlock(bi) ? bi - STAFFEL_BLOCK : isBasementBlock(bi) ? -1 : isGroundBlock(bi) ? bi - EG_BLOCK : bi);
   /** während der Berechnung: fertige Abschnitte + vorläufig beste Variante der laufenden; danach die gewählten */
   const regular = $derived(!hasUnits || !building ? [] : calculating ? detailedPlans.previews(building) : plansOnFloor(building, plan.floor, false).map((x) => ({ blockIndex: x.blockIndex, plan: x.plan, variant: x.base, frozenOnly: x.frozenOnly })));
   // EG: Abschnitte ohne Gewerbe (Wohnungen im EG) zeigen den Regelgrundriss wie bisher – sonst stünde dort nur die Vorschau der

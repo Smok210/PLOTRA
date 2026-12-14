@@ -85,3 +85,4 @@ export type { GarageRule, GarageGeometry, GarageFinding, RampSectionRule, Garage
 export * from './program.js';
 export * from './halls.js';
 export * from './zoning.js';
+export * from './officeRooms.js';

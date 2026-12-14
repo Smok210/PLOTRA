@@ -78,6 +78,10 @@
       "types": "./dist/program.d.ts",
       "import": "./dist/program.js"
     },
+    "./officeRooms": {
+      "types": "./dist/officeRooms.d.ts",
+      "import": "./dist/officeRooms.js"
+    },
     "./zoning": {
       "types": "./dist/zoning.d.ts",
       "import": "./dist/zoning.js"

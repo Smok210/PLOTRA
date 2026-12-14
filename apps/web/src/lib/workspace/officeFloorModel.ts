@@ -1,0 +1,204 @@
+// Bürogeschoss als bearbeitbarer Grundriss (Dok. 121 §7.4, Stufe N3): aus dem Zonenplan des Generators (N2, Raum-Meshes Work/Middle/
+// Corridor) legt die Engine (officeRooms.ts) Zellen, Open Space, Nebenräume, Türen, Fenster und Arbeitsplätze an. Hier wird daraus je
+// Abschnitt eine Variante mit Bauteilmodell – derselbe Editor (planEdit/planGraph), dieselbe DXF/IFC-Ausgabe wie bei Wohnungen.
+//   – Rahmen = Gebäudekoordinaten (wie das UG, basementModel.ts),
+//   – Räume aus den Flächen zwischen den Wänden (planGraph), Art aus dem Engine-Raum an derselben Stelle,
+//   – Mieteinheiten (≤ 400 m²) als „Wohnungen“ des Modells, Wände zwischen zwei Einheiten sind Trennwände,
+//   – Möbel (Tische, Stühle, Besprechungstisch, Teeküche, WC) mit Bezugswand und Symbolzeichnung.
+// Gespeichert wird die Bearbeitung unter OFFICE_BLOCK + Abschnitt; sie gilt für alle Bürogeschosse des Abschnitts.
+import { officeBlockLayouts, type OfficeLayout, type OfficeRoomKind } from '@plotra/engine/officeRooms';
+import { derivedKey } from './derivedKey';
+import type { FpDraw, FpModel, FpModelDoor, FpModelFurniture, FpModelRoom, FpModelWall, FpModelWindow, FpUnit, FpVariant, PtM } from './floorPlanDto';
+import { faceSeed, graphAndFaces, type Face } from '../planGraph/faces';
+import { furnitureShapes } from './planFurniture';
+import type { BuildingObject } from '../types';
+import { OFFICE_BLOCK } from './groundBlock';
+
+type Pt = [number, number];
+type V = { x: number; y: number };
+
+export const OFFICE_ROOM_TYPE: Record<OfficeRoomKind, string> = { single: 'BUERO', double: 'BUERO', open: 'BUERO', kombi: 'KOMBIZONE', meeting: 'BESPRECHUNG', kitchen: 'TEEKUECHE', copy: 'COPY', wc: 'WC', corridor: 'FLUR', storage: 'NEBENRAUM' };
+export const OFFICE_ROOM_LABEL: Record<OfficeRoomKind, string> = { single: 'Einzelbüro', double: 'Doppelbüro', open: 'Open Space', kombi: 'Kombizone', meeting: 'Besprechung', kitchen: 'Teeküche', copy: 'Kopie', wc: 'WC', corridor: 'Flur', storage: 'Lager' };
+
+const r4 = (n: number) => Math.round(n * 10000) / 10000;
+const P = (p: V): Pt => [r4(p.x), r4(p.y)];
+const sub = (a: Pt, b: Pt): Pt => [a[0] - b[0], a[1] - b[1]];
+const dot = (a: Pt, b: Pt) => a[0] * b[0] + a[1] * b[1];
+const cross = (a: Pt, b: Pt) => a[0] * b[1] - a[1] * b[0];
+const len = (a: Pt) => Math.hypot(a[0], a[1]);
+function pip(p: Pt, r: readonly (readonly number[])[]): boolean {
+  let inside = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const a = r[i]!, b = r[j]!;
+    if (a[1]! > p[1] !== b[1]! > p[1] && p[0] < ((b[0]! - a[0]!) * (p[1] - a[1]!)) / (b[1]! - a[1]!) + a[0]!) inside = !inside;
+  }
+  return inside;
+}
+/** Lage von p zur Achse a→b: längs (m ab a) und quer (links positiv), Länge */
+function onAxis(p: Pt, a: Pt, b: Pt): { t: number; off: number; L: number } {
+  const d = sub(b, a), L = len(d) || 1;
+  const ex = d[0] / L, ey = d[1] / L;
+  const q = sub(p, a);
+  return { t: q[0] * ex + q[1] * ey, off: -q[0] * ey + q[1] * ex, L };
+}
+
+const FRAME: FpModel['frame'] = { o: { x: 0, y: 0 }, ox: { x: 100, y: 0 }, oy: { x: 0, y: 100 } };
+
+/** Variante eines Abschnitts aus seiner Raumaufteilung; null, wenn keine Räume entstehen */
+export function officeVariant(lay: OfficeLayout, block: number, buildingKey: string): FpVariant | null {
+  const walls0: FpModelWall[] = lay.walls.map((w, i) => ({ id: `w${i + 1}`, a: P(w.a), b: P(w.b), thickness: w.t, kind: w.kind, tragend: w.kind === 'aussen' || w.kind === 'kern' }));
+  if (!walls0.some((w) => w.kind === 'aussen' || w.kind === 'kern')) return null;
+  const { faces } = graphAndFaces(walls0 as never);
+  type R = { f: Face; seed: Pt; k: number | null; core: boolean };
+  const rs: R[] = [];
+  for (const f of faces) {
+    if (f.area < 0.3) continue;
+    const seed = faceSeed(f) as Pt;
+    const k = lay.rooms.findIndex((r) => pip(seed, r.ring.map((p) => [p.x, p.y])));
+    rs.push({ f, seed, k: k >= 0 ? k : null, core: k < 0 });
+  }
+  if (!rs.some((r) => r.k !== null)) return null;
+  // Mieteinheiten des Abschnitts, durchnummeriert
+  const unitNo = new Map<number, number>();
+  for (const r of rs) if (r.k !== null) { const u = lay.rooms[r.k]!.unit; if (!unitNo.has(u)) unitNo.set(u, unitNo.size + 1); }
+  const rooms: FpModelRoom[] = [];
+  const roomOf = new Map<R, string>();
+  rs.forEach((r, i) => {
+    const id = `r${i + 1}`;
+    roomOf.set(r, id);
+    const er = r.k !== null ? lay.rooms[r.k]! : null;
+    rooms.push({ id, type: er ? OFFICE_ROOM_TYPE[er.kind] : 'LANDING', unitId: er ? `u${unitNo.get(er.unit)}` : null, wallIds: r.f.wallIds, at: [r4(r.seed[0]), r4(r.seed[1])], areaM2: Math.round(r.f.area * 1000) / 1000 });
+  });
+  const faceSide = (w: FpModelWall, side: 1 | -1): R | undefined => {
+    const d = sub(w.b, w.a), L = len(d) || 1;
+    const m: Pt = [(w.a[0] + w.b[0]) / 2 - (d[1] / L) * side * (w.thickness / 2 + 0.05), (w.a[1] + w.b[1]) / 2 + (d[0] / L) * side * (w.thickness / 2 + 0.05)];
+    return rs.find((r) => r.f.wallIds.includes(w.id) && pip(m, r.f.axis));
+  };
+  const unitOfRoom = (id: string | undefined) => (id ? rooms.find((x) => x.id === id)?.unitId : undefined);
+  const walls: FpModelWall[] = walls0.map((w) => {
+    const L = faceSide(w, 1), Rr = faceSide(w, -1);
+    const lid = L ? roomOf.get(L) : undefined, rid = Rr ? roomOf.get(Rr) : undefined;
+    const lu = unitOfRoom(lid), ru = unitOfRoom(rid);
+    const kind = w.kind === 'innen' && lu && ru && lu !== ru ? 'trenn' : w.kind;
+    const unitId = w.kind === 'innen' && lu && lu === ru ? lu : undefined;
+    return { ...w, kind, ...(kind === 'trenn' ? { thickness: Math.max(w.thickness, 0.15) } : {}), ...(lid ? { roomLeft: lid } : {}), ...(rid ? { roomRight: rid } : {}), ...(unitId ? { unitId } : {}) };
+  });
+  const roomAt = (p: Pt) => { const r = rs.find((x) => pip(p, x.f.axis)); return r ? roomOf.get(r)! : null; };
+  /** Wand, deren Achse durch p läuft und zur Richtung dir parallel ist */
+  const wallAt = (p: Pt, dir: Pt | null, pred: (w: FpModelWall) => boolean) => {
+    let best: { w: FpModelWall; t: number; L: number; d: number } | null = null;
+    for (const w of walls) {
+      if (!pred(w)) continue;
+      const q = onAxis(p, w.a, w.b);
+      if (q.t < -0.05 || q.t > q.L + 0.05) continue;
+      if (dir && Math.abs(cross(dir, sub(w.b, w.a))) / (len(dir) * q.L) > 0.05) continue;
+      const d = Math.abs(q.off);
+      if (d < w.thickness / 2 + 0.15 && (!best || d < best.d)) best = { w, t: q.t, L: q.L, d };
+    }
+    return best;
+  };
+
+  const windows: FpModelWindow[] = [];
+  for (const x of lay.windows) {
+    const hit = wallAt(P(x.at), P(x.dir), (w) => w.kind === 'aussen');
+    if (!hit) continue;
+    const t = Math.min(Math.max(hit.t, x.width / 2 + 0.05), hit.L - x.width / 2 - 0.05);
+    if (windows.some((o) => o.wallId === hit.w.id && Math.abs(o.t - t) < x.width)) continue;
+    const d = sub(hit.w.b, hit.w.a), L = len(d);
+    const inside: Pt = [hit.w.a[0] + (d[0] / L) * t - (d[1] / L) * 0.4, hit.w.a[1] + (d[1] / L) * t + (d[0] / L) * 0.4];
+    const inside2: Pt = [hit.w.a[0] + (d[0] / L) * t + (d[1] / L) * 0.4, hit.w.a[1] + (d[1] / L) * t - (d[0] / L) * 0.4];
+    windows.push({ id: `f${windows.length + 1}`, wallId: hit.w.id, t: r4(t), width: x.width, height: 1.6, sill: 0.85, roomId: roomAt(inside) ?? roomAt(inside2), frenchDoor: false });
+  }
+  const doors: FpModelDoor[] = [];
+  for (const x of lay.doors) {
+    const hit = wallAt(P(x.at), P(x.dir), (w) => w.kind !== 'aussen' && w.kind !== 'virtuell');
+    if (!hit || hit.L < x.width + 0.2) continue;
+    const t = Math.min(Math.max(hit.t, x.width / 2 + 0.1), hit.L - x.width / 2 - 0.1);
+    if (doors.some((o) => o.wallId === hit.w.id && Math.abs(o.t - t) < (o.width + x.width) / 2 + 0.1)) continue;
+    const into = roomAt(P(x.into));
+    doors.push({
+      id: `t${doors.length + 1}`, wallId: hit.w.id, t: r4(t), width: x.width, height: 2.135, clearWidth: r4(x.width - 0.075), clearHeight: 2.06,
+      hinge: 'a', swing: 'in', swingInto: into, kind: hit.w.kind === 'kern' ? 'treppenhaus' : 'innen', rooms: [hit.w.roomLeft ?? null, hit.w.roomRight ?? null]
+    } as FpModelDoor);
+  }
+  // Möbel: Bezugswand = nächste feste Wand, deren Achse den Rückpunkt überdeckt (Lage längs und quer dazu)
+  const furniture: FpModelFurniture[] = [];
+  const drawing: FpDraw[] = [];
+  lay.furniture.forEach((x, i) => {
+    const back = P(x.back);
+    let ref: { w: FpModelWall; t: number; off: number } | null = null;
+    for (const w of walls) {
+      if (w.kind === 'virtuell' || w.thickness <= 0) continue;
+      const q = onAxis(back, w.a, w.b);
+      if (q.t < 0 || q.t > q.L) continue;
+      if (!ref || Math.abs(q.off) < Math.abs(ref.off)) ref = { w, t: q.t, off: q.off };
+    }
+    const roomId = roomAt(P(x.at));
+    if (!ref || !roomId) return;
+    const id = `m${i + 1}`;
+    furniture.push({ id, type: x.type, roomId, refWallId: ref.w.id, t: r4(ref.t), offset: r4(ref.off), rotation: r4(x.rotation), w: x.w, d: x.d });
+    const rad = (x.rotation * Math.PI) / 180;
+    const c = Math.cos(rad), s = Math.sin(rad);
+    for (const sh of furnitureShapes(x.type, x.w, x.d)) drawing.push({ s: 'furniture', k: sh.closed ? 'poly' : 'line', e: id, p: sh.p.map(([u, v]) => ({ x: r4(back[0] + c * u - s * v), y: r4(back[1] + s * u + c * v) })) });
+  });
+
+  const model: FpModel = { frame: FRAME, walls, doors, windows, openings: [], furniture, balconies: [], rooms, wallsFromModel: true };
+  const ring = (r: readonly Pt[]): PtM[] => r.map((p) => ({ x: r4(p[0]), y: r4(p[1]) }));
+  const units: FpUnit[] = [];
+  for (const [u, no] of unitNo) {
+    const mine = rs.filter((r) => r.k !== null && lay.rooms[r.k]!.unit === u);
+    const fr = mine.map((r) => { const er = lay.rooms[r.k!]!; return { type: OFFICE_ROOM_TYPE[er.kind], label: OFFICE_ROOM_LABEL[er.kind], areaM2: Math.round(r.f.area * 100) / 100, polygon: ring(r.f.clear.length ? r.f.clear : r.f.axis) }; });
+    const outline = mine.reduce((a, b) => (b.f.area > a.f.area ? b : a)).f.axis as Pt[];
+    const wp = [...new Set(mine.map((r) => r.k!))].reduce((s, k) => s + lay.rooms[k]!.workplaces, 0);
+    units.push({ index: no, unitType: '1Zi', name: `Mieteinheit ${block + 1}.${no}`, woflvM2: Math.round(fr.reduce((s, r) => s + r.areaM2, 0) * 100) / 100, persons: wp, polygon: ring(outline), rooms: fr, freisitze: [] });
+  }
+  const outline: PtM[] = (() => {
+    const xs = walls.flatMap((w) => [w.a[0], w.b[0]]), ys = walls.flatMap((w) => [w.a[1], w.b[1]]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    return [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+  })();
+  return {
+    key: derivedKey(`buero:${buildingKey}:${block}`, model),
+    rank: 1,
+    aborted: false,
+    outline,
+    units,
+    walls: [],
+    doors: [],
+    windows: [],
+    cores: [],
+    shafts: [],
+    circulation: [],
+    drawing,
+    metrics: { bgfM2: 0, wohnflaecheM2: 0, effizienz: 0, wohnungen: 0, mix: {} },
+    grade: 'A',
+    findings: [],
+    conform: true,
+    model: [model]
+  };
+}
+
+const cache = new WeakMap<object, Map<number, { blockIndex: number; variant: FpVariant }[] | null>>();
+/**
+ * Bürogeschoss eines Gebäudes als bearbeitbare Grundrisse: je Abschnitt mit Zonenplan eine Variante (OFFICE_BLOCK + Abschnitt);
+ * null, wenn das Geschoss keinen Büro-Zonenplan hat (Wohnungen, Gewerbe, Hotel …) oder die Meshes fehlen.
+ */
+export function officePlansOf(b: BuildingObject, floor: number): { blockIndex: number; variant: FpVariant }[] | null {
+  const md = b.detailing.type === 'detailed' ? (b.detailing.meshDatas as unknown as object[] | undefined) : undefined;
+  if (!md?.length) return null;
+  let per = cache.get(md);
+  if (!per) cache.set(md, (per = new Map()));
+  if (per.has(floor)) return per.get(floor)!;
+  let out: { blockIndex: number; variant: FpVariant }[] | null = null;
+  try {
+    const lays = officeBlockLayouts(md as never, floor);
+    const vs = [...lays].flatMap(([bi, lay]) => { const v = officeVariant(lay, bi, b.id); return v ? [{ blockIndex: OFFICE_BLOCK + bi, variant: v }] : []; });
+    out = vs.length ? vs : null;
+  } catch {
+    out = null;
+  }
+  per.set(floor, out);
+  return out;
+}
+/** Arbeitsplätze eines Bürogeschosses (Summe der Varianten) */
+export const officeWorkplaces = (vs: readonly { variant: FpVariant }[]): number => vs.reduce((s, v) => s + v.variant.units.reduce((t, u) => t + u.persons, 0), 0);

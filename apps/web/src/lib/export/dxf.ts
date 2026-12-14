@@ -272,9 +272,9 @@ export function floorPlanDXF(b: BuildingObject, floors: number[] | 'all', label:
     layers.push(...Object.values(L));
     for (const r of fp.outline) es.push({ kind: 'polyline', layer: L.outline.name, pts: world(r) });
     for (const r of fp.cores) es.push({ kind: 'polyline', layer: L.core.name, pts: world(r) });
-    const gv = f === 0 ? (ground?.(b, 0) ?? []) : [];
+    const gv = f >= 0 ? (ground?.(b, f) ?? []) : [];
     if (gv.length) {
-      // EG mit Gewerbe als Grundriss (bearbeiteter Stand) statt der Wohnungen des Regelgeschosses
+      // EG mit Gewerbe bzw. Bürogeschoss (Dok. 121 N3) als Grundriss (bearbeiteter Stand) statt der Wohnungen des Regelgeschosses
       for (const x of gv) es.push(...variantEntities(x.variant, L, worldM, label, null));
       continue;
     }

@@ -11,3 +11,7 @@ export const isBasementBlock = (blockIndex: number): boolean => blockIndex >= UG
  */
 export const STAFFEL_BLOCK = 3000;
 export const isStaffelBlock = (blockIndex: number): boolean => blockIndex >= STAFFEL_BLOCK && blockIndex < STAFFEL_BLOCK + 1000;
+/** Bürogeschoss eines Abschnitts (Dok. 121 N3, officeFloorModel.ts): OFFICE_BLOCK + Abschnitt – aus dem Zonenplan abgeleitet, gilt für
+ * alle Bürogeschosse des Abschnitts */
+export const OFFICE_BLOCK = 4000;
+export const isOfficeBlock = (blockIndex: number): boolean => blockIndex >= OFFICE_BLOCK && blockIndex < OFFICE_BLOCK + 1000;
