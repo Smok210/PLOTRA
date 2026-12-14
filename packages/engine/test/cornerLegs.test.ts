@@ -23,9 +23,11 @@ const cornerPlanT = (typ: string, a: number, b: number, width: number, vi: numbe
 
 describe('Eckschenkel: Fenster je Schenkelpaar und Tiefe (Messung 12.11.2026)', () => {
   it('bei Tiefe 13 m: (17; 12,5) und (16,5; 13,5) ohne regelkonforme Teilung, (16,35; 12,5) und (14; 12) mit (Messung 13.11.2026, Eingänge am Podest)', () => {
+    // die Segmentierung meidet diese Paare weiter; die Eckteilung findet seit 13.12.2026 (Leipziger 1: Schnitte im Stück vor dem Kern als
+    // Rückfall, cornerDivision leftCuts) auch dort eine regelkonforme Teilung – der Prüfstand gezeichnet plant beide (Eckmess L)
     for (const [a, b] of [[17, 12.5], [16.5, 13.5]] as const) {
       expect(cornerPairOk(13, a, b)).toBe(false);
-      expect(minViolations(a, b), `${a}/${b}`).toBeGreaterThan(0);
+      expect(minViolations(a, b), `${a}/${b}`).toBe(0);
     }
     for (const [a, b] of [[16.35, 12.5], [14, 12]] as const) {
       expect(cornerPairOk(13, a, b)).toBe(true);
@@ -36,7 +38,7 @@ describe('Eckschenkel: Fenster je Schenkelpaar und Tiefe (Messung 12.11.2026)', 
     expect(cornerLegMaxSecond(13, 12)).toBe(12.5);
     expect(cornerLegMaxSecond(14, 12)).toBeLessThan(12.5);
     expect(cornerLegMaxFirst(14)).toBeLessThan(cornerLegMaxFirst(13));
-    expect(minViolations(16, 12.5, 13.5)).toBeGreaterThan(0);
+    expect(minViolations(16, 12.5, 13.5)).toBe(0); // seit 13.12.2026 mit Schnitten vor dem Kern (siehe oben)
   });
   it('Schenkel unter 10,5 m haben keine Eckteilung mit Kern in der Innenecke', () => {
     expect(cornerPairOk(13, 9, 11.35)).toBe(false);

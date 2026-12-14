@@ -76,6 +76,8 @@ function saveDismissed(projectId: string, scenarioId: string, d: Record<string, 
   }
 }
 const SAVE_DELAY_MS = 700;
+/** Prüfung beim Ziehen höchstens so oft (ms) */
+const PREVIEW_CHECK_MS = 150;
 /** Prüfung nach dem Speichern: entprellt, damit schnelle Folgen von Schritten nur einmal geprüft werden */
 const CHECK_DELAY_MS = 400;
 /** Hinweis auf neu berechnete Fläche (Basisabweichung) erst ab dieser Differenz (m²) */
@@ -158,6 +160,7 @@ class PlanEditor {
     this.#checkTimers.clear();
     this.#results.clear();
     this.#committed.clear();
+    this.#lastIssues.clear();
     this.#inflight.clear();
     this.checks = {};
     this.#projectId = projectId;
@@ -267,7 +270,42 @@ class PlanEditor {
       res = applyEdits(e.base, [...e.ops, ...pvOps]);
       this.#results.set(key, { base: e.base, ops: e.ops, preview: pv, res });
     }
-    return { base: e.base, res, issues: checkPlanEdit(res, [...e.ops, ...pvOps], { clearanceMode: this.clearanceMode, state: this.stateOf(buildingId) }) };
+    return { base: e.base, res, issues: this.#issuesOf(key, res, [...e.ops, ...pvOps], buildingId, !!pv) };
+  }
+
+  /** Prüfergebnisse je Stand (Ergebnis von applyPlanOps) und Prüfvorgabe */
+  #issueMemo = new WeakMap<PlanEditResult, Map<string, PlanIssue[]>>();
+  /** zuletzt gezeigte Befunde je Abschnitt (beim Ziehen, solange die nächste Prüfung gedrosselt ist) */
+  #lastIssues = new Map<string, PlanIssue[]>();
+  #previewCheckAt = 0;
+  #previewCheckTimer: ReturnType<typeof setTimeout> | null = null;
+  /** zählt hoch, wenn eine gedrosselte Prüfung fällig ist (shown() liest ihn: die Ansicht rechnet dann nach) */
+  checkTick = $state(0);
+  /**
+   * Befunde der schnellen Prüfung (checkPlanEdit). Gemerkt je Stand; beim Ziehen (Vorschau) höchstens alle PREVIEW_CHECK_MS neu
+   * (Messung 14.12.2026: die Prüfung der Bewegungsflächen kostete je Zugschritt ~4 ms, bei großen Abschnitten deutlich mehr) – dazwischen
+   * gelten die Befunde des letzten geprüften Bilds, die fällige Prüfung folgt per Zeitgeber. Ohne Vorschau wird immer sofort geprüft.
+   */
+  #issuesOf(key: string, res: PlanEditResult, ops: readonly PlanOp[], buildingId: string, preview: boolean): PlanIssue[] {
+    void this.checkTick;
+    const opts = { clearanceMode: this.clearanceMode, state: this.stateOf(buildingId) };
+    const mk = `${opts.clearanceMode}|${opts.state ?? ''}`;
+    let per = this.#issueMemo.get(res);
+    let out = per?.get(mk);
+    if (!out) {
+      const last = this.#lastIssues.get(key);
+      const now = globalThis.performance?.now() ?? Date.now();
+      if (preview && last && now - this.#previewCheckAt < PREVIEW_CHECK_MS) {
+        if (!this.#previewCheckTimer) this.#previewCheckTimer = setTimeout(() => { this.#previewCheckTimer = null; this.checkTick++; }, PREVIEW_CHECK_MS);
+        return last;
+      }
+      out = checkPlanEdit(res, ops, opts);
+      if (!per) this.#issueMemo.set(res, (per = new Map()));
+      per.set(mk, out);
+      if (preview) this.#previewCheckAt = now;
+    }
+    this.#lastIssues.set(key, out);
+    return out;
   }
 
   /**

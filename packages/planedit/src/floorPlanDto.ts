@@ -250,6 +250,8 @@ function okModel(m: unknown): m is FpModel {
 const legacyGallery = (w: FpModelWall): boolean => w.kind === 'bruestung' && w.facade === 'galerie';
 /** normalisierte Fassung je Modell (gleiche Eingabe → dasselbe Ergebnis, Verweise bleiben stabil) */
 const normalized = new WeakMap<object, FpModel[]>();
+/** Modelle, deren Form schon geprüft ist (okModel) */
+const validModels = new WeakSet<object>();
 
 /** gebäudelokal → Modellrahmen (Umkehrung von fpModelToBuilding; wie planWall.ts toLocal) */
 function buildingToModel(frame: FpModel['frame'], p: PtM): FpModelPt {
@@ -293,10 +295,14 @@ function keepOutOf(p: FpModel, v: Partial<Pick<FpVariant, 'cores' | 'shafts'>>):
 export function parseFpModel(v: Pick<FpVariant, 'model'> & Partial<Pick<FpVariant, 'cores' | 'shafts'>>): FpModel[] | null {
   const m = v.model;
   if (!Array.isArray(m) || !m.length) return null;
-  if (!m.every(okModel)) return null;
   const parts = m as FpModel[];
   let out = normalized.get(parts);
   if (out) return out;
+  // Formprüfung je Modell einmal (Messung 14.12.2026: parseFpModel läuft je Zugschritt hundertfach, okModel war ein Fünftel der Zeit)
+  if (!validModels.has(parts)) {
+    if (!m.every(okModel)) return null;
+    validModels.add(parts);
+  }
   // Sperrflächen aus Kern und Schächten (neue Objekte – die Variante ist oft reaktiver Zustand und wird nie verändert); ohne Kern bzw.
   // bei schon abgeleiteten Flächen (bearbeitete Fassung, applyPlanOps) bleibt das Teilstück, wie es ist
   const keep = parts.map((p) => (p.keepOut ? [] : keepOutOf(p, v)));

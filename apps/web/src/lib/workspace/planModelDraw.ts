@@ -1051,7 +1051,28 @@ function isCoreDoor(d: FpDraw, drawing: readonly FpDraw[]): boolean {
  * Zeichnung einer Variante aus dem Bauteilmodell; null ohne Modell, ohne `drawing` (Treppe und Symbole kommen von dort)
  * oder wenn ein Teilstück im rechtwinkligen Rahmen einer schiefen Ecke liegt (Stufen 1–3).
  */
+const NO_EDIT = {};
+const DRAW_MEMO = new WeakMap<object, WeakMap<object, WeakMap<object, PlanModelDrawing | null>>>();
+/**
+ * Zeichnung einer Variante aus dem Bauteilmodell, gemerkt je Modell, Zeichnung und bearbeitetem Stand (Messung 14.12.2026: beim
+ * Ziehen zeichnete jedes Bild alle Abschnitte aller Häuser neu, ~10 ms je Bild). Die bearbeiteten Teilstücke (`edit.parts`) entstehen
+ * je Ergebnis von applyPlanOps neu und tragen damit den ganzen Stand (berührte, entfernte Wände, Katalog); die Zeichnung wird von
+ * keinem Aufrufer verändert.
+ */
 export function drawFromModel(v: Pick<FpVariant, 'model' | 'drawing'>, edit?: PlanModelEdit): PlanModelDrawing | null {
+  const m = v.model, dr = v.drawing;
+  if (!m || typeof m !== 'object' || !dr) return drawFromModelRaw(v, edit);
+  const k3 = (edit?.parts as object | undefined) ?? NO_EDIT;
+  let byDr = DRAW_MEMO.get(m as object);
+  if (!byDr) DRAW_MEMO.set(m as object, (byDr = new WeakMap()));
+  let byEdit = byDr.get(dr);
+  if (!byEdit) byDr.set(dr, (byEdit = new WeakMap()));
+  if (byEdit.has(k3)) return byEdit.get(k3)!;
+  const out = drawFromModelRaw(v, edit);
+  byEdit.set(k3, out);
+  return out;
+}
+function drawFromModelRaw(v: Pick<FpVariant, 'model' | 'drawing'>, edit?: PlanModelEdit): PlanModelDrawing | null {
   const parts = parseFpModel(v);
   const drawing = v.drawing;
   if (!parts || !drawing?.length) return null;

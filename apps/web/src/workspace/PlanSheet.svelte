@@ -40,7 +40,7 @@
   import { bandLegend } from '../lib/workspace/legends';
   import { unitTypeColor, unitTypeInk } from '../lib/scene/SceneView';
   import { roomFill } from '../lib/workspace/roomColors';
-  import { formatNumber } from '../lib/util/math';
+  import { formatLength, formatNumber } from '../lib/util/math';
   import { roomLabelBaselines, roomLabelLayout } from '../lib/workspace/planRoomLabel';
   import type { BuildingObject, ParkingObject, ZoneObject } from '../lib/types';
   import { rotationToRad } from '../lib/util/geo';
@@ -139,7 +139,7 @@
   /** Welt → Blatt; im Einzelhaus liegt der Ursprung im gewählten Haus (dessen Gebäudekoordinaten bleiben die des Editors) */
   const toSheet = $derived(viewTf(theta, building ? building.transformation.position : { x: 0, y: 0 }));
   /** Welt-Ring → Pfad auf dem Blatt */
-  const pathOf = (r: readonly (readonly [number, number])[]) => r.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(2)} ${y.toFixed(2)}`).join(' ') + 'Z';
+  const pathOf = (r: readonly (readonly [number, number])[]) => r.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(3)} ${y.toFixed(3)}`).join(' ') + 'Z';
   /**
    * Grundstück, Umgebung (Nachbargebäude) und Rampen der Tiefgaragen – einmal für das ganze Blatt in Blattkoordinaten (früher nur im
    * EG-Blatt eines Hauses; Nutzer 11.12.2026: „Man sieht im EG nicht immer die Umgebung, Rampen …“). Rampen nur im EG.
@@ -250,7 +250,7 @@
     });
     return [...out.filter((h) => !h.clip), ...out.filter((h) => h.clip)];
   });
-  const dTf = (r: Ring, tf: Tf) => r.map(([x, y], i) => { const [X, Y] = tf(x, y); return `${i ? 'L' : 'M'}${X.toFixed(2)} ${Y.toFixed(2)}`; }).join(' ') + 'Z';
+  const dTf = (r: Ring, tf: Tf) => r.map(([x, y], i) => { const [X, Y] = tf(x, y); return `${i ? 'L' : 'M'}${X.toFixed(3)} ${Y.toFixed(3)}`; }).join(' ') + 'Z';
   function openHouse(id: string) {
     plan.buildingId = id;
     plan.unitKey = null;
@@ -308,7 +308,7 @@
     for (const p of plansOnFloor(building, 1)) {
       let dr: ReturnType<typeof drawFromModel> = null;
       try { dr = drawFromModel(p.variant); } catch { dr = null; }
-      for (const w of dr?.walls ?? []) out.push(w.ring.map((q, i) => { const [X, Y] = rot(q.x, q.y); return `${i ? 'L' : 'M'}${X.toFixed(2)} ${Y.toFixed(2)}`; }).join(' ') + 'Z');
+      for (const w of dr?.walls ?? []) out.push(w.ring.map((q, i) => { const [X, Y] = rot(q.x, q.y); return `${i ? 'L' : 'M'}${X.toFixed(3)} ${Y.toFixed(3)}`; }).join(' ') + 'Z');
     }
     return out;
   });
@@ -1851,7 +1851,7 @@
     const c = Math.cos(-ang), s = Math.sin(-ang);
     return { x: X * c - Y * s, y: -X * s - Y * c };
   };
-  const d = (r: Ring) => r.map(([x, y], i) => { const [X, Y] = rot(x, y); return `${i ? 'L' : 'M'}${X.toFixed(2)} ${Y.toFixed(2)}`; }).join(' ') + 'Z';
+  const d = (r: Ring) => r.map(([x, y], i) => { const [X, Y] = rot(x, y); return `${i ? 'L' : 'M'}${X.toFixed(3)} ${Y.toFixed(3)}`; }).join(' ') + 'Z';
   /** Grundfläche einer Wohnung exakt wie im 3D-Modell (Dreiecke der Unterseite, ein Pfad) */
   const tp = (tris: [number, number][][]) => tris.map((tr) => d(tr)).join(' ');
   const rp = (rings: Ring[]) => rings.map((r) => d(r)).join(' ');
@@ -1948,7 +1948,10 @@
   const baseVb = $derived(`${base.x} ${base.y} ${base.w} ${base.h}`);
 
   // ---- zoom and pan (view only; the export always takes the full sheet) ----
-  const MAX_ZOOM = 16;
+  /** engster Ausschnitt (m Blattbreite): CAD-Genauigkeit bis auf den Millimeter (Nutzer 14.12.2026: „nicht weit genug reinzoomen“; bei 20 cm misst 1 mm ~5 px);
+   *  vorher fest 16-fach – bei einem 150-m-Blatt endete das bei ~9 m Bildbreite */
+  const MIN_VIEW_M = 0.2;
+  const MAX_ZOOM = $derived(Math.max(16, base.w / MIN_VIEW_M));
   /** top-left corner of the visible window in plan units (null = whole sheet) */
   let origin = $state<{ x: number; y: number } | null>(null);
   const win = $derived({ x: origin?.x ?? base.x, y: origin?.y ?? base.y, w: base.w / zoom, h: base.h / zoom });
@@ -2013,7 +2016,7 @@
     const B = (p: readonly [number, number]) => { const b = fpModelToBuilding(g.part.frame, [p[0], p[1]]); return rot(b.x, b.y); };
     const sh = (p: readonly number[]): [number, number] => [p[0]! + g.n[0] * g.delta, p[1]! + g.n[1] * g.delta];
     const a = B(sh(g.wall.a)), b = B(sh(g.wall.b));
-    return { a, b, mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as [number, number], text: `${g.delta >= 0 ? '+' : '−'}${formatNumber(Math.abs(g.delta), 2)} m` };
+    return { a, b, mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as [number, number], text: `${g.delta >= 0 ? '+' : '−'}${formatLength(Math.abs(g.delta))} m` };
   });
   /** Außenwand des UG um `delta` m nach außen (negativ: innen); Stellplätze, Rampe und Räume rechnen neu (Bearbeitungen gehen mit) */
   function moveUgOuterWall(delta: number) {
@@ -2063,14 +2066,19 @@
   }
   /** wheel needs a non-passive listener to keep the page from scrolling */
   function wheelZoom(node: HTMLElement) {
+    // Ereignisse eines Bilds zusammenfassen (Trackpad und Safari liefern mehrere je Bild; jedes einzeln rechnete das Blatt neu)
+    let pend: { f: number; x: number; y: number } | null = null;
+    let raf = 0;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       const step = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
       // pinch on a trackpad arrives as ctrl+wheel with small deltas
-      zoomAt(Math.exp(-step * (e.ctrlKey ? 0.01 : 0.0018)), e.clientX, e.clientY);
+      const f = Math.exp(-step * (e.ctrlKey ? 0.01 : 0.0018));
+      pend = { f: (pend?.f ?? 1) * f, x: e.clientX, y: e.clientY };
+      if (!raf) raf = requestAnimationFrame(() => { raf = 0; const p = pend; pend = null; if (p) zoomAt(p.f, p.x, p.y); });
     };
     node.addEventListener('wheel', onWheel, { passive: false });
-    return { destroy: () => node.removeEventListener('wheel', onWheel) };
+    return { destroy: () => { node.removeEventListener('wheel', onWheel); if (raf) cancelAnimationFrame(raf); } };
   }
   // ---- Bearbeiten: Bauteil greifen und ziehen ----
   // E1: je Ziehvorgang die Kandidatengeometrie des Fangs (einmal beim Greifen) und die Variante vor dem Ziehen (Maßeingabe)
@@ -2540,6 +2548,8 @@
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     return true;
   }
+  /** kleinste Zeigerbewegung (m im Modellrahmen), ab der beim Ziehen neu gerechnet wird: ein Bildschirmpixel, 1 mm … `cap` */
+  const moveEps = (part: FpModel, cap: number): number => Math.max(0.001, Math.min(cap, px / modelScale(part.frame)));
   function editMove(e: PointerEvent): boolean {
     notePtr(e);
     if (ugDrag) {
@@ -2583,10 +2593,10 @@
       const q = modelPoint(rg.part, e.clientX, e.clientY);
       const base = baseOf(rg.blockIndex);
       if (!q || !base) return true;
-      // auf 1 cm, neu gerechnet erst ab 1 cm Unterschied (jede Rechnung wendet die Bearbeitung mehrmals an)
-      const v: FpModelPt = [Math.round((q[0] - rg.p0[0]) * 100) / 100, Math.round((q[1] - rg.p0[1]) * 100) / 100];
+      // auf 1 mm, neu gerechnet erst ab einem Bildschirmpixel (höchstens 1 cm) Unterschied (jede Rechnung wendet die Bearbeitung mehrmals an)
+      const v: FpModelPt = [Math.round((q[0] - rg.p0[0]) * 1000) / 1000, Math.round((q[1] - rg.p0[1]) * 1000) / 1000];
       dragging = true;
-      if (rg.moved && Math.hypot(v[0] - rg.v[0], v[1] - rg.v[1]) < 0.01) return true;
+      if (rg.moved && Math.hypot(v[0] - rg.v[0], v[1] - rg.v[1]) < moveEps(rg.part, 0.01)) return true;
       const ops = roomMoveOps(base, planEditor.entry(building.id, rg.blockIndex)?.ops ?? [], rg.roomId, v);
       roomGrab = { ...rg, moved: true, ops, v };
       planEditor.setPreview(building.id, rg.blockIndex, ops[ops.length - 1] ?? null, ops.slice(0, -1));
@@ -2597,10 +2607,10 @@
       if (!fg.moved && Math.hypot(e.clientX - fg.x, e.clientY - fg.y) < 4) return true;
       const q = modelPoint(fg.part, e.clientX, e.clientY);
       if (!q) return true;
-      let d: FpModelPt = [Math.round((q[0] - fg.p0[0]) * 100) / 100, Math.round((q[1] - fg.p0[1]) * 100) / 100];
+      let d: FpModelPt = [Math.round((q[0] - fg.p0[0]) * 1000) / 1000, Math.round((q[1] - fg.p0[1]) * 1000) / 1000];
       if (e.shiftKey) d = Math.abs(d[0]) >= Math.abs(d[1]) ? [d[0], 0] : [0, d[1]];
       dragging = true;
-      if (fg.moved && Math.hypot(d[0] - fg.d[0], d[1] - fg.d[1]) < 0.005) return true;
+      if (fg.moved && Math.hypot(d[0] - fg.d[0], d[1] - fg.d[1]) < moveEps(fg.part, 0.005)) return true;
       const ops = furnitureShiftOps(fg.blockIndex, fg.part, fg.ids, d);
       furnGroupGrab = { ...fg, moved: true, ops, d };
       planEditor.setPreview(building.id, fg.blockIndex, ops[ops.length - 1] ?? null, ops.slice(0, -1));
@@ -2611,12 +2621,12 @@
       if (!mg.moved && Math.hypot(e.clientX - mg.x, e.clientY - mg.y) < 4) return true;
       const q = modelPoint(mg.part, e.clientX, e.clientY);
       if (!q) return true;
-      // auf 1 cm; Umschalt: nur längs der stärkeren Achse des Modellrahmens
-      let d: FpModelPt = [Math.round((q[0] - mg.p0[0]) * 100) / 100, Math.round((q[1] - mg.p0[1]) * 100) / 100];
+      // auf 1 mm; Umschalt: nur längs der stärkeren Achse des Modellrahmens
+      let d: FpModelPt = [Math.round((q[0] - mg.p0[0]) * 1000) / 1000, Math.round((q[1] - mg.p0[1]) * 1000) / 1000];
       if (e.shiftKey) d = Math.abs(d[0]) >= Math.abs(d[1]) ? [d[0], 0] : [0, d[1]];
       dragging = true;
-      if (mg.moved && Math.hypot(d[0] - mg.d[0], d[1] - mg.d[1]) < 0.005) return true;
-      const op = Math.hypot(d[0], d[1]) < 0.005 ? null : multiOp(mg.blockIndex, mg.pts, d);
+      if (mg.moved && Math.hypot(d[0] - mg.d[0], d[1] - mg.d[1]) < moveEps(mg.part, 0.005)) return true;
+      const op = Math.hypot(d[0], d[1]) < 0.0005 ? null : multiOp(mg.blockIndex, mg.pts, d);
       multiGrab = { ...mg, moved: true, op, d };
       planEditor.setPreview(building.id, mg.blockIndex, op);
       previewReason = op && previewRejected(mg.blockIndex) ? lastReason(op, mg.part, baseOf(mg.blockIndex)) : null;
@@ -2680,7 +2690,7 @@
       if (back && r) {
         const rad = (eg.f.rotation * Math.PI) / 180, u: FpModelPt = [Math.cos(rad), Math.sin(rad)], sg = eg.end === 1 ? 1 : -1;
         const fixed: FpModelPt = [back[0] - sg * u[0] * (eg.f.w / 2), back[1] - sg * u[1] * (eg.f.w / 2)];
-        const want = Math.round(sg * ((q[0] - fixed[0]) * u[0] + (q[1] - fixed[1]) * u[1]) * 100) / 100;
+        const want = Math.round(sg * ((q[0] - fixed[0]) * u[0] + (q[1] - fixed[1]) * u[1]) * 1000) / 1000;
         const bi = eg.blockIndex;
         // das feste Ende bleibt: die Zeile reicht bis zum Hindernis am gezogenen Ende, nur dort knickt der Rest ab
         const fold = want > r.w + 0.3 ? foldKitchen(eg.part, { ...eg.f, w: want }, back, eg.f.rotation, { rooms: eg.rooms, newId: (k) => newId(bi, 'm', `fold:${eg.f.id}:${k}`), grow: { main: r.f, end: eg.end } }) : null;
@@ -2752,7 +2762,7 @@
       }
       // über den Spielraum hinaus gezogen: die Wand davor schiebt sich mit, soweit deren Mindestmaße es zulassen (planRoomPush.ts)
       const n = grab.chain.n;
-      const raw = Math.round(((q[0] - grab.p0[0]) * n[0] + (q[1] - grab.p0[1]) * n[1]) * 100) / 100;
+      const raw = Math.round(((q[0] - grab.p0[0]) * n[0] + (q[1] - grab.p0[1]) * n[1]) * 1000) / 1000;
       const base = baseOf(grab.blockIndex);
       // bis in die Flucht einer Nachbarwand gezogen, eine kurze angeschlossene Wand (mit Tür) dazwischen (Nutzer 9.12.2026): die Wand
       // rastet dort ein, die kurze Wand entfällt, ihre Tür wird gedreht in die Wand gesetzt bzw. entfällt (Leiste: collapseMode)
@@ -3194,7 +3204,11 @@
   // eine Schriftgröße für alle Häuser (gemeinsame Arbeitsfläche): Maßstab eines Hauses, nicht des ganzen Blatts
   const fs0 = $derived(Number.isFinite(box.minX) ? Math.max(0.5, Math.min(1.2, (box.maxX - box.minX) / 36)) : 0.8);
   /** lettering grows slower than the plan, so zooming in makes room for labels */
-  const fs = $derived(fs0 / Math.pow(zoom, 0.6));
+  // … bis 16-fach; darüber bleibt sie am Bildschirm gleich groß (CAD-Zoom bis 0,2 m Bildbreite, die Schrift wüchse sonst über die Räume)
+  const FS_ZOOM_CAP = 16;
+  // Zoom für die Schrift in Achtel-Oktaven gestuft: sonst setzte jeder Mausradschritt alle Raumbeschriftungen neu (roomLabelLayout)
+  const fsZoom = $derived(Math.pow(2, Math.round(Math.log2(zoom) * 8) / 8));
+  const fs = $derived(fsZoom <= FS_ZOOM_CAP ? fs0 / Math.pow(fsZoom, 0.6) : (fs0 / Math.pow(FS_ZOOM_CAP, 0.6)) * (FS_ZOOM_CAP / fsZoom));
   /** Beschriftung der übrigen Häuser: wie im Einzelhaus (Übersicht: Maßstab eines Hauses, nicht des ganzen Blatts) */
   const ctxFs = $derived(fs);
   /** width and height of a ring on the sheet */
@@ -3424,9 +3438,9 @@
                 {/if}
                 <path d={pathOf(rm.ring)} fill={SK.fog10} stroke={SK.graphite100} stroke-width="1" vector-effect="non-scaling-stroke"><title>{t('Garage ramp')}</title></path>
               {/if}
-              <path d={rm.lanes.centre.map((p, k) => `${k ? 'L' : 'M'}${p[0].toFixed(2)} ${p[1].toFixed(2)}`).join(' ')} fill="none" stroke={SK.graphite75} stroke-width="0.9" stroke-dasharray={rm.lanes.twoLane ? '6 4' : '10 3 2 3'} vector-effect="non-scaling-stroke" />
+              <path d={rm.lanes.centre.map((p, k) => `${k ? 'L' : 'M'}${p[0].toFixed(3)} ${p[1].toFixed(3)}`).join(' ')} fill="none" stroke={SK.graphite75} stroke-width="0.9" stroke-dasharray={rm.lanes.twoLane ? '6 4' : '10 3 2 3'} vector-effect="non-scaling-stroke" />
               {#each rm.lanes.arrows as a, k (k)}
-                {#if a.shaft.length}<path d={a.shaft.map((p, j) => `${j ? 'L' : 'M'}${p[0].toFixed(2)} ${p[1].toFixed(2)}`).join(' ')} fill="none" stroke={SK.graphite100} stroke-width="0.6" stroke-opacity="0.35" vector-effect="non-scaling-stroke" />{/if}
+                {#if a.shaft.length}<path d={a.shaft.map((p, j) => `${j ? 'L' : 'M'}${p[0].toFixed(3)} ${p[1].toFixed(3)}`).join(' ')} fill="none" stroke={SK.graphite100} stroke-width="0.6" stroke-opacity="0.35" vector-effect="non-scaling-stroke" />{/if}
                 <path d={a.head} fill={SK.graphite100} fill-opacity="0.35" stroke="none" />
               {/each}
               {#if rm.covered && rm.cut && rm.coverLabel}
@@ -3716,7 +3730,7 @@
               {#if x && typeof x === 'object'}
                 {#key `${sel.id}:${x.depth}`}
                   <label class="depth">{x.label}
-                    <input type="number" step="0.01" min="0" value={x.depth.toFixed(2)} aria-label={t('Clear depth of {room} in m', { room: x.label })} onchange={(e) => setDepth(side as 1 | -1, e.currentTarget.value)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+                    <input type="number" step="0.001" min="0" value={x.depth.toFixed(3)} aria-label={t('Clear depth of {room} in m', { room: x.label })} onchange={(e) => setDepth(side as 1 | -1, e.currentTarget.value)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
                     m</label>
                 {/key}
               {/if}
@@ -3839,7 +3853,7 @@
       {#if scaleBar}<SheetViewControls pz={{ zoom, px, zoomAt, fit }} scaleOnly />{/if}
       <div class="zoom" onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
         <IconButton size="small" icon="minus" label={t('Zoom out')} placement="top" disabled={zoom <= 1} onclick={() => zoomAt(1 / 1.5)} />
-        <button class="pct" type="button" onclick={fit} title={t('Fit plan to sheet')}>{Math.round(zoom * 100)} %</button>
+        <button class="pct" type="button" onclick={fit} title={t('Fit plan to sheet')}>{formatNumber(Math.round(zoom * 100), 0)} %</button>
         <IconButton size="small" icon="plus" label={t('Zoom in')} placement="top" disabled={zoom >= MAX_ZOOM} onclick={() => zoomAt(1.5)} />
         <span class="sep"></span>
         <IconButton size="small" icon="fit" label={t('Fit plan to sheet')} placement="top" disabled={zoom === 1} onclick={fit} />

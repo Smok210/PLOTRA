@@ -7,7 +7,7 @@
   import type { Teilung } from '@plotra/engine';
   import { fieldArea, teilungNiaRatio } from '@plotra/engine';
   import { cutSnap, divisionSegments, divisionVertices, offsetAcross, previewCut, previewMoves, snapDivision, unitRings, vertexMoves, type CutSnap, type DivisionSegment, type DivisionVertex } from '../lib/workspace/divisionEdit';
-  import { formatNumber } from '../lib/util/math';
+  import { formatLength, formatNumber } from '../lib/util/math';
   import { t } from '../lib/i18n/index.svelte';
 
   let {
@@ -136,12 +136,12 @@
       blockIndex = s.blockIndex;
       const off = snapDivision(offsetAcross(s, local), free);
       moves = [{ a: s.a, b: s.b, offset: off }];
-      label = `${off >= 0 ? '+' : '−'}${formatNumber(Math.abs(off), 2)} m`;
+      label = `${off >= 0 ? '+' : '−'}${formatLength(Math.abs(off))} m`;
     } else {
       const v = drag.d.v;
       blockIndex = v.blockIndex;
       moves = vertexMoves(v, segments, local).map((m) => ({ ...m, offset: snapDivision(m.offset, free) }));
-      label = moves.map((m) => `${formatNumber(Math.abs(m.offset), 2)} m`).join(' · ');
+      label = moves.map((m) => `${formatLength(Math.abs(m.offset))} m`).join(' · ');
     }
     const r = previewMoves(building, blockIndex, moves);
     if ('error' in r) {

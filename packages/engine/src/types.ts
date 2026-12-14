@@ -616,6 +616,11 @@ export interface RegenerateBuildingOptions {
    * (Hof als U, Winkel, Zeilenpaar), müssen dort gebaut bleiben – sonst steht das Teil frei neben dem Verbund (Nutzer 12.12.2026)
    */
   attach?: { a: { x: number; y: number }; b: { x: number; y: number } }[];
+  /**
+   * intern (Verbund): kein Punkthaus um einen Mittelkern für dieses Teil – der Kopf am Riegel wird als Hof-Flügel gerechnet, damit
+   * Riegel und Kopf ein Gebäude bleiben können (Nutzer 12.12.2026: „der Baukörper wurde geteilt“)
+   */
+  noPointHouse?: boolean;
   changedParameter?: ChangedParameter;
   /**
    * Galerieseite je Seite des Umrisses für den Laubengang-Lauf (true = Hof, false = Straße, null = frei; Regel LG-1/LG-7). Nur beim

@@ -552,7 +552,9 @@ interface PlanCheckpoint {
 const CHECKPOINTS = new WeakMap<object, PlanCheckpoint[]>();
 const memoKey = (base: FpVariant): object | null => (base.model && typeof base.model === 'object' ? (base.model as object) : null);
 const CHECKPOINTS_PER_BASE = 6;
-const opKey = (o: PlanOp): string => JSON.stringify(o);
+/** Schlüssel einer Operation (gemerkt: Operationen werden nie verändert, der Verlauf wächst – jedes applyPlanOps serialisierte sonst alle) */
+const OP_KEYS = new WeakMap<PlanOp, string>();
+const opKey = (o: PlanOp): string => { let k = OP_KEYS.get(o); if (k === undefined) OP_KEYS.set(o, (k = JSON.stringify(o))); return k; };
 /** längster gemerkter Stand, dessen Operationen ein Anfang von `keys` sind und an einer Abschnittsgrenze enden */
 function findCheckpoint(base: FpVariant, ops: readonly PlanOp[], keys: readonly string[]): PlanCheckpoint | null {
   let best: PlanCheckpoint | null = null;

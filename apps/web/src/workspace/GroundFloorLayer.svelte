@@ -30,7 +30,7 @@
 
   const blocks = $derived(gp.blocks);
   const drw = $derived(groundFloorDrawing(gp, plans, wallT));
-  const d = (r: Ring) => r.map(([x, y], i) => { const [X, Y] = tf(x, y); return `${i ? 'L' : 'M'}${X.toFixed(2)} ${Y.toFixed(2)}`; }).join(' ') + 'Z';
+  const d = (r: Ring) => r.map(([x, y], i) => { const [X, Y] = tf(x, y); return `${i ? 'L' : 'M'}${X.toFixed(3)} ${Y.toFixed(3)}`; }).join(' ') + 'Z';
   const rp = (rs: Ring[]) => rs.map((r) => d(r)).join(' ');
   const mp = (m: Ring[][]) => m.map((pg) => rp(pg)).join(' ');
   const P = (p: PtM) => tf(p.x, p.y);

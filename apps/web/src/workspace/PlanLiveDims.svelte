@@ -1,7 +1,7 @@
 <script lang="ts">
   // Live-Maße beim Ziehen im Grundriss-Editor (lichte Raumtiefen, Möbelabstände, Pfeiler): Maßlinie mit Endstrichen und Wert in m.
   // Koordinaten gebäudelokal; `tf` bildet sie aufs Blatt ab wie im übrigen PlanSheet. Fängt keine Klicks.
-  import { formatNumber } from '../lib/util/math';
+  import { formatLength } from '../lib/util/math';
   import type { LiveDim } from '../lib/workspace/planLiveDims';
 
   interface Props {
@@ -18,7 +18,7 @@
       const l = Math.hypot(x2 - x1, y2 - y1) || 1;
       // Endstriche quer zur Maßlinie
       const k = fs * 0.25, nx = (-(y2 - y1) / l) * k, ny = ((x2 - x1) / l) * k;
-      return { x1, y1, x2, y2, nx, ny, mx: (x1 + x2) / 2, my: (y1 + y2) / 2, text: `${formatNumber(m.value, 2)} m` };
+      return { x1, y1, x2, y2, nx, ny, mx: (x1 + x2) / 2, my: (y1 + y2) / 2, text: `${formatLength(m.value)} m` };
     })
   );
 </script>

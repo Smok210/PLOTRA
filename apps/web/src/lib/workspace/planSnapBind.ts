@@ -6,10 +6,10 @@
 
 import { fpWallPoint, type FpModel, type FpModelFurniture, type FpModelPt, type FpUnit, type PtM } from './floorPlanDto';
 import { furnitureBack, placeFurniture, type FurniturePlacement } from './planEdit';
-import { WALL_GRID_M, roomDepths, toLocal, wallMoveRange, type WallChain } from './planWall';
+import { roomDepths, toLocal, wallMoveRange, type WallChain } from './planWall';
 import { NEW_WALL_M, roomWithPolygon, snapWallInsert } from './planRoomEdit';
 import { openingPiers, wallStretch } from './planOpening';
-import { roundDeg, snapPoint, type SnapKind, type SnapPt, type SnapResult, type SnapSegment } from './planSnap';
+import { gridStepFor, roundDeg, snapPoint, type SnapKind, type SnapPt, type SnapResult, type SnapSegment } from './planSnap';
 
 /** Kandidatengeometrie eines Teilstücks (Modellrahmen) */
 export interface SnapGeom {
@@ -116,7 +116,7 @@ export function snapWallDrag(ctx: WallDragCtx, q: FpModelPt, o: SnapOpts): { del
     radiusPx: o.radiusPx,
     constraint: { origin: p0, dir: n, reach: chain.t1 - chain.t0 + 1 },
     handles: [off, [off[0] + (n[0] * th) / 2, off[1] + (n[1] * th) / 2], [off[0] - (n[0] * th) / 2, off[1] - (n[1] * th) / 2]],
-    grid: { step: WALL_GRID_M, origin: A0 },
+    grid: { step: gridStepFor(o.scale), origin: A0 },
     trackDirs: ctx.geom.trackDirs
   });
   const d = (snap.point[0] - p0[0]) * n[0] + (snap.point[1] - p0[1]) * n[1];
@@ -156,7 +156,7 @@ export function snapWallInsertDrag(ctx: WallInsertCtx, q: FpModelPt, o: SnapOpts
     radiusPx: o.radiusPx,
     constraint: { origin: q, dir: n, reach: fr.extent + 0.5 },
     handles: [[0, 0], [n[0] * h, n[1] * h], [-n[0] * h, -n[1] * h]],
-    grid: { step: WALL_GRID_M, origin: [q[0] + n[0] * (edge - on), q[1] + n[1] * (edge - on)] },
+    grid: { step: gridStepFor(o.scale), origin: [q[0] + n[0] * (edge - on), q[1] + n[1] * (edge - on)] },
     trackDirs: ctx.geom.trackDirs
   });
   const p = snapWallInsert(ctx.part, ctx.units, ctx.roomId, ctx.angle, snap.point, { free: true });
@@ -196,7 +196,7 @@ export function snapFurnitureDrag(ctx: FurnitureDragCtx, cur: FpModelFurniture, 
       refDirs: ref ? [unitOf(ref.a, ref.b)] : [],
       angles: { extraDeg: ctx.geom.facadeDeg },
       handles: furnitureHandles(cur, rotation),
-      grid: { step: WALL_GRID_M, origin: ctx.back0 },
+      grid: { step: gridStepFor(o.scale), origin: ctx.back0 },
       trackDirs: ctx.geom.trackDirs
     });
     b = snap.point;
@@ -235,7 +235,7 @@ export function snapOpeningDrag(ctx: OpeningDragCtx, tRaw: number, o: SnapOpts):
     constraint: { origin: w.a, dir: e, reach: 1.2 },
     handles: [[0, 0], [-e[0] * h, -e[1] * h], [e[0] * h, e[1] * h]],
     // Raster: Pfeiler auf der Seite a (Abstand von der Querwand) in Rasterschritten
-    grid: { step: WALL_GRID_M, origin: fpWallPoint(w, st ? st[0] : 0, 0) },
+    grid: { step: gridStepFor(o.scale), origin: fpWallPoint(w, st ? st[0] : 0, 0) },
     gridHandle: 1,
     trackDirs: ctx.geom.trackDirs
   });

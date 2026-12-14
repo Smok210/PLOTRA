@@ -1028,6 +1028,17 @@ export class SceneView {
   private groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private dirty = true;
   private raf = 0;
+  /**
+   * Szene verdeckt (Grundrissblatt liegt deckend darüber): nichts zeichnen. Sonst rechnete jede Vorschau im Grundriss-Editor
+   * (Bauteile ändern das Modell, `dirty`) ein volles 3D-Bild samt Relief mit – ~3 ms je Zugschritt, unsichtbar (Messung 14.12.2026)
+   */
+  private suspended = false;
+  setSuspended(on: boolean): void {
+    if (this.suspended === on) return;
+    this.suspended = on;
+    // beim Aufdecken einmal neu zeichnen (Änderungen während der Pause)
+    if (!on) this.dirty = true;
+  }
   private ro: ResizeObserver;
   onCameraChange?: () => void;
   objectGroups = new Map<string, THREE.Group>();
@@ -1082,6 +1093,7 @@ export class SceneView {
     this.resize();
     const loop = () => {
       this.raf = requestAnimationFrame(loop);
+      if (this.suspended) return;
       let changed = this.walk ? this.walkStep() : this.controls.update();
       if (this.applyTwoPoint()) changed = true;
       if (this.explodeView.step(this.explodeRoots())) this.dirty = true;

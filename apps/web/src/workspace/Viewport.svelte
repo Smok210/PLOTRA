@@ -4,6 +4,7 @@
   // 3D-Viewport: SceneView, Kontext, Bodentextur, Auswahl, Zeichnen, Verschieben/Drehen, Sonne/Analyse.
   import { nextSectionOnClick, sectionFocus } from '../lib/workspace/sectionFocus.svelte';
   import { onMount, onDestroy, untrack } from 'svelte';
+  import { plan } from '../lib/workspace/planState.svelte';
   import ReglerSpur from '../components/ui/ReglerSpur.svelte';
   import { SceneView, type EditHandle } from '../lib/scene/SceneView';
   import { buildingHeight } from '../lib/workspace/statistics';
@@ -91,6 +92,9 @@
   const ws = getWorkspace();
   let host: HTMLDivElement | undefined = $state();
   let view: SceneView | null = null;
+  /** Grundrissblatt deckt die Szene ab: 3D pausiert (SceneView.setSuspended) */
+  let viewReady = $state(false);
+  $effect(() => { const covered = ws.step === 'plans' && !!plan.sheet; if (viewReady) view?.setSuspended(covered); });
   let draw: DrawTool | null = null;
   let contextBuildings: ContextBuildingNormalized[] = [];
   let boundsKey = '';
@@ -205,6 +209,7 @@
     view.setModelStyle(ws.modelStyle, { trees: ws.modelTrees, detail: ws.modelDetail });
     view.onCameraChange = () => (ws.compassDeg = view!.azimuthDeg);
     ws.view = view;
+    viewReady = true;
     projectLoad.done('scene');
     if (import.meta.env.DEV) Object.assign(window, { __plotraView: view, __plotraWs: ws });
     // pedestrian view: key release and the mouse wheel (steps forward/back)

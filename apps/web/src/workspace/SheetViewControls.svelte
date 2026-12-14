@@ -17,7 +17,7 @@
 
 <div class="scale" aria-hidden="true">
   <div class="bar" style:width="{w}px"><span class="full"></span><span class="empty"></span></div>
-  <div class="nums" style:width="{w}px"><span>0</span><span>{len} m</span></div>
+  <div class="nums" style:width="{w}px"><span>0</span><span>{len < 1 ? `${Math.round(len * 100)} cm` : `${len} m`}</span></div>
 </div>
 {#if !scaleOnly}
   <div class="zoom" onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()} role="toolbar" tabindex="-1">

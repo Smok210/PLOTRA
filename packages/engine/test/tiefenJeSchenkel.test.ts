@@ -307,7 +307,9 @@ describe('Tiefe je Schenkel', () => {
     const u = create(pts, 13, undefined, true);
     const ORDER = ['Studio', '1-bed', '2-bed', '3-bed', '4-bed'];
     for (const bl of blocksOf(u).filter((x) => x.centerline.length === 3)) {
-      const alt = bl.teilung?.alt;
+      // nur die Ersatzteilung mit denselben Feldern (die Kette enthält seit 13.12.2026 auch andere Aufteilungen derselben Ecke)
+      let alt = bl.teilung?.alt;
+      while (alt && JSON.stringify(alt.fields.map((f) => f.rects)) !== JSON.stringify(bl.teilung!.fields.map((f) => f.rects))) alt = alt.alt;
       if (!alt || alt.fields.length !== bl.teilung!.fields.length) continue;
       alt.fields.forEach((f, i) => expect(ORDER.indexOf(f.unitType)).toBeLessThanOrEqual(ORDER.indexOf(bl.teilung!.fields[i]!.unitType)));
     }
