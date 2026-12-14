@@ -175,6 +175,8 @@ export interface MeshProperties {
   workplaces?: number;
   /** Büro: Büroform des Abschnitts ('2B' Zweibund, '3B' Kombi/Dreibund, 'OS' Open Space) */
   officeForm?: string;
+  /** Büro: Richtung des Flügels (Grad, 0–180, Strip-Längsrichtung im Objektsystem) – für den Ausbau je Flügel */
+  officeAxis?: number;
   /** Büro: Mieteinheit erreicht keinen Treppenraum direkt (notwendiger Flur nötig) */
   noCore?: boolean;
 }

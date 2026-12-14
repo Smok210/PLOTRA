@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { regenerateBuilding } from '../src/generate.js';
 import { DEFAULT_UNIT_DISTRIBUTION } from '../src/index.js';
-import { officeBlockLayouts, type OfficeFitOut } from '../src/officeRooms.js';
+import { officeBlockLayouts, officeWings, type OfficeFitOut } from '../src/officeRooms.js';
 
 const P = (a: number[][]) => a.map(([x, y]) => ({ x: x!, y: y! }));
 const HOF = P([[0, 0], [50, 0], [50, 50], [0, 50], [0, 0], [14, 14], [14, 36], [36, 36], [36, 14], [14, 14]]);
@@ -38,5 +38,14 @@ describe('Blockrand-Büro (Referenz Dok. 121)', () => {
     expect(kinds(open).has('open')).toBe(true);
     expect(kinds(open).has('single')).toBe(false);
     expect(open.flatMap((l) => l.coreFits ?? []).length).toBe(fits.length);
+  });
+  it('Ausbau je Flügel: vier Flügel, nur der Nordflügel als Open Space', () => {
+    expect(officeWings(md as never).map((w) => w.wing)).toEqual(['N', 'E', 'S', 'W']);
+    const north = plan({ 'w:N': 'open' }).lays;
+    const open = north.flatMap((l) => l.rooms.filter((r) => r.kind === 'open'));
+    expect(open.length).toBeGreaterThan(0);
+    // alle Open-Space-Räume liegen in der Nordhälfte des Hofs (y > 25), Zellen gibt es weiter in den anderen Flügeln
+    for (const r of open) expect(r.ring.reduce((a, p) => a + p.y, 0) / r.ring.length).toBeGreaterThan(25);
+    expect(north.some((l) => l.rooms.some((r) => r.kind === 'double'))).toBe(true);
   });
 });

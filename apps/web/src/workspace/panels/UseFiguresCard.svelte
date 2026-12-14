@@ -9,6 +9,7 @@
   import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
   import { officeFitOutOf } from '../../lib/workspace/officeFloorModel';
   import { programPlanOf } from '../../lib/program/programPlan';
+  import { officeWings } from '@plotra/engine/officeRooms';
 
   let { building }: { building: BuildingObject } = $props();
   const ws = getWorkspace();
@@ -37,14 +38,27 @@
   // Ausbau (Blockrand-Referenz Dok. 121): dieselbe Struktur aus Kernen, Fluren und Stützen als Zellenbüros oder Open Space
   // Mit Raumprogramm (N6) belegt das Programm die Räume – der Schalter wirkt dann nicht
   const programmed = $derived(!!programPlanOf(ws.objects)?.layouts.get(building.id)?.size);
-  const fitOut = $derived(officeFitOutOf(building)?.['*'] ?? 'auto');
-  const setFitOut = (v: string) =>
+  const fit = $derived(officeFitOutOf(building) ?? {});
+  const fitOut = $derived(fit['*'] ?? 'auto');
+  /** Ausbau setzen: `key` = `*` (ganzes Haus) oder `w:<Flügel>`; 'auto' entfernt den Eintrag */
+  const setFit = (key: string, v: string) =>
     ws.update(building.id, (o) => {
       const b = o as BuildingObject;
       const { officeFitOut: _, ...rest } = b.properties;
-      b.properties = v === 'cells' || v === 'open' ? { ...rest, officeFitOut: { '*': v } } : (rest as BuildingObject['properties']);
+      const next: Record<string, 'cells' | 'open'> = { ...fit };
+      if (v === 'cells' || v === 'open') next[key] = v;
+      else delete next[key];
+      b.properties = Object.keys(next).length ? { ...rest, officeFitOut: next } : (rest as BuildingObject['properties']);
       return b;
     });
+  // Flügel (Dok. 121 Blockrand): Himmelsrichtung im Objektsystem, für die Anzeige um die Drehung des Gebäudes gedreht
+  const wings = $derived.by(() => {
+    const md = building.detailing.type === 'detailed' ? (building.detailing.meshDatas as unknown as object[] | undefined) : undefined;
+    return md?.length ? officeWings(md as never) : [];
+  });
+  const WING_LABEL = ['East wing', 'North-east wing', 'North wing', 'North-west wing', 'West wing', 'South-west wing', 'South wing', 'South-east wing'];
+  const wingLabel = (angle: number) => t(WING_LABEL[Math.round((((angle + (building.transformation.rotation ?? 0)) % 360) + 360) % 360 / 45) % 8]!);
+  let perWing = $state(false);
   const massingOnly = $derived(rows.some((r) => !planned.has(r.use) && !office.has(r.use)));
   const lead = (r: (typeof rows)[number]) =>
     (useOf(r.use)?.leads ?? [])
@@ -76,13 +90,34 @@
               label={t('Fit-out')}
               stretch
               value={fitOut}
-              onchange={setFitOut}
+              onchange={(v) => setFit('*', v)}
               options={[
                 { value: 'auto', label: t('By depth') },
                 { value: 'cells', label: t('Cellular') },
                 { value: 'open', label: t('Open-plan') }
               ]}
             />
+            {#if wings.length > 1}
+              <button type="button" class="wing-toggle" aria-expanded={perWing} onclick={() => (perWing = !perWing)}>{t('Per wing')} {perWing ? '▴' : '▾'}</button>
+              {#if perWing}
+                {#each wings as w (w.wing)}
+                  <div class="wing">
+                    <span class="wing-name">{wingLabel(w.angle)} <span class="hk-num">{formatNumber(w.area, 0)} m²</span></span>
+                    <SegmentedControl
+                      label={wingLabel(w.angle)}
+                      stretch
+                      value={fit[`w:${w.wing}`] ?? 'auto'}
+                      onchange={(v) => setFit(`w:${w.wing}`, v)}
+                      options={[
+                        { value: 'auto', label: t('Like the house') },
+                        { value: 'cells', label: t('Cellular') },
+                        { value: 'open', label: t('Open-plan') }
+                      ]}
+                    />
+                  </div>
+                {/each}
+              {/if}
+            {/if}
           </div>
           {/if}
         {/if}
@@ -129,6 +164,32 @@
   .fit {
     grid-column: 2;
     margin-top: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .wing-toggle {
+    align-self: flex-start;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: var(--tinte-2);
+    cursor: pointer;
+  }
+  .wing-toggle:hover {
+    color: var(--tinte);
+  }
+  .wing {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .wing-name {
+    color: var(--tinte);
+  }
+  .wing-name .hk-num {
+    color: var(--tinte-2);
   }
   .warn {
     grid-column: 2;

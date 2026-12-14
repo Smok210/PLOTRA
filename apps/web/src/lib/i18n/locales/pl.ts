@@ -5937,5 +5937,15 @@ const dict: Record<string, string> = {
   "Cellular": "Komórkowe",
   "Open-plan": "Open space",
   "The rooms follow the room programme.": "Pomieszczenia wynikają z programu funkcjonalnego.",
+  "Per wing": "Według skrzydeł",
+  "Like the house": "Jak budynek",
+  "East wing": "Skrzydło wschodnie",
+  "North-east wing": "Skrzydło północno-wschodnie",
+  "North wing": "Skrzydło północne",
+  "North-west wing": "Skrzydło północno-zachodnie",
+  "West wing": "Skrzydło zachodnie",
+  "South-west wing": "Skrzydło południowo-zachodnie",
+  "South wing": "Skrzydło południowe",
+  "South-east wing": "Skrzydło południowo-wschodnie",
 };
 export default dict;

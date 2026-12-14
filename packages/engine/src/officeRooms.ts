@@ -23,6 +23,8 @@ export interface OfficeZoneIn {
   kind: OfficeZoneKind;
   unit: number;
   form: OfficeForm;
+  /** Längsrichtung des Flügels (Grad 0–180), aus den Meshes */
+  axis?: number;
 }
 
 export type OfficeRoomKind = 'single' | 'double' | 'open' | 'meeting' | 'kitchen' | 'copy' | 'wc' | 'kombi' | 'corridor' | 'storage' | 'program' | 'reserve';
@@ -103,15 +105,41 @@ export interface OfficeLayout {
 export const OFFICE_GRID = 1.35;
 
 /**
- * Ausbau je Mieteinheit (Blockrand-Referenz Dok. 121, Nutzer 14.12.2026): dieselbe Struktur – Kerne, Flure, Stützen, Fassadenraster –
- * trägt wahlweise Zellenbüros oder Open Space. Schlüssel = Einheit (Abschnitt × 1000 + Einheit) als Text, `*` = alle; ohne Eintrag gilt
- * die Form aus der Gebäudetiefe.
+ * Ausbau je Flügel oder Mieteinheit (Blockrand-Referenz Dok. 121, Nutzer 14./15.12.2026): dieselbe Struktur – Kerne, Flure, Stützen,
+ * Fassadenraster – trägt wahlweise Zellenbüros oder Open Space. Schlüssel: Einheit (Abschnitt × 1000 + Einheit) als Text, `w:<Flügel>`
+ * (Himmelsrichtung im Objektsystem, `officeWingOf`) oder `*` für alle; ohne Eintrag gilt die Form aus der Gebäudetiefe.
  */
 export type OfficeFitOut = Readonly<Record<string, 'cells' | 'open'>>;
-export function applyFitOut(zones: readonly OfficeZoneIn[], fit: OfficeFitOut | undefined): readonly OfficeZoneIn[] {
+const WINGS = ['E', 'NE', 'N', 'NW', 'W', 'SW', 'S', 'SE'] as const;
+/** Richtung (Grad, 0 = +x, gegen den Uhrzeigersinn) vom Gebäudemittelpunkt zum Flügel der Zone: Normale ihrer Längsrichtung, zur Zone hin */
+export function officeWingAngle(z: OfficeZoneIn, centre: V): number | null {
+  if (z.axis === undefined) return null;
+  const a = (z.axis * Math.PI) / 180;
+  const n = { x: -Math.sin(a), y: Math.cos(a) };
+  const c = centroid(z.quad);
+  const s = dot(sub(c, centre), n) >= 0 ? 1 : -1;
+  return ((((Math.atan2(n.y * s, n.x * s) * 180) / Math.PI) % 360) + 360) % 360;
+}
+/** Flügel einer Zone als Himmelsrichtung im Objektsystem (`N`, `NE`, … – x = Osten, y = Norden) */
+export function officeWingOf(z: OfficeZoneIn, centre: V): string | null {
+  const g = officeWingAngle(z, centre);
+  return g === null ? null : WINGS[Math.round(g / 45) % 8]!;
+}
+/** Mittelpunkt aller Arbeitszonen (flächengewichtet) */
+function zonesCentre(zones: readonly OfficeZoneIn[]): V {
+  let ax = 0, ay = 0, aa = 0;
+  for (const z of zones) {
+    const a = Math.abs(area(z.quad)), c = centroid(z.quad);
+    ax += c.x * a; ay += c.y * a; aa += a;
+  }
+  return aa > 0 ? { x: ax / aa, y: ay / aa } : { x: 0, y: 0 };
+}
+export function applyFitOut(zones: readonly OfficeZoneIn[], fit: OfficeFitOut | undefined, centre?: V): readonly OfficeZoneIn[] {
   if (!fit || !Object.keys(fit).length) return zones;
+  const ctr = centre ?? zonesCentre(zones);
   return zones.map((z) => {
-    const f = fit[String(z.unit)] ?? fit['*'];
+    const w = officeWingOf(z, ctr);
+    const f = fit[String(z.unit)] ?? (w ? fit[`w:${w}`] : undefined) ?? fit['*'];
     if (z.kind !== 'Work' || !f) return z;
     if (f === 'open' && z.form !== 'OS') return { ...z, form: 'OS' };
     if (f === 'cells' && z.form === 'OS') return { ...z, form: '3B' };
@@ -247,8 +275,8 @@ export function officeZoneFrames(zonesIn: readonly OfficeZoneIn[], cores: readon
  * `axes`: Stützenmitten – die Ausbaumodule (Zellwände, Glasfelder) laufen dann vom Stützenraster aus statt vom Zonenanfang
  * (Nutzer 14.12.2026: „Innenwände nur an die 1,35-m-Teilung anschließend“). Ohne `axes` (Raumprogramm, eigene Zellen) ab u = 0.
  */
-export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: readonly V[][], grid = OFFICE_GRID, neighbours: readonly OfficeNeighbour[] = [], cells?: ReadonlyMap<number, readonly PlannedCell[]>, axes: readonly V[] = [], sanitary: readonly boolean[] = [], fitOut?: OfficeFitOut): OfficeLayout {
-  const zonesIn = applyFitOut(zonesIn0, fitOut);
+export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: readonly V[][], grid = OFFICE_GRID, neighbours: readonly OfficeNeighbour[] = [], cells?: ReadonlyMap<number, readonly PlannedCell[]>, axes: readonly V[] = [], sanitary: readonly boolean[] = [], fitOut?: OfficeFitOut, centre?: V): OfficeLayout {
+  const zonesIn = applyFitOut(zonesIn0, fitOut, centre);
   const { inset, coreQ, nbQ } = prepareZones(zonesIn, cores, neighbours);
   /** Sanitärkern (Blockrand-Ecke ohne Treppe) je Eintrag von coreQ */
   const coreSan = cores.map((c, i) => [c, !!sanitary[i]] as const).filter(([c]) => c.length >= 3).map(([, x]) => x);
@@ -918,7 +946,7 @@ function boxQuads(positions: readonly number[]): V[][] {
   return out;
 }
 
-interface MeshLike { properties: { type: string; unitTypeName?: string; floorIndex: number; unitIndex?: number; blockIndex: number; officeForm?: string; useId?: string }; mesh: { positions: number[] } }
+interface MeshLike { properties: { type: string; unitTypeName?: string; floorIndex: number; unitIndex?: number; blockIndex: number; officeForm?: string; officeAxis?: number; useId?: string }; mesh: { positions: number[] } }
 
 /** Zonen und Kerne eines Bürogeschosses aus den Meshes des Gebäudes (Abschnitte `blocks`, sonst alle) */
 export function officeZonesOf(meshDatas: readonly MeshLike[], floor: number, blocks?: readonly number[]): { zones: OfficeZoneIn[]; cores: V[][]; columns: V[][]; sanitary: boolean[] } {
@@ -930,7 +958,7 @@ export function officeZonesOf(meshDatas: readonly MeshLike[], floor: number, blo
     const p = m.properties;
     if (blocks && !blocks.includes(p.blockIndex)) continue;
     if (p.type === 'room' && p.floorIndex === floor && (p.unitTypeName === 'Work' || p.unitTypeName === 'Middle' || p.unitTypeName === 'Corridor') && p.officeForm) {
-      for (const quad of boxQuads(m.mesh.positions)) zones.push({ quad, kind: p.unitTypeName, unit: p.blockIndex * 1000 + (p.unitIndex ?? 0), form: p.officeForm as OfficeForm });
+      for (const quad of boxQuads(m.mesh.positions)) zones.push({ quad, kind: p.unitTypeName, unit: p.blockIndex * 1000 + (p.unitIndex ?? 0), form: p.officeForm as OfficeForm, ...(p.officeAxis !== undefined ? { axis: p.officeAxis } : {}) });
     } else if (p.type === 'staircase') {
       const qs = boxQuads(m.mesh.positions);
       cores.push(...qs);
@@ -950,6 +978,8 @@ export function officeBlockLayouts(meshDatas: readonly MeshLike[], floor: number
   const out = new Map<number, OfficeLayout>();
   if (!blocks.length) return out;
   const per = new Map(blocks.map((bi) => [bi, officeZonesOf(meshDatas, floor, [bi])]));
+  // Flügel nach Himmelsrichtung vom Mittelpunkt des ganzen Geschosses (nicht des Abschnitts – ein Ring besteht aus zwei Hälften)
+  const centre = zonesCentre([...per.values()].flatMap((o) => o.zones.filter((z) => z.kind === 'Work')));
   for (const bi of blocks) {
     const own = per.get(bi)!;
     const neighbours: OfficeNeighbour[] = [];
@@ -959,9 +989,30 @@ export function officeBlockLayouts(meshDatas: readonly MeshLike[], floor: number
       for (const c of o.cores) neighbours.push({ quad: c, draw: false });
     }
     const axes = own.columns.map((c) => mul(c.reduce((q, p) => add(q, p), { x: 0, y: 0 }), 1 / c.length));
-    const lay = officeFloorLayout(own.zones, own.cores, OFFICE_GRID, neighbours, undefined, axes, own.sanitary, fitOut);
+    const lay = officeFloorLayout(own.zones, own.cores, OFFICE_GRID, neighbours, undefined, axes, own.sanitary, fitOut, centre);
     if (own.columns.length) lay.columns = own.columns;
     if (lay.rooms.length) out.set(bi, lay);
   }
   return out;
+}
+
+/**
+ * Flügel eines Bürogebäudes für den Ausbau je Flügel (Dok. 121 Blockrand): Himmelsrichtung im Objektsystem, Richtung in Grad und
+ * Nutzfläche der Arbeitszonen im ersten Bürogeschoss, im Uhrzeigersinn ab Norden.
+ */
+export function officeWings(meshDatas: readonly MeshLike[]): { wing: string; angle: number; area: number }[] {
+  const floors = [...new Set(meshDatas.filter((m) => m.properties.type === 'room' && m.properties.officeForm).map((m) => m.properties.floorIndex))].sort((a, b) => a - b);
+  const floor = floors.find((f) => f > 0) ?? floors[0];
+  if (floor === undefined) return [];
+  const zones = officeZonesOf(meshDatas, floor).zones.filter((z) => z.kind === 'Work');
+  const centre = zonesCentre(zones);
+  const out = new Map<string, { wing: string; angle: number; area: number }>();
+  for (const z of zones) {
+    const w = officeWingOf(z, centre);
+    if (!w) continue;
+    const r = out.get(w) ?? { wing: w, angle: WINGS.indexOf(w as (typeof WINGS)[number]) * 45, area: 0 };
+    r.area += Math.abs(area(z.quad));
+    out.set(w, r);
+  }
+  return [...out.values()].sort((a, b) => ((90 - a.angle + 360) % 360) - ((90 - b.angle + 360) % 360));
 }

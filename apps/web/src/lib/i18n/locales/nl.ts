@@ -5937,5 +5937,15 @@ const dict: Record<string, string> = {
   "Cellular": "Cellen",
   "Open-plan": "Kantoortuin",
   "The rooms follow the room programme.": "De ruimtes volgen het ruimteprogramma.",
+  "Per wing": "Per vleugel",
+  "Like the house": "Zoals het gebouw",
+  "East wing": "Oostvleugel",
+  "North-east wing": "Noordoostvleugel",
+  "North wing": "Noordvleugel",
+  "North-west wing": "Noordwestvleugel",
+  "West wing": "Westvleugel",
+  "South-west wing": "Zuidwestvleugel",
+  "South wing": "Zuidvleugel",
+  "South-east wing": "Zuidoostvleugel",
 };
 export default dict;

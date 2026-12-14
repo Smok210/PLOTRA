@@ -670,6 +670,7 @@ function props(p: Partial<MeshProperties> & { type: MeshType; buildingId: string
     ...(p.deadEnd !== undefined ? { deadEnd: round(p.deadEnd, 2) } : {}),
     ...(p.workplaces !== undefined ? { workplaces: round(p.workplaces, 2) } : {}),
     ...(p.officeForm !== undefined ? { officeForm: p.officeForm } : {}),
+    ...(p.officeAxis !== undefined ? { officeAxis: round(p.officeAxis, 1) } : {}),
     ...(p.noCore ? { noCore: true } : {}),
   };
 }
@@ -3553,6 +3554,8 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
             unitTypeName: type,
             useId: fn,
             officeForm: form,
+            // Flügelrichtung: Strip des größten Stücks (Ausbau je Flügel, Dok. 121 Blockrand)
+            officeAxis: ((): number => { const big = ps.reduce((m, p) => (area(p) > area(m) ? p : m), ps[0]!); return (((Math.atan2(big.strip.dir.y, big.strip.dir.x) * 180) / Math.PI) % 180 + 180) % 180; })(),
             ...(type === 'Work' && ospec?.workplaces ? { workplaces: a / OFFICE_M2_PER_WORKPLACE[form] } : {}),
             ...(r >= 0 ? { escapeRoute: r } : {}),
             ...(oplan.noCore[ui] ? { noCore: true } : {}),
