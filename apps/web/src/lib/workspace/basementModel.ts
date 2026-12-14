@@ -19,6 +19,7 @@ import type { BuildingObject, PlotraObject } from '../types';
 import { pointInRing, type P, type Ring } from './floorPlan';
 import polygonClipping, { type Polygon } from 'polygon-clipping';
 import { UG_BLOCK } from './groundBlock';
+import { plansWithCoreMoves } from './coreMoves';
 
 export { UG_BLOCK, isBasementBlock } from './groundBlock';
 
@@ -972,7 +973,7 @@ export function basementPlansOf(
   fixedSpots?: (lv: BasementLevel) => readonly Ring[] | null
 ): { lv: BasementLevel; variants: { blockIndex: number; variant: FpVariant }[] } | null {
   if (level < 1) return null;
-  const plans = plansOf(b);
+  const plans = plansWithCoreMoves(plansOf(b));
   const bp = basementPlan(b, objects, plans, plansOf);
   const lv = bp?.levels.find((l) => l.level === level);
   if (!lv) return null;

@@ -180,8 +180,13 @@ export function wallChain(part: FpModel, wallId: string, opts: { line?: boolean 
  * verlassen (neues Innenwandstück, planGraph/ops.ts) */
 export function cornerExtends(part: FpModel, chain: WallChain, locked: FpModelWall): boolean {
   const w = chain.ax.w;
-  if (w.kind !== 'innen' || locked.kind !== 'trenn' || !w.roomLeft || !w.roomRight) return false;
+  if ((w.kind !== 'innen' && w.kind !== 'trenn') || !w.roomLeft || !w.roomRight) return false;
   const rl = part.rooms.find((r) => r.id === w.roomLeft), rr = part.rooms.find((r) => r.id === w.roomRight);
+  // Ecke des Kerns (Nutzer 13.12.2026: „Nicht alle Wände im EG lassen sich verschieben“): eine Innen- bzw. Trennwand zwischen zwei
+  // Räumen darf über die Kernecke hinaus wandern – ein neues Stück ihrer Art führt von der Ecke bis zum neuen Ende (planGraph/ops.ts);
+  // nur in Plänen aus dem Modell (EG/UG), im Regelgeschoss bleibt die Kette an der Kernecke stehen
+  if (locked.kind === 'kern') return !!part.wallsFromModel && !!rl?.unitId && !!rr?.unitId;
+  if (w.kind !== 'innen' || locked.kind !== 'trenn') return false;
   return !!rl?.unitId && rl.unitId === rr?.unitId;
 }
 

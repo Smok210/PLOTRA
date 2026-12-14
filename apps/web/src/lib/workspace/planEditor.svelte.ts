@@ -383,7 +383,11 @@ class PlanEditor {
   /** Bearbeitung eines Abschnitts beginnen: friert die gezeigte Variante als Ausgangsfassung ein (falls noch keine besteht) */
   begin(buildingId: string, blockIndex: number, variant: FpVariant, generatorVersion: string | null = null): void {
     const key = keyOf(buildingId, blockIndex);
-    if (this.entries[key] || this.readOnly) return;
+    const cur = this.entries[key];
+    // leere Bearbeitung eines abgeleiteten Plans (EG/UG), dessen Grundlage sich geändert hat (Kern im Regelgeschoss verschoben,
+    // Nutzer 13.12.2026): neue Ausgangsfassung, sonst rechnete die nächste Operation auf dem alten Stand
+    const stale = !!cur && !cur.ops.length && !cur.redo.length && cur.revision === 0 && cur.save === 'idle' && cur.variantKey !== variant.key;
+    if ((cur && !stale) || this.readOnly) return;
     // tiefe Kopie: die Ausgangsfassung darf sich mit dem Ergebnis des Grundrissdienstes nicht mehr ändern
     const base = JSON.parse(JSON.stringify(variant)) as FpVariant;
     this.entries[key] = { buildingId, blockIndex, variantKey: variant.key, generatorVersion: generatorVersion ?? this.versionOf(buildingId), base, ops: [], redo: [], revision: 0, save: 'idle', error: null };
