@@ -302,6 +302,8 @@ export function unitHoles(v: FloorPlanVariantDTO, minAreaM2 = 0.05): { unit: num
     if (u.polygon.length < 3) continue;
     const cover = [...solids];
     for (const r of u.rooms) if (r.polygon.length >= 3) cover.push(...offsetPolygon(mm(r.polygon), W, 'miter'));
+    // Loggien liegen im Wohnungspolygon: Freisitz samt Brüstungs-, Rück- und Seitenwänden (bis Außenwandstärke) ist keine Lücke
+    for (const f of u.freisitze ?? []) if (f.polygon.length >= 3) cover.push(...offsetPolygon(mm(f.polygon), 400, 'miter'));
     let rest: Polygon[] = offsetPolygon(mm(u.polygon), -W, 'miter');
     for (const c of clipUnion(cover)) rest = rest.flatMap((x) => clipDifference(x, c));
     // Reste schmaler als 2 cm entfallen (Rundung)

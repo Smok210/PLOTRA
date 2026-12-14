@@ -5691,5 +5691,11 @@ const dict: Record<string, string> = {
   "Stair cores at the facade always stay flush. The switch also keeps the core side flush for free-standing cores (point houses).": "Les cages d’escalier en façade restent toujours alignées. L’interrupteur garde aussi le côté du noyau aligné pour les noyaux isolés (plots).",
   "Drag from a point on the outline of a unit to another point on it. Corners and right angles snap; hold Alt for 1 cm steps.": "Faites glisser d’un point du contour d’un logement vers un autre. Les angles et les angles droits s’accrochent ; avec Alt, par pas de 1 cm.",
   "This unit cannot be split along this line.": "Le logement ne peut pas être divisé le long de cette ligne.",
+  "Drag outwards to let the loggia project beyond the facade like a balcony": "Tirer vers l’extérieur : la loggia déborde de la façade comme un balcon",
+  "Balconies and loggias in the living area": "Balcons et loggias dans la surface habitable",
+  "one quarter (usual)": "un quart (usuel)",
+  "one half (maximum)": "la moitié (maximum)",
+  "Balconies ½": "Balcons ½",
+  "The stairwell runs through all floors: select a stairwell wall to move it on all floors.": "La cage d'escalier traverse tous les étages : sélectionnez un mur du noyau pour la déplacer à tous les étages."
 };
 export default dict;

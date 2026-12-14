@@ -27,7 +27,7 @@ export interface EditWall extends Ref {
 }
 export interface EditWindow extends Ref { id: string; wallId: string; u: number; t: number; width: number; sill: number; height: number; french: boolean; /** Tür zum Freisitz */ door: boolean; /** liegt hinter einer eingezogenen Loggia */ recessed: boolean }
 export interface EditDoor extends Ref { id: string; u: number; width: number; height: number; entrance: boolean; recessed: boolean }
-export interface EditBalcony extends Ref { id: string; wallId: string; u: number; t: number; width: number; depth: number; loggia: boolean; recess: boolean; editable: boolean }
+export interface EditBalcony extends Ref { id: string; wallId: string; u: number; t: number; width: number; depth: number; /** Teil-Loggia: Auskragung vor die Fassade (m) */ project: number; loggia: boolean; recess: boolean; editable: boolean }
 export interface EditSide {
   key: string;
   /** Außennormale und Richtung nach rechts (gebäudelokal) */
@@ -108,7 +108,7 @@ export function facadeSides(blocks: readonly EditBlock[]): EditSide[] {
       }
       for (const b of r.part.balconies) {
         if (b.facadeWallId !== r.w.id || b.width < 0.3) continue;
-        side.balconies.push({ ...r.ref, id: b.id, wallId: r.w.id, u: u(b.t), t: b.t, width: b.width, depth: b.depth, loggia: b.kind === 'loggia', recess: isRecess(b), editable: balconyEditable(b) });
+        side.balconies.push({ ...r.ref, id: b.id, wallId: r.w.id, u: u(b.t), t: b.t, width: b.width, depth: b.depth, project: isRecess(b) ? Math.max(0, b.project ?? 0) : 0, loggia: b.kind === 'loggia', recess: isRecess(b), editable: balconyEditable(b) });
       }
     }
     side.width = r3(Math.max(...side.walls.map((w) => w.u1)));
@@ -192,7 +192,7 @@ export function dragBalcony(blocks: readonly EditBlock[], side: EditSide, b: Edi
   if (inward !== null && !b.recess && inward > LOGGIA_PULL_IN_M) {
     const s = snapLoggia(part, mb, want, Math.max(mb.depth, LOGGIA_DEPTH_M));
     if (!s) return { op: null, blocked: true };
-    return { op: { op: 'balcony.set', id: b.id, kind: 'loggia', t: s.t, width: s.width, depth: s.depth }, snap: s.at };
+    return { op: { op: 'balcony.set', id: b.id, kind: 'loggia', t: s.t, width: s.width, depth: s.depth, project: s.project }, snap: s.at };
   }
   if (inward !== null && b.recess && inward < -LOGGIA_PULL_OUT_M) return { op: { op: 'balcony.set', id: b.id, kind: 'balcony', t: r3(want) } };
   const t = clampBalconyT(part, mb, want);

@@ -5691,5 +5691,11 @@ const dict: Record<string, string> = {
   "Stair cores at the facade always stay flush. The switch also keeps the core side flush for free-standing cores (point houses).": "Trapphus vid fasaden ligger alltid i liv. Reglaget håller kärnsidan i liv även för fristående kärnor (punkthus).",
   "Drag from a point on the outline of a unit to another point on it. Corners and right angles snap; hold Alt for 1 cm steps.": "Dra från en punkt på lägenhetens kontur till en annan punkt på den. Hörn och räta vinklar fäster; med Alt i steg om 1 cm.",
   "This unit cannot be split along this line.": "Lägenheten kan inte delas längs den här linjen.",
+  "Drag outwards to let the loggia project beyond the facade like a balcony": "Dra utåt: loggian skjuter ut från fasaden som en balkong",
+  "Balconies and loggias in the living area": "Balkonger och loggior i bostadsytan",
+  "one quarter (usual)": "en fjärdedel (vanligt)",
+  "one half (maximum)": "hälften (högst)",
+  "Balconies ½": "Balkonger ½",
+  "The stairwell runs through all floors: select a stairwell wall to move it on all floors.": "Trapphuset går genom alla våningar: välj en kärnvägg för att flytta det på alla våningar."
 };
 export default dict;

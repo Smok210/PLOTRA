@@ -51,5 +51,6 @@
  "No standard furnishing fits these rooms.": "Aucun aménagement standard ne convient à ces pièces.",
  "Refurnished {n} rooms.": "{n} pièces réaménagées.",
  "{n} room(s) without a fitting standard furnishing.": "{n} pièce(s) sans aménagement standard adapté.",
- "{n} clearance(s) remain short.": "{n} surface(s) de mouvement restent trop justes."
+ "{n} clearance(s) remain short.": "{n} surface(s) de mouvement restent trop justes.",
+ "Drag outwards to let the loggia project beyond the facade like a balcony": "Tirer vers l’extérieur : la loggia déborde de la façade comme un balcon"
 }

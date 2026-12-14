@@ -257,6 +257,11 @@ export function moveChain(g: WallGraph, ids: readonly string[], n: Pt, delta: nu
       ?? cross_.find((l) => l.through);
     if (onCross) { plans.push({ nid: '', to, rewire: { wallId: chainWall.id, end: chainWall.a === nid ? 'a' : 'b' } }); continue; }
     const ext = cross_.find((l) => !l.through && dot(l.d, toward) < -0.5 && !lockedFor(kind, l.w.kind));
+    // Kernecke (planWall.ts cornerExtends): der Kern bleibt, ein neues Stück der Kette führt von der Ecke bis zum neuen Ende
+    if (!ext && (chainWall.kind === 'innen' || chainWall.kind === 'trenn') && cross_.some((l) => !l.through && dot(l.d, toward) < -0.5 && l.w.kind === 'kern')) {
+      plans.push({ nid: '', to, rewire: { wallId: chainWall.id, end: chainWall.a === nid ? 'a' : 'b' }, stub: { from: nid, like: chainWall.id } });
+      continue;
+    }
     if (!ext) return no('range');
     // Ecke einer Wohnungstrennwand, die Kette eine Innenwand: die Trennwand nicht in die Wohnung verlängern, sondern ein neues Stück
     // Innenwand von der Ecke bis zum neuen Kettenende (planWall.ts cornerExtends)

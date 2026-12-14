@@ -5691,5 +5691,11 @@ const dict: Record<string, string> = {
   "Stair cores at the facade always stay flush. The switch also keeps the core side flush for free-standing cores (point houses).": "Trappenhuizen aan de gevel blijven altijd in lijn. De schakelaar houdt ook bij vrijstaande kernen (punthuizen) de kernzijde in lijn.",
   "Drag from a point on the outline of a unit to another point on it. Corners and right angles snap; hold Alt for 1 cm steps.": "Sleep van een punt op de omtrek van een woning naar een ander punt erop. Hoeken en rechte hoeken klikken vast; met Alt in stappen van 1 cm.",
   "This unit cannot be split along this line.": "De woning kan niet langs deze lijn worden gesplitst.",
+  "Drag outwards to let the loggia project beyond the facade like a balcony": "Naar buiten slepen: de loggia steekt als een balkon buiten de gevel uit",
+  "Balconies and loggias in the living area": "Balkons en loggia's in het woonoppervlak",
+  "one quarter (usual)": "een kwart (gebruikelijk)",
+  "one half (maximum)": "de helft (maximaal)",
+  "Balconies ½": "Balkons ½",
+  "The stairwell runs through all floors: select a stairwell wall to move it on all floors.": "Het trappenhuis loopt door alle verdiepingen: selecteer een kernwand om het op alle verdiepingen te verplaatsen."
 };
 export default dict;

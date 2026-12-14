@@ -26,6 +26,7 @@ export { BIKE_M2, BIKES_PER_UNIT, CELLAR_M2, CELLAR_W, CORRIDOR_W, AISLE_W, UTIL
 import { CELLAR_M2 } from '@plotra/engine/basement';
 import { garageTick } from '../engine/garageJobs.svelte';
 import { rampBendOf } from './garageRamp';
+import { plansWithCoreMoves } from './coreMoves';
 
 export interface BasementGarage {
   id: string;
@@ -228,6 +229,10 @@ export function basementPlan(
   plansOf: (o: BuildingObject) => readonly { variant: FpVariant }[] = () => []
 ): BasementPlan | null {
   if (b.detailing.type !== 'detailed') return null;
+  // Kern im Regelgeschoss verschoben: Podest und Treppe an der neuen Lage (coreMoves.ts)
+  detailed = plansWithCoreMoves(detailed);
+  const plansOf0 = plansOf;
+  plansOf = (o) => plansWithCoreMoves(plansOf0(o));
   // Podeste aus den Grundrissen (dieses Gebäude und die Nachbarhäuser derselben Tiefgarage)
   const b0 = b;
   objects = withLandings(objects, (o) => (o.id === b0.id ? detailed : plansOf(o)));

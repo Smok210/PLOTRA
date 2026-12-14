@@ -5,7 +5,7 @@
  */
 import type {
   CertifiedInstance, CirculationSpace, CoreLayout, DetailedFloor, DetailedUnit, Door, FacadeEdge, FloorAssembly, Id,
-  FloorPlan, LibraryCertification, Mm, Polygon, ProfileView, Rect, Wall, Window,
+  FloorPlan, FurnitureProbe, LibraryCertification, Mm, Polygon, ProfileView, Rect, Wall, Window,
 } from '@/model';
 import { AXIS_GRID_MM } from '@/model';
 import { InvariantError, fmtM, hashHex, makeId, mm, resolveProjectOptions, trace } from '@/core';
@@ -264,7 +264,7 @@ export function detailFloor(asm: FloorAssembly, cert: LibraryCertification, P: P
       if (loggiaLeaf) {
         // RFC 017: loggia from the leaf; the rooms beside it get pseudo facades on the loggia walls for their windows
         const att = attachRoom(u, attachTag);
-        const fs = loggiaFromLeaf(unitId, loggiaLeaf, allWalls, asm.plate.facades, P, att?.id ?? '');
+        const fs = loggiaFromLeaf(unitId, loggiaLeaf, allWalls, asm.plate.facades, P, att?.id ?? '', options.freisitzShare);
         u.freisitz = [fs];
         unitFacades = [...facadesAll, ...loggiaFacades(fs, loggiaLeaf, asm.plate.facades, T.outer)];
         // (same edges as before the net rooms: the Freisitz id is makeId('fs', unitId))
@@ -272,7 +272,7 @@ export function detailFloor(asm: FloorAssembly, cert: LibraryCertification, P: P
       } else {
         // Nutzer 03.11.2026: no balcony in the inner corner in front of another unit
         const neighbours = asm.slots.filter((s) => s.id !== p.slotId).flatMap((s) => s.rects);
-        u.freisitz = placeFreisitz(u, plateFacades, P, { ...(attachTag ? { attachTag } : {}), neighbours });
+        u.freisitz = placeFreisitz(u, plateFacades, P, { ...(attachTag ? { attachTag } : {}), neighbours, ...(options.freisitzShare ? { share: options.freisitzShare } : {}) });
         const att = u.freisitz[0] ? u.rooms.find((r) => r.id === u.freisitz[0]?.attachedRoomId) : undefined;
         u.trace.push(u.freisitz.length
           ? trace('detail', 'FREISITZ_PLACED', `Freisitz (Balkon) an ${att?.label_de ?? 'Wohnen'}, Tiefe ${fmtM(u.freisitz[0]!.depth)}`, ['C-S9'], { unitId })
@@ -294,6 +294,7 @@ export function detailFloor(asm: FloorAssembly, cert: LibraryCertification, P: P
     u.entranceDoorId = doors.find((d) => d.kind === 'entrance')?.id ?? '';
     const ownShaftRects = asm.shaftPlan.shafts.filter((s) => u.shaftIds.includes(s.id)).map((s) => s.rect);
     u.probes = runDetailProbes(u, P, ownShaftRects);
+    raiseKitchenSills(u);
     // D1 (Fixer round 1): HWR label, doorless / narrow storage rooms as niches (after doors and probes)
     const st = classifyStorage(u, ownShaftRects, P, options);
     u.probes.push(...st.probes);
@@ -429,4 +430,32 @@ function residualOf(polys: readonly Polygon[]): NonNullable<FloorPlan['residual'
   const a = polys.reduce((sum, q) => sum + polygonArea(q), 0) / 1e6;
   const areaM2 = Math.round(a * 100) / 100;
   return { polygons: polys.map((q) => ({ ...q, outer: q.outer.map((v) => ({ ...v })) })), areaM2, label_de: `Restfläche ${areaM2.toFixed(1).replace('.', ',')} m²\n(PLATTE-FORM: Freisitz/Loggia oder Sonderlösung)` };
+}
+
+/** Arbeitshöhe der Küchenzeile (DIN 18022 3.4, Prüfung MOEBEL-FENSTER) und Brüstung eines Küchenfensters darüber (mit Aufkantung) */
+const WORKTOP_MM = 920;
+const KITCHEN_SILL_MM = 1050;
+/**
+ * Fenster hinter einer Küchenzeile: Brüstung über die Arbeitshöhe heben, Sturz bleibt (Befundzählung 13.12.2026: Küchenzeilen vor
+ * Fenstern mit 0,90 m Brüstung). Fenstertüren und Fenster, die schon hoch genug sitzen, bleiben.
+ */
+export function raiseKitchenSills(u: { windows: Window[]; probes: readonly FurnitureProbe[] }): void {
+  const runs = u.probes.filter((p) => p.kind === 'kitchenRun' && p.pass);
+  if (!runs.length) return;
+  for (const w of u.windows) {
+    if (w.isFrenchDoor || w.sill >= WORKTOP_MM) continue;
+    const behind = runs.some((p) => p.roomId === w.roomId && p.placements.some((r) => {
+      const horiz = r.x1 - r.x0 >= r.y1 - r.y0;
+      const half = w.roughWidth / 2;
+      // Fenstermitte auf der Wandachse: längs der Zeile im Bereich (± halbe Fensterbreite, Überlappung > 0), quer höchstens 0,60 m hinter der Rückseite
+      return horiz
+        ? w.center.x > r.x0 - half + 50 && w.center.x < r.x1 + half - 50 && w.center.y > r.y0 - 600 && w.center.y < r.y1 + 600
+        : w.center.y > r.y0 - half + 50 && w.center.y < r.y1 + half - 50 && w.center.x > r.x0 - 600 && w.center.x < r.x1 + 600;
+    }));
+    if (!behind) continue;
+    const head = w.sill + w.roughHeight;
+    if (head - KITCHEN_SILL_MM < 500) continue;
+    w.sill = KITCHEN_SILL_MM;
+    w.roughHeight = head - KITCHEN_SILL_MM;
+  }
 }

@@ -1674,9 +1674,18 @@ export function coreAxis(v: FpVariant, c: FpVariant['cores'][number]): { ring: R
   const others = v.cores.filter((k) => k !== c).map(innerOf).filter((r) => r.length >= 3);
   // Kernwände aus dem Bauteilmodell, wie das Regelgeschoss sie zeichnet (Nutzer 12.12.2026: an der schiefen Ecke weicht die Liste
   // `walls` um einige Grad vom Modell ab, EG und UG standen neben dem Kern darüber), samt Schachtwand an der Rückseite; ohne Modell `walls`
+  // (ohne Stummel: kurze Kernwand in der Flucht einer längeren, die ein verschobenes Treppenhaus an den alten Anschluss führt
+  // – planGraph core.move; sie spannte die Hülle schief auf)
+  const stub = (part: { walls: readonly { kind: string; a: [number, number]; b: [number, number] }[] }, w: { a: [number, number]; b: [number, number] }) => {
+    const L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+    if (L >= 0.6) return false;
+    return part.walls.some((o) => o !== w && o.kind === 'kern' && Math.hypot(o.b[0] - o.a[0], o.b[1] - o.a[1]) > 2 * L &&
+      Math.abs((o.b[0] - o.a[0]) * (w.b[1] - w.a[1]) - (o.b[1] - o.a[1]) * (w.b[0] - w.a[0])) / (L * Math.hypot(o.b[0] - o.a[0], o.b[1] - o.a[1])) < 0.02 &&
+      [o.a, o.b].some((q) => [w.a, w.b].some((e) => Math.hypot(q[0] - e[0], q[1] - e[1]) < 0.02)));
+  };
   const fromModel = (parseFpModel(v) ?? []).flatMap((part) =>
     part.walls
-      .filter((w) => w.kind === 'kern' || (w.kind === 'schacht' && w.thickness > 0))
+      .filter((w) => (w.kind === 'kern' && !stub(part, w)) || (w.kind === 'schacht' && w.thickness > 0))
       .map((w) => {
         const a = fpModelToBuilding(part.frame, w.a), b = fpModelToBuilding(part.frame, w.b);
         return { a: { x: a.x, y: a.y }, b: { x: b.x, y: b.y }, thicknessM: w.thickness, kind: w.kind === 'kern' ? 'core' : 'shaft' };

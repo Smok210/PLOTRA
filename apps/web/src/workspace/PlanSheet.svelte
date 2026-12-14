@@ -46,7 +46,7 @@
   import { rotationToRad } from '../lib/util/geo';
   import { autoViewAngle, houseViewAngle, viewTf } from '../lib/workspace/planOrientation';
   import { overviewFrameRings, sheetFrame } from '../lib/workspace/sheetFrame';
-  import { EG_BLOCK, groundPlansOf, isGroundBlock } from '../lib/workspace/groundFloorModel';
+  import { EG_BLOCK, groundPlansOf, isGroundBlock, upperCoreOp } from '../lib/workspace/groundFloorModel';
   import { isBasementBlock } from '../lib/workspace/basementModel';
   import { STAFFEL_BLOCK, isStaffelBlock } from '../lib/workspace/groundBlock';
   import { garageOwner, ugPlansOf } from '../lib/workspace/planSpots.svelte';
@@ -58,8 +58,10 @@
   import { planEditApiFor } from '../lib/workspace/planEditApi';
   import { applyPlanOps, clampDoorT, dtoRoomOf, freeDoorT, furnitureBack, partOfDoor, partOfFurniture, partOfRoom, placeFurniture, rotateFurniture, toModel, type PlanIssue, type PlanOp } from '../lib/workspace/planEdit';
   import { fpModelToBuilding, parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWall, type FpModelWindow, type FpUnit, type FpModelBalcony } from '../lib/workspace/floorPlanDto';
-  import { applyBalconyOp, balconyPolygon, clampBalconyT, isRecess, LOGGIA_DEPTH_M, loggiaResize, snapLoggia, wallOutside, type BalconyOp } from '@plotra/planedit/planBalcony';
-  import { LOGGIA_PULL_IN_M, LOGGIA_PULL_OUT_M } from '../lib/workspace/facadeEditModel';
+  import { applyBalconyOp, balconyPolygon, clampBalconyT, isRecess, LOGGIA_DEPTH_M, LOGGIA_MIN_RECESS_M, loggiaProject, loggiaResize, loggiaShift, snapLoggia, wallOutside, type BalconyOp } from '@plotra/planedit/planBalcony';
+  import { LOGGIA_PULL_IN_M } from '../lib/workspace/facadeEditModel';
+  /** Loggia in der Tiefe verschieben: ab diesem Versatz quer zur Fassade (m) */
+  const LOGGIA_SHIFT_M = 0.15;
   import { editableParts } from '@plotra/planedit/planSharedRooms';
   import { WALL_GRID_M, roomDepths, toLocal, wallChain, wallCollapses, wallMoveRange, type WallChain, type WallCollapse } from '../lib/workspace/planWall';
   import { NEW_DOOR } from '../lib/workspace/planRoomEdit';
@@ -603,6 +605,22 @@
   }
   function pushOp(blockIndex: number, op: PlanOp): boolean {
     if (!building) return false;
+    // EG: Kernwände gehören zum Treppenhaus aller Geschosse (Nutzer 13.12.2026) – die Verschiebung gilt dem Regelgeschoss darüber,
+    // EG und UG leiten sich neu ab und übernehmen ihre Bearbeitungen ohne Rückfrage (wie nach dem Verschieben der Rampe)
+    if (isGroundBlock(blockIndex) && groundGp) {
+      const eg = groundPlans?.find((g) => g.blockIndex === blockIndex)?.variant;
+      const ub = blockIndex - EG_BLOCK;
+      const up = effectivePlans(building).find((x) => x.blockIndex === ub);
+      const upOp = eg && up ? upperCoreOp(eg, up.variant, op) : undefined;
+      if (upOp !== undefined) {
+        if (!upOp || !up) { planEditor.rejected = { key: planEditKey(building.id, blockIndex), op: op.op, at: Date.now() }; return false; }
+        planEditor.begin(building.id, ub, up.base);
+        if (!planEditor.push(building.id, ub, upOp)) { planEditor.rejected = { key: planEditKey(building.id, blockIndex), op: op.op, at: Date.now() }; return false; }
+        planEditor.rampMoved(building.id);
+        editBlock = blockIndex;
+        return true;
+      }
+    }
     editBlock = blockIndex;
     return planEditor.push(building.id, blockIndex, op);
   }
@@ -2061,7 +2079,7 @@
     | (GrabCommon & { kind: 'door'; d: FpModelDoor; s0: number })
     | (GrabCommon & { kind: 'window'; f: FpModelWindow; s0: number })
     | (GrabCommon & { kind: 'wall'; chain: WallChain; p0: FpModelPt })
-    | (GrabCommon & { kind: 'balcony'; b: FpModelBalcony; w: FpModelWall; p0: FpModelPt; blocked?: boolean; /** Wand der eingezogenen Loggia: Rückwand → Tiefe, Seitenwand → Breite */ edge?: 'back' | 'a' | 'b' });
+    | (GrabCommon & { kind: 'balcony'; b: FpModelBalcony; w: FpModelWall; p0: FpModelPt; blocked?: boolean; /** Wand der eingezogenen Loggia: Rückwand → Tiefe, Seitenwand → Breite */ edge?: 'back' | 'a' | 'b' | 'front' });
   let grab: Grab | null = null;
   /** Balkon bzw. Loggia verschieben wie einen Raum (Nutzer 13.12.2026): Quelle, Fläche am Zeiger, Endlage gestrichelt; das Modell
    *  ändert sich erst beim Loslassen */
@@ -2077,7 +2095,7 @@
       if (applyBalconyOp(parts, g.op as BalconyOp, new Set())) {
         const nb = parts[0]!.balconies.find((x) => x.id === g.id);
         const ring = nb ? balconyPolygon(parts[0]!, nb) : null;
-        if (nb && ring) out.push({ ring, kind: 'move', active: true, label: `${t(nb.kind === 'loggia' ? 'Loggia' : 'Balcony')} ${formatNumber(nb.width * nb.depth, 1)} m²` });
+        if (nb && ring) out.push({ ring, kind: 'move', active: true, label: `${t(nb.kind === 'loggia' ? 'Loggia' : 'Balcony')} ${formatNumber(nb.width * (nb.depth + (isRecess(nb) ? loggiaProject(nb) : 0)), 1)} m²` });
       }
     }
     return out;
@@ -2508,7 +2526,7 @@
       if (!part || !b || !w || !p0) return true;
       planEditor.selection = { key: planEditKey(building.id, blockIndex), kind: 'balcony', id };
       // Wand der Loggia (Nutzer 13.12.2026: „wie andere Räume auch“): Rückwand bzw. Seitenwand ziehen
-      const edge = kind === 'loggiaWall' && isRecess(b) ? (el.dataset.fpEdge as 'back' | 'a' | 'b' | undefined) : undefined;
+      const edge = kind === 'loggiaWall' && isRecess(b) ? (el.dataset.fpEdge as 'back' | 'a' | 'b' | 'front' | undefined) : undefined;
       grab = { kind: 'balcony', id, blockIndex, part, variant, geom: snapGeometry(part, variant.units), b, w, p0, x: e.clientX, y: e.clientY, moved: false, op: null, ...(edge ? { edge } : {}) };
     } else {
       const part = partOfDoor(parts, id);
@@ -2797,19 +2815,25 @@
       // Fassadenraster der Seite (Nutzer 13.12.2026: auch bei Balkonen und Loggien eingeblendet, die Kanten rasten ein); Alt: frei
       const spec = rasterSpecFor(building.properties?.facadeDesign as FacadeDesign | undefined, building.transformation.rotation ?? 0, grab.part, w.id);
       const wr = so.free ? null : wallRaster(grab.part, w.id, spec);
-      if (grab.edge !== 'back' && (!rasterFb || rasterFb.wallId !== w.id)) rasterFb = { wallId: w.id, ticks: rasterTicks(grab.part, w.id, spec) };
+      const across = grab.edge === 'back' || grab.edge === 'front';
+      if (!across && (!rasterFb || rasterFb.wallId !== w.id)) rasterFb = { wallId: w.id, ticks: rasterTicks(grab.part, w.id, spec) };
       const want = wr && !grab.edge ? snapSpanRaster(wr, b.t + along, b.width) : b.t + along;
       grab.blocked = false;
       if (grab.edge) {
         // Rückwand nach innen → tiefer; Seitenwand längs der Fassade → breiter bzw. schmaler (Raster, Raumseiten, Grenzen: loggiaResize)
-        const r = loggiaResize(grab.part, b, grab.edge, grab.edge === 'back' ? inward : along, wr && grab.edge !== 'back' ? (x) => snapToRaster(wr, x) : undefined);
-        grab.op = !r || (Math.abs(r.depth - b.depth) < 0.001 && Math.abs(r.width - b.width) < 0.001 && Math.abs(r.t - b.t) < 0.001) ? null : { op: 'balcony.set', id: grab.id, kind: 'loggia', ...r };
+        // Vorderkante nach außen → Auskragung (Teil-Loggia)
+        const r = loggiaResize(grab.part, b, grab.edge, grab.edge === 'back' ? inward : grab.edge === 'front' ? -inward : along, wr && !across ? (x) => snapToRaster(wr, x) : undefined);
+        grab.op = !r || (Math.abs(r.depth - b.depth) < 0.001 && Math.abs(r.width - b.width) < 0.001 && Math.abs(r.t - b.t) < 0.001 && Math.abs(r.project - loggiaProject(b)) < 0.001) ? null : { op: 'balcony.set', id: grab.id, kind: 'loggia', ...r };
       } else if (!isRecess(b) && inward > LOGGIA_PULL_IN_M) {
         const sn = snapLoggia(grab.part, b, want, Math.max(b.depth, LOGGIA_DEPTH_M));
-        grab.op = sn ? { op: 'balcony.set', id: grab.id, kind: 'loggia', t: sn.t, width: sn.width, depth: sn.depth } : null;
+        grab.op = sn ? { op: 'balcony.set', id: grab.id, kind: 'loggia', t: sn.t, width: sn.width, depth: sn.depth, project: sn.project } : null;
         grab.blocked = !sn;
-      } else if (isRecess(b) && inward < -LOGGIA_PULL_OUT_M) grab.op = { op: 'balcony.set', id: grab.id, kind: 'balcony', t: Math.round(want * 1000) / 1000 };
-      else {
+      } else if (isRecess(b) && Math.abs(inward) > LOGGIA_SHIFT_M && Math.abs(inward) > Math.abs(along)) {
+        // in der Tiefe verschieben (Nutzer 13.12.2026): Einschnitt und Auskragung wandern gemeinsam; ganz hinaus → Balkon
+        const r = loggiaShift(grab.part, b, inward);
+        if (r) grab.op = Math.abs(r.depth - b.depth) < 0.001 ? null : { op: 'balcony.set', id: grab.id, kind: 'loggia', ...r };
+        else grab.op = inward < 0 && b.depth + inward < LOGGIA_MIN_RECESS_M ? { op: 'balcony.set', id: grab.id, kind: 'balcony', t: b.t } : null;
+      } else {
         const tt = clampBalconyT(grab.part, b, want);
         grab.op = tt === null || Math.abs(tt - b.t) < 0.001 ? null : { op: 'balcony.move', id: grab.id, t: tt };
       }
@@ -3714,7 +3738,7 @@
             {#if sel.chain?.line && !wl && !lockReason}<span class="hint" title={t('The whole straight wall line moves; walls joining from the side lengthen or shorten. Hold Alt when grabbing to move only this piece.')}>{t('Whole wall line · Alt: this piece only')}</span>{/if}
           {:else if sel?.kind === 'room' && sel.common}
             <span class="wall-label">{t('Stairwell')}</span>
-            <span class="hint">{isGroundBlock(sel.blockIndex) ? t('The stairwell runs through all floors and stays fixed on this floor.') : t('Drag the cross in the middle to move the whole stairwell with stair, landing and lift; drag a wall bar to move that wall.')}</span>
+            <span class="hint">{isGroundBlock(sel.blockIndex) ? t('The stairwell runs through all floors: select a stairwell wall to move it on all floors.') : t('Drag the cross in the middle to move the whole stairwell with stair, landing and lift; drag a wall bar to move that wall.')}</span>
           {:else if sel?.kind === 'room'}
             {#key sel.id}
               <input class="room-name" type="text" maxlength="80" value={sel.room.label} title={t('Room name')} aria-label={t('Room name')} onchange={(e) => renameRoom(e.currentTarget.value)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />

@@ -16,7 +16,7 @@ vi.mock('../lib/workspace/effectivePlans.svelte', () => {
 import Host from './__test__/PlanSheetHost.svelte';
 import { plan } from '../lib/workspace/planState.svelte';
 import { groundFloorOf } from '../lib/workspace/groundFloorOf';
-import { EG_BLOCK, groundFloorVariants } from '../lib/workspace/groundFloorModel';
+import { EG_BLOCK, groundFloorVariants, upperCoreOp } from '../lib/workspace/groundFloorModel';
 import { groundFloorDrawing } from '../lib/workspace/groundFloorDraw';
 import { outerWallThickness } from '../lib/workspace/outerWall';
 import { parseFpModel } from '../lib/workspace/floorPlanDto';
@@ -66,16 +66,19 @@ describe('EG Neustadt 848/a als bearbeitbarer Grundriss', () => {
     expect(moved / tried).toBeGreaterThan(0.9);
   });
 
-  it('Kern fest, Gewerbe über das Haus durchnummeriert, Raumnummern eindeutig', () => {
+  it('Kern verschiebbar (über das Regelgeschoss), Gewerbe über das Haus durchnummeriert, Raumnummern eindeutig', () => {
     const vs = groundFloorVariants(gp, plans, outerWallThickness(plans));
     const names: string[] = [];
     const nos: number[] = [];
-    for (const { variant } of vs) {
+    for (const { blockIndex, variant } of vs) {
       const p = parseFpModel(variant)![0]!;
       const core = p.walls.filter((w) => w.kind === 'kern');
       expect(core.length).toBeGreaterThan(0);
-      expect(core.every((w) => w.fixed && !wallChain(p, w.id))).toBe(true);
-      expect(applyPlanOps(variant, [{ op: 'core.move', id: core[0]!.id, delta: 0.5 }]).skipped).toBe(1);
+      // Kernwände verschiebbar (Nutzer 13.12.2026): die Operation gilt der gleichliegenden Kernwand des Regelgeschosses darüber
+      expect(core.some((w) => w.fixed)).toBe(false);
+      const up = plans.find((x) => x.blockIndex === blockIndex - EG_BLOCK)!.variant;
+      const op = upperCoreOp(variant, up, { op: 'core.move', id: core[0]!.id, delta: 0.25 });
+      expect(op && op.op === 'core.move' && parseFpModel(up)![0]!.walls.some((w) => w.kind === 'kern' && w.id === op.id)).toBe(true);
       for (const u of variant.units) { if (u.name?.startsWith('Gewerbe')) names.push(u.name); nos.push(u.no!); }
     }
     expect(names).toEqual(names.map((_, i) => `Gewerbe ${i + 1}`));

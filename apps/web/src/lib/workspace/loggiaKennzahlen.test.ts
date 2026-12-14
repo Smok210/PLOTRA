@@ -36,3 +36,23 @@ describe('Balkon → Loggia: 3D, Zeichnung und Kennzahlen folgen', () => {
     expect(wf(res.variant)).toBeLessThan(wf(base));
   });
 });
+
+describe('Teil-Loggia: 3D zeigt Einschnitt und Auskragung', () => {
+  const part = parseFpModel(base)![0]!;
+  const b = part.balconies.find((x) => x.kind === 'balcony' && x.facadeWallId && snapLoggia(part, x, x.t))!;
+  const s = snapLoggia(part, b, b.t)!;
+  const res = applyPlanOps(base, [{ op: 'balcony.set', id: b.id, kind: 'loggia', t: s.t, width: s.width, depth: 0.8, project: 1 }]);
+
+  it('Loggia ohne Brüstung in der Fassadenebene, davor eine offene Platte so tief wie die Auskragung', () => {
+    expect(res.skipped).toBe(0);
+    const l = facadeLayout(res.variant);
+    const lg = l.freisitze.filter((f) => f.kind === 'loggia' && f.open);
+    expect(lg).toHaveLength(1);
+    const pr = l.freisitze.filter((f) => f.kind === 'balcony' && f.open);
+    expect(pr).toHaveLength(1);
+    expect(pr[0]!.depth).toBeCloseTo(1, 2);
+    expect(pr[0]!.a.x).toBeCloseTo(lg[0]!.a.x, 3);
+    expect(pr[0]!.a.y).toBeCloseTo(lg[0]!.a.y, 3);
+    expect(lg[0]!.depth).toBeCloseTo(0.8, 2);
+  });
+});

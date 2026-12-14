@@ -362,22 +362,33 @@ export function applyGraphEdit(part: FpModel, units: FpUnit[], edit: (g: WallGra
   // ---- Variante: Zuordnung Modellraum → Raum der Variante, bevor sich Saatpunkte ändern ----
   const dtoOf = new Map<string, { ui: number; ri: number }>();
   for (const r of unitInvolved) { const h = dtoRoomIndex(units, part.frame, r.at as Pt); if (h) dtoOf.set(r.id, h); }
-  // jeder geänderte Raum braucht sein Polygon in der Variante (sonst ginge Fläche verloren); zwei Räume nie dasselbe
+  // jeder geänderte Raum braucht sein Polygon in der Variante (sonst ginge Fläche verloren); zwei Räume teilen eins nur, wenn sie zu
+  // derselben Wohnung gehören (Diele und Flur des Generators an einer offenen Grenze, ein Polygon „Diele“ in der Variante – Nutzer
+  // 13.12.2026: Kernwände ließen sich nicht verschieben): das Polygon wird dann die Vereinigung ihrer Flächen
+  const used = new Map<string, string>();
+  /** Polygone der Variante, die mehrere Räume des Modells wiedergeben: Schlüssel → unbeteiligte Räume (deren Fläche bleibt) */
+  const sharedDto = new Map<string, string[]>();
   if (units.length) {
-    const used = new Set<string>();
     for (const r of unitInvolved) {
       const h = dtoOf.get(r.id);
       if (!h) return fail(`nodto:${r.id}`);
       const k = `${h.ui}:${h.ri}`;
-      if (used.has(k)) return fail(`shared:${r.id}`);
-      used.add(k);
+      if (used.has(k)) {
+        if (used.get(k) !== r.unitId) return fail(`shared:${r.id}`);
+        if (!sharedDto.has(k)) sharedDto.set(k, []);
+        continue;
+      }
+      used.set(k, r.unitId!);
     }
-    // ein Polygon der Variante, das auch ein unbeteiligter Raum nutzt (Gebäudefuge: Diele und Flur in einem Polygon), darf die
-    // Operation nicht ändern – sonst verlöre der andere Raum seine Fläche
+    // ein Polygon der Variante, das auch ein unbeteiligter Raum nutzt (Gebäudefuge: Diele und Flur in einem Polygon): nur derselben
+    // Wohnung – seine Fläche geht unverändert in die Vereinigung ein; sonst verlöre der andere Raum seine Fläche
     for (const r of part.rooms) {
       if (!r.unitId || unitInvolved.includes(r)) continue;
       const h = dtoRoomIndex(units, part.frame, r.at as Pt);
-      if (h && used.has(`${h.ui}:${h.ri}`)) return fail(`shared:${r.id}`);
+      const k = h ? `${h.ui}:${h.ri}` : '';
+      if (!h || !used.has(k)) continue;
+      if (used.get(k) !== r.unitId) return fail(`shared:${r.id}`);
+      sharedDto.set(k, [...(sharedDto.get(k) ?? []), r.id]);
     }
     // Basisabweichung: die Fläche des Generators hält die Teilung, nicht die Wände (z. B. Grenze an einer virtuellen Wand anders
     // gezogen, Nachbarpolygon nach einer Polygonrechnung versetzt). Der Raum aus den Wänden überließe sonst einen Streifen doppelt:
@@ -473,11 +484,19 @@ export function applyGraphEdit(part: FpModel, units: FpUnit[], edit: (g: WallGra
   if (units.length) {
     const unitsTouched = new Set<number>();
     const rooms = units.map((u) => u.rooms.slice() as (FpUnit['rooms'][number] | null)[]);
+    /** geteilte Polygone: Flächen der beteiligten Räume, vereinigt nach der Schleife */
+    const pieces = new Map<string, { poly: PtM[]; area: number }[]>();
     for (const [f, id] of roomOfFace) {
       const g = geo.get(id)!;
       const poly = g.poly;
       const areaM2 = Math.round(g.area * 100) / 100;
       const h = dtoOf.get(id);
+      if (h && sharedDto.has(`${h.ui}:${h.ri}`)) {
+        const k = `${h.ui}:${h.ri}`;
+        pieces.set(k, [...(pieces.get(k) ?? []), { poly, area: g.area }]);
+        unitsTouched.add(h.ui);
+        continue;
+      }
       if (h) {
         const r0 = units[h.ui]!.rooms[h.ri]!;
         rooms[h.ui]![h.ri] = { ...r0, polygon: poly, areaM2 };
@@ -491,6 +510,31 @@ export function applyGraphEdit(part: FpModel, units: FpUnit[], edit: (g: WallGra
         rooms[hs.ui]!.push({ type, label: opts.newLabel || DEFAULT_ROOM_LABEL[type] || type, areaM2, polygon: poly });
         unitsTouched.add(hs.ui);
       }
+    }
+    // geteilte Polygone: Vereinigung der neuen Flächen und der unveränderten der unbeteiligten Räume, Fläche als Summe
+    for (const [k, ps] of pieces) {
+      const [ui, ri] = k.split(':').map(Number) as [number, number];
+      const all = [...ps];
+      for (const id of sharedDto.get(k) ?? []) {
+        const r = part.rooms.find((x) => x.id === id);
+        let best: Face | null = null;
+        for (const f of F1) if (r && faceContains(f, r.at as Pt) && (!best || f.axisArea < best.axisArea)) best = f;
+        if (best) { const poly = ringB(part.frame, minusLinings(part, best).ring); all.push({ poly, area: areaB(poly) }); }
+      }
+      let poly = all[0]!.poly;
+      try {
+        const mp = polygonClipping.union(...(all.map((x) => [closeB(x.poly)]) as never as [never])) as MP;
+        let ba = 0;
+        for (const pg of mp) {
+          const a = Math.abs(signedArea(pg[0] as Pt[]));
+          if (a <= ba) continue;
+          ba = a;
+          const ring = pg[0]!.slice(0, -1).map(([x, y]) => ({ x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 }));
+          poly = signedArea(ring.map((q) => [q.x, q.y] as Pt)) >= 0 ? ring : ring.reverse();
+        }
+      } catch { /* erste Fläche */ }
+      const r0 = units[ui]!.rooms[ri]!;
+      rooms[ui]![ri] = { ...r0, polygon: poly, areaM2: Math.round(all.reduce((a, x) => a + x.area, 0) * 100) / 100 };
     }
     for (const { keep, drop } of merged) {
       const hd = dtoOf.get(drop), hk = dtoOf.get(keep);

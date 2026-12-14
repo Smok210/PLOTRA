@@ -1,6 +1,6 @@
 <script lang="ts">
   import { loggiaDrawings, variantLoggias } from '../lib/workspace/loggiaDraw';
-  import { balconyEditable, balconyPolygon } from '@plotra/planedit/planBalcony';
+  import { balconyEditable, balconyPolygon, isRecess } from '@plotra/planedit/planBalcony';
   import { alignRoomPolygons } from '@plotra/planedit/planGraph/align';
   import { PAL } from '../lib/palette.gen';
   // Detaillierter Grundriss (Ergebnis des Grundrissgenerators auf dem Server) im Plan-Blatt.
@@ -191,7 +191,7 @@
       for (const part of parseFpModel(variant) ?? []) {
         const b = part.balconies.find((x) => x.id === id);
         const poly = b ? balconyPolygon(part, b) : null;
-        if (b && poly) return { polygon: poly, label: t(b.kind === 'loggia' ? 'Loggia' : 'Balcony'), area: b.width * b.depth };
+        if (b && poly) return { polygon: poly, label: t(b.kind === 'loggia' ? 'Loggia' : 'Balcony'), area: b.width * (b.depth + (isRecess(b) ? Math.max(0, b.project ?? 0) : 0)) };
       }
     }
     return null;
@@ -400,7 +400,7 @@
              Seitenwand → Breite, Fenstertür längs der Rückwand -->
         {#each loggiaDrawings(part) as lg (lg.id)}
           {#each lg.edges as e (e.edge)}
-            <path class="wall-hit pick fp-loggia-wall" data-fp={lg.id} data-fp-kind="loggiaWall" data-fp-edge={e.edge} data-block={blockIndex} d={d(e.ring)} fill={sf === lg.id ? SEL : 'transparent'} fill-opacity={sf === lg.id ? 0.28 : 0} stroke="transparent" stroke-width="6" vector-effect="non-scaling-stroke" pointer-events="all"><title>{e.edge === 'back' ? t('Drag to change the depth of the loggia') : t('Drag to change the width of the loggia')}</title></path>
+            <path class="wall-hit pick fp-loggia-wall" data-fp={lg.id} data-fp-kind="loggiaWall" data-fp-edge={e.edge} data-block={blockIndex} d={d(e.ring)} fill={sf === lg.id && !e.grip ? SEL : 'transparent'} fill-opacity={sf === lg.id && !e.grip ? 0.28 : 0} stroke="transparent" stroke-width="6" vector-effect="non-scaling-stroke" pointer-events="all"><title>{e.edge === 'back' ? t('Drag to change the depth of the loggia') : e.edge === 'front' ? t('Drag outwards to let the loggia project beyond the facade like a balcony') : t('Drag to change the width of the loggia')}</title></path>
           {/each}
           {#each lg.doors as dr (dr.windowId)}
             <path class="fp-window pick" data-fp={dr.windowId} data-fp-kind="window" data-block={blockIndex} d={d(dr.gap)} fill={sf === dr.windowId ? SEL : 'transparent'} fill-opacity={sf === dr.windowId ? 0.25 : 0} stroke="transparent" stroke-width="8" vector-effect="non-scaling-stroke" pointer-events="all" />
@@ -463,7 +463,7 @@
 {#each variantLoggias(v) as lg (lg.id)}
   <g class="fp-loggia" pointer-events="none" data-fp-loggia={lg.id}>
     <path d={d(lg.floor)} fill={OUTDOOR_FILL} stroke="none" />
-    <path d={d(lg.cover)} fill={PAL.white} stroke="none" />
+    {#if lg.cover}<path d={d(lg.cover)} fill={PAL.white} stroke="none" />{/if}
     {#each lg.cuts as c, k (k)}<path d={`M${P(c[0]).map((n) => n.toFixed(3)).join(' ')}L${P(c[1]).map((n) => n.toFixed(3)).join(' ')}`} fill="none" stroke={WALL_STROKE} stroke-width={wallOutline(true)} vector-effect="non-scaling-stroke" />{/each}
     {#each lg.walls as ring, k (k)}<path d={d(ring)} fill={PAL.white} stroke={PAL.graphite100} stroke-width="0.9" vector-effect="non-scaling-stroke" />{/each}
     {#each lg.doors as dr, k (k)}
@@ -471,7 +471,7 @@
       {#each dr.jambs as j, q (q)}<path d={`M${P(j[0]).map((n) => n.toFixed(3)).join(' ')}L${P(j[1]).map((n) => n.toFixed(3)).join(' ')}`} fill="none" stroke={PAL.graphite100} stroke-width="0.9" vector-effect="non-scaling-stroke" />{/each}
       <path d={`M${P(dr.glass[0]).map((n) => n.toFixed(3)).join(' ')}L${P(dr.glass[1]).map((n) => n.toFixed(3)).join(' ')}`} fill="none" stroke={PAL.graphite100} stroke-width="0.9" vector-effect="non-scaling-stroke" />
     {/each}
-    <path d={`M${P(lg.parapet[0]).map((n) => n.toFixed(3)).join(' ')}L${P(lg.parapet[1]).map((n) => n.toFixed(3)).join(' ')}`} fill="none" stroke={PAL.graphite100} stroke-width="1.4" vector-effect="non-scaling-stroke" />
+    <path d={lg.parapet.map((q, k) => `${k ? 'L' : 'M'}${P(q).map((n) => n.toFixed(3)).join(' ')}`).join('')} fill="none" stroke={PAL.graphite100} stroke-width="1.4" vector-effect="non-scaling-stroke" />
     {#if labels}
       {@const [lx, ly] = P(lg.at)}
       <text x={lx} y={ly} text-anchor="middle" dominant-baseline="middle" font-size={fs * 0.5} fill={PAL.graphite75}>{t('Loggia')} {formatNumber(lg.areaM2, 1)} m²</text>

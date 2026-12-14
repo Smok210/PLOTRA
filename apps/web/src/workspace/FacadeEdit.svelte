@@ -278,7 +278,7 @@
     const part = partsNow(selBalcony.blockIndex)[selBalcony.partIndex], b = part?.balconies.find((x) => x.id === selBalcony.id);
     const s = part && b ? snapLoggia(part, b, b.t) : null;
     if (!s) { note = t('No room for a loggia here: the room behind is too narrow.'); return; }
-    commit(selBalcony.blockIndex, { op: 'balcony.set', id: selBalcony.id, kind: 'loggia', t: s.t, width: s.width, depth: s.depth });
+    commit(selBalcony.blockIndex, { op: 'balcony.set', id: selBalcony.id, kind: 'loggia', t: s.t, width: s.width, depth: s.depth, project: s.project });
   }
   const toBalcony = () => selBalcony && commit(selBalcony.blockIndex, { op: 'balcony.set', id: selBalcony.id, kind: 'balcony' });
   const setDepth = (cm: number) => selBalcony?.recess && Number.isFinite(cm) && commit(selBalcony.blockIndex, { op: 'balcony.set', id: selBalcony.id, kind: 'loggia', t: selBalcony.t, width: selBalcony.width, depth: Math.max(LOGGIA_MIN_DEPTH_M, cm / 100) });
@@ -416,7 +416,7 @@
           <!-- svelte-ignore a11y_no_static_element_interactions -->
           <g class="bal" class:on={isSel('balcony', b.id, b.blockIndex)} class:fixed={!b.editable || readOnly} onpointerdown={(e) => down(e, 'balcony', b.id, b.blockIndex, false)}>
             <rect class="rail" x={X(b.u - b.width / 2)} y={Y(fl.z + 1)} width={b.width * S} height={1 * S} />
-            {#if !b.recess && !b.loggia}<rect class="slab" x={X(b.u - b.width / 2) - 1} y={Y(fl.z) - 2} width={b.width * S + 2} height="3" />{/if}
+            {#if (!b.recess && !b.loggia) || b.project > 0.05}<rect class="slab" x={X(b.u - b.width / 2) - 1} y={Y(fl.z) - 2} width={b.width * S + 2} height="3" />{/if}
           </g>
         {/each}
       {/each}

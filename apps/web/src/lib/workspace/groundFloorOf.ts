@@ -10,6 +10,7 @@ import type { FpVariant } from './floorPlanDto';
 import type { P, Ring } from './floorPlan';
 import { groundFloorPlan, type GroundFloorPlan } from './groundFloorPlan';
 import { groundSources } from './groundUnrelief';
+import { plansWithCoreMoves } from './coreMoves';
 
 type Plans = readonly { blockIndex: number; variant: FpVariant }[];
 
@@ -37,7 +38,9 @@ export const cellarOn = (b: BuildingObject): boolean => hasCellar(b);
  * Engine-Teilung (AXIS_GRID_M = 7,50 m, am Gebäude verankert); `_state` für das Achsmaß nach Land (NRW 8,00 m), sobald die
  * Engine-Teilung es kennt.
  */
-export function groundFloorOf(b: BuildingObject, objects: readonly PlotraObject[], plans: Plans, _state?: string | null): GroundFloorPlan | null {
+export function groundFloorOf(b: BuildingObject, objects: readonly PlotraObject[], plans0: Plans, _state?: string | null): GroundFloorPlan | null {
+  // Kern im Regelgeschoss verschoben: Treppe und Podest an der neuen Lage (coreMoves.ts, Nutzer 13.12.2026)
+  const plans = plansWithCoreMoves(plans0);
   const blocks = new Set(commercialGroundBlocks(b));
   // EG ohne Vorsprünge der plastischen Fassade (groundUnrelief.ts, Nutzer 11.12.2026)
   const sources = groundSources(b, plans.filter((p) => blocks.has(p.blockIndex)), blocks);

@@ -665,9 +665,24 @@ function backFrame(rc: RoomCtx, r: Rect, longAlongWall: boolean): Frame {
   return frameOf(r, side);
 }
 
+const shDistOf = (shafts: readonly Rect[], p: Vec2): number => (shafts.length ? Math.min(...shafts.map((s) => Math.hypot(p.x - (s.x0 + s.x1) / 2, p.y - (s.y0 + s.y1) / 2))) : 0);
+
 function furnishKitchen(c: Ctx, rc: RoomCtx, u: Unit, shafts: readonly Rect[]): void {
   const runs = probesOf(u, rc.room.id, 'kitchenRun');
-  if (!runs.length) return;
+  if (!runs.length) {
+    // Rückfall: Lage der Bewertung ohne Treffer (Probe nicht bestanden) – die Wohnung braucht trotzdem eine Küche (§ 48 MBO,
+    // Prüfung LBO-KUECHE). Freie Wand, erst ohne, dann mit Fenster, längste passende Zeile zuerst (Befundzählung 13.12.2026:
+    // 1-Zi mit Wohnen/Küche „k+w“ ohne Küchenzeile).
+    const lens = [2400, 2100, 1800, 1500, 1200];
+    const f0 = placeAlongWall(rc, lens, KITCHEN_DEPTH, [KITCHEN_FRONT], true) ?? placeAlongWall(rc, lens, KITCHEN_DEPTH, [KITCHEN_FRONT], false);
+    const f = f0 ? clearOfReveals(rc, f0) : null;
+    if (!f) return;
+    drawKitchen(c, f, `${rc.room.id}:kitchen0`, true, true, shDistOf(shafts, fp(f, 0, 0)) <= shDistOf(shafts, fp(f, f.len, 0)));
+    obj(c, `${rc.room.id}:kitchen0`, `${rc.room.id}:kitchen0`, 'kuechenzeile', rc.room.id, f.r, f.side);
+    rc.solids.push(f.r);
+    rc.doorZones.push(fr(f, 0, f.depth, f.len, f.depth + KITCHEN_FRONT));
+    return;
+  }
   const shDist = (p: Vec2) => (shafts.length ? Math.min(...shafts.map((s) => Math.hypot(p.x - (s.x0 + s.x1) / 2, p.y - (s.y0 + s.y1) / 2))) : 0);
   // a run whose back is no wall (probe on an inner edge of the net-rect decomposition of an L room) moves to a
   // free wall of the same length for the drawing; runs are placed one after another (a moved run keeps off the others)

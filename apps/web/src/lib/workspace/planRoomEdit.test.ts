@@ -291,8 +291,9 @@ describe('Möbelkatalog', () => {
   it('Katalog: Standardarten plus Kochinsel und Sessel; Tauschoptionen je Familie', () => {
     const types = new Set(FURNITURE_CATALOG.map((e) => e.type));
     for (const t of ['bett-doppel', 'bett-einzel', 'kleiderschrank', 'esstisch', 'sofa', 'couchtisch', 'kuechenzeile', 'kochinsel', 'sessel', 'wc', 'dusche', 'badewanne', 'waschtisch', 'waschmaschine', 'schreibtisch']) expect(types.has(t), t).toBe(true);
-    expect(swapOptions({ type: 'bett-doppel' }).map((e) => e.w)).toEqual([0.9, 1.4, 1.6, 1.8]);
-    expect(swapOptions({ type: 'esstisch' }).map((e) => e.key)).toEqual(['tisch-2', 'tisch-4', 'tisch-6']);
+    // seit 13.12.2026 Einzelbetten 100/120 und Esstisch ↔ Bartresen (Tauschgruppen, planFurniture.ts SWAP_GROUP)
+    expect(swapOptions({ type: 'bett-doppel' }).map((e) => e.w)).toEqual([0.9, 1, 1.2, 1.4, 1.6, 1.8]);
+    expect(swapOptions({ type: 'esstisch' }).map((e) => e.key)).toEqual(['tisch-2', 'tisch-4', 'tisch-6', 'bartresen-180', 'bartresen-240']);
     for (const e of FURNITURE_CATALOG) {
       const sh = furnitureShapes(e.type, e.w, e.d);
       expect(sh.length, e.key).toBeGreaterThan(0);
