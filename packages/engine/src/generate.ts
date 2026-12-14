@@ -27,6 +27,7 @@ const DEEP_LINE_MAX = 18.5;
 const POINT_MAX_RATIO = 1.8;
 import { decomposePolygon } from './decompose.js';
 import { DOMINANT_RADIUS, siteContext, siteSpace, siteTerms, spaceBound, withSite, type SiteContext } from './siteRules.js';
+import { ensembleSearch, type EnsembleResult } from './ensemble.js';
 import { protectedRadius, solitaireCompositions, type SolitaireComposition, type SolitaireTree } from './solitaer.js';
 import { buildingTotals } from './statistics.js';
 import { DEFAULT_INPUTS, DEFAULT_UNIT_DISTRIBUTION } from './defaults.js';
@@ -1201,6 +1202,7 @@ function generateZone(
     firstFloorHeight: inputs.firstFloorHeight,
   });
   siteContextSink?.(site);
+  if (ensembleSink) withSite(site, inputs.volumePriority, { first: inputs.firstFloorHeight, floor: inputs.floorHeight }, () => ensembleSink!(polyLocal, ensembleOf(polyLocal, inputs, site, alignPolys, trees)));
   return withSite(site, inputs.volumePriority, { first: inputs.firstFloorHeight, floor: inputs.floorHeight }, () => generateZoneSited(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees, site));
 }
 
@@ -1251,6 +1253,37 @@ function generateZoneSited(
 }
 const zoneGfa = (r: ZoneResult) => r.objects.reduce((s, o) => s + (o.type === 'building' ? (buildingTotals(o as Building).gfa ?? 0) : 0), 0);
 const zoneViolations = (r: ZoneResult) => (r.messages.some((m) => /still violate the setback rules/.test(m.message)) ? 1 : 0);
+
+/** Prüflauf der Ensemble-Suche (Dok. 121 §9 E1–E3, R4): erhält je Zone die Rollen und die besten Ensembles als Umrisse */
+let ensembleSink: ((zone: V[], r: EnsembleResult) => void) | null = null;
+export function setEnsembleSink(fn: ((zone: V[], r: EnsembleResult) => void) | null): void {
+  ensembleSink = fn;
+}
+
+/** Ensemble-Suche für eine Zone mit den Eingaben des Generators (noch ohne Grundrisse, E4) */
+function ensembleOf(polyLocal: V[], inputs: GenerateOnParcelInputs, site: SiteContext, alignPolys: V[][], trees: SolitaireTree[]): EnsembleResult {
+  const zone = cleanPolygon(ensureCCW(polyLocal));
+  const rules = resolveSetbackRules(inputs.setbackRules);
+  const { lo, hi } = floorBounds(inputs);
+  const fwEdges = rules.boundaryEdges ?? [];
+  const near = (a: V, b: V, e: { a: V; b: V }) => Math.min(dist(a, e.a) + dist(b, e.b), dist(a, e.b) + dist(b, e.a)) < 2;
+  return ensembleSearch({
+    zone,
+    site,
+    depth: inputs.slabDepth > 0 ? inputs.slabDepth : 13,
+    target: inputs.targetFloorAreaRatio * polygonArea(zone),
+    lo,
+    hi,
+    fh: { first: inputs.firstFloorHeight, floor: inputs.floorHeight },
+    setback: (Hm) => (rules.enabled ? setbackDepth(Hm, rules) : 3),
+    streets: rules.streets ?? [],
+    neighbours: alignPolys,
+    trees,
+    allowed: { point: !!inputs.pointHouseBuildings, slab: !!inputs.slabBuildings, L: !!inputs.lShapedBuildings },
+    minKnotDeg: rules.enabled ? rules.exemptAngleDeg : 75,
+    areaFor: (d, flush) => insetPolygonVar(zone, (a, b) => (flush && fwEdges.some((e) => near(a, b, e)) ? 0.05 : rules.enabled ? Math.max(1, d - streetHalfFor(a, b, rules.streets)) : 3)),
+  });
+}
 
 /** Prüflauf (Dok. 121 §11.9): erhält den Grundstückskontext jeder Zone */
 let siteContextSink: ((c: SiteContext) => void) | null = null;

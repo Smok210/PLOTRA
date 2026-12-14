@@ -1,0 +1,101 @@
+// Ensemble-Suche (Dok. 121 §9 E1–E3, R4) auf den Prüffällen aus §9.9: Rollen, die besten Ensembles als Umrisse, Zeit – und je
+// Fall ein Lageplan als SVG (links die Wahl des Generators, daneben die Ensembles).
+// Aufruf: npx tsx scripts/bench-ensemble.ts [--svg=<ordner>] [--only=<name>] [--project=<darmstadt.json>]
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { loadProject } from './projekt-laden.js';
+const eng: any = await import(process.env.ENGINE || '../packages/engine/src/index.js');
+const arg = (k: string, d: string) => process.argv.find((x) => x.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d;
+const svgDir = arg('svg', '');
+const only = arg('only', '');
+if (svgDir) mkdirSync(svgDir, { recursive: true });
+type P = { x: number; y: number };
+const zone = (poly: P[], halves: number[], props: Record<string, unknown> = {}) => ({ id: 'z', type: 'zone', footprint: { type: 'polygon', polygon: poly }, transformation: { position: { x: 0, y: 0 }, rotation: 0 }, properties: { streetHalfWidths: halves, ...props } });
+const R = (w: number, h: number): P[] => [{ x: -w / 2, y: -h / 2 }, { x: w / 2, y: -h / 2 }, { x: w / 2, y: h / 2 }, { x: -w / 2, y: h / 2 }];
+const box = (x: number, y: number, w: number, h: number, height: number, id: string) => ({ id, polygon: [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }], height });
+const row = (x0: number, x1: number, y: number, h: number, tag: string) => Array.from({ length: Math.floor((x1 - x0) / 20) }, (_, i) => box(x0 + i * 20, y, 18, 12, h, `${tag}${i}`));
+const CASES: { name: string; zone: any; ctx: any[] }[] = [
+  { name: 'rechteck-strasse-sued', zone: zone(R(100, 70), [10, 0, 0, 0]), ctx: [...row(-50, 50, 50, 15, 'n')] },
+  // Brandwände an zwei Seiten: Nachbarhäuser stehen auf der West- und Ostgrenze
+  { name: 'brandwaende', zone: zone(R(90, 60), [8, 0, 0, 0]), ctx: [box(-60, -30, 15, 60, 15, 'w'), box(45, -30, 15, 60, 15, 'o'), ...row(-40, 40, 42, 12, 'n')] },
+  { name: 'eckgrundstueck', zone: zone(R(80, 60), [8, 6, 0, 0]), ctx: [...row(-40, 40, 40, 15, 'n')] },
+  { name: 'tief-schmal', zone: zone(R(40, 110), [6, 0, 0, 0]), ctx: [...row(-80, -25, -40, 12, 'w')] },
+  { name: 'l-foermig', zone: zone([{ x: 0, y: 0 }, { x: 110, y: 0 }, { x: 110, y: 45 }, { x: 50, y: 45 }, { x: 50, y: 100 }, { x: 0, y: 100 }], [8, 0, 0, 0, 0, 6]), ctx: [] },
+  { name: 'trapez', zone: zone([{ x: -60, y: -40 }, { x: 60, y: -40 }, { x: 35, y: 40 }, { x: -45, y: 40 }], [6, 0, 6, 0]), ctx: [] },
+  { name: 'spitze', zone: zone([{ x: 0, y: 0 }, { x: 90, y: 0 }, { x: 95, y: 60 }, { x: 67.7, y: 86.7 }], [0, 6, 10, 6]), ctx: [...row(0, 90, -30, 12, 'h')] },
+  { name: 'klein', zone: zone(R(40, 30), [6, 0, 0, 0]), ctx: [...row(-20, 20, 25, 12, 'n')] },
+];
+const inputs = { setbackRules: { enabled: true, factor: 0.4, minDepth: 3 }, targetFloorAreaRatio: 1.6, averageNumberOfFloorsMin: 3, averageNumberOfFloorsMax: 7 };
+type Run = { name: string; zone: any; ctx: any[]; req?: any };
+const runs: Run[] = CASES.map((c) => ({ ...c }));
+const proj = arg('project', '');
+if (proj) {
+  const p = loadProject(proj);
+  runs.push({ name: 'projekt', zone: { ...p.zone, footprint: { type: 'polygon', polygon: p.zpoly } }, ctx: p.near, req: p.request });
+}
+for (const c of runs) {
+  if (only && c.name !== only) continue;
+  const got: { zone: P[]; r: any }[] = [];
+  eng.setEnsembleSink((z: P[], r: any) => got.push({ zone: z, r }));
+  const t0 = performance.now();
+  const res = eng.generateOnParcel(c.req ?? { generativeZone: c.zone, inputs, plotraObjects: [], contextBuildings: c.ctx, seed: 0, variation: 0, deferGarage: true });
+  const tAll = performance.now() - t0;
+  eng.setEnsembleSink(null);
+  const t1 = performance.now();
+  eng.generateOnParcel(c.req ?? { generativeZone: c.zone, inputs, plotraObjects: [], contextBuildings: c.ctx, seed: 0, variation: 0, deferGarage: true });
+  const tGen = performance.now() - t1;
+  const bs = res.plotraObjects.filter((o: any) => o.type === 'building');
+  const zonePoly: P[] = c.zone.footprint.polygon;
+  const area = Math.abs(zonePoly.reduce((s, p, i, a) => s + p.x * a[(i + 1) % a.length].y - a[(i + 1) % a.length].x * p.y, 0) / 2);
+  const gfa = bs.reduce((s: number, b: any) => s + (eng.buildingTotals(b).gfa ?? 0), 0);
+  for (const { r } of got) {
+    const roles = r.roles.map((x: any) => x.id).join(' ');
+    console.log(`\n${c.name}: Generator GFZ ${(gfa / area).toFixed(2)} [${bs.map((b: any) => (b.footprint.type === 'polygon' ? 'Vieleck' : `${b.footprint.points.length - 1}S`)).join(' ')}] ${tGen.toFixed(0)} ms · Suche ${r.stats.ms.toFixed(0)} ms (${r.stats.states} Zustände, ${r.stats.candidates} Kandidaten, Geschosse ${r.stats.levels.join('/')})`);
+    console.log(`  Rollen: ${roles}`);
+    for (const e of r.ensembles) {
+      const top = Object.entries(e.detail as Record<string, number>).filter(([, v]) => v > 0.001).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, v]) => `${k} ${v.toFixed(3)}`).join(', ');
+      console.log(`  ${e.score.toFixed(3)} GFZ ${(e.gfa / area).toFixed(2)} · ${e.houses.map((h: any) => `${h.role.kind}/${h.kind}×${h.floors}`).join(' + ')} · ${top}`);
+    }
+  }
+  if (svgDir && got.length) {
+    const z: P[] = got[0].zone;
+    const xs = z.map((p) => p.x), ys = z.map((p) => p.y);
+    const [x0, x1, y0, y1] = [Math.min(...xs) - 20, Math.max(...xs) + 20, Math.min(...ys) - 20, Math.max(...ys) + 20];
+    const W = x1 - x0, Hh = y1 - y0;
+    const panels: string[] = [];
+    const panel = (k: number, title: string, body: string) => {
+      const ox = (k % 2) * (W + 4), oy = Math.floor(k / 2) * (Hh + 4);
+      const Pt = (p: P) => `${(p.x - x0 + ox).toFixed(1)},${(y1 - p.y + oy).toFixed(1)}`;
+      return { Pt, svg: `<text x="${ox + 2}" y="${oy + 5}" font-size="4" font-family="sans-serif">${title}</text>${body}` };
+    };
+    const ens = got[0].r.ensembles;
+    const base = (Pt: (p: P) => string) => {
+      const out: string[] = [];
+      // Nachbarn im Zonenrahmen sind im Ergebnis nicht verfügbar: nur bei unverdrehten Fällen (Prüffälle) zeichnen
+      if (!c.req) for (const n of c.ctx) out.push(`<polygon points="${n.polygon.map(Pt).join(' ')}" fill="#ddd" stroke="#aaa" stroke-width="0.3"/>`);
+      out.push(`<polygon points="${z.map(Pt).join(' ')}" fill="none" stroke="#888" stroke-width="0.5" stroke-dasharray="2 1"/>`);
+      for (const e of got[0].r.roles) if (e.edge && e.kind === 'street') out.push(`<line x1="${Pt(e.edge.a).split(',')[0]}" y1="${Pt(e.edge.a).split(',')[1]}" x2="${Pt(e.edge.b).split(',')[0]}" y2="${Pt(e.edge.b).split(',')[1]}" stroke="#c00" stroke-width="1"/>`);
+      for (const e of got[0].r.roles) if (e.edge && e.kind === 'firewall') out.push(`<line x1="${Pt(e.edge.a).split(',')[0]}" y1="${Pt(e.edge.a).split(',')[1]}" x2="${Pt(e.edge.b).split(',')[0]}" y2="${Pt(e.edge.b).split(',')[1]}" stroke="#333" stroke-width="1.5"/>`);
+      return out.join('');
+    };
+    {
+      const p0 = panel(0, `Generator GFZ ${(gfa / area).toFixed(2)}`, '');
+      const parts: string[] = [];
+      if (!c.req)
+        for (const b of bs) {
+          const pos = b.transformation.position, f = b.footprint, r = ((b.transformation.rotation ?? 0) * Math.PI) / 180;
+          const w = (q: P) => ({ x: q.x * Math.cos(r) - q.y * Math.sin(r) + pos.x, y: q.x * Math.sin(r) + q.y * Math.cos(r) + pos.y });
+          if (f.type === 'polygon') parts.push(`<polygon points="${f.polygon.map(w).map(p0.Pt).join(' ')}" fill="#888" fill-opacity="0.6"/>`);
+          else parts.push(`<polyline points="${f.points.map(w).map(p0.Pt).join(' ')}" fill="none" stroke="#888" stroke-opacity="0.6" stroke-width="${f.width}" stroke-linejoin="miter"/>`);
+        }
+      panels.push(p0.svg + base(p0.Pt) + parts.join(''));
+    }
+    const COL: Record<string, string> = { head: '#c2410c', street: '#1d4ed8', corner: '#7c3aed', firewall: '#334155', fill: '#059669' };
+    ens.forEach((e: any, k: number) => {
+      const p = panel(k + 1, `#${k + 1} ${e.score.toFixed(3)} GFZ ${(e.gfa / area).toFixed(2)}`, '');
+      const parts = e.houses.flatMap((h: any) => h.bars.map((q: P[]) => `<polygon points="${q.map(p.Pt).join(' ')}" fill="${COL[h.role.kind]}" fill-opacity="0.65" stroke="${COL[h.role.kind]}" stroke-width="0.3"/><text x="${p.Pt(h.points[0] ?? q[0]).split(',')[0]}" y="${p.Pt(h.points[0] ?? q[0]).split(',')[1]}" font-size="3.5" font-family="sans-serif">${h.floors}</text>`));
+      panels.push(p.svg + base(p.Pt) + parts.join(''));
+    });
+    const rows = Math.ceil((1 + ens.length) / 2);
+    writeFileSync(`${svgDir}/${c.name}.svg`, `<svg xmlns="http://www.w3.org/2000/svg" width="${2 * (W + 4) * 4}" height="${rows * (Hh + 4) * 4}" viewBox="0 0 ${2 * (W + 4)} ${rows * (Hh + 4)}"><rect width="100%" height="100%" fill="#fff"/>${panels.join('')}</svg>`);
+  }
+}

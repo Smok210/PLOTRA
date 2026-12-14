@@ -471,6 +471,8 @@ const STREET_REACH = 8;
 const PARALLEL_SIN = Math.sin((10 * Math.PI) / 180);
 /** Ecke zweier Straßen gilt als besetzt, wenn ein Körper höchstens so weit (m) vom Eckpunkt liegt [Ableitung] */
 const CORNER_REACH = 8;
+/** Ecken einer Kappe: so nahe (m) am Scheitel der gekappten Spitze */
+const TIP_CAP_REACH = 40;
 /** Hochpunkt: so viele Geschosse über dem Median des Layouts; Auslöser höchstens so weit (m) entfernt [Ableitung] */
 const HIGH_POINT_EXTRA = 2;
 const TRIGGER_REACH = 30;
@@ -590,13 +592,24 @@ export function siteTerms(buildings: readonly SiteBuilding[], floors: readonly n
   if (wSum > 0) add('B1', ramp('B1', wOpen / wSum));
 
   // B5 Ecke zweier Straßen besetzt
-  const corners = c.triggers.filter((t) => t.kind === 'streetCorner');
+  // dazu Spitzen an mindestens zwei Straßen (Darmstadt: Kopf an drei Straßen) – im Umkreis wie beim Hochpunkt (A1)
+  const corners = c.triggers.filter((t) => t.kind === 'streetCorner' || t.streets >= 2);
   if (corners.length) {
-    const empty = corners.filter((t) => !quads.some((qs) => qs.some((q) => nearQuad(t.at, q, CORNER_REACH)))).length;
+    const tipReach = (t: SiteTrigger) => TRIGGER_REACH / Math.max(0.35, Math.sin((t.angle * Math.PI) / 360)) - 10;
+    const tips = c.triggers.filter((t) => t.kind !== 'streetCorner');
+    const occupied = (at: V, r: number) => quads.some((qs) => qs.some((q) => nearQuad(at, q, r)));
+    // eine Ecke an der Kappe einer gekappten Spitze ist auch besetzt, wenn die Spitze besetzt ist (Kopf, Darmstadt)
+    const empty = corners.filter((t) => {
+      if (t.kind !== 'streetCorner') return !occupied(t.at, tipReach(t));
+      if (occupied(t.at, CORNER_REACH)) return false;
+      return !tips.some((u) => dist(u.at, t.at) <= TIP_CAP_REACH && occupied(u.at, tipReach(u)));
+    }).length;
     add('B5', empty / corners.length);
   }
 
   // A1/A2/A3/A5 Hochpunkte: Gebäude mit ≥ HIGH_POINT_EXTRA Geschossen über dem Median (nur bei mehreren Gebäuden)
+  // Hochpunkte an einem Auslöser: ihre Höhe ist begründet, sie staffeln nicht zum Nachbarn ab (D2)
+  const justified = new Set<number>();
   if (buildings.length > 1) {
     const sorted = [...floors].sort((x, y) => x - y);
     // unterer Median: bei zwei Gebäuden zählt das niedrigere als Grundhöhe
@@ -606,7 +619,10 @@ export function siteTerms(buildings: readonly SiteBuilding[], floors: readonly n
       if (floors[i] < med + HIGH_POINT_EXTRA) return;
       highs++;
       const centre = centroidOf(quads[i]);
-      if (!c.triggers.some((t) => dist(t.at, centre) <= TRIGGER_REACH + spanOf(quads[i]))) add('A1', 1);
+      // an einer Spitze liegt die Mitte weit vom Scheitel (Rand und Halbmesser laufen im spitzen Winkel auseinander)
+      const reach = (t: SiteTrigger) => TRIGGER_REACH / (t.kind === 'streetCorner' ? 1 : Math.max(0.35, Math.sin((t.angle * Math.PI) / 360)));
+      if (!c.triggers.some((t) => dist(t.at, centre) <= reach(t) + spanOf(quads[i]))) add('A1', 1);
+      else justified.add(i);
       if (c.neighbours.meanFloors !== null) add('A2', ramp('A2', c.neighbours.meanFloors + 3 - floors[i]));
       if (c.neighbours.dominant !== null) add('A3', ramp('A3', ACTIVE_FH.first + (floors[i] - 1) * ACTIVE_FH.floor - c.neighbours.dominant));
     });
@@ -640,6 +656,7 @@ export function siteTerms(buildings: readonly SiteBuilding[], floors: readonly n
       if (e.neighbourHeight === null || (e.kind !== 'neighbour' && e.kind !== 'firewall')) continue;
       const nf = Math.max(1, Math.round((e.neighbourHeight - ACTIVE_FH.first) / ACTIVE_FH.floor) + 1);
       buildings.forEach((_, i) => {
+        if (justified.has(i)) return;
         if (quads[i].some((q) => q.some((p) => { const o = -dot(sub(p, e.a), e.normal); const t = dot(sub(p, e.a), mul(sub(e.b, e.a), 1 / e.length)); return o >= 0 && o <= NEIGHBOUR_REACH_IN && t >= 0 && t <= e.length; }))) worst = Math.max(worst, Math.abs(floors[i] - nf));
       });
     }
@@ -758,7 +775,7 @@ export function siteSpace(buildings: readonly SiteBuilding[], floors: readonly n
     if (f1.L < FACING_OVERLAP) continue;
     for (let j = i + 1; j < facades.length; j++) {
       const f2 = facades[j];
-      if (f2.pi === f1.pi || f2.L < FACING_OVERLAP || dot(f1.n, f2.n) > -0.95) continue;
+      if (f2.pi === f1.pi || parts[f2.pi].b === parts[f1.pi].b || f2.L < FACING_OVERLAP || dot(f1.n, f2.n) > -0.95) continue;
       const gap = dot(sub(f2.m, f1.m), f1.n);
       if (gap <= 1 || gap > FACING_MAX) continue;
       const t = [dot(sub(f2.a, f1.a), f1.d), dot(sub(f2.b, f1.a), f1.d)].sort((x, y) => x - y);

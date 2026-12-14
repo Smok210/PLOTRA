@@ -1,0 +1,89 @@
+// Ensemble-Suche (Dok. 121 §9 E1–E3, R4): Rollen aus dem Lagekontext, Häuser neben Häusern ohne Überdeckung der Abstandsflächen,
+// Ziel getroffen, Nutzerwahl der Typologien gilt.
+import { describe, expect, it } from 'vitest';
+import { ensembleRoles, ensembleSearch, type EnsembleInput } from '../src/ensemble.js';
+import { siteContext, withSite } from '../src/siteRules.js';
+import { checkSetbacks, insetPolygonVar, setbackDepth, streetHalfFor } from '../src/abstand.js';
+import { polygonArea, type V } from '../src/geometry.js';
+
+const sq = (x: number, y: number, w: number, h: number): V[] => [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }];
+const rules = { enabled: true, factor: 0.4, minDepth: 3, exemptAngleDeg: 75 };
+
+function input(zone: V[], streets: { a: V; b: V; half: number }[], neighbours: { polygon: V[]; height: number }[] = [], allowed = { point: false, slab: false, L: false }): EnsembleInput {
+  const site = siteContext({ zone, streets, neighbours, north: { x: 0, y: 1 }, far: 1.6, floorHeight: 3, firstFloorHeight: 3 });
+  return {
+    zone,
+    site,
+    depth: 12,
+    target: 1.6 * polygonArea(zone),
+    lo: 3,
+    hi: 7,
+    fh: { first: 3, floor: 3 },
+    setback: (H) => setbackDepth(H, rules as never),
+    streets,
+    neighbours: neighbours.map((n) => n.polygon),
+    trees: [],
+    allowed,
+    minKnotDeg: 75,
+    areaFor: (d) => insetPolygonVar(zone, (a, b) => Math.max(1, d - streetHalfFor(a, b, streets))),
+  };
+}
+
+
+describe('Ensemble-Suche', () => {
+  const zone = sq(-50, -35, 100, 70);
+  const streets = [{ a: zone[0], b: zone[1], half: 8 }];
+
+  it('Rollen: Straßenkante, Füllung; Kopf nur an einer Spitze', () => {
+    const inp = input(zone, streets);
+    const roles = ensembleRoles(inp).map((r) => r.kind);
+    expect(roles).toContain('street');
+    expect(roles).toContain('fill');
+    expect(roles).not.toContain('head');
+    const tip = [{ x: 0, y: 0 }, { x: 90, y: 0 }, { x: 95, y: 60 }, { x: 67.7, y: 86.7 }];
+    expect(ensembleRoles(input(tip, [{ a: tip[3], b: tip[0], half: 6 }])).map((r) => r.kind)).toContain('head');
+  });
+
+  it('Rechteck an der Straße: Ziel auf 5 %, Häuser überdecken sich nicht, halten die Abstandsflächen ein', () => {
+    const inp = input(zone, streets);
+    const r = withSite(inp.site, 'targets', inp.fh, () => ensembleSearch(inp));
+    expect(r.ensembles.length).toBeGreaterThanOrEqual(2);
+    for (const e of r.ensembles) {
+      expect(Math.abs(e.gfa - inp.target) / inp.target).toBeLessThan(0.05);
+      // Prüfung des Generators: Abstandsflächen frei und ohne Überdeckung (Winkel: ein Gebäude aus zwei Teilen)
+      const bs = e.houses.map((h, i) => ({ id: `h${i}`, parts: h.bars.map((q) => ({ quad: q, height: 3 + (h.floors - 1) * 3 })) }));
+      const chk = checkSetbacks(bs, { polygon: zone, streets }, { ...rules, streets } as never);
+      expect(chk.violations).toBe(0);
+      // alle Häuser in der Zone
+      for (const h of e.houses) for (const q of h.bars) for (const p of q) expect(Math.abs(p.x) <= 50.01 && Math.abs(p.y) <= 35.01).toBe(true);
+    }
+  });
+
+  it('Wahl der Typologien gilt: nur Zeilen', () => {
+    const inp = input(zone, streets, [], { point: false, slab: true, L: false });
+    const r = withSite(inp.site, 'targets', inp.fh, () => ensembleSearch(inp));
+    expect(r.ensembles.length).toBeGreaterThan(0);
+    for (const e of r.ensembles) for (const h of e.houses) expect(h.kind).toBe('slab');
+  });
+
+  it('Brandwand: Anbau-Rolle, Haus steht an der Grenze', () => {
+    const z = sq(0, 0, 90, 60);
+    const inp = input(z, [{ a: z[0], b: z[1], half: 8 }], [{ polygon: sq(-15, 0, 15, 60), height: 15 }]);
+    // Kante 3 (x = 0) als Brandwand kennzeichnen
+    const e = inp.site.edges.find((x) => Math.abs(x.a.x) < 0.1 && Math.abs(x.b.x) < 0.1)!;
+    e.kind = 'firewall';
+    inp.areaFor = (d, flush) => insetPolygonVar(z, (a, b) => (flush && Math.abs(a.x) < 0.1 && Math.abs(b.x) < 0.1 ? 0.05 : Math.max(1, d - streetHalfFor(a, b, [{ a: z[0], b: z[1], half: 8 }]))));
+    expect(ensembleRoles(inp).some((r) => r.kind === 'firewall')).toBe(true);
+    const r = withSite(inp.site, 'targets', inp.fh, () => ensembleSearch(inp, { keep: 8 }));
+    const fw = r.ensembles.flatMap((x) => x.houses).filter((h) => h.role.kind === 'firewall');
+    expect(fw.length).toBeGreaterThan(0);
+    for (const h of fw) expect(Math.min(...h.bars[0].map((p) => p.x))).toBeLessThan(0.2);
+  });
+
+  it('Laufzeit: Rechteck unter 300 ms', () => {
+    const inp = input(zone, streets);
+    const t0 = performance.now();
+    withSite(inp.site, 'targets', inp.fh, () => ensembleSearch(inp));
+    expect(performance.now() - t0).toBeLessThan(300);
+  });
+});
