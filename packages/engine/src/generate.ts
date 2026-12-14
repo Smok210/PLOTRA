@@ -34,7 +34,7 @@ import { FUGE_ID, KEIL_ID, keilCoreDepth } from './knot.js';
 const KNOT_SEG_FLOORS = 8;
 import { plasticityOf, reliefFromRuns, type Plasticity } from './relief.js';
 import polygonClipping from 'polygon-clipping';
-import { useOf } from './uses.js';
+import { nonResidentialParking, useOf } from './uses.js';
 import { adjustFloorFunctions, assembleBuilding, segBlocksToSpecs, type AssembledBuilding, type BlockSpec } from './building.js';
 import { PLAN, resolveGlobalInputs, resolveInputs } from './defaults.js';
 import { groundFloorHeightFor } from './groundFloorHeight.js';
@@ -1743,6 +1743,8 @@ export interface GarageJob {
   partQuads: V[][];
   streets: [V, V, number][];
   required: number;
+  /** davon Richtwert der Nicht-Wohnnutzungen (Dok. 121) */
+  usesSpots?: number;
   /** schon gedeckt (Oberflächenstellplätze) */
   provided: number;
   maxLevels: number;
@@ -1765,6 +1767,7 @@ let garageJobSink: GarageJob[] | null = null;
 /** Tiefgarage nach dem Auftrag planen: Objekt in `objects`, Hinweise in `messages` (auch die Bilanz „x von y Plätzen“) */
 function finishGarage(job: GarageJob, buildings: Building[], rng: Rng, objects: PlotraObject[], messages: ComputeMessage[], context: PlotraObject[] = buildings): void {
   const { zone, frame, required, maxLevels, demand } = job;
+  const usesSpots = job.usesSpots ?? 0;
   const lp = job.layout;
   const streets = job.streets;
   const toWorld = toWorldFn(frame);
@@ -1780,7 +1783,7 @@ function finishGarage(job: GarageJob, buildings: Building[], rng: Rng, objects: 
       type: 'parking',
       footprint: { type: 'polygon', polygon: world.map((p) => roundPt(sub(p, center), 3)) },
       transformation: { position: center, rotation: 0 },
-      properties: { isLocked: false, isVisible: true, ...props, ...(extra ? extra(rel) : {}), ...(firstObj ? { requiredSpots: required, ...(demand ? { demand } : {}) } : {}) } as Parking['properties'],
+      properties: { isLocked: false, isVisible: true, ...props, ...(extra ? extra(rel) : {}), ...(firstObj ? { requiredSpots: required, ...(usesSpots > 0 ? { usesSpots } : {}), ...(demand ? { demand } : {}) } : {}) } as Parking['properties'],
     } as Parking);
     firstObj = false;
   };
@@ -1952,7 +1955,11 @@ function planZoneParking(c: {
   const demandRule = inputs.parkingDemand ? parkingRuleById(inputs.parkingDemand.ruleId) : undefined;
   const demand = demandRule && units > 0 ? parkingDemand(c.unitAreas.map((area) => ({ area })), demandRule, inputs.parkingDemand?.choices) : null;
   // car-sharing spots replace required spots but are built too
-  const required = demand ? demand.required + (demand.carSharingSpots ?? 0) : units > 0 && inputs.targetParkingRatio > 0 ? Math.ceil(units * inputs.targetParkingRatio) : 0;
+  const requiredHomes = demand ? demand.required + (demand.carSharingSpots ?? 0) : units > 0 && inputs.targetParkingRatio > 0 ? Math.ceil(units * inputs.targetParkingRatio) : 0;
+  // Nicht-Wohnnutzungen (Dok. 121): Richtwert je Nutzung (Arbeitsplätze, Zimmer, Verkaufsfläche …) kommt dazu
+  const usesSpots = nonResidentialParking(c.buildings as never).spots;
+  const required = requiredHomes + usesSpots;
+  if (usesSpots > 0) messages.push({ message: `Parking: ${usesSpots} spot(s) for non-residential uses (guide values of the use profiles).` });
   if (demand) messages.push({ message: `Parking: demand ${demand.required} spot(s) by ${demand.ruleName} (${demand.source.title}; base ${Math.round(demand.base * 10) / 10}, reduction ${Math.round(demand.reductionPct)} %).` });
   const ptype = wantSurface || wantGarage ? null : chooseParkingType(inputs, zoneArea, frame.rotation);
   if (required > 0 && (wantSurface || wantGarage)) {
@@ -1969,7 +1976,7 @@ function planZoneParking(c: {
         type: 'parking',
         footprint: { type: 'polygon', polygon: world.map((p) => roundPt(sub(p, center), 3)) },
         transformation: { position: center, rotation: 0 },
-        properties: { isLocked: false, isVisible: true, ...props, ...(extra ? extra(rel) : {}), ...(firstObj ? { requiredSpots: required, ...(demand ? { demand } : {}) } : {}) } as Parking['properties'],
+        properties: { isLocked: false, isVisible: true, ...props, ...(extra ? extra(rel) : {}), ...(firstObj ? { requiredSpots: required, ...(usesSpots > 0 ? { usesSpots } : {}), ...(demand ? { demand } : {}) } : {}) } as Parking['properties'],
       } as Parking);
       firstObj = false;
     };
@@ -1989,6 +1996,7 @@ function planZoneParking(c: {
         partQuads: c.partQuads,
         streets: (inputs.accessStreets ?? rules.streets ?? []).map((s) => [s.a, s.b, s.half] as [V, V, number]),
         required,
+        ...(usesSpots > 0 ? { usesSpots } : {}),
         provided,
         maxLevels: Math.max(1, Math.min(6, Math.round(inputs.maxUndergroundLevels ?? 2))),
         layout: lp,

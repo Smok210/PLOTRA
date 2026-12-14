@@ -5743,5 +5743,13 @@ const dict: Record<string, string> = {
   "parking spots (guide value)": "posti auto (valore indicativo)",
   "Key figure": "Indicatore",
   "Parking (guide value)": "Parcheggi (valore indicativo)",
+  "Drag onto a floor to assign the use": "Trascinare su un piano per assegnare la destinazione d'uso",
+  "Uses per floor": "Destinazione per piano",
+  "Select floors and assign uses": "Scegliere i piani e assegnare le destinazioni",
+  "Click to select the floors in 3D, then press U to assign a use.": "Il clic seleziona i piani in 3D, il tasto U assegna una destinazione.",
+  "These floors are planned as massing for now; floor plans for this use follow in a later stage.": "Per ora questi piani sono volumi; le piante per questa destinazione arriveranno in una fase successiva.",
+  "Assign a use to floors": "Assegnare una destinazione ai piani",
+  "Set the main use": "Impostare la destinazione principale",
+  "Parking: {n} spot(s) for non-residential uses (guide values of the use profiles).": "Parcheggi: {n} {n:posto|posti} per destinazioni non residenziali (valori indicativi dei profili d'uso).",
 };
 export default dict;

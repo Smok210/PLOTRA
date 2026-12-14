@@ -20,6 +20,7 @@ import { sanitizedName } from '../validate.js';
 import { toLocal } from '../geo.js';
 import { DIVISION_IDS, FACADE_GRID_IDS, FACADE_ORDER_IDS, PITCHED_ROOF_MAT_IDS, FACADE_STYLE_IDS, FRAME_MAT_IDS, RAILING_IDS, ROOF_MAT_IDS, SCOPE_IDS, SHADE_KINDS, SIDE_IDS, WALL_MAT_IDS, WINDOW_FORMAT_IDS, applyDesignPatch, designPatchSchema } from '../facadeDesign.js';
 import { withAccessVariants } from '../accessVariants.js';
+import { parseGeneratorTargets } from '../generatorTargets.js';
 import { buildCustomBuilding, CustomBuildingError, highRisePointTooSmall, customBuildingInput, customBuildingJson, stackJson, stackSchema, type EngineFns } from './customBuilding.js';
 
 export type Mode = 'read-only' | 'ask-for-approval' | 'accept-edits';
@@ -151,13 +152,13 @@ export function summarize(o: Obj, ref: { x: number; y: number } | null = null): 
         sections: blocks.map((b, k) => {
           const cl = (b.centerline ?? []) as { x: number; y: number }[];
           const c = cl.length ? toWorld(o, cl.reduce((a, p) => ({ x: a.x + p.x / cl.length, y: a.y + p.y / cl.length }), { x: 0, y: 0 })) : objectCentre(o);
-          return { index: k, floors: b.numberOfFloors, groundFloorHeight: b.firstFloorHeight, floorHeight: b.floorHeight, roof: roofOf(b.roof), length: r1(length(cl)), position: positionOf(c, ref), ...(String(b.typologyId ?? '').startsWith('KX-') ? { accessVariant: b.typologyId } : {}) };
+          return { index: k, floors: b.numberOfFloors, groundFloorHeight: b.firstFloorHeight, floorHeight: b.floorHeight, roof: roofOf(b.roof), length: r1(length(cl)), position: positionOf(c, ref), ...(Array.isArray(b.floorFunctionIds) && b.floorFunctionIds.length ? { floorUses: b.floorFunctionIds } : {}), ...(String(b.typologyId ?? '').startsWith('KX-') ? { accessVariant: b.typologyId } : {}) };
         }),
       };
     }
     if (d.type === 'basic') {
       const floors = (d.floors ?? []) as Obj[];
-      return { ...base, detailing: 'basic', ...shape, position: positionOf(objectCentre(o), ref), floors: floors.length, height: r1(floors.reduce((s, f) => s + (f.height ?? 0), 0)), roof: roofOf(d.roof), ...stackOf(o) };
+      return { ...base, detailing: 'basic', ...shape, position: positionOf(objectCentre(o), ref), floors: floors.length, floorUses: floors.map((f) => f.functionId ?? 'apartments'), height: r1(floors.reduce((s, f) => s + (f.height ?? 0), 0)), roof: roofOf(d.roof), ...stackOf(o) };
     }
     return { ...base, detailing: 'volume', ...shape, position: positionOf(objectCentre(o), ref), height: d.height, roof: roofOf(d.roof), ...stackOf(o), ...facadeOf(o) };
   }
@@ -715,6 +716,7 @@ const generateInput = z
       .strict(),
     plasticity: z.enum(['off', 'light', 'strong']).optional(),
     groundFloorUse: z.enum(['street', 'commercial', 'apartments']).optional(),
+    use: z.string().min(1).max(40).optional(),
     access: z.enum(['auto', 'gallery', 'corridor']).optional(),
     accessVariant: z.string().regex(/^KX-/).optional(),
   })
@@ -742,6 +744,7 @@ const generateZone: ToolSpec<typeof generateInput> = {
       setbacks: { type: 'boolean', description: 'Keep the Abstandsflächen (default true).' },
       protectTrees: { type: 'boolean', description: 'Keep existing trees free (crown + 1.5 m, DIN 18920; estimated trees of wooded areas excluded). Default true.' },
       plasticity: { type: 'string', enum: ['off', 'light', 'strong'], description: 'Plastic facade (Dok. 68): projections/recesses at unit boundaries – light: one unit per section 0.9 m forward, alternating sides (~1 step per 20–25 m, Swiss median); strong: plus one unit 1.0 m back as balcony niche (~1 step per 10 m). Default off.' },
+      use: { type: 'string', description: 'Main use to build (Dok. 121): apartments, hotel, student, office, retail, gastro, datacenter, logistics, production, parking, civic, house, technical. Default: the main use of the scenario (set_scenario_use), else apartments.' },
       groundFloorUse: { type: 'string', enum: ['street', 'commercial', 'apartments'], description: 'Use of the ground floor of the generated buildings: street (default) – commercial units only in sections along a street edge of the zone, apartments in the courtyard; commercial – every ground floor commercial; apartments – no commercial units, the ground floor gets the typical floor height.' },
       highPoint: {
         type: 'object',
@@ -823,6 +826,10 @@ const generateZone: ToolSpec<typeof generateInput> = {
       setbackRules: { enabled: i.setbacks ?? true, factor: 0.4, minDepth: 3 },
       ...(i.plasticity && i.plasticity !== 'off' ? { plasticity: i.plasticity } : {}),
       ...(i.groundFloorUse && i.groundFloorUse !== 'street' ? { groundFloorUse: i.groundFloorUse } : {}),
+      ...((): Obj => {
+        const use = i.use ?? parseGeneratorTargets(ev.generator_targets)?.use;
+        return use && use !== 'apartments' ? { use } : {};
+      })(),
       ...(i.protectTrees === false ? { protectTrees: false } : {}),
       ...(i.highPoint ? { accentFloors: i.highPoint.floors, accentShape: i.highPoint.shape ?? 'section', ...(i.highPoint.direction && !aim ? { accentDirection: i.highPoint.direction } : {}), ...(aim ? { accentPoint: aim } : {}) } : { heightAccent: 0 }),
       ...parkingInputs(i.parking),

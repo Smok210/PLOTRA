@@ -384,3 +384,35 @@ export function useRows(list: { building: BuildingLike; gfa: number; nia: number
   }
   return out.sort((a, b) => b.gfa - a.gfa);
 }
+
+/**
+ * Stellplatz-Richtwert der Nicht-Wohnnutzungen eines Plans (Dok. 121 §14.1): Geschossfläche je Nutzung aus den Abschnitten
+ * (Mittellinie × Tiefe), NUF nach dem Profil, Leitgröße und Richtwert der Nutzung. Wohnen und das Laden-EG der Wohnhäuser
+ * bleiben bei der Satzung bzw. Quote (wie vor Dok. 121); nur detaillierte Gebäude (einfache haben keine Fläche je Geschoss).
+ */
+export function nonResidentialParking(buildings: BuildingLike[], params?: Record<string, Record<string, number>>): { spots: number; byUse: Record<string, number> } {
+  const area = new Map<string, { gfa: number; ids: Set<string> }>();
+  for (const b of buildings)
+    for (const f of floorUsesOf(b)) {
+      // Wohnen: Satzung bzw. Quote; Laden-EG der Wohnhäuser ('commercial') war schon immer im Wohnungsbedarf enthalten
+      if (f.use === 'apartments' || f.use === 'commercial' || f.blockIndex === null) continue;
+      const r = area.get(f.use) ?? { gfa: 0, ids: new Set<string>() };
+      r.gfa += f.weight;
+      r.ids.add(b.id);
+      area.set(f.use, r);
+    }
+  const byUse: Record<string, number> = {};
+  let spots = 0;
+  for (const [use, r] of area) {
+    const prof = useOf(use);
+    if (!prof?.parking) continue;
+    const nia = r.gfa * prof.niaToGfa;
+    const leads = leadMetrics(use, nia, r.gfa, r.ids.size, params?.[use]);
+    const n = useParkingDemand(use, nia, leads) ?? 0;
+    if (n > 0) {
+      byUse[use] = n;
+      spots += n;
+    }
+  }
+  return { spots: Math.ceil(spots), byUse };
+}

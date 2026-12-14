@@ -7,6 +7,7 @@
   import Button from '../../components/ui/Button.svelte';
   import Toggle from '../../components/ui/Toggle.svelte';
   import Disclosure from '../../components/ui/Disclosure.svelte';
+  import UseFiguresCard from './UseFiguresCard.svelte';
   import DetailedPlansCard from './DetailedPlansCard.svelte';
   import { detailedPlans } from '../../lib/workspace/detailedPlans.svelte';
   import { floorPlansAllowed } from '../../lib/stores/session';
@@ -286,6 +287,7 @@
   {/if}
 
   <div class="rules">
+    {#if building}<UseFiguresCard {building} />{/if}
     <div class="lib"><Button size="small" variant="ghost" icon="layout" onclick={() => (libraryOpen = true)}>{t('Floor plan library')}</Button></div>
     {#if !pinwheel}
       <Disclosure id="fp-env" icon="sun" title={t('Environment')} summary={envSummary}>

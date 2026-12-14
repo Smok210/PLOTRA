@@ -274,6 +274,8 @@ export interface ParkingProperties extends ObjectBaseProperties {
   typology?: 'perimeter' | 'double-rows' | 'single-row' | 'parallel';
   /** Required spots of the zone (units × parking ratio), carried by the zone's first generated parking */
   requiredSpots?: number;
+  /** davon Richtwert der Nicht-Wohnnutzungen (Dok. 121), damit die Statistik nach Nutzungswechseln neu rechnen kann */
+  usesSpots?: number;
   /** vom Nutzer gezeichnet (Parken-Werkzeug): bleibt beim Generieren stehen, Gebäude/Stellplätze/Bäume halten die Fläche frei */
   drawn?: boolean;
   /** Herleitung von requiredSpots nach Ortsrecht (Regel, Schritte, Minderung), wenn der Bedarf aus einer Regel stammt */

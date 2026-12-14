@@ -125,6 +125,7 @@ const EN_MEHRZAHL: Record<string, string> = {
   'Includes {n} planned building(s).': 'Includes {n} planned {n:building|buildings}.',
   'Note: {n} area(s) reach past the street middle': 'Note: {n} {n:area reaches|areas reach} past the street middle',
   'Parking: demand {n} spot(s) by {rule} ({src}; base {base}, reduction {p} %).': 'Parking: demand {n} {n:spot|spots} by {rule} ({src}; base {base}, reduction {p} %).',
+  'Parking: {n} spot(s) for non-residential uses (guide values of the use profiles).': 'Parking: {n} {n:spot|spots} for non-residential uses (guide values of the use profiles).',
   'Parking: the underground garage is limited to {n} level(s).': 'Parking: the underground garage is limited to {n} {n:level|levels}.',
   'Parking: the underground garage may reach under the root zone of {n} protected tree(s); please check.': 'Parking: the underground garage may reach under the root zone of {n} protected {n:tree|trees}; please check.',
   'Parking: {n} spot(s) of the 1st basement give way to the cellar zone.': 'Parking: {n} {n:spot of the 1st basement gives|spots of the 1st basement give} way to the cellar zone.',
@@ -211,6 +212,7 @@ const SERVER_PATTERNS: [RegExp, string, string[]][] = [
     'The target FAR cannot be reached with the selected typologies and storeys on this zone: about {max} without Abstandsflächen, {far} with them.',
     ['max', 'far']
   ],
+  [/^Parking: (\d+) spot\(s\) for non-residential uses \(guide values of the use profiles\)\.$/, 'Parking: {n} spot(s) for non-residential uses (guide values of the use profiles).', ['n']],
   [/^Parking: demand (\d+) spot\(s\) by (.+?) \((.+); base ([\d.]+), reduction (\d+) %\)\.$/, 'Parking: demand {n} spot(s) by {rule} ({src}; base {base}, reduction {p} %).', ['n', 'rule', 'src', 'base', 'p']],
   [/^Garage: spot length ([\d.]+) m is below the minimum ([\d.]+) m \((.+)\)\.$/, 'Garage: spot length {v} m is below the minimum {min} m ({law}).', ['v', 'min', 'law']],
   [/^Garage: spot width ([\d.]+) m is below the minimum ([\d.]+) m \((.+)\)\.$/, 'Garage: spot width {v} m is below the minimum {min} m ({law}).', ['v', 'min', 'law']],

@@ -5,6 +5,8 @@
   // Modell: lib/workspace/legends.ts. Zurückhaltend: Text in Textfarbe, Farbe nur im Farbfeld; kein eigener Rahmen.
   // `compact`: enger gesetzt für die Legende in der Ansicht. `heading`: Name der Ebene über der Legende zeigen.
   import type { LegendModel } from '../../lib/workspace/legends';
+  import { startUseDrag, endUseDrag } from '../../lib/workspace/useDrag.svelte';
+  import { t } from '../../lib/i18n/index.svelte';
 
   interface Props {
     legend: LegendModel;
@@ -22,7 +24,13 @@
   {#if legend.entries.length}
     <ul class="entries">
       {#each legend.entries as e, i (i)}
-        <li>
+        <li
+          class:drag={!!e.useId}
+          draggable={e.useId ? 'true' : undefined}
+          ondragstart={e.useId ? (ev) => startUseDrag(ev, e.useId!) : undefined}
+          ondragend={e.useId ? endUseDrag : undefined}
+          title={e.useId ? t('Drag onto a floor to assign the use') : undefined}
+        >
           {#if e.image}
             <img class="sym" src={e.image} alt="" />
           {:else if e.shape === 'line'}
@@ -77,6 +85,15 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
+  }
+  .entries li.drag {
+    cursor: grab;
+    border-radius: 4px;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .entries li.drag:hover {
+      background: var(--hover);
+    }
   }
   .entries li {
     display: flex;

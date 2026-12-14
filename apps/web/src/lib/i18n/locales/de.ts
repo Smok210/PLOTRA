@@ -5743,5 +5743,13 @@ const dict: Record<string, string> = {
   "parking spots (guide value)": "Stellplätze (Richtwert)",
   "Key figure": "Kennzahl",
   "Parking (guide value)": "Stellplätze (Richtwert)",
+  "Drag onto a floor to assign the use": "Auf ein Geschoss ziehen, um die Nutzung zuzuweisen",
+  "Uses per floor": "Nutzung je Geschoss",
+  "Select floors and assign uses": "Geschosse wählen und Nutzungen zuweisen",
+  "Click to select the floors in 3D, then press U to assign a use.": "Klicken wählt die Geschosse im 3D, Taste U weist eine Nutzung zu.",
+  "These floors are planned as massing for now; floor plans for this use follow in a later stage.": "Diese Geschosse sind vorerst Baukörper; Grundrisse für diese Nutzung folgen in einer späteren Stufe.",
+  "Assign a use to floors": "Nutzung der Geschosse zuweisen",
+  "Set the main use": "Hauptnutzung festlegen",
+  "Parking: {n} spot(s) for non-residential uses (guide values of the use profiles).": "Stellplätze: {n} {n:Stellplatz|Stellplätze} für Nicht-Wohnnutzungen (Richtwerte der Nutzungsprofile).",
 };
 export default dict;

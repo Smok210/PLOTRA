@@ -2,7 +2,7 @@
  * Nutzungskatalog und Kennzahlen je Nutzung (Dok. 121 §14, N0): Katalog, Leitgrößen, Mix nur Wohnen, Hauptnutzung im Generator.
  */
 import { describe, expect, it } from 'vitest';
-import { generateOnParcel, computeStatistics, useBreakdown, USES, USE_ORDER, useOf, hasDwellings, leadMetrics } from '../src/index.js';
+import { generateOnParcel, computeStatistics, useBreakdown, USES, USE_ORDER, useOf, hasDwellings, leadMetrics, nonResidentialParking } from '../src/index.js';
 import { mainUseFloors } from '../src/generate.js';
 import type { Building } from '../src/types.js';
 import { makeZone } from './helpers.js';
@@ -89,5 +89,17 @@ describe('Hauptnutzung im Generator', () => {
     const units = computeStatistics(objs).find((s) => s.name === 'NUMBER_OF_APTS')!.value;
     expect(units).toBe(0);
     expect(useBreakdown(objs).find((r) => r.use === 'office')!.leads.workplaces).toBeGreaterThan(50);
+  });
+
+  it('Stellplätze: Büro bringt seinen Richtwert in den Bedarf (usesSpots), Wohnen nicht', () => {
+    const office = gen({ use: 'office', groundFloorUse: 'apartments', targetParkingRatio: 0.5, plannedParking: true, parkingSolution: ['groundParking'] } as never);
+    const bs = office.filter((o): o is Building => o.type === 'building');
+    const est = nonResidentialParking(bs as never).spots;
+    expect(est).toBeGreaterThan(0);
+    const p = office.find((o) => o.type === 'parking' && (o.properties as { requiredSpots?: number }).requiredSpots !== undefined);
+    expect((p?.properties as { usesSpots?: number } | undefined)?.usesSpots).toBe(est);
+    expect(nonResidentialParking([] as never).spots).toBe(0);
+    const homes = gen({});
+    expect(nonResidentialParking(homes.filter((o) => o.type === 'building') as never).spots).toBe(0);
   });
 });

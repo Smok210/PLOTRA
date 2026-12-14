@@ -52,7 +52,7 @@
       for (const b of buildings) for (const md of (b.detailing.type === 'detailed' ? b.detailing.meshDatas : null) ?? []) if (md.properties?.type === 'apartment') present.add(md.properties.unitTypeName ?? 'Generic');
       // Nutzungen (Dok. 121): nur die im Modell vorkommenden, mit ihrer BGF
       const used = new Map((ws.stats.uses ?? []).map((u) => [u.use, u.gfa]));
-      const fns = ws.buildingFunctions.filter((f) => used.has(f.id)).map((f) => ({ ...f, name: `${t(f.name)} · ${formatNumber(used.get(f.id) ?? 0, 0)} m²` }));
+      const fns = ws.buildingFunctions.filter((f) => used.has(f.id)).map((f) => ({ ...f, detail: `${formatNumber(used.get(f.id) ?? 0, 0)} m²` }));
       const g = colourLegend(ws.sceneColorBy, fns.length ? fns : ws.buildingFunctions, unitTypeEntries(present, ws.unitAreaSpans));
       if (g) out.push(g);
     }

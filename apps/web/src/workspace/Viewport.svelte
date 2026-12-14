@@ -82,7 +82,9 @@
   import { mapPaletteFor, type ModelStyle } from '../lib/mapPalette';
   import { queryClient, qk } from '../lib/query';
   import { garageTick } from '../lib/engine/garageJobs.svelte';
-  import { floorAt, floorSlots, nextFloorSelection } from '../lib/workspace/floorUse';
+  import { floorAt, floorSlots, nextFloorSelection, type FloorSelection } from '../lib/workspace/floorUse';
+  import { useDrag, USE_MIME, endUseDrag } from '../lib/workspace/useDrag.svelte';
+  import { floorUsesOf, useOf } from '@plotra/engine/uses';
 
   interface Props {
     onContextLoaded?: (b: ContextBuildingNormalized[]) => void;
@@ -1413,6 +1415,20 @@
   function floorsLabel(n: number, h: number) {
     return t('{n} storeys · {h} m', { n, h: h.toFixed(1) });
   }
+  /** Nutzung des obersten Geschosses (eines Abschnitts): neue Geschosse am Höhengriff übernehmen sie (Dok. 121 §14.2) */
+  function topUse(b: BuildingObject, blockIndex?: number): string {
+    const fl = floorUsesOf(b as never).filter((f) => blockIndex === undefined || f.blockIndex === blockIndex);
+    return fl.reduce((a, f) => (f.floor >= a.floor ? f : a), fl[0] ?? { use: 'apartments', floor: 0 }).use;
+  }
+  /** Zusatz „+2 Büro“ bzw. „−1 Hotel“ zur Höhenbeschriftung */
+  function useDelta(b: BuildingObject, delta: number, blockIndex?: number): string {
+    if (!delta) return '';
+    const id = topUse(b, blockIndex);
+    const name = ws.buildingFunctions.find((f) => f.id === id)?.name ?? id;
+    return ` · ${delta > 0 ? '+' : '−'}${Math.abs(delta)} ${t(name)}`;
+  }
+  /** Geschosshöhe der Nutzung (Profil), sonst die vorhandene */
+  const useFloorHeight = (id: string, fallback: number) => useOf(id)?.floorHeight.regular ?? fallback;
 
   let terrainRaf = 0;
   const fmtM3 = (v: number) => formatNumber(Math.round(v / 10) * 10, 0);
@@ -1588,18 +1604,19 @@
       handleDrag.value = n;
       const nt = blockTop({ ...bl, numberOfFloors: n });
       view.previewHeightScale({ objectId: b.id, blockIndex: h.index }, nt / Math.max(0.1, blockTop(bl)));
-      editLabel = { x: e.clientX, y: e.clientY, text: floorsLabel(n, nt) };
+      editLabel = { x: e.clientX, y: e.clientY, text: floorsLabel(n, nt) + useDelta(b, n - bl.numberOfFloors, h.index) };
       return;
     }
     // whole building: storeys from the height (basic / detailed: all sections shift by the same number of storeys)
     const H = buildingHeight(b);
-    const fh = d.type === 'detailed' ? d.blocks[0]?.floorHeight ?? 3 : d.type === 'basic' ? d.floors[1]?.height ?? d.floors[0]?.height ?? 3 : 3;
+    // rastet je Geschosshöhe der Nutzung des obersten Geschosses (einfache Gebäude, Volumen); detaillierte haben eine Höhe je Abschnitt
+    const fh = d.type === 'detailed' ? d.blocks[0]?.floorHeight ?? 3 : d.type === 'basic' ? useFloorHeight(topUse(b), d.floors[1]?.height ?? d.floors[0]?.height ?? 3) : useFloorHeight(topUse(b), 3);
     const delta = Math.round((top - H) / fh);
     const nH = Math.max(fh, H + delta * fh);
     handleDrag.value = delta;
     view.previewHeightScale({ objectId: b.id }, nH / Math.max(0.1, H));
     const nTop = d.type === 'detailed' ? Math.max(...d.blocks.map((x) => Math.max(1, x.numberOfFloors + delta))) : d.type === 'basic' ? Math.max(1, d.floors.length + delta) : 0;
-    editLabel = { x: e.clientX, y: e.clientY, text: d.type === 'volume' ? t('{h} m', { h: nH.toFixed(1) }) : floorsLabel(nTop, nH) };
+    editLabel = { x: e.clientX, y: e.clientY, text: (d.type === 'volume' ? t('{h} m', { h: nH.toFixed(1) }) : floorsLabel(nTop, nH)) + useDelta(b, delta) };
   }
 
   async function commitHandle() {
@@ -1703,14 +1720,18 @@
       await ws.regenerateBuilding(nb, { changedParameter: 'floors' });
     } else if (d.type === 'basic') {
       const n = Math.max(1, d.floors.length + value);
-      const fh = d.floors[1]?.height ?? 2.7;
+      // vorhandene Geschosse behalten (mit ihrer Nutzung); neue wiederholen das oberste mit der Geschosshöhe seiner Nutzung
+      const last = d.floors[d.floors.length - 1];
+      const use = last?.functionId ?? 'apartments';
+      const fh = useFloorHeight(use, d.floors[1]?.height ?? 2.7);
+      const floors = n <= d.floors.length ? d.floors.slice(0, n) : [...d.floors, ...Array.from({ length: n - d.floors.length }, () => ({ ...(last ?? basicFloors(1)[0]), height: fh, functionId: use }))];
       ws.update(b.id, (o) => {
         const x = o as BuildingObject;
-        x.detailing = { ...(x.detailing as any), floors: basicFloors(n).map((f, i) => (i === 0 ? { ...f, height: d.floors[0]?.height ?? f.height } : { ...f, height: fh })) };
+        x.detailing = { ...(x.detailing as any), floors: floors.map((f) => ({ ...f })) };
         return x;
       });
     } else {
-      const fh = 3;
+      const fh = useFloorHeight(topUse(b), 3);
       ws.update(b.id, (o) => {
         const x = o as BuildingObject;
         (x.detailing as any).height = Math.max(fh, buildingHeight(b) + value * fh);
@@ -2196,9 +2217,44 @@
     return true;
   }
 
+  // Nutzung aus der Legende ziehen (Dok. 121 §14.2): Ziel unter dem Mauszeiger ist ein Geschoss; liegt es in der gewählten
+  // Geschossauswahl, gilt die ganze Auswahl
+  let dropTarget = $state<FloorSelection | null>(null);
+  function floorUnder(e: DragEvent): FloorSelection | null {
+    if (!view) return null;
+    const id = view.pick(e.clientX, e.clientY);
+    const b = id ? ws.objects.find((o) => o.id === id) : undefined;
+    if (b?.type !== 'building' || b.properties?.isLocked) return null;
+    const h = view.pickFloorHit(e.clientX, e.clientY, b.id);
+    if (!h) return null;
+    const slot = floorAt(b, b.detailing.type === 'detailed' ? (h.blockIndex ?? 0) : null, h.z);
+    if (!slot) return null;
+    const sel = ws.floorSelection;
+    if (sel && sel.buildingId === b.id && sel.blockIndex === slot.blockIndex && sel.floors.includes(slot.floor)) return sel;
+    return { buildingId: b.id, blockIndex: slot.blockIndex, floors: [slot.floor] };
+  }
+  function onUseDragOver(e: DragEvent) {
+    if (!useDrag.use && !e.dataTransfer?.types.includes(USE_MIME)) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+    const next = floorUnder(e);
+    if (JSON.stringify(next) !== JSON.stringify(dropTarget)) dropTarget = next;
+  }
+  async function onUseDrop(e: DragEvent) {
+    const use = e.dataTransfer?.getData(USE_MIME) || useDrag.use;
+    if (!use) return;
+    e.preventDefault();
+    const target = floorUnder(e);
+    dropTarget = null;
+    endUseDrag();
+    if (!target) return;
+    ws.selectedId = target.buildingId;
+    await ws.setFloorUse(target.buildingId, target.blockIndex, target.floors, use);
+  }
+
   // gewählte Geschosse in der Szene hervorheben (Umriss des Abschnitts bzw. Gebäudes in der Höhe jedes Geschosses)
   $effect(() => {
-    const f = ws.selectedFloors;
+    const f = dropTarget ?? ws.selectedFloors;
     const b = f ? ws.objects.find((o) => o.id === f.buildingId) : undefined;
     if (!view) return;
     if (!f || b?.type !== 'building') {
@@ -2264,6 +2320,9 @@
     view?.clearContourHover();
   }}
   ondblclick={onDblClick}
+  ondragover={onUseDragOver}
+  ondragleave={() => (dropTarget = null)}
+  ondrop={onUseDrop}
   oncontextmenu={(e) => e.preventDefault()}
   role="application"
   aria-label={t('3D scene. Use the toolbar to select, draw buildings and zones.')}

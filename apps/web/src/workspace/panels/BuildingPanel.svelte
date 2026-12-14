@@ -14,6 +14,8 @@
   import Icon from '../../components/ui/Icon.svelte';
   import UnitDistributionTable from './UnitDistributionTable.svelte';
   import StackCard from './StackCard.svelte';
+  import FloorUseList from './FloorUseList.svelte';
+  import { floorSlots } from '../../lib/workspace/floorUse';
   import PictoPicker from '../../components/ui/PictoPicker.svelte';
   import Disclosure from '../../components/ui/Disclosure.svelte';
   import Glyph, { unitRooms } from '../../components/ui/Glyph.svelte';
@@ -47,6 +49,12 @@
   import { pinwheelFan } from '../../lib/workspace/floorPlan';
 
   let { building }: { building: BuildingObject } = $props();
+  /** Nutzungen des Gebäudes für die Kopfzeile „Nutzung je Geschoss“ (Dok. 121) */
+  const buildingUseNames = $derived.by(() => {
+    const ids = [...new Set(floorSlots(building).map((s) => s.use))];
+    const names = ids.map((id) => t(ws.buildingFunctions.find((f) => f.id === id)?.name ?? id));
+    return names.length > 2 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(', ');
+  });
   const ws = getWorkspace();
 
   const det = $derived(building.detailing.type === 'detailed' ? building.detailing : null);
@@ -887,6 +895,9 @@
         {/if}
       {/if}
       {/if}
+    </Disclosure>
+    <Disclosure id="bp-uses" icon="layers" title={t('Uses per floor')} summary={buildingUseNames}>
+      <FloorUseList {building} />
     </Disclosure>
     <Disclosure id="bp-stack" icon="stagger" title={t('Floor stacking')} summary={t('Set-back, projection, twist')}>
       <StackCard {building} floors={buildingFloors(building)} {locked} />

@@ -5743,5 +5743,13 @@ const dict: Record<string, string> = {
   "parking spots (guide value)": "parkeringsplatser (riktvärde)",
   "Key figure": "Nyckeltal",
   "Parking (guide value)": "Parkering (riktvärde)",
+  "Drag onto a floor to assign the use": "Dra till ett våningsplan för att tilldela användningen",
+  "Uses per floor": "Användning per våning",
+  "Select floors and assign uses": "Välj våningar och tilldela användningar",
+  "Click to select the floors in 3D, then press U to assign a use.": "Klick väljer våningarna i 3D, tangenten U tilldelar en användning.",
+  "These floors are planned as massing for now; floor plans for this use follow in a later stage.": "Dessa våningar är tills vidare volymer; planlösningar för denna användning kommer i ett senare steg.",
+  "Assign a use to floors": "Tilldela våningarna en användning",
+  "Set the main use": "Ange huvudanvändning",
+  "Parking: {n} spot(s) for non-residential uses (guide values of the use profiles).": "Parkering: {n} {n:plats|platser} för andra användningar än bostäder (riktvärden ur användningsprofilerna).",
 };
 export default dict;
