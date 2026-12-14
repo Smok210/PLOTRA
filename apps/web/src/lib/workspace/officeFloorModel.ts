@@ -6,7 +6,7 @@
 //   – Mieteinheiten (≤ 400 m²) als „Wohnungen“ des Modells, Wände zwischen zwei Einheiten sind Trennwände,
 //   – Möbel (Tische, Stühle, Besprechungstisch, Teeküche, WC) mit Bezugswand und Symbolzeichnung.
 // Gespeichert wird die Bearbeitung unter OFFICE_BLOCK + Abschnitt; sie gilt für alle Bürogeschosse des Abschnitts.
-import { officeBlockLayouts, type OfficeLayout, type OfficeRoomKind } from '@plotra/engine/officeRooms';
+import { officeBlockLayouts, type OfficeFitOut, type OfficeLayout, type OfficeRoomKind } from '@plotra/engine/officeRooms';
 import type { ProgramPlanResult } from '@plotra/engine/programPlan';
 import { derivedKey } from './derivedKey';
 import type { FpDraw, FpModel, FpModelDoor, FpModelFurniture, FpModelRoom, FpModelWall, FpModelWindow, FpUnit, FpVariant, PtM } from './floorPlanDto';
@@ -231,7 +231,7 @@ export function officeVariant(lay: OfficeLayout, block: number, buildingKey: str
   };
 }
 
-const cache = new WeakMap<object, Map<number, { blockIndex: number; variant: FpVariant }[] | null>>();
+const cache = new WeakMap<object, Map<string, { blockIndex: number; variant: FpVariant }[] | null>>();
 const progCache = new WeakMap<ProgramPlanResult, Map<string, { blockIndex: number; variant: FpVariant }[] | null>>();
 /**
  * Bürogeschoss eines Gebäudes als bearbeitbare Grundrisse: je Abschnitt mit Zonenplan eine Variante (OFFICE_BLOCK + Abschnitt);
@@ -252,19 +252,27 @@ export function officePlansOf(b: BuildingObject, floor: number, plan?: ProgramPl
     }
     return pp.get(k)!;
   }
+  // Ausbau Zellen/Open Space (Blockrand-Referenz Dok. 121): gleiche Struktur, andere Belegung
+  const fit = officeFitOutOf(b);
+  const key = `${floor}:${fit ? JSON.stringify(fit) : ''}`;
   let per = cache.get(md);
   if (!per) cache.set(md, (per = new Map()));
-  if (per.has(floor)) return per.get(floor)!;
+  if (per.has(key)) return per.get(key)!;
   let out: { blockIndex: number; variant: FpVariant }[] | null = null;
   try {
-    const lays = officeBlockLayouts(md as never, floor);
+    const lays = officeBlockLayouts(md as never, floor, fit);
     const vs = [...lays].flatMap(([bi, lay]) => { const v = officeVariant(lay, bi, b.id); return v ? [{ blockIndex: OFFICE_BLOCK + bi, variant: v }] : []; });
     out = vs.length ? vs : null;
   } catch {
     out = null;
   }
-  per.set(floor, out);
+  per.set(key, out);
   return out;
 }
+/** Ausbau der Bürogeschosse (`properties.officeFitOut`): je Mieteinheit oder `*` für alle Zellenbüros bzw. Open Space */
+export const officeFitOutOf = (b: BuildingObject): OfficeFitOut | undefined => {
+  const v = b.properties.officeFitOut;
+  return v && typeof v === 'object' ? (v as OfficeFitOut) : undefined;
+};
 /** Arbeitsplätze eines Bürogeschosses (Summe der Varianten) */
 export const officeWorkplaces = (vs: readonly { variant: FpVariant }[]): number => vs.reduce((s, v) => s + v.variant.units.reduce((t, u) => t + u.persons, 0), 0);

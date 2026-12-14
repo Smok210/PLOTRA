@@ -101,6 +101,23 @@ export interface OfficeLayout {
 }
 
 export const OFFICE_GRID = 1.35;
+
+/**
+ * Ausbau je Mieteinheit (Blockrand-Referenz Dok. 121, Nutzer 14.12.2026): dieselbe Struktur – Kerne, Flure, Stützen, Fassadenraster –
+ * trägt wahlweise Zellenbüros oder Open Space. Schlüssel = Einheit (Abschnitt × 1000 + Einheit) als Text, `*` = alle; ohne Eintrag gilt
+ * die Form aus der Gebäudetiefe.
+ */
+export type OfficeFitOut = Readonly<Record<string, 'cells' | 'open'>>;
+export function applyFitOut(zones: readonly OfficeZoneIn[], fit: OfficeFitOut | undefined): readonly OfficeZoneIn[] {
+  if (!fit || !Object.keys(fit).length) return zones;
+  return zones.map((z) => {
+    const f = fit[String(z.unit)] ?? fit['*'];
+    if (z.kind !== 'Work' || !f) return z;
+    if (f === 'open' && z.form !== 'OS') return { ...z, form: 'OS' };
+    if (f === 'cells' && z.form === 'OS') return { ...z, form: '3B' };
+    return z;
+  });
+}
 export const OUTER_WALL = 0.35;
 /** Kernaußenwand 25 cm Stahlbeton, feuerbeständig (notwendiger Treppenraum, Nutzer: Kernwände 25 cm) */
 export const CORE_WALL = 0.25;
@@ -230,8 +247,11 @@ export function officeZoneFrames(zonesIn: readonly OfficeZoneIn[], cores: readon
  * `axes`: Stützenmitten – die Ausbaumodule (Zellwände, Glasfelder) laufen dann vom Stützenraster aus statt vom Zonenanfang
  * (Nutzer 14.12.2026: „Innenwände nur an die 1,35-m-Teilung anschließend“). Ohne `axes` (Raumprogramm, eigene Zellen) ab u = 0.
  */
-export function officeFloorLayout(zonesIn: readonly OfficeZoneIn[], cores: readonly V[][], grid = OFFICE_GRID, neighbours: readonly OfficeNeighbour[] = [], cells?: ReadonlyMap<number, readonly PlannedCell[]>, axes: readonly V[] = []): OfficeLayout {
+export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: readonly V[][], grid = OFFICE_GRID, neighbours: readonly OfficeNeighbour[] = [], cells?: ReadonlyMap<number, readonly PlannedCell[]>, axes: readonly V[] = [], sanitary: readonly boolean[] = [], fitOut?: OfficeFitOut): OfficeLayout {
+  const zonesIn = applyFitOut(zonesIn0, fitOut);
   const { inset, coreQ, nbQ } = prepareZones(zonesIn, cores, neighbours);
+  /** Sanitärkern (Blockrand-Ecke ohne Treppe) je Eintrag von coreQ */
+  const coreSan = cores.map((c, i) => [c, !!sanitary[i]] as const).filter(([c]) => c.length >= 3).map(([, x]) => x);
   const rooms: OfficeRoom[] = [];
   const doors: OfficeDoor[] = [];
   const windows: OfficeWindow[] = [];
@@ -625,13 +645,21 @@ export function officeFloorLayout(zonesIn: readonly OfficeZoneIn[], cores: reado
     return best;
   };
   const coreFits: OfficeCoreFit[] = [];
-  for (const c of coreQ) {
+  for (const [ci, c] of coreQ.entries()) {
     let fit: OfficeCoreFit | null = null;
     let best = new Map<number, Cand>();
     if (c.length === 4) {
       const ab = len(sub(c[1]!, c[0]!)), bc = len(sub(c[2]!, c[1]!));
       const cands: OfficeCoreFit[] = [];
-      if (Math.min(ab, bc) < CORE_THROUGH_MIN) {
+      const san = !!coreSan[ci];
+      if (san || Math.max(ab, bc) < 7) {
+        // Blockrand-Ecke (Eck- bzw. Sanitärkern): alle vier Lagen des Vorraums probieren, die mit den meisten erreichten Einheiten gilt
+        for (const turn of [false, true])
+          for (const front of [0, 1] as const) {
+            const f = officeCoreFit(turn ? [c[1]!, c[2]!, c[3]!, c[0]!] : c, front, turn, { sanitary: san });
+            if (f) cands.push(f);
+          }
+      } else if (Math.min(ab, bc) < CORE_THROUGH_MIN) {
         // lange Seiten: (c0,c1)/(c2,c3) wenn ab ≥ bc, sonst (c1,c2)/(c3,c0)
         const sides = ab >= bc ? [[c[0]!, c[1]!], [c[2]!, c[3]!]] : [[c[1]!, c[2]!], [c[3]!, c[0]!]];
         const cen = centroid(c);
@@ -893,26 +921,31 @@ function boxQuads(positions: readonly number[]): V[][] {
 interface MeshLike { properties: { type: string; unitTypeName?: string; floorIndex: number; unitIndex?: number; blockIndex: number; officeForm?: string; useId?: string }; mesh: { positions: number[] } }
 
 /** Zonen und Kerne eines Bürogeschosses aus den Meshes des Gebäudes (Abschnitte `blocks`, sonst alle) */
-export function officeZonesOf(meshDatas: readonly MeshLike[], floor: number, blocks?: readonly number[]): { zones: OfficeZoneIn[]; cores: V[][]; columns: V[][] } {
+export function officeZonesOf(meshDatas: readonly MeshLike[], floor: number, blocks?: readonly number[]): { zones: OfficeZoneIn[]; cores: V[][]; columns: V[][]; sanitary: boolean[] } {
   const zones: OfficeZoneIn[] = [];
   const cores: V[][] = [];
+  const sanitary: boolean[] = [];
   const columns: V[][] = [];
   for (const m of meshDatas) {
     const p = m.properties;
     if (blocks && !blocks.includes(p.blockIndex)) continue;
     if (p.type === 'room' && p.floorIndex === floor && (p.unitTypeName === 'Work' || p.unitTypeName === 'Middle' || p.unitTypeName === 'Corridor') && p.officeForm) {
       for (const quad of boxQuads(m.mesh.positions)) zones.push({ quad, kind: p.unitTypeName, unit: p.blockIndex * 1000 + (p.unitIndex ?? 0), form: p.officeForm as OfficeForm });
-    } else if (p.type === 'staircase') cores.push(...boxQuads(m.mesh.positions));
+    } else if (p.type === 'staircase') {
+      const qs = boxQuads(m.mesh.positions);
+      cores.push(...qs);
+      sanitary.push(...qs.map(() => p.unitTypeName === 'Sanitär'));
+    }
     else if (p.type === 'column') columns.push(...boxQuads(m.mesh.positions));
   }
-  return { zones, cores, columns };
+  return { zones, cores, columns, sanitary };
 }
 
 /**
  * Raumaufteilung je Abschnitt eines Bürogeschosses (Editor: je Abschnitt eine Variante). Zonen und Kerne der übrigen Abschnitte sind
  * Nachbarn; die Fugenwand zeichnet der Abschnitt mit der kleineren Nummer. Leer, wenn das Geschoss keinen Zonenplan hat.
  */
-export function officeBlockLayouts(meshDatas: readonly MeshLike[], floor: number): Map<number, OfficeLayout> {
+export function officeBlockLayouts(meshDatas: readonly MeshLike[], floor: number, fitOut?: OfficeFitOut): Map<number, OfficeLayout> {
   const blocks = [...new Set(meshDatas.filter((m) => m.properties.type === 'room' && m.properties.floorIndex === floor && m.properties.officeForm).map((m) => m.properties.blockIndex))].sort((a, b) => a - b);
   const out = new Map<number, OfficeLayout>();
   if (!blocks.length) return out;
@@ -926,7 +959,7 @@ export function officeBlockLayouts(meshDatas: readonly MeshLike[], floor: number
       for (const c of o.cores) neighbours.push({ quad: c, draw: false });
     }
     const axes = own.columns.map((c) => mul(c.reduce((q, p) => add(q, p), { x: 0, y: 0 }), 1 / c.length));
-    const lay = officeFloorLayout(own.zones, own.cores, OFFICE_GRID, neighbours, undefined, axes);
+    const lay = officeFloorLayout(own.zones, own.cores, OFFICE_GRID, neighbours, undefined, axes, own.sanitary, fitOut);
     if (own.columns.length) lay.columns = own.columns;
     if (lay.rooms.length) out.set(bi, lay);
   }

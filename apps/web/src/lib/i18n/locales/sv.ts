@@ -5932,5 +5932,10 @@ const dict: Record<string, string> = {
   "Colossal piers": "Kolossala pelare",
   "Piers on every second module run through all floors, slab edges and spandrels recessed and dark: the building reads vertically.": "Pelare på varannan modul går genom alla våningar, bjälklagskanter och bröstningar indragna och mörka: huset läses vertikalt.",
   "Spandrel glass": "Bröstningsglas",
+  "Fit-out": "Inredning",
+  "By depth": "Efter djup",
+  "Cellular": "Celler",
+  "Open-plan": "Kontorslandskap",
+  "The rooms follow the room programme.": "Rummen följer lokalprogrammet.",
 };
 export default dict;

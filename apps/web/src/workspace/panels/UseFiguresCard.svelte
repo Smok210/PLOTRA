@@ -6,6 +6,9 @@
   import { formatNumber } from '../../lib/util/math';
   import { lodgingFindings, officeFindings, plannedOffice, plannedRooms, useOf, useRows } from '@plotra/engine/uses';
   import type { BuildingObject } from '../../lib/types';
+  import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
+  import { officeFitOutOf } from '../../lib/workspace/officeFloorModel';
+  import { programPlanOf } from '../../lib/program/programPlan';
 
   let { building }: { building: BuildingObject } = $props();
   const ws = getWorkspace();
@@ -31,6 +34,17 @@
   const office = $derived(plannedOffice(building as never));
   const oFindings = $derived(officeFindings([building as never]));
   const FORM: Record<string, string> = { '2B': 'cellular offices', '3B': 'combi offices', OS: 'open space' };
+  // Ausbau (Blockrand-Referenz Dok. 121): dieselbe Struktur aus Kernen, Fluren und Stützen als Zellenbüros oder Open Space
+  // Mit Raumprogramm (N6) belegt das Programm die Räume – der Schalter wirkt dann nicht
+  const programmed = $derived(!!programPlanOf(ws.objects)?.layouts.get(building.id)?.size);
+  const fitOut = $derived(officeFitOutOf(building)?.['*'] ?? 'auto');
+  const setFitOut = (v: string) =>
+    ws.update(building.id, (o) => {
+      const b = o as BuildingObject;
+      const { officeFitOut: _, ...rest } = b.properties;
+      b.properties = v === 'cells' || v === 'open' ? { ...rest, officeFitOut: { '*': v } } : (rest as BuildingObject['properties']);
+      return b;
+    });
   const massingOnly = $derived(rows.some((r) => !planned.has(r.use) && !office.has(r.use)));
   const lead = (r: (typeof rows)[number]) =>
     (useOf(r.use)?.leads ?? [])
@@ -54,6 +68,23 @@
         {#if office.get(r.use)}
           {@const o = office.get(r.use)!}
           <span class="lead">{o.forms.map((x) => t(FORM[x] ?? x)).join(', ')} · {t('{n} tenant units up to {a} m²', { n: o.units, a: formatNumber(o.unitMax, 0) })} · {t('escape route ≤ {m} m', { m: Math.round(o.routeMax) })}</span>
+          {#if programmed}
+            <span class="lead">{t('The rooms follow the room programme.')}</span>
+          {:else}
+          <div class="fit">
+            <SegmentedControl
+              label={t('Fit-out')}
+              stretch
+              value={fitOut}
+              onchange={setFitOut}
+              options={[
+                { value: 'auto', label: t('By depth') },
+                { value: 'cells', label: t('Cellular') },
+                { value: 'open', label: t('Open-plan') }
+              ]}
+            />
+          </div>
+          {/if}
         {/if}
         {#each oFindings.filter((f) => f.use === r.use) as f (f.kind)}
           <span class="warn">{f.kind === 'route' ? t('Escape route {m} m (at most 35 m).', { m: Math.round(f.value) }) : t('{n} tenant units without direct stair access need a protected corridor.', { n: f.value })}</span>
@@ -94,6 +125,10 @@
   .lead {
     grid-column: 2;
     color: var(--tinte-2);
+  }
+  .fit {
+    grid-column: 2;
+    margin-top: 4px;
   }
   .warn {
     grid-column: 2;

@@ -477,8 +477,8 @@ function officeKnotLanes(strips: readonly Strip[], st: Strip, y0: number, y1: nu
  * - Stützen 30 × 30 cm im Achsabstand 8,10 m längs; quer in der Fassadenebene und an den Grenzen der Arbeitszonen zu Flur bzw.
  *   Mittelzone (Spannweiten 4–8 m, Flachdecke); keine Stützen in Kernen.
  */
-function officeSkeletonOf(strips: readonly Strip[], yIn: (st: Strip) => [number, number]): { cores: { strip: Strip; x0: number; x1: number; y0: number; y1: number }[]; columns: { strip: Strip; x0: number; x1: number; y0: number; y1: number }[] } {
-  type R = { strip: Strip; x0: number; x1: number; y0: number; y1: number };
+function officeSkeletonOf(strips: readonly Strip[], yIn: (st: Strip) => [number, number], ringHalf: 'stair' | 'sanitary' | null = null): { cores: { strip: Strip; x0: number; x1: number; y0: number; y1: number; san?: boolean }[]; columns: { strip: Strip; x0: number; x1: number; y0: number; y1: number }[] } {
+  type R = { strip: Strip; x0: number; x1: number; y0: number; y1: number; san?: boolean };
   const cores: R[] = [];
   const columns: R[] = [];
   const Z = strips.map((st) => { const [i0, i1] = yIn(st); return { i0, i1, ...officeZones(i0, i1) }; });
@@ -507,9 +507,35 @@ function officeSkeletonOf(strips: readonly Strip[], yIn: (st: Strip) => [number,
     const w = side > 0 ? zs[zs.length - 1]! : zs[0]!;
     return { strip: st, x0, x1, y0: w.y0, y1: w.y1 };
   };
-  // Seite der Kernbuchten: der Drehung abgewandt (Außenseite des Winkels; die Innenseite bleibt dem Hof)
+  // Seite der Kernbuchten: zur Drehung hin (Hofseite; Blockrand-Referenz Dok. 121, Nutzer 14.12.2026 – die Straßenfassade bleibt
+  // durchgehend Arbeitsplatz, die schlechter belichtete Hofreihe nimmt Kerne und Nebenräume)
   const turnSum = strips.reduce((s, _, k) => s + (stripTurn(strips, k)?.sign ?? 0), 0);
-  const bucht = turnSum > 0 ? -1 : turnSum < 0 ? 1 : -1;
+  const bucht = turnSum > 0 ? 1 : turnSum < 0 ? -1 : -1;
+  /**
+   * Ringhälfte mit Sanitärecken (Blockrand, Dok. 121): die Innenecken nehmen WC-Anlagen und Schacht statt Treppen; die Treppen stehen in
+   * der anderen Hälfte an deren Innenecken. Kerne dieser Hälfte nach dem Rettungsweg über die ganze Kette: von den Treppen der
+   * Nachbarhälfte (je eine Schenkellänge vor den Enden) ≤ 56 m Abstand – beim quadratischen Hof ein Kern in der Mitte des Gegenflügels.
+   */
+  const chainCores = new Map<number, number[]>();
+  if (ringHalf === 'sanitary') {
+    // Bogenlänge längs der Mittellinie: Strips überlappen im Knoten (Anfang hinter dem Knoten um die halbe Tiefe des vorigen Arms
+    // versetzt, Ende um die halbe Tiefe des folgenden verlängert)
+    const startOff = strips.map((st, k) => (k > 0 && stripTurn(strips, k - 1) ? strips[k - 1]!.w / 2 : 0));
+    const endExt = strips.map((st, k) => (stripTurn(strips, k) ? strips[k + 1]!.w / 2 : 0));
+    const seg = strips.map((st, k) => st.len + startOff[k]! - endExt[k]!);
+    const A: number[] = [];
+    seg.reduce((acc, l, i) => ((A[i] = acc), acc + l), 0);
+    const S = seg.reduce((acc, l) => acc + l, 0);
+    // Treppen der Nachbarhälfte: an deren Innenecken, je eine Schenkellänge vor den Enden (gespiegelt)
+    const d0 = seg[0]!, d1 = seg[seg.length - 1]!;
+    const G = S + d0 + d1;
+    const n = Math.max(1, Math.ceil(G / (2 * OFFICE_CORE_REACH) - 1e-9) - 1);
+    for (let j = 1; j <= n; j++) {
+      const sc = Math.min(Math.max(-d0 + (j * G) / (n + 1), 0), S - 1e-6);
+      const k = Math.max(0, A.findIndex((o, i) => sc >= o && sc < o + seg[i]!));
+      (chainCores.get(k) ?? chainCores.set(k, []).get(k)!).push(sc - A[k]! - startOff[k]!);
+    }
+  }
   strips.forEach((st, k) => {
     const xa = st.startFace;
     const xb = st.len - st.endFace;
@@ -524,6 +550,14 @@ function officeSkeletonOf(strips: readonly Strip[], yIn: (st: Strip) => [number,
       if (midOf(k)) {
         mine.push(coreAt(k, cx, bucht));
         endCore = cx;
+      } else if (ringHalf === 'sanitary') {
+        // Sanitärecke: WC D/H und Schacht im inneren Eckfeld, kein Treppenraum (zählt nicht für den Rettungsweg)
+        const lanes = officeKnotLanes(strips, st, ...((): [number, number] => { const zs = Z[k]!.zones; const tz = turn.sign > 0 ? zs[zs.length - 1]! : zs[0]!; return [tz.y0, tz.y1]; })(), yIn) ?? [];
+        const lane0 = Math.min(...lanes.map((l) => l.x0), cx);
+        const x0 = st.len - turn.next.w;
+        const zs = Z[k]!.zones;
+        const tz = turn.sign > 0 ? zs[zs.length - 1]! : zs[0]!;
+        if (lane0 - x0 >= 4 * OFFICE_AXIS - 1e-6) mine.push({ strip: st, x0, x1: lane0, y0: tz.y0, y1: tz.y1, san: true });
       } else {
         // Zweibund: inneres Eckfeld zwischen Innenecke und dem Gang des folgenden Arms
         const lanes = officeKnotLanes(strips, st, ...((): [number, number] => { const zs = Z[k]!.zones; const tz = turn.sign > 0 ? zs[zs.length - 1]! : zs[0]!; return [tz.y0, tz.y1]; })(), yIn) ?? [];
@@ -538,12 +572,13 @@ function officeSkeletonOf(strips: readonly Strip[], yIn: (st: Strip) => [number,
       }
     }
     // Kern des vorigen Knotens (liegt im vorigen Strip, hinter dem Anfang dieses Strips)
-    const startCore = prev && cores.some((c) => c.strip === strips[k - 1]) ? -strips[k - 1]!.w / 2 : null;
+    const startCore = prev && cores.some((c) => c.strip === strips[k - 1] && !c.san) ? -strips[k - 1]!.w / 2 : null;
     // freie Strecken nach dem Rettungsweg füllen
     const add: number[] = [];
     const a = startCore ?? xa, b = endCore ?? xb;
     const d = b - a;
-    if (startCore === null && endCore === null) {
+    if (ringHalf === 'sanitary') add.push(...(chainCores.get(k) ?? []));
+    else if (startCore === null && endCore === null) {
       const n = Math.max(1, Math.ceil(d / (2 * OFFICE_CORE_REACH) - 1e-9));
       for (let j = 0; j < n; j++) add.push(a + ((j + 0.5) * d) / n);
     } else if (startCore === null || endCore === null) {
@@ -654,6 +689,8 @@ interface Core {
   x1: number;
   y0: number;
   y1: number;
+  /** Sanitärkern ohne Treppe (Blockrand-Ecke, Büro) */
+  san?: boolean;
 }
 
 interface BlockLayout {
@@ -3020,7 +3057,10 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
   const columns: { strip: Strip; x0: number; x1: number; y0: number; y1: number }[] = [];
   if (officeSkeleton) {
     layout.cores.length = 0;
-    const sk = officeSkeletonOf(strips, yIn);
+    // Blockrand (Dok. 121, Referenz 14.12.2026): Ringhälften ohne Giebel mit zwei Innenecken – jede zweite Hälfte trägt Sanitärecken
+    const turns = strips.reduce((n, _, k) => n + (stripTurn(strips, k) ? 1 : 0), 0);
+    const ringHalf = !input.startGable && !input.endGable && turns >= 2 ? (input.blockIndex % 2 === 1 ? 'sanitary' : 'stair') : null;
+    const sk = officeSkeletonOf(strips, yIn, ringHalf);
     layout.cores.push(...sk.cores);
     columns.push(...sk.columns);
   } else if (synthCores) {
@@ -3311,7 +3351,8 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     if (officePlans.has(spec.use)) return officePlans.get(spec.use)!;
     const off: number[] = [];
     strips.reduce((s, st, i) => ((off[i] = s), s + st.len), 0);
-    const coreIv = layout.cores.map((c) => [off[strips.indexOf(c.strip)]! + c.x0, off[strips.indexOf(c.strip)]! + c.x1] as const);
+    // Rettungsweg nur zu Treppen (Sanitärkerne der Blockrand-Ecken zählen nicht)
+    const coreIv = layout.cores.filter((c) => !(c as { san?: boolean }).san).map((c) => [off[strips.indexOf(c.strip)]! + c.x0, off[strips.indexOf(c.strip)]! + c.x1] as const);
     const units: { st: Strip; x0: number; x1: number; form: string; zones: { y0: number; y1: number; kind: OfficeZoneKind }[] }[] = [];
     for (const st of strips) {
       const [i0, i1] = yIn(st);
@@ -3631,7 +3672,8 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
       const coreMesh: Mesh = { positions: [], indices: [] };
       pushBox(coreMesh, c.strip, v.x0, v.x1, v.y0, v.y1, zOff, zOff + H);
       const a = (c.x1 - c.x0) * (c.y1 - c.y0 + cfg.shaftWallThickness);
-      meshDatas.push({ properties: props({ ...base, type: 'staircase', grossInternalArea: a * floors, footprintArea: a }), mesh: coreMesh });
+      // Sanitärkern (Blockrand-Ecke): Kern ohne Treppe, gekennzeichnet für die Belegung (officeCore.ts)
+      meshDatas.push({ properties: props({ ...base, type: 'staircase', grossInternalArea: a * floors, footprintArea: a, ...((c as { san?: boolean }).san ? { unitTypeName: 'Sanitär' } : {}) }), mesh: coreMesh });
     }
   // Stützen des Skelettbaus (Büro, Dok. 121): ein Mesh je Abschnitt über alle Geschosse
   if (floors > 0 && columns.length) {
