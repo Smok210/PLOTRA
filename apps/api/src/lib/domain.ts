@@ -370,14 +370,15 @@ export const VARIANT_BASE_ZONE_TYPES = ['site-boundary', 'generative-zone', 'sta
 
 /**
  * Grundlage einer weiteren Variante (Vergleichbarkeit): Kopie der Grundstücks-, generativen und Statistik-Zonen sowie
- * der Referenzbilder (imageOverlay) und importierten Zeichnungen (cadOverlay) – ohne Bebauung, Stellplätze, Bäume, Straßen und Parks. Die IDs bleiben gleich,
+ * der Referenzbilder (imageOverlay), importierten Zeichnungen (cadOverlay) und des Raumprogramms (program) – ohne Bebauung, Stellplätze, Bäume, Straßen und Parks. Die IDs bleiben gleich,
  * damit die im Browser je Zone gespeicherten Generator-Eingaben weiter gelten. Tiefe Kopie, Eingabe bleibt unverändert.
  */
 export function variantBaseObjects(objects: unknown[]): unknown[] {
   const keep = (o: unknown): boolean => {
     if (!o || typeof o !== 'object') return false;
     const obj = o as { type?: unknown; properties?: { type?: unknown } };
-    if (obj.type === 'imageOverlay' || obj.type === 'cadOverlay' || obj.type === 'modelOverlay') return true;
+    // Raumprogramm (Dok. 121 N4): gilt für alle Varianten eines Projekts – die Varianten vergleichen Baukörper gegen dasselbe Programm
+    if (obj.type === 'imageOverlay' || obj.type === 'cadOverlay' || obj.type === 'modelOverlay' || obj.type === 'program') return true;
     return obj.type === 'zone' && (VARIANT_BASE_ZONE_TYPES as readonly unknown[]).includes(obj.properties?.type);
   };
   return objects.filter(keep).map((o) => structuredClone(o));

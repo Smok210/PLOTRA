@@ -9,6 +9,7 @@
   import SiteObjectsPanel from './panels/SiteObjectsPanel.svelte';
   import MapLayersPanel from './panels/MapLayersPanel.svelte';
   import LocationControls from './location/LocationControls.svelte';
+  import ProgramPanel from './program/ProgramPanel.svelte';
   import StatisticsPanel, { statisticsView } from './panels/StatisticsPanel.svelte';
   import SunShadowPanel from './panels/SunShadowPanel.svelte';
   import RenderPanel from './panels/RenderPanel.svelte';
@@ -38,7 +39,7 @@
   let { contextBuildings, onClose, onExport, onReport }: Props = $props();
   const ws = getWorkspace();
 
-  type Sub = 'objects' | 'layers' | 'analysis' | 'generator' | 'plans' | 'overview' | 'figures' | 'sun' | 'render';
+  type Sub = 'objects' | 'layers' | 'analysis' | 'program' | 'generator' | 'plans' | 'overview' | 'figures' | 'sun' | 'render';
   /** `step`: Unterreiter, der in einen anderen Schritt wechselt (eingeklappte Grundrisse, Dok. 61 §5.2) */
   type SubTab = { key: Sub; icon: string; label: string; step?: Step };
   const mode = $derived(ws.project?.effectiveMode);
@@ -53,6 +54,7 @@
     ],
     // Standort-Tool (Dok. 59, 18.11.2026): eigener Schritt; der bisherige Reiter „Standort“ ist dort der Steckbrief rechts
     location: [{ key: 'analysis', icon: 'step-location', label: t('Location analysis') }],
+    program: [{ key: 'program', icon: 'step-program', label: t('Room programme') }],
     // Entwicklung: Grundrisse eingeklappt unter Baukörper – als zweiter Unterreiter, der in den Schritt Grundrisse wechselt
     design: [
       { key: 'generator', icon: 'zone-gen', label: t('Generator') },
@@ -195,6 +197,7 @@
     {:else if sub === 'objects'}<SiteObjectsPanel />
     {:else if sub === 'layers'}<MapLayersPanel />
     {:else if sub === 'analysis'}<LocationControls />
+    {:else if sub === 'program'}<ProgramPanel />
     {:else if sub === 'generator'}<DesignPanel />
     {:else if sub === 'plans'}<FloorPlanPanel />
     {:else if sub === 'figures'}<StatisticsPanel />

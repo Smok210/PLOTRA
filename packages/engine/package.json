@@ -74,6 +74,10 @@
       "types": "./dist/uses.d.ts",
       "import": "./dist/uses.js"
     },
+    "./program": {
+      "types": "./dist/program.d.ts",
+      "import": "./dist/program.js"
+    },
     "./stack": {
       "types": "./dist/stack.d.ts",
       "import": "./dist/stack.js"

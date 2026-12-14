@@ -28,6 +28,10 @@
   import { siteMap, viewLabel } from '../lib/workspace/siteMap.svelte';
   import { plan } from '../lib/workspace/planState.svelte';
   import UploadModal from './dialogs/UploadModal.svelte';
+  import ProgramImportDialog from './dialogs/ProgramImportDialog.svelte';
+  import ProgramSheet from './program/ProgramSheet.svelte';
+  import { programImport } from '../lib/program/importState.svelte';
+  import { programPresence } from '../lib/program/presence.svelte';
   import ShareDialog from './dialogs/ShareDialog.svelte';
   import BplanDialog from './dialogs/BplanDialog.svelte';
   import ProjectInfoDialog from './dialogs/ProjectInfoDialog.svelte';
@@ -610,11 +614,39 @@
     return t('{lat}° N · {lon}° E', { lat: formatNumber(lat, 3), lon: formatNumber(lon, 3) });
   });
   /** Grundrissblatt deckt die Szene ganz ab: Szenen-Werkzeuge ausblenden */
+  // Raumprogramm (Dok. 121 N4): Schritt „Programm“ nur mit Programm; ohne Programm zurück zum Baukörper
+  $effect(() => {
+    const on = ws.objects.some((o) => o.type === 'program');
+    programPresence.on = on;
+    // erst nach dem Laden: vorher ist die Objektliste leer
+    if (!on && !ws.loading && ws.step === 'program') ws.setStep('design', false);
+  });
+  /** Datei irgendwo auf der Arbeitsfläche abgelegt (nicht auf einer eigenen Ablage): Tabellen als Raumprogramm anbieten, sonst Upload */
+  function onFileDragOver(e: DragEvent) {
+    if (ws.readOnly || !e.dataTransfer?.types.includes('Files') || e.defaultPrevented) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+  }
+  async function onFileDrop(e: DragEvent) {
+    const file = e.dataTransfer?.files?.[0];
+    if (ws.readOnly || !file || e.defaultPrevented) return;
+    e.preventDefault();
+    if (ws.uploadOpen) return;
+    if (await programImport.offer(file)) return;
+    if (/\.(xlsx|xlsm|csv|tsv)$/i.test(file.name)) {
+      notify.error(t('No room table recognised in {f}.', { f: file.name }));
+      return;
+    }
+    programImport.dropped = file;
+    ws.uploadOpen = true;
+  }
   const planSheetOpen = $derived(ws.step === 'plans' && !!plan.sheet);
   const selectionText = $derived(ws.selected ? `${t('Selected')}: ${objectLabel(ws.selected)}` : contextSelection ? `${t('Selected')}: ${t('Context building')}` : t('No selection'));
 
   /** KI-Assistent außerhalb der Werkzeugleiste: offener Planbogen (Knopf links neben dessen Zoom) und Schritt „Standort“ (Ecke, die das Blatt frei hält) */
-  const agentLoose = $derived(!ws.readOnly && (ws.step === 'location' || planSheetOpen) && !floatingOpen && !docked);
+  /** Schritte, deren Blatt die Szene ganz abdeckt: ohne Inspektor und Szenen-Werkzeuge (Standort, Programm) */
+  const sheetStep = $derived(ws.step === 'location' || (ws.step === 'program' && programPresence.on));
+  const agentLoose = $derived(!ws.readOnly && (sheetStep || planSheetOpen) && !floatingOpen && !docked);
   const agentInDock = $derived(!floatingOpen && !docked && !ws.readOnly);
 
   /**
@@ -716,7 +748,7 @@
   }
 </script>
 
-<svelte:window onkeydown={onKeydown} onpointerdowncapture={() => (ws.lastInputKeyboard = false)} onbeforeunload={beforeUnload} />
+<svelte:window onkeydown={onKeydown} onpointerdowncapture={() => (ws.lastInputKeyboard = false)} onbeforeunload={beforeUnload} ondragover={onFileDragOver} ondrop={onFileDrop} />
 
 <div class="scene-page">
   <WorkspaceTopbar onShare={() => (shareOpen = true)} onInfo={() => (infoOpen = true)} onShortcuts={() => (shortcutsOpen = true)} onCompare={(ids) => { compareIds = ids; compareOpen = true; }} onAssistant={toggleAgent} assistantOpen={$chatLayout.open || phoneAgent} />
@@ -749,7 +781,7 @@
           onCompare={openCompare}
         />
       {/if}
-      <main class="viewport" use:freeArea class:presenting={!!ws.presenting} class:present-instant={presentInstant} class:panel-open={ws.panelOpen} class:insp-open={width >= 768 && ws.step !== 'location' && (!!ws.selected || !!contextSelection)} aria-label={t('Scenario viewport')}>
+      <main class="viewport" use:freeArea class:presenting={!!ws.presenting} class:present-instant={presentInstant} class:panel-open={ws.panelOpen} class:insp-open={width >= 768 && !sheetStep && (!!ws.selected || !!contextSelection)} aria-label={t('Scenario viewport')}>
         <Viewport bind:this={viewport} onContextLoaded={(b) => (contextBuildings = b)} onContextSelect={(c) => (contextSelection = c)} />
 
         {#if ws.panelOpen}
@@ -760,7 +792,7 @@
             onReport={() => (reportOpen = true)}
           />
         {/if}
-        {#if ws.step !== 'location'}
+        {#if !sheetStep}
           <!-- Kopfzeile der Szene: eingeklapptes Panel. Kein Pfad „Variante / Schritt“ mehr – beides steht schon in der Kopfzeile (Nutzer 30.11.) -->
           <div class="scene-top">
             {#if !ws.panelOpen}
@@ -782,8 +814,11 @@
         {#if ws.step === 'location'}
           <LocationSheet />
         {/if}
+        {#if ws.step === 'program' && programPresence.on}
+          <ProgramSheet />
+        {/if}
         <!-- Schritt „Standort“: kein Inspektor, keine Szenen-Werkzeuge – das Blatt deckt die Szene ab -->
-        {#if width >= 768 && ws.step !== 'location'}
+        {#if width >= 768 && !sheetStep}
           <Inspector
             {contextSelection}
             onClear={() => {
@@ -796,16 +831,16 @@
           />
         {/if}
 
-        {#if !ws.readOnly && ws.step !== 'location'}
+        {#if !ws.readOnly && !sheetStep}
           <ToolPrompt />
           <ParcelBar />
           <!-- Grundrissblatt offen: es füllt die Fläche, die Szenen-Werkzeuge gelten dort nicht (Nutzer 30.11.) -->
           {#if !planSheetOpen}<BottomToolbar showAgent={agentInDock} onAgent={toggleAgent} onPresent={() => setPresenting(!ws.presenting, false)} />{/if}
         {/if}
-        {#if ws.facadeEditorOpen && ws.step !== 'location'}
+        {#if ws.facadeEditorOpen && !sheetStep}
           <FacadeEditor />
         {/if}
-        {#if ws.step !== 'location'}
+        {#if !sheetStep}
           <!-- in „Auswerten“ stehen dieselben Kennzahlen im Panel: dort keine zweite Box in der Szene (Nutzer 30.11.) -->
           {#if !(ws.step === 'review' && ws.panelOpen)}<SceneFigures shifted={!ws.panelOpen} />{/if}
           <GenSearch />
@@ -868,7 +903,7 @@
   }}
 />
 <EditProjectDialog bind:open={editOpen} />
-  {#if !ws.readOnly}<UploadModal />{/if}
+  {#if !ws.readOnly}<UploadModal /><ProgramImportDialog />{/if}
 <ReportSheets bind:open={reportOpen} {contextBuildings} onExport={() => (exportOpen = true)} />
 <ExportDialog bind:open={exportOpen} {contextBuildings} onLayouts={() => (reportOpen = true)} />
 <ShortcutsModal bind:open={shortcutsOpen} instant={ws.lastInputKeyboard} step={ws.step} />

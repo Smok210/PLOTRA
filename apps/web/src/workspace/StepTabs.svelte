@@ -51,6 +51,7 @@
   const notYet = $derived<Record<Step, string>>({
     site: '',
     location: '',
+    program: t('No room programme loaded.'),
     design: t('No buildings yet.'),
     plans: t('No detailed floor plans calculated yet.'),
     review: t('No buildings yet.'),

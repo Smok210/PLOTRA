@@ -277,7 +277,18 @@ export interface GenericObject {
   properties: BaseProperties;
 }
 
-export type PlotraObject = BuildingObject | ZoneObject | ParkingObject | TreeObject | TreeRowObject | RoadObject | ParkObject | TerrainModObject | GenericObject;
+/**
+ * Raumprogramm (Dok. 121 N4): höchstens eines je Szenario, ohne Geometrie. Liegt in der Objektliste, damit Speichern, Varianten und
+ * Rückgängig wie bei allen Objekten gelten; die Szene zeichnet es nicht.
+ */
+export interface ProgramObject {
+  id: string;
+  type: 'program';
+  transformation: Transformation2D;
+  properties: BaseProperties & { name: string; program: import('@plotra/engine/program').Program };
+}
+
+export type PlotraObject = BuildingObject | ZoneObject | ParkingObject | TreeObject | TreeRowObject | RoadObject | ParkObject | TerrainModObject | GenericObject | ProgramObject;
 
 export interface BlockPlanConfig {
   outerWallThickness: number;

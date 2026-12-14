@@ -13,6 +13,8 @@ import { HttpError } from '../lib/errors.js';
 import { nowIso, objectId, randomToken, sha256 } from '../lib/ids.js';
 import { placeholderPng } from '../lib/png.js';
 import { renderPdfPages } from '../lib/pdfPages.js';
+import { looksLikeProgram, pdfTableRows } from '../lib/pdfTable.js';
+import { programPdfEstimate } from './program.js';
 import { layerLegends } from '../lib/layerLegends.js';
 import { fetchLayerImage, writeLayerFile } from '../lib/layerImages.js';
 import { nextStackIndex, preloadProjectLayers, preloadState, projectLayerStatuses, renderStaticLayer, repairLayerImages } from '../lib/layerPreload.js';
@@ -286,7 +288,19 @@ export function miscRouter(ctx: Ctx): Router {
     ctx.db
       .prepare('INSERT INTO files (id, project_id, user_id, original_name, mime_type, size, rel_path, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
       .run(fileId, projectId, user.id, file.originalname, kind.mime, file.size, rel, nowIso());
-    res.json({ fileId, originalFileName: file.originalname, type: isModel ? 'model' : isPdf ? 'pdf' : 'image', ...(isModel ? { format: kind.ext } : {}), urls, url: urls[0], mimeType: kind.mime, size: file.size });
+    // Raumprogramm (Dok. 121 §8.1): Text der PDF als Tabelle, wenn sie danach aussieht (kostenlos); sonst bietet der Browser die KI-Lesung an
+    let program: { table: string[][] | null; aiCredits: number | null } | undefined;
+    if (isPdf) {
+      let table: string[][] | null = null;
+      try {
+        const rows = await pdfTableRows(file.buffer);
+        if (looksLikeProgram(rows)) table = rows;
+      } catch {
+        table = null;
+      }
+      program = { table, aiCredits: programPdfEstimate(ctx, urls.length) };
+    }
+    res.json({ fileId, originalFileName: file.originalname, type: isModel ? 'model' : isPdf ? 'pdf' : 'image', ...(isModel ? { format: kind.ext } : {}), urls, url: urls[0], mimeType: kind.mime, size: file.size, ...(program ? { program } : {}) });
   });
 
   interface RefRow {

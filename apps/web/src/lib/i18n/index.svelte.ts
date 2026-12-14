@@ -136,6 +136,7 @@ const EN_MEHRZAHL: Record<string, string> = {
   'Windows, doors and balconies of the selected floor plans on {n} building(s).': 'Windows, doors and balconies of the selected floor plans on {n} {n:building|buildings}.',
   '{n} building(s) use the material of their facade design.': '{n} {n:building uses|buildings use} the material of {n:its|their} facade design.',
   '{n} dead end(s)': '{n} {n:dead end|dead ends}',
+  'Programme rooms': 'Rooms',
   '{n} drive aisle(s) are reached from one end only (dead end): provide a turning area at the end.': '{n} {n:drive aisle is|drive aisles are} reached from one end only (dead end): provide a turning area at the end.',
   '{n} projection(s) left out ({law}).': '{n} {n:projection|projections} left out ({law}).',
   '{n} wall(s) violate · {area} m² off the plot or overlapping': '{n} {n:wall violates|walls violate} · {area} m² off the plot or overlapping'

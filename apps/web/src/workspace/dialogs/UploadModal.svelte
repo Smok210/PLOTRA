@@ -18,10 +18,41 @@
   import type { CadDrawing } from '../../lib/cad/drawing';
   import { georefPlacement, guessObjUnit, loadModel, modelFootprint, modelFormatOf, type LoadedModel, type ModelOverlayObject, type ModelUnit, type ModelUp } from '../../lib/scene/modelImport';
   import { uid, formatNumber } from '../../lib/util/math';
+  import { programImport } from '../../lib/program/importState.svelte';
+  import { isTableFile } from '../../lib/program/readTable';
+  import { programFromSheets } from '../../lib/program/importProgram';
 
   const ws = getWorkspace();
   let input: HTMLInputElement | undefined = $state();
-  let uploaded = $state<{ fileId: string; originalFileName: string; type: 'image' | 'pdf'; urls: string[] } | null>(null);
+  let uploaded = $state<{ fileId: string; originalFileName: string; type: 'image' | 'pdf'; urls: string[]; program?: { table: string[][] | null; aiCredits: number | null } } | null>(null);
+  // Raumprogramm in der PDF (Dok. 121 §8.1): Textlesung vom Server, sonst KI-Lesung auf Wunsch
+  const pdfProgram = $derived(uploaded?.program?.table ? programFromSheets([{ name: 'PDF', rows: uploaded.program.table }], uploaded.originalFileName) : null);
+  let aiReading = $state(false);
+  function usePdfProgram() {
+    if (!pdfProgram || !uploaded) return;
+    programImport.offerParsed(pdfProgram, uploaded.originalFileName);
+    close();
+  }
+  async function readPdfWithAi() {
+    if (!uploaded) return;
+    aiReading = true;
+    try {
+      const res = await miscApi.programReadPdf(ws.projectId, uploaded.fileId);
+      const imp = programFromSheets([{ name: 'PDF', rows: res.rows }], uploaded.originalFileName);
+      if (!imp) {
+        notify.error(t('No room table recognised in {f}.', { f: uploaded.originalFileName }));
+        return;
+      }
+      notify.success(t('Read with AI · {n} {n:credit|credits}', { n: res.credits }));
+      programImport.offerParsed(imp, uploaded.originalFileName);
+      close();
+    } catch (e) {
+      console.error('Failed to read PDF with AI:', e);
+      notify.error(t('The PDF could not be read with AI.'));
+    } finally {
+      aiReading = false;
+    }
+  }
   let page = $state(0);
   let pageChosen = $state(false);
   let name = $state('');
@@ -43,8 +74,27 @@
   const dropText = $derived(t('Drag and drop your file here, or {browse}').split('{browse}'));
   const paper = PAPER_FORMATS.find((p) => p.id === DEFAULT_PAPER) ?? PAPER_FORMATS[3];
 
+  // auf die Arbeitsfläche abgelegte Datei übernehmen (Workspace öffnet den Dialog)
+  $effect(() => {
+    const f = programImport.dropped;
+    if (!f || !ws.uploadOpen) return;
+    programImport.dropped = null;
+    void handle(f);
+  });
+
   async function handle(file?: File | null) {
     if (!file) return;
+    // Raumprogramm (Dok. 121 §8.1): Tabellen liest der Browser; erkannt → „Als Raumprogramm verwenden?“
+    if (isTableFile(file.name)) {
+      uploading = true;
+      fileName = file.name;
+      const ok = await programImport.offer(file);
+      uploading = false;
+      fileName = '';
+      if (ok) close();
+      else notify.error(t('No room table recognised in {f}.', { f: file.name }));
+      return;
+    }
     if (isCadFile(file.name)) {
       void readDrawing(file);
       return;
@@ -250,7 +300,7 @@
   {/snippet}
   <div class="body">
     <div class="upload-form">
-      <input bind:this={input} type="file" accept="image/png, image/jpeg, application/pdf, .dxf, .dwg, .kml, .kmz, .ifc, .obj" style="display:none" onchange={(e) => handle((e.currentTarget as HTMLInputElement).files?.[0])} />
+      <input bind:this={input} type="file" accept="image/png, image/jpeg, application/pdf, .dxf, .dwg, .kml, .kmz, .ifc, .obj, .xlsx, .csv" style="display:none" onchange={(e) => handle((e.currentTarget as HTMLInputElement).files?.[0])} />
       {#if model}
         {@const s = model.loaded.size}
         <div class="file-card">
@@ -325,7 +375,7 @@
             <div class="drop-zone-content">
               <Icon name="upload" size={28} />
               <p>{dropText[0]}<span class="browse-link">{t('browse')}</span>{dropText[1] ?? ''}</p>
-              <small>{t('Supported formats: PNG, JPEG, PDF, DXF, KML, KMZ – 3D models: IFC, OBJ')}</small>
+              <small>{t('Supported formats: PNG, JPEG, PDF, DXF, KML, KMZ – 3D models: IFC, OBJ – room programmes: XLSX, CSV')}</small>
             </div>
           {/if}
         </div>
@@ -369,6 +419,17 @@
         {#if !choosing}
           <TextInput label={t('Name')} bind:value={name} placeholder={baseName} />
         {/if}
+        {#if pdfProgram}
+          <div class="program-hint">
+            <p>{t('This PDF contains a room programme: {n} rooms in {b} areas.', { n: pdfProgram.report.rooms, b: pdfProgram.report.bereiche })}</p>
+            <Button size="small" variant="secondary" onclick={usePdfProgram}>{t('Use as room programme')}</Button>
+          </div>
+        {:else if uploaded.type === 'pdf' && uploaded.program?.aiCredits}
+          <div class="program-hint quiet">
+            <p>{t('A room programme as a scan or in running text?')}</p>
+            <Button size="small" variant="ghost" loading={aiReading} onclick={readPdfWithAi}>{t('Read with AI (~{n} {n:credit|credits})', { n: uploaded.program.aiCredits })}</Button>
+          </div>
+        {/if}
       {/if}
     </div>
   </div>
@@ -386,6 +447,22 @@
 </Modal>
 
 <style>
+  .program-hint {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--ui-line);
+    border-radius: 8px;
+  }
+  .program-hint p {
+    margin: 0;
+    font-size: var(--ui-fs-1);
+  }
+  .program-hint.quiet p {
+    color: var(--ui-text-2);
+  }
   /* Website-Sprache (18.11.2026): Titel 22/600, Ablagefläche mit gestrichelter Haarlinie auf Planweiß,
      Datei als Zeile mit Haarlinie, gewählte Seite mit violetter Kante. */
   .head {

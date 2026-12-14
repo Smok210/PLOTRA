@@ -457,6 +457,8 @@ export const miscApi = {
     fd.append('projectId', projectId);
     return http.post<AnyObj>('/file-upload/upload', fd, { timeout: TIMEOUT.long });
   },
+  /** Raumprogramm aus einer hochgeladenen PDF mit KI lesen (kostet Credits nach Token-Kosten) */
+  programReadPdf: (projectId: string, fileId: string) => http.post<{ rows: string[][]; credits: number }>('/program/read-pdf', { projectId, fileId }, { timeout: TIMEOUT.long }),
   createReference: (body: AnyObj) => http.post<AnyObj>('/reference', body),
   updateReference: (id: string, body: AnyObj) => http.patch<AnyObj>(`/reference/${id}`, body),
   deleteReference: (id: string) => http.del(`/reference/${id}`),
