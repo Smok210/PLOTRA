@@ -15,6 +15,7 @@
 import { clipPolygon, dominantAngle, ensureCCW, polygonArea, rotate, type V } from './geometry.js';
 import { programBereiche, roomTypeOf, type Program, type ProgramRoom } from './program.js';
 import { buildingTotals } from './statistics.js';
+import { zoneNufByFloor } from './office.js';
 import { footprintOutline } from './stack.js';
 import type { Building } from './types.js';
 
@@ -340,10 +341,18 @@ export function buildingFloorCount(b: Building): number {
   return Math.max(1, Math.round(d.height / 3));
 }
 
-/** verfügbare NUF je Geschoss über alle Gebäude (NUF des Gebäudes gleich auf seine Geschosse verteilt) */
+/**
+ * verfügbare NUF je Geschoss über alle Gebäude: mit Zonenplan (Büro, Gemeinbedarf) die Arbeits- und Mittelzonen ohne Flure, in die
+ * das Programm Räume legt (N6); sonst die NUF des Gebäudes gleich auf seine Geschosse verteilt
+ */
 export function programFloors(buildings: Building[]): StackFloor[] {
   const per = new Map<number, number>();
   for (const b of buildings) {
+    const z = b.detailing.type === 'detailed' ? zoneNufByFloor(b.detailing.meshDatas as never) : null;
+    if (z) {
+      for (const [k, a] of z) per.set(k, (per.get(k) ?? 0) + a);
+      continue;
+    }
     const n = buildingFloorCount(b);
     const nia = buildingTotals(b).nia ?? 0;
     for (let k = 0; k < n; k++) per.set(k, (per.get(k) ?? 0) + nia / n);

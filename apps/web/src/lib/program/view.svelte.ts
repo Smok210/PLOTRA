@@ -3,7 +3,7 @@
 import { PAL as MARKE } from '../palette.gen';
 
 class ProgramView {
-  mode = $state<'graph' | 'table' | 'stack'>('graph');
+  mode = $state<'graph' | 'table' | 'stack' | 'check'>('graph');
   /** aufgeklappte Bereiche (Doppelklick im Organigramm) */
   open = $state<Set<string>>(new Set());
   /** gewählte Knoten (Raum-IDs oder `b:<Bereich>`) */

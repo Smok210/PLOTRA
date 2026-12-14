@@ -14,6 +14,8 @@ export interface OfficeSpec {
   grid: number;
   /** größte Mieteinheit (m², MBO Nutzungseinheit ohne notwendigen Flur) */
   unitMax: number;
+  /** Arbeitsplätze zählen (Büro); Gemeinbedarf nutzt nur das Schema für das Raumprogramm (N6) */
+  workplaces: boolean;
 }
 
 /** Fläche je Arbeitsplatz in der Arbeitszone je Büroform (m²): Zellen 10,5, Kombi 7,5 (Zweierzellen, ASR 8 + 6 m²), Open Space 9,5 – zusammen mit Flur und
@@ -25,8 +27,12 @@ export const OFFICE_ROUTE_MAX = 35;
 
 export function officeSpec(use: string | null | undefined): OfficeSpec | null {
   const p = useOf(use);
-  if (!p || p.family !== 'buero') return null;
-  return { use: p.id, grid: 1.35, unitMax: 400 };
+  if (!p) return null;
+  if (p.family === 'buero') return { use: p.id, grid: 1.35, unitMax: 400, workplaces: true };
+  // Gemeinbedarf (Kita, Schule, Verwaltung): gleiches Zonenschema als Grundlage für das Raumprogramm (Dok. 121 §8.4, N6),
+  // ein Nutzer je Geschossabschnitt, keine Arbeitsplätze
+  if (p.id === 'civic') return { use: p.id, grid: 1.35, unitMax: Number.POSITIVE_INFINITY, workplaces: false };
+  return null;
 }
 
 /** Büroform aus der lichten Tiefe des Abschnitts (§2.3: Zweibund ≈ 12–14 m, Kombi/Dreibund 14–18 m, Open Space 15–20 m) */
@@ -81,4 +87,18 @@ export function officeUnits(len: number, depth: number, spec: OfficeSpec): numbe
     if (left * depth <= spec.unitMax + 1e-6) return out;
   }
   return [len];
+}
+
+/**
+ * Programm-NUF je Geschoss aus dem Zonenplan (Arbeits- und Mittelzonen, ohne Flure): die Fläche, in die das Raumprogramm Räume legen
+ * kann (Dok. 121 N6). null, wenn das Gebäude keinen Zonenplan hat.
+ */
+export function zoneNufByFloor(meshDatas: readonly { properties: { type?: string; unitTypeName?: string | null; officeForm?: string; floorIndex?: number; netInternalArea?: number } }[] | undefined): Map<number, number> | null {
+  const out = new Map<number, number>();
+  for (const m of meshDatas ?? []) {
+    const p = m.properties;
+    if (p.type !== 'room' || !p.officeForm || (p.unitTypeName !== 'Work' && p.unitTypeName !== 'Middle')) continue;
+    out.set(p.floorIndex ?? 0, (out.get(p.floorIndex ?? 0) ?? 0) + (p.netInternalArea ?? 0));
+  }
+  return out.size ? out : null;
 }

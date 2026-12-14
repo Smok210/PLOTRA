@@ -14,6 +14,7 @@
   import ProgramGraph from './ProgramGraph.svelte';
   import ProgramTable from './ProgramTable.svelte';
   import ProgramStack from './ProgramStack.svelte';
+  import ProgramCheck from './ProgramCheck.svelte';
 
   const ws = getWorkspace();
   const obj = $derived(programObjectOf(ws.objects));
@@ -90,9 +91,10 @@
         options={[
           { value: 'graph', label: t('Organigram') },
           { value: 'table', label: t('Table') },
-          { value: 'stack', label: t('Zoning') }
+          { value: 'stack', label: t('Zoning') },
+          { value: 'check', label: t('Target vs. actual') }
         ]}
-        onchange={(v: string) => (programView.mode = v as 'graph' | 'table' | 'stack')}
+        onchange={(v: string) => (programView.mode = v as 'graph' | 'table' | 'stack' | 'check')}
       />
       {#if programView.mode === 'graph'}
         <div class="tools">
@@ -145,8 +147,10 @@
         <ProgramGraph bind:this={graph} program={p} />
       {:else if programView.mode === 'table'}
         <ProgramTable program={p} />
-      {:else}
+      {:else if programView.mode === 'stack'}
         <ProgramStack program={p} />
+      {:else}
+        <ProgramCheck program={p} />
       {/if}
     </div>
   </section>

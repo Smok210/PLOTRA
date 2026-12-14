@@ -1,0 +1,41 @@
+// Raumprogramm → Grundriss (Dok. 121 §8.4, N6): Programmräume in die Zonen der Büro-Zonenpläne, nach der Stapelung des Programms.
+// Ein Ergebnis je Stand von Programm und Gebäuden (zwischengespeichert), gebraucht von Grundrissen, Plansatz, Soll-Ist und XLSX.
+import { planProgram, type ProgramPlanResult } from '@plotra/engine/programPlan';
+import { programFloors, stackProgram } from '@plotra/engine/zoning';
+import type { Program } from '@plotra/engine/program';
+import type { BuildingObject, PlotraObject } from '../types';
+import { programObjectOf } from './programObject';
+
+/** Gebäude des Programms: die mit der Programmnutzung, sonst alle sichtbaren der Variante */
+export function programBuildings(objects: readonly PlotraObject[], p: Program): BuildingObject[] {
+  const all = objects.filter((o): o is BuildingObject => o.type === 'building' && o.properties.isVisible !== false);
+  const own = all.filter((b) => b.detailing?.type === 'basic' && b.detailing.floors.some((f) => f.functionId === p.nutzung));
+  return own.length ? own : all;
+}
+
+let last: { key: unknown[]; res: ProgramPlanResult | null } | null = null;
+const same = (a: unknown[], b: unknown[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+/** Programm-Grundrisse der Variante; null ohne Programm oder ohne Büro-Zonenplan */
+export function programPlanOf(objects: readonly PlotraObject[]): ProgramPlanResult | null {
+  const po = programObjectOf(objects);
+  if (!po) return null;
+  const p = po.properties.program;
+  const bs = programBuildings(objects, p);
+  const key: unknown[] = [p, ...bs.map((b) => (b.detailing.type === 'detailed' ? b.detailing.meshDatas : b.detailing))];
+  if (last && same(last.key, key)) return last.res;
+  let res: ProgramPlanResult | null = null;
+  try {
+    const ins = bs.flatMap((b) => (b.detailing.type === 'detailed' && b.detailing.meshDatas?.length ? [{ id: b.id, meshDatas: b.detailing.meshDatas as never }] : []));
+    const floors = programFloors(bs as never);
+    if (ins.length && floors.length && p.rooms.length) {
+      const st = stackProgram(p, floors);
+      const r = planProgram(p, ins, st.floorOf);
+      res = r.layouts.size ? r : null;
+    }
+  } catch {
+    res = null;
+  }
+  last = { key, res };
+  return res;
+}

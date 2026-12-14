@@ -10,6 +10,7 @@
   import { programBereiche, programSums, type Program } from '@plotra/engine/program';
   import { blockFloor, buildingOutline, cutShareAt, floorBereiche, floorsMissing, programFloors, stackProgram, type BlockingResult } from '@plotra/engine/zoning';
   import { editProgram } from '../../lib/program/programObject';
+  import { programBuildings } from '../../lib/program/programPlan';
   import { resolveTypology } from '../../lib/workspace/typologyByDensity';
   import { bereichColor } from '../../lib/program/view.svelte';
   import type { BuildingObject, GenerateOnParcelInputs, ZoneObject } from '../../lib/types';
@@ -20,11 +21,7 @@
   const names = $derived(programBereiche(p).map((b) => b.name));
   const sums = $derived(programSums(p));
   // Gebäude mit der Programmnutzung, sonst alle der Variante
-  const allBuildings = $derived(ws.objects.filter((o): o is BuildingObject => o.type === 'building' && o.properties.isVisible !== false));
-  const buildings = $derived.by(() => {
-    const own = allBuildings.filter((b) => b.detailing?.type === 'basic' && b.detailing.floors.some((f) => f.functionId === p.nutzung));
-    return own.length ? own : allBuildings;
-  });
+  const buildings = $derived(programBuildings(ws.objects, p));
   const floors = $derived(programFloors(buildings as never));
   const st = $derived(floors.length ? stackProgram(p, floors) : null);
   const perFloor = $derived(st ? floorBereiche(p, st.floorOf) : new Map());

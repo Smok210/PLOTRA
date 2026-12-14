@@ -52,3 +52,30 @@ describe('Bürogeschoss als Grundriss (N3)', () => {
       expect(wp).toBeGreaterThan(10);
     });
 });
+
+describe('Raumprogramm im Bürogeschoss (N6)', () => {
+  it('Programmräume tragen Name und Raumart, Türen verbinden zwei Räume, Modell lesbar', async () => {
+    const { planProgram } = await import('@plotra/engine/programPlan');
+    const b = regen(P([[0, 0], [60, 0], [60, 13], [0, 13]])) as { id: string; detailing: { meshDatas: never } };
+    const rooms = [
+      { id: 'b1', bereich: 'Team', name: 'Teambüro', anzahl: 2, flaecheM2: 40, raumart: 'BUERO', tageslicht: true },
+      { id: 'b2', bereich: 'Team', name: 'Besprechung', anzahl: 1, flaecheM2: 25, raumart: 'BESPRECHUNG', tageslicht: true },
+      { id: 'b3', bereich: 'Team', name: 'Archiv', anzahl: 1, flaecheM2: 12, raumart: 'LAGER', tageslicht: false }
+    ];
+    const p = { nutzung: 'office', quelle: 't', rooms, edges: [] } as never;
+    const res = planProgram(p, [{ id: b.id, meshDatas: b.detailing.meshDatas }], { b1: 1, b2: 1, b3: 1 });
+    expect(res.unplaced).toEqual([]);
+    const vs = officePlansOf(b as never, 1, res);
+    expect(vs?.length).toBeGreaterThan(0);
+    const labels = vs!.flatMap(({ variant }) => variant.units.flatMap((u) => u.rooms.map((r) => r.label)));
+    expect(labels.filter((l) => l === 'Teambüro').length).toBeGreaterThanOrEqual(2);
+    expect(labels).toContain('Besprechung');
+    expect(labels).toContain('Archiv');
+    for (const { variant } of vs!) {
+      const md = parseFpModel(variant)![0]!;
+      for (const d of md.doors) expect(d.rooms.every((r) => !!r)).toBe(true);
+    }
+    // ohne Programm bleibt der Zonenplan-Grundriss
+    expect(officePlansOf(b as never, 1)?.[0]?.variant.units.flatMap((u) => u.rooms.map((r) => r.label))).not.toContain('Teambüro');
+  });
+});

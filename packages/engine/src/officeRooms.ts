@@ -24,7 +24,7 @@ export interface OfficeZoneIn {
   form: OfficeForm;
 }
 
-export type OfficeRoomKind = 'single' | 'double' | 'open' | 'meeting' | 'kitchen' | 'copy' | 'wc' | 'kombi' | 'corridor' | 'storage';
+export type OfficeRoomKind = 'single' | 'double' | 'open' | 'meeting' | 'kitchen' | 'copy' | 'wc' | 'kombi' | 'corridor' | 'storage' | 'program' | 'reserve';
 
 export interface OfficeRoom {
   ring: V[];
@@ -36,6 +36,45 @@ export interface OfficeRoom {
   area: number;
   /** hat Fenster (Sichtverbindung) */
   window: boolean;
+  /** Raumprogramm (N6): Schlüssel des Programmraums (Raum-ID#Nr.), Name und Raumart */
+  ref?: string;
+  name?: string;
+  raumart?: string;
+}
+
+/** Vorgegebene Zelle einer Zone (Raumprogramm, N6): u längs der Bezugskante, v von ihr nach innen (Rahmen aus officeZoneFrames) */
+export interface PlannedCell {
+  u0: number;
+  u1: number;
+  v0: number;
+  v1: number;
+  kind: OfficeRoomKind;
+  ref?: string;
+  name?: string;
+  raumart?: string;
+  /** Möblierung */
+  furnish?: 'desks' | 'meeting' | 'kitchen' | 'wc' | 'none';
+  /** Teil eines Raums über mehrere Zonen: keine eigene Tür (Zugang über den Flurrest bzw. die anderen Teile) */
+  joined?: boolean;
+}
+
+/** Rahmen einer Zone, wie officeFloorLayout sie teilt (Index `src` = Lage in der Eingabe) */
+export interface OfficeZoneFrame {
+  src: number;
+  kind: OfficeZoneIn['kind'];
+  unit: number;
+  form: OfficeZoneIn['form'];
+  /** Länge längs und Tiefe quer (Achsmaße, Fassade auf der Wandachse) */
+  L: number;
+  D: number;
+  /** Bezugskante (v = 0) ist Fassade */
+  onFacade: boolean;
+  /** hinter der Rückkante (v = D) liegt ein Flur derselben Einheit */
+  corridorBack: boolean;
+  /** vor der Bezugskante (v = 0) liegt ein Flur (Mittelzone zwischen zwei Fluren) */
+  corridorFront: boolean;
+  /** Punkt im Gebäude */
+  at: (u: number, v: number) => V;
 }
 export interface OfficeWall { a: V; b: V; t: number; kind: 'aussen' | 'kern' | 'innen' | 'virtuell' }
 /** Flächen anderer Abschnitte (Zonen, Kerne): keine Fassade dort; `draw` – die Fugenwand gehört diesem Abschnitt (sonst offene Kante) */
@@ -110,8 +149,8 @@ function frameOf(q: V[], k: number): Frame {
 /**
  * Raumaufteilung eines Bürogeschosses aus seinen Zonen. `cores`: Umrisse der Treppenräume (Kernaußenkante).
  */
-export function officeFloorLayout(zonesIn: readonly OfficeZoneIn[], cores: readonly V[][], grid = OFFICE_GRID, neighbours: readonly OfficeNeighbour[] = []): OfficeLayout {
-  const zones = zonesIn.filter((z) => z.quad.length === 4 && Math.abs(area(z.quad)) > 0.5).map((z) => ({ ...z, quad: ccw(z.quad.map(rp)) }));
+function prepareZones(zonesIn: readonly OfficeZoneIn[], cores: readonly V[][], neighbours: readonly OfficeNeighbour[]) {
+  const zones = zonesIn.map((z, src) => ({ ...z, src })).filter((z) => z.quad.length === 4 && Math.abs(area(z.quad)) > 0.5).map((z) => ({ ...z, quad: ccw(z.quad.map(rp)) }));
   const coreQ = cores.filter((c) => c.length >= 3).map((c) => ccw(c.map(rp)));
   // Fassade: Kante, hinter der (0,2 m außen) weder Zone noch Kern liegt
   const nbQ = neighbours.filter((n) => n.quad.length >= 3).map((n) => ({ quad: ccw(n.quad.map(rp)), draw: n.draw }));
@@ -150,6 +189,38 @@ export function officeFloorLayout(zonesIn: readonly OfficeZoneIn[], cores: reado
     return { ...z, quad: q, facade: fe };
   });
 
+  return { inset, coreQ, nbQ };
+}
+
+type Prepared = ReturnType<typeof prepareZones>;
+type PZone = Prepared['inset'][number];
+
+/** Bezugskante einer Zone: Fassade (Arbeitszone), Mittelzone die längste Innenkante, sonst die längste */
+function zoneFrame(z: PZone): { f: Frame; fk: number; onFacade: boolean } {
+  const q = z.quad;
+  const longest = (ks: number[]) => ks.reduce((best, k) => (len(sub(q[(k + 1) % 4]!, q[k]!)) > len(sub(q[(best + 1) % 4]!, q[best]!)) + 1e-6 ? k : best), ks[0]!);
+  const inner = [0, 1, 2, 3].filter((k) => !z.facade.includes(k));
+  // Flur: längste Kante (sonst gäbe die Fassade am Flurende die Richtung vor)
+  const fk0 = z.kind === 'Middle' && inner.length ? longest(inner) : z.kind === 'Corridor' ? longest([0, 1, 2, 3]) : null;
+  const fk = fk0 ?? (z.facade.length ? z.facade.reduce((best, k) => (len(sub(q[(k + 1) % 4]!, q[k]!)) > len(sub(q[(best + 1) % 4]!, q[best]!)) ? k : best), z.facade[0]!) : [0, 1, 2, 3].reduce((best, k) => (len(sub(q[(k + 1) % 4]!, q[k]!)) > len(sub(q[(best + 1) % 4]!, q[best]!)) ? k : best), 0));
+  return { f: frameOf(q, fk), fk, onFacade: z.facade.includes(fk) };
+}
+
+/** Rahmen aller Zonen (Flure eingeschlossen) – Grundlage für vorgegebene Zellen (Raumprogramm, N6) */
+export function officeZoneFrames(zonesIn: readonly OfficeZoneIn[], cores: readonly V[][], neighbours: readonly OfficeNeighbour[] = []): OfficeZoneFrame[] {
+  const { inset } = prepareZones(zonesIn, cores, neighbours);
+  const out: OfficeZoneFrame[] = [];
+  for (const z of inset) {
+    const { f } = zoneFrame(z);
+    const corrs = inset.filter((o) => o.kind === 'Corridor' && o.unit === z.unit).map((o) => o.quad);
+    const probe = (v: number) => [0.25, 0.5, 0.75].some((k) => corrs.some((r) => pointInRing(at(f, f.L * k, v), r)));
+    out.push({ src: z.src, kind: z.kind, unit: z.unit, form: z.form, L: f.L, D: f.D, onFacade: zoneFrame(z).onFacade, corridorBack: probe(f.D + 0.4), corridorFront: probe(-0.4), at: (u, v) => rp(at(f, u, v)) });
+  }
+  return out;
+}
+
+export function officeFloorLayout(zonesIn: readonly OfficeZoneIn[], cores: readonly V[][], grid = OFFICE_GRID, neighbours: readonly OfficeNeighbour[] = [], cells?: ReadonlyMap<number, readonly PlannedCell[]>): OfficeLayout {
+  const { inset, coreQ, nbQ } = prepareZones(zonesIn, cores, neighbours);
   const rooms: OfficeRoom[] = [];
   const doors: OfficeDoor[] = [];
   const windows: OfficeWindow[] = [];
@@ -193,14 +264,7 @@ export function officeFloorLayout(zonesIn: readonly OfficeZoneIn[], cores: reado
 
   for (const z of inset) {
     const q = z.quad;
-    // Bezugskante: Fassade (Arbeitszone), sonst die längste
-    const longest = (ks: number[]) => ks.reduce((best, k) => (len(sub(q[(k + 1) % 4]!, q[k]!)) > len(sub(q[(best + 1) % 4]!, q[best]!)) + 1e-6 ? k : best), ks[0]!);
-    // Mittelzone: längste Innenkante (eine kurze Fassadenkante am Kopf gäbe sonst die Richtung vor)
-    const inner = [0, 1, 2, 3].filter((k) => !z.facade.includes(k));
-    const fk0 = z.kind === 'Middle' && inner.length ? longest(inner) : null;
-    const fk = fk0 ?? (z.facade.length ? z.facade.reduce((best, k) => (len(sub(q[(k + 1) % 4]!, q[k]!)) > len(sub(q[(best + 1) % 4]!, q[best]!)) ? k : best), z.facade[0]!) : [0, 1, 2, 3].reduce((best, k) => (len(sub(q[(k + 1) % 4]!, q[k]!)) > len(sub(q[(best + 1) % 4]!, q[best]!)) ? k : best), 0));
-    const f = frameOf(q, fk);
-    const onFacade = z.facade.includes(fk);
+    const { f, fk, onFacade } = zoneFrame(z);
     // Raster ab dem Rand, der an einer Einheiten- bzw. Kerngrenze liegt (u = 0)
     const corrs = corridorOf(z).map((c) => c.quad);
     const otherQ = inset.filter((o) => o !== z).map((o) => o.quad);
@@ -235,6 +299,89 @@ export function officeFloorLayout(zonesIn: readonly OfficeZoneIn[], cores: reado
       doors.push({ at: rp(at(f, u, pick)), dir: f.n, width: DOOR_W, into: rp(into), kind: 'innen' });
       return true;
     };
+
+    // Raumprogramm (N6): vorgegebene Zellen statt der eigenen Teilung
+    const planned = cells?.get(z.src);
+    if (planned) {
+      for (const c of planned) {
+        const ring = rect(f, c.u0, c.u1, c.v0, c.v1);
+        if (c.kind === 'corridor') {
+          push(ring, 'corridor', 0, false);
+          continue;
+        }
+        const ri = push(ring, c.kind, 0, false);
+        const r = rooms[ri]!;
+        if (c.ref) r.ref = c.ref;
+        if (c.name) r.name = c.name;
+        if (c.raumart) r.raumart = c.raumart;
+        r.window = onFacade && c.v0 < 1e-6 && addWindows(f, c.u0, c.u1);
+        const w = c.u1 - c.u0, d = c.v1 - c.v0;
+        const clearW = w - INNER_WALL, clearD = d - INNER_WALL;
+        const uc = (c.u0 + c.u1) / 2;
+        // Möblierung nach Raumart
+        if (c.furnish === 'desks') {
+          // Arbeitsplätze nach Fläche (ASR A1.2: 8 m² + 6 m² je weiterem) und Platz: Tische an den Seitenwänden, breite Räume in Vierergruppen
+          const byArea = clearW * clearD >= 8 ? 1 + Math.floor((clearW * clearD - 8) / 6 + 1e-6) : 0;
+          let wp = 0;
+          if (clearW < 6 && clearD >= DESK_W + 0.4) {
+            const geo = clearW >= 2 * (DESK_D + MOVE_D) ? 2 : clearW >= DESK_D + MOVE_D ? 1 : 0;
+            const n = Math.min(geo, byArea);
+            const vMid = c.v0 + 0.25 + DESK_W / 2;
+            if (n >= 1) { desk(at(f, c.u0 + INNER_WALL / 2, vMid), degOf(mul(f.n, -1)), ri); wp++; }
+            if (n === 2) { desk(at(f, c.u1 - INNER_WALL / 2, vMid), degOf(f.n), ri); wp++; }
+          } else if (clearD >= DESK_W + 0.4) {
+            const rows = Math.max(1, Math.min(2, Math.floor((clearD - 0.6) / (2 * DESK_W + 0.2 + 0.6))));
+            for (let uu = c.u0 + grid * 1.5; uu + DESK_D + MOVE_D <= c.u1 - 0.05 && wp + 4 <= byArea; uu += 3 * grid) {
+              if (uu - DESK_D - MOVE_D < c.u0 + 0.05) continue;
+              for (let rr = 0; rr < rows && wp + 4 <= byArea; rr++) {
+                const v0 = c.v0 + 0.6 + rr * (2 * DESK_W + 0.8);
+                if (v0 + 2 * DESK_W > c.v1 - 0.3) break;
+                for (const sgn of [-1, 1] as const)
+                  for (let j = 0; j < 2; j++) {
+                    desk(at(f, uu, v0 + DESK_W / 2 + j * DESK_W), degOf(sgn === 1 ? mul(f.n, -1) : f.n), ri);
+                    wp++;
+                  }
+              }
+            }
+          }
+          r.workplaces = wp;
+          if (wp) r.kind = wp === 1 ? 'single' : wp === 2 ? 'double' : 'open';
+        } else if (c.furnish === 'meeting' && clearW >= 2.6 && clearD >= 2.6) {
+          const tw = Math.min(2.4, Math.max(1.2, Math.max(clearW, clearD) - 1.8));
+          const along = clearW >= clearD;
+          const mid = at(f, uc, (c.v0 + c.v1) / 2);
+          const dir = along ? f.ex : f.n;
+          const l = along ? f.n : mul(f.ex, -1);
+          furniture.push({ type: 'esstisch', back: rp(add(mid, mul(l, -0.5))), rotation: r4(degOf(dir)), w: tw, d: 1.0, at: rp(mid) });
+        } else if (c.furnish === 'kitchen' && clearW >= 1.2) {
+          furniture.push({ type: 'kuechenzeile', back: rp(at(f, uc, c.v1 - INNER_WALL / 2)), rotation: r4(degOf(mul(f.ex, -1))), w: Math.min(2.1, clearW - 0.3), d: 0.6, at: rp(at(f, uc, c.v1 - 0.35)) });
+        } else if (c.furnish === 'wc' && clearW >= 0.9 && clearD >= 1.2) {
+          furniture.push({ type: 'wc', back: rp(at(f, uc, c.v1 - INNER_WALL / 2)), rotation: r4(degOf(mul(f.ex, -1))), w: 0.4, d: 0.6, at: rp(at(f, uc, c.v1 - 0.35)) });
+        }
+        if (c.joined) continue;
+        // Tür: Rückseite (Flur bevorzugt), Vorderseite ohne Fassade, sonst Stirnseite der Zone; übrige Räume verbindet die Reparatur unten
+        const into = at(f, uc, (c.v0 + c.v1) / 2);
+        const lo = c.u0 + INNER_WALL / 2 + 0.1 + DOOR_W / 2, hi = c.u1 - INNER_WALL / 2 - 0.1 - DOOR_W / 2;
+        let best: { u: number; v: number; score: number } | null = null;
+        if (hi >= lo)
+          for (const [v, out] of [[c.v1, 0.6], [c.v0, -0.6]] as const) {
+            if (Math.abs(v - f.D) > 1e-6 && Math.abs(v) > 1e-6) continue;
+            if (Math.abs(v) < 1e-6 && onFacade) continue;
+            for (let k = 0; k <= 12; k++) {
+              const uu = lo + ((hi - lo) * k) / 12;
+              const score = behind((o) => at(f, uu + o, v + out));
+              if (!score) continue;
+              const sc = score - Math.abs(uu - uc) * 0.01;
+              if (!best || sc > best.score) best = { u: uu, v, score: sc };
+            }
+          }
+        if (best) doorAt(best.u, best.v, into);
+        else if (c.v0 < 1e-6 && Math.abs(c.v1 - f.D) < 1e-6 && !(c.u0 < 1e-6 && sideDoor(0, -1, into))) {
+          if (Math.abs(c.u1 - f.L) < 1e-6) sideDoor(f.L, 1, into);
+        }
+      }
+      continue;
+    }
 
     if (z.kind === 'Corridor') {
       const ring = q.map(rp);
@@ -431,7 +578,7 @@ export function officeFloorLayout(zonesIn: readonly OfficeZoneIn[], cores: reado
   // Arbeitsräume ohne Fenster (Innenecken, Zonen zwischen Kern und Nachbarzone) werden Nebenflächen ohne Arbeitsplätze:
   // Besprechung (offen) bzw. Lager (Zelle); ihre Tische entfallen
   rooms.forEach((r) => {
-    if (!r.workplaces || r.window) return;
+    if (!r.workplaces || r.window || r.ref) return;
     for (let i = furniture.length - 1; i >= 0; i--) {
       const x = furniture[i]!;
       if ((x.type === 'schreibtisch' || x.type === 'stuhl') && pointInRing(x.at, r.ring)) furniture.splice(i, 1);
@@ -447,6 +594,11 @@ export function officeFloorLayout(zonesIn: readonly OfficeZoneIn[], cores: reado
     const reached = new Set<number>(starts());
     const queue = [...reached];
     const links = doors.filter((d) => d.kind === 'innen').map((d) => rooms.map((r, i) => (onEdge(d.at, r.ring) ? i : -1)).filter((i) => i >= 0));
+    // Teile eines Raums (gleicher Programmschlüssel) hängen ohne Tür zusammen
+    for (const ref of new Set(rooms.map((r) => r.ref).filter((x): x is string => !!x))) {
+      const ids = rooms.flatMap((r, i) => (r.ref === ref ? [i] : []));
+      if (ids.length > 1) links.push(ids);
+    }
     while (queue.length) {
       const i = queue.shift()!;
       for (const l of links) if (l.includes(i)) for (const k of l) if (!reached.has(k)) { reached.add(k); queue.push(k); }
@@ -548,6 +700,8 @@ function planarWalls(rooms: readonly OfficeRoom[], zones: readonly { quad: V[]; 
       // Fuge zu einem anderen Abschnitt: Punkt knapp außerhalb liegt in dessen Fläche
       const d = unit(sub(b, a));
       const out = add(mul(add(a, b), 0.5), { x: d.y * 0.15, y: -d.x * 0.15 });
+      // Teile eines Programmraums über mehrere Zonen (Saal über die Gebäudetiefe): keine Wand dazwischen
+      if (r.ref && rooms.some((o) => o !== r && o.ref === r.ref && pointInRing(out, o.ring))) continue;
       const joint = nb.find((n) => pointInRing(out, n.quad));
       const kind: S['kind'] = facadeSegs.some(([p, q]) => onSeg(a, p, q) && onSeg(b, p, q)) ? 'aussen' : coreEdges.some(([p, q]) => onSeg(a, p, q, 0.06) && onSeg(b, p, q, 0.06)) ? 'kern' : joint && !joint.draw ? 'virtuell' : 'innen';
       segs.push({ a, b, kind });

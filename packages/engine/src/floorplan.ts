@@ -3311,7 +3311,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
             unitTypeName: type,
             useId: fn,
             officeForm: form,
-            ...(type === 'Work' ? { workplaces: a / OFFICE_M2_PER_WORKPLACE[form] } : {}),
+            ...(type === 'Work' && ospec?.workplaces ? { workplaces: a / OFFICE_M2_PER_WORKPLACE[form] } : {}),
             ...(r >= 0 ? { escapeRoute: r } : {}),
             ...(oplan.noCore[ui] ? { noCore: true } : {}),
           }),

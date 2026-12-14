@@ -7,6 +7,7 @@
 //   – Möbel (Tische, Stühle, Besprechungstisch, Teeküche, WC) mit Bezugswand und Symbolzeichnung.
 // Gespeichert wird die Bearbeitung unter OFFICE_BLOCK + Abschnitt; sie gilt für alle Bürogeschosse des Abschnitts.
 import { officeBlockLayouts, type OfficeLayout, type OfficeRoomKind } from '@plotra/engine/officeRooms';
+import type { ProgramPlanResult } from '@plotra/engine/programPlan';
 import { derivedKey } from './derivedKey';
 import type { FpDraw, FpModel, FpModelDoor, FpModelFurniture, FpModelRoom, FpModelWall, FpModelWindow, FpUnit, FpVariant, PtM } from './floorPlanDto';
 import { faceSeed, graphAndFaces, type Face } from '../planGraph/faces';
@@ -17,8 +18,11 @@ import { OFFICE_BLOCK } from './groundBlock';
 type Pt = [number, number];
 type V = { x: number; y: number };
 
-export const OFFICE_ROOM_TYPE: Record<OfficeRoomKind, string> = { single: 'BUERO', double: 'BUERO', open: 'BUERO', kombi: 'KOMBIZONE', meeting: 'BESPRECHUNG', kitchen: 'TEEKUECHE', copy: 'COPY', wc: 'WC', corridor: 'FLUR', storage: 'NEBENRAUM' };
-export const OFFICE_ROOM_LABEL: Record<OfficeRoomKind, string> = { single: 'Einzelbüro', double: 'Doppelbüro', open: 'Open Space', kombi: 'Kombizone', meeting: 'Besprechung', kitchen: 'Teeküche', copy: 'Kopie', wc: 'WC', corridor: 'Flur', storage: 'Lager' };
+export const OFFICE_ROOM_TYPE: Record<OfficeRoomKind, string> = { single: 'BUERO', double: 'BUERO', open: 'BUERO', kombi: 'KOMBIZONE', meeting: 'BESPRECHUNG', kitchen: 'TEEKUECHE', copy: 'COPY', wc: 'WC', corridor: 'FLUR', storage: 'NEBENRAUM', program: 'NEBENRAUM', reserve: 'NEBENRAUM' };
+export const OFFICE_ROOM_LABEL: Record<OfficeRoomKind, string> = { single: 'Einzelbüro', double: 'Doppelbüro', open: 'Open Space', kombi: 'Kombizone', meeting: 'Besprechung', kitchen: 'Teeküche', copy: 'Kopie', wc: 'WC', corridor: 'Flur', storage: 'Lager', program: 'Raum', reserve: 'Reserve' };
+/** Raumtyp und Name eines Raums; Programmräume (N6) tragen Raumart und Namen aus dem Raumprogramm */
+const roomType = (r: OfficeLayout['rooms'][number]) => (r.kind === 'program' ? (r.raumart === 'SANITAER' ? 'WC' : r.raumart ?? 'NEBENRAUM') : OFFICE_ROOM_TYPE[r.kind]);
+const roomLabel = (r: OfficeLayout['rooms'][number]) => r.name ?? OFFICE_ROOM_LABEL[r.kind];
 
 const r4 = (n: number) => Math.round(n * 10000) / 10000;
 const P = (p: V): Pt => [r4(p.x), r4(p.y)];
@@ -67,7 +71,7 @@ export function officeVariant(lay: OfficeLayout, block: number, buildingKey: str
     const id = `r${i + 1}`;
     roomOf.set(r, id);
     const er = r.k !== null ? lay.rooms[r.k]! : null;
-    rooms.push({ id, type: er ? OFFICE_ROOM_TYPE[er.kind] : 'LANDING', unitId: er ? `u${unitNo.get(er.unit)}` : null, wallIds: r.f.wallIds, at: [r4(r.seed[0]), r4(r.seed[1])], areaM2: Math.round(r.f.area * 1000) / 1000 });
+    rooms.push({ id, type: er ? roomType(er) : 'LANDING', unitId: er ? `u${unitNo.get(er.unit)}` : null, wallIds: r.f.wallIds, at: [r4(r.seed[0]), r4(r.seed[1])], areaM2: Math.round(r.f.area * 1000) / 1000 });
   });
   const faceSide = (w: FpModelWall, side: 1 | -1): R | undefined => {
     const d = sub(w.b, w.a), L = len(d) || 1;
@@ -147,7 +151,7 @@ export function officeVariant(lay: OfficeLayout, block: number, buildingKey: str
   const units: FpUnit[] = [];
   for (const [u, no] of unitNo) {
     const mine = rs.filter((r) => r.k !== null && lay.rooms[r.k]!.unit === u);
-    const fr = mine.map((r) => { const er = lay.rooms[r.k!]!; return { type: OFFICE_ROOM_TYPE[er.kind], label: OFFICE_ROOM_LABEL[er.kind], areaM2: Math.round(r.f.area * 100) / 100, polygon: ring(r.f.clear.length ? r.f.clear : r.f.axis) }; });
+    const fr = mine.map((r) => { const er = lay.rooms[r.k!]!; return { type: roomType(er), label: roomLabel(er), areaM2: Math.round(r.f.area * 100) / 100, polygon: ring(r.f.clear.length ? r.f.clear : r.f.axis) }; });
     const outline = mine.reduce((a, b) => (b.f.area > a.f.area ? b : a)).f.axis as Pt[];
     const wp = [...new Set(mine.map((r) => r.k!))].reduce((s, k) => s + lay.rooms[k]!.workplaces, 0);
     units.push({ index: no, unitType: '1Zi', name: `Mieteinheit ${block + 1}.${no}`, woflvM2: Math.round(fr.reduce((s, r) => s + r.areaM2, 0) * 100) / 100, persons: wp, polygon: ring(outline), rooms: fr, freisitze: [] });
@@ -179,13 +183,26 @@ export function officeVariant(lay: OfficeLayout, block: number, buildingKey: str
 }
 
 const cache = new WeakMap<object, Map<number, { blockIndex: number; variant: FpVariant }[] | null>>();
+const progCache = new WeakMap<ProgramPlanResult, Map<string, { blockIndex: number; variant: FpVariant }[] | null>>();
 /**
  * Bürogeschoss eines Gebäudes als bearbeitbare Grundrisse: je Abschnitt mit Zonenplan eine Variante (OFFICE_BLOCK + Abschnitt);
  * null, wenn das Geschoss keinen Büro-Zonenplan hat (Wohnungen, Gewerbe, Hotel …) oder die Meshes fehlen.
  */
-export function officePlansOf(b: BuildingObject, floor: number): { blockIndex: number; variant: FpVariant }[] | null {
+export function officePlansOf(b: BuildingObject, floor: number, plan?: ProgramPlanResult | null): { blockIndex: number; variant: FpVariant }[] | null {
   const md = b.detailing.type === 'detailed' ? (b.detailing.meshDatas as unknown as object[] | undefined) : undefined;
   if (!md?.length) return null;
+  // Raumprogramm (N6): dessen Grundrisse, wo es dieses Geschoss belegt
+  const prog = plan?.layouts.get(b.id)?.get(floor);
+  if (prog?.size) {
+    let pp = progCache.get(plan!);
+    if (!pp) progCache.set(plan!, (pp = new Map()));
+    const k = `${b.id}:${floor}`;
+    if (!pp.has(k)) {
+      const vs = [...prog].flatMap(([bi, lay]) => { const v = officeVariant(lay, bi, b.id); return v ? [{ blockIndex: OFFICE_BLOCK + bi, variant: v }] : []; });
+      pp.set(k, vs.length ? vs : null);
+    }
+    return pp.get(k)!;
+  }
   let per = cache.get(md);
   if (!per) cache.set(md, (per = new Map()));
   if (per.has(floor)) return per.get(floor)!;

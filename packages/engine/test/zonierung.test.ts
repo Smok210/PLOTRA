@@ -1,3 +1,4 @@
+import { zoneNufByFloor } from '../src/office.js';
 import { describe, expect, it } from 'vitest';
 import { generateOnParcel } from '../src/generate.js';
 import { confirmEdges, guessUse, parseProgramTable, programSums, suggestEdges, type Program } from '../src/program.js';
@@ -69,7 +70,11 @@ describe('Prüfstand Zonierung (Dok. 121 N5)', () => {
       const nuf = programSums(p).nuf;
       const r = generateOnParcel({ generativeZone: zoneOf(c.plot), inputs: { use, groundFloorUse: 'apartments', targetNia: nuf, parkingSolution: [], plannedParking: false } as never, seed: 5 });
       const bs = r.plotraObjects.filter((o): o is Building => o.type === 'building');
-      const nia = bs.reduce((s, b) => s + (buildingTotals(b).nia ?? 0), 0);
+      // NUF des Zonenplans (Arbeits- und Mittelzonen, ohne Flure), sonst NRF wie bisher
+      const nia = bs.reduce((s, b) => {
+        const z = zoneNufByFloor(b.detailing.type === 'detailed' ? b.detailing.meshDatas : undefined);
+        return s + (z ? [...z.values()].reduce((a, v) => a + v, 0) : (buildingTotals(b).nia ?? 0));
+      }, 0);
       expect(Math.abs(nia / nuf - 1), `${c.name}: NUF ${Math.round(nia)} / ${Math.round(nuf)}`).toBeLessThanOrEqual(0.05);
       for (const b of bs) if (b.detailing.type === 'basic') expect(b.detailing.floors[0]!.functionId).toBe(use);
     }

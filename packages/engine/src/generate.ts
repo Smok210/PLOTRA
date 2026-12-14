@@ -36,7 +36,7 @@ import { plasticityOf, reliefFromRuns, type Plasticity } from './relief.js';
 import polygonClipping from 'polygon-clipping';
 import { hasDwellings, lodgingFindings, nonResidentialParking, officeFindings, useOf } from './uses.js';
 import { lodgingSpec } from './lodging.js';
-import { officeSpec } from './office.js';
+import { officeSpec, zoneNufByFloor } from './office.js';
 
 /** Gebäudetiefe für Beherbergung mit Mittelflur (Dok. 121 §2.1: Zweibund ≈ 15–19 m) */
 const LODGING_DEPTH = [14, 19] as const;
@@ -2397,7 +2397,12 @@ function generateToGfa(req: GenerateOnParcelRequest, target: number, measure: 'g
   const area = poly && poly.length >= 3 ? polygonArea(poly) : 0;
   const base = { ...req.inputs, targetGfa: undefined, targetNia: undefined };
   if (!area) return generateOnParcelOne({ ...req, inputs: base });
-  const gfaOf = (r: ComputeResult) => r.plotraObjects.reduce((s, o) => s + (o.type === 'building' ? (buildingTotals(o as Building)[measure] ?? 0) : 0), 0);
+  // NUF-Ziel (Raumprogramm): mit Zonenplan die Arbeits- und Mittelzonen ohne Flure – dort liegen die Programmräume (N6)
+  const nufOf = (b: Building) => {
+    const z = measure === 'nia' && b.detailing.type === 'detailed' ? zoneNufByFloor(b.detailing.meshDatas as never) : null;
+    return z ? [...z.values()].reduce((a, x) => a + x, 0) : (buildingTotals(b)[measure] ?? 0);
+  };
+  const gfaOf = (r: ComputeResult) => r.plotraObjects.reduce((s, o) => s + (o.type === 'building' ? nufOf(o as Building) : 0), 0);
   // NUF-Ziel: Startwert über den NUF-Anteil der Nutzung, danach misst jeder Lauf die echte NUF der Gebäude
   let far = (measure === 'nia' ? target / (useOf(base.use)?.niaToGfa ?? 0.75) : target) / area;
   let best: { r: ComputeResult; err: number } | null = null;

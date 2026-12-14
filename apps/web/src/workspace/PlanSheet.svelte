@@ -50,6 +50,7 @@
   import { isBasementBlock } from '../lib/workspace/basementModel';
   import { OFFICE_BLOCK, STAFFEL_BLOCK, isOfficeBlock, isStaffelBlock } from '../lib/workspace/groundBlock';
   import { officePlansOf } from '../lib/workspace/officeFloorModel';
+  import { programPlanOf } from '../lib/program/programPlan';
   import { garageOwner, ugPlansOf } from '../lib/workspace/planSpots.svelte';
   import { floorName } from '../lib/workspace/floorName';
   import { blockFloors } from '../lib/scene/facade3d';
@@ -222,7 +223,7 @@
       const g = plan.floor === 0 && !busy && !eg ? groundPlansOf(b, ws.objects, effectivePlans(b)) : null;
       // EG eines Hauses ohne Wohnungen im EG (Gewerbe): immer das EG, nie das Obergeschoss (Browserprüfung 11.12.2026)
       // Bürogeschoss (Dok. 121 N3) wie im Einzelhaus
-      const o = !g && !eg && !busy ? officePlansOf(b, plan.floor) : null;
+      const o = !g && !eg && !busy ? officePlansOf(b, plan.floor, programPlanOf(ws.objects)) : null;
       const f = fl.includes(plan.floor) || g || eg || o ? plan.floor : (fl[Math.min(1, fl.length - 1)] ?? 0);
       const tf = houseTf(b);
       const hf = extractFloor(b, f, busy ? ws.divisionMeshes.get(b.id) : null);
@@ -288,7 +289,7 @@
   const ground = $derived.by(() => {
     if (!building || calculating) return null;
     // Bürogeschoss (Dok. 121 N3): Zellen, Open Space und Nebenräume aus dem Zonenplan als bearbeitbarer Grundriss je Abschnitt
-    const office = plan.floor >= 0 && !(plan.floor === 0 && groundPlansOf(building, ws.objects, effectivePlans(building))) ? officePlansOf(building, plan.floor) : null;
+    const office = plan.floor >= 0 && !(plan.floor === 0 && groundPlansOf(building, ws.objects, effectivePlans(building))) ? officePlansOf(building, plan.floor, programPlanOf(ws.objects)) : null;
     if (office) return { gp: null, lv: null, owner: null, plans: groundItems(building.id, office) };
     if (plan.floor > 0) return null;
     if (plan.floor < 0) {

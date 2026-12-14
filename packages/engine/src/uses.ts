@@ -421,6 +421,8 @@ export function plannedOffice(b: BuildingLike): Map<string, PlannedOffice> {
   for (const m of ms ?? []) {
     const p = m.properties;
     if (p?.type !== 'room' || !p.useId || (p.unitTypeName !== 'Work' && p.unitTypeName !== 'Middle' && p.unitTypeName !== 'Corridor')) continue;
+    // nur Büro: Gemeinbedarf nutzt den Zonenplan nur als Schema (N6), ohne Mieteinheiten und Arbeitsplätze
+    if (useOf(p.useId)?.family !== 'buero') continue;
     const r = out.get(p.useId) ?? { workplaces: 0, units: 0, unitMax: 0, routeMax: 0, noCore: 0, forms: [] };
     r.workplaces += p.workplaces ?? 0;
     r.routeMax = Math.max(r.routeMax, p.escapeRoute ?? 0);
