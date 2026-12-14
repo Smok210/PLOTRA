@@ -211,7 +211,15 @@ export async function detectWindows(pdf: Buffer, g: BplanGeoref, radius = 300): 
   if (!img) return [];
   const res = (g.sheet.w * metresPerPoint(g.scale)) / img.w;
   const out: BuildingWindow[] = [];
+  // Teilblatt einer Collage: nur Fenster, deren Mitte im passenden Ausschnitt liegt
+  const mpp = metresPerPoint(g.scale);
+  const crop = g.crop && { x0: g.crop.x * mpp, y0: g.crop.y * mpp, x1: (g.crop.x + g.crop.w) * mpp, y1: (g.crop.y + g.crop.h) * mpp };
   for (const win of windowsFromImage(img.rgba, img.w, img.h, res)) {
+    if (crop) {
+      const cx = win.outline.reduce((a, p) => a + p[0], 0) / win.outline.length;
+      const cy = win.outline.reduce((a, p) => a + p[1], 0) / win.outline.length;
+      if (cx < crop.x0 || cx > crop.x1 || cy < crop.y0 || cy > crop.y1) continue;
+    }
     const ground = win.outline.map((p) => toGround(p, g));
     if (ground.length < 3 || !ground.some((p) => Math.hypot(p[0], p[1]) <= radius)) continue;
     out.push({ ring: ground.map((p) => toLonLat(p, g.origin).map((v) => Math.round(v * 1e7) / 1e7) as LonLat), area: Math.round(win.area / g.k ** 2) });

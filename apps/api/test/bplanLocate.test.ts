@@ -3,7 +3,7 @@
  * Meridiankonvergenz, Vorschlag des Baugebiets am Grundstück.
  */
 import { describe, expect, it } from 'vitest';
-import { boundaryPoints, coarsen, distanceField, gridConvergence, locate, locateTrusted, metresPerPoint, parseScale, toGround, toSheet, type Pt, type Raster } from '../src/lib/site/bplanLocate.js';
+import { boundaryPoints, coarsen, distanceField, fittingRegion, gridConvergence, locate, locateTrusted, metresPerPoint, parseScale, toGround, toSheet, type Pt, type Raster } from '../src/lib/site/bplanLocate.js';
 import { distanceToRing, parseInspireParcelLines, placeProposal, suggestZone, type PlaceDeps } from '../src/lib/site/bplanPlace.js';
 import type { BplanReadResult } from '../src/lib/site/bplanRead.js';
 
@@ -91,6 +91,55 @@ describe('locate', () => {
     const two = boundaryPoints([sq(0), sq(d)], o, 500).length;
     expect(two).toBeLessThan(one * 2 - 20);
     expect(boundaryPoints([sq(0.1)], o, 500)).toHaveLength(0);
+  });
+});
+
+describe('Teilblatt einer Collage', () => {
+  /** großes Netz unregelmäßiger Grenzen, ±300 m */
+  const big = (): Pt[][] => {
+    const out: Pt[][] = [];
+    for (let i = -8; i < 8; i++) for (let j = -8; j < 8; j++) {
+      const x = i * 37 + ((i * 7 + j * 3) % 5) * 2;
+      const y = j * 37 + ((i * 3 + j * 11) % 7) * 2;
+      out.push([[x, y], [x + 31 + ((i + j) % 3) * 3, y], [x + 33, y + 29 + ((i * j) % 4) * 2], [x, y + 30], [x, y]]);
+    }
+    return out;
+  };
+  const truth = { ox: 160, oy: 180, rot: 0, k: 1 };
+  /**
+   * Blatt 700 × 450 m; rechts von x = cut liegt das Netz versetzt (anderes Teilblatt), ohne cut ist das Blatt aus einem Stück.
+   * seam: Klebekante als durchgehende Linie bei cut (wie bei gescannten Collagen)
+   */
+  const draw = (cut?: number, seamLine = true): Raster => {
+    const w = 1400, h = 900, res = 0.5;
+    const data = new Uint8Array(w * h);
+    for (const p of sample(big(), 0.2)) {
+      const [sx, sy] = toSheet(p, truth);
+      const shifted = cut !== undefined && sx >= cut;
+      const x = Math.round((sx + (shifted ? 23 : 0)) / res);
+      const y = Math.round((sy + (shifted ? 17 : 0)) / res);
+      if (x >= 0 && y >= 0 && x < w && y < h && (!shifted || x * res >= cut!)) data[y * w + x] = 1;
+    }
+    if (cut !== undefined && seamLine) for (let y = 0; y < h; y++) data[y * w + Math.round(cut / res)] = 1;
+    return { w, h, res, data };
+  };
+  const pts = sample(big(), 2);
+  it('ein Blatt aus einem Stück: kein Ausschnitt', () => {
+    expect(fittingRegion(draw(), truth, pts)).toBeNull();
+  });
+  it('Collage: nur das Teilblatt am Grundstück', () => {
+    const r = fittingRegion(draw(250), truth, pts)!;
+    expect(r).not.toBeNull();
+    // das Grundstück (160, 180) liegt im Ausschnitt, das versetzte Teilblatt rechts von 250 m höchstens mit dem Rand
+    expect(r.x).toBeLessThanOrEqual(160);
+    expect(r.x + r.w).toBeGreaterThan(200);
+    expect(r.x + r.w).toBeLessThanOrEqual(255);
+    // ohne Klebekante oben und unten: volle Blatthöhe
+    expect(r.y).toBe(0);
+    expect(r.h).toBe(450);
+  });
+  it('ohne Klebekante bleibt das ganze Blatt (alter Plan, nur teils veraltet)', () => {
+    expect(fittingRegion(draw(250, false), truth, pts)).toBeNull();
   });
 });
 

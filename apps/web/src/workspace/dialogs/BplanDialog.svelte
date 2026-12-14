@@ -272,7 +272,14 @@
     if (!g || !f || underlaying || ro) return;
     underlaying = true;
     try {
-      const ref = (await miscApi.createReference({ projectId: ws.projectId, fileId: g.fileId, originalFileName: f.name, name: planName.trim() || f.name, type: f.type === 'image' ? 'image' : 'pdf', pageNumber: g.page })) as { _id: string; imageUrl: string; name: string; stackIndex: number };
+      // Collage aus mehreren Scans: nur das passende Teilblatt, als eigenes Bild
+      const part = g.crop ? await bplan.panel(g) : null;
+      if (g.crop && !part) throw new Error('panel');
+      const ref = (await miscApi.createReference(
+        part
+          ? { projectId: ws.projectId, fileId: part.fileId, originalFileName: part.name, name: planName.trim() || f.name, type: 'image', pageNumber: 1 }
+          : { projectId: ws.projectId, fileId: g.fileId, originalFileName: f.name, name: planName.trim() || f.name, type: f.type === 'image' ? 'image' : 'pdf', pageNumber: g.page },
+      )) as { _id: string; imageUrl: string; name: string; stackIndex: number };
       const pl = sheetPlacement(g, ws.referencePoint);
       const obj = await createImageOverlay(ref, pl.center, Math.max(pl.width, pl.height));
       obj.transformation.rotation = pl.rotation;

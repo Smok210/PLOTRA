@@ -108,6 +108,32 @@ describe('Bebauungsplan-Steckbrief', () => {
     expect(f.urls).toEqual([`/api/files/${dir}/page-1.png`, `/api/files/${dir}/page-2.png`, `/api/files/${dir}/page-10.png`]);
     expect(f.url).toBe(`/api/files/${dir}/original.pdf`);
   });
+
+  it('Teilblatt einer Collage: Ausschnitt als eigenes Bild des Projekts', async () => {
+    // kleinstes gültiges PDF: eine leere Seite 400 × 200 pt
+    const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 200] >>'];
+    let pdf = '%PDF-1.4\n';
+    const offs: number[] = [];
+    objs.forEach((o, i) => {
+      offs.push(pdf.length);
+      pdf += `${i + 1} 0 obj\n${o}\nendobj\n`;
+    });
+    const xref = pdf.length;
+    pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offs.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+    const dir = `${projectId}/uploads/f2-zufall`;
+    fs.mkdirSync(path.join(filesDir, dir), { recursive: true });
+    fs.writeFileSync(path.join(filesDir, dir, 'original.pdf'), pdf);
+    ctx.db.prepare('INSERT INTO files (id, project_id, user_id, original_name, mime_type, size, rel_path, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run('f2', projectId, null, 'Collage.pdf', 'application/pdf', pdf.length, `${dir}/original.pdf`, '2026-12-14T00:00:00Z');
+    const georef = { fileId: 'f2', page: 1, scale: 500, origin: [13.74, 51.05], ox: 10, oy: 10, rot: 0, k: 1, sheet: { w: 400, h: 200 } };
+    await request(app).post(`/api/bplan/${projectId}/panel`).set(auth).send({ georef }).expect(400);
+    const r = await request(app).post(`/api/bplan/${projectId}/panel`).set(auth).send({ georef: { ...georef, crop: { x: 300, y: 0, w: 100, h: 50 } } }).expect(200);
+    expect(r.body.name).toBe('Collage (Ausschnitt).png');
+    const row = ctx.db.prepare('SELECT mime_type, rel_path FROM files WHERE id = ?').get(r.body.fileId) as { mime_type: string; rel_path: string };
+    expect(row.mime_type).toBe('image/png');
+    const png = fs.readFileSync(path.join(filesDir, row.rel_path));
+    // Seitenverhältnis des Ausschnitts (2:1)
+    expect(png.readUInt32BE(16)).toBe(2 * png.readUInt32BE(20));
+  });
 });
 
 /* ------------------------------------------------------------------ */

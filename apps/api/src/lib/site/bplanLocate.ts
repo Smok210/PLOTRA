@@ -102,6 +102,34 @@ export function scoreField(r: Raster, sigma = 1.2): Float32Array {
   return s;
 }
 
+/**
+ * Hochpass: Trefferwert minus Mittel im Fenster ±rad Zellen. Gleichmäßig dichte Flächen – Textblöcke, Schraffuren, gerasterte
+ * Farbflächen gescannter Pläne – fallen auf etwa 0; einzelne Linien bleiben. Ohne das „passt“ das Grundstück in jeden
+ * Textblock (Prager Straße, Dresden: jede Lage im Text gleich gut, die echte ging unter).
+ */
+export function highPass(f: Float32Array, w: number, h: number, rad: number): Float32Array {
+  const W = w + 1;
+  const I = new Float64Array(W * (h + 1));
+  for (let y = 0; y < h; y++) {
+    let row = 0;
+    for (let x = 0; x < w; x++) {
+      row += f[y * w + x];
+      I[(y + 1) * W + x + 1] = I[y * W + x + 1] + row;
+    }
+  }
+  const out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const y0 = Math.max(0, y - rad);
+    const y1 = Math.min(h, y + rad + 1);
+    for (let x = 0; x < w; x++) {
+      const x0 = Math.max(0, x - rad);
+      const x1 = Math.min(w, x + rad + 1);
+      out[y * w + x] = f[y * w + x] - (I[y1 * W + x1] - I[y0 * W + x1] - I[y1 * W + x0] + I[y0 * W + x0]) / ((x1 - x0) * (y1 - y0));
+    }
+  }
+  return out;
+}
+
 export type Pt = [number, number];
 
 /** Linienzüge in gleichmäßige Punkte zerlegen (Schritt in Metern) */
@@ -176,7 +204,7 @@ function scoreAt(field: Float32Array, r: Raster, pts: Pt[], pl: Pick<Placement, 
 }
 
 export interface LocateResult extends Placement {
-  /** Trefferwert der besten Lage gegen den typischen Wert anderer Lagen (≥ 1; ab etwa 1,5 belastbar) */
+  /** Trefferwert der besten Lage (Hochpass) gegen die Streuung aller Lagen (ab etwa 4 belastbar) */
   contrast: number;
   /** Anteil der Grenzpunkte, die im feinen Raster höchstens eine Zelle neben einer Kante liegen */
   onEdge: number;
@@ -194,7 +222,8 @@ export function locate(fine: Raster, pts: Pt[], opts: { coarseFactor?: number; m
   const rot0 = opts.rot ?? 0;
   const factor = opts.coarseFactor ?? Math.max(1, Math.round(2 / fine.res));
   const coarse = coarsen(fine, factor);
-  const cf = scoreField(coarse, 1.0);
+  // Hochpass über etwa 8 m (grob) bzw. 6 m (fein): Dichte allein bringt keinen Treffer
+  const cf = highPass(scoreField(coarse, 1.0), coarse.w, coarse.h, Math.max(2, Math.round(8 / coarse.res)));
   const take = (n: number) => (pts.length <= n ? pts : pts.filter((_, i) => i % Math.ceil(pts.length / n) === 0));
   const few = take(opts.maxPoints ?? 900);
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
@@ -218,16 +247,16 @@ export function locate(fine: Raster, pts: Pt[], opts: { coarseFactor?: number; m
       const s = scoreAt(cf, coarse, few, { ox, oy, rot: rot0, k: 1 });
       scores.push(s);
       if (s > best.score) best = { ox, oy, rot: rot0, k: 1, score: s };
-      if (s > 0.25) tops.push({ ox, oy, rot: rot0, k: 1, score: s });
+      if (s > 0) tops.push({ ox, oy, rot: rot0, k: 1, score: s });
     }
   }
   if (best.score <= 0) return null;
-  scores.sort((a, b) => a - b);
-  const median = scores[Math.floor(scores.length / 2)] || 1e-6;
+  // Streuung: mittlere absolute Abweichung der Hochpass-Werte aller Lagen
+  const spread = scores.reduce((a, v) => a + Math.abs(v), 0) / scores.length || 1e-6;
   const runner = tops.filter((t) => Math.hypot(t.ox - best.ox, t.oy - best.oy) > 15).reduce((m, t) => Math.max(m, t.score), 0);
 
   // fein: ±(2 Grobzellen) um die beste Stelle, kleine Drehung und Maßstabskorrektur
-  const ff = scoreField(fine, 1.5);
+  const ff = highPass(scoreField(fine, 1.5), fine.w, fine.h, Math.max(3, Math.round(6 / fine.res)));
   const many = take(4000);
   let fb: Placement = { ...best, score: -1 };
   const reach = coarse.res * 2;
@@ -257,11 +286,113 @@ export function locate(fine: Raster, pts: Pt[], opts: { coarseFactor?: number; m
     const cy = Math.round(sy / fine.res);
     if (cx >= 0 && cy >= 0 && cx < fine.w && cy < fine.h && d[cy * fine.w + cx] <= 1) on++;
   }
-  return { ...fb, contrast: best.score / median, onEdge: on / many.length, runnerUp: runner / best.score };
+  return { ...fb, contrast: best.score / spread, onEdge: on / many.length, runnerUp: runner / best.score };
 }
 
-/** Ist die Lage belastbar genug für einen Vorschlag? */
-export const locateTrusted = (r: LocateResult | null): boolean => !!r && r.contrast >= 1.5 && r.runnerUp <= 0.93 && r.onEdge >= 0.5;
+/**
+ * Ist die Lage belastbar genug für einen Vorschlag? Deutlich über der Streuung, kein zweiter gleich guter Ort, und ein guter Teil
+ * der Grenzen liegt auf Linien (gescannte, ältere Pläne zeigen nicht jede heutige Grenze).
+ */
+export const locateTrusted = (r: LocateResult | null): boolean => !!r && r.contrast >= 5 && r.runnerUp <= 0.75 && r.onEdge >= 0.4;
+
+/** Ausschnitt des Blatts in Metern ab oben links */
+export interface SheetRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * Wie weit trägt die Lage? Grenzpunkte aus einem größeren Umkreis werden in Kacheln (`tile` m) auf dem Blatt geprüft. Bei
+ * Collagen aus mehreren gescannten Teilblättern (Prager Straße, Dresden) passt nur das Teilblatt am Grundstück; die anderen liegen
+ * versetzt. Ergebnis: das Teilblatt um das passende Gebiet, begrenzt von Klebekanten – oder null, wenn das Gebiet den größten
+ * Teil des Blatts deckt oder keine Klebekante es begrenzt (dann gilt das ganze Blatt).
+ */
+export function fittingRegion(fine: Raster, fit: Pick<Placement, 'ox' | 'oy' | 'rot' | 'k'>, pts: Pt[], tile = 50): SheetRect | null {
+  const ff = highPass(scoreField(fine, 1.5), fine.w, fine.h, Math.max(3, Math.round(6 / fine.res)));
+  const W = fine.w * fine.res;
+  const H = fine.h * fine.res;
+  const nx = Math.ceil(W / tile);
+  const ny = Math.ceil(H / tile);
+  const sum = new Float64Array(nx * ny);
+  const cnt = new Uint32Array(nx * ny);
+  for (const p of pts) {
+    const [sx, sy] = toSheet(p, fit);
+    const cx = Math.round(sx / fine.res);
+    const cy = Math.round(sy / fine.res);
+    if (cx < 0 || cy < 0 || cx >= fine.w || cy >= fine.h) continue;
+    const t = Math.floor(sy / tile) * nx + Math.floor(sx / tile);
+    sum[t] += ff[cy * fine.w + cx];
+    cnt[t]++;
+  }
+  const minPts = Math.max(20, tile * 0.8);
+  const mean = (t: number) => (cnt[t] >= minPts ? sum[t] / cnt[t] : NaN);
+  // Bezug: die besten Kacheln am Grundstück; passend ist, was mindestens ein Drittel davon erreicht
+  const [px, py] = toSheet([0, 0], fit);
+  const home = { x: Math.floor(px / tile), y: Math.floor(py / tile) };
+  let ref = 0;
+  for (let y = home.y - 1; y <= home.y + 1; y++) for (let x = home.x - 1; x <= home.x + 1; x++) if (x >= 0 && y >= 0 && x < nx && y < ny) ref = Math.max(ref, mean(y * nx + x) || 0);
+  if (ref <= 0) return null;
+  const good = (t: number) => mean(t) >= Math.max(0.08, ref / 3);
+  // zusammenhängend vom Grundstück aus; Kacheln ohne Grenzpunkte dürfen überbrückt werden (Plätze, Gleise)
+  const seen = new Uint8Array(nx * ny);
+  const queue: number[] = [];
+  for (let y = home.y - 1; y <= home.y + 1; y++) for (let x = home.x - 1; x <= home.x + 1; x++) if (x >= 0 && y >= 0 && x < nx && y < ny && good(y * nx + x)) (seen[y * nx + x] = 1), queue.push(y * nx + x);
+  let x0 = nx, x1 = -1, y0 = ny, y1 = -1;
+  while (queue.length) {
+    const t = queue.pop()!;
+    const tx = t % nx;
+    const ty = (t - tx) / nx;
+    if (good(t)) (x0 = Math.min(x0, tx)), (x1 = Math.max(x1, tx)), (y0 = Math.min(y0, ty)), (y1 = Math.max(y1, ty));
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const ux = tx + dx;
+      const uy = ty + dy;
+      const u = uy * nx + ux;
+      if (ux < 0 || uy < 0 || ux >= nx || uy >= ny || seen[u]) continue;
+      // weiter über passende Kacheln und über leere; an Kacheln mit Grenzpunkten, die nicht passen, endet das Gebiet
+      if (good(u) || (cnt[u] < minPts && good(t))) (seen[u] = 1), queue.push(u);
+    }
+  }
+  if (x1 < 0) return null;
+  // passt der größte Teil des Blatts, ist es kein Teilblatt
+  const left = x0 * tile, right = Math.min(W, (x1 + 1) * tile), top = y0 * tile, bottom = Math.min(H, (y1 + 1) * tile);
+  if ((right - left) * (bottom - top) >= 0.6 * W * H) return null;
+  // Geschnitten wird nur an einer Klebekante: einer langen, durchgehenden Linie nahe dem Rand des passenden Gebiets. Ohne sie
+  // (alter Plan, dessen Inhalt nur heute nicht mehr überall stimmt) reicht das Gebiet bis zum Blattrand – und gibt es auf keiner
+  // Seite eine Klebekante, bleibt das ganze Blatt.
+  const x = seam(fine, 'x', left, tile) ?? 0;
+  const xe = seam(fine, 'x', right, tile) ?? W;
+  const y = seam(fine, 'y', top, tile) ?? 0;
+  const ye = seam(fine, 'y', bottom, tile) ?? H;
+  if (x === 0 && xe === W && y === 0 && ye === H) return null;
+  return { x, y, w: xe - x, h: ye - y };
+}
+
+/**
+ * Klebekante nahe `at` (Meter, ± eine Kachel): eine Spalte (axis 'x') bzw. Zeile ('y'), die über mindestens 60 % des ganzen
+ * Blatts eine Kante trägt (± 2 Zellen, Scans sind leicht schief) – gewöhnliche Planlinien laufen nicht von Rand zu Rand. Liegt
+ * `at` am Blattrand, gibt es nichts zu schneiden.
+ */
+function seam(r: Raster, axis: 'x' | 'y', at: number, tile: number): number | null {
+  const n = axis === 'x' ? r.w : r.h;
+  const c = Math.round(at / r.res);
+  if (c <= 2 || c >= n - 3) return null;
+  const a = 0;
+  const b = axis === 'x' ? r.h : r.w;
+  const edge = (i: number, j: number) => (axis === 'x' ? r.data[j * r.w + i] : r.data[i * r.w + j]);
+  let best = -1;
+  let bestShare = 0.6;
+  const reach = Math.round(tile / r.res);
+  for (let i = Math.max(2, c - reach); i <= Math.min(n - 3, c + reach); i++) {
+    let hit = 0;
+    for (let j = a; j < b; j++) if (edge(i - 2, j) || edge(i - 1, j) || edge(i, j) || edge(i + 1, j) || edge(i + 2, j)) hit++;
+    const share = hit / (b - a);
+    // bei gleicher Stärke die Linie näher am Gebiet
+    if (share > bestShare + 0.02 || (share >= bestShare - 0.02 && best >= 0 && Math.abs(i - c) < Math.abs(best - c))) (best = i), (bestShare = Math.max(bestShare, share));
+  }
+  return best < 0 ? null : best * r.res;
+}
 
 /* ------------------------------------------------------------------ */
 /* Ein- und Ausgabe: Blatt rendern, Flurstücksgrenzen laden            */

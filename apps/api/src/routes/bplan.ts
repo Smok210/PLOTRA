@@ -26,7 +26,7 @@ import { fromJson, PERMISSIONS } from '../db.js';
 import { authOf, requireAuth } from '../lib/auth.js';
 import { HttpError } from '../lib/errors.js';
 import { nowIso, objectId, randomToken } from '../lib/ids.js';
-import { renderPdfPages } from '../lib/pdfPages.js';
+import { renderPdfCrop, renderPdfPages } from '../lib/pdfPages.js';
 import { createLimiter } from '../lib/rateLimit.js';
 import { downloadPlan, planDocumentsAt, type PlanDocument } from '../lib/site/bplanFetch.js';
 import { bplanAreasAt } from '../lib/site/planning.js';
@@ -69,6 +69,7 @@ const georefSchema = z
         rot: z.number().min(-10).max(10),
         k: z.number().min(0.9).max(1.1),
         sheet: z.object({ w: z.number().positive().max(20000), h: z.number().positive().max(20000) }).strict(),
+        crop: z.object({ x: z.number().min(0).max(20000), y: z.number().min(0).max(20000), w: z.number().positive().max(20000), h: z.number().positive().max(20000) }).strict().optional(),
       })
       .strict();
 
@@ -459,6 +460,39 @@ export function bplanRouter(ctx: Ctx): Router {
   });
 
   /* ---------------- Stufe 4: Baufenster aus der Planzeichnung ---------------- */
+
+  /* ---------------- Teilblatt einer Collage als Plangrundlage ---------------- */
+
+  /**
+   * Nur der passende Ausschnitt (georef.crop) als eigenes Bild: bei Collagen aus mehreren Scans liegen die anderen Teilblätter
+   * versetzt und gehören nicht unter den Entwurf. Ergebnis ist eine Bilddatei des Projekts wie ein Upload.
+   */
+  r.post('/bplan/:projectId/panel', async (req, res) => {
+    const { user } = authOf(req);
+    const projectId = req.params.projectId as string;
+    requireProject(ctx, user.id, projectId, PERMISSIONS.UPDATE_PROJECT);
+    const body = z.object({ georef: georefSchema }).safeParse(req.body);
+    if (!body.success || !body.data.georef.crop) throw new HttpError(400, 'georef with crop is required.');
+    const g = body.data.georef as BplanGeoref;
+    const row = ctx.db.prepare('SELECT original_name, mime_type, rel_path FROM files WHERE id = ? AND project_id = ?').get(g.fileId, projectId) as { original_name: string; mime_type: string | null; rel_path: string } | undefined;
+    if (!row) throw new HttpError(400, 'Unknown file.');
+    if (row.mime_type !== 'application/pdf') throw new HttpError(422, 'Only PDF plans can be cut.');
+    let png: Buffer | null;
+    try {
+      png = await renderPdfCrop(fs.readFileSync(path.join(ctx.cfg.filesDir, row.rel_path)), g.page, g.crop!);
+    } catch {
+      png = null;
+    }
+    if (!png) throw new HttpError(422, 'The plan drawing could not be cut.');
+    const fileId = objectId();
+    const dir = path.posix.join(projectId, 'uploads', `${fileId}-${randomToken(18)}`);
+    const rel = path.posix.join(dir, 'original.png');
+    fs.mkdirSync(path.join(ctx.cfg.filesDir, dir), { recursive: true });
+    fs.writeFileSync(path.join(ctx.cfg.filesDir, rel), png);
+    const name = `${row.original_name.replace(/\.pdf$/i, '').slice(0, 110)} (Ausschnitt).png`;
+    ctx.db.prepare('INSERT INTO files (id, project_id, user_id, original_name, mime_type, size, rel_path, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(fileId, projectId, user.id, name, 'image/png', png.length, rel, nowIso());
+    res.json({ fileId, name });
+  });
 
   r.post('/bplan/:projectId/windows', async (req, res) => {
     const { user } = authOf(req);

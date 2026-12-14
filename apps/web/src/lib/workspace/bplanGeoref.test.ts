@@ -34,4 +34,13 @@ describe('bplanGeoref', () => {
     expect(p.center.y).toBeLessThan(-65);
     expect(p.center.y).toBeGreaterThan(-73);
   });
+  it('Teilblatt einer Collage: nur der Ausschnitt liegt unter dem Entwurf', () => {
+    // Ausschnitt 100 m breit, 50 m hoch, oben links bei (250, 0) m auf dem Blatt
+    const p = sheetPlacement({ ...g, crop: { x: 250 / mpp, y: 0, w: 100 / mpp, h: 50 / mpp } }, [13.74, 51.05]);
+    expect(p.width).toBeCloseTo(100, 3);
+    expect(p.height).toBeCloseTo(50, 3);
+    // Mitte bei (300, 25) m auf dem Blatt: 200 m östlich, 55 m nördlich des Ursprungs
+    expect(p.center.x).toBeCloseTo(200, 0);
+    expect(p.center.y).toBeCloseTo(55, 0);
+  });
 });

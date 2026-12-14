@@ -110,6 +110,8 @@ export interface BplanGeoref {
   k: number;
   /** Seitengröße in PDF-Punkten */
   sheet: { w: number; h: number };
+  /** nur dieser Ausschnitt (PDF-Punkte ab oben links) passt: Teilblatt einer Collage aus mehreren Scans */
+  crop?: { x: number; y: number; w: number; h: number };
 }
 
 /** Baufenster (überbaubare Fläche) aus der Planzeichnung: Ring in Länge/Breite, Fläche in m² */

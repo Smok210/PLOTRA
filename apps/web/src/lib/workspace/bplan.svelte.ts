@@ -226,6 +226,17 @@ class BplanStore {
   }
 
   /** Baufenster aus der eingepassten Planzeichnung erkennen lassen (nur farbige PDF-Pläne); null bei Fehler */
+  /** Teilblatt einer Collage (georef.crop) als eigene Bilddatei des Projekts */
+  async panel(georef: BplanGeoref): Promise<{ fileId: string; name: string } | null> {
+    const id = this.projectId;
+    if (!id) return null;
+    try {
+      return await http.post<{ fileId: string; name: string }>(`/bplan/${id}/panel`, { georef }, { timeout: TIMEOUT.long });
+    } catch {
+      return null;
+    }
+  }
+
   async windows(georef: BplanGeoref): Promise<BplanWindow[] | null> {
     const id = this.projectId;
     if (!id) return null;

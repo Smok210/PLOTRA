@@ -4,7 +4,7 @@
 import { searchParcels } from '../parcels.js';
 import { inHamburg } from './bplanFetch.js';
 import type { BplanGeoref } from './bplanTypes.js';
-import { boundaryPoints, gridConvergence, locate, locateTrusted, metresPerPoint, pageEdges, parseScale, toGround, toLocalM, type LocateResult, type Pt, type Raster } from './bplanLocate.js';
+import { boundaryPoints, fittingRegion, gridConvergence, locate, locateTrusted, metresPerPoint, pageEdges, parseScale, toGround, toLocalM, type LocateResult, type Pt, type Raster } from './bplanLocate.js';
 import type { BplanReadResult, ReadFile } from './bplanRead.js';
 import type { LonLat } from './types.js';
 
@@ -13,6 +13,9 @@ export interface PlaceDeps {
   parcelRings(origin: LonLat, radius: number): Promise<LonLat[][]>;
   pageEdges(pdf: Buffer, page: number, scale: number, res: number): Promise<{ raster: Raster; size: { w: number; h: number } } | null>;
 }
+
+/** Umkreis für die Prüfung, wie weit die Lage trägt (Teilblätter von Collagen) */
+const FAR_RADIUS_M = 450;
 
 const HH_PARCELS = 'https://geodienste.hamburg.de/HH_WFS_INSPIRE_Flurstuecke';
 
@@ -133,13 +136,22 @@ export async function placeProposal(opts: { proposal: BplanReadResult; files: Re
   if (!best || !locateTrusted(best)) return { trusted: false, reason: 'uncertain', ...(best ? { quality: { contrast: best.contrast, onEdge: best.onEdge, runnerUp: best.runnerUp } } : {}) };
   const fit: LocateResult = best;
 
+  const round = (v: number, n: number) => Math.round(v * 10 ** n) / 10 ** n;
   const mpp = metresPerPoint(scale);
+  // Teilblatt einer Collage: wie weit die Lage trägt, mit Grenzen aus größerem Umkreis prüfen; scheitert still (dann ganzes Blatt)
+  let crop: BplanGeoref['crop'];
+  try {
+    const far = await deps.parcelRings(opts.origin, FAR_RADIUS_M);
+    const rect = fittingRegion(sheet.raster, fit, boundaryPoints(far, opts.origin, FAR_RADIUS_M, 2));
+    if (rect) crop = { x: round(rect.x / mpp, 1), y: round(rect.y / mpp, 1), w: round(rect.w / mpp, 1), h: round(rect.h / mpp, 1) };
+  } catch {
+    crop = undefined;
+  }
   const ground = anchors.map((a) => (a && a.file === file && a.page === page ? toGround([a.x * mpp, a.y * mpp], fit) : null));
   const plot = opts.plot.map((p) => toLocalM(p, opts.origin));
-  const round = (v: number, n: number) => Math.round(v * 10 ** n) / 10 ** n;
   return {
     trusted: true,
-    georef: { fileId: opts.fileIds[file], page, scale, origin: opts.origin, ox: round(fit.ox, 2), oy: round(fit.oy, 2), rot: round(fit.rot, 3), k: fit.k, sheet: { w: round(sheet.size.w, 1), h: round(sheet.size.h, 1) } },
+    georef: { fileId: opts.fileIds[file], page, scale, origin: opts.origin, ox: round(fit.ox, 2), oy: round(fit.oy, 2), rot: round(fit.rot, 3), k: fit.k, sheet: { w: round(sheet.size.w, 1), h: round(sheet.size.h, 1) }, ...(crop ? { crop } : {}) },
     suggestion: suggestZone(ground, plot) ?? undefined,
     quality: { contrast: round(fit.contrast, 2), onEdge: round(fit.onEdge, 2), runnerUp: round(fit.runnerUp, 2) },
   };

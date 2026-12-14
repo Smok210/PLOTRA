@@ -33,6 +33,8 @@ export interface SheetPlacement {
 /** Lage des ganzen Blatts als Bildunterlage: Mitte, Größe und Drehung relativ zum Bezugspunkt der Szene */
 export function sheetPlacement(g: BplanGeoref, referencePoint: [number, number]): SheetPlacement {
   const mpp = metresPerPoint(g.scale);
-  const [lon, lat] = sheetToLonLat(g, g.sheet.w / 2, g.sheet.h / 2);
-  return { center: lonLatToLocal(lon, lat, referencePoint), width: (g.sheet.w * mpp) / g.k, height: (g.sheet.h * mpp) / g.k, rotation: g.rot };
+  // Teilblatt einer Collage: nur der passende Ausschnitt
+  const r = g.crop ?? { x: 0, y: 0, w: g.sheet.w, h: g.sheet.h };
+  const [lon, lat] = sheetToLonLat(g, r.x + r.w / 2, r.y + r.h / 2);
+  return { center: lonLatToLocal(lon, lat, referencePoint), width: (r.w * mpp) / g.k, height: (r.h * mpp) / g.k, rotation: g.rot };
 }
