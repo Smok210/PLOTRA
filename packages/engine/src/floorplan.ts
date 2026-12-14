@@ -710,6 +710,10 @@ export function buildTeilung(layout: BlockLayout, unitTypes: UnitType[], typolog
 /** Narrowest usable leg (strip of an end unit at the opposite facade) and the width a narrow one is widened to (m). */
 const LEG_MIN = 2.5;
 const LEG_OK = 3.5;
+/** Schenkel einer L-Wohnung um das Band vor dem Kern (Achsmaß, m): Wohnzimmer ≈ 3,9 m lichte Breite bei rund 5,6 m lichter Bandtiefe → 1 : 1,45 */
+const LEG_LIVING = 4.2;
+/** Kachelfläche je m² Wohnfläche der Bandwohnung (die Kachel reicht bis in die Wandachsen) */
+const BAND_GROSS = 1.04;
 
 /**
  * Edge of the band towards an arm end at `end` (dir +1: band edge right of the end, −1: left of it): the leg between
@@ -1035,6 +1039,8 @@ function layoutBlock(
   coreAt?: number,
   /** Fugenenden (PlanBlockInput.jointEnds): dort die größte Wohnung */
   jointEnds?: { start?: boolean; end?: boolean },
+  /** Wohnungstypen (Index wie `shares`): Untergrenzen der Bandwohnung vor dem Kern (bandForLeg) */
+  unitTypes?: readonly UnitType[],
 ): BlockLayout {
   const D = y1 - y0;
   const fy = Math.min(y1, y0 + coreD + shaft);
@@ -1108,6 +1114,36 @@ function layoutBlock(
    * als durchgesteckte (Fläche / Tiefe), zwischen 4,5 und 6 m */
   function knotLeg(area: number | undefined): number {
     return Math.min(6, Math.max(4.5, (area ?? 0) / D));
+  }
+
+  /**
+   * Länge des Bands vor dem Kern, wenn die zweite Endwohnung ein L um das Band ist (Nutzer 14.12.2026, Leipziger 1 U: „3-Zi links mit zu
+   * kleinem Wohnzimmer im schmalen Schenkel, die 2-Zi mit 73 m² ist größer als die 3-Zi“). Das Band wurde nach der Sollfläche der kleinen
+   * Wohnung so lang (bei tiefem Kern bis zum Doppelten der Kernbreite), dass der L-Wohnung an der freien Fassade nur ein Reststück blieb:
+   * unter LEG_MIN gar keins (einseitig an der Kernfassade, oft nicht planbar), sonst auf LEG_OK = 3,5 m geweitet – bei rund 5,9 m Bandtiefe
+   * ein Wohnzimmer über 1 : 1,6 (WOHNEN, rules.json). Und die Mehrbreite einer verbreiterten Endwohnung (widthSpan) ging ganz zulasten der
+   * L-Wohnung. Darum gibt das Band ab, bis
+   *  - der Schenkel der L-Wohnung mindestens LEG_LIVING breit ist und
+   *  - die L-Wohnung (mehr Zimmer) nicht kleiner ist als die Bandwohnung,
+   * aber nie unter die Untergrenze der Bandwohnung (Fläche ihres Typs, gemessene Mindestbreite als einseitige Wohnung, Kernbreite).
+   * Eine 4-Zi als L um das Band (L an den Giebel oder Band mittig) plant der Grundrissgenerator nicht (SECTION_ATLAS 'L'/'Ll' 3-bed ohne
+   * planbare Breite) – darum bleibt die Lage der Wohnungen, nur die Grenze zwischen Band und L wandert.
+   * `avail`: Länge an der freien Fassade von der Kernkante der durchgesteckten Wohnung bis zum Ende, `cs`: Länge der L-Wohnung neben dem
+   * Kern an der Kernfassade.
+   */
+  function bandForLeg(WB: number, bu: number, ou: number, avail: number, cs: number, FD: number, BD: number, coreW: number): number {
+    const bt = unitTypes?.[bu];
+    const ot = unitTypes?.[ou];
+    if (!bt || !ot || BD <= EPS) return WB;
+    const single = sectionRange('single', bt, BD + 0.45);
+    // … und nie so weit, dass die L-Wohnung über die Obergrenze ihres Typs wächst (upgradeByArea stufte sie sonst hoch, z. B. zur nicht
+    // planbaren 4-Zi als L)
+    const lMax = Math.min(WB, avail - (UNIT_SIZES[ot].max * BAND_GROSS - cs * FD) / BD);
+    const minWB = Math.max(coreW + DOOR, (UNIT_SIZES[bt].min * BAND_GROSS) / BD, single ? single[0] : 0, lMax);
+    let w = WB;
+    if (avail - w < LEG_LIVING) w = avail - LEG_LIVING;
+    if (UNIT_SIZES[ot].nominal > UNIT_SIZES[bt].nominal) w = Math.min(w, (cs * FD + avail * BD) / (2 * BD));
+    return Math.min(WB, Math.max(minWB, w));
   }
 
   function planSection(st: Strip, xa: number, xb: number, grp: number[], sectionIdx: number, bigAtStart: boolean, bigAtEnd: boolean) {
@@ -1215,7 +1251,7 @@ function layoutBlock(
     if (hint !== undefined && band.length) {
       const leg = knotLeg(T.get(other));
       WB = Math.max(sCoreW, Math.min(WB, cleanLeft ? xb - leg - cx0 : cx1 - (xa + leg)));
-    }
+    } else if (band.length) WB = bandForLeg(WB, band[0], other, cleanLeft ? xb - cx0 : cx1 - xa, cleanLeft ? xb - cx1 : cx0 - xa, FD, BD, sCoreW);
     cores.push({ strip: st, x0: Math.max(xa, cx0), x1: Math.min(xb, cx1), y0, y1: sFy - shaft });
     if (cleanLeft) push(clean, xa, cx0, y0, y1);
     else push(clean, cx1, xb, y0, y1);
@@ -2674,7 +2710,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
   // Dok. 81 §23: Ersatz mit Weg C und nur Eckwohnungen in den Bändern – eine Mittelwohnung mit nur einer Fassade nach Norden plant der
   // Generator nicht (D-04; die Engine kennt die Himmelsrichtung hier nicht), 28 × 24 m und 30 × 24 m (Messung 27.11.2026)
   const hhPointC2 = hhPointC && s0 && hhPointC.tiles.length > 6 ? layoutPointHH(s0, y0, y1, hhSchere.w, hhSchere.d, hhSchere.flur, 2) : null;
-  const layStraight = (ws?: typeof widthSpan): BlockLayout => fitStripDepths(layoutBlock(strips, shares, y0, y1, coreW, coreD, cfg.shaftWallThickness, input.startGable, input.endGable, laengs, ws, input.coreAt, input.jointEnds), w, y1);
+  const layStraight = (ws?: typeof widthSpan): BlockLayout => fitStripDepths(layoutBlock(strips, shares, y0, y1, coreW, coreD, cfg.shaftWallThickness, input.startGable, input.endGable, laengs, ws, input.coreAt, input.jointEnds, generic ? undefined : unitTypes), w, y1);
   // Verbreiterte Endwohnung nur, wenn dadurch keine Wohnung aus dem Flächenband ihres Typs fällt – sonst die Teilung
   // nach Flächen (die Variantenwahl in building.ts meidet dann die nicht planbare Variante)
   const outOfBand = (l: BlockLayout): boolean =>

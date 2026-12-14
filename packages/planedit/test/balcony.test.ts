@@ -249,8 +249,9 @@ describe('Balkon und Loggia rasten am Fassadenraster ein (Nutzer 13.12.)', () =>
     const snap = loggiaSnaps(P, B0)[0]!;
     const L = run([{ op: 'balcony.set', id: B0.id, kind: 'loggia', t: snap.t, width: snap.width, depth: snap.depth }]).p;
     const b = L.balconies.find((x) => x.id === B0.id)!;
-    const res = loggiaResize(L, b, 'b', -0.9, (x) => snapToRaster(r, x));
-    if (res && res.t + res.width / 2 < (balconyStretch(L, b)?.[1] ?? 0) - 0.25) expect(Math.abs(res.t + res.width / 2 - snapToRaster(r, res.t + res.width / 2))).toBeLessThan(0.002);
+    const res = loggiaResize(L, b, 'b', -0.5, (x) => snapToRaster(r, x));
+    expect(res).not.toBeNull();
+    if (res && res.t + res.width / 2 < (balconyStretch(L, b)?.[1] ?? 0) - 0.2) expect(Math.abs(res.t + res.width / 2 - snapToRaster(r, res.t + res.width / 2))).toBeLessThan(0.002);
   });
 });
 
@@ -375,11 +376,14 @@ describe('Schräge Loggia: Eckpunkte ziehen (Nutzer 13.12.)', () => {
     // 12 cm stark, wie an einer schiefen Ecke
     const t1 = b.t + b.width / 2, tan = Math.tan((7 * Math.PI) / 180), T = 0.12;
     const fx = (d: number) => t1 + tan * d;
-    const kx = T / 2 / Math.cos((7 * Math.PI) / 180);
+    // Fläche zur Loggia hin um den Unterschied zur Außenwand vorgerückt (Seitenwand nie nur so dick wie die Innenwand, Nutzer 14.12.):
+    // die Wand steht so, dass die eingerastete Ecke auf fx liegt
+    const kx = (T / 2 + (w.thickness - T)) / Math.cos((7 * Math.PI) / 180);
     const part = { ...L.p, walls: [...L.p.walls, { ...w, id: 'schraeg', kind: 'innen', thickness: T, a: M(fx(0.4) + kx, 0.4), b: M(fx(b.depth + 1) + kx, b.depth + 1) }] } as FpModel;
     // Ecke b an die Wand gezogen, knapp daneben losgelassen
-    const D = b.depth + 0.4;
-    const c = loggiaCorner(part, b, 'b', fx(D) - t1 - 0.07, 0.4)!;
+    // (in der Tiefe der Loggia: weiter hinten läge die Ecke in der eingeschlossenen Innenwand zum Nachbarraum)
+    const D = b.depth;
+    const c = loggiaCorner(part, b, 'b', fx(D) - t1 - 0.07, 0)!;
     expect(c).not.toBeNull();
     const q = loggiaQuad({ ...b, ...c, skew: c.skew ?? undefined })[2]!;
     // Ecke liegt auf der Wandfläche (über die Raumseite an der Fassade hinaus), nicht auf dem 6,25-cm-Raster
@@ -387,6 +391,31 @@ describe('Schräge Loggia: Eckpunkte ziehen (Nutzer 13.12.)', () => {
     expect(Math.abs(q[0] - fx(q[1]))).toBeLessThan(0.003);
     expect(q[1]).toBeCloseTo(D, 1);
     // die Gegenfläche (in der Wand) ist gesperrt
-    expect(loggiaCorner(part, b, 'b', fx(D) - t1 + 2 * kx + 0.05, 0.4)?.skew?.[2] ?? 0).toBeLessThan(fx(D) - t1 + 0.01);
+    expect(loggiaCorner(part, b, 'b', fx(D) - t1 + 2 * kx + 0.05, 0)?.skew?.[2] ?? 0).toBeLessThan(fx(D) - t1 + 0.01);
+  });
+});
+
+describe('Seitenwand der Loggia nie nur Innenwandstärke (Nutzer 14.12.)', () => {
+  it('bündig an einer Innenwand: eigene Seitenwand in Außenwandstärke, die die Innenwand einschließt', async () => {
+    const { roomStretch, loggiaSides, loggiaSideLoss } = await import('../src/planBalcony.js');
+    const { wallJoints } = await import('../src/planOpening.js');
+    const w = P.walls.find((x) => x.id === B0.facadeWallId)!;
+    const rs = roomStretch(P, B0)!;
+    const inner = wallJoints(P, w.id).find((j) => Math.abs(j.lo - rs[1]) < 0.02)!;
+    expect(inner.hi - inner.lo).toBeLessThan(w.thickness - 0.05);
+    const snap = loggiaSnaps(P, B0)[0]!;
+    const L = run([{ op: 'balcony.set', id: B0.id, kind: 'loggia', t: snap.t, width: snap.width, depth: snap.depth }]);
+    expect(L.skipped).toBe(0);
+    const b = L.p.balconies.find((x) => x.id === B0.id)!;
+    const t1 = b.t + b.width / 2;
+    expect(loggiaSides(L.p, b)[1]).toBe(true);
+    // Seitenwand (Außenwandstärke ab der Loggiakante) endet an der Außenfläche der Innenwand: zusammen genau eine Außenwand
+    expect(t1 + w.thickness).toBeCloseTo(inner.hi, 2);
+    expect(loggiaSideLoss(L.p, b)[1]).toBeCloseTo(w.thickness - (inner.hi - inner.lo), 2);
+    // eine ältere Bearbeitung, die bis an die Innenwand reichte, rückt beim Nachrechnen vor die eigene Seitenwand
+    const old = run([{ op: 'balcony.set', id: B0.id, kind: 'loggia', t: (rs[0] + rs[1]) / 2, width: rs[1] - rs[0], depth: snap.depth }]);
+    expect(old.skipped).toBe(0);
+    const ob = old.p.balconies.find((x) => x.id === B0.id)!;
+    expect(ob.t + ob.width / 2).toBeCloseTo(t1, 2);
   });
 });
