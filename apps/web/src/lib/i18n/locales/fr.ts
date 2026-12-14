@@ -5706,5 +5706,6 @@ const dict: Record<string, string> = {
   "Official geometry and values from the municipality – please confirm each zone.": "Géométrie et valeurs officielles de la commune – veuillez confirmer chaque zone.",
   "From the digital development plan and checked.": "Issu du plan d’urbanisme numérique et vérifié.",
   "From the digital development plan (XPlanung) – please confirm.": "Issu du plan d’urbanisme numérique (XPlanung) – veuillez confirmer.",
+  "Open room boundary": "Ligne de séparation (limite ouverte)",
 };
 export default dict;

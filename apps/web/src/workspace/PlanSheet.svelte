@@ -64,9 +64,9 @@
   /** Loggia in der Tiefe verschieben: ab diesem Versatz quer zur Fassade (m) */
   const LOGGIA_SHIFT_M = 0.15;
   import { editableParts } from '@plotra/planedit/planSharedRooms';
-  import { WALL_GRID_M, roomDepths, toLocal, wallChain, wallCollapses, wallMoveRange, type WallChain, type WallCollapse } from '../lib/workspace/planWall';
+  import { WALL_GRID_M, isEditableWall, roomDepths, toLocal, wallChain, wallCollapses, wallMoveRange, type WallChain, type WallCollapse } from '../lib/workspace/planWall';
   import { NEW_DOOR } from '../lib/workspace/planRoomEdit';
-  import { canAddWallAny as canAddWall, isRemovableWall, roomRemoval, wallTrimRange } from '../lib/workspace/planGraphOps';
+  import { canAddWallAny as canAddWall, isOpenBoundary, isRemovableWall, roomRemoval, wallTrimRange } from '../lib/workspace/planGraphOps';
   import { WET_TYPES } from '../lib/workspace/planRoomMove';
   import { FURNITURE_CATALOG, addPlacement, catalogFor, editId, entryOf, familyOf, modelIds, swapOptions, swapPlacement, type CatalogEntry } from '../lib/workspace/planFurniture';
   import { furnishRoom, refurnishRoom, suggestRoomType, FURNISH_PROGRAMMES } from '../lib/workspace/planFurnish';
@@ -532,7 +532,7 @@
       // Tür: an der zuletzt angeklickten Stelle der Wand, sonst in der Mitte – nur Innenwände, nur mit Platz für Tür und Pfeiler
       const len = Math.hypot(wall.b[0] - wall.a[0], wall.b[1] - wall.a[1]);
       const doorT = wall.kind === 'innen' ? freeDoorT(part, wall.id, NEW_DOOR.width, lastPick?.id === wall.id ? lastPick.t : len / 2) : null;
-      return { kind: 'wall' as const, blockIndex, part, id: s.id, wall, chain, removable: isRemovableWall(part, s.id), doorT, left: side(dep.left), right: side(dep.right) };
+      return { kind: 'wall' as const, blockIndex, part, id: s.id, wall, chain, removable: isRemovableWall(part, s.id) || isOpenBoundary(part, s.id), doorT, left: side(dep.left), right: side(dep.right) };
     }
     const part = partOfRoom(parts, s.id);
     const it = shown.find((x) => x.blockIndex === blockIndex)!;
@@ -983,7 +983,8 @@
       if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.4) continue;
       const m: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       const w = part.walls.find((x) => {
-        if (!f.wallIds.includes(x.id) || x.thickness <= 0 || x.kind === 'virtuell') return false;
+        // Trennlinie zwischen zwei Räumen (offene Grenze) greifbar wie eine Wand (Nutzer 14.12.2026: Räume daran ließen sich nicht verzerren)
+        if (!f.wallIds.includes(x.id) || (x.kind === 'virtuell' ? !isEditableWall(x) : x.thickness <= 0)) return false;
         const ex = x.b[0] - x.a[0], ey = x.b[1] - x.a[1], L = Math.hypot(ex, ey);
         if (!(L > 0)) return false;
         const tt = ((m[0] - x.a[0]) * ex + (m[1] - x.a[1]) * ey) / L, off = Math.abs((-(m[0] - x.a[0]) * ey + (m[1] - x.a[1]) * ex) / L);
@@ -1281,7 +1282,7 @@
     if (ids.length < 2) return false;
     let ops: PlanOp[] = [];
     if (sel.kind === 'furniture') ops = ids.map((id): PlanOp => ({ op: 'furniture.remove', id }));
-    else if (sel.kind === 'wall') ops = ids.filter((id) => isRemovableWall(sel.part, id)).map((id): PlanOp => ({ op: 'wall.remove', id, clean: true }));
+    else if (sel.kind === 'wall') ops = ids.filter((id) => isRemovableWall(sel.part, id) || isOpenBoundary(sel.part, id)).map((id): PlanOp => ({ op: 'wall.remove', id, clean: true }));
     else {
       // Räume nacheinander löschen: jeder geht im Nachbarn mit der längsten löschbaren Wand auf (nicht ins Bad, solange es anders geht)
       const base = baseOf(bi);
@@ -3719,12 +3720,12 @@
             <span class="hint" title={t('Drag along the facade to move the window. Del removes it.')}>{t('Drag along the facade to move the window. Del removes it.')}</span>
           {:else if sel?.kind === 'wall'}
             {@const nMulti = multiIds(sel.blockIndex).length}
-            <span class="wall-label">{nMulti > 1 ? t('{n} walls selected', { n: nMulti }) : sel.wall.kind === 'trenn' ? (groundLv || groundGp ? t('Partition wall') : t('Party wall')) : sel.wall.kind === 'kern' ? t('Stairwell wall') : sel.wall.kind === 'schacht' ? t('Shaft wall') : t('Interior wall')}</span>
+            <span class="wall-label">{nMulti > 1 ? t('{n} walls selected', { n: nMulti }) : sel.wall.kind === 'trenn' ? (groundLv || groundGp ? t('Partition wall') : t('Party wall')) : sel.wall.kind === 'kern' ? t('Stairwell wall') : sel.wall.kind === 'schacht' ? t('Shaft wall') : sel.wall.kind === 'virtuell' ? t('Open room boundary') : t('Interior wall')}</span>
             {#if !groundLv && !groundGp && (sel.wall.kind === 'trenn' || sel.wall.kind === 'kern')}<span class="division" title={t('Moving this wall changes the floor areas of both units and the key figures.')}>{t('Changes the unit division')}</span>{/if}
             {#if sel.wall.kind === 'kern'}<span use:tooltip={t('Stair, landing, lift and all core walls move together; the room depth next to it or the arrow keys move the whole core.')}><Checkbox bind:checked={coreMode} label={t('Whole stairwell')} /></span>{/if}
             {#if sel.removable}<IconButton size="small" icon="trash" label={t('Delete wall')} description={t('Del key')} placement="bottom" onclick={removeWallSel} />{/if}
             {#if nMulti < 2 && (sel.wall.kind === 'innen' || sel.wall.kind === 'trenn' || sel.wall.kind === 'kern' || sel.wall.kind === 'schacht')}<IconButton size="small" icon="rotate" label={t('Rotate wall')} description={t('R · click, move, click')} placement="bottom" onclick={startWallRotate} />{/if}
-            {#if nMulti < 2}<IconButton size="small" icon="point" label={t('Add bend point')} description={t('K or double-click on the wall')} placement="bottom" onclick={() => insertBend()} />{/if}
+            {#if nMulti < 2 && sel.wall.kind !== 'virtuell'}<IconButton size="small" icon="point" label={t('Add bend point')} description={t('K or double-click on the wall')} placement="bottom" onclick={() => insertBend()} />{/if}
             {#if sel.wall.kind === 'innen'}<IconButton size="small" icon="plus" label={t('Add door')} description={sel.doorT === null ? t('No room for a door on this wall') : undefined} placement="bottom" disabled={sel.doorT === null} onclick={addDoorSel} />{/if}
             {#each [[1, sel.left], [-1, sel.right]] as [side, x] (side)}
               {#if x && typeof x === 'object'}

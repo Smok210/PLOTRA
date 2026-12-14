@@ -686,7 +686,8 @@ export function wallMoveAny(part: FpModel, units: FpUnit[], wallId: string, delt
 export function wallRemoveAny(part: FpModel, units: FpUnit[], wallId: string, capable: boolean): { units: FpUnit[]; touched: string[]; removedRoom: string | null; res?: GraphEditResult } | null {
   clearGraphFailure();
   // vom Nutzer gezeichnete Wände (auch frei endende) und Wandreste kennt nur der Graph
-  if (!capable && !isUserWallId(part, wallId) && !isWallRest(part, wallId)) return legacyRemoveWall(part, units, wallId);
+  // offene Grenzen (Trennlinie ohne Wand) löscht nur der Graph – die alte Polygonrechnung kennt nur Wände mit Stärke
+  if (!capable && !isUserWallId(part, wallId) && !isWallRest(part, wallId) && !isOpenBoundary(part, wallId)) return legacyRemoveWall(part, units, wallId);
   return graphRemoveWall(part, units, wallId) ?? (fallback() ? legacyRemoveWall(part, units, wallId) : null);
 }
 export function wallAddAny(part: FpModel, units: FpUnit[], spec: WallAddSpec, capable: boolean): { units: FpUnit[]; touched: string[]; newRoom: string; res?: GraphEditResult } | null {

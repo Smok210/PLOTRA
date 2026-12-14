@@ -15,7 +15,9 @@ const areas = (v: FpVariant): string[] => v.units[0]!.rooms.map((r) => `${r.labe
 describe('Räume mit gemeinsamem Polygon (planSharedRooms.ts)', () => {
   it('Diele und Flur werden ein Raum, die offene Grenze eine Naht; alle Räume erreichbar', () => {
     const parts = JSON.parse(JSON.stringify(parseFpModel(fx.base))) as NonNullable<ReturnType<typeof parseFpModel>>;
-    expect(reachableRooms(parts[0]!)?.has('r5')).toBe(false); // vorher: Flur abgeschnitten
+    // bis 14.12.2026: Flur abgeschnitten (w49 nur einseitig benannt); seitdem trägt parseFpModel die zweite Seite aus der Geometrie nach
+    expect(parts[0]!.walls.find((w) => w.id === 'w49')).toMatchObject({ roomLeft: 'r3', roomRight: 'r5' });
+    expect(reachableRooms(parts[0]!)?.has('r5')).toBe(true);
     const alias = mergeSharedRooms(parts, fx.base.units);
     expect(alias.get('r5')).toBe('r3');
     expect(parts[0]!.rooms.some((r) => r.id === 'r5')).toBe(false);

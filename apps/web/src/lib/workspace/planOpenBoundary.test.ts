@@ -1,57 +1,59 @@
-// Wand auf einer offenen Raumgrenze (Nutzer 9.12.2026): Diele | Wohnküche nur als Linie getrennt – eine darauf gezeichnete Wand ersetzt
-// die Grenze, statt als „überdeckt eine Wand“ abgelehnt zu werden.
+// Trennlinien (offene Raumgrenzen ohne Wand) im Editor – Nutzer 14.12.2026: „Räume mit keiner echten Wand aber Trennlinie lassen sich
+// weder verzerren, noch löschen oder zusammenlegen … Auch die Trennlinie sollte löschbar werden.“
 
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
 import { applyPlanOps, type PlanOp } from './planEdit';
-import { lastGraphFailure } from '../planGraph/sync';
-import { isOpenBoundary } from './planGraphOps';
-import type { FpModel, FpVariant } from './floorPlanDto';
+import { isOpenBoundary, roomRemoval } from './planGraphOps';
+import { wallEnds } from './planDrawBind';
+import { wallLock } from './planLock';
+import { parseFpModel, type FpVariant } from './floorPlanDto';
+import { fixture } from './__fixtures__/fixture';
 
-const load = (name: string): FpVariant => JSON.parse(readFileSync(new URL(`./__fixtures__/${name}.json`, import.meta.url), 'utf8')) as FpVariant;
-// planModel-cotta nicht: dort verliert jede Graph-Operation den Flur r5 (vorbestehend, auch bei wall.move)
-const FIXTURES = ['planModel-alt-diele', 'planModel-hochhaus-kochnische', 'planModel-staging-848a', 'planModel-stufe4', 'planEdit-848a-diele-flur'];
-
-describe('Wand auf offener Raumgrenze', () => {
-  it('ersetzt die virtuelle Grenze: dieselben Räume, jetzt mit Wand dazwischen', () => {
-    let tried = 0;
-    for (const name of FIXTURES) {
-      let v: FpVariant;
-      try { v = load(name); } catch { continue; }
-      const parts = (v.model as FpModel[] | undefined) ?? [];
-      const p = parts[0];
-      if (!p || !v.units?.length) continue;
-      const open = p.walls.filter((w) => isOpenBoundary(p, w.id) && Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) > 0.8);
-      for (const w of open.slice(0, 3)) {
-        tried++;
-        const op: PlanOp = { op: 'wall.draw', id: 'nw', a: [w.a[0], w.a[1]], b: [w.b[0], w.b[1]] };
-        const res = applyPlanOps(v, [op]);
-        expect(res.skipped, `${name} ${w.id} ${lastGraphFailure}`).toBe(0);
-        const q = (res.variant.model as FpModel[])[0]!;
-        const nw = q.walls.find((x) => x.id === 'nw');
-        expect(nw?.thickness, `${name} ${w.id}`).toBeCloseTo(0.1, 3);
-        // die Räume beiderseits bleiben, kein neuer Raum
-        expect(q.rooms.some((r) => r.id === w.roomLeft), `${name} ${w.id}`).toBe(true);
-        expect(q.rooms.some((r) => r.id === w.roomRight), `${name} ${w.id}`).toBe(true);
-        expect(q.rooms.some((r) => r.id === 'nw.r'), `${name} ${w.id}`).toBe(false);
-        expect(q.walls.some((x) => x.id === w.id), `${name} ${w.id}`).toBe(false);
-      }
+describe('Trennlinie ohne Wand', () => {
+  it('einseitig eingetragene Trennlinie im Keil bekommt den zweiten Raum aus der Geometrie; anwählbar, Räume löschbar', () => {
+    const v = fixture('planModel-knoten-keil-102') as FpVariant;
+    const p = parseFpModel(v)![0]!;
+    // Bad | Abstell und Schlafen | Abstell: im Generator nur mit einem Raum eingetragen
+    expect(p.walls.find((w) => w.id === 'w12')).toMatchObject({ roomLeft: 'r1', roomRight: 'r3' });
+    expect(p.walls.find((w) => w.id === 'w14')).toMatchObject({ roomLeft: 'r5', roomRight: 'r3' });
+    for (const id of ['w12', 'w14']) {
+      expect(isOpenBoundary(p, id)).toBe(true);
+      expect(wallLock(p, p.walls.find((w) => w.id === id)!)).toBeNull();
     }
-    expect(tried).toBeGreaterThan(0);
+    // die gespeicherte Variante bleibt unverändert
+    expect((v.model as { walls: { id: string; roomRight?: string }[] }[])[0]!.walls.find((w) => w.id === 'w12')!.roomRight).toBeUndefined();
+    for (const r of ['r1', 'r3', 'r5']) {
+      const rm = roomRemoval(p, r, { partial: true });
+      expect('ops' in rm && rm.ops?.length, r).toBeTruthy();
+      expect(applyPlanOps(v, (rm as { ops: PlanOp[] }).ops).skipped, r).toBe(0);
+    }
+    // Kante zum Schacht (nur ein Raum) bleibt einseitig und fest
+    const g3 = parseFpModel(fixture('planModel-g3-block2-ecke-84grad') as FpVariant)![0]!;
+    const w50 = g3.walls.find((w) => w.id === 'w50')!;
+    expect(w50.roomRight).toBeUndefined();
+    expect(wallLock(g3, w50)).toBe('virtuell');
   });
 
-  it('auch etwas neben der Grenze (5 cm) und nur über ein Stück davon', () => {
-    const v = load('planModel-alt-diele');
-    const p = (v.model as FpModel[])[0]!;
-    // w31: Grenze im Graphen gerade (w30 liegt dort schräg zum Wandknoten)
-    const w = p.walls.find((x) => x.id === 'w31' && isOpenBoundary(p, x.id))!;
-    expect(w).toBeTruthy();
-    const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
-    const ex = (w.b[0] - w.a[0]) / len, ey = (w.b[1] - w.a[1]) / len;
-    const at = (t: number, o: number): [number, number] => [w.a[0] + ex * t - ey * o, w.a[1] + ey * t + ex * o];
-    const res = applyPlanOps(v, [{ op: 'wall.draw', id: 'nw', a: at(-0.3, 0.05), b: at(len + 0.3, 0.05) }]);
-    expect(res.skipped, `${lastGraphFailure}`).toBe(0);
-    const q = (res.variant.model as FpModel[])[0]!;
-    expect(q.rooms.some((r) => r.id === w.roomLeft) && q.rooms.some((r) => r.id === w.roomRight)).toBe(true);
+  it('Trennlinie zwischen zwei Räumen: wählbar, löschbar (Räume verschmelzen), Enden ziehbar', () => {
+    for (const name of ['planModel-gerade', 'planModel-alt-diele', 'planModel-hochhaus-kochnische', 'planModel-zeile-haus2']) {
+      const v = fixture(name) as FpVariant;
+      const p = parseFpModel(v)![0]!;
+      const open = p.walls.filter((w) => w.kind === 'virtuell' && isOpenBoundary(p, w.id));
+      expect(open.length, name).toBeGreaterThan(0);
+      for (const w of open) {
+        expect(wallLock(p, w), `${name} ${w.id}`).toBeNull();
+        const res = applyPlanOps(v, [{ op: 'wall.remove', id: w.id, clean: true }]);
+        expect(res.skipped, `${name} ${w.id}`).toBe(0);
+        const after = res.parts![0]!;
+        expect(after.rooms.length, `${name} ${w.id}`).toBe(p.rooms.length - 1);
+        for (const e of wallEnds(p, w.id)!) {
+          expect(e.movable, `${name} ${w.id}`).toBe(true);
+          const d = e.host ? [e.host.B[0] - e.host.A[0], e.host.B[1] - e.host.A[1]] : [-(w.b[1] - w.a[1]), w.b[0] - w.a[0]];
+          const L = Math.hypot(d[0]!, d[1]!);
+          const to: [number, number] = [e.p[0] + (d[0]! / L) * 0.2, e.p[1] + (d[1]! / L) * 0.2];
+          expect(applyPlanOps(v, [{ op: 'node.move', id: w.id, p: e.p, to } as PlanOp]).skipped, `${name} ${w.id} Ecke`).toBe(0);
+        }
+      }
+    }
   });
 });
