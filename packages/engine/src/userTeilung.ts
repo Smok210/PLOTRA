@@ -11,9 +11,10 @@
  *   Bearbeitung ändert nichts mehr. Erkannt wird die Kante an der alten und an der neuen Lage der Wand.
  * - Ein Feld, das dabei schmaler als `minWidth` würde, bleibt unverändert (die ganze Verschiebung entfällt, Meldung `rejected`).
  */
+import polygonClipping from 'polygon-clipping';
 import type { Teilung, TeilungField, TeilungPt } from './floorplan.js';
 import type { Block, Building, DetailedDetailing } from './types.js';
-import { keepLegsPlanable } from './handTeilung.js';
+import { keepLegsPlanable, tidyTeilungFields } from './handTeilung.js';
 
 /** Vorgabe des Nutzers an einer Teilung */
 export interface TeilungUser {
@@ -163,6 +164,26 @@ function moveRaw(teilung: Teilung, moves: readonly BoundaryMove[], opts: Boundar
     for (const c of changedTiles) {
       if (others.some((o) => o.r && o.fi !== c.fi && overlap(c.r, o.r) > 0.05)) return void rejected.push({ index, reason: 'overlap' });
     }
+    // Kacheln, die im Rahmen der Wand keine Rechtecke sind (schiefe Ecke, Vieleck nach einer Flächenrechnung), mit ihrer Fläche prüfen:
+    // sonst wuchs die verschobene Kachel unbemerkt in die Nachbarwohnung (Nutzer 14.12.2026, Darmstadt Haus 3: 17,7 m² doppelt,
+    // nach dem Bauen der Volumen ein Loch von 19 m²). Abgelehnt rechnet die App mit den Flächen weiter (sweepTeilungPolygon).
+    const skewRings: { fi: number; ring: TeilungPt[] }[] = [
+      ...[...teilung.cores.map((c) => c.rect), ...(teilung.galleries ?? []).map((g) => g.rect)].filter((ring) => !rectOf(ring)).map((ring) => ({ fi: -1, ring })),
+      ...next.flatMap((f, fi) => f.rects.filter((ring) => !rectOf(ring)).map((ring) => ({ fi, ring }))),
+    ];
+    for (const c of changedTiles) {
+      const mine = [ringOf(c.r, true).map((p) => [p.x, p.y] as [number, number])];
+      for (const o of skewRings) {
+        if (o.fi === c.fi || o.ring.length < 3) continue;
+        let a = 0;
+        try {
+          a = polygonClipping.intersection(mine, [o.ring.map((p) => [p.x, p.y] as [number, number])]).reduce((s, pg) => s + Math.abs(signedArea(pg[0]!.slice(0, -1).map(([x, y]) => ({ x, y })))), 0);
+        } catch {
+          a = 1;
+        }
+        if (a > 0.05) return void rejected.push({ index, reason: 'overlap' });
+      }
+    }
     next.forEach((f, fi) => {
       if (f.rects !== fields[fi]!.rects && JSON.stringify(f.rects) !== JSON.stringify(fields[fi]!.rects)) moved.add(f.id);
       fields[fi] = f;
@@ -184,7 +205,7 @@ function moveRaw(teilung: Teilung, moves: readonly BoundaryMove[], opts: Boundar
     }),
     user: { source: 'plan-edit', fields: [...new Set([...(teilung.user?.fields ?? []), ...moved])] },
   };
-  return { teilung: out, moved: [...moved], rejected };
+  return { teilung: tidyTeilungFields(out), moved: [...moved], rejected };
 }
 
 /** Vorgabe des Nutzers aufheben: die Teilung bleibt, wie sie ist, die Engine darf sie bei der nächsten Neuberechnung wieder ändern */
