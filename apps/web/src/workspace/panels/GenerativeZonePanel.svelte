@@ -3,6 +3,7 @@
   // Unit distribution (Σ 100), Parking, Warnung, Generate → POST /compute/generate-on-parcel/:evaluationId.
   import Select from '../../components/ui/Select.svelte';
   import { useOf, leadMetrics } from '@plotra/engine/uses';
+  import { HALL_DEFAULT_TARGET, hallKind, type HallInputs } from '@plotra/engine/halls';
   import Slider from '../../components/ui/Slider.svelte';
   import RangeSlider from '../../components/ui/RangeSlider.svelte';
   import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
@@ -349,6 +350,13 @@
       inputs.firstFloorHeight = p.floorHeight.ground;
     }
   }
+  // ---------------- Hallen-Nutzungen (Dok. 121 N7): Leitgröße statt GFZ und Bauformen ----------------
+  const hallUse = $derived(scenarioUse === 'datacenter' || scenarioUse === 'logistics' || scenarioUse === 'production' || scenarioUse === 'retail');
+  const hk = $derived(hallKind(scenarioUse ?? undefined, inputs.hall));
+  const hallTarget = $derived(hk ? (inputs.hall?.target ?? HALL_DEFAULT_TARGET[hk]) : 0);
+  function setHall(patch: Partial<HallInputs>) {
+    inputs.hall = { ...(inputs.hall ?? {}), ...patch };
+  }
   /** Leitgrößen der Nutzung aus der Ziel-BGF (Richtwerte des Profils) */
   const leadLines = $derived.by(() => {
     const p = scenarioUse ? useOf(scenarioUse) : null;
@@ -359,7 +367,7 @@
 
   function clearZone() {
     const keep = ws.objects.filter((o) => {
-      if (!['building', 'parking', 'tree'].includes(o.type) || o.properties.isLocked || (o.type === 'tree' && o.properties.planted) || (o.type === 'parking' && o.properties.drawn)) return true;
+      if (!(['building', 'parking', 'tree'].includes(o.type) || (o.type === 'road' && o.properties.generated)) || o.properties.isLocked || (o.type === 'tree' && o.properties.planted) || (o.type === 'parking' && o.properties.drawn)) return true;
       const c = 'footprint' in o && o.footprint ? centroid(transformPoints(footprintPolygon(o.footprint), o.transformation)) : o.transformation.position;
       return !pointInPolygon(c, zonePoly);
     });
@@ -481,6 +489,32 @@
       <SegmentedControl label={t('Density scenario')} stretch value={(densityPick ?? '') as DensityId} onchange={(v) => pickDensity(v)} options={DENSITY_IDS.map((id) => ({ value: id, label: `${DENSITY_LABEL[id]} · ${formatNumber(DENSITY_SCENARIOS[id].far, 1)}` }))} />
     </div>
   {/if}
+  {#if hallUse}
+  <!-- Hallen-Nutzungen (Dok. 121 N7): Halle, Hof, Aggregate und Parkplatz nach einer Leitgröße -->
+  <div class="group target hall">
+    <span class="hk-group-title">{t('Target')}</span>
+    {#if scenarioUse === 'retail'}
+      <SegmentedControl label={t('Retail form')} stretch value={inputs.hall?.retailForm ?? 'store'} onchange={(v) => setHall({ retailForm: v as 'store' | 'row' })} options={[{ value: 'store', label: t('Retail store with parking') }, { value: 'row', label: t('Shop row') }]} />
+    {/if}
+    {#if hk === 'datacenter'}
+      <div class="metric"><span class="metric-lbl">{t('IT power (MW)')}</span><NumberStepper size="sm" label={t('IT power (MW)')} value={hallTarget} min={1} max={300} step={1} disabled={locked} onchange={(v) => setHall({ target: v })} /></div>
+      <div class="metric"><span class="metric-lbl">{t('kW per rack')}</span><NumberStepper size="sm" label={t('kW per rack')} value={inputs.hall?.kwPerRack ?? 15} min={5} max={150} step={5} disabled={locked} onchange={(v) => setHall({ kwPerRack: v })} /></div>
+      <div class="metric"><span class="metric-lbl">{t('Storeys')}</span><NumberStepper size="sm" label={t('Storeys')} value={inputs.hall?.floors ?? 2} min={1} max={4} step={1} disabled={locked} onchange={(v) => setHall({ floors: v })} /></div>
+      <p class="hint">{t('Hall with 6 m storeys, delivery yard towards the street, emergency generators (N+1) behind the hall. More storeys if the plot is too small.')}</p>
+    {:else if hk === 'logistics' || hk === 'production'}
+      <div class="metric"><span class="metric-lbl">{t('Hall area (m²)')}</span><NumberStepper size="sm" label={t('Hall area (m²)')} value={hallTarget} min={0} max={200000} step={1000} disabled={locked} onchange={(v) => setHall({ target: v })} /></div>
+      {#if hk === 'logistics'}
+        <SegmentedControl label={t('Dock doors')} stretch value={inputs.hall?.docking ?? 'one'} onchange={(v) => setHall({ docking: v as 'one' | 'cross' })} options={[{ value: 'one', label: t('One side') }, { value: 'cross', label: t('Cross-dock') }]} />
+      {/if}
+      <div class="metric"><span class="metric-lbl">{t('Yard depth (m)')}</span><NumberStepper size="sm" label={t('Yard depth (m)')} value={inputs.hall?.yardDepth ?? (hk === 'production' ? 25 : 35)} min={hk === 'production' ? 20 : 30} max={50} step={5} disabled={locked} onchange={(v) => setHall({ yardDepth: v })} /></div>
+      <p class="hint">{hallTarget > 0 ? t('Hall on a 24 m grid, truck yard in front of the doors towards the street, car park beside or behind.') : t('0 = as large as the plot allows. Hall on a 24 m grid, truck yard in front of the doors towards the street.')}</p>
+    {:else if hk === 'retail'}
+      <div class="metric"><span class="metric-lbl">{t('Sales area (m²)')}</span><NumberStepper size="sm" label={t('Sales area (m²)')} value={hallTarget} min={300} max={10000} step={100} disabled={locked} onchange={(v) => setHall({ target: v })} /></div>
+      <p class="hint">{t('Single-storey store, parking in front towards the street, delivery lane at the side.')}</p>
+    {/if}
+  </div>
+  {/if}
+  {#if !hk}
   <!-- 1 · Bauformen (Dok. 74 Stufe 3: ohne Zahnrad; Tiefen und Punkthaus in der Gruppe „Gebäude“) -->
   <div class="group">
     <div class="shape-head">
@@ -544,13 +578,16 @@
       <Callout level={m.level}>{m.text}</Callout>
     {/each}
   </div>
+  {/if}
 
   {/if}
 
   <!-- 3 · Fünf Regelgruppen: Piktogramm und Kurzfassung im Kopf, geöffnet Bildsymbole statt Textzeilen -->
   <div class="rules">
     {#if gzTab === 'goal'}
-    {#if !residential}
+    {#if hk}
+    <!-- Hallen: Leitgröße steht oben, die Kennzahlen kommen mit dem Ergebnis -->
+    {:else if !residential}
     <Disclosure defaultOpen id="gz-lead" icon="units" title={t('Key figures of the use')} summary={leadLines.map((l) => `${l.value} ${l.label}`).join(' · ')}>
       {#each leadLines as l (l.label)}
         <div class="metric"><span class="metric-lbl">{l.label}</span><span class="ro-note">≈ {l.value}</span></div>

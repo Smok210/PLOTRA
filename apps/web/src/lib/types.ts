@@ -245,7 +245,7 @@ export interface RoadObject {
   type: 'road';
   footprint: Footprint;
   transformation: Transformation2D;
-  properties: BaseProperties & { roadType: 'street' | 'path'; name: string };
+  properties: BaseProperties & { roadType: 'street' | 'path'; name: string; /** Hof einer Halle vom Generator (Dok. 121 N7): wird beim Neugenerieren ersetzt */ generated?: boolean };
 }
 
 export interface ParkObject {
@@ -530,6 +530,8 @@ export interface GenTrace {
 }
 
 export interface GenerateOnParcelInputs {
+  /** Hallen-Nutzungen (Dok. 121 N7): Leitgröße und Optionen des Hallen-Generators */
+  hall?: import('@plotra/engine/halls').HallInputs;
   volumePriority: 'targets' | 'targetsAndSkyViewFactor' | 'targetsAndDirectSun';
   targetFloorAreaRatio: number;
   averageNumberOfFloorsMin: number;

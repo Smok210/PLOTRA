@@ -78,6 +78,10 @@
       "types": "./dist/program.d.ts",
       "import": "./dist/program.js"
     },
+    "./halls": {
+      "types": "./dist/halls.d.ts",
+      "import": "./dist/halls.js"
+    },
     "./stack": {
       "types": "./dist/stack.d.ts",
       "import": "./dist/stack.js"

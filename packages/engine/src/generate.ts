@@ -42,6 +42,7 @@ import { officeSpec } from './office.js';
 const LODGING_DEPTH = [14, 19] as const;
 import { adjustFloorFunctions, assembleBuilding, segBlocksToSpecs, type AssembledBuilding, type BlockSpec } from './building.js';
 import { PLAN, resolveGlobalInputs, resolveInputs } from './defaults.js';
+import { hallKind, hallObjects, planHallSite } from './halls.js';
 import { groundFloorHeightFor } from './groundFloorHeight.js';
 import {
   add,
@@ -2479,6 +2480,15 @@ function generateOnParcelInner(req: GenerateOnParcelRequest): ComputeResult {
     .filter((o): o is Parking => o.type === 'parking' && (o as Parking).properties?.drawn === true && o.properties?.isVisible !== false && (o as Parking).footprint?.type === 'polygon')
     .map((o) => (o.footprint as { polygon: V[] }).polygon.map((p) => toLocal(add(o.transformation.position, rotate(p, o.transformation.rotation ?? 0)))))
     .filter((q) => q.length >= 3 && insideOverlap(poly, q) > 0);
+  // Hallen-Nutzungen (Dok. 121 N7): eigener Generator nach Leitgröße (Halle, Hof, Aggregate, Parkplatz) statt Wohnbaukörper; Bestand
+  // und gezeichnete Parkplätze in der Zone bleiben frei
+  const hk = hallKind(inputs.use, inputs.hall);
+  if (hk) {
+    const obstacles = [...existing.flatMap((e) => e.parts.map((p) => p.quad)), ...(inputs.reservedAreas ?? [])];
+    const site = planHallSite(poly, hk, inputs.hall ?? {}, (inputs.accessStreets ?? []).map((s) => ({ a: s.a, b: s.b })), obstacles);
+    if (!site.ok) return { plotraObjects: [], messages: site.messages.map((message) => ({ message })), success: false };
+    return { plotraObjects: hallObjects(hk, site, toWorldFn(frame), () => rng.uuid()), messages: site.messages.map((message) => ({ message })), success: true };
+  }
   // wider radius for building lines and heights along the streets
   const alignSolids = contextSolids(localContext, [poly], 100);
   const alignPolys = alignSolids.map((e) => e.parts[0].quad);

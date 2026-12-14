@@ -180,6 +180,14 @@ export function t(src: string, params?: Record<string, string | number>): string
  * (the numbers are re-inserted).
  */
 const SERVER_PATTERNS: [RegExp, string, string[]][] = [
+  // Hallen-Generator (Dok. 121 N7): Zahlen ohne Tausenderzeichen, werden im Format der Sprache eingesetzt (HALL_NUMBERS)
+  [/^Data center: (\d+(?:\.\d+)?) MW IT, (\d+(?:\.\d+)?) racks, (\d+(?:\.\d+)?) storeys, (\d+(?:\.\d+)?) emergency generators\.$/, 'Data center: {mw} MW IT, {r} racks, {f} storeys, {g} emergency generators.', ['mw', 'r', 'f', 'g']],
+  [/^Retail store: (\d+(?:\.\d+)?) m² sales area, (\d+(?:\.\d+)?) parking spaces in front\.$/, 'Retail store: {a} m² sales area, {n} parking spaces in front.', ['a', 'n']],
+  [/^Logistics: (\d+(?:\.\d+)?) m² hall area, (\d+(?:\.\d+)?) dock doors, truck yard (\d+(?:\.\d+)?) m deep\.$/, 'Logistics: {a} m² hall area, {n} dock doors, truck yard {d} m deep.', ['a', 'n', 'd']],
+  [/^Production: (\d+(?:\.\d+)?) m² hall area, yard (\d+(?:\.\d+)?) m deep\.$/, 'Production: {a} m² hall area, yard {d} m deep.', ['a', 'd']],
+  [/^Target not reached: (\d+(?:\.\d+)?) of (\d+(?:\.\d+)?) MW IT fit on the plot\.$/, 'Target not reached: {a} of {b} MW IT fit on the plot.', ['a', 'b']],
+  [/^Target not reached: (\d+(?:\.\d+)?) of (\d+(?:\.\d+)?) m² fit on the plot\.$/, 'Target not reached: {a} of {b} m² fit on the plot.', ['a', 'b']],
+  [/^Parking: (\d+(?:\.\d+)?) of (\d+(?:\.\d+)?) parking spaces fit on the plot\.$/, 'Parking: {a} of {b} parking spaces fit on the plot.', ['a', 'b']],
   [/^Parking: the underground garage may reach under the root zone of (\d+) protected tree\(s\); please check\.$/, 'Parking: the underground garage may reach under the root zone of {n} protected tree(s); please check.', ['n']],
   [/^Solitaire: high point with (\d+) storeys on one wing\.$/, 'Solitaire: high point with {n} storeys on one wing.', ['n']],
   [/^Solitaire: storeys rise from (\d+) to (\d+) across the wings\.$/, 'Solitaire: storeys rise from {a} to {b} across the wings.', ['a', 'b']],
@@ -238,12 +246,20 @@ const SERVER_PATTERNS: [RegExp, string, string[]][] = [
   ]
 ];
 
+/** Meldungen mit Zahlen im Engine-Format (1336, 20.0): im Format der Sprache einsetzen */
+const HALL_NUMBERS = new Set(SERVER_PATTERNS.slice(0, 7).map((p) => p[1]));
+const localNumber = (v: string): string => {
+  if (!/^\d+(\.\d+)?$/.test(v)) return v;
+  const [int, frac] = v.split('.');
+  return int!.replace(/\B(?=(\d{3})+(?!\d))/g, groupSeparator()) + (frac ? decimalSeparator() + frac : '');
+};
+
 export function tServer(msg: string | undefined | null): string {
   if (!msg) return '';
   if (dict[msg]) return dict[msg];
   for (const [re, key, names] of SERVER_PATTERNS) {
     const m = re.exec(msg);
-    if (m) return t(key, Object.fromEntries(names.map((n, i) => [n, m[i + 1]])));
+    if (m) return t(key, Object.fromEntries(names.map((n, i) => [n, HALL_NUMBERS.has(key) ? localNumber(m[i + 1]!) : m[i + 1]])));
   }
   return msg;
 }

@@ -317,7 +317,7 @@ export interface Road {
   type: 'road';
   footprint: Footprint;
   transformation: Transformation2D;
-  properties: Partial<ObjectBaseProperties> & { roadType: 'street' | 'path'; name: string };
+  properties: Partial<ObjectBaseProperties> & { roadType: 'street' | 'path'; name: string; /** vom Generator angelegt (Hof einer Halle, Dok. 121 N7): wird beim Neugenerieren der Zone ersetzt */ generated?: boolean };
 }
 
 export interface Park {
@@ -412,6 +412,8 @@ export interface GenerateOnParcelInputs {
   groundFloorUse?: GroundFloorUse;
   /** Hauptnutzung des Szenarios (Dok. 121, uses.ts): ersetzt Wohnen in den Obergeschossen (und im EG, wenn dort Wohnen gälte) */
   use?: string;
+  /** Hallen-Nutzungen (Dok. 121 N7, halls.ts): Leitgröße und Optionen des Hallen-Generators (Rechenzentrum, Logistik, Produktion, Fachmarkt) */
+  hall?: import('./halls.js').HallInputs;
   volumePriority: VolumePriority;
   targetFloorAreaRatio: number;
   averageNumberOfFloorsMin: number;
