@@ -1,7 +1,7 @@
 // Ensemble-Suche (Dok. 121 §9 E1–E3, R4): Rollen aus dem Lagekontext, Häuser neben Häusern ohne Überdeckung der Abstandsflächen,
 // Ziel getroffen, Nutzerwahl der Typologien gilt.
 import { describe, expect, it } from 'vitest';
-import { ensembleRoles, ensembleSearch, type EnsembleInput } from '../src/ensemble.js';
+import { depthFor, ensembleRoles, ensembleSearch, type EnsembleInput } from '../src/ensemble.js';
 import { siteContext, withSite } from '../src/siteRules.js';
 import { checkSetbacks, insetPolygonVar, setbackDepth, streetHalfFor } from '../src/abstand.js';
 import { polygonArea, type V } from '../src/geometry.js';
@@ -105,6 +105,23 @@ describe('Ensemble-Suche', () => {
     const r = withSite(inp.site, 'targets', inp.fh, () => ensembleSearch(inp, { keep: 8 }));
     const heads = r.ensembles.flatMap((x) => x.houses).filter((h) => h.role.kind === 'head');
     expect(heads.some((h) => h.bars[0] === head || h.bars[0].every((p, i) => p.x === head[i].x && p.y === head[i].y))).toBe(true);
+  });
+
+  it('Tiefe nach Orientierung (Nutzer 14.12.2026): Fassaden Ost/West tiefer als Süd/Nord, je Schenkel eigene Tiefe', () => {
+    const inp = input(zone, streets);
+    // Norden = +y: Achse 90° (Nord–Süd, Fassaden Ost/West) tief, Achse 0° (Ost–West, Fassaden Süd/Nord) schlank
+    expect(depthFor(inp, 90)).toBe(13);
+    expect(depthFor(inp, 0)).toBe(11);
+    expect(depthFor(inp, 45)).toBe(12);
+    expect(depthFor({ ...inp, depthSpread: 0 }, 0)).toBe(12);
+    const r = withSite(inp.site, 'targets', inp.fh, () => ensembleSearch(inp, { keep: 8 }));
+    const multi = r.ensembles.flatMap((x) => x.houses).filter((h) => h.kind === 'L' || h.kind === 'U');
+    expect(multi.length).toBeGreaterThan(0);
+    for (const h of multi) {
+      expect(h.widths).toHaveLength(h.bars.length);
+      // rechtwinklige Schenkel im Rechteck: einer Ost–West, einer Nord–Süd
+      expect(new Set(h.widths)).toEqual(new Set([11, 13]));
+    }
   });
 
   it('Laufzeit: Rechteck unter 300 ms', () => {

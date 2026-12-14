@@ -36,6 +36,8 @@ export interface EnsembleHouse {
   bars: V[][];
   /** Mittellinie (Riegel, Winkel) bzw. Mitte (Punkthaus, Vieleck) */
   points: V[];
+  /** Tiefe je Körper in `bars` (nach der Orientierung, `depthFor`); Vieleck ohne */
+  widths?: number[];
   area: number;
   floors: number;
 }
@@ -67,6 +69,8 @@ export interface EnsembleInput {
   minKnotDeg: number;
   /** Fläche, auf der Häuser stehen dürfen, je Abstandstiefe (Zone abzüglich Rand, an Straßen bis zur Straßenmitte) */
   areaFor: (d: number, firewallFlush?: boolean) => V[] | null;
+  /** Tiefe ± (m) nach der Orientierung, 0 = überall `depth`; Vorgabe DEPTH_SPREAD */
+  depthSpread?: number;
   /** Kopfumrisse in den Fluchten der Spitze (aus dem Kopfpfad), schon an der eingerückten Spitze gelegen */
   headShapes?: V[][];
 }
@@ -96,6 +100,8 @@ const nrmOf = (deg: number): V => ({ x: -Math.sin(deg * DEG), y: Math.cos(deg * 
 const SLAB_MIN = 16;
 /** kürzester Schenkel eines Winkels (m, über das Knie hinaus gemessen bis zur Mitte) */
 const LEG_MIN = 14;
+/** Tiefe ± so viel (m) nach der Orientierung (`depthFor`) */
+const DEPTH_SPREAD = 1;
 /** längster Riegel an einer Kante (m) */
 const SLAB_MAX = 60;
 /** Seitenlänge des Punkthauses (m) */
@@ -200,7 +206,7 @@ function slabs(area: V[], soft: { q: V[]; g: number }[], trees: SolitaireTree[],
       const starts = s1 - s0 - L < 2 ? [s0] : [s0, s1 - L, (s0 + s1 - L) / 2];
       const push = (a: number, L: number) => {
         const q = barRect(deg, t, w, a, a + L);
-        out.push({ kind, bars: [q], points: kind === 'point' ? [add(mul(d, a + L / 2), mul(n, t))] : [add(mul(d, a), mul(n, t)), add(mul(d, a + L), mul(n, t))], area: L * w });
+        out.push({ kind, bars: [q], points: kind === 'point' ? [add(mul(d, a + L / 2), mul(n, t))] : [add(mul(d, a), mul(n, t)), add(mul(d, a + L), mul(n, t))], widths: [w], area: L * w });
       };
       for (const a of starts) push(a, L);
       // durchgezogen (Flucht bis an das Ende der freien Strecke, höchstens SLAB_MAX): die Geschosse der Stufe tragen den Überschuss
@@ -259,41 +265,42 @@ function polygons(area: V[], soft: { q: V[]; g: number }[], trees: SolitaireTree
  * Winkel aus zwei Riegeln (billig, nur freie Strecken): Schenkel A in Richtung degA bei den Lagen ts, Knie an einem Ende seiner
  * freien Strecke, Schenkel B in Richtung degB vom Knie nach innen (oder beiden Seiten). Länge nach Bedarf, je Schenkel ≥ LEG_MIN.
  */
-function ells(area: V[], soft: { q: V[]; g: number }[], trees: SolitaireTree[], degA: number, ts: number[], degsB: number[], w: number, need: number, inward: V | null): Omit<EnsembleHouse, 'role' | 'floors'>[] {
+function ells(area: V[], soft: { q: V[]; g: number }[], trees: SolitaireTree[], degA: number, ts: number[], degsB: number[], dep: (deg: number) => number, need: number, inward: V | null): Omit<EnsembleHouse, 'role' | 'floors'>[] {
   const out: Omit<EnsembleHouse, 'role' | 'floors'>[] = [];
   const dA = dirOf(degA), nA = nrmOf(degA);
+  const wA = dep(degA);
   const inp = { area, soft, trees };
   for (const degB of degsB) {
     const delta = Math.abs(norm180(degB - degA));
     const ang = Math.min(delta, 180 - delta);
     if (ang < 75) continue;
     const dB = dirOf(degB), nB = nrmOf(degB);
+    // je Schenkel eigene Tiefe: A läuft über das Knie (Breite von B), B setzt an der Fassade von A an
+    const wB = dep(degB);
     for (const t of ts)
-      for (const [s0, s1] of freeIntervals(inp, degA, t, w)) {
-        if (s1 - s0 < LEG_MIN + w) continue;
+      for (const [s0, s1] of freeIntervals(inp, degA, t, wA)) {
+        if (s1 - s0 < LEG_MIN + wB) continue;
         for (const end of [0, 1]) {
-          // Knie: Mitte des Endquadrats von A
-          const sK = end ? s1 - w / 2 : s0 + w / 2;
+          const sK = end ? s1 - wB / 2 : s0 + wB / 2;
           const K = add(mul(dA, sK), mul(nA, t));
           const tB = dot(K, nB), sB = dot(K, dB);
-          const ivB = freeIntervals(inp, degB, tB, w).find(([a, b]) => a <= sB - w / 2 + 0.01 && b >= sB + w / 2 - 0.01);
+          const ivB = freeIntervals(inp, degB, tB, wB).find(([a, b]) => a <= sB - wA / 2 + 0.01 && b >= sB + wA / 2 - 0.01);
           if (!ivB) continue;
           const sides = inward ? [dot(inward, dB) >= 0 ? 1 : -1] : [1, -1];
           for (const sg of sides) {
-            const availB = sg > 0 ? ivB[1] - (sB + w / 2) : sB - w / 2 - ivB[0];
-            if (availB < LEG_MIN - w / 2) continue;
-            const availA = s1 - s0 - w;
-            // Bedarf: Schenkel A bis SLAB_MAX, B nimmt den Rest (mindestens LEG_MIN)
-            const len = need / w;
-            const LB = Math.max(LEG_MIN - w / 2, Math.min(availB, len / 2));
-            const LA = Math.max(LEG_MIN, Math.min(availA, SLAB_MAX - w, len - LB));
-            const a0 = end ? sK + w / 2 - (LA + w) : sK - w / 2;
-            const qa = barRect(degA, t, w, a0, a0 + LA + w);
-            const b0 = sg > 0 ? sB + w / 2 : sB - w / 2 - LB;
-            const qb = barRect(degB, tB, w, b0, b0 + LB);
-            const far = end ? add(mul(dA, a0), mul(nA, t)) : add(mul(dA, a0 + LA + w), mul(nA, t));
+            const availB = sg > 0 ? ivB[1] - (sB + wA / 2) : sB - wA / 2 - ivB[0];
+            if (availB < LEG_MIN - wA / 2) continue;
+            const availA = s1 - s0 - wB;
+            // Bedarf: B nimmt die Hälfte (mindestens LEG_MIN), A den Rest bis SLAB_MAX
+            const LB = Math.max(LEG_MIN - wA / 2, Math.min(availB, need / 2 / wB));
+            const LA = Math.max(LEG_MIN, Math.min(availA, SLAB_MAX - wB, (need - LB * wB) / wA - wB));
+            const a0 = end ? sK + wB / 2 - (LA + wB) : sK - wB / 2;
+            const qa = barRect(degA, t, wA, a0, a0 + LA + wB);
+            const b0 = sg > 0 ? sB + wA / 2 : sB - wA / 2 - LB;
+            const qb = barRect(degB, tB, wB, b0, b0 + LB);
+            const far = end ? add(mul(dA, a0), mul(nA, t)) : add(mul(dA, a0 + LA + wB), mul(nA, t));
             const tip = add(mul(dB, sg > 0 ? b0 + LB : b0), mul(nB, tB));
-            out.push({ kind: 'L', bars: [qa, qb], points: [far, K, tip], area: (LA + w) * w + LB * w });
+            out.push({ kind: 'L', bars: [qa, qb], points: [far, K, tip], widths: [wA, wB], area: (LA + wB) * wA + LB * wB });
           }
         }
       }
@@ -303,7 +310,7 @@ function ells(area: V[], soft: { q: V[]; g: number }[], trees: SolitaireTree[], 
 
 /** Kandidaten einer Rolle neben den gesetzten Häusern (E2); `f` Geschosse der Häuser ohne eigene Höhe */
 function candidates(inp: EnsembleInput, role: Role, placed: Placed, f: number, need: number): EnsembleHouse[] {
-  const w = inp.depth;
+  const dep = (deg: number) => depthFor(inp, deg);
   const floorsOf = (r: Role): number => {
     if (r.kind === 'head') return inp.hi;
     if (r.kind === 'firewall' && r.height) return Math.max(inp.lo, Math.min(inp.hi, Math.round((r.height - inp.fh.first) / inp.fh.floor) + 1));
@@ -314,7 +321,7 @@ function candidates(inp: EnsembleInput, role: Role, placed: Placed, f: number, n
   const area = inp.areaFor(d, role.kind === 'firewall');
   if (!area || area.length < 3) return [];
   const soft = placed.solids.map((q) => ({ q, g: d + MARGIN }));
-  const len = Math.max(SLAB_MIN, Math.min(SLAB_MAX, need / Math.max(1, fl) / w));
+  const lenFor = (w: number) => Math.max(SLAB_MIN, Math.min(SLAB_MAX, need / Math.max(1, fl) / w));
   const any = inp.allowed.point || inp.allowed.slab || inp.allowed.L || !!inp.allowed.U;
   const okU = !any || !!inp.allowed.U;
   const okSlab = !any || inp.allowed.slab;
@@ -333,30 +340,32 @@ function candidates(inp: EnsembleInput, role: Role, placed: Placed, f: number, n
   } else if (role.kind === 'street' || role.kind === 'firewall') {
     const e = role.edge!;
     const deg = role.deg!;
+    const w = dep(deg);
     // Lage an der eingerückten Flucht: Seite der Fläche, die der Kante am nächsten liegt
     const [t0, t1] = lateralRange(area, deg);
     const edgeT = dot(e.a, nrmOf(deg));
     const t = Math.abs(edgeT - t0) < Math.abs(edgeT - t1) ? t0 + w / 2 + 0.05 : t1 - w / 2 - 0.05;
-    if (okSlab) raw.push(...slabs(area, soft, inp.trees, deg, [t], w, len));
-    if (okU && role.kind === 'street') raw.push(...yous(area, soft, inp.trees, deg, t, w, need / fl, inwardOf(area, e)));
-    if (okL && role.kind === 'street') raw.push(...ells(area, soft, inp.trees, deg, [t], [norm180(deg + 90), ...streetDegs(inp, deg)], w, need / fl, inwardOf(area, e)));
+    if (okSlab) raw.push(...slabs(area, soft, inp.trees, deg, [t], w, lenFor(w)));
+    if (okU && role.kind === 'street') raw.push(...yous(area, soft, inp.trees, deg, t, dep, need / fl, inwardOf(area, e)));
+    if (okL && role.kind === 'street') raw.push(...ells(area, soft, inp.trees, deg, [t], [norm180(deg + 90), ...streetDegs(inp, deg)], dep, need / fl, inwardOf(area, e)));
   } else if (role.kind === 'corner') {
     const at = role.at!;
-    const reach = d + w + CORNER_REACH;
+    const reach = d + inp.depth + CORNER_REACH;
     // Schenkel an den beiden Straßen der Ecke, Knie am Auslöser
     const es = inp.site.edges.filter((e) => e.kind === 'street' && Math.min(dist(e.a, at), dist(e.b, at)) < 1);
     for (const e of es) {
       const [t0, t1] = lateralRange(area, e.dirDeg);
       const eT = dot(e.a, nrmOf(e.dirDeg));
+      const w = dep(e.dirDeg);
       const t = Math.abs(eT - t0) < Math.abs(eT - t1) ? t0 + w / 2 + 0.05 : t1 - w / 2 - 0.05;
-      raw.push(...ells(area, soft, inp.trees, e.dirDeg, [t], es.filter((o) => o !== e).map((o) => o.dirDeg).concat(norm180(e.dirDeg + 90)), w, need / fl, inwardOf(area, e)).filter((c) => dist(c.points[1], at) <= reach));
+      raw.push(...ells(area, soft, inp.trees, e.dirDeg, [t], es.filter((o) => o !== e).map((o) => o.dirDeg).concat(norm180(e.dirDeg + 90)), dep, need / fl, inwardOf(area, e)).filter((c) => dist(c.points[1], at) <= reach));
     }
   } else {
     // Füllung: Riegel in den Ordnungssystemen, Punkthäuser, Winkel
     const degs = inp.site.systems.flatMap((s) => [norm180(s), norm180(s + 90)]).slice(0, 4);
-    if (okSlab) for (const deg of degs) raw.push(...slabs(area, soft, inp.trees, deg, spread(area, deg, w, 5), w, len));
+    if (okSlab) for (const deg of degs) raw.push(...slabs(area, soft, inp.trees, deg, spread(area, deg, dep(deg), 5), dep(deg), lenFor(dep(deg))));
     if (okPt) for (const deg of degs.slice(0, 2)) raw.push(...slabs(area, soft, inp.trees, deg, spread(area, deg, POINT_SIDE, 5), POINT_SIDE, POINT_SIDE, 'point'));
-    if (okL) for (const deg of degs.slice(0, 2)) raw.push(...ells(area, soft, inp.trees, deg, spread(area, deg, w, 3), [norm180(deg + 90)], w, need / fl, null));
+    if (okL) for (const deg of degs.slice(0, 2)) raw.push(...ells(area, soft, inp.trees, deg, spread(area, deg, dep(deg), 3), [norm180(deg + 90)], dep, need / fl, null));
   }
   return raw.map((h) => ({ ...h, role, floors: fl }));
 }
@@ -365,42 +374,44 @@ function candidates(inp: EnsembleInput, role: Role, placed: Placed, f: number, n
  * U aus drei Riegeln: Rücken A an der Flucht (ganze freie Strecke bis SLAB_MAX), zwei Schenkel in Richtung degB an beiden Enden
  * nach innen (Blockrandabschnitt, offener Hof). Schenkellänge nach Bedarf, je ≥ LEG_MIN.
  */
-function yous(area: V[], soft: { q: V[]; g: number }[], trees: SolitaireTree[], degA: number, t: number, w: number, need: number, inward: V): Omit<EnsembleHouse, 'role' | 'floors'>[] {
+function yous(area: V[], soft: { q: V[]; g: number }[], trees: SolitaireTree[], degA: number, t: number, dep: (deg: number) => number, need: number, inward: V): Omit<EnsembleHouse, 'role' | 'floors'>[] {
   const out: Omit<EnsembleHouse, 'role' | 'floors'>[] = [];
   const dA = dirOf(degA), nA = nrmOf(degA);
   const degB = norm180(degA + 90);
   const dB = dirOf(degB), nB = nrmOf(degB);
+  // Rücken und Schenkel mit eigener Tiefe nach der Orientierung; der Rücken läuft über die Knie
+  const wA = dep(degA), wB = dep(degB);
   const inp = { area, soft, trees };
   const sg = dot(inward, dB) >= 0 ? 1 : -1;
-  for (const [s0, s1] of freeIntervals(inp, degA, t, w)) {
+  for (const [s0, s1] of freeIntervals(inp, degA, t, wA)) {
     const span = Math.min(s1 - s0, SLAB_MAX);
     // der Hof zwischen den Schenkeln: mindestens so breit wie tief (C4), sonst kein U
-    if (span < 2 * w + 2 * LEG_MIN) continue;
+    if (span < 2 * wB + 2 * LEG_MIN) continue;
     for (const a0 of s1 - s0 - span < 2 ? [s0] : [s0, s1 - span]) {
-      const legs: { q: V[]; tip: V; K: V; avail: number }[] = [];
-      for (const sK of [a0 + w / 2, a0 + span - w / 2]) {
+      const legs: { K: V; avail: number }[] = [];
+      for (const sK of [a0 + wB / 2, a0 + span - wB / 2]) {
         const K = add(mul(dA, sK), mul(nA, t));
         const tB = dot(K, nB), sB = dot(K, dB);
-        const iv = freeIntervals(inp, degB, tB, w).find(([a, b]) => a <= sB - w / 2 + 0.01 && b >= sB + w / 2 - 0.01);
+        const iv = freeIntervals(inp, degB, tB, wB).find(([a, b]) => a <= sB - wA / 2 + 0.01 && b >= sB + wA / 2 - 0.01);
         if (!iv) break;
-        const avail = sg > 0 ? iv[1] - (sB + w / 2) : sB - w / 2 - iv[0];
+        const avail = sg > 0 ? iv[1] - (sB + wA / 2) : sB - wA / 2 - iv[0];
         if (avail < LEG_MIN) break;
-        legs.push({ q: [], tip: K, K, avail });
+        legs.push({ K, avail });
       }
       if (legs.length < 2) continue;
-      const back = span * w;
-      const LB = Math.max(LEG_MIN, Math.min(legs[0].avail, legs[1].avail, (need / w - span) / 2));
-      const bars = [barRect(degA, t, w, a0, a0 + span)];
+      const back = span * wA;
+      const LB = Math.max(LEG_MIN, Math.min(legs[0].avail, legs[1].avail, (need - back) / 2 / wB));
+      const bars = [barRect(degA, t, wA, a0, a0 + span)];
       const pts: V[] = [];
       legs.forEach(({ K }, i) => {
         const tB = dot(K, nB), sB = dot(K, dB);
-        const b0 = sg > 0 ? sB + w / 2 : sB - w / 2 - LB;
-        bars.push(barRect(degB, tB, w, b0, b0 + LB));
+        const b0 = sg > 0 ? sB + wA / 2 : sB - wA / 2 - LB;
+        bars.push(barRect(degB, tB, wB, b0, b0 + LB));
         const tip = add(mul(dB, sg > 0 ? b0 + LB : b0), mul(nB, tB));
         if (i === 0) pts.push(tip, K);
         else pts.push(K, tip);
       });
-      out.push({ kind: 'U', bars, points: pts, area: back + 2 * LB * w });
+      out.push({ kind: 'U', bars, points: pts, widths: [wA, wB, wB], area: back + 2 * LB * wB });
     }
   }
   return out;
@@ -498,6 +509,22 @@ function coverDelta(site: SiteContext, cov: Cover, bars: V[][], gap: number, app
       }
   }
   return n;
+}
+
+/**
+ * Tiefe eines Riegels/Schenkels nach der Orientierung seiner Längsfassaden (Nutzer 14.12.2026): Fassaden nach Süd und Nord
+ * (Längsachse Ost–West) schlanker – die Nordseite bekommt Licht nur durch die Wohnung von Süden; Fassaden nach Ost und West
+ * (Längsachse Nord–Süd) tiefer – beide Seiten haben Sonne. Dazwischen nach sin² des Winkels der Achse gegen Nord, auf 0,25 m.
+ */
+export function depthFor(inp: Pick<EnsembleInput, 'depth' | 'site' | 'depthSpread'>, deg: number): number {
+  const spread = inp.depthSpread ?? DEPTH_SPREAD;
+  if (!spread) return inp.depth;
+  const n = inp.site.sun.south;
+  const L = Math.hypot(n.x, n.y) || 1;
+  const s = Math.abs(dot(dirOf(deg), { x: n.x / L, y: n.y / L }));
+  // s = 1: Achse Nord–Süd (Fassaden Ost/West) → tief; s = 0: Achse Ost–West (Fassaden Süd/Nord) → schlank
+  const w = inp.depth - spread + 2 * spread * s * s;
+  return Math.round(w * 4) / 4;
 }
 
 /**

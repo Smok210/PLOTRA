@@ -95,7 +95,15 @@ for (const c of runs) {
     const COL: Record<string, string> = { head: '#c2410c', street: '#1d4ed8', corner: '#7c3aed', firewall: '#334155', fill: '#059669' };
     ens.forEach((e: any, k: number) => {
       const p = panel(k + 1, `#${k + 1} ${e.score.toFixed(3)} GFZ ${(e.gfa / area).toFixed(2)}`, '');
-      const parts = e.houses.flatMap((h: any) => h.bars.map((q: P[]) => `<polygon points="${q.map(p.Pt).join(' ')}" fill="${COL[h.role.kind]}" fill-opacity="0.65" stroke="${COL[h.role.kind]}" stroke-width="0.3"/><text x="${p.Pt(h.points[0] ?? q[0]).split(',')[0]}" y="${p.Pt(h.points[0] ?? q[0]).split(',')[1]}" font-size="3.5" font-family="sans-serif">${h.floors}</text>`));
+      // je Körper die Tiefe (Mitte), je Haus die Geschosse (an der Mittellinie)
+      const parts = e.houses.flatMap((h: any) => h.bars.map((q: P[], bi: number) => {
+        const c = q.reduce((s0: P, pt: P) => ({ x: s0.x + pt.x / q.length, y: s0.y + pt.y / q.length }), { x: 0, y: 0 });
+        const [cx, cy] = p.Pt(c).split(',');
+        const w = h.widths?.[bi];
+        const depth = w != null ? `<text x="${cx}" y="${cy}" font-size="3" font-family="sans-serif" text-anchor="middle" dominant-baseline="middle" fill="#111">${String(w).replace('.', ',')} m</text>` : '';
+        const fl = bi === 0 ? `<text x="${p.Pt(h.points[0] ?? q[0]).split(',')[0]}" y="${p.Pt(h.points[0] ?? q[0]).split(',')[1]}" font-size="2.6" font-family="sans-serif" fill="#333">${h.floors} G</text>` : '';
+        return `<polygon points="${q.map(p.Pt).join(' ')}" fill="${COL[h.role.kind]}" fill-opacity="0.55" stroke="${COL[h.role.kind]}" stroke-width="0.3"/>${depth}${fl}`;
+      }));
       panels.push(p.svg + base(p.Pt) + parts.join(''));
     });
     const rows = Math.ceil((1 + ens.length) / 2);
