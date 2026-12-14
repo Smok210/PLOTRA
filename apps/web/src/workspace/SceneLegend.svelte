@@ -9,6 +9,7 @@
   import Legend from '../components/ui/Legend.svelte';
   import { tooltip } from '../lib/actions/tooltip';
   import { t } from '../lib/i18n/index.svelte';
+  import { formatNumber } from '../lib/util/math';
   import { layerLegends } from '../lib/scene/layers/layerLegends.svelte';
   import { storage } from '../lib/stores/ui';
   import { getWorkspace } from '../lib/workspace/context';
@@ -49,7 +50,10 @@
     if (!sheetOpen && (ws.sceneColorBy === 'function' || ws.sceneColorBy === 'unit' || ws.sceneColorBy === 'heights')) {
       const present = new Set<string>();
       for (const b of buildings) for (const md of (b.detailing.type === 'detailed' ? b.detailing.meshDatas : null) ?? []) if (md.properties?.type === 'apartment') present.add(md.properties.unitTypeName ?? 'Generic');
-      const g = colourLegend(ws.sceneColorBy, ws.buildingFunctions, unitTypeEntries(present, ws.unitAreaSpans));
+      // Nutzungen (Dok. 121): nur die im Modell vorkommenden, mit ihrer BGF
+      const used = new Map((ws.stats.uses ?? []).map((u) => [u.use, u.gfa]));
+      const fns = ws.buildingFunctions.filter((f) => used.has(f.id)).map((f) => ({ ...f, name: `${t(f.name)} · ${formatNumber(used.get(f.id) ?? 0, 0)} m²` }));
+      const g = colourLegend(ws.sceneColorBy, fns.length ? fns : ws.buildingFunctions, unitTypeEntries(present, ws.unitAreaSpans));
       if (g) out.push(g);
     }
     if (!sheetOpen && ws.sceneColorBy === 'unitSun') out.push(unitSunLegend(ws.unitSun, ws.unitSunRunning));

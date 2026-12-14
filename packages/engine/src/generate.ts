@@ -34,6 +34,7 @@ import { FUGE_ID, KEIL_ID, keilCoreDepth } from './knot.js';
 const KNOT_SEG_FLOORS = 8;
 import { plasticityOf, reliefFromRuns, type Plasticity } from './relief.js';
 import polygonClipping from 'polygon-clipping';
+import { useOf } from './uses.js';
 import { adjustFloorFunctions, assembleBuilding, segBlocksToSpecs, type AssembledBuilding, type BlockSpec } from './building.js';
 import { PLAN, resolveGlobalInputs, resolveInputs } from './defaults.js';
 import { groundFloorHeightFor } from './groundFloorHeight.js';
@@ -1114,6 +1115,9 @@ function traceOf(sink: NonNullable<typeof traceSink>, chosen: ScoredLayout, fram
  */
 export function mainUseFloors(eg: string, use: string | undefined): string[] {
   if (!use || use === 'apartments') return [eg];
+  // Hallen, Parkhaus, Einfamilienhaus, Technik: kein Laden im Erdgeschoss
+  const p = useOf(use);
+  if (p && (p.family === 'halle' || p.id === 'parking' || p.id === 'house' || p.id === 'technical')) return [use, use];
   return [eg === 'apartments' ? use : eg, use];
 }
 

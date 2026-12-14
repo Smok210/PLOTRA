@@ -65,7 +65,7 @@
     return u.map((r) => {
       const p = useOf(r.use);
       const lead = r.use === 'apartments' ? (r.leads.units ? `${formatNumber(r.leads.units, 0)} ${t('units')}` : '') : (p?.leads ?? []).filter((l) => r.leads[l.id] !== undefined).map((l) => `${formatNumber(r.leads[l.id]!, l.decimals)}${l.unit === 'M2' ? ' m²' : l.unit === 'MW' ? ' MW' : ''} ${t(l.label)}`).join(' · ');
-      return { key: r.use, label: t(fn(r.use)?.name ?? r.use), value: r.gfa, text: `${formatNumber(r.gfa, 0)} m²`, note: lead || undefined, color: fn(r.use)?.color, detail: `${formatNumber(r.floors, 0)} ${t('floors')} · ${t('{n} buildings', { n: r.buildings })}${r.parking !== null ? ` · ≈ ${formatNumber(r.parking, 0)} ${t('parking spots (guide value)')}` : ''}` };
+      return { key: r.use, label: t(fn(r.use)?.name ?? r.use), value: r.gfa, text: `${formatNumber(r.gfa, 0)} m²`, lead, color: fn(r.use)?.color, detail: `${formatNumber(r.floors, 0)} ${t('floors')} · ${t('{n} buildings', { n: r.buildings })}${r.parking !== null ? ` · ≈ ${formatNumber(r.parking, 0)} ${t('parking spots (guide value)')}` : ''}` };
     });
   });
 
@@ -186,6 +186,11 @@
       <section class="block" aria-label={t('Uses')}>
         <h3>{t('Uses')}</h3>
         <RankBars rows={useRowsChart} label={t('{term} per use', { term: T.gfa })} labelWidth="6.6rem" barHeight={12} />
+        <dl class="use-leads">
+          {#each useRowsChart.filter((r) => r.lead) as r (r.key)}
+            <dt>{r.label}</dt><dd>{r.lead}</dd>
+          {/each}
+        </dl>
         <p class="note">{t('Key figures of non-residential uses are guide values from the use profile.')}</p>
       </section>
     {/if}
@@ -624,5 +629,17 @@
     font-size: var(--ui-fs-1);
     line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
+  }
+  .use-leads {
+    display: grid;
+    grid-template-columns: 6.6rem 1fr;
+    gap: 2px 8px;
+    margin: 8px 0 0;
+    font-size: var(--fs-ui);
+    color: var(--tinte-2);
+  }
+  .use-leads dd {
+    margin: 0;
+    color: var(--tinte);
   }
 </style>

@@ -468,7 +468,7 @@
     <span class="hk-group-title">{scenarioUse ? t('Use') : t('What should be built?')}</span>
     <Select size="small" stretch ariaLabel={t('Use')} value={scenarioUse} placeholder={t('Residential (default)')} options={useOptions} onchange={(v) => pickUse(v)} disabled={locked} />
   </div>
-  {#if genPreset === 'yield'}
+  {#if genPreset === 'yield' && residential}
     <!-- 0 · Entwicklung: drei Mix-Vorschläge (höchste Ausnutzung im zulässigen Rahmen; Vorauswahl nach dem Eignungsprofil) -->
     <div class="group preset" data-preset="yield">
       <span class="hk-group-title" use:tooltip={{ text: t('Mix proposals'), description: t('Highest yield within the limits: setback areas kept, below the high-rise limit. Pick one of three unit mixes; everything stays adjustable below.') }}>{t('Mix proposals')}</span>

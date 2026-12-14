@@ -77,6 +77,8 @@ describe('Hauptnutzung im Generator', () => {
     expect(mainUseFloors('apartments', 'apartments')).toEqual(['apartments']);
     expect(mainUseFloors('apartments', 'office')).toEqual(['office', 'office']);
     expect(mainUseFloors('commercial', 'hotel')).toEqual(['commercial', 'hotel']);
+    expect(mainUseFloors('commercial', 'datacenter')).toEqual(['datacenter', 'datacenter']);
+    expect(mainUseFloors('commercial', 'parking')).toEqual(['parking', 'parking']);
   });
   it('Büro-Szenario: keine Wohnungen, Obergeschosse Büro', () => {
     const objs = gen({ use: 'office', groundFloorUse: 'apartments' });
