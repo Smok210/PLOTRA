@@ -5751,5 +5751,13 @@ const dict: Record<string, string> = {
   "Assign a use to floors": "Tilldela våningarna en användning",
   "Set the main use": "Ange huvudanvändning",
   "Parking: {n} spot(s) for non-residential uses (guide values of the use profiles).": "Parkering: {n} {n:plats|platser} för andra användningar än bostäder (riktvärden ur användningsprofilerna).",
+  "Add a volume on the roof": "Lägg en volym på taket",
+  "Add a volume on the roof…": "Lägg en volym på taket…",
+  "Draw the outline on the roof": "Rita konturen på taket",
+  "Click corners · double-click or Enter finishes · Shift: 45° steps": "Klicka hörnen · dubbelklick eller Enter avslutar · Skift: steg om 45°",
+  "Roof volume not added": "Takvolymen lades inte till",
+  "Draw the outline on the roof of the building (at least 4 m² on the roof).": "Rita konturen på byggnadens tak (minst 4 m² på taket).",
+  "The building would get more than 40 floors.": "Byggnaden skulle få fler än 40 våningar.",
+  "Plain volumes have one use; divide the building first.": "Enkla volymer har en användning; dela byggnaden först.",
 };
 export default dict;

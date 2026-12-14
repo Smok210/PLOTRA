@@ -2,7 +2,9 @@
  * Nutzungskatalog und Kennzahlen je Nutzung (Dok. 121 §14, N0): Katalog, Leitgrößen, Mix nur Wohnen, Hauptnutzung im Generator.
  */
 import { describe, expect, it } from 'vitest';
-import { generateOnParcel, computeStatistics, useBreakdown, USES, USE_ORDER, useOf, hasDwellings, leadMetrics, nonResidentialParking } from '../src/index.js';
+import { generateOnParcel, computeStatistics, useBreakdown, USES, USE_ORDER, useOf, hasDwellings, leadMetrics, nonResidentialParking, applyRoofVolume, roofOf, floorUsesOf } from '../src/index.js';
+import { offsetEdges, stackParts } from '../src/stack.js';
+import { polygonArea } from '../src/geometry.js';
 import { mainUseFloors } from '../src/generate.js';
 import type { Building } from '../src/types.js';
 import { makeZone } from './helpers.js';
@@ -101,5 +103,53 @@ describe('Hauptnutzung im Generator', () => {
     expect(nonResidentialParking([] as never).spots).toBe(0);
     const homes = gen({});
     expect(nonResidentialParking(homes.filter((o) => o.type === 'building') as never).spots).toBe(0);
+  });
+});
+
+describe('Volumen auf dem Dach (Dok. 121 §14.4)', () => {
+  it('einfaches Gebäude: zwei Hotelgeschosse mit 2 m Rücksprung, Fläche und Nutzung stimmen', () => {
+    const b = structuredClone(basic(['commercial', 'office', 'office']));
+    const roof = roofOf(b, null)!;
+    expect(roof.z).toBeCloseTo(10.5, 5);
+    const r = applyRoofVolume(b, null, offsetEdges(roof.polygon, () => 2)!, 2, 'hotel');
+    expect(r).toEqual({ ok: true, floorFrom: 3, floorTo: 4 });
+    const d = b.detailing as { floors: { functionId: string; height: number }[] };
+    expect(d.floors.map((f) => f.functionId)).toEqual(['commercial', 'office', 'office', 'hotel', 'hotel']);
+    expect(d.floors[3]!.height).toBe(3.1);
+    const st = stackParts(b)!;
+    const top = st.parts.find((p) => p.floorFrom === 3)!;
+    expect(polygonArea(top.polygon)).toBeCloseTo(36 * 11, 3);
+    // Kennzahlen: Hotel bekommt den kleineren Anteil
+    const fl = floorUsesOf(b as never);
+    expect(fl.find((f) => f.floor === 3)!.weight).toBeCloseTo((36 * 11) / (40 * 15), 3);
+  });
+
+  it('ausserhalb des Dachs: abgelehnt, Gebäude unverändert', () => {
+    const b = structuredClone(basic(['apartments', 'apartments']));
+    const r = applyRoofVolume(b, null, [{ x: 100, y: 100 }, { x: 110, y: 100 }, { x: 110, y: 110 }], 1, 'office');
+    expect(r).toEqual({ ok: false, reason: 'outside' });
+    expect((b.detailing as { floors: unknown[] }).floors.length).toBe(2);
+  });
+
+  it('detailliert: Umriss gilt nur im eigenen Abschnitt, Staffel bleibt wo sie war', () => {
+    const objs = gen({});
+    const b = structuredClone(objs.find((o): o is Building => o.type === 'building' && o.detailing.type === 'detailed' && o.detailing.blocks.length >= 2)!);
+    expect(b).toBeTruthy();
+    (b.properties as unknown as Record<string, unknown>).stack = [{ type: 'staffel', floors: 1, depth: 2 }];
+    const d = b.detailing as { blocks: { numberOfFloors: number; floorFunctionIds: string[] }[] };
+    const n0 = d.blocks[0]!.numberOfFloors;
+    const n1 = d.blocks[1]!.numberOfFloors;
+    const roof = roofOf(b, 0)!;
+    const r = applyRoofVolume(b, 0, offsetEdges(roof.polygon, () => 1.5)!, 2, 'office');
+    expect(r.ok).toBe(true);
+    expect(d.blocks[0]!.numberOfFloors).toBe(n0 + 2);
+    expect(d.blocks[0]!.floorFunctionIds.slice(-2)).toEqual(['office', 'office']);
+    expect(d.blocks[1]!.numberOfFloors).toBe(n1);
+    const st = stackParts(b)!;
+    // Abschnitt 1 hat keinen Teil mit dem Dach-Umriss von Abschnitt 0
+    const roofArea = polygonArea(st.parts.find((p) => p.blockIndex === 0 && p.floorFrom === n0)!.polygon);
+    expect(st.parts.filter((p) => p.blockIndex === 1).every((p) => Math.abs(polygonArea(p.polygon) - roofArea) > 1)).toBe(true);
+    // Staffel um zwei erhöht: das alte oberste Geschoss bleibt zurückgesetzt
+    expect((b.properties as unknown as { stack: { type: string; floors?: number }[] }).stack[0]).toMatchObject({ type: 'staffel', floors: 3 });
   });
 });

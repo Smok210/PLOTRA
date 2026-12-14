@@ -1,3 +1,7 @@
+import { blockOutline, footprintOutline, roofVolumeOutline, stackOps, stackParts, type StackOp } from './stack.js';
+import type { Building } from './types.js';
+import type { V } from './geometry.js';
+import { polygonArea } from './geometry.js';
 /**
  * Nutzungskatalog (Dok. 121 §4, §14.1): Nutzung je Geschoss als Profil mit Farbe, Geschosshöhen, NUF/BGF, Leitgröße und
  * Stellplatz-Richtwert. IDs englisch wie die vorhandenen Nutzungen des Projekts ('apartments', 'commercial', 'other');
@@ -317,6 +321,30 @@ const len = (pts: { x: number; y: number }[]) => pts.reduce((s, p, i) => (i ? s 
  * (gleiches Gewicht), Volumen als ein Stapel. Ohne Angabe: EG Gewerbe, darüber Wohnen wie in der Engine.
  */
 export function floorUsesOf(b: BuildingLike): FloorUse[] {
+  const out = floorUsesFlat(b);
+  // gestapelte Geschosse (aufgesetzte Volumen, Staffel, Rücksprung): Gewicht = Fläche des Stapelteils statt des Grundumrisses
+  let st: ReturnType<typeof stackParts> = null;
+  try {
+    st = (b as { properties?: { stack?: unknown } }).properties?.stack ? stackParts(b as never) : null;
+  } catch {
+    st = null;
+  }
+  if (!st) return out;
+  const areaAt = new Map<string, number>();
+  for (const p of st.parts) for (let k = p.floorFrom; k <= p.floorTo; k++) areaAt.set(`${p.blockIndex}:${k}`, polygonArea(p.polygon));
+  const base = new Map<string, number>();
+  for (const p of st.parts) if (!p.modified) base.set(String(p.blockIndex), polygonArea(p.polygon));
+  return out.map((f) => {
+    const a = areaAt.get(`${f.blockIndex}:${f.floor}`);
+    if (a === undefined) return f;
+    // detailliert: Gewicht ist schon eine Fläche; einfach: Gewicht 1 je Regelgeschoss → Anteil an der Grundfläche
+    if (f.blockIndex !== null) return { ...f, weight: a };
+    const b0 = base.get('null') ?? a;
+    return { ...f, weight: b0 > 0 ? a / b0 : 1 };
+  });
+}
+
+function floorUsesFlat(b: BuildingLike): FloorUse[] {
   const d = b.detailing;
   const out: FloorUse[] = [];
   if (d.type === 'detailed' && d.blocks) {
@@ -415,4 +443,71 @@ export function nonResidentialParking(buildings: BuildingLike[], params?: Record
     }
   }
   return { spots: Math.ceil(spots), byUse };
+}
+
+/** alle Geschoss-Nutzungen eines Abschnitts (fehlende wie adjustFloorFunctions: letztes wiederholen, über Gewerbe Wohnen) */
+export function fullUseIds(ids: readonly string[] | undefined, n: number): string[] {
+  const out: string[] = [];
+  const last = ids?.length ? ids[ids.length - 1]! : undefined;
+  for (let k = 0; k < Math.max(1, n); k++) out.push(ids?.[k] ?? (!last ? (k === 0 ? 'commercial' : 'apartments') : last === 'commercial' ? 'apartments' : last));
+  return out;
+}
+
+/** Dachumriss eines Abschnitts (bzw. des Gebäudes) in lokalen Koordinaten und Höhe seiner Oberkante */
+export function roofOf(b: Building, blockIndex: number | null): { polygon: V[]; z: number } | null {
+  const st = stackParts(b);
+  const d = b.detailing;
+  const bi = d.type === 'detailed' ? (blockIndex ?? 0) : null;
+  if (st) {
+    const ps = st.parts.filter((p) => p.blockIndex === bi);
+    const top = ps.reduce((m, p) => (p.floorTo > (m?.floorTo ?? -1) ? p : m), undefined as (typeof ps)[number] | undefined);
+    if (top) return { polygon: top.polygon, z: top.z1 };
+  }
+  if (d.type === 'detailed') {
+    const bl = d.blocks[bi ?? 0];
+    if (!bl) return null;
+    const width = b.footprint.type === 'polyline' ? b.footprint.width : 13;
+    const top = (bl.zOffset ?? 0) + bl.firstFloorHeight + Math.max(0, bl.numberOfFloors - 1) * bl.floorHeight;
+    return { polygon: blockOutline(bl, width), z: top };
+  }
+  const poly = footprintOutline(b.footprint);
+  if (poly.length < 3) return null;
+  const z = d.type === 'basic' ? d.floors.reduce((s2, f) => s2 + f.height, 0) : d.height;
+  return { polygon: poly, z };
+}
+
+export type RoofVolumeResult = { ok: true; floorFrom: number; floorTo: number } | { ok: false; reason: 'outside' | 'volume' | 'tooHigh' };
+
+/**
+ * Aufgesetztes Volumen (Dok. 121 §14.4): `floors` neue Geschosse mit Nutzung `use` und dem gezeichneten Umriss (lokale Koordinaten,
+ * auf das Dach zugeschnitten) auf den Abschnitt `blockIndex`. Gespeichert als Stapel-Operation `polygon` (mit Abschnittsbezug)
+ * plus Geschosse mit Nutzung; ein vorhandenes Staffelgeschoss bleibt, wo es war. Ändert `b`.
+ */
+export function applyRoofVolume(b: Building, blockIndex: number | null, drawn: readonly V[], floors: number, use: string): RoofVolumeResult {
+  const d = b.detailing;
+  if (d.type === 'volume') return { ok: false, reason: 'volume' };
+  const roof = roofOf(b, blockIndex);
+  const outline = roof ? roofVolumeOutline(drawn, roof.polygon) : null;
+  if (!outline) return { ok: false, reason: 'outside' };
+  const n = Math.max(1, Math.min(20, Math.round(floors)));
+  const ops: StackOp[] = stackOps(b).map((o) => (o.type === 'staffel' ? { ...o, floors: o.floors + n } : o));
+  let from: number;
+  if (d.type === 'detailed') {
+    const bi = blockIndex ?? 0;
+    const bl = d.blocks[bi];
+    if (!bl) return { ok: false, reason: 'outside' };
+    if (bl.numberOfFloors + n > 40) return { ok: false, reason: 'tooHigh' };
+    from = bl.numberOfFloors;
+    bl.floorFunctionIds = [...fullUseIds(bl.floorFunctionIds, bl.numberOfFloors), ...Array.from({ length: n }, () => use)];
+    bl.numberOfFloors += n;
+    ops.push({ type: 'polygon', fromFloor: from, toFloor: from + n - 1, polygon: outline, block: bi });
+  } else {
+    if (d.floors.length + n > 40) return { ok: false, reason: 'tooHigh' };
+    from = d.floors.length;
+    const h = useOf(use)?.floorHeight.regular ?? d.floors[d.floors.length - 1]?.height ?? 3;
+    d.floors = [...d.floors, ...Array.from({ length: n }, () => ({ height: h, functionId: use }))];
+    ops.push({ type: 'polygon', fromFloor: from, toFloor: from + n - 1, polygon: outline });
+  }
+  (b.properties as unknown as Record<string, unknown>).stack = ops;
+  return { ok: true, floorFrom: from, floorTo: from + n - 1 };
 }

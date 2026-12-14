@@ -45,7 +45,7 @@ import { computeApi, evaluationApi, projectApi, type ContextSolidJson, type Setb
 import { fetchMapboxRoads, normalizeContextBuildings, normalizeContextTrees } from '../scene/contextData';
 import { ApiError, Status } from '../api/http';
 import { computeScenarioStatistics, type ScenarioStatistics } from './statistics';
-import { applyFloorUse, type FloorSelection } from './floorUse';
+import { applyFloorUse, applyRoofVolume, type FloorSelection, type RoofVolumeResult } from './floorUse';
 import { GENERATED_TYPES, inZone, pushVariant, replaceZoneObjects, shapeCounts, type VariantHistory } from './variantHistory';
 import { deepClone } from '../util/math';
 import { withFloors, type FloorChange } from './sunImprove';
@@ -682,6 +682,38 @@ export class WorkspaceStore {
     if (b.detailing.type === 'detailed') return this.regenerateBuilding(b, { changedParameter: 'floors' });
     this.update(buildingId, () => b);
     return true;
+  }
+
+  /** Volumen auf dem Dach (Dok. 121 §14.4): Zeichenmodus, gezeichnet in Viewport.svelte */
+  roofDraw = $state<{ buildingId: string; blockIndex: number | null; floors: number; use: string } | null>(null);
+
+  /** Zeichnen auf dem Dach starten: Abschnitt (sonst der höchste), Nutzung des obersten Geschosses, zwei Geschosse */
+  startRoofDraw(buildingId: string, blockIndex: number | null = null) {
+    const o = this.objects.find((x) => x.id === buildingId);
+    if (!o || o.type !== 'building' || o.properties?.isLocked || this.readOnly) return;
+    const d = (o as BuildingObject).detailing;
+    let bi: number | null = null;
+    let use = 'apartments';
+    if (d.type === 'detailed') {
+      bi = blockIndex ?? d.blocks.reduce((m, bl, i) => (bl.numberOfFloors > (d.blocks[m]?.numberOfFloors ?? -1) ? i : m), 0);
+      const bl = d.blocks[bi];
+      use = bl?.floorFunctionIds?.[bl.numberOfFloors - 1] ?? bl?.floorFunctionIds?.[bl.floorFunctionIds.length - 1] ?? 'apartments';
+    } else if (d.type === 'basic') use = d.floors[d.floors.length - 1]?.functionId ?? 'apartments';
+    else return;
+    this.useMenuOpen = false;
+    this.roofDraw = { buildingId, blockIndex: bi, floors: 2, use };
+  }
+
+  /** aufgesetztes Volumen anlegen (Planbefehl addRoofVolume); ein Undo-Schritt. Rückgabe: Grund bei Fehlschlag */
+  async addRoofVolume(buildingId: string, blockIndex: number | null, drawn: Point2[], floors: number, use: string): Promise<RoofVolumeResult> {
+    const o = this.objects.find((x) => x.id === buildingId);
+    if (!o || o.type !== 'building' || o.properties?.isLocked || this.readOnly) return { ok: false, reason: 'outside' };
+    const b = deepClone($state.snapshot(o) as BuildingObject);
+    const r = applyRoofVolume(b, blockIndex, drawn, floors, use);
+    if (!r.ok) return r;
+    if (b.detailing.type === 'detailed') await this.regenerateBuilding(b, { changedParameter: 'floors' });
+    else this.update(buildingId, () => b);
+    return r;
   }
 
   /** Hauptnutzung der Variante (Dok. 121 §5): fehlt = noch nicht gefragt (Wohnen) */

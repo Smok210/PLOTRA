@@ -5751,5 +5751,13 @@ const dict: Record<string, string> = {
   "Assign a use to floors": "Functie aan verdiepingen toewijzen",
   "Set the main use": "Hoofdfunctie instellen",
   "Parking: {n} spot(s) for non-residential uses (guide values of the use profiles).": "Parkeren: {n} {n:plaats|plaatsen} voor niet-woonfuncties (richtwaarden van de functieprofielen).",
+  "Add a volume on the roof": "Volume op het dak zetten",
+  "Add a volume on the roof…": "Volume op het dak zetten…",
+  "Draw the outline on the roof": "Teken de omtrek op het dak",
+  "Click corners · double-click or Enter finishes · Shift: 45° steps": "Klik de hoeken · dubbelklik of Enter sluit · Shift: stappen van 45°",
+  "Roof volume not added": "Dakvolume niet toegevoegd",
+  "Draw the outline on the roof of the building (at least 4 m² on the roof).": "Teken de omtrek op het dak van het gebouw (minstens 4 m² op het dak).",
+  "The building would get more than 40 floors.": "Het gebouw zou meer dan 40 verdiepingen krijgen.",
+  "Plain volumes have one use; divide the building first.": "Eenvoudige volumes hebben één functie; deel het gebouw eerst.",
 };
 export default dict;

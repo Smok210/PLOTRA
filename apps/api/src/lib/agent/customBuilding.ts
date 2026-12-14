@@ -22,7 +22,7 @@ export const stackOpSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('ruecksprung'), fromFloor: z.number().int().min(1).max(100), depth: z.number().min(0.3).max(20), sides: z.array(z.enum(SIDES)).max(4).optional() }).strict(),
   z.object({ type: z.literal('auskragung'), fromFloor: z.number().int().min(1).max(100), depth: z.number().min(0.3).max(10), sides: z.array(z.enum(SIDES)).max(4).optional() }).strict(),
   z.object({ type: z.literal('drehung'), degPerFloor: z.number().min(-45).max(45), fromFloor: z.number().int().min(0).max(100).optional() }).strict(),
-  z.object({ type: z.literal('polygon'), fromFloor: z.number().int().min(0).max(100), toFloor: z.number().int().min(0).max(100).optional(), polygon: z.array(pt).min(3).max(200) }).strict(),
+  z.object({ type: z.literal('polygon'), fromFloor: z.number().int().min(0).max(100), toFloor: z.number().int().min(0).max(100).optional(), polygon: z.array(pt).min(3).max(200), block: z.number().int().min(0).max(500).optional() }).strict(),
 ]);
 export const stackSchema = z.array(stackOpSchema).max(12);
 

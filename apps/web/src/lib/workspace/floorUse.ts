@@ -2,7 +2,7 @@
  * Nutzung je Geschoss (Dok. 121 §5a, N0b): Geschosse eines Gebäudes mit Höhenlage und Nutzung, Geschoss unter einer Höhe,
  * Zuweisen einer Nutzung an Geschosse. Rein rechnend – die Szene liefert die Trefferhöhe, der Store wendet die Änderung an.
  */
-import type { BuildingObject } from '../types';
+import type { BuildingObject, Point2 } from '../types';
 
 export interface FloorSlot {
   /** Hausabschnitt (detailliert) oder null */
@@ -125,3 +125,10 @@ export function useRuns(slots: readonly FloorSlot[]): { use: string; from: numbe
   }
   return runs;
 }
+
+// Volumen auf dem Dach (Dok. 121 §14.4): Logik in der Engine, damit App und KI-Befehl (apps/api useTools.ts) gleich rechnen
+import { roofOf as roofOfEngine, applyRoofVolume as applyRoofVolumeEngine, type RoofVolumeResult } from '@plotra/engine/uses';
+export type { RoofVolumeResult };
+export const roofOf = (b: BuildingObject, blockIndex: number | null): { polygon: Point2[]; z: number } | null => roofOfEngine(b as never, blockIndex);
+export const applyRoofVolume = (b: BuildingObject, blockIndex: number | null, drawn: readonly Point2[], floors: number, use: string): RoofVolumeResult =>
+  applyRoofVolumeEngine(b as never, blockIndex, drawn, floors, use);

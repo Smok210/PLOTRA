@@ -5751,5 +5751,13 @@ const dict: Record<string, string> = {
   "Assign a use to floors": "Przypisz funkcję kondygnacjom",
   "Set the main use": "Ustaw funkcję główną",
   "Parking: {n} spot(s) for non-residential uses (guide values of the use profiles).": "Parkowanie: {n} {n:miejsce|miejsc} dla funkcji niemieszkalnych (wartości orientacyjne profili funkcji).",
+  "Add a volume on the roof": "Dodaj bryłę na dachu",
+  "Add a volume on the roof…": "Dodaj bryłę na dachu…",
+  "Draw the outline on the roof": "Narysuj obrys na dachu",
+  "Click corners · double-click or Enter finishes · Shift: 45° steps": "Klikaj narożniki · dwuklik lub Enter kończy · Shift: kroki co 45°",
+  "Roof volume not added": "Nie dodano bryły na dachu",
+  "Draw the outline on the roof of the building (at least 4 m² on the roof).": "Narysuj obrys na dachu budynku (co najmniej 4 m² na dachu).",
+  "The building would get more than 40 floors.": "Budynek miałby ponad 40 kondygnacji.",
+  "Plain volumes have one use; divide the building first.": "Proste bryły mają jedną funkcję; najpierw podziel budynek.",
 };
 export default dict;

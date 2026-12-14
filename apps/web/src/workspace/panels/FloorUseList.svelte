@@ -1,6 +1,7 @@
 <script lang="ts">
   // Geschossstapel mit Nutzung (Dok. 121 §14.2): je Abschnitt die Geschosse gleicher Nutzung als Zeile, oben das oberste.
   // Klick wählt die Geschosse im 3D (Farbmodus Nutzung), danach weist das Nutzungsmenü (Taste U) zu.
+  import Button from '../../components/ui/Button.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
   import { floorSlots, useRuns } from '../../lib/workspace/floorUse';
   import { t } from '../../lib/i18n/index.svelte';
@@ -43,6 +44,9 @@
     </ul>
   {/each}
   <p class="hint">{t('Click to select the floors in 3D, then press U to assign a use.')}</p>
+  {#if building.detailing.type !== 'volume'}
+    <Button size="small" variant="ghost" icon="plus" disabled={ws.readOnly || !!building.properties?.isLocked} onclick={() => ws.startRoofDraw(building.id, ws.selectedFloors?.buildingId === building.id ? ws.selectedFloors.blockIndex : null)}>{t('Add a volume on the roof…')}</Button>
+  {/if}
 </div>
 
 <style>

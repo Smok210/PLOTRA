@@ -110,6 +110,7 @@
     update_building: 'Change the building',
     set_floor_use: 'Assign a use to floors',
     set_scenario_use: 'Set the main use',
+    add_roof_volume: 'Add a volume on the roof',
     set_facade_design: 'Design the facade',
     generate_zone: 'Generate buildings on the zone',
     section_to_tower: 'Turn a section into a point house',

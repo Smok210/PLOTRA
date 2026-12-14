@@ -82,7 +82,8 @@
   import { mapPaletteFor, type ModelStyle } from '../lib/mapPalette';
   import { queryClient, qk } from '../lib/query';
   import { garageTick } from '../lib/engine/garageJobs.svelte';
-  import { floorAt, floorSlots, nextFloorSelection, type FloorSelection } from '../lib/workspace/floorUse';
+  import { floorAt, floorSlots, nextFloorSelection, roofOf, type FloorSelection } from '../lib/workspace/floorUse';
+  import { toast as uiToast } from '../lib/stores/ui';
   import { useDrag, USE_MIME, endUseDrag } from '../lib/workspace/useDrag.svelte';
   import { floorUsesOf, useOf } from '@plotra/engine/uses';
 
@@ -1774,6 +1775,8 @@
       return;
     }
     if (!view || e.button !== 0 || ws.readOnly) return;
+    // Volumen auf dem Dach zeichnen: Klicks zählen erst beim Loslassen (Ziehen dreht die Ansicht)
+    if (ws.roofDraw) return;
     // grab an edit handle (height arrow, section arrow, footprint corner)
     if (ws.tool === 'select' && ws.transformMode === 'none') {
       const h = view.handleAt(e.clientX, e.clientY);
@@ -1988,6 +1991,10 @@
 
   function onPointerMove(e: PointerEvent) {
     if (!view) return;
+    if (ws.roofDraw) {
+      roofMove(e);
+      return;
+    }
     if (view.walking) {
       if (lookFrom) {
         view.walkLook(e.clientX - lookFrom.x, e.clientY - lookFrom.y);
@@ -2068,6 +2075,12 @@
     if (view.walking) {
       lookFrom = null;
       down = null;
+      return;
+    }
+    if (ws.roofDraw) {
+      const moved = down ? Math.hypot(e.clientX - down.x, e.clientY - down.y) : 99;
+      down = null;
+      if (moved <= 5 && e.button === 0) roofClick(e);
       return;
     }
     if (ws.walkMode === 'placing') {
@@ -2265,7 +2278,10 @@
     const fpW = b.footprint.type === 'polyline' ? b.footprint.width : 13;
     const polygon = bl ? blockPolygon(bl, fpW) : footprintPolygon(b.footprint);
     const slots = floorSlots(b, f.blockIndex);
-    view.setFloorHighlight({ objectId: b.id, boxes: slots.filter((s) => f.floors.includes(s.floor)).map((s) => ({ polygon, z0: s.z0, z1: s.z1 })) });
+    // gestapelte Geschosse (aufgesetztes Volumen, Staffel): Umriss des Stapelteils
+    const st = stackParts(b as never);
+    const outlineAt = (k: number) => st?.parts.find((p) => p.blockIndex === (b.detailing.type === 'detailed' ? f.blockIndex : null) && k >= p.floorFrom && k <= p.floorTo)?.polygon ?? polygon;
+    view.setFloorHighlight({ objectId: b.id, boxes: slots.filter((s) => f.floors.includes(s.floor)).map((s) => ({ polygon: outlineAt(s.floor), z0: s.z0, z1: s.z1 })) });
   });
 
   /** zweiter Klick auf ein gewähltes Gebäude wählt den Hausabschnitt unter dem Mauszeiger (sectionFocus) */
@@ -2277,8 +2293,147 @@
   }
 
   function onDblClick() {
+    if (ws.roofDraw) {
+      void roofFinish();
+      return;
+    }
     draw?.dblclick();
   }
+
+  // ---------------- Volumen auf dem Dach (Dok. 121 §14.4) ----------------
+  let roofPts = $state<Point2[]>([]);
+  let roofCursor = $state<Point2 | null>(null);
+  const roofTarget = $derived.by(() => {
+    const r = ws.roofDraw;
+    const b = r ? ws.objects.find((o) => o.id === r.buildingId) : undefined;
+    if (!r || b?.type !== 'building') return null;
+    const roof = roofOf(b as BuildingObject, r.blockIndex);
+    if (!roof) return null;
+    const d = b.detailing;
+    // neue Geschosse: Regelhöhe des Abschnitts (detailliert) bzw. Geschosshöhe der Nutzung
+    const fh = d.type === 'detailed' ? (d.blocks[r.blockIndex ?? 0]?.floorHeight ?? 3) : useFloorHeight(r.use, 3);
+    return { b: b as BuildingObject, roof, fh, r };
+  });
+  /** Fangen: Dachecken, erster Punkt (schließt), Dachkanten; Umschalt: Winkel in 45°-Schritten zur ersten Dachkante */
+  function roofSnap(e: { clientX: number; clientY: number; shiftKey: boolean }): { p: Point2; closes: boolean } | null {
+    const tg = roofTarget;
+    if (!tg || !view) return null;
+    const id = tg.b.id;
+    const raw = view.buildingPlanePoint(e.clientX, e.clientY, id, tg.roof.z);
+    if (!raw) return null;
+    const near = (q: Point2) => {
+      const s = view!.buildingPointToScreen(id, q, tg.roof.z);
+      return s ? Math.hypot(s.x - e.clientX, s.y - e.clientY) <= 12 : false;
+    };
+    if (roofPts.length >= 3 && near(roofPts[0]!)) return { p: roofPts[0]!, closes: true };
+    const poly = tg.roof.polygon;
+    for (const q of poly) if (near(q)) return { p: { ...q }, closes: false };
+    let p = raw;
+    const last = roofPts[roofPts.length - 1];
+    if (e.shiftKey && last) {
+      const a0 = Math.atan2(poly[1]!.y - poly[0]!.y, poly[1]!.x - poly[0]!.x);
+      const len = Math.hypot(raw.x - last.x, raw.y - last.y);
+      const ang = Math.round((Math.atan2(raw.y - last.y, raw.x - last.x) - a0) / (Math.PI / 4)) * (Math.PI / 4) + a0;
+      p = { x: last.x + Math.cos(ang) * len, y: last.y + Math.sin(ang) * len };
+    } else {
+      for (let i = 0; i < poly.length; i++) {
+        const a = poly[i]!;
+        const c = poly[(i + 1) % poly.length]!;
+        const dx = c.x - a.x;
+        const dy = c.y - a.y;
+        const L2 = dx * dx + dy * dy || 1;
+        const u = Math.max(0, Math.min(1, ((raw.x - a.x) * dx + (raw.y - a.y) * dy) / L2));
+        const q = { x: a.x + u * dx, y: a.y + u * dy };
+        if (near(q)) {
+          p = q;
+          break;
+        }
+      }
+    }
+    return { p: { x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100 }, closes: false };
+  }
+  function roofLabel(x: number, y: number) {
+    const tg = roofTarget;
+    if (!tg) return;
+    const pts = roofCursor ? [...roofPts, roofCursor] : roofPts;
+    const area = pts.length >= 3 ? Math.abs(pts.reduce((s, p, i) => s + p.x * pts[(i + 1) % pts.length]!.y - pts[(i + 1) % pts.length]!.x * p.y, 0)) / 2 : 0;
+    const name = ws.buildingFunctions.find((f) => f.id === tg.r.use)?.name ?? tg.r.use;
+    editLabel = { x, y, text: `+${tg.r.floors} ${t(name)}${area > 0 ? ` · ${formatNumber(area, 0)} m²` : ''}` };
+  }
+  function roofMove(e: PointerEvent) {
+    const s = roofSnap(e);
+    roofCursor = s?.p ?? null;
+    roofLabel(e.clientX, e.clientY);
+  }
+  function roofClick(e: PointerEvent) {
+    const s = roofSnap(e);
+    if (!s) return;
+    if (s.closes) {
+      void roofFinish();
+      return;
+    }
+    const last = roofPts[roofPts.length - 1];
+    if (last && Math.hypot(last.x - s.p.x, last.y - s.p.y) < 0.05) return;
+    roofPts = [...roofPts, s.p];
+  }
+  function roofCancel() {
+    ws.roofDraw = null;
+  }
+  async function roofFinish() {
+    const tg = roofTarget;
+    const pts = roofPts;
+    if (!tg || pts.length < 3) return;
+    ws.roofDraw = null;
+    const r = await ws.addRoofVolume(tg.b.id, tg.r.blockIndex, pts, tg.r.floors, tg.r.use);
+    if (!r.ok)
+      uiToast(
+        'warning',
+        t('Roof volume not added'),
+        r.reason === 'outside' ? t('Draw the outline on the roof of the building (at least 4 m² on the roof).') : r.reason === 'tooHigh' ? t('The building would get more than 40 floors.') : t('Plain volumes have one use; divide the building first.')
+      );
+    else {
+      if (ws.sceneColorBy !== 'function') ws.colorBy = 'function';
+      ws.selectedId = tg.b.id;
+      ws.floorSelection = { buildingId: tg.b.id, blockIndex: tg.b.detailing.type === 'detailed' ? (tg.r.blockIndex ?? 0) : null, floors: Array.from({ length: r.floorTo - r.floorFrom + 1 }, (_, k) => r.floorFrom + k) };
+    }
+  }
+  // Zustand beim Start/Ende des Modus zurücksetzen, Vorschau zeichnen
+  $effect(() => {
+    if (!ws.roofDraw) {
+      roofPts = [];
+      roofCursor = null;
+      editLabel = null;
+      view?.setRoofDraft(null);
+    }
+  });
+  $effect(() => {
+    const tg = roofTarget;
+    if (!view || !tg) return;
+    view.setRoofDraft({ objectId: tg.b.id, points: $state.snapshot(roofPts), cursor: roofCursor ? { ...roofCursor } : null, z0: tg.roof.z, z1: tg.roof.z + tg.r.floors * tg.fh, closed: false });
+  });
+  // Tasten im Zeichenmodus (vor den Tasten des Arbeitsbereichs): Enter fertig, Esc abbrechen, Rücktaste letzter Punkt, ↑/↓ Geschosse
+  $effect(() => {
+    if (!ws.roofDraw) return;
+    const onKey = (e: KeyboardEvent) => {
+      const r = ws.roofDraw;
+      if (!r) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      let used = true;
+      if (e.key === 'Escape') roofCancel();
+      else if (e.key === 'Enter') void roofFinish();
+      else if (e.key === 'Backspace' || e.key === 'Delete') roofPts = roofPts.slice(0, -1);
+      else if (e.key === 'ArrowUp') ws.roofDraw = { ...r, floors: Math.min(20, r.floors + 1) };
+      else if (e.key === 'ArrowDown') ws.roofDraw = { ...r, floors: Math.max(1, r.floors - 1) };
+      else used = false;
+      if (used) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  });
 
   // Straßenansicht (Dok. 76 §21): Standpunkt auf Augenhöhe in der Straße vor dem Gebäude, Blick auf das Gebäude
   $effect(() => {

@@ -3182,7 +3182,80 @@ export class SceneView {
     this.explodeView.invalidate();
     // gewählte Geschosse (Dok. 121 N0b) sitzen in der Gebäudegruppe und gehen mit dem Neuaufbau verloren
     if (this.floorHighlight) this.drawFloorHighlight();
+    if (this.roofDraft) this.drawRoofDraft();
     this.dirty = true;
+  }
+
+  // ---------------- Volumen auf dem Dach zeichnen (Dok. 121 §14.4) ----------------
+  private roofDraft: { objectId: string; points: Point2[]; cursor: Point2 | null; z0: number; z1: number; closed: boolean } | null = null;
+
+  /** Punkt unter dem Mauszeiger auf der waagerechten Ebene in Höhe `z` des Gebäudes (lokale Planmeter des Gebäudes) */
+  buildingPlanePoint(clientX: number, clientY: number, objectId: string, z: number): Point2 | null {
+    const g = this.objectGroups.get(objectId);
+    if (!g) return null;
+    this.raycaster.setFromCamera(this.ndc(clientX, clientY), this.camera);
+    const inv = g.matrixWorld.clone().invert();
+    const ray = this.raycaster.ray.clone().applyMatrix4(inv);
+    const v = new THREE.Vector3();
+    if (!ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -z), v)) return null;
+    return { x: v.x, y: -v.z };
+  }
+
+  /** lokaler Planpunkt des Gebäudes → Bildschirm (für Fangen und Beschriftung) */
+  buildingPointToScreen(objectId: string, p: Point2, z: number): { x: number; y: number } | null {
+    const g = this.objectGroups.get(objectId);
+    if (!g) return null;
+    const w = g.localToWorld(new THREE.Vector3(p.x, z, -p.y)).project(this.camera);
+    const r = this.renderer.domElement.getBoundingClientRect();
+    return { x: r.left + ((w.x + 1) / 2) * r.width, y: r.top + ((1 - w.y) / 2) * r.height };
+  }
+
+  /** Vorschau des aufgesetzten Volumens: Linienzug der Punkte (+ Cursor) und ab drei Punkten der Körper; null räumt ab */
+  setRoofDraft(d: { objectId: string; points: Point2[]; cursor: Point2 | null; z0: number; z1: number; closed: boolean } | null) {
+    if (JSON.stringify(d) === JSON.stringify(this.roofDraft)) return;
+    this.clearRoofDraft();
+    this.roofDraft = d;
+    if (d) this.drawRoofDraft();
+    this.dirty = true;
+  }
+
+  private clearRoofDraft() {
+    for (const g of this.objectGroups.values())
+      for (const c of g.children.filter((x) => x.userData.roofDraft)) {
+        g.remove(c);
+        disposeObject(c);
+      }
+  }
+
+  private drawRoofDraft() {
+    const d = this.roofDraft;
+    const g = d ? this.objectGroups.get(d.objectId) : undefined;
+    if (!d || !g) return;
+    const pts = d.cursor && !d.closed ? [...d.points, d.cursor] : d.points;
+    const edges: number[] = [];
+    const y = d.z0 + 0.03;
+    for (let i = 1; i < pts.length; i++) edges.push(pts[i - 1].x, y, -pts[i - 1].y, pts[i].x, y, -pts[i].y);
+    if (pts.length >= 3) {
+      const geo = extrude(pts, Math.max(0.1, d.z1 - d.z0), d.z0);
+      if (geo) {
+        const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: sceneTheme.lineSel, transparent: true, opacity: 0.25, depthWrite: false }));
+        m.userData.roofDraft = true;
+        m.renderOrder = 6;
+        g.add(m);
+        SceneView.edgeSegments(geo.index ? geo.toNonIndexed() : geo, edges);
+      }
+    }
+    if (edges.length) {
+      const l = this.lineSegments(edges, 'edge');
+      const mat = (l as LineSegments2).material as LineMaterial;
+      mat.color.setHex(sceneTheme.lineSel);
+      mat.linewidth = this.selLineWidth(true);
+      mat.opacity = 1;
+      mat.depthTest = false;
+      l.renderOrder = 7;
+      l.userData.roofDraft = true;
+      g.add(l);
+    }
   }
 
   // ---------------- Geschosse wählen (Dok. 121 §5a, N0b) ----------------

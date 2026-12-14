@@ -52,6 +52,12 @@
           <span class="swatch" style:background={colorOf(f.id)} aria-hidden="true"></span><span class="p-punkt-text">{t(f.name)}</span>
         </MenuePunkt>
       {/each}
+      {#if building.detailing.type !== 'volume'}
+        <DropdownMenu.Separator class="p-trenner" />
+        <MenuePunkt onSelect={() => ws.startRoofDraw(building!.id, floors?.blockIndex ?? null)}>
+          <span class="p-punkt-text">{t('Add a volume on the roof…')}</span>
+        </MenuePunkt>
+      {/if}
       {#if !floors && ws.sceneColorBy === 'function'}
         <div class="hint">{t('Click a floor of the selected building to change only that floor; Shift+click selects a range.')}</div>
       {:else if !floors}

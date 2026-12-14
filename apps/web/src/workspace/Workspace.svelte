@@ -15,6 +15,7 @@
   import ParcelBar from './ParcelBar.svelte';
   import ViewToolbar from './ViewToolbar.svelte';
   import SceneLegend from './SceneLegend.svelte';
+  import RoofVolumeBar from './RoofVolumeBar.svelte';
   import GenSearch from './GenSearch.svelte';
   import SceneFigures from './SceneFigures.svelte';
   import { objectLabel } from '../lib/workspace/factory';
@@ -812,6 +813,7 @@
             <ViewToolbar />
             <SceneLegend />
           {/if}
+          <RoofVolumeBar />
         {/if}
 
         {#if floatingOpen}
