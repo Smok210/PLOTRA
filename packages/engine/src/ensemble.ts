@@ -120,6 +120,8 @@ const HEAD_MAX_DEG = 65;
 const CORNER_REACH = 10;
 /** Gegenwinkel: Knie so weit (m) von der Ecke nach innen versuchen (spitze Ecken, schräge Nachbarkanten) */
 const KNEE_SHIFTS = [0, 8, 15];
+/** Riegel → Winkel: für so viele der besten fertigen Ensembles */
+const WRAP_TOP = 16;
 /** Endauswahl: andere Rollen dürfen so viel schlechter sein als das beste Ensemble */
 const PICK_SLACK = 0.06;
 /** Grundflächenzahl, um die herum die Geschosszahlen der Suche liegen */
@@ -215,7 +217,7 @@ function slabs(area: V[], soft: { q: V[]; g: number }[], trees: SolitaireTree[],
   const d = dirOf(deg);
   const n = nrmOf(deg);
   for (const t of ts)
-    for (const [s0, s1] of freeIntervals({ area, soft, trees }, deg, t, w)) {
+    for (const [s0, s1] of joined(freeIntervals({ area, soft, trees }, deg, t, w))) {
       const L = Math.min(s1 - s0, len);
       if (L < (kind === 'point' ? w - 0.5 : SLAB_MIN)) continue;
       const starts = s1 - s0 - L < 2 ? [s0] : [s0, s1 - L, (s0 + s1 - L) / 2];
@@ -293,14 +295,14 @@ function ells(area: V[], soft: { q: V[]; g: number }[], trees: SolitaireTree[], 
     // je Schenkel eigene Tiefe: A läuft über das Knie (Breite von B), B setzt an der Fassade von A an
     const wB = dep(degB);
     for (const t of ts)
-      for (const [s0, s1] of freeIntervals(inp, degA, t, wA)) {
+      for (const [s0, s1] of joined(freeIntervals(inp, degA, t, wA))) {
         if (s1 - s0 < LEG_MIN + wB) continue;
         for (const end of [0, 1]) for (const k of kneeShifts) {
           if (s1 - s0 - k < LEG_MIN + wB) continue;
           const sK = end ? s1 - wB / 2 - k : s0 + wB / 2 + k;
           const K = add(mul(dA, sK), mul(nA, t));
           const tB = dot(K, nB), sB = dot(K, dB);
-          const ivB = freeIntervals(inp, degB, tB, wB).find(([a, b]) => a <= sB - wA / 2 + 0.01 && b >= sB + wA / 2 - 0.01);
+          const ivB = joined(freeIntervals(inp, degB, tB, wB)).find(([a, b]) => a <= sB - wA / 2 + 0.01 && b >= sB + wA / 2 - 0.01);
           if (!ivB) continue;
           const sides = inward ? [dot(inward, dB) >= 0 ? 1 : -1] : [1, -1];
           for (const sg of sides) {
@@ -362,6 +364,17 @@ function opposedCorners(zone: V[]): [V, V][] {
       if (!ok[i] || !ok[j] || (i === 0 && j === n - 1)) continue;
       if (dist(z[i], z[j]) >= 0.7 * far) out.push([z[i], z[j]]);
     }
+  return out;
+}
+
+/** aneinanderstoßende freie Strecken zusammenfügen (freeIntervals liefert sie an Hindernisgrenzen in Stücken) */
+function joined(iv: [number, number][]): [number, number][] {
+  const out: [number, number][] = [];
+  for (const [a, b] of [...iv].sort((x, y) => x[0] - y[0])) {
+    const last = out[out.length - 1];
+    if (last && a <= last[1] + 0.05) last[1] = Math.max(last[1], b);
+    else out.push([a, b]);
+  }
   return out;
 }
 
@@ -431,7 +444,7 @@ function yous(area: V[], soft: { q: V[]; g: number }[], trees: SolitaireTree[], 
   const wA = dep(degA), wB = dep(degB);
   const inp = { area, soft, trees };
   const sg = dot(inward, dB) >= 0 ? 1 : -1;
-  for (const [s0, s1] of freeIntervals(inp, degA, t, wA)) {
+  for (const [s0, s1] of joined(freeIntervals(inp, degA, t, wA))) {
     const span = Math.min(s1 - s0, SLAB_MAX);
     // der Hof zwischen den Schenkeln: mindestens so breit wie tief (C4), sonst kein U
     if (span < 2 * wB + 2 * LEG_MIN) continue;
@@ -440,7 +453,7 @@ function yous(area: V[], soft: { q: V[]; g: number }[], trees: SolitaireTree[], 
       for (const sK of [a0 + wB / 2, a0 + span - wB / 2]) {
         const K = add(mul(dA, sK), mul(nA, t));
         const tB = dot(K, nB), sB = dot(K, dB);
-        const iv = freeIntervals(inp, degB, tB, wB).find(([a, b]) => a <= sB - wA / 2 + 0.01 && b >= sB + wA / 2 - 0.01);
+        const iv = joined(freeIntervals(inp, degB, tB, wB)).find(([a, b]) => a <= sB - wA / 2 + 0.01 && b >= sB + wA / 2 - 0.01);
         if (!iv) break;
         const avail = sg > 0 ? iv[1] - (sB + wA / 2) : sB - wA / 2 - iv[0];
         if (avail < LEG_MIN) break;
@@ -613,6 +626,52 @@ function scoreState(inp: EnsembleInput, s: Pick<State, 'houses' | 'gfa'>, f: num
   return { score: target + lage + many, detail };
 }
 
+/**
+ * Riegel → Winkel (Nutzer 14.12.2026, §12.7: „das blaue Gebäude könnte auch noch ein L-Winkel sein, dann wäre der Freiraum noch
+ * besser gefasst“): je Riegel an Straße oder als Füllung ein Winkel gleicher Grundfläche auf derselben Flucht, zweiter Schenkel
+ * zur Zonenmitte, neben den übrigen Häusern (Abstandsflächen). Je Riegel die zwei mit der passendsten Fläche.
+ */
+function wrapSlabs(inp: EnsembleInput, e: Pick<Ensemble, 'houses' | 'gfa'>): { houses: EnsembleHouse[]; gfa: number }[] {
+  const out: { houses: EnsembleHouse[]; gfa: number }[] = [];
+  const any = inp.allowed.point || inp.allowed.slab || inp.allowed.L || !!inp.allowed.U;
+  if (any && !inp.allowed.L) return out;
+  const zc = inp.zone.reduce((a, p) => add(a, mul(p, 1 / inp.zone.length)), { x: 0, y: 0 });
+  const dep = (deg: number) => depthFor(inp, deg);
+  e.houses.forEach((h, i) => {
+    if (h.kind !== 'slab' || (h.role.kind !== 'street' && h.role.kind !== 'fill') || h.points.length < 2) return;
+    const [p0, p1] = h.points;
+    const deg = norm180((Math.atan2(p1.y - p0.y, p1.x - p0.x) * 180) / Math.PI);
+    const dA = dirOf(deg), nA = nrmOf(deg);
+    const t = dot(p0, nA);
+    const d = inp.setback(H(inp, h.floors));
+    const area = inp.areaFor(d, false);
+    if (!area) return;
+    const soft = e.houses
+      .filter((_, j) => j !== i)
+      .flatMap((o) => [...o.bars, ...o.bars.flatMap((q) => wallRects(q, inp.setback(H(inp, o.floors))))])
+      .map((q) => ({ q, g: d + MARGIN }));
+    const mid = mul(add(p0, p1), 0.5);
+    const to = sub(zc, mid);
+    const L = Math.hypot(to.x, to.y) || 1;
+    const a0 = Math.min(dot(p0, dA), dot(p1, dA)), a1 = Math.max(dot(p0, dA), dot(p1, dA));
+
+    const cs = ells(area, soft, inp.trees, deg, [t], [norm180(deg + 90)], dep, h.area, mul(to, 1 / L), KNEE_SHIFTS)
+      .filter((c) => {
+        const ss = c.bars[0].map((p) => dot(p, dA));
+        const lo = Math.max(a0, Math.min(...ss)), hi = Math.min(a1, Math.max(...ss));
+        return hi - lo >= 0.6 * (a1 - a0);
+      })
+      .sort((x, y) => Math.abs(x.area - h.area) - Math.abs(y.area - h.area))
+      .slice(0, 2);
+    for (const c of cs) {
+      const houses = e.houses.slice();
+      houses[i] = { ...c, role: h.role, floors: h.floors };
+      out.push({ houses, gfa: e.gfa + (c.area - h.area) * h.floors });
+    }
+  });
+  return out;
+}
+
 const signature = (e: { houses: EnsembleHouse[] }) =>
   e.houses
     .map((h) => `${h.role.kind}:${h.kind}`)
@@ -743,6 +802,14 @@ export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): 
       finals.push({ houses, gfa, score, detail });
     };
     push(s.houses, s.gfa);
+  }
+  finals.sort((a, b) => a.score - b.score);
+  // Riegel → Winkel für die besten (§12.7): Varianten neben die Vorlagen, dann neu ordnen
+  for (const e of finals.slice(0, WRAP_TOP)) {
+    for (const v of wrapSlabs(inp, e)) {
+      const { score, detail } = scoreBuildings(inp, v.houses.map(asSiteBuilding), v.houses.map((h) => h.floors), v.gfa, false);
+      finals.push({ houses: v.houses, gfa: v.gfa, score, detail });
+    }
   }
   finals.sort((a, b) => a.score - b.score);
   // der Reihe nach (Wert ohne S2 ist Untergrenze): sobald die Untergrenze über dem besten vollen Wert plus Spielraum der
