@@ -164,6 +164,11 @@ function loadOverrides(projectId: string): SiteOverrides {
   return validOverrides({ streetNoise: storage.get<unknown>('fpStreetNoise', 'auto'), ...(typeof wind === 'number' ? { wind } : {}) });
 }
 
+/** Aufträge je Nutzer, die der Server gleichzeitig annimmt (FLOORPLAN_JOBS_PER_USER, Standard 2) */
+const OPEN_JOBS = 2;
+/** Abstand der Nachfrage nach einem freien Platz (ms) und höchstens so viele Versuche (≈ 20 min) */
+const SLOT_POLL_MS = 1500;
+const SLOT_ATTEMPTS = 800;
 class DetailedPlans {
   entries = $state<Record<string, Entry>>({});
   /** Projekt, für das Standort und Übersteuerungen gelten */
@@ -407,19 +412,37 @@ class DetailedPlans {
     const signature = this.signatureOf(b);
     const mix = Object.fromEntries((b.targets?.targetUnitDistribution?.targetDistribution ?? []).filter((d) => d.percentage > 0).map((d) => [d.name, d.percentage]));
     this.entries[b.id] = { job: null, signature, choice: {}, error: null };
+    const ticket = {};
+    this.#tickets.set(b.id, ticket);
+    const current = () => this.#tickets.get(b.id) === ticket;
     try {
-      const job = await floorPlanApi.create({
-        projectId,
-        building: $state.snapshot(b),
-        state: this.legalState,
-        effort,
-        ...(Object.keys(mix).length ? { mix } : {}),
-        ...environmentBody(this.streetNoise, this.windChoice),
-        ...(this.freisitzShare === 0.5 ? { freisitzShare: 0.5 as const } : {}),
-        ...(scenarioPrisms.length ? { scenarioPrisms } : {}),
-        ...(opts.userProjectDefaults ? { userProjectDefaults: opts.userProjectDefaults } : {}),
-        ...(planGridOption(b.properties?.facadeDesign as FacadeDesign | undefined) ? { facadeGrid: planGridOption(b.properties?.facadeDesign as FacadeDesign | undefined)! } : {})
-      });
+      // Der Server rechnet je Nutzer höchstens OPEN_JOBS Aufträge zugleich (429 darüber). „Alle Häuser berechnen“ (Performance
+      // 14.12.2026: das dritte Haus brach mit „A floor plan calculation is already running“ ab) wartet hier auf einen freien Platz
+      let job: Awaited<ReturnType<typeof floorPlanApi.create>> | null = null;
+      for (let attempt = 0; !job; attempt++) {
+        await this.#slot(b.id);
+        if (!current()) return;
+        try {
+          job = await floorPlanApi.create({
+            projectId,
+            building: $state.snapshot(b),
+            state: this.legalState,
+            effort,
+            ...(Object.keys(mix).length ? { mix } : {}),
+            ...environmentBody(this.streetNoise, this.windChoice),
+            ...(this.freisitzShare === 0.5 ? { freisitzShare: 0.5 as const } : {}),
+            ...(scenarioPrisms.length ? { scenarioPrisms } : {}),
+            ...(opts.userProjectDefaults ? { userProjectDefaults: opts.userProjectDefaults } : {}),
+            ...(planGridOption(b.properties?.facadeDesign as FacadeDesign | undefined) ? { facadeGrid: planGridOption(b.properties?.facadeDesign as FacadeDesign | undefined)! } : {})
+          });
+        } catch (err) {
+          // nur „läuft schon“ bzw. „ausgelastet“ abwarten – das Stundenlimit (auch 429) sofort melden
+          if (!(err instanceof ApiError) || err.status !== 429 || /hourly limit/i.test(err.message) || attempt >= SLOT_ATTEMPTS) throw err;
+          await new Promise((r) => setTimeout(r, SLOT_POLL_MS));
+          if (!current()) return;
+        }
+      }
+      if (!current()) return;
       const { building: adopted, alternativeBuilding, ...jobView } = job;
       let sig = signature;
       if (adopted) {
@@ -447,6 +470,14 @@ class DetailedPlans {
       e.error = err instanceof Error ? err.message : String(err);
       notify.error(e.error, t('Floor plans'));
     }
+  }
+
+  /** je Gebäude der zuletzt gestartete Auftrag (ein neuer Start löst einen wartenden ab) */
+  #tickets = new Map<string, object>();
+  /** wartet, bis weniger als OPEN_JOBS andere Aufträge dieser Sitzung laufen */
+  async #slot(buildingId: string) {
+    const busy = () => Object.keys(this.entries).filter((k) => k !== buildingId && !!this.entries[k]?.job && this.running(k)).length;
+    for (let i = 0; i < SLOT_ATTEMPTS && busy() >= OPEN_JOBS; i++) await new Promise((r) => setTimeout(r, SLOT_POLL_MS));
   }
 
   async cancel(buildingId: string) {

@@ -110,6 +110,16 @@ const PROBE_SPACING_M = 8;
 const PROBE_MIN_GAP_M = 2;
 /** Abtastung der Abfragelinie gegen die eigenen Baukörper (m) */
 const LINE_STEP_M = 0.5;
+/** Zwischenspeicher je Fassadenseite und Ebenengruppe (nur beantwortete Seiten): Lebensdauer und Größe */
+const SIDE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const SIDE_CACHE_MAX = 5000;
+const SIDE_CACHES = new WeakMap<EnvDeps['fetch'], Map<string, { at: number; v: GroupState }>>();
+/** je Abrufweg ein eigener Speicher (Tests mit eingespielten Antworten bleiben voneinander getrennt) */
+function sideCacheOf(deps: EnvDeps): Map<string, { at: number; v: GroupState }> {
+  let m = SIDE_CACHES.get(deps.fetch);
+  if (!m) SIDE_CACHES.set(deps.fetch, (m = new Map()));
+  return m;
+}
 /** gleichzeitige Abfragen an den Dienst */
 export const NOISE_CONCURRENCY = 8;
 /**
@@ -617,9 +627,43 @@ export async function noiseForFacades(q: EnvQuery, deps: EnvDeps, opts: NoiseOpt
   const stat = (g: NoiseLayerGroup) => stats.get(g.id) ?? (stats.set(g.id, { asked: 0, failed: 0, fallback: 0, reason: '' }), stats.get(g.id)!);
 
   /** eine Gruppe an den Seiten abfragen: identify-Linie je Seite, bei Fehler WMS-Punkte je Abschnitt */
-  const runGroup = async (g: NoiseLayerGroup, list: readonly Side[]) => {
+  const sideCache = sideCacheOf(deps);
+  const runGroup = async (g: NoiseLayerGroup, all: readonly Side[]) => {
     const st = stat(g);
-    st.asked += list.length;
+    st.asked += all.length;
+    // beantwortete Seiten aus dem Zwischenspeicher (Laufzeit 14.12.2026): die Lärmkarte ist fest (EU-Kartierung 2022); gefragt werden nur
+    // Seiten ohne gespeicherte Antwort. Bei langsamem Dienst lief jede Berechnung bis in die Gesamtzeitgrenze, und weil die Antwort damit
+    // unvollständig blieb, wurde nichts gespeichert – jede Grundrissberechnung wartete erneut 30 s
+    const now = Date.now();
+    const keyOf = (s: Side): string | null => {
+      const ps = s.probes.filter((p) => p.kind === 'exposed').flatMap((p) => p.line).map(([a, b]) => [localToLonLat(a, q.ref), localToLonLat(b, q.ref)]);
+      return ps.length ? `${g.id}|${ps.flat().map((c) => c.map((v) => v.toFixed(6)).join(',')).join(';')}` : null;
+    };
+    const keys = new Map(all.map((s) => [s, keyOf(s)]));
+    const list: Side[] = [];
+    for (const s of all) {
+      const k = keys.get(s);
+      const hit = k ? sideCache.get(k) : undefined;
+      if (hit && now - hit.at < SIDE_CACHE_TTL_MS) s.groups[g.id] = hit.v;
+      else list.push(s);
+    }
+    const remember = () => {
+      for (const s of list) {
+        const k = keys.get(s);
+        const v = s.groups[g.id];
+        if (!k || v?.state !== 'ok') continue;
+        if (sideCache.size >= SIDE_CACHE_MAX) sideCache.delete(sideCache.keys().next().value!);
+        sideCache.set(k, { at: Date.now(), v });
+      }
+    };
+    if (!list.length) return;
+    try {
+      await queryGroup(g, list, st);
+    } finally {
+      remember();
+    }
+  };
+  const queryGroup = async (g: NoiseLayerGroup, list: readonly Side[], st: ReturnType<typeof stat>) => {
     const lineTasks = list.map((s) => async (): Promise<GroupState> => {
       const paths = s.probes.filter((p) => p.kind === 'exposed').flatMap((p) => p.line).map(([a, b]) => [localToLonLat(a, q.ref), localToLonLat(b, q.ref)]);
       if (!paths.length) throw new WmsQueryError('keine freie Abfragelinie', 'parse');

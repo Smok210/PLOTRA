@@ -35,6 +35,7 @@ import type { PlanningHit } from '../lib/site/types.js';
 import { BplanReadError, READ_REVISION, readBplan, type BplanReadResult, type ReadFile } from '../lib/site/bplanRead.js';
 import { placeProposal, type PlaceDeps, type PlacementResult } from '../lib/site/bplanPlace.js';
 import { detectWindows, type BuildingWindow } from '../lib/site/bplanWindows.js';
+import { xplanFeaturesNear, type XplanResult } from '../lib/site/bplanXplan.js';
 import { cachedSiteAnalysis } from '../lib/site/index.js';
 import { resolvePlot } from '../lib/site/siteMap.js';
 import { requireProject } from '../lib/permissions.js';
@@ -121,6 +122,8 @@ const recordSchema = z
       .array(z.object({ ring: z.array(z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)])).min(3).max(BPLAN_LIMITS.windowPoints), area: z.number().min(0).max(1e6) }).strict())
       .max(BPLAN_LIMITS.windows)
       .optional(),
+    /** Herkunft der Baufenster: 'xplan' = amtliche Geometrie (gilt ohne Planzeichnung), sonst aus der eingepassten Zeichnung */
+    windowsOrigin: z.enum(['xplan', 'drawing']).optional(),
     files: z.array(z.object({ fileId: z.string().regex(/^[\w-]{1,64}$/), name: text(200).min(1) }).passthrough()).max(BPLAN_LIMITS.files),
   })
   .strip();
@@ -152,6 +155,9 @@ export const setBplanWindowsOverride = (f: typeof windowsOverride): void => void
 export const setBplanPlaceDepsOverride = (d: PlaceDeps | undefined): void => void (placeDepsOverride = d);
 /** Tests: eingespielter Leser statt der Modellanfrage */
 export const setBplanReaderOverride = (r: Reader | undefined): void => void (readerOverride = r);
+let xplanOverride: ((at: [number, number]) => Promise<XplanResult>) | undefined;
+/** Tests: eingespielte XPlanung-Festsetzungen statt des Netzes */
+export const setBplanXplanOverride = (f: typeof xplanOverride): void => void (xplanOverride = f);
 /** Tests: eingespielter Plan-Dienst statt des Netzes */
 export const setBplanPlanSourceOverride = (s: PlanSource | undefined): void => void (planSourceOverride = s);
 
@@ -260,7 +266,9 @@ export function bplanRouter(ctx: Ctx): Router {
       consent: body.consent && Object.keys(clean(body.consent)).length ? clean(body.consent) : undefined,
       // die Lage gilt nur, solange ihre Unterlage im Steckbrief ist
       georef: body.georef && body.files.some((f) => f.fileId === body.georef?.fileId) ? body.georef : undefined,
-      windows: body.georef && body.windows?.length && body.files.some((f) => f.fileId === body.georef?.fileId) ? body.windows : undefined,
+      // Baufenster aus der Zeichnung gelten nur mit ihrer Lage; amtliche aus XPlanung (Dok. 121) brauchen keine Zeichnung
+      windows: body.windows?.length && (body.windowsOrigin === 'xplan' || (body.georef && body.files.some((f) => f.fileId === body.georef?.fileId))) ? body.windows : undefined,
+      windowsOrigin: body.windows?.length && body.windowsOrigin === 'xplan' ? ('xplan' as const) : undefined,
     });
     ctx.db
       .prepare('INSERT INTO site_bplan (project_id, data, updated_at, updated_by) VALUES (?, ?, ?, ?) ON CONFLICT(project_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at, updated_by = excluded.updated_by')
@@ -359,6 +367,20 @@ export function bplanRouter(ctx: Ctx): Router {
     const row = ctx.db.prepare('SELECT context_bounds, property FROM projects WHERE id = ?').get(projectId) as { context_bounds: string; property: string | null } | undefined;
     return row ? sitePoint(row) : null;
   };
+
+  // Zeichnerische Festsetzungen aus XPlanung (Dok. 121 §3.1) im Umkreis des Grundstücks; leer, wo kein Dienst sie führt
+  r.get('/bplan/:projectId/xplan', async (req, res) => {
+    const projectId = req.params.projectId as string;
+    requireProject(ctx, authOf(req).user.id, projectId);
+    const at = pointOf(projectId, req.query.scenario);
+    res.setHeader('Cache-Control', 'no-store');
+    if (!at || (ctx.cfg.offlineLayers && !xplanOverride)) return void res.json({ service: null, plans: [], features: [] });
+    try {
+      res.json(await (xplanOverride ?? ((p: [number, number]) => xplanFeaturesNear(p, { radiusM: 300 })))(at));
+    } catch {
+      res.json({ service: null, plans: [], features: [], unavailable: true });
+    }
+  });
 
   r.get('/bplan/:projectId/plan-documents', async (req, res) => {
     const projectId = req.params.projectId as string;

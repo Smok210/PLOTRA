@@ -116,7 +116,7 @@ describe('Bebauungsplan-Steckbrief', () => {
 import { afterEach } from 'vitest';
 import { allowedPlanUrl, downloadPlan, inGeometry, pageLinks, PLAN_PROVIDERS, planDocumentsAt, type PlanDocument, type PlanProvider } from '../src/lib/site/bplanFetch.js';
 import { tileLayout, zonesFromOutput, TILE_PX, type BplanReadResult, type ReadOutput } from '../src/lib/site/bplanRead.js';
-import { areaBriefs, planBriefs, samePlanName, setBplanPlanSourceOverride, setBplanReaderOverride } from '../src/routes/bplan.js';
+import { areaBriefs, planBriefs, samePlanName, setBplanPlanSourceOverride, setBplanXplanOverride, setBplanReaderOverride } from '../src/routes/bplan.js';
 
 const nullZone = { landUse: null, grz: null, gr: null, gfz: null, gf: null, bmz: null, storeys: null, storeysKind: null, storeysMin: null, eavesM: null, ridgeM: null, heightM: null, heightMinM: null, heightRef: null, buildingMode: null, houseTypes: null, roof: null, roofPitch: null, buildingLines: false, note: null, anchor: null, evidence: 'Blatt 1' } as const;
 
@@ -642,6 +642,22 @@ describe('Routen Stufe 2', () => {
     expect(calls).toBe(1);
     // gespeichert wird erst mit PUT
     expect((await request(app).get(`/api/bplan/${projectId}`).set(auth)).body.record).toEqual(before);
+  });
+
+  it('XPlanung-Festsetzungen: Leserecht, Ergebnis des Dienstes, Ausfall als leere Antwort', async () => {
+    await request(app).get(`/api/bplan/${projectId}/xplan`).expect(401);
+    const fake = { service: { id: 'st', name: 'XPlanung Sachsen-Anhalt' }, plans: ['Plan A'], features: [{ kind: 'boundary' as const, plan: 'Plan A', geometry: { type: 'LineString' as const, coordinates: [[11.96, 51.53], [11.97, 51.53]] } }] };
+    let asked: [number, number] | null = null;
+    setBplanXplanOverride(async (at) => ((asked = at), fake));
+    const ok = await request(app).get(`/api/bplan/${projectId}/xplan`).set(auth).expect(200);
+    expect(ok.body).toEqual(fake);
+    expect(asked).not.toBeNull();
+    setBplanXplanOverride(async () => {
+      throw new Error('down');
+    });
+    const down = await request(app).get(`/api/bplan/${projectId}/xplan`).set(auth).expect(200);
+    expect(down.body).toEqual({ service: null, plans: [], features: [], unavailable: true });
+    setBplanXplanOverride(undefined);
   });
 
   it('Plan holen: ohne Dienst leer; Adresse bleibt auf dem Server; Datei wird abgelegt', async () => {

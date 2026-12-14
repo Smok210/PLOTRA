@@ -32,12 +32,16 @@ export function wallLock(part: FpModel, w: FpModelWall): LockReason | null {
   // UG (Nutzer 13.12.2026): Kernwände tragen dort die Art „aussen“ – eigener Grund statt „Außenwände gehören zur Gebäudehülle“
   const ug = part.rooms.some((r) => r.type === 'GARAGE');
   if (ug && w.kind === 'aussen' && !/^w\d+$/.test(w.id)) return 'ugkern';
-  if (w.kind === 'aussen' || w.kind === 'schacht' || w.kind === 'virtuell' || w.kind === 'bruestung') return w.kind;
+  if (w.kind === 'aussen' || w.kind === 'schacht' || w.kind === 'bruestung') return w.kind;
+  // offene Grenze zwischen zwei Räumen (Trennlinie ohne Wand): anwählbar wie eine Innenwand – verschieben, löschen (Nutzer 14.12.2026:
+  // „Auch die Trennlinie sollte löschbar werden“); offene Kanten mit nur einem Raum bleiben fest
+  if (w.kind === 'virtuell' && !isEditableWall(w)) return 'virtuell';
   if (!isEditableWall(w)) return 'virtuell';
   const chain = wallChain(part, w.id);
-  if (!chain) return 'chain';
+  // Trennlinie ohne Spielraum zum Verschieben bleibt trotzdem wählbar (löschen)
+  if (!chain) return w.kind === 'virtuell' ? null : 'chain';
   const [lo, hi] = wallMoveRange(part, chain);
-  if (hi - lo < WALL_GRID_M - 1e-6) {
+  if (hi - lo < WALL_GRID_M - 1e-6 && w.kind !== 'virtuell') {
     const fire = ug && [w.roomLeft, w.roomRight].some((id) => { const t = part.rooms.find((r) => r.id === id)?.type; return t === 'SCHLEUSE' || t === 'LANDING'; });
     return fire ? 'ugkern' : 'clear';
   }

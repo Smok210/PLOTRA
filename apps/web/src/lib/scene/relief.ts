@@ -13,16 +13,18 @@ export type HeightFn = (x: number, y: number) => number;
 /** bilinear height from a DEM (north-up grid over lon/lat bounds) at a lon/lat */
 export function demSampler(d: Dem): (lon: number, lat: number) => number {
   const [w, s, e, n] = d.bounds;
+  // Felder einmal lesen (das Höhenmodell kann reaktiver Zustand sein; die Funktion läuft für jeden Eckpunkt beim Auflegen)
+  const width = d.width, height = d.height, heights = d.heights;
   return (lon, lat) => {
-    const fx = ((lon - w) / (e - w)) * (d.width - 1);
-    const fy = ((n - lat) / (n - s)) * (d.height - 1);
-    const x0 = Math.max(0, Math.min(d.width - 1, Math.floor(fx)));
-    const y0 = Math.max(0, Math.min(d.height - 1, Math.floor(fy)));
-    const x1 = Math.min(d.width - 1, x0 + 1);
-    const y1 = Math.min(d.height - 1, y0 + 1);
+    const fx = ((lon - w) / (e - w)) * (width - 1);
+    const fy = ((n - lat) / (n - s)) * (height - 1);
+    const x0 = Math.max(0, Math.min(width - 1, Math.floor(fx)));
+    const y0 = Math.max(0, Math.min(height - 1, Math.floor(fy)));
+    const x1 = Math.min(width - 1, x0 + 1);
+    const y1 = Math.min(height - 1, y0 + 1);
     const tx = Math.max(0, Math.min(1, fx - x0));
     const ty = Math.max(0, Math.min(1, fy - y0));
-    const H = (x: number, y: number) => d.heights[y * d.width + x];
+    const H = (x: number, y: number) => heights[y * width + x];
     return (H(x0, y0) * (1 - tx) + H(x1, y0) * tx) * (1 - ty) + (H(x0, y1) * (1 - tx) + H(x1, y1) * tx) * ty;
   };
 }
@@ -132,18 +134,41 @@ export function subdivideFlat(g: THREE.BufferGeometry, maxEdge = DRAPE_MAX_EDGE)
   const names = Object.keys(src.attributes).filter((n) => !(src.attributes[n] as unknown as { isInterleavedBufferAttribute?: boolean }).isInterleavedBufferAttribute);
   const attrs = names.map((n) => src.getAttribute(n) as THREE.BufferAttribute);
   const pos = src.getAttribute('position');
+  // Laufzeit 14.12.2026: Eckpunkte als ein flaches Zahlenfeld je Ecke (alle Attribute hintereinander) statt verschachtelter Felder –
+  // gleiche Teilung, gleiche Mittelwerte; vorher ≈ 0,14 s beim Laden für Grundstücks- und Abstandsflächen
+  const sizes = attrs.map((a) => a.itemSize);
+  const stride = sizes.reduce((s, k) => s + k, 0);
+  const posOff = sizes.slice(0, names.indexOf('position')).reduce((s, k) => s + k, 0);
   const out: number[][] = names.map(() => []);
-  const vert = (i: number) => attrs.map((a) => Array.from({ length: a.itemSize }, (_, k) => a.array[i * a.itemSize + k] as number));
-  const mid = (A: number[][], B: number[][]) => A.map((a, j) => a.map((x, k) => (x + B[j][k]) / 2));
-  const len = (A: number[][], B: number[][]) => Math.hypot(A[0][0] - B[0][0], A[0][1] - B[0][1], A[0][2] - B[0][2]);
+  const vert = (i: number): Float64Array => {
+    const v = new Float64Array(stride);
+    let o = 0;
+    for (const a of attrs) for (let k = 0; k < a.itemSize; k++) v[o++] = a.array[i * a.itemSize + k] as number;
+    return v;
+  };
+  const mid = (A: Float64Array, B: Float64Array): Float64Array => {
+    const M = new Float64Array(stride);
+    for (let k = 0; k < stride; k++) M[k] = (A[k]! + B[k]!) / 2;
+    return M;
+  };
+  const len = (A: Float64Array, B: Float64Array) => Math.hypot(A[posOff]! - B[posOff]!, A[posOff + 1]! - B[posOff + 1]!, A[posOff + 2]! - B[posOff + 2]!);
+  const push = (V: Float64Array) => {
+    let o = 0;
+    for (let j = 0; j < sizes.length; j++) {
+      const arr = out[j]!;
+      for (let k = 0; k < sizes[j]!; k++) arr.push(V[o++]!);
+    }
+  };
   let budget = 200000; // Schutz gegen riesige Flächen
-  const emit = (A: number[][], B: number[][], C: number[][]) => {
+  const emit = (A: Float64Array, B: Float64Array, C: Float64Array) => {
     const ab = len(A, B);
     const bc = len(B, C);
     const ca = len(C, A);
     const m = Math.max(ab, bc, ca);
     if (m <= maxEdge || budget-- <= 0) {
-      for (const V of [A, B, C]) V.forEach((x, j) => out[j].push(...x));
+      push(A);
+      push(B);
+      push(C);
       return;
     }
     if (m === ab) {
@@ -160,9 +185,9 @@ export function subdivideFlat(g: THREE.BufferGeometry, maxEdge = DRAPE_MAX_EDGE)
       emit(M, B, C);
     }
   };
-  for (let i = 0; i + 2 < pos.count; i += 3) emit(vert(i), vert(i + 1), vert(i + 2));
+  if (pos) for (let i = 0; i + 2 < pos.count; i += 3) emit(vert(i), vert(i + 1), vert(i + 2));
   const res = new THREE.BufferGeometry();
-  names.forEach((n, j) => res.setAttribute(n, new THREE.Float32BufferAttribute(out[j], attrs[j].itemSize, attrs[j].normalized)));
+  names.forEach((n, j) => res.setAttribute(n, new THREE.Float32BufferAttribute(out[j]!, attrs[j]!.itemSize, attrs[j]!.normalized)));
   res.groups = [];
   return res;
 }

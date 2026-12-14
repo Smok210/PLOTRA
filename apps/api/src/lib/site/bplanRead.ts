@@ -7,7 +7,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import type { BetaContentBlockParam } from '@anthropic-ai/sdk/resources/beta/messages/messages';
-import { createCanvas, loadImage } from '@napi-rs/canvas';
+import { createCanvas, loadImage, type Canvas } from '@napi-rs/canvas';
 import { z } from 'zod';
 import { BPLAN_BUILDING_MODES, BPLAN_HEIGHT_REFS, BPLAN_HOUSE_TYPES, BPLAN_LAND_USES, BPLAN_LIMITS, BPLAN_ROOFS, BPLAN_STOREY_KINDS, type BplanRecord, type BplanZone } from './bplanTypes.js';
 
@@ -54,6 +54,7 @@ export interface SheetImage {
   col?: number;
   /** Lage des Bildes im Blatt in PDF-Punkten (1/72 Zoll, Ursprung oben links) – für die Lageangaben der Baugebiete */
   rect: { x: number; y: number; w: number; h: number };
+  /** Bild als JPEG (Name aus der PNG-Zeit) */
   png: Buffer;
 }
 
@@ -90,15 +91,34 @@ export async function sheetImages(data: Buffer, mime: string): Promise<SheetImag
 
   try {
     for (const j of jobs) {
+      // Laufzeit 14.12.2026: die Seite einmal in Leseauflösung zeichnen und Übersicht wie Kacheln daraus ausschneiden – vorher wurde
+      // sie für jede Kachel neu gezeichnet (Scan 107 MB, 19 Bilder: 17,8 s lokal, auf staging ≈ 45 s vor dem eigentlichen Lesen)
+      const tilesFirst = tileLayout(j.canvasW, j.canvasH);
+      let full: Canvas | null = null;
+      if (tilesFirst.length > 1) {
+        const c = createCanvas(Math.max(1, j.canvasW), Math.max(1, j.canvasH));
+        const fctx = c.getContext('2d');
+        fctx.fillStyle = '#ffffff';
+        fctx.fillRect(0, 0, c.width, c.height);
+        await j.draw(fctx, 0, 0, 1);
+        full = c;
+      }
       const render = async (sx: number, sy: number, w: number, h: number, k: number): Promise<Buffer> => {
         const canvas = createCanvas(Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)));
         const ctx = canvas.getContext('2d');
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
-        await j.draw(ctx, sx, sy, k);
-        return canvas.toBuffer('image/png');
+        if (full) {
+          if (k < 1) {
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+          }
+          ctx.drawImage(full, sx, sy, w, h, 0, 0, canvas.width, canvas.height);
+        } else await j.draw(ctx, sx, sy, k);
+        // JPEG statt PNG: Scans und farbige Pläne werden rund viermal kleiner, Schrift bleibt bei Güte 88 lesbar
+        return canvas.toBuffer('image/jpeg', 88);
       };
-      const tiles = tileLayout(j.canvasW, j.canvasH);
+      const tiles = tilesFirst;
       if (tiles.length === 1) {
         out.push({ kind: 'tile', page: j.page, row: 1, col: 1, rect: { x: 0, y: 0, w: j.canvasW * j.ptPerPx, h: j.canvasH * j.ptPerPx }, png: await render(0, 0, j.canvasW, j.canvasH, Math.min(1, TILE_PX / Math.max(j.canvasW, j.canvasH))) });
         continue;
@@ -295,7 +315,7 @@ export async function contentFor(files: ReadFile[]): Promise<{ content: BetaCont
         ref.size = { w: Math.max(ref.size.w, s.rect.x + s.rect.w), h: Math.max(ref.size.h, s.rect.y + s.rect.h) };
       }
       content.push({ type: 'text', text: s.kind === 'overview' ? `Blatt ${ref.sheet}, Übersicht (verkleinert):` : `Blatt ${ref.sheet}, Ausschnitt Reihe ${s.row}, Spalte ${s.col}:` });
-      content.push({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: s.png.toString('base64') } });
+      content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: s.png.toString('base64') } });
       images++;
     }
   }

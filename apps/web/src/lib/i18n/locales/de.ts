@@ -5684,7 +5684,7 @@ const dict: Record<string, string> = {
   "No standard furnishing fits these rooms.": "Für diese Räume passt keine Standardeinrichtung.",
   "Refurnished {n} rooms.": "{n} Räume neu eingerichtet.",
   "{n} room(s) without a fitting standard furnishing.": "{n} Raum/Räume ohne passende Standardeinrichtung.",
-  "{n} clearance(s) remain short.": "{n} Bewegungsfläche(n) bleiben zu knapp.",
+  "{n} clearance(s) remain short.": "{n} {n:Bewegungsfläche bleibt|Bewegungsflächen bleiben} zu knapp.",
   "Room type · heating room": "Raumart · Heizraum",
   "Room type · other": "Raumart · Sonstiges",
   "Upper floor dashed": "Obergeschoss gestrichelt",
@@ -5698,5 +5698,14 @@ const dict: Record<string, string> = {
   "one half (maximum)": "zur Hälfte (höchstens)",
   "Balconies ½": "Balkone ½",
   "The stairwell runs through all floors: select a stairwell wall to move it on all floors.": "Das Treppenhaus läuft durch alle Geschosse: eine Kernwand anwählen, um es in allen Geschossen zu verschieben.",
+  "Building lines and limits (development plan)": "Baugrenzen und Baulinien (Bebauungsplan)",
+  "Loading development plan…": "Bebauungsplan wird geladen …",
+  "No digital development plan (XPlanung) here.": "Hier gibt es keinen digitalen Bebauungsplan (XPlanung).",
+  "Couldn't load the development plan.": "Der Bebauungsplan konnte nicht geladen werden.",
+  "The development plan is available digitally ({source}): {z} zones, {w} building windows near the plot.": "Der Bebauungsplan liegt digital vor ({source}): {z} Baugebiete, {w} Baufenster am Grundstück.",
+  "Official geometry and values from the municipality – please confirm each zone.": "Amtliche Geometrie und Werte der Gemeinde – bitte jedes Baugebiet bestätigen.",
+  "From the digital development plan and checked.": "Aus dem digitalen Bebauungsplan und geprüft.",
+  "From the digital development plan (XPlanung) – please confirm.": "Aus dem digitalen Bebauungsplan (XPlanung) – bitte bestätigen.",
+  "Open room boundary": "Trennlinie (offene Raumgrenze)",
 };
 export default dict;

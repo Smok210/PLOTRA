@@ -49,6 +49,7 @@ import { GENERATED_TYPES, inZone, pushVariant, replaceZoneObjects, shapeCounts, 
 import { deepClone } from '../util/math';
 import { withFloors, type FloorChange } from './sunImprove';
 import { centroid, footprintPolygon, pointInPolygon, transformPoints } from '../util/geo';
+import { orphanedGarages } from './garageOrphans';
 import { DEFAULT_GLOBAL_INPUTS, DEFAULT_BUILDING_FUNCTIONS, normalizeFunctionColors } from '../defaults';
 import { DEFAULT_UNIT_DISTRIBUTION } from '../far';
 import { complexIdOf, complexPartsOf, mergeComplex, moveObjects, partsOfComplex, replaceParts, rotateObjects } from './complexes';
@@ -330,6 +331,8 @@ export class WorkspaceStore {
   facadeCount = $state(0);
   /** cadastral parcel boundaries on the ground (View options → "Parcel boundaries"), remembered per browser */
   showParcels = $state<boolean>(storage.get('showParcelBoundaries', false));
+  /** zeichnerische Festsetzungen aus XPlanung (Baugrenzen, Baulinien …) auf dem Gelände (Dok. 121) */
+  showFestsetzungen = $state<boolean>(storage.get('showFestsetzungen', true));
   /** map display: base map style and terrain analysis overlay */
   basemap = $state<Basemap>(storage.get('basemapStyle', 'standard'));
   /** amtliche Luftbilder (DOP) für das Projektgebiet, beste zuerst (GET /project/:id/ortho); leer = Auswahl „Amtliches Luftbild“ fehlt */
@@ -755,8 +758,10 @@ export class WorkspaceStore {
   remove(id: string) {
     const o = this.objects.find((x) => x.id === id);
     if (!o || o.properties?.isLocked) return;
-    this.commit(this.objects.filter((x) => x.id !== id));
-    if (this.selectedId === id) this.selectedId = null;
+    // mit dem letzten Gebäude auf einer Tiefgarage geht die Garage mit (Nutzer 14.12.2026) – derselbe Undo-Schritt
+    const ids = new Set([id, ...orphanedGarages(this.objects, new Set([id]))]);
+    this.commit(this.objects.filter((x) => !ids.has(x.id)));
+    if (this.selectedId && ids.has(this.selectedId)) this.selectedId = null;
   }
 
   // ---------------- Gebäudeverbund (Dok. 69) ----------------
@@ -797,6 +802,7 @@ export class WorkspaceStore {
   removeComplex(cid: string) {
     const ids = new Set(partsOfComplex(this.objects, cid).filter((p) => !p.properties?.isLocked).map((p) => p.id));
     if (!ids.size) return;
+    for (const g of orphanedGarages(this.objects, ids)) ids.add(g);
     this.commit(this.objects.filter((o) => !ids.has(o.id)));
     if (this.selectedId && ids.has(this.selectedId)) this.selectedId = null;
     this.complexSelectionId = null;
@@ -2355,6 +2361,11 @@ export class WorkspaceStore {
   setShowParcels(v: boolean) {
     this.showParcels = v;
     storage.set('showParcelBoundaries', v);
+  }
+
+  setShowFestsetzungen(v: boolean) {
+    this.showFestsetzungen = v;
+    storage.set('showFestsetzungen', v);
   }
 
   setTool(t: Tool) {

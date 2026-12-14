@@ -14,7 +14,8 @@ import type { FpModel, FpModelFurniture, FpModelPt, FpVariant } from './floorPla
 const base = JSON.parse(readFileSync(new URL('./__fixtures__/planModel-zeile-neustadt.json', import.meta.url), 'utf8')) as FpVariant;
 const part = (): FpModel => (base.model as FpModel[])[0]!;
 const ALL = new Set<SnapKind>(SNAP_KINDS);
-const GRID: SnapOpts = { kinds: new Set<SnapKind>(['grid']), scale: 0.001 };
+// üblicher Maßstab (1 cm je Bildpunkt): Raster 62,5 mm; stärker vergrößert wird es feiner (gridStepFor, planPrecision.test.ts)
+const GRID: SnapOpts = { kinds: new Set<SnapKind>(['grid']), scale: 0.01 };
 const rooms = () => base.units.flatMap((u) => u.rooms.map((r) => r.polygon));
 /** Ansicht wie das Blatt: y nach oben (Modell = Ansicht) */
 const VIEW = viewMapOf((p) => [p[0], -p[1]]);

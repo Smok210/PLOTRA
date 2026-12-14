@@ -12,6 +12,7 @@
   import Checkbox from '../../components/ui/Checkbox.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
   import { bplan, zoneId, type PlanDocument } from '../../lib/workspace/bplan.svelte';
+  import { festsetzungen } from '../../lib/workspace/festsetzungen.svelte';
   import { siteAnalysis } from '../../lib/workspace/siteAnalysis.svelte';
   import { BPLAN_BUILDING_MODES, BPLAN_HEIGHT_REFS, BPLAN_HOUSE_TYPES, HOUSE_TYPE_LABEL, BPLAN_LAND_USES, BPLAN_LIMITS, BPLAN_ROOFS, BPLAN_STOREY_KINDS, type BplanFile, type BplanGeoref, type BplanRecord, type BplanWindow, type BplanZone } from '../../lib/workspace/bplanTypes';
   import { parseDecimal } from '../../lib/workspace/bplanForm';
@@ -76,6 +77,8 @@
     const open = bplan.dialogOpen;
     if (open && !wasOpen) {
       const d = bplan.draft();
+      // amtliche Festsetzungen (XPlanung) für das Angebot „Übernehmen“, auch wenn die Ebene ausgeblendet ist
+      if (ws.projectId && ws.referencePoint[0] !== 0) void untrack(() => festsetzungen.load(ws.projectId, ws.referencePoint, ws.evaluationId || null));
       const hit = serviceHit;
       const detail = (re: RegExp) => hit?.details.find((x) => re.test(x.key))?.value ?? '';
       planName = d.planName ?? hit?.label ?? '';
@@ -94,6 +97,7 @@
       evidence = {};
       georef = d.georef;
       windows = d.windows ?? [];
+      windowsOrigin = d.windowsOrigin;
       found = null;
       documents = [];
       documentsChecked = false;
@@ -224,6 +228,7 @@
    */
   /** Baufenster: übernommene (werden gespeichert) und frisch erkannte (Vorschlag) */
   let windows = $state<BplanWindow[]>([]);
+  let windowsOrigin = $state<'xplan' | 'drawing' | undefined>(undefined);
   let found = $state<BplanWindow[] | null>(null);
   let finding = $state(false);
   async function findWindows() {
@@ -281,6 +286,51 @@
     } finally {
       underlaying = false;
     }
+  }
+
+  /**
+   * Amtliche Festsetzungen aus XPlanung übernehmen (Dok. 121): Baugebiete als Vorschlag (Herkunft 'xplan', unbestätigt) und die
+   * überbaubaren Flächen am Grundstück als Baufenster. Werte, die der Nutzer schon bestätigt hat, bleiben.
+   */
+  const xplanZones = $derived(festsetzungen.zones);
+  const xplanWindows = $derived.by((): BplanWindow[] => {
+    // überbaubare Flächen bis 150 m um das Grundstück, nach Nähe
+    const near = festsetzungen.items
+      .filter((f) => f.kind === 'buildable' && f.rings?.length)
+      .flatMap((f) => f.polygons.map((p, i) => ({ ring: f.rings![i]!, local: p[0]! })))
+      .filter((w) => w.ring && w.local && w.local.some((q) => Math.hypot(q.x, q.y) < 150))
+      .map((w) => ({ ...w, d: Math.min(...w.local.map((q) => Math.hypot(q.x, q.y))) }))
+      .sort((a, b) => a.d - b.d);
+    return near.slice(0, BPLAN_LIMITS.windows).map((w) => {
+      const pts = w.local;
+      let a = 0;
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i]!;
+        const q = pts[(i + 1) % pts.length]!;
+        a += p.x * q.y - q.x * p.y;
+      }
+      const ring = w.ring.slice(0, BPLAN_LIMITS.windowPoints).map(([x, y]) => [x, y] as [number, number]);
+      return { ring, area: Math.round(Math.abs(a) / 2) };
+    });
+  });
+  function adoptXplan() {
+    if (ro) return;
+    const keep = zones.filter((z) => z.confirmed || z.origin === 'manual');
+    const taken = keep.map((z) => z.id);
+    const added = xplanZones.slice(0, BPLAN_LIMITS.zones - keep.length).map((v) => {
+      const id = zoneId(taken);
+      taken.push(id);
+      return toForm({ ...v, id, origin: 'xplan', confirmed: false });
+    });
+    zones = [...keep, ...added];
+    const plan = festsetzungen.planAtPlot ?? (festsetzungen.plans.length === 1 ? festsetzungen.plans[0] : null);
+    if (!planName.trim() && plan) planName = plan;
+    if (xplanWindows.length) {
+      windows = xplanWindows;
+      windowsOrigin = 'xplan';
+    }
+    if (!zones.some((z) => z.id === activeId)) activeId = zones[0]?.id;
+    shownId = added[0]?.id ?? shownId;
   }
 
   /** von anderen Nutzern bestätigte Werte für diesen Plan übernehmen (nicht amtlich; hier noch unbestätigt) */
@@ -349,7 +399,7 @@
     }
     const days = Math.max(0, Math.min(31, Math.round(Number(participation) || 0)));
     const consent = { ...(requestedAt ? { requestedAt } : {}), ...(days ? { participationDays: days } : {}), ...(conditions.trim() ? { conditions: conditions.trim() } : {}) };
-    return { planName: planName.trim(), stage: stage.trim(), date: date.trim(), baunvo: baunvo.trim(), zones: out, activeZoneId: activeId, files, ...(Object.keys(consent).length ? { consent } : {}), ...(georef && files.some((f) => f.fileId === georef?.fileId) ? { georef, ...(windows.length ? { windows } : {}) } : {}) };
+    return { planName: planName.trim(), stage: stage.trim(), date: date.trim(), baunvo: baunvo.trim(), zones: out, activeZoneId: activeId, files, ...(Object.keys(consent).length ? { consent } : {}), ...(georef && files.some((f) => f.fileId === georef?.fileId) ? { georef } : {}), ...(windows.length && (windowsOrigin === 'xplan' || (georef && files.some((f) => f.fileId === georef?.fileId))) ? { windows, ...(windowsOrigin === 'xplan' ? { windowsOrigin } : {}) } : {}) };
   }
 
   async function save(e?: Event) {
@@ -469,7 +519,7 @@
               <p class="note">{t('{n} windows, {a} m² in total. They are about one metre smaller all round than drawn.', { n: sketch.count, a: formatNumber(sketch.area, 0) })}</p>
               {#if found?.length}
                 <div class="sk-act">
-                  <Button size="small" variant="primary" onclick={() => ((windows = found ?? []), (found = null))}>{t('Adopt')}</Button>
+                  <Button size="small" variant="primary" onclick={() => ((windows = found ?? []), (windowsOrigin = 'drawing'), (found = null))}>{t('Adopt')}</Button>
                   <Button size="small" variant="ghost" onclick={() => (found = null)}>{t('Discard')}</Button>
                 </div>
               {:else if windows.length}
@@ -498,6 +548,16 @@
 
     <section class="grp">
       <h4>{t('Zones of the plan')}</h4>
+      {#if (xplanZones.length || xplanWindows.length) && !ro && !zones.some((z) => z.origin === 'xplan')}
+        <div class="read-note shared" role="status">
+          <Icon name="building-line" size={13} />
+          <span>
+            {t('The development plan is available digitally ({source}): {z} zones, {w} building windows near the plot.', { source: festsetzungen.source ?? 'XPlanung', z: xplanZones.length, w: xplanWindows.length })}
+            <small>{t('Official geometry and values from the municipality – please confirm each zone.')}</small>
+          </span>
+          <Button size="small" variant="secondary" onclick={adoptXplan}>{t('Adopt')}</Button>
+        </div>
+      {/if}
       {#if bplan.shared && !zones.length && !ro}
         <div class="read-note shared" role="status">
           <Icon name="users" size={13} />
@@ -518,7 +578,7 @@
           {#snippet zusatz(id)}
             {@const z = zones.find((x) => x.id === id)}
             {#if z && Object.keys(errors).some((k) => k.startsWith(`${z.id}.`))}<i class="err-punkt" aria-hidden="true"></i>{/if}
-            {#if z && (z.origin === 'read' || z.origin === 'shared') && !z.confirmed}<i class="unread" title={t('read from the plan, not yet checked')}></i>{/if}
+            {#if z && (z.origin === 'read' || z.origin === 'shared' || z.origin === 'xplan') && !z.confirmed}<i class="unread" title={t('read from the plan, not yet checked')}></i>{/if}
             {#if id === activeId}<span class="mark" title={t('applies to the plot')}><Icon name="check" size={11} /></span>{/if}
           {/snippet}
         </Reiter>
@@ -539,6 +599,12 @@
             <p class="origin" class:ok={z.confirmed}>
               <Icon name={z.confirmed ? 'check' : 'users'} size={13} />
               <span>{z.confirmed ? t('Confirmed by other users and checked.') : t('Confirmed by other users, not official – please check against the plan.')}</span>
+            </p>
+          {/if}
+          {#if z.origin === 'xplan'}
+            <p class="origin" class:ok={z.confirmed}>
+              <Icon name={z.confirmed ? 'check' : 'building-line'} size={13} />
+              <span>{z.confirmed ? t('From the digital development plan and checked.') : t('From the digital development plan (XPlanung) – please confirm.')}</span>
             </p>
           {/if}
           {#if z.origin === 'read'}
