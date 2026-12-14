@@ -3029,6 +3029,8 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       const { editedFootprint: _ef, ...restOpts } = opts;
       void _ef;
       const out: Building[] = [];
+      /** je Teil: Ausgangsgebäude und Sehnen zum Nachbarn (für die zweite Fassung des Kopfs ohne Punkthaus) */
+      const partIn: { pb: Building; attach: { a: V; b: V }[] }[] = [];
       let planned = 0;
       dec.parts.forEach((part, k) => {
         const pb: Building = {
@@ -3046,6 +3048,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
         // Sehnen am Rand dieses Teils: dort muss es gebaut bleiben (attach)
         const onEdge = (p: V): boolean => part.polygon.some((q, i) => segDist(p, q, part.polygon[(i + 1) % part.polygon.length]!) < 0.1);
         const attach = part.kind === 'line' ? [] : dec.chords.filter((c) => onEdge(c.a) && onEdge(c.b));
+        partIn[k] = { pb, attach };
         const r = regenerateBuilding({ ...req, building: pb, blockPlanGenerationParamsList: [{ blockIndex: 0, isStartGable: true, isEndGable: true } as never], options: { ...restOpts, ...(attach.length ? { attach } : {}) } });
         const rb = r.success ? (r.plotraObjects.find((o) => o.type === 'building') as Building | undefined) : undefined;
         if (rb) planned++;
@@ -3053,7 +3056,8 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       });
       // Riegel + Hof-Flügel in seiner Flucht (Kopfbau am Riegel, Nutzer 12.12.2026: „der Baukörper wurde geteilt“): die Fuge entfällt,
       // beide Teile werden ein Liniengebäude – Riegelachse bis zur Ecke des Flügels, Tiefe je Schenkel
-      if (out.length === 2 && out.every((o) => o.footprint.type === 'polyline' && o.detailing?.type === 'detailed')) {
+      const mergeKopf = (out: Building[]): ComputeResult | null => {
+        if (!(out.length === 2 && out.every((o) => o.footprint.type === 'polyline' && o.detailing?.type === 'detailed'))) return null;
         for (const [bi, wi] of [[0, 1], [1, 0]] as const) {
           const bar = out[bi]!.footprint as PolylineFootprint;
           const wing = out[wi]!.footprint as PolylineFootprint;
@@ -3082,6 +3086,23 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
                 return { plotraObjects: [mb], messages: [{ message: 'The deep head of this outline carries no flats without a court, so the bar was continued around it as one L-shaped building with an open court.' }, ...(rm.messages ?? [])], success: true };
             }
           }
+        }
+        return null;
+      };
+      const merged = mergeKopf(out);
+      if (merged) return merged;
+      // Kopf als Punkthaus neben dem Riegel (seit dem maßgerechten Aufzugsschacht, 7e95ff1e, passt das Windrad in den tiefen Kopf
+      // des Darmstädter Riegels): zweite Fassung des Kopfs ohne Punkthaus – läuft der Riegel dann als ein Winkel um den Hof des Kopfs,
+      // bleibt es ein Gebäude (Nutzer 12.12.2026: „der Baukörper wurde geteilt“)
+      if (out.length === 2) {
+        for (const [bi, hi] of [[0, 1], [1, 0]] as const) {
+          const head = out[hi]!;
+          if (out[bi]!.footprint.type !== 'polyline' || out[bi]!.detailing?.type !== 'detailed' || head.detailing?.type !== 'basic' || !(head.detailing as { fan?: unknown }).fan || !partIn[hi]?.attach.length) continue;
+          const r = regenerateBuilding({ ...req, building: partIn[hi]!.pb, blockPlanGenerationParamsList: [{ blockIndex: 0, isStartGable: true, isEndGable: true } as never], options: { ...restOpts, attach: partIn[hi]!.attach, noPointHouse: true } });
+          const wing = r.success ? (r.plotraObjects.find((o) => o.type === 'building') as Building | undefined) : undefined;
+          if (!wing) continue;
+          const m = mergeKopf(out.map((o, i) => (i === hi ? wing : o)));
+          if (m) return m;
         }
       }
       return {
@@ -3229,12 +3250,12 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
         const fan = fanDivision(fpIn.polygon, mixIn, basicFl, { preferFour: true });
         // großes Punkthaus mit Flurring (typologies.isBigPointBlock, Nutzer 11.12.2026): vor dem Fächer ohne Grundrisse
         const big = isBigPointBlock(w, len);
-        if (fan?.layout) return fanResult(fan);
+        if (fan?.layout && !opts.noPointHouse) return fanResult(fan);
         if (!big) {
           const rr = ringResult();
           if (rr) return rr;
         }
-        if (fan && !big) return fanResult(fan);
+        if (fan && !big && !opts.noPointHouse) return fanResult(fan);
         if (!big) return { plotraObjects: [b], messages: [{ message: 'This outline is deeper than 18.5 m and too large for a point house around one core, so it cannot be divided yet. It stays a massing.' }], success: false };
       }
       if (ratio > POINT_MAX_RATIO + 1e-6 || !isBigPointBlock(w, len)) return { plotraObjects: [b], messages: [{ message: 'This outline is deeper than 18.5 m and too elongated for a point house, so it cannot be divided yet. It stays a massing. Make it narrower or more compact.' }], success: false };
@@ -3256,7 +3277,8 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
     if (!conv) {
       // kompakter Umriss (Vieleck, Rundbau, unregelmäßiger Turm): Fächerteilung um einen Mittelkern (Dok. 68 §5.3)
       // vier Wohnungen bevorzugt (Kreuz/Windmühle haben Grundrisse, Nutzer 30.11.2026); passen sie nicht, der Fächer mit 3–6 Wohnungen
-      const fan = fanDivision(fpIn.polygon, mixIn, basicFl, { preferFour: true });
+      // (noPointHouse: zweite Fassung eines Kopfs am Riegel, ohne Mittelkern)
+      const fan = opts.noPointHouse ? null : fanDivision(fpIn.polygon, mixIn, basicFl, { preferFour: true });
       if (fan?.layout) return fanResult(fan);
       // verzweigter Umriss (T, X, Y, Riegel mit Kopfbau): in Teile zerlegen, jedes Teil ein Gebäude des Verbunds (Dok. 69 Schritt 1)
       const dec = fan ? null : decomposePolygon(fpIn.polygon);
