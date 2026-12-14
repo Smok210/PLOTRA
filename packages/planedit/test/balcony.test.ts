@@ -365,4 +365,28 @@ describe('Schräge Loggia: Eckpunkte ziehen (Nutzer 13.12.)', () => {
     expect(T.skipped).toBe(0);
     expect(T.p.balconies.find((x) => x.id === B0.id)!.skew).toEqual([0, 0.5, 0, 0]);
   });
+  it('rastet genau auf der Fläche einer schrägen Wand ein, auch neben dem Raster (Nutzer 14.12.)', async () => {
+    const { loggiaCorner, loggiaQuad, wallOutside } = await import('../src/planBalcony.js');
+    const w = L.p.walls.find((x) => x.id === b.facadeWallId)!;
+    const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]), ex = (w.b[0] - w.a[0]) / len, ey = (w.b[1] - w.a[1]) / len;
+    const out = wallOutside(L.p, w), face = (out * w.thickness) / 2;
+    const M = (t: number, d: number): [number, number] => { const o = face - out * d; return [w.a[0] + ex * t - ey * o, w.a[1] + ey * t + ex * o]; };
+    // Ecke b an der Trennwand zum Nachbarraum; diese Wand (Fläche ab der vorderen Ecke) 7° schräg in den Nachbarraum geneigt,
+    // 12 cm stark, wie an einer schiefen Ecke
+    const t1 = b.t + b.width / 2, tan = Math.tan((7 * Math.PI) / 180), T = 0.12;
+    const fx = (d: number) => t1 + tan * d;
+    const kx = T / 2 / Math.cos((7 * Math.PI) / 180);
+    const part = { ...L.p, walls: [...L.p.walls, { ...w, id: 'schraeg', kind: 'innen', thickness: T, a: M(fx(0.4) + kx, 0.4), b: M(fx(b.depth + 1) + kx, b.depth + 1) }] } as FpModel;
+    // Ecke b an die Wand gezogen, knapp daneben losgelassen
+    const D = b.depth + 0.4;
+    const c = loggiaCorner(part, b, 'b', fx(D) - t1 - 0.07, 0.4)!;
+    expect(c).not.toBeNull();
+    const q = loggiaQuad({ ...b, ...c, skew: c.skew ?? undefined })[2]!;
+    // Ecke liegt auf der Wandfläche (über die Raumseite an der Fassade hinaus), nicht auf dem 6,25-cm-Raster
+    expect(q[0]).toBeGreaterThan(t1 + 0.2);
+    expect(Math.abs(q[0] - fx(q[1]))).toBeLessThan(0.003);
+    expect(q[1]).toBeCloseTo(D, 1);
+    // die Gegenfläche (in der Wand) ist gesperrt
+    expect(loggiaCorner(part, b, 'b', fx(D) - t1 + 2 * kx + 0.05, 0.4)?.skew?.[2] ?? 0).toBeLessThan(fx(D) - t1 + 0.01);
+  });
 });

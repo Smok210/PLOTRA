@@ -254,7 +254,15 @@ export function loggiaSkewOk(part: FpModel, b: FpModelBalcony, c: { t: number; w
   const [lo, hi] = loggiaDepthRange({ depth: c.depth, skew: c.skew });
   if (lo < LOGGIA_MIN_RECESS_M - EPS || hi > Math.max(loggiaMaxDepth(part, { ...b, t: c.t, width: c.width }), c.depth) + 0.011) return false;
   if (loggiaMeanDepth({ depth: c.depth, skew: c.skew }) + c.project < LOGGIA_MIN_DEPTH_M - EPS) return false;
-  if (q[3]![0] < s[0] - 0.011 || q[2]![0] > s[1] + 0.011 || q[2]![0] - q[3]![0] < LOGGIA_MIN_BACK_M - EPS) return false;
+  // hinten über den Raumabschnitt hinaus nur, wenn die Ecke auf der Fläche einer schrägen Raumwand liegt (wallFaceSnap), nicht dahinter
+  // (auf der raumseitigen Fläche: 2 cm zur Loggia hin liegt keine Wand)
+  const onFace = (c: LoggiaPt, over: number, dir: 1 | -1): boolean => {
+    if (over <= 0.011) return true;
+    if (over > 1) return false;
+    const f = wallFaceSnap(part, b, c);
+    return !!f && Math.hypot(f[0] - c[0], f[1] - c[1]) < 0.005 && !inWallTd(part, b, [c[0] + dir * 0.02, c[1]]);
+  };
+  if (!onFace(q[3]!, s[0] - q[3]![0], 1) || !onFace(q[2]!, q[2]![0] - s[1], -1) || q[2]![0] - q[3]![0] < LOGGIA_MIN_BACK_M - EPS) return false;
   for (let i = 0; i < 4; i++) {
     const a = q[i]!, m = q[(i + 1) % 4]!, z = q[(i + 2) % 4]!;
     if ((m[0] - a[0]) * (z[1] - m[1]) - (m[1] - a[1]) * (z[0] - m[0]) < 1e-6) return false;
@@ -273,19 +281,109 @@ export function loggiaCorner(part: FpModel, b: FpModelBalcony, corner: 'a' | 'b'
   if (!isRecess(b) || !Number.isFinite(along) || !Number.isFinite(inward)) return null;
   const grid = (x: number) => Math.round(x / LOGGIA_GRID_M) * LOGGIA_GRID_M;
   const k = corner === 'a' ? 0 : 2;
-  const sk = [...loggiaSkew(b)] as [number, number, number, number];
-  let dt = grid(sk[k]! + along), dd = grid(sk[k + 1]! + inward);
+  const sk0 = loggiaSkew(b);
+  const t0 = b.t - b.width / 2, t1 = b.t + b.width / 2;
+  const base = corner === 'a' ? t0 : t1;
+  const make = (dt: number, dd: number) => {
+    const sk = [...sk0] as [number, number, number, number];
+    sk[k] = r3(dt); sk[k + 1] = r3(dd);
+    const skew = sk.every((x) => Math.abs(x) < 1e-4) ? null : sk;
+    const out = { t: b.t, width: b.width, depth: b.depth, project: loggiaProject(b), skew };
+    return loggiaSkewOk(part, b, { ...out, skew: skew ?? undefined }) ? out : null;
+  };
+  const rawT = sk0[k]! + along, rawD = sk0[k + 1]! + inward;
+  // an Wandkanten einrasten (Nutzer 14.12.2026: „an der Ecke nicht genau auf die Wandkante verzerren“): schräge Wände treffen
+  // das Raster nie genau, die Ecke gleitet deshalb auf der nächsten Wandfläche bzw. rastet in deren Ecke
+  // zurück in die rechtwinklige Lage geht vor
+  const home = Math.abs(rawT) < LOGGIA_CORNER_SNAP_M && Math.abs(rawD) < LOGGIA_CORNER_SNAP_M;
+  const hit = home ? null : wallFaceSnap(part, b, [base + rawT, b.depth + rawD]);
+  if (hit) {
+    // Millimeterreste an der Raumseite bzw. in der Flucht der Rückwand glätten
+    let dt = hit[0] - base, dd = hit[1] - b.depth;
+    if (Math.abs(dt) < 0.011) dt = 0;
+    if (Math.abs(dd) < 0.011) dd = 0;
+    const r = make(dt, dd);
+    if (r) return r;
+  }
+  let dt = grid(rawT), dd = grid(rawD);
   if (Math.abs(dt) < LOGGIA_CORNER_SNAP_M) dt = 0;
   if (Math.abs(dd) < LOGGIA_CORNER_SNAP_M) dd = 0;
   // an der Raumseite einrasten (Ecke in der Flucht der Raumwand)
   const s = balconyStretch(part, b);
-  const t0 = b.t - b.width / 2, t1 = b.t + b.width / 2;
-  const base = corner === 'a' ? t0 : t1;
   if (s) for (const e of s) if (Math.abs(base + dt - e) < LOGGIA_SIDE_SNAP_M) dt = Math.abs(e - base) < 0.011 ? 0 : e - base;
-  sk[k] = r3(dt); sk[k + 1] = r3(dd);
-  const skew = sk.every((x) => Math.abs(x) < 1e-4) ? null : sk;
-  const out = { t: b.t, width: b.width, depth: b.depth, project: loggiaProject(b), skew };
-  return loggiaSkewOk(part, b, { ...out, skew: skew ?? undefined }) ? out : null;
+  return make(dt, dd);
+}
+
+/** Wandkoordinaten der Loggia (t längs der Fassadenwand, d ab Außenkante nach innen) → Modellrahmen */
+function tdToModel(part: FpModel, w: FpModelWall, [t, d]: LoggiaPt): FpModelPt {
+  const out = wallOutside(part, w);
+  return fpWallPoint(w, t, (out * w.thickness) / 2 - out * d);
+}
+/** liegt der Punkt (Wandkoordinaten der Loggia) in einer Wand des Abschnitts außer der Fassadenwand? */
+function inWallTd(part: FpModel, b: FpModelBalcony, p: LoggiaPt): boolean {
+  const w = part.walls.find((x) => x.id === b.facadeWallId);
+  if (!w) return false;
+  const m = tdToModel(part, w, p);
+  return part.walls.some((o) => {
+    if (o.id === w.id) return false;
+    const l = wallLen(o);
+    if (!(l > 0)) return false;
+    const ux = (o.b[0] - o.a[0]) / l, uy = (o.b[1] - o.a[1]) / l;
+    const x = m[0] - o.a[0], y = m[1] - o.a[1];
+    const s = x * ux + y * uy;
+    return s > 0 && s < l && Math.abs(x * -uy + y * ux) < o.thickness / 2 - 1e-3;
+  });
+}
+/** Fangweite einer Wandfläche bzw. ihrer Ecke für die hintere Loggia-Ecke (m) */
+const LOGGIA_FACE_SNAP_M = 0.15;
+const LOGGIA_FACE_CORNER_SNAP_M = 0.2;
+/**
+ * Punkt `p` (Wandkoordinaten der Loggia: t längs der Fassadenwand, d ab Außenkante nach innen) auf die nächste Wandfläche des
+ * Abschnitts ziehen: Schnitt zweier Flächen (Wandecke) vor einer einzelnen Fläche; null, wenn keine nah genug ist
+ */
+export function wallFaceSnap(part: FpModel, b: FpModelBalcony, p: LoggiaPt): LoggiaPt | null {
+  const w = part.walls.find((x) => x.id === b.facadeWallId);
+  if (!w) return null;
+  const len = wallLen(w);
+  const ex = (w.b[0] - w.a[0]) / len, ey = (w.b[1] - w.a[1]) / len;
+  const out = wallOutside(part, w), face = (out * w.thickness) / 2;
+  const td = (q: FpModelPt): LoggiaPt => {
+    const x = q[0] - w.a[0], y = q[1] - w.a[1];
+    return [x * ex + y * ey, (face - (x * -ey + y * ex)) / out];
+  };
+  type Line = { p: LoggiaPt; d: LoggiaPt; l: number; dist: number; s: number };
+  const lines: Line[] = [];
+  for (const o of part.walls) {
+    if (o.id === w.id) continue;
+    const ol = wallLen(o);
+    if (!(ol > 0.05)) continue;
+    const nx = -(o.b[1] - o.a[1]) / ol, ny = (o.b[0] - o.a[0]) / ol;
+    for (const sg of [-1, 1]) {
+      const h = (sg * o.thickness) / 2;
+      const A = td([o.a[0] + nx * h, o.a[1] + ny * h]), B = td([o.b[0] + nx * h, o.b[1] + ny * h]);
+      const dx = B[0] - A[0], dy = B[1] - A[1], l = Math.hypot(dx, dy) || 1;
+      const d: LoggiaPt = [dx / l, dy / l];
+      const s = (p[0] - A[0]) * d[0] + (p[1] - A[1]) * d[1];
+      // Fläche reicht bis über die Wandachse der Anschlusswand hinaus: etwas Spiel an den Enden
+      if (s < -0.3 || s > l + 0.3) continue;
+      const dist = Math.abs((p[0] - A[0]) * d[1] - (p[1] - A[1]) * d[0]);
+      if (dist < LOGGIA_FACE_CORNER_SNAP_M + 0.05) lines.push({ p: A, d, l, dist, s });
+    }
+  }
+  if (!lines.length) return null;
+  let best: { q: LoggiaPt; e: number } | null = null;
+  for (let i = 0; i < lines.length; i++) for (let j = i + 1; j < lines.length; j++) {
+    const A = lines[i]!, B = lines[j]!;
+    const den = A.d[0] * B.d[1] - A.d[1] * B.d[0];
+    if (Math.abs(den) < 0.1) continue;
+    const u = ((B.p[0] - A.p[0]) * B.d[1] - (B.p[1] - A.p[1]) * B.d[0]) / den;
+    const q: LoggiaPt = [A.p[0] + A.d[0] * u, A.p[1] + A.d[1] * u];
+    const e = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (e < LOGGIA_FACE_CORNER_SNAP_M && (!best || e < best.e)) best = { q, e };
+  }
+  if (best) return best.q;
+  const L = lines.filter((x) => x.dist < LOGGIA_FACE_SNAP_M && x.s >= -0.05 && x.s <= x.l + 0.05).sort((a, c) => a.dist - c.dist)[0];
+  return L ? [L.p[0] + L.d[0] * L.s, L.p[1] + L.d[1] * L.s] : null;
 }
 
 /**
