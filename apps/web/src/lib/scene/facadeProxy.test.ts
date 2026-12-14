@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { emptyRecord, proxyBalconyAxes, proxyHash, proxyLayout, simpleFacade } from './facade3d';
+import { emptyRecord, PROXY_ORDER, proxyHash, proxyLayout, simpleFacade } from './facade3d';
+import { orderOf } from './facadeOrders';
 import { resolveDesign } from './facadeDesign';
 import type { PtM } from '../workspace/floorPlanDto';
 
@@ -27,37 +28,22 @@ describe('Proxy-Fassade ohne Grundriss (Dok. 85 §3)', () => {
     expect(south.every((o) => o.n.y < 0)).toBe(true);
   });
 
-  it('Balkone stabil je Achse (gleicher Seed = gleiche Lage), nie an den Enden einer Fläche', () => {
-    const a = proxyLayout(edges(ring(60, 12)), 'haus-7')!;
-    const b = proxyLayout(edges(ring(60, 12)), 'haus-7')!;
-    expect(a.freisitze).toEqual(b.freisitze);
-    expect(a.freisitze.length).toBeGreaterThan(0);
-    for (const f of a.freisitze) {
-      const c = (f.a.x + f.b.x) / 2;
-      if (Math.abs(f.n.y) > 0.5) expect(c).toBeGreaterThan(3); // nicht in der ersten/letzten Achse
-    }
-    // vor jedem Balkon ein bodentiefes Fenster
-    expect(a.openings.filter((o) => o.kind === 'french').length).toBe(a.freisitze.length);
-    expect(proxyHash('x')).toBeGreaterThanOrEqual(0);
-    expect(proxyHash('x')).toBeLessThan(1);
-  });
-
-  it('Balkone im festen Takt, spiegelgleich zur Flächenmitte, Giebel ohne Balkone (Nutzer 14.12.2026)', () => {
-    expect([...proxyBalconyAxes(10)]).toEqual([3, 6]);
-    expect([...proxyBalconyAxes(20, 10)]).toEqual([2, 5, 8, 11, 14, 17]);
-    expect([...proxyBalconyAxes(5)]).toEqual([2]);
-    expect([...proxyBalconyAxes(5, 2)]).toEqual([1, 3]);
-    for (let n = 3; n <= 40; n++) {
-      const ks = [...proxyBalconyAxes(n, Math.floor(n / 2))];
-      for (const k of ks) expect(ks.includes(n - 1 - k)).toBe(true);
-      expect(ks.includes(0) || ks.includes(n - 1) || ks.includes(Math.floor(n / 2))).toBe(false);
-      const gaps = ks.slice(1).map((k, i) => k - ks[i]!);
-      expect(new Set(gaps).size).toBeLessThanOrEqual(1);
-    }
-    // 30 × 12 m: nur die Längsseiten tragen Balkone
-    const l = proxyLayout(edges(ring(30, 12)), 'b1')!;
-    expect(l.freisitze.length).toBeGreaterThan(0);
-    expect(l.freisitze.every((f) => Math.abs(f.n.y) > 0.5)).toBe(true);
+  it('Achsraster selbst ohne Balkone; die Standardordnung setzt sie im Muster (Nutzer 14.12.2026)', () => {
+    const l = proxyLayout(edges(ring(60, 12)), 'haus-7')!;
+    expect(l.proxy).toBe(true);
+    expect(l.freisitze).toEqual([]);
+    expect(orderOf(PROXY_ORDER)).not.toBeNull();
+    const rec = emptyRecord(resolveDesign(null));
+    simpleFacade(ring(30, 12), [3, 3, 3, 3, 3], true, { seed: 'v', record: rec });
+    // vor jedem Balkon eine Fenstertür (Balkone selbst zeichnet composeFacade ohne eigenes Symbol nicht auf)
+    const balc = rec.openings.filter((o) => o.kind === 'french');
+    expect(balc.length).toBeGreaterThan(0);
+    // nur Regelgeschosse (nicht EG, nicht oberstes)
+    expect(balc.every((o) => o.floorZ > 1 && o.floorZ < 11)).toBe(true);
+    // mit eigener Ordnung gilt deren Muster: die Lochfassade „calm“ hat keine Balkone
+    const r2 = emptyRecord(resolveDesign({ order: 'calm' }));
+    simpleFacade(ring(30, 12), [3, 3, 3, 3, 3], true, { seed: 'v', record: r2, design: resolveDesign({ order: 'calm' }) });
+    expect(r2.openings.filter((o) => o.kind === 'french').length).toBe(0);
   });
 
   it('kurze Flächen (< 1,2 m) bleiben ohne Öffnung', () => {

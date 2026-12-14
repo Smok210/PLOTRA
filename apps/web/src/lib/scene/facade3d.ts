@@ -91,6 +91,8 @@ export interface FacadeLayout {
    * (composeOpenings) nicht über sie hinauswachsen. Fehlt bei der Proxy-Fassade – dann wird nicht geordnet.
    */
   stops?: { p: PtM; half: number }[];
+  /** Achsraster ohne Grundriss (proxyLayout): ohne eigene Ordnung oder Regeln gelten die Regeln der Standardordnung */
+  proxy?: boolean;
 }
 
 const sub = (p: PtM, q: PtM): PtM => ({ x: p.x - q.x, y: p.y - q.y });
@@ -1740,8 +1742,11 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
   const staggerOf = (o: FacadeOpening) => pick(o, design.stagger, court ? !!court.stagger : undefined);
   const cornerOf = (o: FacadeOpening) => pick(o, design.cornerWindows, court ? !!court.cornerWindows : undefined);
   const formatOf = (o: FacadeOpening) => pick(o, design.format, court?.format);
-  const rulesOf = (p: Placed) => (court && ctx.frontAt?.(add(p.a, p.u, p.L / 2), p.n) === 'court' ? court.rules : design.rules);
+  // Achsraster ohne Grundriss: ohne eigene Ordnung oder Regeln die Muster der Standardordnung (Nutzer 14.12.2026)
+  const proxyRules = !design.order && !design.rules.length ? (orderOf(PROXY_ORDER)?.rules ?? []) : null;
   blocks.forEach((b0, bi) => {
+    const baseRules = b0.layout?.proxy && proxyRules ? proxyRules : design.rules;
+    const rulesOf = (p: Placed) => (court && ctx.frontAt?.(add(p.a, p.u, p.L / 2), p.n) === 'court' ? court.rules : baseRules);
     let lay = b0.layout;
     if (lay && orderGrid && lay.stops) lay = composeOpenings(lay, orderGrid.widthsMm.map((w) => w / 1000), orderGrid.fieldMm / 1000);
     if (lay && (design.cornerWindows || court?.cornerWindows)) lay = cornerOpenings(lay, cornerOf);
@@ -1754,7 +1759,7 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
     if (!vol.faces.length || !n) return;
     const pre = b.layout ? prepare(b.layout) : null;
     // Fassadenregeln: Achsen der Öffnungen je Fassadenlinie (Grundriss wie Achsraster)
-    const ruleAxes = b.layout && (design.rules.length || court?.rules.length) ? openingAxes(b.layout.openings) : null;
+    const ruleAxes = b.layout && (baseRules.length || court?.rules.length) ? openingAxes(b.layout.openings) : null;
     // Dachgeschoss: Achsen der Wohnöffnungen des obersten Geschosses je Fläche (Gauben, Dachflächenfenster)
     const topAxes = new Map<VolFace, { s: number; w: number }[]>();
     for (let i = 0; i < n; i++) {
@@ -1764,7 +1769,7 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
       let placed = flLayout && pre ? floorOpenings(flLayout, fl, ground, pre, ctx.frontAt, court ? formatOf : design.format, design.baseLarge) : [];
       let floorFz = b.layout?.freisitze ?? [];
       if (ruleAxes && b.layout && !fl.commercial) {
-        const r = applyFacadeRules(placed, b.layout, ruleAxes, court ? rulesOf : design.rules, i, n, fl, ground);
+        const r = applyFacadeRules(placed, b.layout, ruleAxes, court ? rulesOf : baseRules, i, n, fl, ground);
         placed = r.placed;
         floorFz = r.freisitze;
       }
@@ -2307,18 +2312,20 @@ const ringEdges = (r: readonly PtM[]): [PtM, PtM][] => r.map((q, i) => [q, r[(i 
 
 /** Achsmaß der Proxy-Fassade (m) */
 export const PROXY_BAY = 3.0;
-/** Balkone an der Proxy-Fassade (0 = keine); die Lage folgt einem festen Takt (proxyBalconyAxes), nicht mehr einem Anteil */
-export const PROXY_BALCONY_SHARE = 0.2;
+/**
+ * Standardordnung der Proxy-Fassade (facadeOrders.ts): ohne eigene Ordnung oder Regeln setzt sie die Balkone – gleichmäßig wie die
+ * Vorlagen statt beliebig verteilt (Nutzer 14.12.2026: „einfach eine vorhandene Fassadenordnung wählen“)
+ */
+export const PROXY_ORDER = 'balconies';
 
-/** Ganzzahliger Hash (FNV-1a) → [0, 1): stabile Verteilung der Balkone, springt nicht bei jedem Neuaufbau */
+/** Ganzzahliger Hash (FNV-1a) → [0, 1): stabile Verteilung, springt nicht bei jedem Neuaufbau */
 export function proxyHash(key: string): number {
   let h = 0x811c9dc5;
   for (let i = 0; i < key.length; i++) {
     h ^= key.charCodeAt(i);
     h = Math.imul(h, 0x01000193);
   }
-  // Durchmischung (MurmurHash3 fmix32): ohne sie ändern ähnliche Schlüssel (nur die letzte Ziffer anders) kaum die oberen Bits –
-  // die Balkone ballten sich dann auf einer Fläche
+  // Durchmischung (MurmurHash3 fmix32): ohne sie ändern ähnliche Schlüssel (nur die letzte Ziffer anders) kaum die oberen Bits
   h ^= h >>> 16;
   h = Math.imul(h, 0x85ebca6b);
   h ^= h >>> 13;
@@ -2328,38 +2335,16 @@ export function proxyHash(key: string): number {
 }
 
 /**
- * Achsen mit Balkon auf einer Fläche mit n Achsen: ein fester Takt (jede 3. Achse, sonst jede 2., zuletzt jede 4.), der
- * spiegelgleich zur Flächenmitte liegt (erste + letzte Achse = n − 1), die Endachsen und die Eingangsachse frei lässt.
- * Ohne passenden Takt bleibt die Fläche ohne Balkone (lieber ruhig als beliebig).
- */
-export function proxyBalconyAxes(n: number, entrance = -1): Set<number> {
-  if (n < 3) return new Set();
-  for (const p of [3, 2, 4]) {
-    for (let s0 = 1; s0 <= p; s0++) {
-      const ks: number[] = [];
-      for (let k = s0; k <= n - 2; k += p) ks.push(k);
-      if (!ks.length || ks.includes(entrance)) continue;
-      if (ks[0]! + ks[ks.length - 1]! !== n - 1) continue;
-      return new Set(ks);
-    }
-  }
-  return new Set();
-}
-
-/**
  * Fassade aus einem Achsraster, solange es noch keinen Grundriss gibt: je Außenfläche n = round(L / Achsmaß) Achsen, gestreckt
- * auf die Kantenlänge, Fenster mittig. Balkone (bodentiefes Fenster mit Balkon davor) folgen einem festen Takt wie die
- * Ordnungen (proxyBalconyAxes): jede 3. Achse, sonst jede 2., spiegelgleich zur Flächenmitte, nie an den Enden, nie in der
- * Eingangsachse, nur an Flächen ab 6 m und mindestens 60 % der längsten Fläche (Giebel bleiben ruhig). Der Hauseingang liegt
- * in der Mitte der längsten Fläche. Flächen an Nachbarabschnitten verwirft composeFacade (freeSpans). Sobald ein Grundriss vorliegt, ersetzt er dieses Raster.
+ * auf die Kantenlänge, Fenster mittig. Balkone, Loggien und Fenstertüren setzen die Regeln der Ordnung (ohne eigene die
+ * Standardordnung PROXY_ORDER, composeFacade). Der Hauseingang liegt in der Mitte der längsten Fläche. Flächen an
+ * Nachbarabschnitten verwirft composeFacade (freeSpans). Sobald ein Grundriss vorliegt, ersetzt er dieses Raster.
  */
-export function proxyLayout(edges: readonly [PtM, PtM][], _seed: string, opts: { bay?: number; balconyShare?: number } = {}): FacadeLayout | null {
+export function proxyLayout(edges: readonly [PtM, PtM][], _seed: string, opts: { bay?: number } = {}): FacadeLayout | null {
   const faces = facesOf(edges);
   if (!faces.length) return null;
   const bayTarget = opts.bay ?? PROXY_BAY;
-  const share = opts.balconyShare ?? PROXY_BALCONY_SHARE;
   const openings: FacadeOpening[] = [];
-  const freisitze: FacadeFreisitz[] = [];
   const cores: FacadeCoreFace[] = [];
   const longest = faces.reduce((m, f) => (f.L > m.L ? f : m), faces[0]!);
   faces.forEach((f) => {
@@ -2367,8 +2352,6 @@ export function proxyLayout(edges: readonly [PtM, PtM][], _seed: string, opts: {
     const n = Math.max(1, Math.round(f.L / bayTarget));
     const axis = f.L / n;
     const entrance = f === longest ? Math.floor(n / 2) : -1;
-    const withBalconies = share > 0 && f.L >= 6 && f.L >= 0.6 * longest.L;
-    const balconyAxes = withBalconies ? proxyBalconyAxes(n, entrance) : new Set<number>();
     for (let k = 0; k < n; k++) {
       const c = (k + 0.5) * axis;
       if (k === entrance) {
@@ -2376,21 +2359,13 @@ export function proxyLayout(edges: readonly [PtM, PtM][], _seed: string, opts: {
         cores.push({ a: add(f.a, f.u, c - w / 2), b: add(f.a, f.u, c + w / 2), n: f.n });
         continue;
       }
-      const balcony = balconyAxes.has(k);
-      if (balcony) {
-        const w = Math.min(axis - 0.5, 1.0);
-        openings.push({ kind: 'french', a: add(f.a, f.u, c - w / 2), b: add(f.a, f.u, c + w / 2), n: f.n, sill: 0, height: 2.25 });
-        const bw = Math.min(axis - 0.2, 3.0);
-        freisitze.push({ kind: 'balcony', a: add(f.a, f.u, c - bw / 2), b: add(f.a, f.u, c + bw / 2), n: f.n, depth: 1.6 });
-      } else {
-        const w = Math.min(axis - 0.6, 1.26);
-        if (w < 0.5) continue;
-        openings.push({ kind: 'window', a: add(f.a, f.u, c - w / 2), b: add(f.a, f.u, c + w / 2), n: f.n, sill: 0.9, height: 1.4 });
-      }
+      const w = Math.min(axis - 0.6, 1.26);
+      if (w < 0.5) continue;
+      openings.push({ kind: 'window', a: add(f.a, f.u, c - w / 2), b: add(f.a, f.u, c + w / 2), n: f.n, sill: 0.9, height: 1.4 });
     }
   });
   if (!openings.length && !cores.length) return null;
-  return { outline: [], openings, freisitze, cores, galleries: [], facadeEdges: faces.filter((f) => f.L >= 1.2).map((f) => ({ a: f.a, b: f.b, n: f.n })), source: 'variant' };
+  return { outline: [], openings, freisitze: [], cores, galleries: [], facadeEdges: faces.filter((f) => f.L >= 1.2).map((f) => ({ a: f.a, b: f.b, n: f.n })), source: 'variant', proxy: true };
 }
 
 const partInput = (p: FacadeStackPart, flatRoof: boolean, proxy?: string): FacadeBlockInput => {
