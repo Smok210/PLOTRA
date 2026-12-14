@@ -5,6 +5,7 @@ import { groundParkingLayout, plannedGarageLevels } from './parkingLayout';
 import { stackAdjustedMeshes, stackedSimpleTotals, stackParts } from '@plotra/engine/stack';
 import { fanMatches } from '@plotra/engine/fan';
 import { staffelFanBuilding } from '@plotra/engine/staffel';
+import { useRows, type UseRow } from '@plotra/engine/uses';
 import { t } from '../i18n/index.svelte';
 import { buildingAttic } from '../scene/attic';
 import { footprintPolygon, pointInPolygon, polygonArea, polygonPerimeter, polylineLength, transformPoints, centroid } from '../util/geo';
@@ -77,6 +78,8 @@ export interface ScenarioStatistics {
   ratios: Ratios;
   quantities: Quantities;
   buildings: { buildingId: string; gfa: number; nia: number; units: number; floors: number }[];
+  /** Flächen und Leitgrößen je Nutzung (Dok. 121 §14.1); Summe der BGF = BGF aller Gebäude */
+  uses: UseRow[];
   statisticsZones: { zoneId: string; name: string; type: string; area: number; areas: Areas; ratios: Ratios; quantities: Quantities }[];
   approximate: boolean;
 }
@@ -392,7 +395,14 @@ export function computeScenarioStatistics(objects: PlotraObject[], outerWall = 0
       const a = aggregate(objects, area, outerWall, (pt) => pointInPolygon(pt, poly), spotDelta);
       return { zoneId: z.id, name: z.properties.name, type: z.properties.type, area, areas: a.areas, ratios: a.ratios, quantities: a.quantities };
     });
-  return { ...all, statisticsZones };
+  const byId = new Map(objects.map((o) => [o.id, o]));
+  const uses = useRows(
+    all.buildings.flatMap((x) => {
+      const b = byId.get(x.buildingId);
+      return b?.type === 'building' ? [{ building: b as never, gfa: x.gfa, nia: x.nia, units: x.units }] : [];
+    })
+  );
+  return { ...all, uses, statisticsZones };
 }
 
 export interface StatRow {

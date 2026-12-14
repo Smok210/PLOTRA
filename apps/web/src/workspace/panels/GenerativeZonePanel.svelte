@@ -2,6 +2,7 @@
   // Generative Zone: Subdivide, Typologien, GFA⇄FAR (gekoppelt), Floors/SCR, Avg. floors (3–15), Priorities,
   // Unit distribution (Σ 100), Parking, Warnung, Generate → POST /compute/generate-on-parcel/:evaluationId.
   import Select from '../../components/ui/Select.svelte';
+  import { useOf, leadMetrics } from '@plotra/engine/uses';
   import Slider from '../../components/ui/Slider.svelte';
   import RangeSlider from '../../components/ui/RangeSlider.svelte';
   import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
@@ -130,7 +131,7 @@
     try {
       for (const st of ['conform', 'plus'] as const) {
         scenarioStep = st;
-        const snap = resolveTypology({ ...own, ...planTargets(planZone, pickTargets(own), st, planCtx), plannedParking: parkingMode !== 'courtyard', ...officeDepths() });
+        const snap = resolveTypology({ ...own, ...planTargets(planZone, pickTargets(own), st, planCtx), plannedParking: parkingMode !== 'courtyard', ...officeDepths(), ...useInput() });
         if (!(await ws.generateOnParcel(z, snap, `bplan:${st}`))) break;
         // die Tiefgarage kommt nach den Gebäuden: abwarten, damit die Kopie sie enthält (höchstens 90 s)
         for (let i = 0; i < 180 && ws.garagePending[zone.id] !== undefined; i++) await new Promise((r) => setTimeout(r, 500));
@@ -327,9 +328,34 @@
     // Abstandsflächen may reach the street middle: classify the zone edges from the cadastral parcels first
     const z = inputs.setbackRules?.enabled ? await ws.ensureStreetEdges(zone) : zone;
     // the parking mode shown decides (saved inputs from before planned parking have no flag)
-    const snap = resolveTypology({ ...($state.snapshot(inputs) as GenerateOnParcelInputs), plannedParking: parkingMode !== 'courtyard', ...officeDepths() });
+    const snap = resolveTypology({ ...($state.snapshot(inputs) as GenerateOnParcelInputs), plannedParking: parkingMode !== 'courtyard', ...officeDepths(), ...useInput() });
     await ws.generateOnParcel(z, snap, presetTag);
   }
+
+  // ---------------- Hauptnutzung der Variante (Dok. 121 §5) ----------------
+  const scenarioUse = $derived(ws.scenarioUse ?? null);
+  /** Wohnen (oder eine eigene Nutzung ohne Profil): Wohnungsmix wie bisher; sonst Kennzahlen der Nutzung */
+  const residential = $derived(!scenarioUse || scenarioUse === 'apartments' || !useOf(scenarioUse));
+  const useOptions = $derived(ws.buildingFunctions.filter((f) => f.catalog || f.id === 'apartments').map((f) => ({ value: f.id as string | null, label: t(f.name) })));
+  /** Generator-Eingabe `use`: nur bei einer anderen Nutzung als Wohnen */
+  const useInput = (): { use?: string } => (scenarioUse && scenarioUse !== 'apartments' ? { use: scenarioUse } : {});
+  function pickUse(v: string | null) {
+    if (!v || v === scenarioUse) return;
+    void ws.setScenarioUse(v);
+    // Geschosshöhen der Nutzung als Vorgabe (änderbar unter „Gebäude“)
+    const p = useOf(v);
+    if (p && !locked) {
+      inputs.floorHeight = p.floorHeight.regular;
+      inputs.firstFloorHeight = p.floorHeight.ground;
+    }
+  }
+  /** Leitgrößen der Nutzung aus der Ziel-BGF (Richtwerte des Profils) */
+  const leadLines = $derived.by(() => {
+    const p = scenarioUse ? useOf(scenarioUse) : null;
+    if (!p || !p.leads.length) return [];
+    const v = leadMetrics(p.id, gfa * p.niaToGfa, gfa, 1);
+    return p.leads.filter((l) => v[l.id] !== undefined).map((l) => ({ label: t(l.label), value: `${formatNumber(v[l.id]!, l.decimals)}${l.unit === 'M2' ? ' m²' : l.unit === 'MW' ? ' MW' : ''}` }));
+  });
 
   function clearZone() {
     const keep = ws.objects.filter((o) => {
@@ -437,6 +463,11 @@
     <SegmentedControl label={t('Generator settings')} stretch value={gzTab} onchange={(v) => setGzTab(v as GzTab)} options={[{ value: 'goal', label: t('Target') }, { value: 'rules', label: t('Rules') }, { value: 'form', label: t('Form') }]} />
   </div>
   {#if gzTab === 'goal'}
+  <!-- 0 · Nutzung der Variante (Dok. 121 §5): einmal gefragt, danach Umschalter; Wohnen bleibt die Vorgabe -->
+  <div class="group use">
+    <span class="hk-group-title">{scenarioUse ? t('Use') : t('What should be built?')}</span>
+    <Select size="small" stretch ariaLabel={t('Use')} value={scenarioUse} placeholder={t('Residential (default)')} options={useOptions} onchange={(v) => pickUse(v)} disabled={locked} />
+  </div>
   {#if genPreset === 'yield'}
     <!-- 0 · Entwicklung: drei Mix-Vorschläge (höchste Ausnutzung im zulässigen Rahmen; Vorauswahl nach dem Eignungsprofil) -->
     <div class="group preset" data-preset="yield">
@@ -519,6 +550,14 @@
   <!-- 3 · Fünf Regelgruppen: Piktogramm und Kurzfassung im Kopf, geöffnet Bildsymbole statt Textzeilen -->
   <div class="rules">
     {#if gzTab === 'goal'}
+    {#if !residential}
+    <Disclosure defaultOpen id="gz-lead" icon="units" title={t('Key figures of the use')} summary={leadLines.map((l) => `${l.value} ${l.label}`).join(' · ')}>
+      {#each leadLines as l (l.label)}
+        <div class="metric"><span class="metric-lbl">{l.label}</span><span class="ro-note">≈ {l.value}</span></div>
+      {/each}
+      <p class="hint">{t('Estimated from the target GFA with typical values of the use. Floor plans for this use follow in a later stage; the buildings are planned as volumes.')}</p>
+    </Disclosure>
+    {:else}
     <Disclosure defaultOpen id="gz-units" icon="units" title={t('Unit mix')} summary={mixSummary} tone={unitError ? 'warn' : 'default'}>
       <UnitDistributionTable
         spans={ws.unitAreaSpans}
@@ -530,6 +569,7 @@
         }}
       />
     </Disclosure>
+    {/if}
     {:else if gzTab === 'rules'}
 
     <Disclosure defaultOpen id="gz-parking" icon="parking" title={t('Parking')} summary={`${parkingLabel} · ${formatNumber(inputs.targetParkingRatio, 2)} / ${t('unit')}`}>

@@ -30,6 +30,8 @@
   import { objectLabel } from '../../lib/workspace/factory';
   import type { BuildingObject, ContextBuildingNormalized } from '../../lib/types';
   import { exportSubtitle, reportTemplate } from '../../lib/modes/reportTemplates';
+  import { formatNumber } from '../../lib/util/math';
+  import { useOf } from '@plotra/engine/uses';
 
   interface Props {
     open: boolean;
@@ -183,6 +185,15 @@
               units: t('Apartments'),
               total: t('Total'),
               groundFloor: t('Ground floor'),
+              usesSheet: t('Uses'),
+              use: t('Use'),
+              lead: t('Key figure'),
+              parkingGuide: t('Parking (guide value)'),
+              useName: (id) => t(ws.buildingFunctions.find((f) => f.id === id)?.name ?? id),
+              leadText: (id, leads) =>
+                id === 'apartments'
+                  ? leads.units ? `${formatNumber(leads.units, 0)} ${t('units')}` : ''
+                  : (useOf(id)?.leads ?? []).filter((l) => leads[l.id] !== undefined).map((l) => `${formatNumber(leads[l.id]!, l.decimals)}${l.unit === 'M2' ? ' m²' : l.unit === 'MW' ? ' MW' : ''} ${t(l.label)}`).join(' · '),
               unitType: (n) => t(n)
             }
           }),
