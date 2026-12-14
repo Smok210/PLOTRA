@@ -34,8 +34,9 @@ import { FUGE_ID, KEIL_ID, keilCoreDepth } from './knot.js';
 const KNOT_SEG_FLOORS = 8;
 import { plasticityOf, reliefFromRuns, type Plasticity } from './relief.js';
 import polygonClipping from 'polygon-clipping';
-import { lodgingFindings, nonResidentialParking, useOf } from './uses.js';
+import { hasDwellings, lodgingFindings, nonResidentialParking, officeFindings, useOf } from './uses.js';
 import { lodgingSpec } from './lodging.js';
+import { officeSpec } from './office.js';
 
 /** Gebäudetiefe für Beherbergung mit Mittelflur (Dok. 121 §2.1: Zweibund ≈ 15–19 m) */
 const LODGING_DEPTH = [14, 19] as const;
@@ -1225,6 +1226,9 @@ function generateZoneCore(
   // Beherbergung (Dok. 121 §2.1/§2.2, N1): Zweibund mit Mittelflur braucht 2 × Zimmertiefe + Flur – Tiefen außerhalb 14–19 m werden
   // auf Hotel 16,5 m / Wohnheim 15,5 m gesetzt (Laubengang behält sein Band: Zimmer über die ganze Tiefe)
   const lodging = lodgingSpec(inputs.use);
+  // Büro (§2.3): Zweibund 12–14 m, Kombi 14–18 m, Open Space bis 20 m – außerhalb 12–20 m Kombi mit 15 m
+  if (officeSpec(inputs.use))
+    for (const k of Object.keys(depth) as (keyof typeof depth)[]) if (depth[k] < 12 || depth[k] > 20) depth[k] = 15;
   if (lodging && inputs.laubengang !== true)
     for (const k of Object.keys(depth) as (keyof typeof depth)[]) if (depth[k] < LODGING_DEPTH[0] || depth[k] > LODGING_DEPTH[1]) depth[k] = lodging.use === 'hotel' ? 16.5 : 15.5;
   // Dok. 78 G3: wird schon die kleinste Geschosszahl ein Hochhaus (oberster Fußboden über 22 m), ist das Punkthaus 24 m groß – nur dort
@@ -2642,7 +2646,10 @@ function resegment(
   // (Höhenstaffelung); building.ts rechnet die Kerntiefe dann mit der endgültigen Zahl – reichte die Verlängerung s dafür nicht, blieb der
   // Keil ohne Teilung und ohne Grundriss (Eck-Matrix 02.12.2026: 102°-Ecken der Parallelogramme 70×70 und 90×60, 6 Geschosse)
   const knotCoreD = Math.max(keilCoreDepth(floors, DEFAULT_INPUTS.firstFloorHeight ?? 3.5, DEFAULT_INPUTS.floorHeight ?? 3), keilCoreDepth(KNOT_SEG_FLOORS, DEFAULT_INPUTS.firstFloorHeight ?? 3.5, DEFAULT_INPUTS.floorHeight ?? 3));
-  let segs = segmentRun(ring, closed, width, global.blockPlanConfig, gables, { laubengang: lg, ...(widths?.length ? { widths } : {}), north: rotate({ x: 0, y: 1 }, -rotationDeg), ...(galleryCourt?.length ? { galleryCourt } : {}), knotCoreD, ...(keepEnds ? { keepEnds: true } : {}) });
+  // Büro/Beherbergung ohne Wohngeschosse: tiefe Läufe als lange Abschnitte mit eigenen Kernen (Dok. 121 N2)
+  const fns = template?.floorFunctionIds ?? [];
+  const openPlan = fns.length > 0 && fns.every((id) => id === 'commercial' || !!officeSpec(id) || !!lodgingSpec(id)) && fns.some((id) => id !== 'commercial');
+  let segs = segmentRun(ring, closed, width, global.blockPlanConfig, gables, { laubengang: lg, ...(widths?.length ? { widths } : {}), north: rotate({ x: 0, y: 1 }, -rotationDeg), ...(galleryCourt?.length ? { galleryCourt } : {}), knotCoreD, ...(keepEnds ? { keepEnds: true } : {}), ...(openPlan ? { openPlan: true } : {}) });
   if (!segs) return null;
   // Dok. 81 §18: gerader Laubengang im Hochhaus bis 30 m, wo das Land Weg C kennt – ab 40 m Abschnitte mit zwei Treppenräumen
   if (!closed && ring.length === 2 && hochhaus && !!global.blockPlanConfig.hochhausWegC && ffh + (floors - 2) * fh <= HOCHHAUS_C_MAX_M + 1e-9 && segs.length && segs.every((b) => b.laubengang && !b.corner)) {
@@ -3280,7 +3287,10 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       return { ...rt, messages: [{ message: `The acute corners of this triangle carry no flats, so it was divided into a bar ${tri.bar.line.width} m deep with slanted gables along the longest side and a common room in the tip.` }, ...(rt.messages ?? [])] };
     }
     const deepConv = conv && conv.footprint.points.length === 2 && conv.footprint.width > DEEP_LINE_MAX + 1e-6 ? conv.footprint : null;
-    if (deepConv && !isDeepPointBlock(deepConv.width, dist(deepConv.points[0]!, deepConv.points[1]!))) {
+    // Büro/Beherbergung ohne Wohngeschosse (Dok. 121 N2): tiefe Riegel sind Open Space bzw. Zonenplan mit eigenen Kernen – kein Abbruch
+    const fnIds = b.detailing?.type === 'basic' ? (b.detailing.floors ?? []).map((f) => f.functionId) : [];
+    const noDwellings = fnIds.length > 0 && fnIds.every((id) => !hasDwellings(id) && (!!officeSpec(id) || !!lodgingSpec(id) || id === 'commercial'));
+    if (deepConv && !noDwellings && !isDeepPointBlock(deepConv.width, dist(deepConv.points[0]!, deepConv.points[1]!))) {
       const len = dist(deepConv.points[0]!, deepConv.points[1]!);
       const w = deepConv.width;
       const ratio = Math.max(len, w) / Math.min(len, w);
@@ -4066,5 +4076,10 @@ export function lodgingMessages(buildings: Parameters<typeof lodgingFindings>[0]
   if (ro !== null) out.push({ message: `Lodging: escape route of ${Math.round(ro)} m to the next stair (at most 35 m).` });
   const be = worst('stairs', Math.max);
   if (be !== null) out.push({ message: `Lodging: ${Math.round(be)} guest beds with only one stair direction – above 60 beds a second structural escape route is needed.` });
+  const ofs = officeFindings(buildings);
+  const oro = ofs.filter((f) => f.kind === 'route').reduce<number | null>((m, f) => Math.max(m ?? 0, f.value), null);
+  if (oro !== null) out.push({ message: `Office: escape route of ${Math.round(oro)} m to the next stair (at most 35 m).` });
+  const nc = ofs.filter((f) => f.kind === 'corridor').reduce((s, f) => s + f.value, 0);
+  if (nc > 0) out.push({ message: `Office: ${nc} tenant unit(s) without direct access to a stair need a protected corridor.` });
   return out;
 }

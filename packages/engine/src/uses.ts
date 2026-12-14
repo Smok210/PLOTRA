@@ -400,6 +400,46 @@ export function plannedRooms(b: BuildingLike): Map<string, { rooms: number; bf: 
   return out;
 }
 
+export interface PlannedOffice {
+  workplaces: number;
+  /** Mieteinheiten (je Geschoss gezählt) und die größte (m² NUF) */
+  units: number;
+  unitMax: number;
+  routeMax: number;
+  /** Mieteinheiten ohne direkten Treppenraum (notwendiger Flur) */
+  noCore: number;
+  forms: string[];
+}
+
+/** geplante Büroflächen je Nutzung aus dem Zonenplan des Generators (type 'room', Dok. 121 N2) */
+export function plannedOffice(b: BuildingLike): Map<string, PlannedOffice> {
+  const out = new Map<string, PlannedOffice>();
+  type P = { type?: string; unitTypeName?: string | null; useId?: string; escapeRoute?: number; workplaces?: number; officeForm?: string; noCore?: boolean; unitIndex?: number; floorIndex?: number; blockIndex?: number; netInternalArea?: number };
+  const ms = (b.detailing as { meshDatas?: { properties?: P }[] }).meshDatas;
+  const unitArea = new Map<string, number>();
+  const unitNoCore = new Set<string>();
+  for (const m of ms ?? []) {
+    const p = m.properties;
+    if (p?.type !== 'room' || !p.useId || (p.unitTypeName !== 'Work' && p.unitTypeName !== 'Middle' && p.unitTypeName !== 'Corridor')) continue;
+    const r = out.get(p.useId) ?? { workplaces: 0, units: 0, unitMax: 0, routeMax: 0, noCore: 0, forms: [] };
+    r.workplaces += p.workplaces ?? 0;
+    r.routeMax = Math.max(r.routeMax, p.escapeRoute ?? 0);
+    if (p.officeForm && !r.forms.includes(p.officeForm)) r.forms.push(p.officeForm);
+    const key = `${p.useId}|${p.blockIndex}|${p.floorIndex}|${p.unitIndex}`;
+    unitArea.set(key, (unitArea.get(key) ?? 0) + (p.netInternalArea ?? 0));
+    if (p.noCore) unitNoCore.add(key);
+    out.set(p.useId, r);
+  }
+  for (const [key, a] of unitArea) {
+    const r = out.get(key.split('|')[0]!)!;
+    r.units += 1;
+    r.unitMax = Math.max(r.unitMax, a);
+    if (unitNoCore.has(key)) r.noCore += 1;
+  }
+  for (const r of out.values()) r.workplaces = Math.floor(r.workplaces + 1e-6);
+  return out;
+}
+
 /** Leitgrößen einer Beherbergungsnutzung aus geplanten Zimmern statt aus der Fläche */
 function lodgingLeads(use: string, rooms: number, params?: Record<string, number>): Record<string, number> | null {
   const p = useOf(use);
@@ -412,8 +452,10 @@ function lodgingLeads(use: string, rooms: number, params?: Record<string, number
 export function useRows(list: { building: BuildingLike; gfa: number; nia: number; units?: number }[], params?: Record<string, Record<string, number>>): UseRow[] {
   const rows = new Map<string, UseRow & { ids: Set<string> }>();
   const planned = new Map<string, number>();
+  const plannedWp = new Map<string, number>();
   for (const { building: b, gfa, nia, units } of list) {
     for (const [u, r] of plannedRooms(b)) planned.set(u, (planned.get(u) ?? 0) + r.rooms);
+    for (const [u, r] of plannedOffice(b)) plannedWp.set(u, (plannedWp.get(u) ?? 0) + r.workplaces);
     const fl = floorUsesOf(b);
     const sum = fl.reduce((a, f) => a + f.weight, 0);
     if (sum <= 0 || gfa <= 0) continue;
@@ -435,8 +477,10 @@ export function useRows(list: { building: BuildingLike; gfa: number; nia: number
   }
   const out: UseRow[] = [];
   for (const r of rows.values()) {
-    const leads =
+    let leads =
       lodgingLeads(r.use, planned.get(r.use) ?? 0, params?.[r.use]) ?? (useOf(r.use) && r.use !== 'apartments' ? leadMetrics(r.use, r.nia, r.gfa, r.buildings, params?.[r.use]) : r.leads);
+    // Büro (N2): Arbeitsplätze aus den Arbeitszonen des Zonenplans
+    if (plannedWp.get(r.use)) leads = { ...leads, workplaces: plannedWp.get(r.use)! };
     out.push({ use: r.use, gfa: r.gfa, nia: r.nia, floors: r.floors, buildings: r.buildings, leads, parking: useParkingDemand(r.use, r.nia, leads) });
   }
   return out.sort((a, b) => b.gfa - a.gfa);
@@ -573,3 +617,22 @@ export function lodgingFindings(buildings: BuildingLike[]): LodgingFinding[] {
 }
 
 const LODGING_BF_SHARE = 0.1;
+
+export interface OfficeFinding {
+  buildingId: string;
+  use: string;
+  kind: 'route' | 'corridor';
+  value: number;
+  limit: number;
+}
+
+/** Befunde Büro (Dok. 121 §2.3, §15 N2): Rettungsweg ≤ 35 m; Mieteinheiten ohne Treppenraum brauchen einen notwendigen Flur */
+export function officeFindings(buildings: BuildingLike[]): OfficeFinding[] {
+  const out: OfficeFinding[] = [];
+  for (const b of buildings)
+    for (const [use, r] of plannedOffice(b)) {
+      if (r.routeMax > 35 + 1e-6) out.push({ buildingId: b.id, use, kind: 'route', value: r.routeMax, limit: 35 });
+      if (r.noCore > 0) out.push({ buildingId: b.id, use, kind: 'corridor', value: r.noCore, limit: 0 });
+    }
+  return out;
+}

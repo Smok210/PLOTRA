@@ -4,7 +4,7 @@
   import { getWorkspace } from '../../lib/workspace/context';
   import { t } from '../../lib/i18n/index.svelte';
   import { formatNumber } from '../../lib/util/math';
-  import { lodgingFindings, plannedRooms, useOf, useRows } from '@plotra/engine/uses';
+  import { lodgingFindings, officeFindings, plannedOffice, plannedRooms, useOf, useRows } from '@plotra/engine/uses';
   import type { BuildingObject } from '../../lib/types';
 
   let { building }: { building: BuildingObject } = $props();
@@ -27,7 +27,11 @@
         : f.kind === 'route'
           ? t('Escape route {m} m (at most 35 m).', { m: Math.round(f.value) })
           : t('{n} guest beds: a second stair in the other direction is needed.', { n: Math.round(f.value) });
-  const massingOnly = $derived(rows.some((r) => !planned.has(r.use)));
+  // Büro (N2): Zonenplan, Mieteinheiten ≤ 400 m², Rettungsweg
+  const office = $derived(plannedOffice(building as never));
+  const oFindings = $derived(officeFindings([building as never]));
+  const FORM: Record<string, string> = { '2B': 'cellular offices', '3B': 'combi offices', OS: 'open space' };
+  const massingOnly = $derived(rows.some((r) => !planned.has(r.use) && !office.has(r.use)));
   const lead = (r: (typeof rows)[number]) =>
     (useOf(r.use)?.leads ?? [])
       .filter((l) => r.leads[l.id] !== undefined)
@@ -47,6 +51,13 @@
           {@const p = planned.get(r.use)!}
           <span class="lead">{t('{n} barrier-free', { n: p.bf })} · {t('escape route ≤ {m} m', { m: Math.round(p.routeMax) })}</span>
         {/if}
+        {#if office.get(r.use)}
+          {@const o = office.get(r.use)!}
+          <span class="lead">{o.forms.map((x) => t(FORM[x] ?? x)).join(', ')} · {t('{n} tenant units up to {a} m²', { n: o.units, a: formatNumber(o.unitMax, 0) })} · {t('escape route ≤ {m} m', { m: Math.round(o.routeMax) })}</span>
+        {/if}
+        {#each oFindings.filter((f) => f.use === r.use) as f (f.kind)}
+          <span class="warn">{f.kind === 'route' ? t('Escape route {m} m (at most 35 m).', { m: Math.round(f.value) }) : t('{n} tenant units without direct stair access need a protected corridor.', { n: f.value })}</span>
+        {/each}
         {#each findings.filter((f) => f.use === r.use) as f (f.kind)}
           <span class="warn">{findingText(f)}</span>
         {/each}

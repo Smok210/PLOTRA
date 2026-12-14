@@ -123,6 +123,10 @@ export interface MeshProperties {
   useId?: string;
   escapeRoute?: number;
   deadEnd?: number;
+  /** Büro (Dok. 121 N2): Arbeitsplätze der Arbeitszone, Büroform, Mieteinheit ohne direkten Treppenraum */
+  workplaces?: number;
+  officeForm?: string;
+  noCore?: boolean;
 }
 
 export interface MeshData {

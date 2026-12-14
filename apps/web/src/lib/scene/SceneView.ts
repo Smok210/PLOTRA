@@ -4068,7 +4068,8 @@ export class SceneView {
             continue;
           }
           if (t === 'room') {
-            // Beherbergung (Dok. 121 N1): Zimmer in der Nutzungsfarbe, barrierefreie Zimmer dunkler, Etagenoffice/Lobby hell
+            // Beherbergung (Dok. 121 N1): Zimmer in der Nutzungsfarbe, barrierefreie Zimmer dunkler, Etagenoffice/Lobby hell;
+            // Büro (N2): Arbeitszone in der Nutzungsfarbe, Mittelzone heller, Flur fast weiß
             const gr = outlinePrism(md)?.geometry ?? meshDataGeometry(md);
             if (!gr) continue;
             const kind = md.properties.unitTypeName;
@@ -4076,7 +4077,8 @@ export class SceneView {
             if (colorBy === 'function' || colorBy === 'unit') {
               const base = new THREE.Color(fnColorOf(md.properties.useId ?? 'hotel'));
               if (kind === 'Room-BF') base.lerp(new THREE.Color(0x000000), 0.28);
-              else if (kind === 'Service' || kind === 'Lobby') base.lerp(new THREE.Color(0xffffff), 0.55);
+              else if (kind === 'Service' || kind === 'Lobby' || kind === 'Middle') base.lerp(new THREE.Color(0xffffff), 0.55);
+              else if (kind === 'Corridor') base.lerp(new THREE.Color(0xffffff), 0.8);
               cr = '#' + base.getHexString();
             }
             addMesh(gr, SceneView.lambert(cr), 'building-unit', true).userData.blockIndex = md.properties?.blockIndex;

@@ -20,6 +20,7 @@ import { snapToAxes } from './axisSnap.js';
 import type { BlockPlanConfig, LineData, LineType, Mesh, MeshData, MeshProperties, MeshType } from './types.js';
 import { hasDwellings } from './uses.js';
 import { divideLodging, lodgingSpec, type LodgingSegment, type LodgingSpec, type ModuleKind } from './lodging.js';
+import { OFFICE_M2_PER_WORKPLACE, officeSpec, officeUnits, officeZones, type OfficeSpec, type OfficeZoneKind } from './office.js';
 
 interface Strip {
   origin: V;
@@ -465,6 +466,9 @@ function props(p: Partial<MeshProperties> & { type: MeshType; buildingId: string
     ...(p.useId !== undefined ? { useId: p.useId } : {}),
     ...(p.escapeRoute !== undefined ? { escapeRoute: round(p.escapeRoute, 2) } : {}),
     ...(p.deadEnd !== undefined ? { deadEnd: round(p.deadEnd, 2) } : {}),
+    ...(p.workplaces !== undefined ? { workplaces: round(p.workplaces, 2) } : {}),
+    ...(p.officeForm !== undefined ? { officeForm: p.officeForm } : {}),
+    ...(p.noCore ? { noCore: true } : {}),
   };
 }
 
@@ -2838,6 +2842,27 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
   const mirrorOf = (st?: Strip): boolean => (lgCorner && st === strips[1] ? lgMirrorB : mirror);
   const fl = <T extends { y0: number; y1: number; strip?: Strip }>(r: T): T => (mirrorOf(r.strip) ? { ...r, y0: -r.y1, y1: -r.y0 } : r);
   const layout: BlockLayout = { cores: raw.cores.map(fl), tiles: raw.tiles.map((ts) => ts.map(fl)) };
+  // Büro/Beherbergung in Abschnitten ohne Wohnungsteilung (generisch, z. B. Open Space 20 m tief, Dok. 121 N2): eigene Kerne nach dem
+  // Rettungsweg – Treppe, Aufzug, WC in 5,40 × 8,10 m (Raster 1,35 / 2,70), mittig in der Tiefe, Abstand ≤ 65 m (Weg ≤ 35 m)
+  const synthCores =
+    generic &&
+    layout.cores.length === 0 &&
+    Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]).some((fn) => !!officeSpec(fn) || !!lodgingSpec(fn));
+  if (synthCores) {
+    for (const st of strips) {
+      const xa = st.startFace;
+      const xb = st.len - st.endFace;
+      const L = xb - xa;
+      if (L < 12) continue;
+      const n = Math.max(1, Math.ceil(L / 65));
+      const cw = 5.4;
+      const cd = Math.min(8.1, st.w - 2 * t - 4);
+      for (let k = 0; k < n; k++) {
+        const xm = xa + ((k + 0.5) * L) / n;
+        layout.cores.push({ strip: st, x0: xm - cw / 2, x1: xm + cw / 2, y0: -cd / 2, y1: cd / 2 });
+      }
+    }
+  }
   const allTiles = layout.tiles.flat();
   const aptTiles = joinCornerWalls(shrinkTiles(layout.tiles, cfg.unitSeparatingWallThickness, layout.cores, cfg.shaftWallThickness), strips, t, cfg.unitSeparatingWallThickness, layout.cores, cfg.shaftWallThickness);
   layout.apt = aptTiles; // geschrumpfte Wohnungsgeometrie (Kennzahlen/Wandprüfungen) – unabhängig von der Darstellung
@@ -3102,6 +3127,92 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     return plan;
   };
 
+  // Büro (Dok. 121 N2): Zonenplan je Strip (Arbeitszonen an der Fassade, Mittelzone, Flure) und Mieteinheiten ≤ 400 m² zwischen den
+  // Kernen; Fläche je Zone = Zone ∩ geschrumpfte Mieteinheit (Trennwände der Einheiten und Kernwände abgezogen)
+  type OfficePlan = { tiles: Piece[][]; apt: Piece[][]; kinds: OfficeZoneKind[]; unit: number[]; route: number[]; noCore: boolean[]; form: string[]; walls: ReturnType<typeof unitWallEdges> };
+  const officePlans = new Map<string, OfficePlan | null>();
+  const officePlan = (spec: OfficeSpec): OfficePlan | null => {
+    if (officePlans.has(spec.use)) return officePlans.get(spec.use)!;
+    const off: number[] = [];
+    strips.reduce((s, st, i) => ((off[i] = s), s + st.len), 0);
+    const coreIv = layout.cores.map((c) => [off[strips.indexOf(c.strip)]! + c.x0, off[strips.indexOf(c.strip)]! + c.x1] as const);
+    const units: { st: Strip; x0: number; x1: number; form: string; zones: { y0: number; y1: number; kind: OfficeZoneKind }[] }[] = [];
+    for (const st of strips) {
+      const [i0, i1] = yIn(st);
+      const { form, zones } = officeZones(i0, i1);
+      const xa = st.startFace;
+      const xb = st.len - st.endFace;
+      // Mieteinheiten je Strip nach der Flächengrenze (≤ 400 m²); ob eine Einheit einen Treppenraum erreicht, prüft noCore
+      const stops = [xa, xb];
+      for (let k = 1; k < stops.length; k++) {
+        let x = stops[k - 1]!;
+        for (const w of officeUnits(stops[k]! - x, i1 - i0, spec)) {
+          units.push({ st, x0: x, x1: x + w, form, zones });
+          x += w;
+        }
+      }
+    }
+    if (!units.length) {
+      officePlans.set(spec.use, null);
+      return null;
+    }
+    // Einheit als Kacheln (ohne Kerne): für Trennwände und die geschrumpfte Fläche
+    const minusCores = (st: Strip, x0: number, x1: number, y0: number, y1: number): Piece[] => {
+      const cuts = layout.cores.filter((c) => c.strip === st && c.y0 < y1 - 1e-3 && c.y1 > y0 + 1e-3).map((c) => [c.x0, c.x1] as const).sort((a, b) => a[0] - b[0]);
+      const out: Piece[] = [];
+      let x = x0;
+      for (const [c0, c1] of [...cuts, [x1, x1] as const]) {
+        if (Math.min(c0, x1) - x > 0.05) out.push({ strip: st, x0: x, x1: Math.min(c0, x1), y0, y1 });
+        x = Math.max(x, c1);
+        if (x >= x1) break;
+      }
+      return out;
+    };
+    const unitTiles = units.map((u) => u.zones.flatMap((z) => minusCores(u.st, u.x0, u.x1, z.y0, z.y1)));
+    const shrunk = shrinkTiles(unitTiles, cfg.unitSeparatingWallThickness, layout.cores, cfg.shaftWallThickness);
+    const inter = (p: Piece, q: Piece): Piece | null => {
+      if (p.strip !== q.strip) return null;
+      const x0 = Math.max(p.x0, q.x0), x1 = Math.min(p.x1, q.x1), y0 = Math.max(p.y0, q.y0), y1 = Math.min(p.y1, q.y1);
+      return x1 - x0 > 1e-3 && y1 - y0 > 1e-3 ? { strip: p.strip, x0, x1, y0, y1 } : null;
+    };
+    const plan: OfficePlan = { tiles: [], apt: [], kinds: [], unit: [], route: [], noCore: [], form: [], walls: unitWallEdges(unitTiles) };
+    units.forEach((u, ui) => {
+      const s0 = off[strips.indexOf(u.st)]! + u.x0;
+      const s1 = off[strips.indexOf(u.st)]! + u.x1;
+      // Rettungsweg: vom entferntesten Ende der Einheit bis zum nächsten Treppenraum; ohne Kern im oder am Rand der Einheit: notwendiger Flur
+      const distTo = (s: number) => (coreIv.length ? Math.min(...coreIv.map(([c0, c1]) => (s < c0 ? c0 - s : s > c1 ? s - c1 : 0))) : -1);
+      const route = coreIv.length ? Math.max(distTo(s0), distTo(s1)) : -1;
+      const noCore = !coreIv.some(([c0, c1]) => c1 >= s0 - 0.2 && c0 <= s1 + 0.2);
+      // Open Space: Mittelzone an einer Giebelfassade (Punkthaus, Riegelkopf) ist belichtet – dort eine Tischreihe Arbeitszone (halbe Fassadenzonentiefe)
+      // (Kombi behält am Kopf den Flurring um die Mittelzone)
+      const si = strips.indexOf(u.st);
+      const fz = u.zones[0] ? (u.zones[0].y1 - u.zones[0].y0) / 2 : 0; // eine Tischreihe am Giebel
+      const ga = si === 0 && input.startGable ? u.st.startFace + fz : -Infinity;
+      const gb = si === strips.length - 1 && input.endGable ? u.st.len - u.st.endFace - fz : Infinity;
+      const parts = u.zones.flatMap((z) => {
+        if (z.kind !== 'Middle' || u.form !== 'OS') return [{ ...z, x0: u.x0, x1: u.x1 }];
+        const cuts = [u.x0, Math.min(Math.max(ga, u.x0), u.x1), Math.max(Math.min(gb, u.x1), u.x0), u.x1];
+        return [
+          { ...z, x0: cuts[0]!, x1: cuts[1]!, kind: 'Work' as OfficeZoneKind },
+          { ...z, x0: cuts[1]!, x1: cuts[2]! },
+          { ...z, x0: cuts[2]!, x1: cuts[3]!, kind: 'Work' as OfficeZoneKind },
+        ].filter((q) => q.x1 - q.x0 > 0.05);
+      });
+      for (const z of parts)
+        for (const t of minusCores(u.st, z.x0, z.x1, z.y0, z.y1)) {
+          plan.tiles.push([t]);
+          plan.apt.push((shrunk[ui] ?? []).map((q) => inter(t, q)).filter((q): q is Piece => !!q));
+          plan.kinds.push(z.kind);
+          plan.unit.push(ui);
+          plan.route.push(route);
+          plan.noCore.push(noCore);
+          plan.form.push(u.form);
+        }
+    });
+    officePlans.set(spec.use, plan);
+    return plan;
+  };
+
   for (let f = 0; f < floors; f++) {
     const z0 = zOff + (f === 0 ? 0 : input.firstFloorHeight + (f - 1) * input.floorHeight);
     const z1 = z0 + (f === 0 ? input.firstFloorHeight : input.floorHeight);
@@ -3109,15 +3220,22 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     // Nutzungen ohne Wohnungen (Dok. 121): Geschoss als eine Fläche wie Gewerbe
     const lspec = lodgingSpec(fn);
     const lobby = !!lspec && f === 0 && lspec.lobby;
-    const lplan = lspec && !lobby && !generic ? lodgingPlan(lspec) : null;
-    const commercial = !hasDwellings(fn) && !lplan;
+    const lplan = lspec && !lobby && (!generic || layout.cores.length > 0) ? lodgingPlan(lspec) : null;
+    const ospec = officeSpec(fn);
+    const oplan = ospec && (!generic || layout.cores.length > 0) ? officePlan(ospec) : null;
+    const commercial = !hasDwellings(fn) && !lplan && !oplan;
     let pieces: Piece[][];
-    let types: (UnitType | 'Commercial' | ModuleKind | 'Lobby' | null)[];
+    let types: (UnitType | 'Commercial' | ModuleKind | 'Lobby' | OfficeZoneKind | null)[];
     let wallsHere: ReturnType<typeof unitWallEdges> = [];
     // dispPieces: ungeschrumpfte Kacheln für die Flächen-Darstellung (Mittellinien-Modell); pieces bleibt geschrumpft
     // für die Kennzahlen. Index je Einheit deckt sich mit pieces.
     let dispPieces: Piece[][];
-    if (lplan) {
+    if (oplan) {
+      pieces = oplan.apt;
+      types = oplan.kinds;
+      dispPieces = oplan.tiles;
+      wallsHere = oplan.walls;
+    } else if (lplan) {
       pieces = lplan.apt;
       types = lplan.kinds;
       dispPieces = lplan.tiles;
@@ -3176,6 +3294,27 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
       if (type === 'Commercial') {
         floorMeshes.push({
           properties: props({ ...base, type: 'commercial', netInternalArea: a, grossInternalArea: a, floorIndex: f, unitIndex: ui, unitTypeName: 'Commercial' }),
+          mesh,
+        });
+      } else if (type === 'Work' || type === 'Middle' || type === 'Corridor') {
+        if (!oplan) return;
+        const r = oplan.route[ui]!;
+        const form = oplan.form[ui]! as keyof typeof OFFICE_M2_PER_WORKPLACE;
+        floorMeshes.push({
+          properties: props({
+            ...base,
+            type: 'room',
+            netInternalArea: a,
+            grossInternalArea: a,
+            floorIndex: f,
+            unitIndex: oplan.unit[ui]!,
+            unitTypeName: type,
+            useId: fn,
+            officeForm: form,
+            ...(type === 'Work' ? { workplaces: a / OFFICE_M2_PER_WORKPLACE[form] } : {}),
+            ...(r >= 0 ? { escapeRoute: r } : {}),
+            ...(oplan.noCore[ui] ? { noCore: true } : {}),
+          }),
           mesh,
         });
       } else if (type === 'Lobby' || type === 'Room' || type === 'Room-BF' || type === 'Service') {

@@ -125,6 +125,7 @@ const EN_MEHRZAHL: Record<string, string> = {
   'Includes {n} planned building(s).': 'Includes {n} planned {n:building|buildings}.',
   'Note: {n} area(s) reach past the street middle': 'Note: {n} {n:area reaches|areas reach} past the street middle',
   'Parking: demand {n} spot(s) by {rule} ({src}; base {base}, reduction {p} %).': 'Parking: demand {n} {n:spot|spots} by {rule} ({src}; base {base}, reduction {p} %).',
+  'Office: {n} tenant unit(s) without direct access to a stair need a protected corridor.': 'Office: {n} tenant {n:unit|units} without direct access to a stair {n:needs|need} a protected corridor.',
   'Parking: {n} spot(s) for non-residential uses (guide values of the use profiles).': 'Parking: {n} {n:spot|spots} for non-residential uses (guide values of the use profiles).',
   'Parking: the underground garage is limited to {n} level(s).': 'Parking: the underground garage is limited to {n} {n:level|levels}.',
   'Parking: the underground garage may reach under the root zone of {n} protected tree(s); please check.': 'Parking: the underground garage may reach under the root zone of {n} protected {n:tree|trees}; please check.',
@@ -212,6 +213,8 @@ const SERVER_PATTERNS: [RegExp, string, string[]][] = [
     'The target FAR cannot be reached with the selected typologies and storeys on this zone: about {max} without Abstandsflächen, {far} with them.',
     ['max', 'far']
   ],
+  [/^Office: escape route of (\d+) m to the next stair \(at most 35 m\)\.$/, 'Office: escape route of {m} m to the next stair (at most 35 m).', ['m']],
+  [/^Office: (\d+) tenant unit\(s\) without direct access to a stair need a protected corridor\.$/, 'Office: {n} tenant unit(s) without direct access to a stair need a protected corridor.', ['n']],
   [/^Lodging: only (\d+) % barrier-free rooms on a floor \(at least 10 %\)\.$/, 'Lodging: only {p} % barrier-free rooms on a floor (at least 10 %).', ['p']],
   [/^Lodging: dead-end corridor of (\d+) m to a room door \(at most 15 m, MBeVO § 6\)\.$/, 'Lodging: dead-end corridor of {m} m to a room door (at most 15 m, MBeVO § 6).', ['m']],
   [/^Lodging: escape route of (\d+) m to the next stair \(at most 35 m\)\.$/, 'Lodging: escape route of {m} m to the next stair (at most 35 m).', ['m']],

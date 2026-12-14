@@ -137,8 +137,8 @@ export interface Block {
   sunSides?: SunSides;
 }
 
-/** 'gallery': Laubengang je Wohngeschoss (Erschließungsfläche, keine Wohnung); 'room': Zimmer/Lobby/Etagenoffice eines
- *  Beherbergungsgeschosses (Dok. 121 N1, unitTypeName 'Room' | 'Room-BF' | 'Service' | 'Lobby') */
+/** 'gallery': Laubengang je Wohngeschoss (Erschließungsfläche, keine Wohnung); 'room': Fläche eines Nicht-Wohngeschosses mit Plan
+ *  (Dok. 121): Beherbergung N1 (unitTypeName 'Room' | 'Room-BF' | 'Service' | 'Lobby'), Büro N2 ('Work' | 'Middle' | 'Corridor') */
 export type MeshType = 'block-volume' | 'staircase' | 'commercial' | 'apartment' | 'gallery' | 'room' | 'GFA' | 'GIA' | 'NIA';
 
 export interface MeshProperties {
@@ -171,6 +171,12 @@ export interface MeshProperties {
   escapeRoute?: number;
   /** Beherbergung: Länge des Stichflurs bis zur Zimmertür (m, 0 = Treppenräume in beiden Richtungen) */
   deadEnd?: number;
+  /** Büro (type 'room', unitTypeName 'Work' | 'Middle' | 'Corridor', unitIndex = Mieteinheit): Arbeitsplätze dieser Arbeitszone */
+  workplaces?: number;
+  /** Büro: Büroform des Abschnitts ('2B' Zweibund, '3B' Kombi/Dreibund, 'OS' Open Space) */
+  officeForm?: string;
+  /** Büro: Mieteinheit erreicht keinen Treppenraum direkt (notwendiger Flur nötig) */
+  noCore?: boolean;
 }
 
 /** Uncompressed mesh. z is up, coordinates local to the building (relative to transformation.position). */

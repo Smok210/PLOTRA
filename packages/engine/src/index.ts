@@ -16,6 +16,7 @@ export {
 export { computeStatistics, buildingTotals, useBreakdown } from './statistics.js';
 export * from './uses.js';
 export * from './lodging.js';
+export * from './office.js';
 export { mitreWarp, hasMitre, type Mitre } from './mitre.js';
 export { polygonToLine } from './polygonLine.js';
 export { stackOps, stackParts, hasStack, floorOutlines, footprintOutline, stackAdjustedMeshes, stackedSimpleTotals, type StackOp, type StackPart, type Compass } from './stack.js';

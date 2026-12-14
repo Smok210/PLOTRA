@@ -5769,5 +5769,12 @@ const dict: Record<string, string> = {
   "{n} guest beds: a second stair in the other direction is needed.": "{n} camas: hace falta una segunda escalera en la otra dirección.",
   "{n} barrier-free": "{n} accesibles",
   "escape route ≤ {m} m": "evacuación ≤ {m} m",
+  "Office: escape route of {m} m to the next stair (at most 35 m).": "Oficina: recorrido de evacuación de {m} m hasta la escalera (máximo 35 m).",
+  "Office: {n} tenant unit(s) without direct access to a stair need a protected corridor.": "Oficina: {n} {n:unidad|unidades} sin acceso directo a una escalera {n:necesita|necesitan} un pasillo protegido.",
+  "cellular offices": "oficinas individuales",
+  "combi offices": "oficinas combinadas",
+  "open space": "espacio abierto",
+  "{n} tenant units up to {a} m²": "{n} unidades de alquiler de hasta {a} m²",
+  "{n} tenant units without direct stair access need a protected corridor.": "{n} unidades sin acceso directo a la escalera necesitan un pasillo protegido.",
 };
 export default dict;
