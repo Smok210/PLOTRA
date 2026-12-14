@@ -422,6 +422,8 @@ export interface GenerateOnParcelInputs {
   targetFloorAreaRatio: number;
   averageNumberOfFloorsMin: number;
   averageNumberOfFloorsMax: number;
+  /** Mindestgeschosse beim NUF-/BGF-Ziel halten (Bürokörper aus dem Raumprogramm, Dok. 121 M3): kein Rückfall auf ein Geschoss */
+  keepFloors?: boolean;
   maxHeight: number;
   targetParkingRatio: number;
   siteDivisionActive: boolean;

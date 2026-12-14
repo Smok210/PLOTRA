@@ -432,44 +432,47 @@ function planOnce(p: Program, buildings: readonly ProgramBuildingIn[], floorOf: 
           return null;
         };
         for (const end of [1, 0] as const) {
-          // Breite aus der Tiefe an diesem Ende
+          // Gebäudetiefe an diesem Ende
           const probe = far(end ? Math.max(0, A.frame.L - 1) : Math.min(A.frame.L, 1));
           if (!probe) continue;
-          const clearDt = probe.depth - OUTER_WALL;
-          if (clearDt < A.frame.D + 1) continue;
-          const fit = fitWidth(it.area, clearDt, grid, 2.7);
-          // Lagen: Zonenenden und Grenzen der Flurstücke (zwischen den Kernen)
-          const marks = new Set<number>([0, A.frame.L - fit.w]);
-          for (const z of same) for (const q of [z.frame.at(0, 0), z.frame.at(z.frame.L, 0)]) { const u = local(A, q).u; marks.add(u); marks.add(u - fit.w); }
-          for (const s0 of [...marks].filter((u) => u > -0.05 && u + fit.w < A.frame.L + 0.05).map((u) => Math.min(Math.max(0, u), A.frame.L - fit.w))) {
-          if ((end === 1) !== s0 > (A.frame.L - fit.w) / 2) continue;
-          const s1 = s0 + fit.w;
-          if (!free(A, s0, s1)) continue;
-          // alle Zonen, die der Saal über die Tiefe schneidet (Flurstücke, Mittelzone, Gegenseite)
-          const hit = new Set<ZoneState>();
-          let gap = false;
-          for (let u = s0 + 0.2; u <= s1 - 0.2 + 1e-6; u += 0.5) {
-            for (let v = A.frame.D + 0.2; v < probe.depth - 0.2; v += 0.3) {
-              const z = same.find((x) => inside(x, A.frame.at(u, v)));
-              if (z) hit.add(z);
-              else gap = true;
+          if (probe.depth - OUTER_WALL < A.frame.D + 1) continue;
+          // Länge wachsen lassen, bis die Fläche reicht: der Saal greift über Flur und Gegenseite und darf dort Kerne umgreifen
+          // (Kern an der Fassade gegenüber – die Teile links und rechts davon gehören zum Saal)
+          let prev: { parts: { z: ZoneState; u0: number; u1: number }[]; est: number } | null = null;
+          for (let L = 2.7; L <= A.frame.L + 1e-6; L += grid / 4) {
+            const s0 = end ? A.frame.L - L : 0, s1 = end ? A.frame.L : L;
+            if (!free(A, s0, s1)) break;
+            const hit = new Set<ZoneState>();
+            for (let u = s0 + 0.2; u <= s1 - 0.2 + 1e-6; u += 0.4)
+              for (let v = A.frame.D + 0.2; v < probe.depth - 0.2; v += 0.3) {
+                const z = same.find((x) => inside(x, A.frame.at(u, v)));
+                if (z) hit.add(z);
+              }
+            if (!hit.has(probe.z)) continue;
+            const parts: { z: ZoneState; u0: number; u1: number }[] = [{ z: A, u0: s0, u1: s1 }];
+            let ok = true;
+            for (const z of hit) {
+              const a = local(z, A.frame.at(s0, 0)).u, b = local(z, A.frame.at(s1, 0)).u;
+              const u0 = Math.max(0, Math.min(a, b)), u1 = Math.min(z.frame.L, Math.max(a, b));
+              if (u1 - u0 < 0.3) continue;
+              if (!free(z, u0, u1)) { ok = false; break; }
+              // ein Rest unter einer Achse am Zonenende fällt dem Saal zu (sonst bliebe ein unbrauchbarer Streifen)
+              parts.push({ z, u0: u0 < 1.35 ? 0 : u0, u1: z.frame.L - u1 < 1.35 ? z.frame.L : u1 });
             }
-          }
-          if (gap || !hit.has(probe.z)) continue;
-          const parts: { z: ZoneState; u0: number; u1: number }[] = [{ z: A, u0: s0, u1: s1 }];
-          let ok = true;
-          for (const z of hit) {
-            const a = local(z, A.frame.at(s0, 0)).u, b = local(z, A.frame.at(s1, 0)).u;
-            const u0 = Math.max(0, Math.min(a, b)), u1 = Math.min(z.frame.L, Math.max(a, b));
-            if (u1 - u0 < 0.3 || !free(z, u0, u1)) { ok = false; break; }
-            parts.push({ z, u0, u1 });
-          }
-          if (!ok) continue;
-          // am Flurende schneidet der Saal den Flur nicht
-          const corrs = parts.filter((x) => x.z.frame.kind === 'Corridor');
-          const atEnd = corrs.every((x) => x.u0 < 0.3 || x.u1 > x.z.frame.L - 0.3);
-          const score = (atEnd ? 10 : 0) - Math.abs(fit.ist / it.area - 1);
-          if (!best || score > best.score) best = { score, ist: fit.ist, parts };
+            if (!ok) break;
+            // lichte Fläche geschätzt: Teile minus halbe Außenwand an den Fassaden und halbe Innenwand rundum
+            const sum = parts.reduce((t, x) => t + (x.u1 - x.u0) * x.z.frame.D, 0);
+            const fac = parts.filter((x) => x.z.frame.onFacade && x.z.frame.kind === 'Work').reduce((t, x) => t + (x.u1 - x.u0), 0);
+            const est = sum - (fac * OUTER_WALL) / 2 - (INNER_WALL / 2) * (2 * probe.depth + Math.max(0, 2 * L - fac / 2));
+            if (est < it.area * (1 - PROGRAM_AREA_TOL / 2)) { prev = { parts, est }; continue; }
+            const pick = prev && Math.abs(prev.est / it.area - 1) < Math.abs(est / it.area - 1) && prev.est >= it.area * (1 - PROGRAM_AREA_TOL) ? prev : { parts, est };
+            const corrs = pick.parts.filter((x) => x.z.frame.kind === 'Corridor');
+            // am Flurende schneidet der Saal den Flur nicht; rechteckige Säle (ohne Kern darin) vor umgreifenden
+            const atEnd = corrs.every((x) => x.u0 < 0.3 || x.u1 > x.z.frame.L - 0.3);
+            const rect = pick.parts.filter((x) => x.z !== A).every((x) => Math.abs(x.u1 - x.u0 - L) < 0.5);
+            const score = (atEnd ? 10 : 0) + (rect ? 1 : 0) - Math.abs(pick.est / it.area - 1);
+            if (!best || score > best.score) best = { score, ist: pick.est, parts: pick.parts };
+            break;
           }
         }
       }

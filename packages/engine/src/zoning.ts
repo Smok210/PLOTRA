@@ -13,7 +13,7 @@
  * Kanten (muss 3, soll 1, nicht −3) nebeneinander liegen. Vom Nutzer verschobene Grenzen (Program.blocking) gelten als Flächenanteile.
  */
 import { clipPolygon, dominantAngle, ensureCCW, polygonArea, rotate, type V } from './geometry.js';
-import { programBereiche, roomTypeOf, type Program, type ProgramRoom } from './program.js';
+import { programBereiche, programSums, roomTypeOf, type Program, type ProgramRoom } from './program.js';
 import { buildingTotals } from './statistics.js';
 import { zoneNufByFloor } from './office.js';
 import { footprintOutline } from './stack.js';
@@ -379,3 +379,75 @@ export function floorsMissing(soll: number, floors: StackFloor[]): number | null
 
 /** Umriss eines Gebäudes (Polygon oder Band um die Mittellinie) */
 export const buildingOutline = (b: Building): V[] => footprintOutline(b.footprint);
+
+
+// ── Baukörper aus dem Programm (Dok. 121 §2.3/§8.5, Muster M1–M6) ─────────────────────────────────────────────────────────────
+export type OfficeOrganisation = 'zellen' | 'kombi' | 'open';
+export interface ProgramMassing {
+  /** Organisationsform aus den Arbeitsräumen: Zellen (Einzel-/Doppelbüros), Kombi/Team, Open Space */
+  organisation: OfficeOrganisation;
+  /** Gebäudetiefe (Außenmaß): Zweibund 13,5 m, Kombi/Dreibund 16 m (viel NUF ohne Tageslicht), Open Space 18,5 m */
+  depth: number;
+  /** Geschosse über Gelände (EG mitgezählt) */
+  floors: number;
+  /** Regelgeschoss-NUF, die der Körper anstrebt */
+  plateNuf: number;
+  shapes: ('slab' | 'L' | 'U' | 'O')[];
+  /** Generator-Vorgaben (Formen, Tiefen, Geschosszahl) */
+  inputs: Record<string, unknown>;
+}
+
+/**
+ * Muster für den Bürokörper eines Raumprogramms:
+ * - M1 Regelgeschoss: 600–1.200 m² NUF je Geschoss, zwei bis vier Mieteinheiten je Kern, statt vieler kleiner Punkthäuser
+ * - M2 Tiefe nach Tageslichtbedarf: Zweibund 13,5 m; Kombi/Dreibund 16 m erst ab 40 % NUF ohne Tageslicht (Mittelzone); Open Space 18,5 m
+ * - M3 Geschosse: 3 bis 6 über Gelände (Treppen statt Hochhauskern, kurze vertikale Wege)
+ * - M4 Figur nach Größe: Riegel/Winkel bis ~4.000 m² NUF, darüber auch U und Hof (Atrium), keine Punkthäuser
+ * - M5 Rasterverschnitt: Ziel-NUF 5 % über dem Programm (Räume auf Achsen, Reste als Reserve)
+ */
+export function programMassing(p: Program): ProgramMassing {
+  const nuf = programSums(p).nuf;
+  let cell = 0, team = 0, open = 0;
+  for (const r of p.rooms) {
+    if (r.raumart !== 'BUERO') continue;
+    const a = r.flaecheM2 * r.anzahl;
+    if (r.flaecheM2 <= 25) cell += a;
+    else if (r.flaecheM2 < 80) team += a;
+    else open += a;
+  }
+  const work = cell + team + open || 1;
+  const organisation: OfficeOrganisation = open / work > 0.4 ? 'open' : cell / work >= 0.5 ? 'zellen' : 'kombi';
+  // Tiefe: was keine Fassade braucht (Besprechung innen, Lager, Technik, WC), füllt die Mittelzone eines Kombi-/Dreibunds; braucht
+  // fast alles Tageslicht, ist der Zweibund günstiger (mehr Fassade je m² NUF) – Open Space nur bei großen Arbeitsflächen
+  let inner = 0;
+  for (const r of p.rooms) if (!(r.tageslicht ?? roomTypeOf(r.raumart)?.tageslicht)) inner += r.flaecheM2 * r.anzahl;
+  const innerShare = nuf > 0 ? inner / nuf : 0;
+  const depth = organisation === 'open' ? 18.5 : innerShare > 0.4 ? 16 : 13.5;
+  // Gemeinbedarf (Kita, Schule): niedrig, Gruppenräume nah am Garten – 1 bis 3 Geschosse
+  const civic = p.nutzung === 'civic';
+  const floors = civic ? Math.max(1, Math.min(3, Math.round(nuf / 600))) : Math.max(3, Math.min(6, Math.round(nuf / 800)));
+  const plateNuf = Math.round(nuf / floors);
+  const shapes: ProgramMassing['shapes'] = nuf > 4000 ? ['slab', 'L', 'U', 'O'] : ['slab', 'L'];
+  return {
+    organisation,
+    depth,
+    floors,
+    plateNuf,
+    shapes,
+    inputs: {
+      pointHouseBuildings: false,
+      slabBuildings: shapes.includes('slab'),
+      lShapedBuildings: shapes.includes('L'),
+      uShapedBuildings: shapes.includes('U'),
+      oShapedBuildings: shapes.includes('O'),
+      slabDepth: depth,
+      lDepth: depth,
+      uDepth: depth,
+      oDepth: depth,
+      averageNumberOfFloorsMin: floors,
+      averageNumberOfFloorsMax: floors + 1,
+      targetNia: Math.round(nuf * 1.05),
+      keepFloors: true,
+    },
+  };
+}

@@ -5917,5 +5917,10 @@ const dict: Record<string, string> = {
   "XLSX with actual values": "XLSX con valores reales",
   "No office zone plan yet. Generate the massing with the programme use to place the rooms.": "Aún no hay plan de zonas de oficina. Genera el volumen con el uso del programa para ubicar los locales.",
   "{n} {n:room is|rooms are} larger than any zone: a hall needs a deeper building or its own hall.": "{n} {n:local es mayor|locales son mayores} que cualquier zona: una sala necesita un edificio más profundo o una nave propia.",
+  "Suggestion": "Propuesta",
+  "Open plan": "Planta abierta",
+  "Combi office (three-bay)": "Oficina combinada (tres crujías)",
+  "Double-loaded (two-bay)": "Doble crujía",
+  "{form}, {d} m deep, {n} storeys, about {a} m² NIA per floor": "{form}, {d} m de fondo, {n} plantas, unos {a} m² útiles por planta",
 };
 export default dict;

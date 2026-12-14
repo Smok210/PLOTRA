@@ -2420,7 +2420,7 @@ function generateToGfa(req: GenerateOnParcelRequest, target: number, measure: 'g
       if (best && Math.abs(best.err) <= 0.03) break;
       far = far / (1 + Math.max(-0.6, Math.min(1.5, err)));
     }
-    if (best && Math.abs(best.err) <= 0.05) break;
+    if (best && Math.abs(best.err) <= (base.keepFloors ? 0.15 : 0.05)) break;
   }
   return best?.r ?? generateOnParcelOne({ ...req, inputs: base });
 }

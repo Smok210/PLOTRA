@@ -8,7 +8,7 @@
   import { t } from '../../lib/i18n/index.svelte';
   import { formatNumber } from '../../lib/util/math';
   import { programBereiche, programSums, type Program } from '@plotra/engine/program';
-  import { blockFloor, buildingOutline, cutShareAt, floorBereiche, floorsMissing, programFloors, stackProgram, type BlockingResult } from '@plotra/engine/zoning';
+  import { blockFloor, buildingOutline, cutShareAt, floorBereiche, floorsMissing, programFloors, programMassing, stackProgram, type BlockingResult } from '@plotra/engine/zoning';
   import { editProgram } from '../../lib/program/programObject';
   import { programBuildings } from '../../lib/program/programPlan';
   import { resolveTypology } from '../../lib/workspace/typologyByDensity';
@@ -26,6 +26,15 @@
   const st = $derived(floors.length ? stackProgram(p, floors) : null);
   const perFloor = $derived(st ? floorBereiche(p, st.floorOf) : new Map());
   const missing = $derived(floorsMissing(sums.nuf, floors));
+  const massing = $derived(programMassing(p));
+  const massingLine = $derived(
+    t('{form}, {d} m deep, {n} storeys, about {a} m² NIA per floor', {
+      form: massing.depth >= 18 ? t('Open plan') : massing.depth >= 15 ? t('Combi office (three-bay)') : t('Double-loaded (two-bay)'),
+      d: formatNumber(massing.depth, 1),
+      n: massing.floors,
+      a: formatNumber(massing.plateNuf, 0)
+    })
+  );
   const zone = $derived((ws.objects.find((o) => o.type === 'zone' && (o as ZoneObject).properties.type === 'generative-zone') as ZoneObject | undefined) ?? null);
   const maxNuf = $derived(Math.max(1, ...floors.map((f) => Math.max(f.nuf, st?.load[floors.indexOf(f)] ?? 0))));
 
@@ -61,8 +70,9 @@
     if (!zone) return;
     const base = ws.generatorInputsFor(zone.id).inputs;
     const use: { use?: string } = p.nutzung && p.nutzung !== 'apartments' ? { use: p.nutzung } : {};
-    // EG gehört zum Programm (Empfang, Kantine): kein Gewerbe-EG; Ziel ist die NUF des Programms
-    const inputs: GenerateOnParcelInputs = resolveTypology({ ...base, ...use, groundFloorUse: 'apartments', targetNia: Math.round(sums.nuf) });
+    // EG gehört zum Programm (Empfang, Kantine): kein Gewerbe-EG; Ziel ist die NUF des Programms. Bürokörper nach den Mustern
+    // (Dok. 121 M1–M5): ein Riegel/Winkel (ab ~4.000 m² auch U/Hof) in Zweibund- oder Kombitiefe, 3–6 Geschosse, keine Punkthäuser
+    const inputs: GenerateOnParcelInputs = resolveTypology({ ...base, ...use, groundFloorUse: 'apartments', targetNia: Math.round(sums.nuf), ...(massing.inputs as Partial<GenerateOnParcelInputs>) });
     await ws.generateOnParcel(zone, inputs);
   }
 
@@ -147,6 +157,9 @@
         {/if}
       </div>
     </header>
+    {#if zone}
+      <p class="hint">{t('Suggestion')}: {massingLine}</p>
+    {/if}
     {#if !floors.length}
       <p class="empty">{zone ? t('No building yet. PLOTRA suggests one with {a} m² GFA from the programme.', { a: formatNumber(sums.bgf, 0) }) : t('No building yet. Draw a zone or a building first.')}</p>
     {:else if st}

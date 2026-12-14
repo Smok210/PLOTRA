@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { generateOnParcel } from '../src/generate.js';
 import { confirmEdges, guessUse, parseProgramTable, programSums, suggestEdges, type Program } from '../src/program.js';
-import { programFloors, stackProgram } from '../src/zoning.js';
+import { programFloors, programMassing, stackProgram } from '../src/zoning.js';
 import { planProgram } from '../src/programPlan.js';
 import type { V } from '../src/geometry.js';
 import type { Building, Zone } from '../src/types.js';
@@ -13,25 +13,35 @@ const zoneOf = (poly: V[]): Zone =>
   ({ id: 'z', type: 'zone', footprint: { type: 'polygon', polygon: poly }, transformation: { position: { x: 0, y: 0 }, rotation: 0 }, properties: { type: 'generative-zone', isLocked: false, isVisible: true } }) as unknown as Zone;
 const prepared = (rows: unknown[][]): Program => confirmEdges(suggestEdges(parseProgramTable(rows).program));
 
-const CASES = [
+/** doppeltes Büroprogramm (Foyer, Kantine, großer Konferenzraum bleiben einfach) – ein mittelgroßes Bürohaus */
+const double = (p: Program): Program => ({ ...p, rooms: p.rooms.map((r) => ({ ...r, anzahl: /Kantine|Foyer|Empfang|Konferenzraum groß/.test(r.name) ? r.anzahl : r.anzahl * 2 })) });
+const CASES: { name: string; rows: unknown[][]; plot: V[]; map?: (p: Program) => Program }[] = [
   { name: 'Büro', rows: BUERO, plot: rect(70, 50) },
   { name: 'Kita', rows: KITA, plot: rect(60, 50) },
   { name: 'Verwaltung', rows: VERWALTUNG, plot: [{ x: 0, y: 0 }, { x: 95, y: 0 }, { x: 90, y: 65 }, { x: 5, y: 60 }] },
+  { name: 'Büro × 2', rows: BUERO, plot: rect(110, 70), map: double },
 ];
 
 describe('Prüfstand Programm → Grundriss (Dok. 121 N6)', () => {
   for (const c of CASES) {
     it(`${c.name}: Soll-Ist ≥ 90 %, alle Räume untergebracht, Grundrisse ohne Befunde`, () => {
-      const p = prepared(c.rows);
+      const p0 = prepared(c.rows);
+      const p = c.map ? c.map(p0) : p0;
       const use = guessUse(p.rooms);
-      const r = generateOnParcel({ generativeZone: zoneOf(c.plot), inputs: { use, groundFloorUse: 'apartments', targetNia: programSums(p).nuf, parkingSolution: [], plannedParking: false } as never, seed: 5 });
+      // Baukörper nach den Mustern M1–M5 (programMassing): ein zusammenhängender Körper, Tiefe nach Tageslichtbedarf, 3–6 Geschosse
+      const mm = programMassing({ ...p, nutzung: use });
+      const r = generateOnParcel({ generativeZone: zoneOf(c.plot), inputs: { use, groundFloorUse: 'apartments', targetNia: programSums(p).nuf, parkingSolution: [], plannedParking: false, ...mm.inputs } as never, seed: 5 });
       const bs = r.plotraObjects.filter((o): o is Building => o.type === 'building');
+      // M1: ein Körper mit Regelgeschoss ≥ 600 m² NUF (Kita ≥ 400)
+      expect(bs.length).toBe(1);
+      const fl = programFloors(bs);
+      expect(Math.max(...fl.map((f) => f.nuf))).toBeGreaterThanOrEqual(use === 'civic' ? 400 : 600);
       const st = stackProgram(p, programFloors(bs));
       const t0 = performance.now();
       const res = planProgram(p, bs.map((b) => ({ id: b.id, meshDatas: ((b.detailing as { meshDatas?: unknown[] }).meshDatas ?? []) as never })), st.floorOf);
       const ms = performance.now() - t0;
       const bad = res.places.filter((x) => !x.ok).map((x) => `${x.name} ${x.soll}→${x.ist ?? '–'}${x.daylightNeed && !x.daylight ? ' dunkel' : ''}${x.edgesOk ? '' : ' Kante'}`);
-      console.log(`N6 ${c.name}: ${res.places.length} Räume, Soll-Ist ${(res.share * 100).toFixed(0)} % (Fläche ${(res.areaShare * 100).toFixed(0)}, Licht ${(res.daylightShare * 100).toFixed(0)}, muss ${(res.edgeShare * 100).toFixed(0)} %), offen ${res.unplaced.length}, ${Math.round(ms)} ms\n  ${bad.join('; ')}`);
+      console.log(`N6 ${c.name} (${mm.organisation}, ${mm.depth} m, ${fl.length} G, Platte ${fl.map((f) => Math.round(f.nuf)).join('/')}): ${res.places.length} Räume, Soll-Ist ${(res.share * 100).toFixed(0)} % (Fläche ${(res.areaShare * 100).toFixed(0)}, Licht ${(res.daylightShare * 100).toFixed(0)}, muss ${(res.edgeShare * 100).toFixed(0)} %), offen ${res.unplaced.length}, ${Math.round(ms)} ms\n  ${bad.join('; ')}`);
       const nm = (id: string) => p.rooms.find((x) => x.id === id)?.name;
       console.log('  Kanten:', res.edges.filter((e) => e.staerke === 'muss' && !e.ok).map((e) => `${nm(e.a)}–${nm(e.b)} ${e.distance?.toFixed(1) ?? '–'}`).join('; '));
       console.log('  Geschosse:', JSON.stringify(programFloors(bs).map((f) => [f.index, Math.round(f.nuf)])), 'Last', st.load.map(Math.round).join('/'), 'offen', res.unplaced.map((k) => nm(k.split('#')[0]!)).join(', '));
