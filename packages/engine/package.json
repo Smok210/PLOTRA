@@ -70,6 +70,10 @@
       "types": "./dist/polygonLine.d.ts",
       "import": "./dist/polygonLine.js"
     },
+    "./uses": {
+      "types": "./dist/uses.d.ts",
+      "import": "./dist/uses.js"
+    },
     "./stack": {
       "types": "./dist/stack.d.ts",
       "import": "./dist/stack.js"

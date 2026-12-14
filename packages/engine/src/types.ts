@@ -395,6 +395,8 @@ export interface GenerateOnParcelInputs {
    * Straßenkante der Zone, Wohnen im Hof; ohne bekannte Straßenkanten wie 'commercial'
    */
   groundFloorUse?: GroundFloorUse;
+  /** Hauptnutzung des Szenarios (Dok. 121, uses.ts): ersetzt Wohnen in den Obergeschossen (und im EG, wenn dort Wohnen gälte) */
+  use?: string;
   volumePriority: VolumePriority;
   targetFloorAreaRatio: number;
   averageNumberOfFloorsMin: number;

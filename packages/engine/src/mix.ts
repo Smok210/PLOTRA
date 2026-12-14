@@ -12,6 +12,7 @@ import { regenerateBuilding } from './generate.js';
 import { polylineLength } from './geometry.js';
 import { UNIT_TYPES, estimateFloorNia, fitScore, getFamily, getVariants, targetShares, type UnitType, type Variant } from './typologies.js';
 import type { Building, DetailedDetailing, GlobalInputs, TargetUnitDistribution } from './types.js';
+import { hasDwellings } from './uses.js';
 
 export type UnitCounts = Record<UnitType, number>;
 
@@ -35,7 +36,7 @@ interface Slot {
 
 const apartmentFloors = (fns: string[] | undefined, floors: number) => {
   const list = fns?.length ? fns.slice(0, floors) : [];
-  const n = list.filter((f) => f !== 'commercial').length;
+  const n = list.filter((f) => hasDwellings(f)).length;
   return list.length ? n : Math.max(0, floors - 1);
 };
 

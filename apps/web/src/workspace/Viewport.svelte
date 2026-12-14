@@ -61,7 +61,7 @@
   import { createFromDraw } from '../lib/workspace/factory';
   import { crownFor, parkTrees, pointsAlong, vegetationObstacles, type PlacedTree } from '../lib/workspace/vegetation';
   import { projectApi, shareApi } from '../lib/api/endpoints';
-  import { lonLatToLocal, localToLonLat, centroid, footprintPolygon, transformPoints } from '../lib/util/geo';
+  import { lonLatToLocal, localToLonLat, centroid, footprintPolygon, transformPoints, blockPolygon } from '../lib/util/geo';
   import { sunPosition, sunDirectionENU, localTimeToUTC } from '../lib/solar';
   import type { ContextBuildingNormalized, Point2 } from '../lib/types';
   import MeasureOverlay from './MeasureOverlay.svelte';
@@ -82,6 +82,7 @@
   import { mapPaletteFor, type ModelStyle } from '../lib/mapPalette';
   import { queryClient, qk } from '../lib/query';
   import { garageTick } from '../lib/engine/garageJobs.svelte';
+  import { floorAt, floorSlots, nextFloorSelection } from '../lib/workspace/floorUse';
 
   interface Props {
     onContextLoaded?: (b: ContextBuildingNormalized[]) => void;
@@ -2136,6 +2137,9 @@
       const prevSelectedId = ws.selectedId;
       const wasComplex = ws.selectedComplex.length > 0;
       ws.selectedId = garageHit ? garageHit.id : contextEditable ? (hit?.kind === 'object' ? hit.id : null) : view.pick(e.clientX, e.clientY);
+      // Farbmodus Nutzung (Dok. 121 N0b): Klick auf das gewählte Gebäude wählt das Geschoss, Umschalt+Klick einen Bereich
+      if (pickFloor(e, prevSelectedId)) return;
+      ws.floorSelection = null;
       pickSection(e, prevSelectedId);
       // Verbundauswahl endet beim Klick auf ein Objekt außerhalb des Verbunds (ein Teil desselben Verbunds behält sie)
       if (ws.complexSelectionId && (!wasComplex || complexIdOf(ws.selected) !== ws.complexSelectionId)) ws.selectPartOnly();
@@ -2175,6 +2179,38 @@
     // die Gruppe steht nicht bei jeder gespeicherten Ebene dabei: Planebenen zusätzlich an der Kennung erkennen
     return layers ? layers.imported.filter((l) => (l.group === 'planning' || /bplan/.test(l.layerId)) && layers.getState(l.projectLayerId).visible).map((l) => l.layerId) : [];
   }
+
+  /**
+   * Geschoss wählen (Dok. 121 §5a): im Farbmodus Nutzung wählt der erste Klick das Gebäude, jeder weitere das Geschoss unter dem
+   * Mauszeiger; Umschalt erweitert zum Bereich. true = Klick verarbeitet.
+   */
+  function pickFloor(e: PointerEvent, prevSelectedId: string | null): boolean {
+    const sel = ws.selected;
+    if (ws.sceneColorBy !== 'function' || !view || sel?.type !== 'building' || prevSelectedId !== sel.id) return false;
+    const h = view.pickFloorHit(e.clientX, e.clientY, sel.id);
+    if (!h) return false;
+    const det = sel.detailing.type === 'detailed';
+    const slot = floorAt(sel, det ? (h.blockIndex ?? 0) : null, h.z);
+    if (!slot) return false;
+    ws.floorSelection = nextFloorSelection(ws.floorSelection, { buildingId: sel.id, blockIndex: slot.blockIndex, floor: slot.floor }, e.shiftKey);
+    return true;
+  }
+
+  // gewählte Geschosse in der Szene hervorheben (Umriss des Abschnitts bzw. Gebäudes in der Höhe jedes Geschosses)
+  $effect(() => {
+    const f = ws.selectedFloors;
+    const b = f ? ws.objects.find((o) => o.id === f.buildingId) : undefined;
+    if (!view) return;
+    if (!f || b?.type !== 'building') {
+      view.setFloorHighlight(null);
+      return;
+    }
+    const bl = b.detailing.type === 'detailed' && f.blockIndex !== null ? b.detailing.blocks[f.blockIndex] : undefined;
+    const fpW = b.footprint.type === 'polyline' ? b.footprint.width : 13;
+    const polygon = bl ? blockPolygon(bl, fpW) : footprintPolygon(b.footprint);
+    const slots = floorSlots(b, f.blockIndex);
+    view.setFloorHighlight({ objectId: b.id, boxes: slots.filter((s) => f.floors.includes(s.floor)).map((s) => ({ polygon, z0: s.z0, z1: s.z1 })) });
+  });
 
   /** zweiter Klick auf ein gewähltes Gebäude wählt den Hausabschnitt unter dem Mauszeiger (sectionFocus) */
   function pickSection(e: PointerEvent, prevSelectedId: string | null) {

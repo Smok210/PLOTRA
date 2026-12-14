@@ -1108,6 +1108,15 @@ function traceOf(sink: NonNullable<typeof traceSink>, chosen: ScoredLayout, fram
  * Zone planen. Bei der Bauform L-Winkel zusätzlich der frei stehende Winkelbau (solitaireZone 'wings'): er gilt, wenn die Winkel an
  * den Zonenkanten keine Bebauung ergeben, mehr Abstandsflächen-Verstöße haben oder das Ziel deutlich schlechter treffen.
  */
+/**
+ * Geschossnutzungen [EG, Obergeschosse] mit der Hauptnutzung des Szenarios (Dok. 121): Wohnen wird zur Hauptnutzung, Gewerbe im EG
+ * bleibt. Ohne Hauptnutzung (oder Wohnen) wie bisher nur das EG – adjustFloorFunctions ergänzt Wohnen darüber.
+ */
+export function mainUseFloors(eg: string, use: string | undefined): string[] {
+  if (!use || use === 'apartments') return [eg];
+  return [eg === 'apartments' ? use : eg, use];
+}
+
 /** Abstand bis zu dem ein Abschnitt als „an der Straße“ gilt: halbe Gebäudetiefe + Vorzone (Baulinie, Vorgarten) */
 const STREET_FRONT_REACH = 12;
 
@@ -1523,7 +1532,7 @@ function generateZoneCore(
         width: b.width,
         blocks: segBlocksToSpecs(b.blocks, best.floors[i], toWorld, b.shape !== 'point').map((bs, k) => {
           const eg = groundFloorFunctionFor(inputs.groundFloorUse, b.blocks[k]?.centerline ?? [], b.width, inputs.accessStreets);
-          const withFloors = { ...bs, numberOfFloors: blockFloors[i][k] ?? bs.numberOfFloors, floorFunctionIds: [eg] };
+          const withFloors = { ...bs, numberOfFloors: blockFloors[i][k] ?? bs.numberOfFloors, floorFunctionIds: mainUseFloors(eg, inputs.use) };
           return inputs.roof && inputs.roof.type !== 'flat' ? { ...withFloors, roof: inputs.roof } : withFloors;
         }),
         firstFloorHeight: inputs.firstFloorHeight,
@@ -2219,7 +2228,7 @@ function solitaireZone(c: {
       footprint: fp.type === 'polygon' ? { type: 'polygon', polygon: rel } : { type: 'polyline', points: rel, width: fp.width, alignment: 'center' },
       detailing: {
         type: 'basic',
-        floors: Array.from({ length: floors }, (_, i) => ({ height: i === 0 ? inputs.firstFloorHeight : inputs.floorHeight, functionId: i === 0 ? eg : 'apartments' })),
+        floors: Array.from({ length: floors }, (_, i) => ({ height: i === 0 ? inputs.firstFloorHeight : inputs.floorHeight, functionId: mainUseFloors(eg, inputs.use)[Math.min(i, 1)] ?? 'apartments' })),
         niaToGfaRatio: 0.8,
         ...(inputs.roof && inputs.roof.type !== 'flat' ? { roof: inputs.roof } : {}),
       },

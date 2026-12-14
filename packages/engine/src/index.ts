@@ -13,7 +13,8 @@ export {
   topFloorLevel,
   maxStoreysBelowHighRise,
 } from './generate.js';
-export { computeStatistics, buildingTotals } from './statistics.js';
+export { computeStatistics, buildingTotals, useBreakdown } from './statistics.js';
+export * from './uses.js';
 export { mitreWarp, hasMitre, type Mitre } from './mitre.js';
 export { polygonToLine } from './polygonLine.js';
 export { stackOps, stackParts, hasStack, floorOutlines, footprintOutline, stackAdjustedMeshes, stackedSimpleTotals, type StackOp, type StackPart, type Compass } from './stack.js';

@@ -3,6 +3,7 @@
   // auf eine Auswahl und stehen deshalb dort, wo die Auswahl ist – nicht mehr ausgegraut in der Werkzeugleiste.
   // Tasten bleiben: M, R, Entf.
   import IconButton from '../components/ui/IconButton.svelte';
+  import UseMenu from './UseMenu.svelte';
   import { getWorkspace } from '../lib/workspace/context';
   import { t } from '../lib/i18n/index.svelte';
 
@@ -72,6 +73,9 @@
       placement="bottom"
       onclick={() => ws.selectedId && ws.mergeWith(ws.selectedId, merge!.otherId)}
     />
+  {/if}
+  {#if ws.selected?.type === 'building'}
+    <UseMenu />
   {/if}
   {#if ws.selected}
     <IconButton size="small" icon="move" label={t('Move')} description={t('M · then type a distance in m')} placement="bottom" selected={ws.transformMode === 'move'} pressed={ws.transformMode === 'move'} disabled={!canTransform} onclick={() => transform('move')} />

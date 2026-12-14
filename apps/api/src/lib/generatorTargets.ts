@@ -19,7 +19,12 @@ export interface ZoneTargets {
 }
 export interface GeneratorTargets {
   zones: Record<string, ZoneTargets>;
+  /** Hauptnutzung der Variante (Dok. 121 §5, Nutzungskatalog packages/engine/src/uses.ts); fehlt = Wohnen wie bisher */
+  use?: string;
 }
+
+/** gültige Kennung einer Nutzung (Katalog oder eigene Nutzung des Projekts) */
+const USE_RE = /^[a-z][a-z0-9_-]{0,39}$/i;
 
 /** Ziele der Variante (flächengewichtet); null ohne generative Zone mit Fläche */
 export interface ScenarioTargetSummary {
@@ -53,8 +58,10 @@ export function parseGeneratorTargets(json: string | null | undefined): Generato
 export function sanitizeGeneratorTargets(v: unknown): GeneratorTargets | null {
   if (!v || typeof v !== 'object') return null;
   const zones = (v as { zones?: unknown }).zones;
-  if (!zones || typeof zones !== 'object' || Array.isArray(zones)) return null;
-  const out: GeneratorTargets = { zones: {} };
+  const use = (v as { use?: unknown }).use;
+  const okUse = typeof use === 'string' && USE_RE.test(use) ? use : undefined;
+  if (!zones || typeof zones !== 'object' || Array.isArray(zones)) return okUse ? { zones: {}, use: okUse } : null;
+  const out: GeneratorTargets = { zones: {}, ...(okUse ? { use: okUse } : {}) };
   for (const [id, z] of Object.entries(zones as Record<string, unknown>).slice(0, MAX_ZONES)) {
     const inputs = (z as { inputs?: unknown } | null)?.inputs;
     if (!id || !inputs || typeof inputs !== 'object' || Array.isArray(inputs)) continue;
@@ -73,7 +80,7 @@ export function upsertZoneTargets(current: GeneratorTargets | null, zoneId: stri
   const zones = { ...(current?.zones ?? {}) };
   if (next) zones[zoneId] = { ...next, updatedAt: now };
   else delete zones[zoneId];
-  const out = { zones };
+  const out: GeneratorTargets = { zones, ...(current?.use ? { use: current.use } : {}) };
   if (Object.keys(zones).length > MAX_ZONES) throw new Error('too many zones');
   if (JSON.stringify(out).length > MAX_JSON) throw new Error('generator targets too large');
   return out;

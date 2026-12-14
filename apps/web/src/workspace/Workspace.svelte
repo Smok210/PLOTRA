@@ -494,6 +494,9 @@
     } else if ((k === 'm' || k === 'M') && ws.selected && !ws.readOnly) {
       if (ws.tool !== 'select') ws.setTool('select');
       ws.transformMode = ws.transformMode === 'move' ? 'none' : 'move';
+    } else if ((k === 'u' || k === 'U') && !mod && ws.selected?.type === 'building' && !ws.readOnly) {
+      // Nutzung der Auswahl (Dok. 121 N0b; N ist schon Norden): Menü in der Auswahlleiste
+      ws.useMenuOpen = true;
     } else if ((k === 'r' || k === 'R') && ws.selected && !ws.readOnly) {
       if (ws.tool !== 'select') ws.setTool('select');
       ws.transformMode = ws.transformMode === 'rotate' ? 'none' : 'rotate';

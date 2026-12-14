@@ -319,7 +319,13 @@ export interface Evaluation {
   generatorTargets?: unknown;
 }
 
-export interface BuildingFunction { id: string; name: string; color: string }
+export interface BuildingFunction {
+  id: string;
+  name: string;
+  color: string;
+  /** aus dem Nutzungskatalog (Dok. 121), nicht in der Projektliste: Name und Farbe fest */
+  catalog?: boolean;
+}
 
 export interface ProjectMember {
   _id: string;

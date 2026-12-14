@@ -45,11 +45,12 @@ import { computeApi, evaluationApi, projectApi, type ContextSolidJson, type Setb
 import { fetchMapboxRoads, normalizeContextBuildings, normalizeContextTrees } from '../scene/contextData';
 import { ApiError, Status } from '../api/http';
 import { computeScenarioStatistics, type ScenarioStatistics } from './statistics';
+import { applyFloorUse, type FloorSelection } from './floorUse';
 import { GENERATED_TYPES, inZone, pushVariant, replaceZoneObjects, shapeCounts, type VariantHistory } from './variantHistory';
 import { deepClone } from '../util/math';
 import { withFloors, type FloorChange } from './sunImprove';
 import { centroid, footprintPolygon, pointInPolygon, transformPoints } from '../util/geo';
-import { DEFAULT_GLOBAL_INPUTS, DEFAULT_BUILDING_FUNCTIONS, normalizeFunctionColors } from '../defaults';
+import { DEFAULT_GLOBAL_INPUTS, DEFAULT_BUILDING_FUNCTIONS, normalizeFunctionColors, mergeBuildingFunctions } from '../defaults';
 import { DEFAULT_UNIT_DISTRIBUTION } from '../far';
 import { complexIdOf, complexPartsOf, mergeComplex, moveObjects, partsOfComplex, replaceParts, rotateObjects } from './complexes';
 import { notify, openUpgrade, storage, toast } from '../stores/ui';
@@ -488,7 +489,7 @@ export class WorkspaceStore {
    */
   outlineEdit = $state.raw<{ id: string; complexId: string; before: PlotraObject[] } | null>(null);
   buildingFunctions = $derived<BuildingFunction[]>(
-    normalizeFunctionColors(this.project?.buildingFunctions?.length ? this.project.buildingFunctions : DEFAULT_BUILDING_FUNCTIONS)
+    mergeBuildingFunctions(normalizeFunctionColors(this.project?.buildingFunctions?.length ? this.project.buildingFunctions : DEFAULT_BUILDING_FUNCTIONS))
   );
   /** project unit distribution settings → area spans (order = colour index for „Apartment sizes“) */
   unitAreaSpans = $derived<{ name: string; areaSpan?: { t0: number; t1: number } }[]>(
@@ -647,13 +648,57 @@ export class WorkspaceStore {
   async saveGeneratorTargets(zoneId: string, inputs: GenerateOnParcelInputs, preset?: string) {
     storage.set('buildableAreasInputs', [{ inputs, parcelId: zoneId, evaluationId: this.evaluationId }, ...this.legacyTargets().filter((e) => e?.parcelId !== zoneId)].slice(0, 100));
     const prev = this.generatorTargets;
-    this.generatorTargets = { zones: { ...(prev?.zones ?? {}), [zoneId]: { inputs, ...(preset ? { preset } : {}), updatedAt: new Date().toISOString() } } };
+    this.generatorTargets = { ...(prev?.use ? { use: prev.use } : {}), zones: { ...(prev?.zones ?? {}), [zoneId]: { inputs, ...(preset ? { preset } : {}), updatedAt: new Date().toISOString() } } };
     if (this.readOnly || this.shareToken) return;
     try {
       const res = await evaluationApi.saveGeneratorTargets(this.evaluationId, { zoneId, inputs: inputs as unknown as Record<string, unknown>, ...(preset ? { preset } : {}) });
       this.generatorTargets = parseGeneratorTargets(res?.generatorTargets) ?? this.generatorTargets;
     } catch (e) {
       console.warn('[generator] Ziele nicht gespeichert', e);
+    }
+  }
+
+  // ---------------- Nutzung je Geschoss (Dok. 121 §5a, N0b) ----------------
+  /** gewählte Geschosse (Klick auf ein gewähltes Gebäude im Farbmodus Nutzung); gilt nur, solange das Gebäude gewählt ist */
+  floorSelection = $state.raw<FloorSelection | null>(null);
+  /** Nutzungsmenü der Auswahlleiste offen (Taste N) */
+  useMenuOpen = $state(false);
+  /** gewählte Geschosse des gewählten Gebäudes, sonst null */
+  get selectedFloors(): FloorSelection | null {
+    const f = this.floorSelection;
+    return f && f.buildingId === this.selectedId ? f : null;
+  }
+
+  /**
+   * Nutzung zuweisen (Planbefehl setFloorUse): Geschosse `floors` (null = alle) des Abschnitts `blockIndex` (null = alle).
+   * Detaillierte Gebäude werden neu geteilt (Geschosse ohne Wohnungen als eine Fläche), einfache und Volumen direkt geändert.
+   * Ein Undo-Schritt je Zuweisung.
+   */
+  async setFloorUse(buildingId: string, blockIndex: number | null, floors: number[] | null, use: string): Promise<boolean> {
+    const o = this.objects.find((x) => x.id === buildingId);
+    if (!o || o.type !== 'building' || o.properties?.isLocked || this.readOnly) return false;
+    const b = deepClone($state.snapshot(o) as BuildingObject);
+    if (!applyFloorUse(b, blockIndex, floors, use)) return false;
+    if (b.detailing.type === 'detailed') return this.regenerateBuilding(b, { changedParameter: 'floors' });
+    this.update(buildingId, () => b);
+    return true;
+  }
+
+  /** Hauptnutzung der Variante (Dok. 121 §5): fehlt = noch nicht gefragt (Wohnen) */
+  get scenarioUse(): string | undefined {
+    return this.generatorTargets?.use;
+  }
+
+  /** Hauptnutzung der Variante setzen (Szenario-Knopf, Zeile „Was soll entstehen?“, Planbefehl setScenarioUse) */
+  async setScenarioUse(use: string | null) {
+    const prev = this.generatorTargets;
+    this.generatorTargets = { zones: prev?.zones ?? {}, ...(use ? { use } : {}) };
+    if (this.readOnly || this.shareToken) return;
+    try {
+      const res = await evaluationApi.saveGeneratorTargets(this.evaluationId, { use });
+      this.generatorTargets = parseGeneratorTargets(res?.generatorTargets) ?? this.generatorTargets;
+    } catch (e) {
+      console.warn('[nutzung] Hauptnutzung nicht gespeichert', e);
     }
   }
 

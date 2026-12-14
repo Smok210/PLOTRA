@@ -130,7 +130,7 @@ export const evaluationApi = {
   download3dm: (projectId: string, body: AnyObj) =>
     http.post<Blob>(`/project/download-3dm/${projectId}`, body, { responseType: 'blob', timeout: TIMEOUT.long }),
   /** Generator-Ziele einer Zone (Arbeitsmodi Stufe 3) bzw. mehrerer Zonen (Migration aus dem Browser) */
-  saveGeneratorTargets: (id: string, body: { zoneId: string; inputs: AnyObj | null; preset?: string } | { zones: Record<string, { inputs: AnyObj; preset?: string }> }) =>
+  saveGeneratorTargets: (id: string, body: { zoneId: string; inputs: AnyObj | null; preset?: string } | { zones: Record<string, { inputs: AnyObj; preset?: string }> } | { use: string | null }) =>
     http.put<{ generatorTargets: unknown }>(`/evaluation/${id}/generator-targets`, body),
   favourite: (evaluationId: string) => http.post<AnyObj>('/favourite', { evaluationId }),
   unfavourite: (favouriteId: string) => http.del(`/favourite/${favouriteId}`)

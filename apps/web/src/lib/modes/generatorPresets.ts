@@ -28,6 +28,8 @@ export interface StoredZoneTargets {
 /** `evaluation.generatorTargets` */
 export interface GeneratorTargets {
   zones: Record<string, StoredZoneTargets>;
+  /** Hauptnutzung der Variante (Dok. 121 §5); fehlt = Wohnen */
+  use?: string;
 }
 /** Eintrag im alten Browserspeicher `buildableAreasInputs` */
 export interface LegacyZoneInputs {
@@ -179,8 +181,10 @@ export function savedZoneInputs(server: GeneratorTargets | null | undefined, leg
 export function parseGeneratorTargets(v: unknown): GeneratorTargets | null {
   if (!v || typeof v !== 'object') return null;
   const zones = (v as { zones?: unknown }).zones;
-  if (!zones || typeof zones !== 'object' || Array.isArray(zones)) return null;
-  const out: GeneratorTargets = { zones: {} };
+  const use = (v as { use?: unknown }).use;
+  const u = typeof use === 'string' && use ? { use } : {};
+  if (!zones || typeof zones !== 'object' || Array.isArray(zones)) return u.use ? { zones: {}, ...u } : null;
+  const out: GeneratorTargets = { zones: {}, ...u };
   for (const [k, z] of Object.entries(zones as Record<string, unknown>)) {
     const inputs = (z as { inputs?: unknown } | null)?.inputs;
     if (inputs && typeof inputs === 'object' && !Array.isArray(inputs)) out.zones[k] = z as StoredZoneTargets;

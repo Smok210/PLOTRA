@@ -1,0 +1,386 @@
+/**
+ * Nutzungskatalog (Dok. 121 §4, §14.1): Nutzung je Geschoss als Profil mit Farbe, Geschosshöhen, NUF/BGF, Leitgröße und
+ * Stellplatz-Richtwert. IDs englisch wie die vorhandenen Nutzungen des Projekts ('apartments', 'commercial', 'other');
+ * eigene Nutzungen der Projekte (ProjectInfoDialog) haben kein Profil (useOf → null) und behalten das heutige Verhalten.
+ *
+ * Tiefe: 'plans' = Wohnungen/Grundrisse (heute nur Wohnen), 'massing' = Baukörper mit Kennzahlen. Hotel, Wohnheim und Büro
+ * bekommen Grundrisse in N1–N3 und stehen bis dahin auf 'massing'.
+ *
+ * Leitgrößen und Stellplatzwerte sind Richtwerte (Dok. 121 §2, §14.1) – Vorgaben, die der Nutzer ändern kann.
+ */
+
+export type UseId =
+  | 'apartments'
+  | 'hotel'
+  | 'student'
+  | 'office'
+  | 'retail'
+  | 'gastro'
+  | 'datacenter'
+  | 'logistics'
+  | 'production'
+  | 'parking'
+  | 'civic'
+  | 'house'
+  | 'technical'
+  | 'commercial';
+
+export type UseFamily = 'wohnen' | 'beherbergung' | 'buero' | 'handel' | 'halle' | 'sonstige';
+
+/** Kennzahl, die aus der Nutzfläche (NUF) einer Nutzung folgt */
+export interface LeadMetric {
+  id: string;
+  /** Anzeigename (englisch, übersetzt im Web) */
+  label: string;
+  unit: 'COUNT' | 'M2' | 'MW';
+  decimals: number;
+}
+
+export interface UseProfile {
+  id: UseId;
+  /** Anzeigename (englisch, i18n-Schlüssel im Web) */
+  name: string;
+  family: UseFamily;
+  depth: 'plans' | 'massing';
+  /** Farbschlüssel aus packages/marke (palette.gen.ts) */
+  colorToken: string;
+  floorHeight: { regular: number; ground: number };
+  niaToGfa: number;
+  /** Parameter der Leitgrößen (änderbar je Szenario) */
+  params: Record<string, number>;
+  leads: LeadMetric[];
+  /** Leitgrößen aus NUF und BGF */
+  compute: (nia: number, gfa: number, p: Record<string, number>, buildings: number) => Record<string, number>;
+  /** Stellplatz-Richtwert (Bund, ohne Satzung): Plätze je Bezugsgröße */
+  parking: { per: string; value: number } | null;
+  /** BauNVO-Gebiete, in denen die Nutzung ungewöhnlich ist (Befund, keine Sperre) */
+  unusualIn: string[];
+}
+
+const L = (id: string, label: string, unit: LeadMetric['unit'] = 'COUNT', decimals = 0): LeadMetric => ({ id, label, unit, decimals });
+
+export const USES: Record<UseId, UseProfile> = {
+  apartments: {
+    id: 'apartments',
+    name: 'Residential',
+    family: 'wohnen',
+    depth: 'plans',
+    colorToken: 'useResidential',
+    floorHeight: { regular: 3.0, ground: 3.0 },
+    niaToGfa: 0.8,
+    params: {},
+    leads: [],
+    compute: () => ({}),
+    parking: null, // Wohnen: Stellplatzsatzung je Gemeinde (parkingDemand.ts)
+    unusualIn: ['GI'],
+  },
+  hotel: {
+    id: 'hotel',
+    name: 'Hotel',
+    family: 'beherbergung',
+    depth: 'massing',
+    colorToken: 'useHotel',
+    floorHeight: { regular: 3.1, ground: 4.5 },
+    niaToGfa: 0.78,
+    params: { roomShare: 0.78, roomArea: 22, bedsPerRoom: 1.6 },
+    leads: [L('rooms', 'Rooms'), L('beds', 'Beds')],
+    compute: (nia, _g, p) => {
+      const rooms = Math.floor((nia * p.roomShare!) / p.roomArea!);
+      return { rooms, beds: Math.round(rooms * p.bedsPerRoom!) };
+    },
+    parking: { per: 'rooms', value: 0.3 },
+    unusualIn: ['WR', 'GI'],
+  },
+  student: {
+    id: 'student',
+    name: 'Student housing / micro-apartments',
+    family: 'beherbergung',
+    depth: 'massing',
+    colorToken: 'useStudent',
+    floorHeight: { regular: 3.0, ground: 3.5 },
+    niaToGfa: 0.78,
+    params: { unitShare: 0.9, unitArea: 22 },
+    leads: [L('apartments', 'Apartments')],
+    compute: (nia, _g, p) => ({ apartments: Math.floor((nia * p.unitShare!) / p.unitArea!) }),
+    parking: { per: 'apartments', value: 0.2 },
+    unusualIn: ['GI'],
+  },
+  office: {
+    id: 'office',
+    name: 'Office',
+    family: 'buero',
+    depth: 'massing',
+    colorToken: 'useOffice',
+    floorHeight: { regular: 3.75, ground: 4.5 },
+    niaToGfa: 0.75,
+    params: { m2PerWorkplace: 12 },
+    leads: [L('workplaces', 'Workplaces')],
+    compute: (nia, _g, p) => ({ workplaces: Math.floor(nia / p.m2PerWorkplace!) }),
+    parking: { per: 'm2NIA', value: 1 / 35 },
+    unusualIn: ['WR'],
+  },
+  retail: {
+    id: 'retail',
+    name: 'Retail',
+    family: 'handel',
+    depth: 'massing',
+    colorToken: 'useRetail',
+    floorHeight: { regular: 4.5, ground: 4.5 },
+    niaToGfa: 0.85,
+    params: { salesShare: 0.75 },
+    leads: [L('salesArea', 'Sales area', 'M2')],
+    compute: (nia, _g, p) => ({ salesArea: nia * p.salesShare! }),
+    parking: { per: 'salesArea', value: 1 / 40 },
+    unusualIn: ['WR'],
+  },
+  gastro: {
+    id: 'gastro',
+    name: 'Restaurant',
+    family: 'handel',
+    depth: 'massing',
+    colorToken: 'useGastro',
+    floorHeight: { regular: 4.0, ground: 4.5 },
+    niaToGfa: 0.85,
+    params: { guestShare: 0.6, m2PerSeat: 1.5 },
+    leads: [L('seats', 'Seats')],
+    compute: (nia, _g, p) => ({ seats: Math.floor((nia * p.guestShare!) / p.m2PerSeat!) }),
+    parking: { per: 'seats', value: 1 / 8 },
+    unusualIn: ['WR'],
+  },
+  datacenter: {
+    id: 'datacenter',
+    name: 'Data center',
+    family: 'halle',
+    depth: 'massing',
+    colorToken: 'useDatacenter',
+    floorHeight: { regular: 6.0, ground: 6.0 },
+    niaToGfa: 0.9,
+    params: { whitespaceShare: 0.4, m2PerRack: 2.7, kwPerRack: 15 },
+    leads: [L('racks', 'Racks'), L('itPower', 'IT power', 'MW', 1)],
+    compute: (nia, _g, p) => {
+      const racks = Math.floor((nia * p.whitespaceShare!) / p.m2PerRack!);
+      return { racks, itPower: (racks * p.kwPerRack!) / 1000 };
+    },
+    parking: { per: 'm2NIA', value: 1 / 500 },
+    unusualIn: ['WR', 'WA', 'MU', 'MI'],
+  },
+  logistics: {
+    id: 'logistics',
+    name: 'Logistics / warehouse',
+    family: 'halle',
+    depth: 'massing',
+    colorToken: 'useLogistics',
+    floorHeight: { regular: 12, ground: 12 },
+    niaToGfa: 0.95,
+    params: { m2PerDock: 750 },
+    leads: [L('hallArea', 'Hall area', 'M2'), L('docks', 'Dock doors')],
+    compute: (nia, _g, p) => ({ hallArea: nia, docks: Math.max(1, Math.round(nia / p.m2PerDock!)) }),
+    parking: { per: 'm2NIA', value: 1 / 200 },
+    unusualIn: ['WR', 'WA', 'MU', 'MI'],
+  },
+  production: {
+    id: 'production',
+    name: 'Production',
+    family: 'halle',
+    depth: 'massing',
+    colorToken: 'useProduction',
+    floorHeight: { regular: 8, ground: 8 },
+    niaToGfa: 0.9,
+    params: {},
+    leads: [L('hallArea', 'Hall area', 'M2')],
+    compute: (nia) => ({ hallArea: nia }),
+    parking: { per: 'm2NIA', value: 1 / 100 },
+    unusualIn: ['WR', 'WA', 'MU'],
+  },
+  parking: {
+    id: 'parking',
+    name: 'Parking garage',
+    family: 'sonstige',
+    depth: 'massing',
+    colorToken: 'useParking',
+    floorHeight: { regular: 2.9, ground: 3.2 },
+    niaToGfa: 0.95,
+    params: { m2PerSpot: 25 },
+    leads: [L('spots', 'Parking spots')],
+    compute: (_n, gfa, p) => ({ spots: Math.floor(gfa / p.m2PerSpot!) }),
+    parking: null,
+    unusualIn: ['WR'],
+  },
+  civic: {
+    id: 'civic',
+    name: 'Civic (daycare, school, care)',
+    family: 'sonstige',
+    depth: 'massing',
+    colorToken: 'useCivic',
+    floorHeight: { regular: 3.5, ground: 3.5 },
+    niaToGfa: 0.75,
+    params: { m2PerPlace: 8 },
+    leads: [L('places', 'Places')],
+    compute: (nia, _g, p) => ({ places: Math.floor(nia / p.m2PerPlace!) }),
+    parking: { per: 'places', value: 1 / 10 },
+    unusualIn: ['GI'],
+  },
+  house: {
+    id: 'house',
+    name: 'Single-family / terraced house',
+    family: 'wohnen',
+    depth: 'massing',
+    colorToken: 'useHouse',
+    floorHeight: { regular: 2.9, ground: 2.9 },
+    niaToGfa: 0.8,
+    params: {},
+    leads: [L('houses', 'Houses')],
+    compute: (_n, _g, _p, buildings) => ({ houses: buildings }),
+    parking: { per: 'houses', value: 1 },
+    unusualIn: ['GE', 'GI'],
+  },
+  technical: {
+    id: 'technical',
+    name: 'Technical',
+    family: 'sonstige',
+    depth: 'massing',
+    colorToken: 'useTechnical',
+    floorHeight: { regular: 3.5, ground: 3.5 },
+    niaToGfa: 0.9,
+    params: {},
+    leads: [],
+    compute: () => ({}),
+    parking: null,
+    unusualIn: [],
+  },
+  commercial: {
+    id: 'commercial',
+    name: 'Commercial',
+    family: 'handel',
+    depth: 'massing',
+    colorToken: 'useRetail',
+    floorHeight: { regular: 4.0, ground: 4.0 },
+    niaToGfa: 0.85,
+    params: { salesShare: 0.75 },
+    leads: [L('salesArea', 'Sales area', 'M2')],
+    compute: (nia, _g, p) => ({ salesArea: nia * p.salesShare! }),
+    parking: { per: 'salesArea', value: 1 / 40 },
+    unusualIn: ['WR'],
+  },
+};
+
+/** Reihenfolge in Auswahllisten: Grundriss-Nutzungen zuerst, dann Baukörper-Nutzungen ('commercial' bleibt Bestand, nicht in der Liste) */
+export const USE_ORDER: UseId[] = ['apartments', 'hotel', 'student', 'office', 'retail', 'gastro', 'datacenter', 'logistics', 'production', 'parking', 'civic', 'house', 'technical'];
+
+/** Profil einer Nutzung; eigene Nutzungen des Projekts und 'other' → null */
+export function useOf(id: string | undefined | null): UseProfile | null {
+  return id && Object.prototype.hasOwnProperty.call(USES, id) ? USES[id as UseId] : null;
+}
+
+/**
+ * Bekommt ein Geschoss dieser Nutzung Wohnungen (Teilung, Wohnungsmix, Grundrisse)? Heute nur Wohnen – und, wie bisher, jede
+ * Nutzung ohne Profil (eigene Nutzungen, 'other'), damit Bestandsprojekte unverändert bleiben.
+ */
+export function hasDwellings(id: string | undefined | null): boolean {
+  const u = useOf(id);
+  return !u || u.id === 'apartments';
+}
+
+/** Leitgrößen einer Nutzung aus NUF/BGF (Parameter: Profil, überschrieben durch `override`) */
+export function leadMetrics(id: string, nia: number, gfa: number, buildings = 1, override?: Record<string, number>): Record<string, number> {
+  const u = useOf(id);
+  if (!u) return {};
+  return u.compute(nia, gfa, { ...u.params, ...(override ?? {}) }, buildings);
+}
+
+/** Stellplatz-Richtwert einer Nutzung aus ihren Leitgrößen (ohne Satzung; Wohnen → null, Satzung über parkingDemand) */
+export function useParkingDemand(id: string, nia: number, leads: Record<string, number>): number | null {
+  const u = useOf(id);
+  if (!u?.parking) return null;
+  const base = u.parking.per === 'm2NIA' ? nia : (leads[u.parking.per] ?? 0);
+  return base * u.parking.value;
+}
+
+/** Geschoss eines Gebäudes mit Nutzung und Gewicht (Grundfläche des Abschnitts bzw. Stapelteils) */
+export interface FloorUse {
+  use: string;
+  weight: number;
+  blockIndex: number | null;
+  floor: number;
+}
+
+type BuildingLike = {
+  id: string;
+  footprint: { type: string; polygon?: { x: number; y: number }[]; points?: { x: number; y: number }[]; width?: number };
+  detailing: { type: string; blocks?: { centerline: { x: number; y: number }[]; widths?: number[]; numberOfFloors: number; floorFunctionIds?: string[] }[]; floors?: { functionId?: string }[]; height?: number; functionId?: string };
+};
+
+const len = (pts: { x: number; y: number }[]) => pts.reduce((s, p, i) => (i ? s + Math.hypot(p.x - pts[i - 1]!.x, p.y - pts[i - 1]!.y) : 0), 0);
+
+/**
+ * Geschosse mit Nutzung (Dok. 121): detaillierte Gebäude je Abschnitt (Gewicht Mittellinie × Tiefe), einfache je Geschoss
+ * (gleiches Gewicht), Volumen als ein Stapel. Ohne Angabe: EG Gewerbe, darüber Wohnen wie in der Engine.
+ */
+export function floorUsesOf(b: BuildingLike): FloorUse[] {
+  const d = b.detailing;
+  const out: FloorUse[] = [];
+  if (d.type === 'detailed' && d.blocks) {
+    d.blocks.forEach((bl, i) => {
+      const w = (bl.widths?.[0] ?? b.footprint.width ?? 13) * Math.max(1, len(bl.centerline));
+      const ids = bl.floorFunctionIds ?? [];
+      const last = ids[ids.length - 1];
+      // wie adjustFloorFunctions: fehlende Geschosse wiederholen das letzte, über Gewerbe Wohnen
+      const fill = (k: number) => (!last ? (k === 0 ? 'commercial' : 'apartments') : last === 'commercial' ? 'apartments' : last);
+      for (let k = 0; k < bl.numberOfFloors; k++) out.push({ use: ids[k] ?? fill(k), weight: w, blockIndex: i, floor: k });
+    });
+    return out;
+  }
+  if (d.type === 'basic' && d.floors) {
+    d.floors.forEach((f, k) => out.push({ use: f.functionId ?? 'apartments', weight: 1, blockIndex: null, floor: k }));
+    return out;
+  }
+  const n = Math.max(1, Math.round((d.height ?? 3) / 3));
+  for (let k = 0; k < n; k++) out.push({ use: d.functionId ?? 'apartments', weight: 1, blockIndex: null, floor: k });
+  return out;
+}
+
+export interface UseRow {
+  use: string;
+  gfa: number;
+  nia: number;
+  floors: number;
+  buildings: number;
+  /** Leitgrößen der Nutzung (Zimmer, Arbeitsplätze, Racks …); Wohnen: units */
+  leads: Record<string, number>;
+  /** Stellplatz-Richtwert ohne Satzung; null = keine Angabe bzw. Wohnen (Satzung) */
+  parking: number | null;
+}
+
+/**
+ * Flächen und Leitgrößen je Nutzung: BGF/NUF eines Gebäudes werden nach dem Gewicht seiner Geschosse auf deren Nutzungen
+ * verteilt (Summe = Gebäudewerte). Wohnungen (units) gehen an Wohnen.
+ */
+export function useRows(list: { building: BuildingLike; gfa: number; nia: number; units?: number }[], params?: Record<string, Record<string, number>>): UseRow[] {
+  const rows = new Map<string, UseRow & { ids: Set<string> }>();
+  for (const { building: b, gfa, nia, units } of list) {
+    const fl = floorUsesOf(b);
+    const sum = fl.reduce((a, f) => a + f.weight, 0);
+    if (sum <= 0 || gfa <= 0) continue;
+    for (const f of fl) {
+      let r = rows.get(f.use);
+      if (!r) rows.set(f.use, (r = { use: f.use, gfa: 0, nia: 0, floors: 0, buildings: 0, leads: {}, parking: null, ids: new Set() }));
+      r.gfa += (gfa * f.weight) / sum;
+      r.nia += (nia * f.weight) / sum;
+      r.floors += 1;
+      if (!r.ids.has(b.id)) {
+        r.ids.add(b.id);
+        r.buildings += 1;
+      }
+    }
+    if (units) {
+      const r = rows.get('apartments');
+      if (r) r.leads.units = (r.leads.units ?? 0) + units;
+    }
+  }
+  const out: UseRow[] = [];
+  for (const r of rows.values()) {
+    const leads = useOf(r.use) && r.use !== 'apartments' ? leadMetrics(r.use, r.nia, r.gfa, r.buildings, params?.[r.use]) : r.leads;
+    out.push({ use: r.use, gfa: r.gfa, nia: r.nia, floors: r.floors, buildings: r.buildings, leads, parking: useParkingDemand(r.use, r.nia, leads) });
+  }
+  return out.sort((a, b) => b.gfa - a.gfa);
+}

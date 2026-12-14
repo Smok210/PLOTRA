@@ -18,6 +18,7 @@ import { blockSunPlan, teilungSunOf, type SunSides, type TeilungSun } from './su
 import { fitWidths, lgMaxWidth, lgMinWidth, lgRange, type LgPos } from './laubengang.js';
 import { snapToAxes } from './axisSnap.js';
 import type { BlockPlanConfig, LineData, LineType, Mesh, MeshData, MeshProperties, MeshType } from './types.js';
+import { hasDwellings } from './uses.js';
 
 interface Strip {
   origin: V;
@@ -3020,7 +3021,8 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     const z0 = zOff + (f === 0 ? 0 : input.firstFloorHeight + (f - 1) * input.floorHeight);
     const z1 = z0 + (f === 0 ? input.firstFloorHeight : input.floorHeight);
     const fn = input.floorFunctionIds[f] ?? (f === 0 ? 'commercial' : 'apartments');
-    const commercial = fn === 'commercial';
+    // Nutzungen ohne Wohnungen (Dok. 121): Geschoss als eine Fläche wie Gewerbe
+    const commercial = !hasDwellings(fn);
     let pieces: Piece[][];
     let types: (UnitType | 'Commercial' | null)[];
     // dispPieces: ungeschrumpfte Kacheln für die Flächen-Darstellung (Mittellinien-Modell); pieces bleibt geschrumpft

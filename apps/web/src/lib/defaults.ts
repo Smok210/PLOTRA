@@ -1,6 +1,8 @@
 import type { GlobalInputs } from './types';
 
 import { PAL } from './palette.gen';
+import { USES, USE_ORDER } from '@plotra/engine/uses';
+import type { BuildingFunction } from './types';
 /** Standard-Projektparameter. */
 export const DEFAULT_GLOBAL_INPUTS: GlobalInputs = {
   blockPlanConfig: {
@@ -82,6 +84,28 @@ export const USE_COLORS = {
   special: PAL.useSpecial,
   technical: PAL.useTechnical
 } as const;
+
+/**
+ * Nutzungskatalog (Dok. 121 §4, packages/engine/src/uses.ts) als Nutzungsliste der App: feste Kennung, Name und Farbe aus der Marke.
+ * Wohnen behält den bisherigen Namen „Apartments“.
+ */
+export const CATALOG_FUNCTIONS: BuildingFunction[] = USE_ORDER.map((id) => ({
+  id,
+  name: id === 'apartments' ? 'Apartments' : USES[id].name,
+  color: (PAL as Record<string, string>)[USES[id].colorToken] ?? PAL.useSpecial,
+  catalog: true
+}));
+
+/**
+ * Nutzungsliste des Projekts: Katalog zuerst (ein Eintrag des Projekts mit derselben Kennung ersetzt ihn – umbenannt, umgefärbt),
+ * danach die übrigen Nutzungen des Projekts (Gewerbe, Sonstige, eigene) in ihrer Reihenfolge.
+ */
+export function mergeBuildingFunctions(project: BuildingFunction[]): BuildingFunction[] {
+  const own = new Map(project.map((f) => [f.id, f]));
+  const cat = CATALOG_FUNCTIONS.map((c) => (own.has(c.id) ? { ...own.get(c.id)!, catalog: false } : c));
+  const ids = new Set(cat.map((c) => c.id));
+  return [...cat, ...project.filter((f) => !ids.has(f.id))];
+}
 
 /** Auswahl im Projektdialog: die sechs Nutzungsfarben */
 export const FUNCTION_SWATCHES = Object.values(USE_COLORS);
