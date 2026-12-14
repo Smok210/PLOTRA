@@ -5947,5 +5947,14 @@ const dict: Record<string, string> = {
   "South-west wing": "Skrzydło południowo-zachodnie",
   "South wing": "Skrzydło południowe",
   "South-east wing": "Skrzydło południowo-wschodnie",
+  "Urinal": "Pisuar",
+  "Copier": "Kopiarka",
+  "Focus booth": "Kabina do skupienia",
+  "Standing table": "Stolik barowy",
+  "Conference table": "Stół konferencyjny",
+  "Shelf": "Regał",
+  "Sideboard": "Komoda",
+  "Seating group": "Strefa wypoczynku",
+  "Bar counter": "Lada",
 };
 export default dict;

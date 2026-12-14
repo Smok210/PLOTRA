@@ -77,7 +77,7 @@ import {
 import { planGarageNet, NET_ARRANGEMENT, planGarageSized, garageSizeProps, planSurfaceParking, RAMP_SLOPE, type GaragePlan } from './garage.js';
 import { garageLevels } from './basement.js';
 import { sectionToTower } from './tower.js';
-import { coverageTerm, dropStraightCorners, floorBounds, formKey, generateCandidates, mitredParts, maxStories, pickDiverse, pickVariant, pointHouseSpec, rankLayouts, scoreLayouts, type Gaps, type Layout, type LayoutBuilding, type ScoredLayout, type Shape } from './layout.js';
+import { coverageTerm, dropStraightCorners, floorBounds, formKey, generateCandidates, mitredParts, maxStories, OFFICE_POINT, officeCompactTerm, pickDiverse, pickVariant, pointHouseSpec, rankLayouts, scoreLayouts, type Gaps, type Layout, type LayoutBuilding, type ScoredLayout, type Shape } from './layout.js';
 import { buildingSolid, contextSolids, mergeComplexes, roofAdditionParts } from './abstandScenario.js';
 import { checkSetbacks, insetPolygonVar, partRoof, setbackAreas, resolveSetbackRules, setbackDepth, storeyHeight, streetHalfFor, type SetbackBuilding, type SetbackRules } from './abstand.js';
 import { createRng, hashString, type Rng } from './random.js';
@@ -819,7 +819,7 @@ function chooseWithSetbacks(
         // a miss that the user is told about (more than 5 % below the target) counts double: otherwise the preference
         // for few storeys (coverage term) picked a layout 10 % short over one that reaches the target a storey higher
         const shortfall = Math.max(0, 0.95 * T - x.gfa) / Math.max(T, 1);
-        return Math.abs(x.gfa - T) / Math.max(T, 1) + shortfall + 0.004 * x.buildings.length + coverageTerm(inputs, avgF, S / zoneArea, lo, hi) + penalty;
+        return Math.abs(x.gfa - T) / Math.max(T, 1) + shortfall + 0.004 * x.buildings.length + coverageTerm(inputs, avgF, S / zoneArea, lo, hi) + officeCompactTerm(x, x.floors, inputs) + penalty;
       };
       let feasibleCount = 0;
       const ofCap: { l: ScoredLayout; score: number; rem: number }[] = [];
@@ -1278,7 +1278,8 @@ function generateZoneCore(
   // haben Hochhauskern, U-Flur und Wohnungen Platz (18 × 19 m trägt den Hochhauskern nicht)
   const minFloors = Math.max(1, Math.floor(inputs.averageNumberOfFloorsMin));
   const hhAlways = minFloors > 1 && inputs.firstFloorHeight + (minFloors - 2) * inputs.floorHeight > HOCHHAUS_ABOVE_M + 1e-9;
-  const point = pointHouseSpec(hhAlways ? 'pointHouse24m' : inputs.pointHouseVariant);
+  // Büro: großes Rechteck mit innenliegendem Kern statt Wohn-Punkthaus (Nutzer 15.12.2026)
+  const point = officeSpec(inputs.use)?.workplaces && !inputs.keepFloors ? OFFICE_POINT : pointHouseSpec(hhAlways ? 'pointHouse24m' : inputs.pointHouseVariant);
   const rules = resolveSetbackRules(inputs.setbackRules);
   const T = inputs.targetFloorAreaRatio * zoneArea;
   // building line of the neighbours per street front (cached by edge). A front is a run of street edges of the

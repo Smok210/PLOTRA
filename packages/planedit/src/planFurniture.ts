@@ -244,6 +244,45 @@ export function furnitureShapes(type: string, w: number, d: number, joins?: Shap
     case 'waschmaschine':
       out.push(circle(0, d / 2, Math.min(w, d) * 0.36));
       break;
+    // Büro (Dok. 121, Möblierung je Zonenart, Nutzer 15.12.2026)
+    case 'urinal':
+      out.length = 0;
+      out.push({ closed: true, p: [[-h, 0], [h, 0], [h * 0.8, d * 0.75], ...Array.from({ length: 7 }, (_, k) => { const a = (Math.PI * (k + 1)) / 8; return [h * 0.8 * Math.cos(a), d * 0.75 + d * 0.25 * Math.sin(a)] as FpModelPt; }), [-h * 0.8, d * 0.75]] });
+      break;
+    case 'kopierer':
+      // Gerät mit Bedienfeld vorn und Ablage an der Seite
+      out.push(rect(-h + 0.05, d - 0.18, -h + 0.35, d - 0.05), seg(h - 0.25, 0, h - 0.25, d));
+      break;
+    case 'fokusbox': {
+      // Telefonbox: Kabine mit Glastür vorn, Sitzbank hinten, kleiner Tisch
+      out.push(rect(-h + 0.08, 0.08, h - 0.08, 0.5), seg(-h + 0.15, d, h - 0.15, d - 0.04));
+      out.push(rect(-0.25, 0.6, 0.25, 0.9));
+      break;
+    }
+    case 'stehtisch':
+      out.length = 0;
+      out.push(circle(0, d / 2, Math.min(w, d) / 2, 20));
+      for (let k = 0; k < 3; k++) { const a = (2 * Math.PI * k) / 3 + Math.PI / 2; out.push(circle(Math.cos(a) * (Math.min(w, d) / 2 + 0.25), d / 2 + Math.sin(a) * (Math.min(w, d) / 2 + 0.25), 0.17, 12)); }
+      break;
+    case 'konferenztisch': {
+      // Besprechungstisch mit Stühlen ringsum (auch an den Kopfenden ab 1,80 m Länge)
+      if (d < TABLE_DEPTH_M + 2 * CHAIR_M) break;
+      out.length = 0;
+      const y0 = (d - TABLE_DEPTH_M) / 2, y1 = y0 + TABLE_DEPTH_M;
+      const head = w >= 2.6 ? CHAIR_M + CHAIR_GAP_M : 0;
+      out.push(rect(-h + head, y0, h - head, y1));
+      const tw = w - 2 * head;
+      const n = Math.max(1, Math.round(tw / 0.65));
+      for (let k = 0; k < n; k++) {
+        const x = -h + head + (tw * (k + 0.5)) / n;
+        out.push(rect(x - CHAIR_M / 2, y0 - CHAIR_GAP_M - CHAIR_M, x + CHAIR_M / 2, y0 - CHAIR_GAP_M), rect(x - CHAIR_M / 2, y1 + CHAIR_GAP_M, x + CHAIR_M / 2, y1 + CHAIR_GAP_M + CHAIR_M));
+      }
+      if (head) {
+        const ym = (y0 + y1) / 2;
+        out.push(rect(-h, ym - CHAIR_M / 2, -h + CHAIR_M, ym + CHAIR_M / 2), rect(h - CHAIR_M, ym - CHAIR_M / 2, h, ym + CHAIR_M / 2));
+      }
+      break;
+    }
   }
   return out;
 }

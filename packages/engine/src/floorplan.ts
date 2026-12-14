@@ -499,7 +499,10 @@ function officeSkeletonOf(strips: readonly Strip[], yIn: (st: Strip) => [number,
       const mw = m.y1 - m.y0;
       // höchstens 4 Achsen (5,40 m) breit: breite Mittelzonen (Punkthaus) behalten Flächen an den Kernenden;
       // schmaler als 5,40 m: über die ganze Mittelzone (kein Spalt zwischen Kern- und Zonenwand – sonst zwei Wände dicht nebeneinander)
-      const cd = Math.min(mw, Math.max(CORE_THROUGH_MIN, 4 * OFFICE_AXIS));
+      const cd0 = Math.min(mw, Math.max(CORE_THROUGH_MIN, 4 * OFFICE_AXIS));
+      // Reste unter 3 m je Seite sind keine Räume, sondern Streifen zwischen Kern und Flur – der Vorraum erreicht dann keinen Flur
+      // (Punkthaus 19 × 18: alle Büros unerreichbar, Nutzer 15.12.2026); dann über die ganze Mittelzone
+      const cd = (mw - cd0) / 2 < 3 ? mw : cd0;
       const yc = (m.y0 + m.y1) / 2;
       return { strip: st, x0, x1, y0: yc - cd / 2, y1: yc + cd / 2 };
     }
@@ -3053,7 +3056,10 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     layout.cores.length === 0 &&
     Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]).some((fn) => !!officeSpec(fn) || !!lodgingSpec(fn));
   // Büro (generischer Abschnitt): Kerne nur aus dem Skelettraster – die generische Teilung legt sonst einen Wohnkern an
-  const officeSkeleton = generic && Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]).some((fn) => !!officeSpec(fn));
+  // Skelettbau auch für Büro-Punkthäuser: deren Wohn-Typologie (Windmühlenkern) passt nicht zu den Bürozonen – der Kern ragte in die
+  // Arbeitszone, seine Tür lag mitten im Raum, kein Büro war erreichbar (Nutzer 15.12.2026)
+  const officeAll = floors > 1 && Array.from({ length: floors - 1 }, (_, f) => input.floorFunctionIds[f + 1]).every((fn) => !!officeSpec(fn));
+  const officeSkeleton = (generic || officeAll) && Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]).some((fn) => !!officeSpec(fn));
   /** Stützen des Skelettbaus (Dok. 121 „Skelettbau“): Rechtecke je Strip */
   const columns: { strip: Strip; x0: number; x1: number; y0: number; y1: number }[] = [];
   if (officeSkeleton) {

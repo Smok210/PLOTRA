@@ -66,8 +66,9 @@ describe('Prüfstand Büro (Dok. 121 N2)', () => {
       const nia = b.detailing.meshDatas.map((m: { properties: Props }) => m.properties).filter((p: Props) => p.type === 'NIA').reduce((s: number, p: Props) => s + p.netInternalArea, 0);
       const lead = leadMetrics('office', nia, 0).workplaces!;
       // Skelettbau (14.12.2026): Mittelkern in der 12 m breiten Mittelzone der quadratischen 28-m-Platte – mehr dunkle Fläche, weniger
-      // Arbeitsplätze als die Leitgröße (±8 %)
-      expect(Math.abs(po.workplaces - lead) / lead, `${po.workplaces} Arbeitsplätze, Leitgröße ${lead}`).toBeLessThanOrEqual(name.includes('28') ? 0.08 : 0.07);
+      // Arbeitsplätze als die Leitgröße (±8 %). 32 × 22 (15.12.2026): jetzt Skelettbau statt Windmühlenkern – schlanker Kern, Open Space
+      // über 22 m Tiefe, dichter als die Leitgröße (+11 %), daher ±12 %
+      expect(Math.abs(po.workplaces - lead) / lead, `${po.workplaces} Arbeitsplätze, Leitgröße ${lead}`).toBeLessThanOrEqual(name.includes('28') ? 0.08 : 0.12);
       expect(po.unitMax).toBeLessThanOrEqual(400);
       expect(po.routeMax).toBeLessThanOrEqual(35);
     });

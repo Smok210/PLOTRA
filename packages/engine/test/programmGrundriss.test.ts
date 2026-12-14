@@ -6,6 +6,7 @@ import { planProgram } from '../src/programPlan.js';
 import type { V } from '../src/geometry.js';
 import type { Building, Zone } from '../src/types.js';
 import { BUERO, KITA, VERWALTUNG } from './fixtures/raumprogramme.js';
+import { unreachableRooms } from './support/officeAccess.js';
 
 /** Prüfstand Programm → Grundriss (Dok. 121 §15 N6): dieselben 3 Programme – Soll-Ist ≥ 90 % (Fläche ±10 % je Raum, muss-Kanten erfüllt) */
 const rect = (w: number, h: number): V[] => [{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }];
@@ -54,7 +55,11 @@ describe('Prüfstand Programm → Grundriss (Dok. 121 N6)', () => {
       // Grundrisse: jeder Programmraum erreichbar
       for (const byFloor of res.layouts.values())
         for (const byBlock of byFloor.values())
-          for (const lay of byBlock.values()) expect(lay.findings.filter((f) => f.kind === 'noAccess')).toEqual([]);
+          for (const lay of byBlock.values()) {
+            expect(lay.findings.filter((f) => f.kind === 'noAccess')).toEqual([]);
+            // streng: von den Treppenhaustüren aus (Nutzer 15.12.2026)
+            expect(unreachableRooms(lay).map((i) => lay.rooms[i]!.name ?? lay.rooms[i]!.kind)).toEqual([]);
+          }
     });
   }
 });

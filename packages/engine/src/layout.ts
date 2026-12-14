@@ -74,7 +74,7 @@ export interface ScoredLayout extends Layout {
 
 type VState = 'join' | 'prev' | 'next' | 'point' | 'none';
 
-interface PointSpec {
+export interface PointSpec {
   length: number;
   width: number;
   blocks: { typologyId: string; length: number }[];
@@ -92,6 +92,36 @@ export function pointHouseSpec(variant: GenerateOnParcelInputs['pointHouseVarian
     default:
       return { length: 19, width: 18, blocks: [{ typologyId: 'AO4_a', length: 19 }] };
   }
+}
+
+/**
+ * Bürohaus statt Würfel (Nutzer 15.12.2026): Büro-Punkthaus als großes Rechteck 40,50 × 24,30 m (5 × 3 Stützfelder à 8,10 m) mit
+ * innenliegendem Kern in der Mittelzone – Regelgeschoss ≈ 980 m², als Hochhaus oder kompakter Solitär.
+ */
+export const OFFICE_POINT: PointSpec = { length: 40.5, width: 24.3, blocks: [{ typologyId: 'AO4_a', length: 40.5 }] };
+
+/**
+ * A/V-Verhältnis einer Anordnung (m²/m³): Hüllfläche (Fassaden über die Höhe + Dach + Boden) je Bauvolumen. Fassadenlänge aus der
+ * Mittellinie: offene Baukörper 2 × Länge + 2 × Tiefe, Ringe 2 × Länge (innen und außen).
+ */
+export function envelopeRatio(l: Layout, floors: readonly number[], inputs: Pick<GenerateOnParcelInputs, 'firstFloorHeight' | 'floorHeight'>): number {
+  let A = 0, V = 0;
+  l.buildings.forEach((b, i) => {
+    const f = Math.max(1, floors[i] ?? 1);
+    const H = inputs.firstFloorHeight + (f - 1) * inputs.floorHeight;
+    let L = 0;
+    for (let k = 0; k + 1 < b.points.length; k++) L += Math.hypot(b.points[k + 1]!.x - b.points[k]!.x, b.points[k + 1]!.y - b.points[k]!.y);
+    const facade = b.closed ? 2 * L : 2 * L + 2 * b.width;
+    A += facade * H + 2 * b.perFloor;
+    V += b.perFloor * H;
+  });
+  return V > 0 ? A / V : 1;
+}
+/** Kompaktheitsterm für Büro (stark gewichtet): 2 × A/V + 0,03 je Gebäude; für andere Nutzungen 0 */
+export function officeCompactTerm(l: Layout, floors: readonly number[], inputs: GenerateOnParcelInputs): number {
+  // Bürokörper aus dem Raumprogramm (keepFloors) treffen ihre Fläche genau – dort entscheidet die Fläche, nicht die Hülle
+  if (!officeSpec(inputs.use)?.workplaces || inputs.keepFloors || (inputs as { targetNia?: number }).targetNia) return 0;
+  return 2 * envelopeRatio(l, floors, inputs) + 0.03 * l.buildings.length;
 }
 
 export function maxStories(inputs: GenerateOnParcelInputs): number {
@@ -1096,7 +1126,7 @@ function scorePass(
     const scr = S / zoneArea;
     const count = l.buildings.length;
     const pointShare = l.buildings.filter((b) => b.shape === 'point').length / Math.max(1, count);
-    let score = err + 0.004 * count + 0.02 * Math.max(0, avgF - hi);
+    let score = err + 0.004 * count + 0.02 * Math.max(0, avgF - hi) + officeCompactTerm(l, floors, inputs);
     switch (inputs.volumePriority) {
       case 'targetsAndSkyViewFactor':
         score += 0.35 * scr - 0.05 * pointShare - 0.03 * Math.min(1, count / 4);

@@ -337,6 +337,94 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     void room;
   };
 
+  // Sanitärplan des Geschosses (Nutzer 15.12.2026: „früh nach den Kernen denken“): Belegung aus den Arbeitszonen (12 m² je Platz),
+  // je angefangene 60 Personen eine WC-Anlage D/H, in den Mittelzonen am nächsten zum Kern (mind. 4 Achsen lang, ≥ 20 m auseinander)
+  const floorPersons = Math.max(1, Math.round(inset.filter((z) => z.kind === 'Work').reduce((a, z) => a + Math.abs(area(z.quad)), 0) / 12));
+  const wcSets = Math.max(1, Math.ceil(floorPersons / 60));
+  type ZoneT = (typeof inset)[number];
+  /** WC-Anlage je Mittelzone: 'both' = Damen + Herren, 'D'/'H' = eine Hälfte (Anlage über den Kern hinweg geteilt) */
+  const wcZones = new Map<ZoneT, 'both' | 'D' | 'H'>();
+  /** WC-Zahl je Geschlecht nach ASR A4.1 (vereinfacht): ≤ 10 → 1, ≤ 25 → 2, ≤ 50 → 3, ≤ 75 → 4, sonst je 25 eine mehr */
+  const wcCount = (persons: number) => { const ps = Math.ceil(persons / 2); return ps <= 10 ? 1 : ps <= 25 ? 2 : ps <= 50 ? 3 : ps <= 75 ? 4 : 4 + Math.ceil((ps - 75) / 25); };
+  /** Achsen der WC-Anlage: Damen (Kabinen 1,0 m + Vorraum 1,35 m) und Herren (eine Kabine weniger, Urinale 0,7 m) */
+  const wcAxes = (persons: number): [number, number] => {
+    const n = wcCount(persons);
+    return [Math.max(2, Math.ceil((n * 1.0 + 1.35) / grid)), Math.max(2, Math.ceil((Math.max(1, n - 1) * 1.0 + 0.7 * n + 1.35) / grid))];
+  };
+  {
+    const [wd, wh] = wcAxes(Math.ceil(floorPersons / wcSets));
+    const need = (floorPersons <= 10 ? 2 : wd + wh) * grid;
+    const all = inset.filter((z) => z.kind === 'Middle' && zoneFrame(z).f.L >= 4 * grid - 1e-6);
+    // nur Stücke, in die die ganze Anlage passt; sonst das längste
+    const fit = all.filter((z) => zoneFrame(z).f.L >= need - 1e-6);
+    const dCore = (z: ZoneT) => (coreQ.length ? Math.min(...coreQ.map((cq) => len(sub(centroid(cq), centroid(z.quad))))) : 0);
+    if (fit.length) {
+      for (const z of [...fit].sort((a, b) => dCore(a) - dCore(b))) {
+        if (wcZones.size >= wcSets) break;
+        if ([...wcZones.keys()].some((o) => len(sub(centroid(o.quad), centroid(z.quad))) < 20)) continue;
+        wcZones.set(z, 'both');
+      }
+    } else {
+      // keine Mittelzone fasst die ganze Anlage: Damen und Herren beidseits des Kerns (die zwei kernnächsten Stücke)
+      const near = [...all].sort((a, b) => dCore(a) - dCore(b)).slice(0, 2);
+      if (near.length === 2 && floorPersons > 10) {
+        wcZones.set(near[0]!, 'D');
+        wcZones.set(near[1]!, 'H');
+      } else if (near.length) wcZones.set(near[0]!, 'both');
+    }
+  }
+  const roles = [...wcZones.values()];
+  const setPersons = Math.ceil(floorPersons / Math.max(1, roles.filter((r) => r === 'both').length + (roles.includes('D') ? 1 : 0)));
+  // Nebenräume des Geschosses: Teeküche je 60, Kopie je 80, Besprechung je 40 Personen – auf die Mittelzonen mit dem meisten freien
+  // Platz verteilt (jede Art höchstens einmal je Stück, Nutzer 15.12.2026: keine doppelte Teeküche nebeneinander)
+  const svcZones = new Map<ZoneT, OfficeRoomKind[]>();
+  {
+    const [wd, wh] = wcAxes(setPersons);
+    const free = new Map<ZoneT, number>();
+    for (const z of inset) {
+      if (z.kind !== 'Middle') continue;
+      const L = zoneFrame(z).f.L, r = wcZones.get(z);
+      const used = !r ? 0 : floorPersons <= 10 ? 2 : r === 'both' ? wd + wh : r === 'D' ? wd : wh;
+      free.set(z, L / grid - used);
+    }
+    const want: [OfficeRoomKind, number, number][] = [
+      ['kitchen', Math.ceil(floorPersons / 60), 2],
+      ['copy', Math.ceil(floorPersons / 80), 2],
+      ['meeting', Math.ceil(floorPersons / 40), 3],
+    ];
+    for (const [kind, n, ax] of want)
+      for (let k = 0; k < n; k++) {
+        const z = [...free.entries()].filter(([zz, fr]) => fr - ax >= 2 && !(svcZones.get(zz) ?? []).includes(kind)).sort((a, b) => b[1] - a[1])[0]?.[0];
+        if (!z) break;
+        svcZones.set(z, [...(svcZones.get(z) ?? []), kind]);
+        free.set(z, free.get(z)! - ax);
+      }
+  }
+
+  // Zweibund ohne Mittelzone (Nutzer 15.12.2026: Sanitär früh nach den Kernen): die Zellen beidseits des Kerns werden WC-Anlage,
+  // Teeküche und Kopierraum – Fassadenzellen am Kern (Strang am Kernschacht), vom Kern weg gezählt. Nur ohne Sanitärkern und ohne Programm.
+  type CellSvc = { kind: OfficeRoomKind; name?: string; men?: boolean };
+  const cellSvc = new Map<ZoneT, { end: 0 | 1; list: CellSvc[] }>();
+  if (!wcZones.size && !coreSan.some(Boolean) && !cells?.size) {
+    let kitchens = Math.ceil(floorPersons / 60), copies = Math.ceil(floorPersons / 80), sets = 0;
+    const touchEnd = (z: ZoneT, cq: readonly V[]): 0 | 1 | null => {
+      const { f } = zoneFrame(z);
+      const hit = (u: number) => [0.3, 0.5, 0.7].some((k) => pointInRing(at(f, u, f.D * k), cq));
+      return hit(-0.4) ? 0 : hit(f.L + 0.4) ? 1 : null;
+    };
+    for (const cq of coreQ) {
+      const adj = inset.filter((z) => z.kind === 'Work' && !cellSvc.has(z) && zoneFrame(z).f.L >= 4 * grid).map((z) => ({ z, end: touchEnd(z, cq) })).filter((x) => x.end !== null) as { z: ZoneT; end: 0 | 1 }[];
+      if (!adj.length || sets >= wcSets) continue;
+      sets++;
+      const lists: CellSvc[][] = adj.length >= 2 ? [[], []] : [[]];
+      if (floorPersons <= 10) lists[0]!.push({ kind: 'wc', name: 'WC' });
+      else { lists[0]!.push({ kind: 'wc', name: 'WC D' }); lists[lists.length - 1]!.push({ kind: 'wc', name: 'WC H', men: true }); }
+      if (kitchens-- > 0) lists[0]!.push({ kind: 'kitchen' });
+      if (copies-- > 0) lists[lists.length - 1]!.push({ kind: 'copy' });
+      lists.forEach((l, i) => cellSvc.set(adj[i]!.z, { end: adj[i]!.end, list: l }));
+    }
+  }
+
   for (const z of inset) {
     const q = z.quad;
     const { f, fk, onFacade } = zoneFrame(z);
@@ -548,15 +636,41 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
       const cellsNoAccess: { u0: number; u1: number }[] = [];
       const cellBounds: { u0: number; u1: number }[] = [];
       { let x = 0; for (const w of parts) { cellBounds.push({ u0: x, u1: x + w }); x += w; } }
-      parts.forEach((w) => {
+      const cs = cellSvc.get(z);
+      parts.forEach((w, pi) => {
         const u0 = u, u1 = u + w;
         u = u1;
         const ring = rect(f, u0, u1, 0, f.D);
         const clearW = w - INNER_WALL;
         const clearD = f.D - INNER_WALL / 2;
-        const wpN = clearW >= 2 * (DESK_D + MOVE_D) ? 2 : clearW >= DESK_D + MOVE_D && clearD >= DESK_W + 0.4 ? 1 : 0;
-        const kind: OfficeRoomKind = wpN === 2 ? 'double' : wpN === 1 ? 'single' : 'storage';
+        const svc = cs?.list[cs.end ? parts.length - 1 - pi : pi];
+        const wpN = svc ? 0 : clearW >= 2 * (DESK_D + MOVE_D) ? 2 : clearW >= DESK_D + MOVE_D && clearD >= DESK_W + 0.4 ? 1 : 0;
+        const kind: OfficeRoomKind = svc ? svc.kind : wpN === 2 ? 'double' : wpN === 1 ? 'single' : 'storage';
         const ri = push(ring, kind, wpN, false);
+        if (svc) {
+          if (svc.name) rooms[ri]!.name = svc.name;
+          // Möbel: Rückseite an der Wand (u, v), Tiefe in Richtung dep (nach innen)
+          const put = (type: string, uu: number, vv: number, dep: V, ww: number, dd: number) => {
+            const back = at(f, uu, vv), dir = { x: dep.y, y: -dep.x };
+            furniture.push({ type, back: rp(back), rotation: r4(degOf(dir)), w: ww, d: dd, at: rp(add(back, mul(dep, dd / 2))) });
+          };
+          const inV = sub(at(f, 0, 1), at(f, 0, 0)), inU = sub(at(f, 1, 0), at(f, 0, 0));
+          const a0 = u0 + INNER_WALL / 2, a1 = u1 - INNER_WALL / 2, vF = 0.05, vC = f.D - INNER_WALL / 2;
+          if (svc.kind === 'wc') {
+            // Kabinen 1,0 m an der Fassade (Fenster über der Kabinenreihe), Urinale an der Seitenwand, Waschtische am Vorraum zur Tür
+            const nC = Math.max(1, Math.floor((a1 - a0 - (svc.men ? 0 : 0.1)) / 1.0));
+            const nCab = svc.men ? Math.max(1, nC - 1) : nC;
+            for (let k = 0; k < nCab; k++) put('wc', a0 + 0.5 + k * 1.0, vF, inV, 0.4, 0.7);
+            if (svc.men) for (let k = 0; k < Math.min(3, Math.floor((f.D - 2.6) / 0.7)); k++) put('urinal', a1, 1.6 + 0.35 + k * 0.7, mul(inU, -1), 0.4, 0.35);
+            put('waschtisch', a0, vC - 1.4, inU, 0.6, 0.45);
+          } else if (svc.kind === 'kitchen') {
+            put('kuechenzeile', a0, Math.min(f.D - 1.4, 3.6) / 2 + 0.1, inU, Math.min(f.D - 1.4, 3.6), 0.6);
+            if (a1 - a0 >= 2.6) put('stehtisch', (a0 + a1) / 2 + 0.3, f.D / 2 - 0.4, inV, 1.2, 0.8);
+          } else if (svc.kind === 'copy') {
+            put('kopierer', (a0 + a1) / 2, vF + 0.2, inV, 1.2, 0.7);
+            put('regal', a1, f.D / 2, mul(inU, -1), Math.min(2.4, f.D - 2), 0.4);
+          }
+        }
         rooms[ri]!.window = onFacade && addWindows(f, u0, u1);
         // Tische an den Seitenwänden, Rückseite an der Wand, Längsrichtung quer zur Fassade (Blick parallel zum Fenster)
         const vMid = 0.25 + DESK_W / 2;
@@ -594,38 +708,130 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
       continue;
     }
 
-    // Mittelzone: Besprechung, Teeküche, Kopie, WC, Rest Kombizone (Tür zur Bezugskante gegenüber: Flur oder Arbeitszone)
-    const seq: [OfficeRoomKind, number][] = [['meeting', 3], ['kitchen', 2], ['copy', 2], ['wc', 2]];
-    let u = 0;
+    // Mittelzone (Nutzer 15.12.2026: „Sanitäranlagen früh nach den Kernen denken und sinnvoll platzieren“): vom Kern aus zuerst die
+    // WC-Anlage (Schacht am Kern), daneben die Teeküche (gleicher Strang), dann Kopie und Besprechung; der Rest ist Kommunikationszone
+    // mit Ruhebereich (Fokusboxen) am kernfernen Ende. Möblierung je Raumart wie die Layout-Funktionen bei Hypar (Dok. 122).
+    // Kernende: das Ende der Zone, das dem nächsten Kern am nächsten liegt (auch über ein kleines Zwischenstück hinweg)
+    const coreEnd = ((): 0 | 1 => {
+      if (!coreQ.length) return 0;
+      const d = (u: number) => Math.min(...coreQ.map((cq) => len(sub(centroid(cq), at(f, u, f.D / 2)))));
+      return d(f.L) < d(0) - 0.5 ? 1 : 0;
+    })();
+    // u vom Kern aus gezählt
+    const U = (u: number) => (coreEnd ? f.L - u : u);
+    const box = (a: number, b: number) => rect(f, Math.min(U(a), U(b)), Math.max(U(a), U(b)), 0, f.D);
     // Türseite je Raum: die Längsseite, hinter der über die ganze Türbreite ein Flur (bevorzugt) oder eine Zone liegt
     const sideScore = (uu: number, v: number, out: number) => behind((o) => at(f, uu + o, v + out));
     const doorSides = (uu: number): number[] => {
       const s0 = sideScore(uu, 0, -0.6), s1 = sideScore(uu, f.D, 0.6);
       return s0 >= s1 ? (s0 ? [0] : s1 ? [f.D] : [0]) : [f.D];
     };
-    for (const [kind, ax] of seq) {
-      const w = ax * grid;
-      if (f.L - u - w < 2 * grid) break;
-      const ring = rect(f, u, u + w, 0, f.D);
-      const ri = push(ring, kind, 0, false);
-      doorAt(u + w / 2, doorSides(u + w / 2)[0]!, at(f, u + w / 2, f.D / 2));
-      if (kind === 'meeting') furniture.push({ type: 'esstisch', back: rp(at(f, u + w / 2, f.D / 2 - 0.5)), rotation: r4(degOf(f.ex)), w: Math.min(2.4, w - 1.6), d: 1.0, at: rp(at(f, u + w / 2, f.D / 2)) });
-      if (kind === 'kitchen') furniture.push({ type: 'kuechenzeile', back: rp(at(f, u + w / 2, f.D - INNER_WALL / 2)), rotation: r4(degOf(mul(f.ex, -1))), w: Math.min(2.1, w - 0.4), d: 0.6, at: rp(at(f, u + w / 2, f.D - 0.35)) });
-      if (kind === 'wc') {
-        furniture.push({ type: 'wc', back: rp(at(f, u + w / 2, f.D - INNER_WALL / 2)), rotation: r4(degOf(mul(f.ex, -1))), w: 0.4, d: 0.6, at: rp(at(f, u + w / 2, f.D - 0.35)) });
+    /** Möbel an der Wand gegenüber der Tür (Rückseite an der Wand), Mitte uc (Raster-u), Länge w, Tiefe d, Abstand off von der Wand */
+    const atWall = (type: string, uc: number, doorV: number, w: number, d: number, off = 0) => {
+      const far = doorV < f.D / 2;
+      const vb = far ? f.D - INNER_WALL / 2 - off : INNER_WALL / 2 + off;
+      const rot = far ? degOf(mul(f.ex, -1)) : degOf(f.ex);
+      const vc = far ? vb - d / 2 : vb + d / 2;
+      furniture.push({ type, back: rp(at(f, uc, vb)), rotation: r4(rot), w, d, at: rp(at(f, uc, vc)) });
+    };
+    /** Möbel quer an einer Stirnwand (u-Seite) des Raums: Rückseite an der Wand bei uw, Tiefe zeigt nach innen (sign) */
+    const atEnd = (type: string, uw: number, sign: 1 | -1, vc: number, w: number, d: number) => {
+      const dir = sign > 0 ? mul(f.n, -1) : f.n;
+      furniture.push({ type, back: rp(at(f, uw, vc)), rotation: r4(degOf(dir)), w, d, at: rp(at(f, uw + (sign * d) / 2, vc)) });
+    };
+    // Belegung, die diese WC-Anlage versorgt (Sanitärplan des Geschosses)
+    const persons = setPersons;
+    const wcRole = wcZones.get(z);
+    // kurze Stücke (unter 4 Achsen) bleiben Kommunikationsfläche; Teeküche, Kopie, Besprechung ab 6 Achsen
+    const services = svcZones.get(z) ?? [];
+    // ASR A4.1 (Toilettenräume, vereinfachte Tabelle je Geschlecht): ≤ 10 → 1, ≤ 25 → 2, ≤ 50 → 3, ≤ 75 → 4, sonst je 25 eine mehr
+    const wcN = wcCount(persons);
+    const [axD, axH] = wcAxes(persons);
+    type Svc = { kind: OfficeRoomKind; ax: number; name?: string; men?: boolean };
+    const seq: Svc[] = !wcRole ? [] : persons <= 10
+      ? [{ kind: 'wc', ax: 2, name: 'WC' }]
+      : [
+          // je Kabine 1,0 m + Vorraum mit Waschtisch 1,35 m; Herren mit Urinalen (gleiche Zahl wie Kabinen, eine Kabine weniger)
+          ...(wcRole !== 'H' ? [{ kind: 'wc' as const, ax: axD, name: 'WC D' }] : []),
+          ...(wcRole !== 'D' ? [{ kind: 'wc' as const, ax: axH, name: 'WC H', men: true }] : []),
+        ];
+    for (const k of services) seq.push(k === 'kitchen' ? { kind: k, ax: f.L >= 30 * grid ? 3 : 2 } : k === 'copy' ? { kind: k, ax: 2 } : { kind: k, ax: f.L >= 24 * grid ? 5 : 3 });
+    let u = 0;
+    for (const svc of seq) {
+      const w = svc.ax * grid;
+      if (f.L - u - w < 2 * grid) {
+        // zu kurz: WC hat Vorrang, die übrigen Räume entfallen
+        if (svc.kind !== 'wc') break;
+        if (f.L - u - w < 0) break;
       }
-      void ri;
+      const ring = box(u, u + w);
+      const ri = push(ring, svc.kind, 0, false);
+      if (svc.name) rooms[ri]!.name = svc.name;
+      const ucm = U(u + w / 2);
+      const dv = doorSides(ucm)[0]!;
+      // Tür nahe der kernfernen Seite (WC: Vorraum am Flur), sonst mittig
+      const ud = svc.kind === 'wc' ? U(u + w - 0.25 - DOOR_W / 2) : ucm;
+      doorAt(ud, dv, at(f, ucm, f.D / 2));
+      const lo = Math.min(U(u), U(u + w)), hi = Math.max(U(u), U(u + w));
+      const inner = (a: number, b: number) => [lo + INNER_WALL / 2 + a, hi - INNER_WALL / 2 - b] as const;
+      if (svc.kind === 'wc') {
+        // Kabinen an der Wand gegenüber der Tür, ab dem Kern; Urinale dahinter; Waschtische beim Vorraum an der Stirnwand
+        const cab = svc.men ? Math.max(1, wcN - 1) : wcN;
+        const [i0, i1] = inner(0, 0);
+        const dir = coreEnd ? -1 : 1;
+        let x = coreEnd ? i1 : i0;
+        for (let k = 0; k < cab && Math.abs(x - (coreEnd ? i0 : i1)) > 1.0; k++) { atWall('wc', x + (dir * 0.5), dv, 0.4, 0.6, 0.05); x += dir * 1.0; }
+        if (svc.men) for (let k = 0; k < wcN && Math.abs(x - (coreEnd ? i0 : i1)) > 1.3; k++) { atWall('urinal', x + (dir * 0.35), dv, 0.4, 0.35, 0.05); x += dir * 0.7; }
+        // Waschtisch an der kernfernen Stirnwand, nahe der Türseite
+        const uw = coreEnd ? i0 : i1;
+        const vw = dv < f.D / 2 ? Math.min(f.D - 0.4, 0.3 + DOOR_W + 0.35) : Math.max(0.4, f.D - 0.3 - DOOR_W - 0.35);
+        if (f.D >= 2.4) atEnd('waschtisch', uw, coreEnd ? 1 : -1, vw, 0.6, 0.45);
+      } else if (svc.kind === 'kitchen') {
+        // Teeküche: Zeile an der Wand gegenüber der Tür, Stehtisch davor, wenn Platz
+        const [i0, i1] = inner(0.1, 0.1);
+        atWall('kuechenzeile', (i0 + i1) / 2, dv, Math.min(2.4, i1 - i0), 0.6);
+        if (f.D >= 3.6 && i1 - i0 >= 1.6) {
+          const vb = dv < f.D / 2 ? f.D / 2 - 0.1 : f.D / 2 + 0.1;
+          furniture.push({ type: 'stehtisch', back: rp(at(f, (i0 + i1) / 2, vb - 0.35)), rotation: r4(degOf(f.ex)), w: 0.7, d: 0.7, at: rp(at(f, (i0 + i1) / 2, vb)) });
+        }
+      } else if (svc.kind === 'copy') {
+        // Kopierraum: Gerät an der Wand gegenüber der Tür, Regal für Papier und Ablage an der Stirnwand
+        const [i0, i1] = inner(0.1, 0.1);
+        atWall('kopierer', (i0 + i1) / 2, dv, Math.min(1.4, i1 - i0), 0.7);
+        if (f.D >= 3.2) atEnd('regal', coreEnd ? i0 : i1, coreEnd ? 1 : -1, f.D / 2, Math.min(1.6, f.D - 1.6), 0.4);
+      } else if (svc.kind === 'meeting') {
+        // Besprechung: Tisch mit Stühlen ringsum, Sideboard an der Stirnwand
+        const [i0, i1] = inner(0.15, 0.15);
+        const tw = Math.min(i1 - i0 - 1.0, 4.0), td = Math.min(f.D - 0.9, 2.4);
+        if (tw >= 1.2 && td >= 2.2) furniture.push({ type: 'konferenztisch', back: rp(at(f, (i0 + i1) / 2, f.D / 2 - td / 2)), rotation: r4(degOf(f.ex)), w: tw, d: td, at: rp(at(f, (i0 + i1) / 2, f.D / 2)) });
+        if (i1 - i0 - tw >= 1.0 && f.D >= 3.2) atEnd('sideboard', coreEnd ? i0 : i1, coreEnd ? 1 : -1, f.D / 2, Math.min(1.6, f.D - 1.6), 0.45);
+      }
       u += w;
     }
-    const ring = rect(f, u, f.L, 0, f.D);
-    push(ring, 'kombi', 0, false);
+    const ring = box(u, f.L);
+    const kri = push(ring, 'kombi', 0, false);
+    rooms[kri]!.name = 'Kommunikation';
     // Kombizone: zu beiden Längsseiten offen, wo dahinter etwas liegt (Durchgang zwischen den Arbeitszonen)
     if (f.L - u > DOOR_W + 0.4) {
-      const uu = u + Math.min(1.0 + DOOR_W / 2, (f.L - u) / 2);
-      const into = at(f, (u + f.L) / 2, f.D / 2);
+      const uu = U(u + Math.min(1.0 + DOOR_W / 2, (f.L - u) / 2));
+      const into = at(f, U((u + f.L) / 2), f.D / 2);
       let any = false;
       for (const [v, out] of [[0, -0.6], [f.D, 0.6]] as const) if (sideScore(uu, v, out)) { doorAt(uu, v, into); any = true; }
       if (!any) doorAt(uu, 0, into);
+      // Kommunikationszone: Sitzgruppe und Tresen nahe den Diensträumen; Ruhezone mit Fokusboxen am kernfernen Ende
+      const len = f.L - u;
+      const dv = sideScore(uu, 0, -0.6) >= sideScore(uu, f.D, 0.6) ? 0 : f.D;
+      if (len >= 4.5 && f.D >= 3.0) {
+        // Sitzgruppe mittig in der Tiefe (Rückseite v = D/2 − sd/2, Tiefe zu +v wie der Besprechungstisch)
+        const sg = Math.min(2.4, len - 2.2), sd = Math.min(2.6, f.D - 0.6);
+        const uc = U(u + 1.4 + sg / 2);
+        furniture.push({ type: 'sitzgruppe', back: rp(at(f, uc, f.D / 2 - sd / 2)), rotation: r4(degOf(f.ex)), w: sg, d: sd, at: rp(at(f, uc, f.D / 2)) });
+      }
+      // Ruhezone: Fokusboxen am kernfernen Ende, an der Wand gegenüber dem Durchgang
+      if (len >= 9 && f.D >= 2.4) {
+        const nb = Math.min(3, Math.floor((len - 6) / 1.3));
+        for (let k = 0; k < nb; k++) atWall('fokusbox', U(f.L - INNER_WALL / 2 - 0.65 - k * 1.3), dv, 1.2, 1.2);
+      }
     }
   }
 
@@ -734,11 +940,15 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
   // Prüfungen
   // Erreichbarkeit: Räume über Türen verbunden (Tür auf einer Kante beider Räume); Start = Flure und Räume an der Treppenhaustür
   const onEdge = (p: V, ring: readonly V[]) => ring.some((q0, k) => { const q1 = ring[(k + 1) % ring.length]!; const e = sub(q1, q0), L = len(e); if (L < 1e-6) return false; const t = dot(sub(p, q0), e) / (L * L); return t > -0.01 && t < 1.01 && Math.abs(cross(e, sub(p, q0))) / L < 0.2; });
-  const starts = () => rooms.flatMap((r, i) => (r.kind === 'corridor' || doors.some((d) => d.kind === 'treppenhaus' && onEdge(d.at, r.ring)) ? [i] : []));
+  // Start nur an Treppenhaustüren (vorher zählte jeder Flur als Start – ein abgeschnittener Flur galt als erreichbar)
+  const starts = () => rooms.flatMap((r, i) => (doors.some((d) => d.kind === 'treppenhaus' && onEdge(d.at, r.ring)) ? [i] : []));
   const reach = (): Set<number> => {
     const reached = new Set<number>(starts());
     const queue = [...reached];
     const links = doors.filter((d) => d.kind === 'innen').map((d) => rooms.map((r, i) => (onEdge(d.at, r.ring) ? i : -1)).filter((i) => i >= 0));
+    // Flure gehen ohne Tür ineinander über (gemeinsame Kante)
+    const halls = rooms.flatMap((r, i) => (r.kind === 'corridor' ? [i] : []));
+    for (const a of halls) for (const b of halls) if (a < b && shared(rooms[a]!.ring, rooms[b]!.ring)) links.push([a, b]);
     // Teile eines Raums (gleicher Programmschlüssel) hängen ohne Tür zusammen
     for (const ref of new Set(rooms.map((r) => r.ref).filter((x): x is string => !!x))) {
       const ids = rooms.flatMap((r, i) => (r.ref === ref ? [i] : []));
@@ -770,22 +980,33 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
   };
   // Reparatur: unerreichbare Räume einer Einheit mit Zugang bekommen eine Tür zum angrenzenden erreichbaren Raum derselben Einheit
   // je Durchgang eine Tür; große Skelettplatten (Hof, Open Space) brauchen mehr als ein Dutzend
+  // Stufe 2 (Nutzer 15.12.2026, „nicht alle Büros zugänglich“): bleibt ein Raum ohne Weg – auch ganze Einheiten ohne Flur oder Kern,
+  // Programmräume wie Kantine, WC, Reserve –, bekommt er eine Tür zum angrenzenden erreichbaren Flur (jeder Einheit), sonst zu einem
+  // angrenzenden erreichbaren Raum, der kein WC, Lager oder Kopierraum ist
+  const quiet = new Set<OfficeRoomKind>(['wc', 'storage', 'copy']);
   for (let pass = 0; pass < Math.max(12, rooms.length); pass++) {
     const got = reach();
     const unitsIn = new Set([...got].map((i) => rooms[i]!.unit));
     let added = false;
-    rooms.forEach((r, i) => {
-      if (got.has(i) || !unitsIn.has(r.unit) || added) return;
+    const tryLink = (i: number, ok: (o: OfficeRoom) => boolean) => {
+      const r = rooms[i]!;
       for (const k of got) {
         const o = rooms[k]!;
-        if (o.unit !== r.unit && o.kind !== 'corridor') continue;
+        if (!ok(o)) continue;
         const sh = shared(r.ring, o.ring);
         if (!sh) continue;
         doors.push({ at: sh.at, dir: sh.dir, width: DOOR_W, into: rp(centroid(r.ring)), kind: 'innen' });
-        added = true;
-        return;
+        return true;
       }
-    });
+      return false;
+    };
+    for (let i = 0; i < rooms.length && !added; i++) {
+      const r = rooms[i]!;
+      if (got.has(i) || !unitsIn.has(r.unit)) continue;
+      added = tryLink(i, (o) => o.unit === r.unit || o.kind === 'corridor');
+    }
+    for (let i = 0; i < rooms.length && !added; i++) if (!got.has(i)) added = tryLink(i, (o) => o.kind === 'corridor');
+    for (let i = 0; i < rooms.length && !added; i++) if (!got.has(i)) added = tryLink(i, (o) => !quiet.has(o.kind));
     if (!added) break;
   }
   const reached = reach();

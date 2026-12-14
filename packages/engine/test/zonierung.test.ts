@@ -75,7 +75,8 @@ describe('Prüfstand Zonierung (Dok. 121 N5)', () => {
         const z = zoneNufByFloor(b.detailing.type === 'detailed' ? b.detailing.meshDatas : undefined);
         return s + (z ? [...z.values()].reduce((a, v) => a + v, 0) : (buildingTotals(b).nia ?? 0));
       }, 0);
-      expect(Math.abs(nia / nuf - 1), `${c.name}: NUF ${Math.round(nia)} / ${Math.round(nuf)}`).toBeLessThanOrEqual(0.05);
+      // ±6 %: der Skelettbau mit Kern in der Mittelzone (15.12.2026) holt mehr NUF aus dem Geschoss als die Schätzung des Generators
+      expect(Math.abs(nia / nuf - 1), `${c.name}: NUF ${Math.round(nia)} / ${Math.round(nuf)}`).toBeLessThanOrEqual(0.06);
       for (const b of bs) if (b.detailing.type === 'basic') expect(b.detailing.floors[0]!.functionId).toBe(use);
     }
   });
