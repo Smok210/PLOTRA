@@ -803,23 +803,50 @@ function joinLandings(core: FpDraw[]): FpDraw[] {
 /** Flächen mit Rechteck um jede (für schnelle Punktabfragen) */
 class SpatialIndex {
   readonly items: { ring: readonly PtM[]; x0: number; y0: number; x1: number; y1: number }[];
+  /** zuletzt getroffene Fläche: benachbarte Abtastpunkte liegen fast immer in derselben (Laufzeit 14.12.2026) */
+  private last = 0;
   constructor(rings: readonly (readonly PtM[])[]) {
-    this.items = rings.map((ring) => ({ ring, x0: Math.min(...ring.map((p) => p.x)), y0: Math.min(...ring.map((p) => p.y)), x1: Math.max(...ring.map((p) => p.x)), y1: Math.max(...ring.map((p) => p.y)) }));
+    // schlichte Kopien: die Zeichnung kommt als reaktiver Zustand, jeder Punktzugriff im Abtasten lief sonst über den Proxy
+    // (beim Öffnen der Grundrisse ≈ 0,4 s im Hauptthread, Messung 14.12.2026)
+    this.items = rings.map((r) => {
+      const ring = plainRing(r);
+      return { ring, x0: Math.min(...ring.map((p) => p.x)), y0: Math.min(...ring.map((p) => p.y)), x1: Math.max(...ring.map((p) => p.x)), y1: Math.max(...ring.map((p) => p.y)) };
+    });
+  }
+  private hit(it: SpatialIndex['items'][number], p: PtM, tol: number): boolean {
+    if (p.x < it.x0 - tol || p.x > it.x1 + tol || p.y < it.y0 - tol || p.y > it.y1 + tol) return false;
+    return pointInRing(p, it.ring) || ringDist(p, it.ring) <= tol;
   }
   /** liegt p in einer der Flächen oder höchstens `tol` daneben? */
   has(p: PtM, tol: number): boolean {
-    for (const it of this.items) {
-      if (p.x < it.x0 - tol || p.x > it.x1 + tol || p.y < it.y0 - tol || p.y > it.y1 + tol) continue;
-      if (pointInRing(p, it.ring) || ringDist(p, it.ring) <= tol) return true;
+    const items = this.items;
+    const first = items[this.last];
+    if (first && this.hit(first, p, tol)) return true;
+    for (let i = 0; i < items.length; i++) {
+      if (i === this.last) continue;
+      if (this.hit(items[i]!, p, tol)) {
+        this.last = i;
+        return true;
+      }
     }
     return false;
   }
+}
+/** Punkte als schlichte Objekte (ohne reaktiven Proxy) */
+function plainRing(ring: readonly PtM[]): PtM[] {
+  const out: PtM[] = new Array(ring.length);
+  for (let i = 0; i < ring.length; i++) {
+    const p = ring[i]!;
+    out[i] = { x: p.x, y: p.y };
+  }
+  return out;
 }
 /** Abtastweite und Toleranz der Abdeckungsprüfung */
 const COVER_STEP_M = 0.04;
 const COVER_TOL_M = 0.012;
 /** deckt die Vereinigung der Flächen im Index die Fläche `ring` ab? (Abtastung im Fächer der Dreiecke, Rand mit Toleranz) */
-function covers(idx: SpatialIndex, ring: readonly PtM[]): boolean {
+function covers(idx: SpatialIndex, ring0: readonly PtM[]): boolean {
+  const ring = plainRing(ring0);
   const p0 = ring[0]!;
   for (let i = 1; i + 1 < ring.length; i++) {
     const p1 = ring[i]!, p2 = ring[i + 1]!;

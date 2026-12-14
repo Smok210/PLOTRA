@@ -1051,6 +1051,10 @@ export class SceneView {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // Schattenkarte (4096², PCF weich) nur neu zeichnen, wenn sich die Szene ändert – nicht bei reinen Kamerafahrten: die Sonne
+    // hängt am Grundstück, nicht an der Kamera (Laufzeit 14.12.2026: die Karte war bei jedem Bild der Drehung ein zweiter Durchgang)
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     // Umgebungsgebäude werden an der Kante des Ausschnitts abgeschnitten (cutPlanes, wie Hektar)
     this.renderer.localClippingEnabled = true;
@@ -1109,12 +1113,14 @@ export class SceneView {
       }
       if (changed || this.dirty) this.layoutCornerPoints();
       if (this.dirty || changed) {
+        // reine Kamerabewegung: Schattenkarte behalten; jede Szenenänderung (invalidate) zeichnet sie neu
+        const cameraOnly = changed && !this.dirty;
         this.dirty = false;
         // volle Linienbreite bis 120 m Abstand, darüber bis 700 m auf die Hälfte
         const dist = this.camera.position.distanceTo(this.controls.target);
         SceneView.LINE_ZOOM.value = Math.min(1, Math.max(0.5, 1 - ((dist - 120) / 580) * 0.5));
         if (changed) this.lastMotion = performance.now();
-        this.renderFrame(this.camera, changed);
+        this.renderFrame(this.camera, changed, cameraOnly);
       } else if (this.aoPending && performance.now() - this.lastMotion > SceneView.AO_IDLE_MS) {
         // Kamera steht wieder: einmal mit Eckverschattung nachzeichnen
         this.renderFrame(this.camera, false);
@@ -1174,8 +1180,9 @@ export class SceneView {
   frameTimes: number[] = [];
 
   /** Bild zeichnen: Szene, dann (je nach Modellart) die Eckverschattung darüber */
-  private renderFrame(cam: THREE.Camera, moving = false) {
+  private renderFrame(cam: THREE.Camera, moving = false, cameraOnly = false) {
     const t0 = performance.now();
+    if (!cameraOnly) this.renderer.shadowMap.needsUpdate = true;
     this.renderer.render(this.scene, cam);
     const k = this.aoEnabled ? aoIntensity(modelState.style, sceneTheme.dark) : 0;
     if (k > 0 && (this.aoWhileMoving || !moving)) {
@@ -5728,6 +5735,19 @@ export class SceneView {
    * derselben Kamera aufgenommen, ohne das eigene Gebäude, Overlays und Beschriftungen.
    */
   captureInterior(target: InteriorTarget, viewIndex: number, width: number, height: number): InteriorShot | null {
+    // eigene Innenraumszene mit eigenen Lichtern: deren Schatten immer frisch zeichnen (Schattenkarte sonst nur bei Szenenänderung)
+    const sm = this.renderer.shadowMap;
+    sm.autoUpdate = true;
+    try {
+      return this.captureInteriorShot(target, viewIndex, width, height);
+    } finally {
+      sm.autoUpdate = false;
+      sm.needsUpdate = true;
+      this.dirty = true;
+    }
+  }
+
+  private captureInteriorShot(target: InteriorTarget, viewIndex: number, width: number, height: number): InteriorShot | null {
     return captureInterior(this.renderer, target, viewIndex, width, height, (cam) => {
       const hidden: THREE.Object3D[] = [];
       const hide = (o: THREE.Object3D | undefined) => {
@@ -5809,6 +5829,7 @@ export class SceneView {
     let onProject: (() => void) | undefined;
     let lastViewProj: number[] | undefined;
     const shoot = () => {
+      this.renderer.shadowMap.needsUpdate = true;
       const css = new THREE.Vector2();
       this.renderer.getSize(css);
       const crop = opts.crop ?? { x: 0, y: 0, w: css.x, h: css.y };

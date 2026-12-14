@@ -278,10 +278,24 @@
     ready: () => !!view && canStoreIso() && !projectLoad.open && ws.saveState === 'saved' && !view.walking && document.visibilityState === 'visible'
   });
   onDestroy(() => iso.dispose());
+  // Nur nach echtem Speichern aufnehmen: hat das Projekt beim Öffnen schon ein Übersichtsbild (der Server liefert nur Bilder im
+  // aktuellen Stil), wird ohne Änderung nicht neu aufgenommen – die Aufnahme legt das Gelände ab und wieder auf und blockierte nach dem
+  // Öffnen ≈ 0,3 s den Hauptthread (Messung 14.12.2026), auch wenn nur die Objektliste neu zugewiesen wurde.
+  let isoTrack: { projectId: string; saved: boolean } | null = null;
   $effect(() => {
     // gespeicherter Stand (auch direkt nach dem Laden) bzw. geänderte Objekte → Aufnahme nach der Ruhezeit
+    const state = ws.saveState;
     void ws.objects;
-    if (ws.saveState === 'saved' && !projectLoad.open && ws.project) untrack(() => canStoreIso() && iso.schedule());
+    untrack(() => {
+      if (isoTrack?.projectId !== ws.projectId) isoTrack = { projectId: ws.projectId, saved: false };
+      if (state !== 'saved') {
+        isoTrack.saved = true;
+        return;
+      }
+      if (projectLoad.open || !ws.project) return;
+      if (!isoTrack.saved && ws.project.isoImage) return;
+      if (canStoreIso()) iso.schedule();
+    });
   });
 
   // Farbmodus der Szene (Farbkonzept B): Himmel, Gelände, Umgebung, Auswahlumriss; das Kartenbild baut der Boden-Effekt neu
@@ -411,10 +425,12 @@
             if (import.meta.env.DEV) console.info(`[Gelände] DGM1 ${d.width}×${d.height}, ${decks.length} Brückendecks`);
           });
         }
-        baseRelief = (x, y) => {
-          const [lon, lat] = localToLonLat({ x, y }, ref);
-          return sample(lon, lat) - h0;
-        };
+        // Bezugspunkt einmal als schlichte Zahlen (ref kann reaktiver Zustand sein: jeder Zugriff über den Proxy) – die Funktion läuft
+        // für jeden Eckpunkt beim Auflegen auf das Gelände (≈ 0,2 s beim Laden, Messung 14.12.2026); Rechnung wie localToLonLat
+        const [lon0, lat0] = localToLonLat({ x: 0, y: 0 }, [ref[0], ref[1]]);
+        const [lonE, latN] = localToLonLat({ x: 1, y: 1 }, [ref[0], ref[1]]);
+        const dLon = lonE - lon0, dLat = latN - lat0;
+        baseRelief = (x, y) => sample(lon0 + x * dLon, lat0 + y * dLat) - h0;
         ws.terrainDatum = h0;
         applyRelief();
         // Sonnenanalyse auf flachem Boden gerechnet → passt nicht mehr zum Gelände, neu rechnen lassen

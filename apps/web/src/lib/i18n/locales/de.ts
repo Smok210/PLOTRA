@@ -5684,7 +5684,7 @@ const dict: Record<string, string> = {
   "No standard furnishing fits these rooms.": "Für diese Räume passt keine Standardeinrichtung.",
   "Refurnished {n} rooms.": "{n} Räume neu eingerichtet.",
   "{n} room(s) without a fitting standard furnishing.": "{n} Raum/Räume ohne passende Standardeinrichtung.",
-  "{n} clearance(s) remain short.": "{n} Bewegungsfläche(n) bleiben zu knapp.",
+  "{n} clearance(s) remain short.": "{n} {n:Bewegungsfläche bleibt|Bewegungsflächen bleiben} zu knapp.",
   "Room type · heating room": "Raumart · Heizraum",
   "Room type · other": "Raumart · Sonstiges",
   "Upper floor dashed": "Obergeschoss gestrichelt",

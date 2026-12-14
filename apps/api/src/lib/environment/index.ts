@@ -36,6 +36,11 @@ const cache = new Map<string, SiteEnvironment>();
  * (cachedNoise, Regel UMW-L12) – nur Werte, die der Server schon abgefragt hat, nie eine neue Abfrage.
  */
 const noiseCache = new Map<string, BlockEnvironment[]>();
+/** Teilergebnisse (ein Dienst unvollständig, Lärmwerte vorhanden): nur kurz, siehe computeEnvironment */
+const partialCache = new Map<string, { at: number; env: SiteEnvironment }>();
+const PARTIAL_TTL_MS = 15 * 60 * 1000;
+/** laufende Abfragen je Schlüssel (geteilt, solange derselbe Abrufweg) */
+const inflight = new Map<string, { p: Promise<SiteEnvironment>; deps: EnvDeps }>();
 
 function noiseKey(q: Pick<EnvQuery, 'ref' | 'facades'>): string {
   const r = (p: Point2) => [Math.round(p.x * 10), Math.round(p.y * 10)];
@@ -127,6 +132,20 @@ export async function computeEnvironment(q: EnvQuery, deps: EnvDeps = DEFAULT_DE
   const key = cacheKey(q);
   const hit = cache.get(key);
   if (hit) return hit;
+  const part = partialCache.get(key);
+  if (part && Date.now() - part.at < PARTIAL_TTL_MS) return part.env;
+  // eine laufende Abfrage derselben Fassaden teilen (Laufzeit 14.12.2026): Umweltdaten-Anzeige und Grundrissberechnung fragen oft
+  // gleichzeitig – bisher doppelt, jede bis in die Gesamtzeitgrenze
+  const running = inflight.get(key);
+  if (running && running.deps === deps) return running.p;
+  const p = computeFresh(q, key, deps).finally(() => {
+    if (inflight.get(key)?.p === p) inflight.delete(key);
+  });
+  inflight.set(key, { p, deps });
+  return p;
+}
+
+async function computeFresh(q: EnvQuery, key: string, deps: EnvDeps): Promise<SiteEnvironment> {
   const settled = await Promise.allSettled([noiseForFacades(q, deps), sunForFacades(q, deps), hazardsForSite(q, deps)]);
   const sources: EnvSource[] = [];
   const notes_de: string[] = [];
@@ -158,6 +177,12 @@ export async function computeEnvironment(q: EnvQuery, deps: EnvDeps = DEFAULT_DE
   if (sources.every((s) => s.ok)) {
     if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value!);
     cache.set(key, env);
+  } else if (noiseBlocks?.length) {
+    // Teilergebnis mit Lärmwerten (langsamer Dienst, Zeitgrenze) kurz behalten: sonst wartete jede weitere Grundrissberechnung erneut
+    // die volle Zeitgrenze (30 s, Messung 14.12.2026). Danach wird neu gefragt; beantwortete Seiten kommen dann aus dem Seitenspeicher
+    // des Lärmanbieters, offene werden ergänzt
+    if (partialCache.size >= CACHE_MAX) partialCache.delete(partialCache.keys().next().value!);
+    partialCache.set(key, { at: Date.now(), env });
   }
   return env;
 }
@@ -253,4 +278,6 @@ export function noiseMapState(env: Pick<SiteEnvironment, 'blocks' | 'noise'> | n
 export function clearEnvironmentCache(): void {
   cache.clear();
   noiseCache.clear();
+  partialCache.clear();
+  inflight.clear();
 }
