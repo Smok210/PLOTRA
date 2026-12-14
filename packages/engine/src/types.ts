@@ -426,7 +426,7 @@ export interface GenerateOnParcelInputs {
   accessStreets?: { a: Point2; b: Point2; half: number }[];
   /** intern: gezeichnete Parkplätze in der Zone (Zonenkoordinaten) – werden freigehalten, nicht überbaut */
   reservedAreas?: Point2[][];
-  setbackRules?: { enabled?: boolean; factor?: number; minDepth?: number; depthByGK?: { GK3: number; GK4: number; GK5: number }; exemptAngleDeg?: number; streets?: { a: Point2; b: Point2; half: number }[]; overlapSameBuilding?: boolean; boundaryBuilding?: boolean };
+  setbackRules?: { enabled?: boolean; factor?: number; minDepth?: number; depthByGK?: { GK3: number; GK4: number; GK5: number }; exemptAngleDeg?: number; streets?: { a: Point2; b: Point2; half: number }[]; overlapSameBuilding?: boolean; boundaryBuilding?: boolean; /** Anbaukanten (Brandwände der Nachbarn auf der Grenze, Dok. 121 K1) – setzt der Generator selbst */ boundaryEdges?: { a: Point2; b: Point2 }[] };
   /** Take up the building lines (Fluchten) of the neighbours along the streets (default on) */
   alignToContext?: boolean;
   /** Stagger the section heights after the neighbouring buildings (default on) */

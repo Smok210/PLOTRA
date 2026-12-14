@@ -5698,5 +5698,9 @@ const dict: Record<string, string> = {
   "one half (maximum)": "zur Hälfte (höchstens)",
   "Balconies ½": "Balkone ½",
   "The stairwell runs through all floors: select a stairwell wall to move it on all floors.": "Das Treppenhaus läuft durch alle Geschosse: eine Kernwand anwählen, um es in allen Geschossen zu verschieben.",
+  "Buildings join the neighbours' fire walls on the plot boundary.": "Die Gebäude bauen an die Brandwände der Nachbarn auf der Grundstücksgrenze an.",
+  "Head building: a polygonal point house with {f} storeys marks the {a}° tip of the plot.": 'Kopfbau: ein Vieleck-Punkthaus mit {f} Geschossen markiert die {a}°-Spitze des Grundstücks.',
+  "With the head building the zone reaches a FAR of {g} (target {t}).": 'Mit dem Kopfbau erreicht die Zone eine GFZ von {g} (Ziel {t}).',
+  "Behind it, free-standing corner buildings follow the street lines.": 'Dahinter folgen frei stehende Winkelbauten den Straßenfluchten.',
 };
 export default dict;

@@ -76,6 +76,12 @@ export interface SetbackRules {
    */
   boundaryBuilding?: boolean;
   /**
+   * Anbaukanten (Dok. 121 K1, Nutzer 14.12.2026: Vorgabe): Nachbarkanten, an denen ein Nachbarhaus mit seiner Brandwand auf der
+   * Grenze steht (`firewallEdges`). Dort gilt die Grenzbebauung wie mit `boundaryBuilding`, aber nur für diese Kanten.
+   * Koordinaten wie das geprüfte Grundstück (im Generator zonenlokal).
+   */
+  boundaryEdges?: { a: V; b: V }[];
+  /**
    * Feste Tiefe je Gebäudeklasse statt factor · H (MV § 6 Abs. 5 LBauO M-V: GK 1–3 3 m, GK 4 4 m, GK 5 5 m). Die
    * Gebäudeklasse wird aus der Wandhöhe geschätzt (gkOfWallHeight, ANNAHME: Fußboden oberstes Geschoss = H − 3,00 m).
    */
@@ -401,13 +407,15 @@ export interface SetbackPlot {
   streets?: { a: V; b: V; half: number }[];
   /** Grenzbebauung allowed on the neighbour edges of this plot (see SetbackRules.boundaryBuilding) */
   boundaryBuilding?: boolean;
+  /** Grenzbebauung nur an diesen Nachbarkanten (Anbau an Brandwände, see SetbackRules.boundaryEdges) */
+  boundaryEdges?: { a: V; b: V }[];
 }
 
 /**
  * Does the wall a→b (of a setback area) stand on a neighbour edge (no street) of the plot, facing across it?
  * Both wall ends within `tol` of the same edge, parallel, the area (outward normal `n`) lying outside the plot.
  */
-export function wallOnNeighbourEdge(a: V, b: V, n: V, plot: SetbackPlot, tol = 0.35): boolean {
+export function wallOnNeighbourEdge(a: V, b: V, n: V, plot: SetbackPlot, tol = 0.35, only?: readonly { a: V; b: V }[]): boolean {
   if (dist(a, b) < 1) return false;
   const P = plot.polygon;
   for (let i = 0; i < P.length; i++) {
@@ -415,6 +423,7 @@ export function wallOnNeighbourEdge(a: V, b: V, n: V, plot: SetbackPlot, tol = 0
     const q = P[(i + 1) % P.length];
     const L = dist(p, q);
     if (L < 1) continue;
+    if (only && !edgeListed(p, q, only)) continue;
     const d = norm(sub(q, p));
     const off = (v: V) => Math.abs(dot(sub(v, p), { x: -d.y, y: d.x }));
     const along = (v: V) => dot(sub(v, p), d);
@@ -426,6 +435,75 @@ export function wallOnNeighbourEdge(a: V, b: V, n: V, plot: SetbackPlot, tol = 0
     return !pointInPolygon(mid, P);
   }
   return false;
+}
+
+/** liegt die Kante p→q auf einer der gelisteten Kanten (beide Enden höchstens `tol` von deren Gerade, innerhalb ihrer Länge)? */
+export function edgeListed(p: V, q: V, list: readonly { a: V; b: V }[], tol = 0.1): boolean {
+  return list.some((e) => {
+    const L = dist(e.a, e.b);
+    if (L < 1e-6) return false;
+    const d = norm(sub(e.b, e.a));
+    const off = (v: V) => Math.abs(dot(sub(v, e.a), { x: -d.y, y: d.x }));
+    const al = (v: V) => dot(sub(v, e.a), d);
+    return off(p) <= tol && off(q) <= tol && Math.min(al(p), al(q)) >= -tol && Math.max(al(p), al(q)) <= L + tol;
+  });
+}
+
+/** Anteil einer Nachbarkante, den Brandwände abdecken müssen, damit an ihr angebaut wird (Dok. 121 K1) */
+export const FIREWALL_EDGE_SHARE = 0.5;
+/** Abstand einer Nachbarwand von der Grenze, bis zu dem sie als Brandwand auf der Grenze gilt (m) */
+export const FIREWALL_TOL_M = 1.0;
+/**
+ * Anbaukanten eines Grundstücks (Dok. 121 K0/K1): Nachbarkanten (keine Straße), an denen Wände bestehender Nachbarhäuser auf der
+ * Grenze stehen – parallel (≤ 10°), beide Enden höchstens FIREWALL_TOL_M von der Kante, zusammen mindestens FIREWALL_EDGE_SHARE
+ * der Kantenlänge (Stücke ab 2 m). Einmal je Grundstück; Vorfilter über Begrenzungsrechtecke.
+ */
+export function firewallEdges(polygon: V[], streets: SetbackRules['streets'], existing: readonly SetbackBuilding[], share = FIREWALL_EDGE_SHARE): { a: V; b: V; share: number; height: number }[] {
+  const P = ensureCCW(polygon);
+  const parts = existing.flatMap((e) => e.parts.filter((x) => x.quad.length >= 2 && x.height > 0.5 && (x.base ?? 0) < 0.5));
+  if (!parts.length) return [];
+  const box = parts.map((x) => {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const v of x.quad) { x0 = Math.min(x0, v.x); y0 = Math.min(y0, v.y); x1 = Math.max(x1, v.x); y1 = Math.max(y1, v.y); }
+    return { x0, y0, x1, y1 };
+  });
+  const cosPar = Math.cos((10 * Math.PI) / 180);
+  const out: { a: V; b: V; share: number; height: number }[] = [];
+  for (let i = 0; i < P.length; i++) {
+    const p = P[i], q = P[(i + 1) % P.length];
+    const L = dist(p, q);
+    if (L < 2 || streetHalfFor(p, q, streets) > 0) continue;
+    const d = norm(sub(q, p));
+    const nrm = { x: -d.y, y: d.x };
+    const ex0 = Math.min(p.x, q.x) - FIREWALL_TOL_M, ex1 = Math.max(p.x, q.x) + FIREWALL_TOL_M;
+    const ey0 = Math.min(p.y, q.y) - FIREWALL_TOL_M, ey1 = Math.max(p.y, q.y) + FIREWALL_TOL_M;
+    const iv: [number, number][] = [];
+    let hMax = 0;
+    for (let k = 0; k < parts.length; k++) {
+      const bx = box[k];
+      if (bx.x1 < ex0 || bx.x0 > ex1 || bx.y1 < ey0 || bx.y0 > ey1) continue;
+      const Q = parts[k].quad;
+      for (let j = 0; j < Q.length; j++) {
+        const u = Q[j], v = Q[(j + 1) % Q.length];
+        const l = dist(u, v);
+        if (l < 2 || Math.abs(dot(sub(v, u), d)) / l < cosPar) continue;
+        if (Math.abs(dot(sub(u, p), nrm)) > FIREWALL_TOL_M || Math.abs(dot(sub(v, p), nrm)) > FIREWALL_TOL_M) continue;
+        const s0 = Math.max(0, Math.min(dot(sub(u, p), d), dot(sub(v, p), d)));
+        const s1 = Math.min(L, Math.max(dot(sub(u, p), d), dot(sub(v, p), d)));
+        if (s1 - s0 >= 2) { iv.push([s0, s1]); hMax = Math.max(hMax, parts[k].height); }
+      }
+    }
+    if (!iv.length) continue;
+    iv.sort((x, y) => x[0] - y[0]);
+    let cover = 0, c0 = iv[0][0], c1 = iv[0][1];
+    for (const [s0, s1] of iv.slice(1)) {
+      if (s0 <= c1 + 0.5) c1 = Math.max(c1, s1);
+      else { cover += c1 - c0; c0 = s0; c1 = s1; }
+    }
+    cover += c1 - c0;
+    if (cover >= share * L) out.push({ a: p, b: q, share: Math.round((cover / L) * 100) / 100, height: hMax });
+  }
+  return out;
 }
 
 /** Strips in front of the street edges (outside the plot, depth = half street width). */
@@ -542,7 +620,14 @@ function outsideArea(rect: V[], plot: SetbackPlot): number {
 }
 
 /** A neighbour's area whose wall lies on a neighbour edge of `plot` and points into it (firewall on the boundary). */
-function onEdgeInto(e: SetbackArea, plot: SetbackPlot, tol = 0.8): boolean {
+/**
+ * Fläche einer Nachbarwand, die auf einer Kante des Grundstücks steht, an der angebaut werden darf (Grenzbebauung bzw.
+ * Anbaukante, `only`): sie fällt für dieses Grundstück weg
+ */
+export function areaOfBoundaryWall(e: SetbackArea, plot: SetbackPlot, only?: readonly { a: V; b: V }[]): boolean {
+  return onEdgeInto(e, plot, 0.8, only);
+}
+function onEdgeInto(e: SetbackArea, plot: SetbackPlot, tol = 0.8, only?: readonly { a: V; b: V }[]): boolean {
   const a = e.polygon[0];
   const b = e.polygon[1];
   if (dist(a, b) < 1) return false;
@@ -552,6 +637,7 @@ function onEdgeInto(e: SetbackArea, plot: SetbackPlot, tol = 0.8): boolean {
     const q = P[(i + 1) % P.length];
     const L = dist(p, q);
     if (L < 1) continue;
+    if (only && !edgeListed(p, q, only)) continue;
     const d = norm(sub(q, p));
     const off = (v: V) => Math.abs(dot(sub(v, p), { x: -d.y, y: d.x }));
     if (off(a) > tol || off(b) > tol) continue;
@@ -617,9 +703,11 @@ export function checkSetbacks(
     }
     return plots.get(id)!;
   };
+  const edgesOf = (p: SetbackPlot | null) => p?.boundaryEdges ?? rules.boundaryEdges;
   for (const a of all) {
     const pl = plotFor(a.buildingId);
-    if (boundaryOk(pl) && wallOnNeighbourEdge(a.polygon[0], a.polygon[1], a.normal, pl!)) {
+    const be = edgesOf(pl);
+    if (pl && (boundaryOk(pl) ? wallOnNeighbourEdge(a.polygon[0], a.polygon[1], a.normal, pl) : !!be?.length && wallOnNeighbourEdge(a.polygon[0], a.polygon[1], a.normal, pl, 0.35, be))) {
       a.notes = ['boundary'];
       exempt.push(a);
     } else areas.push(a);
@@ -699,7 +787,7 @@ export function checkSetbacks(
   if (existing.length) {
     const plotsUsed = [...new Set(buildings.map((b) => plotFor(b.id)).filter((p): p is SetbackPlot => !!p))];
     // Grenzbebauung: a neighbour's wall on our neighbour edge (firewall) throws no area onto our plot
-    const onOurBoundary = (e: SetbackArea) => plotsUsed.some((p) => boundaryOk(p) && onEdgeInto(e, p));
+    const onOurBoundary = (e: SetbackArea) => plotsUsed.some((p) => (boundaryOk(p) ? onEdgeInto(e, p) : !!edgesOf(p)?.length && onEdgeInto(e, p, 0.8, edgesOf(p))));
     context = setbackAreas(existing, rules).filter(
       (e) =>
         !onOurBoundary(e) &&

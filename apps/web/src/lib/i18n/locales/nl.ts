@@ -5698,5 +5698,9 @@ const dict: Record<string, string> = {
   "one half (maximum)": "de helft (maximaal)",
   "Balconies ½": "Balkons ½",
   "The stairwell runs through all floors: select a stairwell wall to move it on all floors.": "Het trappenhuis loopt door alle verdiepingen: selecteer een kernwand om het op alle verdiepingen te verplaatsen.",
+  "Buildings join the neighbours' fire walls on the plot boundary.": "De gebouwen sluiten aan op de brandmuren van de buren op de perceelgrens.",
+  "Head building: a polygonal point house with {f} storeys marks the {a}° tip of the plot.": 'Kopgebouw: een veelhoekig punthuis met {f} bouwlagen markeert de punt van {a}° van het perceel.',
+  "With the head building the zone reaches a FAR of {g} (target {t}).": 'Met het kopgebouw haalt de zone een FSI van {g} (doel {t}).',
+  "Behind it, free-standing corner buildings follow the street lines.": 'Daarachter volgen vrijstaande hoekgebouwen de rooilijnen van de straten.',
 };
 export default dict;

@@ -75,6 +75,18 @@ export interface SolitaireInput {
    * Ecke, T, Kreuz (frei stehende Winkelbauten der Bauform L-Winkel); Standard beide
    */
   forms?: 'polygon' | 'wings' | 'all';
+  /**
+   * Zug zum Rand (Dok. 121 K2, Rest hinter dem Kopf; Referenz Nutzer 14.12.2026): Gewicht für den Abstand der Schenkel von der
+   * Grenze der Fläche quer zu ihrer Richtung, gemittelt (0 = beide an der eingerückten Flucht, 1 = mittig). Fehlt = 0.
+   */
+  edgeBias?: number;
+  /**
+   * Flächen, von denen die Abstandsflächen des Baukörpers (Tiefe g vor jeder seiner Wände) frei bleiben müssen – Körper und
+   * Abstandsflächen schon stehender Häuser (K2); der Körper selbst bleibt ganz draußen
+   */
+  soft?: { q: V[]; g: number }[];
+  /** nur Kompositionen mit einem Schenkel in dieser Richtung (Grad) an der eingerückten Flucht – Winkel an der Straße (K2) */
+  anchorDeg?: number;
 }
 
 export interface SolitaireComposition {
@@ -100,6 +112,10 @@ const DEG = Math.PI / 180;
 const ARM_MIN = 8;
 /** Mindestlänge eines Riegels bzw. Schenkels (m) */
 const LEG_MIN = 16;
+/** kürzester Schenkel eines L hinter dem Kopf (Dok. 121 K2) */
+const LEG_MIN_EDGE = 12;
+/** Abstand des Knicks von der nächsten Ecke der Fläche, ab dem er als „mittig“ gilt (m; Zug zum Rand) */
+const KNEE_FAR = 30;
 /** Kreuz und T nur bis zu dieser Gebäudetiefe (m): tiefer bleibt am Anschluss zu viel unbelichtete Fläche (Nutzer 21.11.2026) */
 export const CROSS_MAX_DEPTH = 11;
 /** gerader Abschnitt hinter dem Fugenabschnitt eines Knotens (kürzester planbarer gerader Abschnitt mit Giebel, segmentation.ts) */
@@ -202,11 +218,29 @@ const subtractIv = (A: [number, number][], cut: [number, number]): [number, numb
     return r;
   });
 
+/** Ausdehnung eines konvexen Vielecks längs d im Band |lateral − t| ≤ half (Ecken im Band und Kantenschnitte mit den Bandrändern) */
+function bandExtent(q: V[], n: V, d: V, t: number, half: number): [number, number] | null {
+  let lo = Infinity, hi = -Infinity;
+  const take = (p: V) => {
+    const s = dot(p, d);
+    if (s < lo) lo = s;
+    if (s > hi) hi = s;
+  };
+  q.forEach((a, i) => {
+    const b = q[(i + 1) % q.length];
+    const la = dot(a, n) - t;
+    const lb = dot(b, n) - t;
+    if (Math.abs(la) <= half) take(a);
+    for (const edge of [-half, half]) if ((la - edge) * (lb - edge) < 0) take(add(a, mul(sub(b, a), (edge - la) / (lb - la))));
+  });
+  return lo <= hi ? [lo, hi] : null;
+}
+
 /**
  * Freie Strecken eines Riegels der Tiefe w in Richtung `deg` mit der Mittellinie im Abstand t (Normale): innerhalb der Fläche
  * (beide Fassaden und Mitte), ohne Hindernisse und geschützte Bäume.
  */
-export function freeIntervals(inp: Pick<SolitaireInput, 'area' | 'obstacles' | 'trees'>, deg: number, t: number, w: number): [number, number][] {
+export function freeIntervals(inp: Pick<SolitaireInput, 'area' | 'obstacles' | 'trees' | 'soft'>, deg: number, t: number, w: number): [number, number][] {
   const d = dirOf(deg);
   const n = nrmOf(deg);
   let iv: [number, number][] | null = null;
@@ -231,6 +265,13 @@ export function freeIntervals(inp: Pick<SolitaireInput, 'area' | 'obstacles' | '
       }
     });
     if (ss.length) free = subtractIv(free, [Math.min(...ss), Math.max(...ss)]);
+  }
+  // Abstandsflächen des Riegels liegen vor seinen Wänden: quer (Band um g breiter) und längs (Ausdehnung um g länger), nicht an den Ecken
+  for (const { q, g } of inp.soft ?? []) {
+    const wide = bandExtent(q, n, d, t, w / 2 + g);
+    if (wide) free = subtractIv(free, wide);
+    const own = bandExtent(q, n, d, t, w / 2);
+    if (own) free = subtractIv(free, [own[0] - g, own[1] + g]);
   }
   for (const tr of inp.trees ?? []) {
     const lat = Math.abs(dot({ x: tr.x, y: tr.y }, n) - t);
@@ -291,6 +332,13 @@ export function solitaireCompositions(inp: SolitaireInput): SolitaireComposition
   const w = inp.depth;
   const dirs = referenceDirections(inp);
   if (!dirs.length) return [];
+  // mit Zug zum Rand (Winkel hinter dem Kopf): auch quer zu den Straßen – der freie Schenkel eines Winkels an der Straße steht
+  // annähernd rechtwinklig zu ihr (Referenz Nutzer 14.12.2026 Darmstadt: Querschenkel an der Nordweststraße)
+  if (inp.edgeBias)
+    for (const d of dirs.filter((x) => x.source === 'street')) {
+      const deg = norm180(d.deg + 90);
+      if (!dirs.some((o) => angDiff(o.deg, deg) <= 4)) dirs.push({ deg, weight: d.weight * 0.6, source: 'zone' });
+    }
   const wMax = Math.max(...dirs.map((d) => d.weight)) || 1;
   const out: SolitaireComposition[] = [];
   const seen = new Set<string>();
@@ -300,18 +348,38 @@ export function solitaireCompositions(inp: SolitaireInput): SolitaireComposition
     const hi = t1 - w / 2;
     if (hi < lo) return [];
     const k = Math.max(1, Math.min(9, Math.floor((hi - lo) / 3) + 1));
-    return Array.from({ length: k }, (_, i) => (k === 1 ? (lo + hi) / 2 : lo + ((hi - lo) * i) / (k - 1)));
+    const base = Array.from({ length: k }, (_, i) => (k === 1 ? (lo + hi) / 2 : lo + ((hi - lo) * i) / (k - 1)));
+    // mit Zug zum Rand: feine Lagen nahe beiden Rändern (die Stufen oben liegen bei breiten Flächen bis 7 m auseinander)
+    if (inp.edgeBias && hi - lo > 6) for (const e of [0.75, 1.5, 3]) base.push(lo + e, hi - e);
+    return base;
   };
-  const bars = (deg: number) => offsets(deg).flatMap((t) => freeIntervals(inp, deg, t, w).map((iv) => ({ t, iv })));
+  // freie Strecken je Richtung einmal (die Paare unten fragen jede Richtung mehrfach)
+  const barMemo = new Map<number, { t: number; iv: [number, number] }[]>();
+  const bars = (deg: number) => {
+    let b = barMemo.get(deg);
+    if (!b) barMemo.set(deg, (b = offsets(deg).flatMap((t) => freeIntervals(inp, deg, t, w).map((iv) => ({ t, iv })))));
+    return b;
+  };
   // Ziel-Grundfläche bei den größten zulässigen Geschossen der Bewertung (lo = hi: genau diese Geschosse)
   const At = inp.target / Math.max(1, inp.hi);
 
+  // Lage eines Riegels quer zu seiner Richtung: 0 am Rand der Fläche, 1 in der Mitte (für edgeBias)
+  const lateral = (deg: number, t: number) => {
+    const [t0, t1] = lateralRange(inp.area, deg);
+    const lo = t0 + w / 2, hi = t1 - w / 2;
+    return hi - lo < 1 ? 0 : Math.max(0, Math.min(1, (2 * Math.min(t - lo, hi - t)) / (hi - lo)));
+  };
+  let edge = 0;
   const push = (c: Omit<SolitaireComposition, 'floors' | 'score'>, wA: number, wB: number) => {
     if (c.area < 150) return;
+    // Winkel hinter dem Kopf (Zug zum Rand): nur L wie in der Referenz – Knick und stumpfer Knoten überdecken bei diesen Winkeln ihre
+    // eigenen Abstandsflächen
+    if (inp.edgeBias && c.kind !== 'L') return;
     const raw = inp.target / c.area;
     const floors = Math.max(inp.lo, Math.min(inp.hi, Math.round(raw)));
     const err = Math.abs(floors * c.area - inp.target) / Math.max(1, inp.target);
-    const key = `${c.kind}${c.corners ?? ''}|${c.dirs.map((x) => x.toFixed(0)).join(',')}|${Math.round(c.area / 40)}`;
+    // mit Zug zum Rand zählt auch die Lage (sonst bliebe je Form und Fläche nur die zuerst erzeugte, oft mittige)
+    const key = `${c.kind}${c.corners ?? ''}|${c.dirs.map((x) => x.toFixed(0)).join(',')}|${Math.round(c.area / 40)}${inp.edgeBias ? `|${Math.round(edge * 10)}` : ''}`;
     if (seen.has(key)) return;
     seen.add(key);
     const dirScore = (wA + wB) / (2 * wMax);
@@ -322,7 +390,7 @@ export function solitaireCompositions(inp: SolitaireInput): SolitaireComposition
     const kindPen = c.kind === 'X' ? 0 : c.kind === 'T' ? 0.02 : c.kind === 'vieleck' ? (c.fan4 ? 0.02 : 0.1) : 0.06;
     // verdreht: ein Flügel folgt einer Nachbarflucht, der andere der Zone bzw. Straße
     const twist = c.sources.includes('neighbour') && c.sources.some((x) => x !== 'neighbour') ? 0.08 : 0;
-    const score = 3 * err + 0.6 * (1 - Math.min(1, dirScore)) + kindPen - twist + (inp.variation && inp.rng ? inp.rng.next() * inp.variation : 0);
+    const score = 3 * err + 0.6 * (1 - Math.min(1, dirScore)) + kindPen - twist + (inp.edgeBias ?? 0) * edge + (inp.variation && inp.rng ? inp.rng.next() * inp.variation : 0);
     out.push({ ...c, floors, score });
   };
 
@@ -355,6 +423,11 @@ export function solitaireCompositions(inp: SolitaireInput): SolitaireComposition
         for (const b of barsB) {
           // Schnittpunkt der Mittellinien: P·nA = tA, P·nB = tB
           const P = { x: (a.t * nB.y - nA.y * b.t) / det, y: (nA.x * b.t - a.t * nB.x) / det };
+          // Lage: Schenkel an den Fluchten und Knick nahe einer Ecke der Fläche (Referenz: jeder Winkel besetzt eine Ecke der Zone)
+          edge = inp.edgeBias
+            ? (lateral(A.deg, a.t) + lateral(B.deg, b.t)) / 4 + Math.min(1, Math.min(...inp.area.map((v) => Math.hypot(v.x - P.x, v.y - P.y))) / KNEE_FAR) / 2
+            : 0;
+          if (inp.anchorDeg !== undefined && !((angDiff(A.deg, inp.anchorDeg) <= 4 && lateral(A.deg, a.t) <= 0.15) || (angDiff(B.deg, inp.anchorDeg) <= 4 && lateral(B.deg, b.t) <= 0.15))) continue;
           const sA = dot(P, dA);
           const sB = dot(P, dB);
           if (sA < a.iv[0] || sA > a.iv[1] || sB < b.iv[0] || sB > b.iv[1]) continue;
@@ -392,10 +465,14 @@ export function solitaireCompositions(inp: SolitaireInput): SolitaireComposition
             // L (fast rechtwinklig): Schenkel von einem Ende zum Schnittpunkt und weiter
             if (delta >= 78 - 1e-6) {
               for (const ea of [-1, 1] as const) for (const eb of [-1, 1] as const) {
-                const la = (ea < 0 ? sA - a.iv[0] : a.iv[1] - sA) - w / 2;
-                const lb = (eb < 0 ? sB - b.iv[0] : b.iv[1] - sB) - w / 2;
-                if (la < LEG_MIN || lb < LEG_MIN) continue;
-                const [LA, LB] = fitArms([Math.min(la, ARM_MAX + w), Math.min(lb, ARM_MAX + w)], [LEG_MIN, LEG_MIN], (Math.min(la, ARM_MAX + w) + Math.min(lb, ARM_MAX + w)) * w - At, w);
+                // Rest bis zum Ende der freien Strecke; der Riegel endet am Polylinienende (Winkel hinter dem Kopf: ohne Zuschlag)
+                const slack = inp.edgeBias ? 0 : w / 2;
+                const la = (ea < 0 ? sA - a.iv[0] : a.iv[1] - sA) - slack;
+                const lb = (eb < 0 ? sB - b.iv[0] : b.iv[1] - sB) - slack;
+                // Winkel hinter dem Kopf: kürzere Schenkel (von der Knickmitte; außen um die halbe Tiefe länger) – Eckwinkel neben dem Straßenwinkel
+                const legMin = inp.edgeBias ? LEG_MIN_EDGE : LEG_MIN;
+                if (la < legMin || lb < legMin) continue;
+                const [LA, LB] = fitArms([Math.min(la, ARM_MAX + w), Math.min(lb, ARM_MAX + w)], [legMin, legMin], (Math.min(la, ARM_MAX + w) + Math.min(lb, ARM_MAX + w)) * w - At, w);
                 const pA = add(P, mul(dA, ea * LA));
                 const pB = add(P, mul(dB, eb * LB));
                 const area = (LA + LB) * w;
@@ -446,6 +523,7 @@ export function solitaireCompositions(inp: SolitaireInput): SolitaireComposition
       }
     }
   }
+  edge = 0;
   // Vieleck-Solitäre (kompakte Einzelbaukörper): Richtungsgewicht der Bezugskante zweimal
   if (forms !== 'wings') for (const { w: wt, ...c } of polygonSolitaires(inp, dirs)) push(c, wt, wt);
   out.sort((x, y) => x.score - y.score);
@@ -468,9 +546,20 @@ export function solitaireCompositions(inp: SolitaireInput): SolitaireComposition
  * Inkreisdurchmesser der Vieleck-Solitäre (m). Gesetzt werden nur Größen, die vier Wohnungen je Geschoss tragen (Windmühle bzw. Kreuz,
  * mit Detailgrundrissen; Nutzer 30.11.2026: Fächer mit 5–6 Wohnungen haben keine Grundrisse) – die Fläche kommt dann über die Geschosse
  */
-const POLY_DIAMETERS = [18, 21, 24, 27, 30];
+export const POLY_DIAMETERS = [18, 21, 24, 27, 30];
 /** Eckenzahlen: Fünf-, Sechs-, Achteck und Zwölfeck als Näherung des Rundbaus */
-const POLY_CORNERS = [5, 6, 8, 12];
+export const POLY_CORNERS = [5, 6, 8, 12];
+/** alle Größen-Ecken-Schlüssel `${Durchmesser}|${Ecken}` */
+function POLY_SIZES_ALL(): string[] {
+  return POLY_DIAMETERS.flatMap((d) => POLY_CORNERS.map((n) => `${d}|${n}`));
+}
+/**
+ * Vier-Wohnungen-Teilung (Windmühle bzw. Kreuz) je Inkreisdurchmesser und Eckenzahl: feste Größen, daher vorab als Tabelle
+ * (Dok. 121 §7: je Aufruf gerechnet kostete das ≈ 2,3 s beim ersten Klick). `fan4Tabelle.test.ts` rechnet die Tabelle mit
+ * fanDivision nach – ändert sich die Fächerteilung, schlägt der Test an und die Tabelle wird neu geschrieben.
+ */
+export const FAN4_TABLE: readonly string[] = ['18|5', '18|6', '18|8', '18|12', '21|5', '21|6', '21|8', '21|12', '24|5', '24|6', '24|8', '24|12', '27|8', '27|12'];
+const FAN4_MEMO = new Map<string, boolean>(POLY_SIZES_ALL().map((k) => [k, FAN4_TABLE.includes(k)]));
 
 /**
  * Vieleck-Solitäre: regelmäßige Vielecke, eine Kante an einer der drei stärksten Bezugsrichtungen, ganz auf der freien Fläche
@@ -499,8 +588,9 @@ function polygonSolitaires(inp: SolitaireInput, dirs: Dir[]): (Omit<SolitaireCom
   if (!pts.length) return [];
   pts.sort((a, b) => Math.hypot(a.c.x - mid.x, a.c.y - mid.y) - Math.hypot(b.c.x - mid.x, b.c.y - mid.y));
   const out: (Omit<SolitaireComposition, 'floors' | 'score'> & { w: number })[] = [];
-  // Teilung mit vier Wohnungen je Geschoss (Windmühle bzw. Kreuz, mit Detailgrundrissen)? hängt nur von Größe und Eckenzahl ab
-  const memo = new Map<string, boolean>();
+  // Teilung mit vier Wohnungen je Geschoss (Windmühle bzw. Kreuz, mit Detailgrundrissen)? hängt nur von Größe und Eckenzahl ab –
+  // aus der festen Tabelle (FAN4_TABLE)
+  const memo = FAN4_MEMO;
   const fan4 = (dia: number, n: number): boolean => {
     const k = `${dia}|${n}`;
     if (!memo.has(k)) {

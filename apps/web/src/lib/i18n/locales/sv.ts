@@ -5698,5 +5698,9 @@ const dict: Record<string, string> = {
   "one half (maximum)": "hälften (högst)",
   "Balconies ½": "Balkonger ½",
   "The stairwell runs through all floors: select a stairwell wall to move it on all floors.": "Trapphuset går genom alla våningar: välj en kärnvägg för att flytta det på alla våningar.",
+  "Buildings join the neighbours' fire walls on the plot boundary.": "Byggnaderna byggs mot grannarnas brandväggar i tomtgränsen.",
+  "Head building: a polygonal point house with {f} storeys marks the {a}° tip of the plot.": 'Huvudbyggnad: ett månghörnigt punkthus med {f} våningar markerar tomtens spets på {a}°.',
+  "With the head building the zone reaches a FAR of {g} (target {t}).": 'Med huvudbyggnaden når zonen ett exploateringstal på {g} (mål {t}).',
+  "Behind it, free-standing corner buildings follow the street lines.": 'Bakom följer fristående vinkelhus gatornas linjer.',
 };
 export default dict;
