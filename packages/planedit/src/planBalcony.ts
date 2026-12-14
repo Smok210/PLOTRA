@@ -85,10 +85,30 @@ export function freisitzShare(b: Pick<FpModelBalcony, 'areaM2' | 'width' | 'dept
   return s >= 0.2 && s <= 0.55 ? s : FREISITZ_SHARE;
 }
 
-/** Raumabschnitt der Fassadenwand hinter dem Freisitz (zwischen den anstoßenden Innenwänden) */
-export function balconyStretch(part: FpModel, b: FpModelBalcony): [number, number] | null {
+/** Raumabschnitt der Fassadenwand hinter dem Freisitz (zwischen den Flächen der anstoßenden Innenwände) */
+export function roomStretch(part: FpModel, b: FpModelBalcony): [number, number] | null {
   const f = balconyWindows(part, b)[0];
   return wallStretch(part, b.facadeWallId!, f ? f.t : b.t);
+}
+/**
+ * Bereich, den eine eingezogene Loggia einnehmen darf: der Raumabschnitt, an Raumseiten mit dünnerer Wand als die Außenwand um den
+ * Unterschied eingerückt. Die Seitenwand einer Loggia ist Außenwand und nie nur so dick wie eine Innenwand (Nutzer 14.12.2026: „Bei
+ * Loggien darf die Seitenwand niemals nur 12,5 cm dick sein“) – bündig an einer Innenwand steht deshalb eine eigene Seitenwand in
+ * Außenwandstärke, die die Innenwand einschließt.
+ */
+export function balconyStretch(part: FpModel, b: FpModelBalcony): [number, number] | null {
+  const s = roomStretch(part, b);
+  const w = part.walls.find((x) => x.id === b.facadeWallId);
+  if (!s || !w) return s;
+  const th = loggiaWall(w);
+  const joints = wallJoints(part, w.id);
+  // Breite der anstoßenden Wand längs der Fassade an der Raumseite (keine = Gebäudeecke bzw. Wandende: volle Stärke)
+  const at = (x: number, lo: boolean): number => {
+    const j = joints.find((k) => Math.abs((lo ? k.hi : k.lo) - x) < 0.02);
+    return j ? Math.max(0, th - (j.hi - j.lo)) : 0;
+  };
+  const a = at(s[0], true), c = at(s[1], false);
+  return [r3(s[0] + (a > 0.011 ? a : 0)), r3(s[1] - (c > 0.011 ? c : 0))];
 }
 
 /** andere Freisitze auf derselben Wand überlappen den Bereich [lo, hi]? */
@@ -358,8 +378,14 @@ export function wallFaceSnap(part: FpModel, b: FpModelBalcony, p: LoggiaPt): Log
     const ol = wallLen(o);
     if (!(ol > 0.05)) continue;
     const nx = -(o.b[1] - o.a[1]) / ol, ny = (o.b[0] - o.a[0]) / ol;
+    // dünnere Wand als die Außenwand: die Fläche zur Loggia hin um den Unterschied vorgerückt – die Seitenwand der Loggia
+    // (Außenwandstärke) schließt die Innenwand dann genau ein und bleibt nie bei deren Stärke (Nutzer 14.12.2026)
+    const extra = Math.max(0, loggiaWall(w) - o.thickness);
+    // Seite der Loggia (ihre Mitte) gegenüber der Wandachse, in Modellkoordinaten über die Normale (nx, ny)
+    const mid = tdToModel(part, w, [b.t, b.depth / 2]);
+    const side = Math.sign((mid[0] - o.a[0]) * nx + (mid[1] - o.a[1]) * ny) || 1;
     for (const sg of [-1, 1]) {
-      const h = (sg * o.thickness) / 2;
+      const h = sg * (o.thickness / 2 + (sg === side ? extra : 0));
       const A = td([o.a[0] + nx * h, o.a[1] + ny * h]), B = td([o.b[0] + nx * h, o.b[1] + ny * h]);
       const dx = B[0] - A[0], dy = B[1] - A[1], l = Math.hypot(dx, dy) || 1;
       const d: LoggiaPt = [dx / l, dy / l];
@@ -491,15 +517,23 @@ export function loggiaShift(part: FpModel, b: FpModelBalcony, inward: number): {
 
 /** Seiten a, b der Loggia mit eigener Wand (nicht bündig an einer Raumseite) */
 export function loggiaSides(part: FpModel, b: FpModelBalcony): [boolean, boolean] {
-  const s = balconyStretch(part, b);
+  const s = roomStretch(part, b);
   if (!s) return [true, true];
   return [b.t - b.width / 2 > s[0] + 0.05, b.t + b.width / 2 < s[1] - 0.05];
 }
 /** Zahl der neuen Seitenwände einer Loggia: Seiten, die nicht an einer Raumseite liegen */
 export function loggiaSideWalls(part: FpModel, b: FpModelBalcony): number {
-  const s = balconyStretch(part, b);
-  if (!s) return 2;
-  return (b.t - b.width / 2 > s[0] + 0.05 ? 1 : 0) + (b.t + b.width / 2 < s[1] - 0.05 ? 1 : 0);
+  const [a, c] = loggiaSides(part, b);
+  return (a ? 1 : 0) + (c ? 1 : 0);
+}
+/** Stärke, die die Seitenwände a/b dem Raum nehmen (m): eigene Wand bis zur Außenwandstärke, an einer Innenwand nur der Zuschlag */
+export function loggiaSideLoss(part: FpModel, b: FpModelBalcony): [number, number] {
+  const w = part.walls.find((x) => x.id === b.facadeWallId);
+  const T = w ? loggiaWall(w) : 0;
+  const s = roomStretch(part, b);
+  const [sa, sb] = loggiaSides(part, b);
+  if (!s) return [sa ? T : 0, sb ? T : 0];
+  return [sa ? r3(Math.min(T, b.t - b.width / 2 - s[0])) : 0, sb ? r3(Math.min(T, s[1] - b.t - b.width / 2)) : 0];
 }
 /** Stärke der Wände um die Loggia (m): wie die Fassadenwand (Außenwand gegen Außenluft) */
 export const loggiaWall = (w: Pick<FpModelWall, 'thickness'>): number => w.thickness;
@@ -508,10 +542,10 @@ export function loggiaRoomLoss(part: FpModel, b: FpModelBalcony): number {
   const w = part.walls.find((x) => x.id === b.facadeWallId);
   if (!w || !isRecess(b)) return 0;
   // Tiefe ab Außenkante; die Rückwand steht dahinter, die Fassadenwand davor entfällt: dem Raum fehlt genau die Tiefe
-  if (!isSkewed(b)) return r2((b.width + loggiaSideWalls(part, b) * loggiaWall(w)) * b.depth);
+  const [la, lb] = loggiaSideLoss(part, b);
+  if (!isSkewed(b)) return r2((b.width + la + lb) * b.depth);
   // schräg: Einschnitt samt Seitenwänden (Gehrung), ohne Rückwand
-  const [sa, sb] = loggiaSides(part, b), T = loggiaWall(w);
-  return r2(Math.abs(ringArea(offsetRing(loggiaQuad(b), [0, sb ? T : 0, 0, sa ? T : 0]))));
+  return r2(Math.abs(ringArea(offsetRing(loggiaQuad(b), [0, lb, 0, la]))));
 }
 
 /** Umriss des Freisitzes gebäudelokal (vier Ecken): Balkon vor der Wand, Loggia von der Außenkante nach innen */
@@ -555,7 +589,16 @@ export function applyBalconyOp(parts: FpModel[], op: BalconyOp, touchedWalls: Se
     if (w.kind !== 'aussen' || w.facade === 'galerie') return false;
     const s = balconyStretch(part, b);
     if (!s) return false;
-    const width = r3(op.width ?? b.width), depth = r3(op.depth ?? Math.max(b.depth, LOGGIA_DEPTH_M)), t = op.t ?? b.t;
+    let width = r3(op.width ?? b.width), t = op.t ?? b.t;
+    const depth = r3(op.depth ?? Math.max(b.depth, LOGGIA_DEPTH_M));
+    // bündig an der Raumseite (auch ältere Bearbeitungen, die noch an der Innenwand endeten): vor die eigene Seitenwand rücken
+    const rs = roomStretch(part, b);
+    if (rs) {
+      let t0 = t - width / 2, t1 = t + width / 2;
+      if (t0 < s[0] && t0 > rs[0] - 0.011) t0 = s[0];
+      if (t1 > s[1] && t1 < rs[1] + 0.011) t1 = s[1];
+      width = r3(t1 - t0); t = r3((t0 + t1) / 2);
+    }
     const project = r3(Math.max(0, op.project ?? (isRecess(b) ? loggiaProject(b) : 0)));
     if (!(width >= LOGGIA_MIN_WIDTH_M - EPS) || !recessOk(depth, project) || project > LOGGIA_MAX_PROJECT_M + EPS || depth > loggiaMaxDepth(part, { ...b, t, width }) + 0.011) return false;
     if (t - width / 2 < s[0] - 0.011 || t + width / 2 > s[1] + 0.011 || clash(part, b, t, width)) return false;
