@@ -23,6 +23,12 @@ const CASES: { name: string; zone: any; ctx: any[] }[] = [
   { name: 'trapez', zone: zone([{ x: -60, y: -40 }, { x: 60, y: -40 }, { x: 35, y: 40 }, { x: -45, y: 40 }], [6, 0, 6, 0]), ctx: [] },
   { name: 'spitze', zone: zone([{ x: 0, y: 0 }, { x: 90, y: 0 }, { x: 95, y: 60 }, { x: 67.7, y: 86.7 }], [0, 6, 10, 6]), ctx: [...row(0, 90, -30, 12, 'h')] },
   { name: 'klein', zone: zone(R(40, 30), [6, 0, 0, 0]), ctx: [...row(-20, 20, 25, 12, 'n')] },
+  // weitere Grundstücksformen (Ziel 15.12.2026: jede Grundstücksform)
+  { name: 'gross', zone: zone(R(180, 130), [10, 8, 0, 0]), ctx: [...row(-90, 90, 72, 15, 'n')] },
+  { name: 'dreieck', zone: zone([{ x: 0, y: 0 }, { x: 120, y: 0 }, { x: 40, y: 95 }], [8, 0, 6]), ctx: [] },
+  { name: 'fuenfeck', zone: zone([{ x: 0, y: 0 }, { x: 95, y: -10 }, { x: 120, y: 50 }, { x: 60, y: 95 }, { x: -10, y: 60 }], [8, 0, 6, 0, 0]), ctx: [] },
+  { name: 'parallelogramm', zone: zone([{ x: 0, y: 0 }, { x: 110, y: 0 }, { x: 145, y: 75 }, { x: 35, y: 75 }], [8, 0, 6, 0]), ctx: [] },
+  { name: 'lang-quer', zone: zone(R(170, 45), [8, 0, 0, 0]), ctx: [...row(-85, 85, 30, 12, 'n')] },
 ];
 const inputs = { setbackRules: { enabled: true, factor: 0.4, minDepth: 3 }, targetFloorAreaRatio: 1.6, averageNumberOfFloorsMin: 3, averageNumberOfFloorsMax: 7 };
 type Run = { name: string; zone: any; ctx: any[]; req?: any };

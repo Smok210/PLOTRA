@@ -72,6 +72,7 @@ export const SITE_RULES: readonly SiteRule[] = [
   { id: 'E3', group: 'E', tier: 'S1', weight: 0.02, ramp: { at: 2, width: 2, unit: 'Typologien' }, needs: [], title: 'Vielfalt als Familie' },
   { id: 'E4', group: 'E', tier: 'S1', weight: 0.01, needs: ['street'], title: 'Auftakt am Gebietszugang' },
   { id: 'E5', group: 'E', tier: 'S1', weight: 0.03, ramp: { at: 0, width: 0.5, unit: 'Anteil Häuser ohne gemeinsame Flucht' }, needs: [], derived: true, title: 'Häuser teilen Fluchten untereinander oder mit der Straße (kein Streuen)' },
+  { id: 'C10', group: 'C', tier: 'S2', weight: 0.02, needs: [], derived: true, title: 'Güte der Mitte: je gefasster und kompakter der größte Raum, desto besser (stetig, entscheidet unter sonst gleichen Ensembles)' },
   { id: 'C9', group: 'C', tier: 'S1', weight: 0.04, needs: [], derived: true, title: 'keine Häuser als Inseln in der Mitte: Häuser stehen am Rand oder an anderen Häusern (Nutzer 14.12.2026)' },
   { id: 'E8', group: 'E', tier: 'S1', weight: 0.04, needs: [], derived: true, title: 'kein zu kleines Haus im Ensemble (Masse, Nutzer 14.12.2026)' },
   { id: 'E6', group: 'E', tier: 'S1', weight: 0.03, needs: [], derived: true, title: 'Häuser im Innern als Schar: eine Richtung' },
@@ -548,7 +549,7 @@ export function withSite<T>(ctx: SiteContext | null, priority: keyof typeof GROU
 export function spaceBound(): number {
   const c = ACTIVE;
   if (!c) return 0;
-  return ['C1', 'C2', 'C4', 'C5', 'C6', 'C8'].filter((id) => c.active.includes(id)).reduce((s, id) => s + RULE.get(id)!.weight * ACTIVE_FACTORS[RULE.get(id)!.group], 0);
+  return ['C1', 'C2', 'C4', 'C5', 'C6', 'C8', 'C10'].filter((id) => c.active.includes(id)).reduce((s, id) => s + RULE.get(id)!.weight * ACTIVE_FACTORS[RULE.get(id)!.group], 0);
 }
 
 /** obere Schranke aller S1-Glieder (für das Sparen in `scorePass`): ein Layout, das ohne sie schon um mehr schlechter ist, verliert */
@@ -950,6 +951,7 @@ export function siteSpace(buildings: readonly SiteBuilding[], floors: readonly n
       // die Mitte braucht auch mit Randräumen eine Fassung (sonst: zwei Häuser in einer Leere)
       const open = clamp01((ROOM_FRAMED - main.enclosed) / 0.3);
       add('C8', Math.min(1, Math.max(hof * zon, frayed, open) + equal));
+      add('C10', 1 - main.enclosed * main.convex);
     }
   }
   if (detail && process.env.DBG_SP) (detail as Record<string, unknown>).spaces = g.rooms.map((x) => `${x.area.toFixed(0)}/r${x.peak.toFixed(0)}/k${x.convex.toFixed(2)}/g${x.enclosed.toFixed(2)}`).join(' ') as unknown as number;

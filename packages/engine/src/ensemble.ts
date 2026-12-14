@@ -8,7 +8,7 @@
  *
  * Alles in Zonenkoordinaten. Der Aufrufer setzt den Lagekontext mit `withSite`.
  */
-import { add, dist, dot, ensureCCW, interiorAngle, mul, pointInPolygon, polygonArea, sub, type V } from './geometry.js';
+import { add, clipPolygon, dist, distPointSegment, dot, ensureCCW, interiorAngle, mul, pointInPolygon, polygonArea, polygonDistance, polygonInside, sub, type V } from './geometry.js';
 import { distToPolygonBoundary } from './geometry.js';
 import { freeIntervals, type SolitaireTree } from './solitaer.js';
 import { FREE, siteSpace, siteTerms, spaceBound, type SiteBuilding, type SiteContext } from './siteRules.js';
@@ -83,6 +83,8 @@ export interface EnsembleOptions {
   maxHouses?: number;
   /** so viele verschiedene fertige Ensembles zurück */
   keep?: number;
+  /** keine Teilung in Baufelder (Teilsuchen) */
+  noSplit?: boolean;
 }
 
 export interface EnsembleResult {
@@ -122,6 +124,16 @@ const CORNER_REACH = 10;
 const KNEE_SHIFTS = [0, 8, 15];
 /** Riegel → Winkel: für so viele der besten fertigen Ensembles */
 const WRAP_TOP = 16;
+/** offener Block: Zustände je Schritt */
+const BLOCK_BEAM = 3;
+/** Gehrungswinkel an spitzen Ecken: Breite der Kappe (m) */
+const MITER_CAP = 7;
+/** Winkel an Ecken ab diesem Innenwinkel (°); spitzere Ecken mit eingerücktem Knie */
+const CORNER_MIN_DEG = 60;
+/** Baufelder: Zonen ab dieser Fläche (m²) werden geteilt, Felder mindestens so lang (m), je Feld so viele Ensembles kombiniert */
+const SPLIT_AREA = 9000;
+const FIELD_MIN = 45;
+const FIELD_KEEP = 3;
 /** Endauswahl: andere Rollen dürfen so viel schlechter sein als das beste Ensemble */
 const PICK_SLACK = 0.06;
 /** Grundflächenzahl, um die herum die Geschosszahlen der Suche liegen */
@@ -133,7 +145,7 @@ const REST_COVER = 0.45;
 // E1: Rollen
 
 /** Rollen der Zone aus dem Lagekontext (E1), nach der Nutzerwahl der Typologien gefiltert */
-export function ensembleRoles(inp: Pick<EnsembleInput, 'site' | 'allowed'>): Role[] {
+export function ensembleRoles(inp: Pick<EnsembleInput, 'site' | 'allowed'> & { zone?: V[] }): Role[] {
   const { site, allowed } = inp;
   const roles: Role[] = [];
   const any = allowed.point || allowed.slab || allowed.L || !!allowed.U;
@@ -156,13 +168,15 @@ export function ensembleRoles(inp: Pick<EnsembleInput, 'site' | 'allowed'>): Rol
   // Winkel an den übrigen Ecken (Nutzer 15.12.2026: „die L-Winkel sind fast immer eine gute Typologie“): Innenwinkel 75…120°,
   // beide Kanten lang genug für einen Schenkel; Schenkel entlang beliebiger Kanten (Kennung „gegenwinkel“)
   if (L) {
-    const n = site.edges.length;
+    // Ecken der Zone bzw. des Baufelds (§12.12: Felder haben eigene Ecken an der Fuge)
+    const ze = inp.zone ? zoneEdges(inp.zone) : site.edges;
+    const n = ze.length;
     for (let i = 0; i < n; i++) {
-      const prev = site.edges[(i - 1 + n) % n], e = site.edges[i];
+      const prev = ze[(i - 1 + n) % n], e = ze[i];
       const at = e.a;
       if (roles.some((r) => r.kind === 'corner' && r.at && dist(r.at, at) < 2)) continue;
       const a = interiorAngle(prev.a, at, e.b);
-      if (a < 75 || a > 120 || Math.min(prev.length, e.length) < LEG_MIN + 10) continue;
+      if (a < CORNER_MIN_DEG || a > 120 || Math.min(prev.length, e.length) < LEG_MIN + 10) continue;
       roles.push({ kind: 'corner', id: `gegenwinkel@${at.x.toFixed(0)},${at.y.toFixed(0)}`, at });
     }
   }
@@ -326,12 +340,202 @@ function ells(area: V[], soft: { q: V[]; g: number }[], trees: SolitaireTree[], 
   return out;
 }
 
+/**
+ * Winkel mit Gehrung an einer schiefen Ecke (§12.13): beide Schenkel folgen den Kanten der bebaubaren Fläche, das Knie ist die
+ * Gehrung zwischen Außenecke und innerem Schnittpunkt. Nur wo die Ecke 60…84° bzw. 96…125° hat (rechtwinklige Ecken nehmen
+ * den gewöhnlichen Winkel).
+ */
+function miterElls(inp: EnsembleInput, at: V, area: V[], soft: { q: V[]; g: number }[], needFoot: number): Omit<EnsembleHouse, 'role' | 'floors'>[] {
+  const a = ensureCCW(area);
+  const n = a.length;
+  let k = -1, best = Infinity;
+  for (let i = 0; i < n; i++) {
+    const dd = dist(a[i], at);
+    if (dd < best) [best, k] = [dd, i];
+  }
+  if (k < 0) return [];
+  const P = a[k], nx = a[(k + 1) % n], pv = a[(k - 1 + n) % n];
+  const ang = interiorAngle(pv, P, nx);
+  if (ang < 58 || ang > 125 || Math.abs(ang - 90) < 6) return [];
+  const lenA = dist(P, nx), lenB = dist(P, pv);
+  const dA = mul(sub(nx, P), 1 / lenA), dB = mul(sub(pv, P), 1 / lenB);
+  // nach innen: bei CCW links der Kante P→nx, rechts der Kante P→pv
+  const inA = { x: -dA.y, y: dA.x }, inB = { x: dB.y, y: -dB.x };
+  const degA = norm180((Math.atan2(dA.y, dA.x) * 180) / Math.PI), degB = norm180((Math.atan2(dB.y, dB.x) * 180) / Math.PI);
+  const wA = depthFor(inp, degA), wB = depthFor(inp, degB);
+  // innere Ecke Q: Schnitt der inneren Fassadenlinien
+  const oA = add(P, mul(inA, wA)), oB = add(P, mul(inB, wB));
+  const den = dA.x * dB.y - dA.y * dB.x;
+  if (Math.abs(den) < 1e-6) return [];
+  const r = sub(oB, oA);
+  const u = (r.x * dB.y - r.y * dB.x) / den;
+  const Q = add(oA, mul(dA, u));
+  const sQA = dot(sub(Q, P), dA), sQB = dot(sub(Q, P), dB);
+  // spitze Ecke: Außenecke gekappt (Kappe MITER_CAP breit), die Fuge der Schenkel läuft von der Kappenmitte zur inneren Ecke
+  const c = ang < 84 ? MITER_CAP / 2 / Math.sin((ang * Math.PI) / 360) : 0;
+  const PA = add(P, mul(dA, c)), PB = add(P, mul(dB, c)), M = mul(add(PA, PB), 0.5);
+  const legs = (LA: number, LB: number) => {
+    const ea = add(P, mul(dA, LA)), eb = add(P, mul(dB, LB));
+    const qa = c ? [PA, ea, add(ea, mul(inA, wA)), Q, M] : [P, ea, add(ea, mul(inA, wA)), Q];
+    const qb = c ? [PB, eb, add(eb, mul(inB, wB)), Q, M] : [P, eb, add(eb, mul(inB, wB)), Q];
+    return { qa, qb, area: polygonArea(qa) + polygonArea(qb) };
+  };
+  const ok = (q: V[]) => polygonInside(q, a, 0.1) && soft.every((o) => polygonDistance(q, o.q) >= o.g - 0.05) && !inp.trees.some((t) => pointInPolygon(t, q));
+  const out: Omit<EnsembleHouse, 'role' | 'floors'>[] = [];
+  const core = legs(Math.max(sQA, 0), Math.max(sQB, 0)).area;
+  const x = Math.max(LEG_MIN, (needFoot - core) / (wA + wB));
+  for (const [fa, fb] of [[1, 1], [1.4, 0.6], [0.6, 1.4]]) {
+    let LA = Math.min(lenA, Math.max(sQA, 0) + Math.min(SLAB_MAX, Math.max(LEG_MIN, x * fa)));
+    let LB = Math.min(lenB, Math.max(sQB, 0) + Math.min(SLAB_MAX, Math.max(LEG_MIN, x * fb)));
+    for (let step = 0; step < 6; step++) {
+      if (LA - sQA < LEG_MIN || LB - sQB < LEG_MIN) break;
+      const g = legs(LA, LB);
+      const okA = ok(g.qa), okB = ok(g.qb);
+      if (okA && okB) {
+        const mid = (p: V, q: V) => mul(add(p, q), 0.5);
+        out.push({ kind: 'L', bars: [g.qa, g.qb], points: [mid(g.qa[1], g.qa[2]), mid(P, Q), mid(g.qb[1], g.qb[2])], widths: [wA, wB], area: g.area });
+        break;
+      }
+      if (!okA) LA -= 5;
+      if (!okB) LB -= 5;
+    }
+  }
+  return out;
+}
+
+/**
+ * Offener Block aus Winkeln (§12.14): Winkel an drei oder vier aufeinanderfolgenden Ecken der bebaubaren Fläche; zwei Winkel
+ * teilen sich eine Kante je zur Hälfte, dazwischen eine Fuge aus zwei Abstandsflächen. Bei drei Ecken bleibt eine Seite offen.
+ * Rechte Ecken als gewöhnlicher Winkel, schiefe mit Gehrung (spitze gekappt). Geschosse und Schenkellänge nach dem Ziel.
+ */
+function blockFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: number }[] {
+  const any = inp.allowed.point || inp.allowed.slab || inp.allowed.L || !!inp.allowed.U;
+  if (any && !inp.allowed.L) return [];
+  const out: { houses: EnsembleHouse[]; gfa: number }[] = [];
+  for (let f = inp.lo; f <= inp.hi; f++) {
+    const d = inp.setback(H(inp, f));
+    // bündig an Brandwände (Anbau), sonst mit Abstandsfläche
+    const raw = inp.areaFor(d, true);
+    if (!raw || raw.length < 3) continue;
+    const a = ensureCCW(raw);
+    const n = a.length;
+    const isCorner = a.map((p, i) => {
+      const ang = interiorAngle(a[(i - 1 + n) % n], p, a[(i + 1) % n]);
+      return ang >= CORNER_MIN_DEG && ang <= 120 && Math.min(dist(a[(i - 1 + n) % n], p), dist(p, a[(i + 1) % n])) >= 2 * LEG_MIN;
+    });
+    const cs = a.map((_, i) => i).filter((i) => isCorner[i]);
+    const runs: number[][] = [];
+    for (const k of [3, 4]) {
+      if (cs.length < k) continue;
+      if (cs.length === k) runs.push(cs);
+      else for (let i = 0; i < cs.length; i++) runs.push(Array.from({ length: k }, (_, j) => cs[(i + j) % cs.length]));
+    }
+    const G = 2 * d + 1;
+    for (const run of runs) {
+      const build = (scale: number): { houses: EnsembleHouse[]; gfa: number } | null => {
+        const houses: EnsembleHouse[] = [];
+        for (const i of run) {
+          const P = a[i], nx = a[(i + 1) % n], pv = a[(i - 1 + n) % n];
+          // Schenkel: halbe Kante (Fuge abgezogen); zur offenen Seite drei Viertel der Kante – der Block bleibt dort offen
+          const inRun = (k: number) => run.includes((k + n) % n);
+          // an der Brandwand ohne Fuge: die Schenkel decken sie ganz (Anbau), zwei Winkel stoßen dort aneinander
+          const fw = (q: V) => inp.site.edges.some((e) => e.kind === 'firewall' && distPointSegment(mul(add(P, q), 0.5), e.a, e.b) < 0.5);
+          const leg = (len: number, shared: boolean, wall: boolean) =>
+            wall ? (shared ? len / 2 : len) : Math.min(SLAB_MAX, shared ? (len - G) / 2 : 0.75 * len - G / 2) * scale;
+          const h = cornerFigure(inp, P, nx, pv, leg(dist(P, nx), inRun(i + 1), fw(nx)), leg(dist(P, pv), inRun(i - 1), fw(pv)));
+          if (!h) return null;
+          const Z = inp.zone.reduce((m, z) => (dist(z, P) < dist(m, P) ? z : m));
+          houses.push({ ...h, role: { kind: 'corner', id: `block@${Z.x.toFixed(0)},${Z.y.toFixed(0)}`, at: Z }, floors: f });
+        }
+        if (!houses.every((h) => h.bars.every((q) => polygonInside(q, a, 0.1) && !inp.trees.some((t) => pointInPolygon(t, q))))) return null;
+        return { houses, gfa: houses.reduce((t, h) => t + h.area * f, 0) };
+      };
+      const full = build(1);
+      if (!full || full.gfa < inp.target * (1 - TARGET_SOFT)) continue;
+      if (full.gfa <= inp.target * 1.01) { out.push(full); continue; }
+      // zu viel Fläche: Schenkel kürzen, bis das Ziel getroffen ist
+      let lo = 0.3, hi = 1, got: { houses: EnsembleHouse[]; gfa: number } | null = null;
+      for (let it = 0; it < 7; it++) {
+        const m = (lo + hi) / 2;
+        const x = build(m);
+        if (!x) { lo = m; continue; }
+        got = x;
+        if (x.gfa > inp.target) hi = m;
+        else lo = m;
+      }
+      if (got) out.push(got);
+    }
+  }
+  // je Satz von Ecken nur die Geschosszahl, die dem Ziel am nächsten kommt
+  const best = new Map<string, { houses: EnsembleHouse[]; gfa: number }>();
+  for (const o of out) {
+    const k = o.houses.map((h) => h.role.id).join('|');
+    const cur = best.get(k);
+    if (!cur || Math.abs(o.gfa - inp.target) < Math.abs(cur.gfa - inp.target)) best.set(k, o);
+  }
+  return [...best.values()];
+}
+
+/** Winkel an der Ecke P der bebaubaren Fläche, Schenkel entlang P→nx (Länge LA) und P→pv (LB); null, wenn zu kurz */
+function cornerFigure(inp: EnsembleInput, P: V, nx: V, pv: V, LA: number, LB: number): Omit<EnsembleHouse, 'role' | 'floors'> | null {
+  const dA = mul(sub(nx, P), 1 / dist(P, nx)), dB = mul(sub(pv, P), 1 / dist(P, pv));
+  const inA = { x: -dA.y, y: dA.x }, inB = { x: dB.y, y: -dB.x };
+  const degA = norm180((Math.atan2(dA.y, dA.x) * 180) / Math.PI), degB = norm180((Math.atan2(dB.y, dB.x) * 180) / Math.PI);
+  const wA = depthFor(inp, degA), wB = depthFor(inp, degB);
+  const ang = interiorAngle(pv, P, nx);
+  const mid = (p: V, q: V) => mul(add(p, q), 0.5);
+  if (Math.abs(ang - 90) < 6) {
+    if (LA < LEG_MIN + wB / 2 || LB < LEG_MIN + wA / 2) return null;
+    // gewöhnlicher Winkel: A über das Knie, B setzt an der Fassade von A an
+    const ea = add(P, mul(dA, LA)), eb = add(P, mul(dB, LB));
+    const qa = [P, ea, add(ea, mul(inA, wA)), add(P, mul(inA, wA))];
+    const b0 = add(P, mul(dB, wA));
+    const qb = [b0, eb, add(eb, mul(inB, wB)), add(b0, mul(inB, wB))];
+    return { kind: 'L', bars: [qa, qb], points: [mid(ea, qa[2]), add(P, add(mul(inA, wA / 2), mul(inB, wB / 2))), mid(eb, qb[2])], widths: [wA, wB], area: polygonArea(qa) + polygonArea(qb) };
+  }
+  const oA = add(P, mul(inA, wA)), oB = add(P, mul(inB, wB));
+  const den = dA.x * dB.y - dA.y * dB.x;
+  if (Math.abs(den) < 1e-6) return null;
+  const r = sub(oB, oA);
+  const Q = add(oA, mul(dA, (r.x * dB.y - r.y * dB.x) / den));
+  const sQA = dot(sub(Q, P), dA), sQB = dot(sub(Q, P), dB);
+  if (LA - sQA < LEG_MIN || LB - sQB < LEG_MIN) return null;
+  const c = ang < 84 ? MITER_CAP / 2 / Math.sin((ang * Math.PI) / 360) : 0;
+  const PA = add(P, mul(dA, c)), PB = add(P, mul(dB, c)), M = mid(PA, PB);
+  const ea = add(P, mul(dA, LA)), eb = add(P, mul(dB, LB));
+  const qa = c ? [PA, ea, add(ea, mul(inA, wA)), Q, M] : [P, ea, add(ea, mul(inA, wA)), Q];
+  const qb = c ? [PB, eb, add(eb, mul(inB, wB)), Q, M] : [P, eb, add(eb, mul(inB, wB)), Q];
+  return { kind: 'L', bars: [qa, qb], points: [mid(ea, qa[2]), mid(c ? M : P, Q), mid(eb, qb[2])], widths: [wA, wB], area: polygonArea(qa) + polygonArea(qb) };
+}
+
+/** Ecken für den offenen Block: Innenwinkel CORNER_MIN_DEG…120°, beide Kanten lang genug für Schenkel, gegen den Uhrzeigersinn */
+function blockCorners(zone: V[]): V[] {
+  const z = ensureCCW(zone);
+  const n = z.length;
+  return z.filter((p, i) => {
+    const a = z[(i - 1 + n) % n], b = z[(i + 1) % n];
+    const ang = interiorAngle(a, p, b);
+    return ang >= CORNER_MIN_DEG && ang <= 120 && Math.min(dist(a, p), dist(p, b)) >= 2 * LEG_MIN + 10;
+  });
+}
+
+/** Kanten eines Vielecks (gegen den Uhrzeigersinn) mit Richtung 0…180° und Länge */
+function zoneEdges(zone: V[]): { a: V; b: V; dirDeg: number; length: number }[] {
+  const z = ensureCCW(zone);
+  return z.map((a, i) => {
+    const b = z[(i + 1) % z.length];
+    return { a, b, dirDeg: norm180((Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI), length: dist(a, b) };
+  });
+}
+
 /** Winkel mit dem Knie an der Ecke `at`: Schenkel entlang der Kanten der Ecke (nur Straßen oder alle) */
 function cornerElls(inp: EnsembleInput, at: V, area: V[], soft: { q: V[]; g: number }[], d: number, needFoot: number, streetsOnly: boolean): Omit<EnsembleHouse, 'role' | 'floors'>[] {
   const dep = (deg: number) => depthFor(inp, deg);
-  const reach = d + inp.depth + CORNER_REACH;
-  const es = inp.site.edges.filter((e) => (!streetsOnly || e.kind === 'street') && Math.min(dist(e.a, at), dist(e.b, at)) < 1);
+  const es = (streetsOnly ? inp.site.edges.filter((e) => e.kind === 'street') : zoneEdges(inp.zone)).filter((e) => Math.min(dist(e.a, at), dist(e.b, at)) < 1);
   const out: Omit<EnsembleHouse, 'role' | 'floors'>[] = [];
+  // spitze Ecken: die bebaubare Ecke liegt um 1/sin(α/2) weiter innen, das Knie dazu noch um die eingerückten Meter
+  const opening = es.length === 2 ? Math.min(Math.abs(norm180(es[0].dirDeg - es[1].dirDeg)), 180 - Math.abs(norm180(es[0].dirDeg - es[1].dirDeg))) : 90;
+  const reach = (d + inp.depth) / Math.max(0.5, Math.sin(((opening < 90 ? opening : 180 - opening) * Math.PI) / 360) * Math.SQRT2) + CORNER_REACH + (opening < 85 ? KNEE_SHIFTS[KNEE_SHIFTS.length - 1] : 0);
   // Knie nach innen nur an schiefen Ecken (rechtwinklig passt der Winkel schon an der Ecke)
   const skew = es.length === 2 && Math.abs(90 - Math.min(Math.abs(norm180(es[0].dirDeg - es[1].dirDeg)), 180 - Math.abs(norm180(es[0].dirDeg - es[1].dirDeg)))) > 5;
   const shifts = !streetsOnly && skew ? KNEE_SHIFTS : [0];
@@ -342,6 +546,7 @@ function cornerElls(inp: EnsembleInput, at: V, area: V[], soft: { q: V[]; g: num
     const t = Math.abs(eT - t0) < Math.abs(eT - t1) ? t0 + w / 2 + 0.05 : t1 - w / 2 - 0.05;
     out.push(...ells(area, soft, inp.trees, e.dirDeg, [t], es.filter((o) => o !== e).map((o) => o.dirDeg).concat(norm180(e.dirDeg + 90)), dep, needFoot, inwardOf(area, e), shifts).filter((c) => dist(c.points[1], at) <= reach && (streetsOnly || dist(c.points[1], c.points[2]) >= LEG_MIN)));
   }
+  if (skew) out.push(...miterElls(inp, at, area, soft, needFoot).filter((c) => dist(c.points[1], at) <= reach));
   return out;
 }
 
@@ -388,7 +593,9 @@ function candidates(inp: EnsembleInput, role: Role, placed: Placed, f: number, n
   };
   const fl = floorsOf(role);
   const d = inp.setback(H(inp, fl));
-  const area = inp.areaFor(d, role.kind === 'firewall');
+  // Winkel an einer Ecke mit Brandwand: bündig an die Brandwand (Anbau, §12.15)
+  const atFirewall = role.kind === 'corner' && !!role.at && inp.site.edges.some((e) => e.kind === 'firewall' && Math.min(dist(e.a, role.at!), dist(e.b, role.at!)) < 1);
+  const area = inp.areaFor(d, role.kind === 'firewall' || atFirewall);
   if (!area || area.length < 3) return [];
   const soft = placed.solids.map((q) => ({ q, g: d + MARGIN }));
   const lenFor = (w: number) => Math.max(SLAB_MIN, Math.min(SLAB_MAX, need / Math.max(1, fl) / w));
@@ -672,6 +879,40 @@ function wrapSlabs(inp: EnsembleInput, e: Pick<Ensemble, 'houses' | 'gfa'>): { h
   return out;
 }
 
+/**
+ * Teilungen einer großen Zone in Baufelder (§12.12): quer zur längsten Straße (sonst zur längsten Kante), gleich breite Felder
+ * mit einer Grünfuge von zwei Abstandsflächen der höchsten Stufe dazwischen. Je Teilung die Felder mit ihrem Streifen (für das
+ * Zuschneiden der bebaubaren Fläche).
+ */
+function fieldSplits(inp: EnsembleInput): { zone: V[]; rect: V[] }[][] {
+  const zone = ensureCCW(inp.zone);
+  const za = polygonArea(zone);
+  if (za < SPLIT_AREA) return [];
+  const streets = inp.site.edges.filter((e) => e.kind === 'street');
+  const ref = (streets.length ? streets : inp.site.edges).reduce((a, b) => (b.length > a.length ? b : a));
+  const u = dirOf(ref.dirDeg), n = nrmOf(ref.dirDeg);
+  const us = zone.map((p) => dot(p, u)), vs = zone.map((p) => dot(p, n));
+  const u0 = Math.min(...us), u1 = Math.max(...us), v0 = Math.min(...vs) - 50, v1 = Math.max(...vs) + 50;
+  const G = 2 * inp.setback(H(inp, inp.hi)) + 1;
+  const out: { zone: V[]; rect: V[] }[][] = [];
+  for (const k of [2, 3]) {
+    if (u1 - u0 < k * FIELD_MIN + (k - 1) * G) continue;
+    const cuts = Array.from({ length: k + 1 }, (_, i) => u0 + ((u1 - u0) * i) / k);
+    const fields: { zone: V[]; rect: V[] }[] = [];
+    for (let i = 0; i < k; i++) {
+      const a = i === 0 ? u0 - 50 : cuts[i] + G / 2;
+      const b = i === k - 1 ? u1 + 50 : cuts[i + 1] - G / 2;
+      const P = (x: number, y: number) => add(mul(u, x), mul(n, y));
+      const rect = ensureCCW([P(a, v0), P(b, v0), P(b, v1), P(a, v1)]);
+      const f = clipPolygon(zone, rect);
+      if (f.length < 3 || polygonArea(f) < 0.15 * za) break;
+      fields.push({ zone: ensureCCW(f), rect });
+    }
+    if (fields.length === k) out.push(fields);
+  }
+  return out;
+}
+
 const signature = (e: { houses: EnsembleHouse[] }) =>
   e.houses
     .map((h) => `${h.role.kind}:${h.kind}`)
@@ -687,7 +928,7 @@ export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): 
   const B = opts.beam ?? 6;
   const C = opts.perRole ?? 3;
   const maxHouses = opts.maxHouses ?? 5;
-  const roles = ensembleRoles(inp);
+  const roles = ensembleRoles({ ...inp, zone: inp.zone });
   const zoneArea = polygonArea(inp.zone);
   const finals: Ensemble[] = [];
   let states = 0, cands = 0;
@@ -803,6 +1044,44 @@ export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): 
     };
     push(s.houses, s.gfa);
   }
+  // offener Block aus Winkeln (§12.14): geometrisch gesetzt, Geschosse nach dem Ziel
+  for (const v of blockFigures(inp)) {
+    const { score, detail } = scoreBuildings(inp, v.houses.map(asSiteBuilding), v.houses.map((h) => h.floors), v.gfa, false);
+    finals.push({ houses: v.houses, gfa: v.gfa, score, detail });
+  }
+  // Baufelder (§12.12): große Zonen quer zur Hauptrichtung in zwei oder drei Felder mit Grünfuge teilen, je Feld eine eigene
+  // Suche (eigene Ecken an der Fuge), die besten Felder kombiniert und als Ganzes bewertet
+  if (!opts.noSplit)
+    for (const fields of fieldSplits(inp)) {
+      const sumFa = fields.reduce((t, f) => t + polygonArea(f.zone), 0);
+      const subs = fields.map((f) => {
+        const fa = polygonArea(f.zone);
+        const r = ensembleSearch(
+          {
+            ...inp,
+            zone: f.zone,
+            target: (inp.target * fa) / sumFa,
+            areaFor: (d, flush) => {
+              const a = inp.areaFor(d, flush);
+              if (!a) return null;
+              const c = clipPolygon(ensureCCW(a), f.rect);
+              return c.length >= 3 && polygonArea(c) > 50 ? c : null;
+            },
+          },
+          { ...opts, noSplit: true, keep: FIELD_KEEP },
+        );
+        states += r.stats.states;
+        cands += r.stats.candidates;
+        return r.ensembles;
+      });
+      if (subs.some((x) => !x.length)) continue;
+      let combos: { houses: EnsembleHouse[]; gfa: number }[] = [{ houses: [], gfa: 0 }];
+      for (const list of subs) combos = combos.flatMap((c) => list.map((e) => ({ houses: [...c.houses, ...e.houses], gfa: c.gfa + e.gfa })));
+      for (const c of combos) {
+        const { score, detail } = scoreBuildings(inp, c.houses.map(asSiteBuilding), c.houses.map((h) => h.floors), c.gfa, false);
+        finals.push({ houses: c.houses, gfa: c.gfa, score, detail });
+      }
+    }
   finals.sort((a, b) => a.score - b.score);
   // Riegel → Winkel für die besten (§12.7): Varianten neben die Vorlagen, dann neu ordnen
   for (const e of finals.slice(0, WRAP_TOP)) {
