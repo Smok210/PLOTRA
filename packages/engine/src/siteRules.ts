@@ -1162,9 +1162,17 @@ function spaceGeom(r: SiteRaster, buildings: readonly SiteBuilding[]): SpaceGeom
  */
 function roomsOf(g: Uint8Array, D: Float32Array, nx: number, ny: number, cell: number): { area: number; peak: number; convex: number; enclosed: number }[] {
   const N = nx * ny;
-  const idx: number[] = [];
-  for (let k = 0; k < N; k++) if (g[k] === FREE) idx.push(k);
-  idx.sort((a, b) => D[b] - D[a]);
+  // freie Zellen nach Abstand absteigend (Eimer zu 1/8 Zelle statt Vergleichssortierung)
+  let maxD = 0, nFree = 0;
+  for (let k = 0; k < N; k++) if (g[k] === FREE) { nFree++; if (D[k] > maxD) maxD = D[k]; }
+  const Q = 8;
+  const nb = Math.ceil(maxD * Q) + 2;
+  const bucket = (k: number) => nb - 1 - Math.min(nb - 1, Math.round(D[k] * Q));
+  const start = new Int32Array(nb + 1);
+  for (let k = 0; k < N; k++) if (g[k] === FREE) start[bucket(k) + 1]++;
+  for (let i = 1; i <= nb; i++) start[i] += start[i - 1];
+  const idx = new Int32Array(nFree);
+  for (let k = 0; k < N; k++) if (g[k] === FREE) idx[start[bucket(k)]++] = k;
   const parent = new Int32Array(N).fill(-1);
   const peak = new Float32Array(N);
   const size = new Int32Array(N);
@@ -1175,25 +1183,32 @@ function roomsOf(g: Uint8Array, D: Float32Array, nx: number, ny: number, cell: n
     }
     return k;
   };
-  for (const k of idx) {
+  const rs = [0, 0, 0, 0];
+  for (let t = 0; t < nFree; t++) {
+    const k = idx[t];
     const i = k % nx, j = (k / nx) | 0;
-    const roots: number[] = [];
-    for (const m of [i > 0 ? k - 1 : -1, i < nx - 1 ? k + 1 : -1, j > 0 ? k - nx : -1, j < ny - 1 ? k + nx : -1]) {
+    let nr = 0;
+    for (let q = 0; q < 4; q++) {
+      const m = q === 0 ? (i > 0 ? k - 1 : -1) : q === 1 ? (i < nx - 1 ? k + 1 : -1) : q === 2 ? (j > 0 ? k - nx : -1) : j < ny - 1 ? k + nx : -1;
       if (m < 0 || parent[m] < 0) continue;
       const r = find(m);
-      if (!roots.includes(r)) roots.push(r);
+      let seen = false;
+      for (let u = 0; u < nr; u++) if (rs[u] === r) seen = true;
+      if (!seen) rs[nr++] = r;
     }
-    if (!roots.length) {
+    if (!nr) {
       parent[k] = k;
       peak[k] = D[k];
       size[k] = 1;
       continue;
     }
-    roots.sort((a, b) => peak[b] - peak[a]);
-    const main = roots[0];
+    let main = rs[0];
+    for (let u = 1; u < nr; u++) if (peak[rs[u]] > peak[main]) main = rs[u];
     parent[k] = main;
     size[main]++;
-    for (const r of roots.slice(1)) {
+    for (let u = 0; u < nr; u++) {
+      const r = rs[u];
+      if (r === main) continue;
       if (D[k] >= ROOM_NECK * Math.min(peak[main], peak[r])) {
         parent[r] = main;
         size[main] += size[r];
@@ -1201,32 +1216,39 @@ function roomsOf(g: Uint8Array, D: Float32Array, nx: number, ny: number, cell: n
     }
   }
   // Räume mit Radius ≥ ROOM_MIN_PEAK; Konvexität aus den Zeilenenden der zugewiesenen Zellen
-  const byRoot = new Map<number, { lo: Map<number, number>; hi: Map<number, number>; n: number; b: number; o: number }>();
-  for (const k of idx) {
+  const slot = new Map<number, number>();
+  const rooms: { r: number; lo: Int32Array; hi: Int32Array; n: number; b: number; o: number }[] = [];
+  for (let t = 0; t < nFree; t++) {
+    const k = idx[t];
     const r = find(k);
     if (peak[r] < ROOM_MIN_PEAK) continue;
-    let e = byRoot.get(r);
-    if (!e) byRoot.set(r, (e = { lo: new Map(), hi: new Map(), n: 0, b: 0, o: 0 }));
+    let si = slot.get(r);
+    if (si === undefined) {
+      si = rooms.length;
+      slot.set(r, si);
+      rooms.push({ r, lo: new Int32Array(ny).fill(nx), hi: new Int32Array(ny).fill(-1), n: 0, b: 0, o: 0 });
+    }
+    const e = rooms[si];
     const i = k % nx, j = (k / nx) | 0;
     e.n++;
     // Rand des Raums: an Häusern (gefasst) oder am Zonenrand (offen)
-    for (const m of [i > 0 ? k - 1 : -1, i < nx - 1 ? k + 1 : -1, j > 0 ? k - nx : -1, j < ny - 1 ? k + nx : -1]) {
-      if (m < 0) continue;
-      if (g[m] === BLOCKED) e.b++;
-      else if (g[m] === OUTSIDE) e.o++;
-    }
-    if (!e.lo.has(j) || i < e.lo.get(j)!) e.lo.set(j, i);
-    if (!e.hi.has(j) || i > e.hi.get(j)!) e.hi.set(j, i);
+    if (i > 0) { const v = g[k - 1]; if (v === BLOCKED) e.b++; else if (v === OUTSIDE) e.o++; }
+    if (i < nx - 1) { const v = g[k + 1]; if (v === BLOCKED) e.b++; else if (v === OUTSIDE) e.o++; }
+    if (j > 0) { const v = g[k - nx]; if (v === BLOCKED) e.b++; else if (v === OUTSIDE) e.o++; }
+    if (j < ny - 1) { const v = g[k + nx]; if (v === BLOCKED) e.b++; else if (v === OUTSIDE) e.o++; }
+    if (i < e.lo[j]) e.lo[j] = i;
+    if (i > e.hi[j]) e.hi[j] = i;
   }
   const out: { area: number; peak: number; convex: number; enclosed: number }[] = [];
-  for (const [r, e] of byRoot) {
+  for (const e of rooms) {
     const pts: V[] = [];
-    for (const [j, l] of e.lo) {
-      const h = e.hi.get(j)!;
+    for (let j = 0; j < ny; j++) {
+      if (e.hi[j] < 0) continue;
+      const l = e.lo[j], h = e.hi[j];
       pts.push({ x: l, y: j }, { x: l, y: j + 1 }, { x: h + 1, y: j }, { x: h + 1, y: j + 1 });
     }
     const ha = Math.abs(polygonArea(convexHull(pts)));
-    out.push({ area: e.n * cell * cell, peak: peak[r], convex: ha > 0 ? Math.min(1, e.n / ha) : 1, enclosed: e.b + e.o ? e.b / (e.b + e.o) : 0 });
+    out.push({ area: e.n * cell * cell, peak: peak[e.r], convex: ha > 0 ? Math.min(1, e.n / ha) : 1, enclosed: e.b + e.o ? e.b / (e.b + e.o) : 0 });
   }
   return out.sort((a, b) => b.area - a.area);
 }

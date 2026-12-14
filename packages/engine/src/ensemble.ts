@@ -895,7 +895,7 @@ function fieldSplits(inp: EnsembleInput): { zone: V[]; rect: V[] }[][] {
   const u0 = Math.min(...us), u1 = Math.max(...us), v0 = Math.min(...vs) - 50, v1 = Math.max(...vs) + 50;
   const G = 2 * inp.setback(H(inp, inp.hi)) + 1;
   const out: { zone: V[]; rect: V[] }[][] = [];
-  for (const k of [2, 3]) {
+  for (const k of u1 - u0 > 3 * FIELD_MIN * 1.6 ? [2, 3] : [2]) {
     if (u1 - u0 < k * FIELD_MIN + (k - 1) * G) continue;
     const cuts = Array.from({ length: k + 1 }, (_, i) => u0 + ((u1 - u0) * i) / k);
     const fields: { zone: V[]; rect: V[] }[] = [];
