@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { regenerateBuilding } from '../src/generate.js';
 import { DEFAULT_UNIT_DISTRIBUTION } from '../src/index.js';
-import { officeBlockLayouts } from '../src/officeRooms.js';
+import { asrBasins, asrMenWc, asrToilets, officeBlockLayouts } from '../src/officeRooms.js';
 import { unreachableRooms } from './support/officeAccess.js';
 
 const P = (a: number[][]) => a.map(([x, y]) => ({ x: x!, y: y! }));
@@ -45,4 +45,14 @@ describe('Prüfstand Zugang Büro (Dok. 121)', () => {
           }
         }
     });
+});
+
+describe('ASR A4.1 Tabelle 2 (Dok. 123 §1.1, niedrige Gleichzeitigkeit)', () => {
+  it('Toiletten/Urinale und Handwaschbecken je Geschlecht', () => {
+    expect([5, 10, 11, 25, 26, 50, 51, 75, 76, 100, 130, 250, 251, 280].map(asrToilets)).toEqual([1, 1, 2, 2, 3, 3, 5, 5, 6, 6, 7, 11, 12, 12]);
+    expect([10, 50, 51, 100, 190, 250, 340].map(asrBasins)).toEqual([1, 1, 2, 2, 3, 4, 5]);
+  });
+  it('Herren: mindestens ein Drittel Toiletten', () => {
+    for (const n of [1, 2, 3, 5, 6, 11]) expect(asrMenWc(n)).toBeGreaterThanOrEqual(n / 3);
+  });
 });

@@ -522,10 +522,54 @@ export function generateCandidates(zoneIn: V[], opts: CandidateOptions): Layout[
   // Zeilenschar: parallele Zeilen im Inneren der Zone (Plan 66, P2)
   if (opts.allowed.has('slab') && opts.rowSchemes !== false) for (const l of rowLayouts(zone, opts)) push(l);
   if (opts.allowed.has('point')) for (const l of pointOnlyLayouts(ctx, opts)) push(l);
+  // Büro: Atriumhaus (Nutzer 15.12.2026: „Flachbau mit Lichthof“) – kompakter Block mit Lichthof in der Mitte der Zone
+  if (opts.allowed.has('O') && officeSpec(opts.inputs.use)?.workplaces) for (const l of atriumLayouts(ctx, opts)) push(l);
   // Öffnungen (Dok. 66 P3): Ringe, U, L und lange Zeilen mit einem Durchgang als zusätzliche Varianten
   // nur mit Variation (Klick auf „Generieren“): ohne bleibt das bisher beste Layout das Ergebnis
   if (perimeterShapes.length && opts.variants) for (const l of openingVariants(ctx, layouts.slice(), opts)) push(l);
   return layouts;
+}
+
+/** lichte Weiten des Lichthofs (m): mindestens 12 m für Tageslicht in den Innenzonen, bis 18 m */
+const ATRIUM_COURTS = [12, 15, 18, 24];
+
+/**
+ * Atriumhäuser für Büro (Dok. 121): ein freistehender Ring um einen Lichthof (12–18 m lichte Weite, glasgedeckt oder offen), parallel
+ * zur längsten Zonenseite und mittig in der Zone. Außenmaß = 2 × Tiefe + Hof (Hof quadratisch bis 2 : 1); die Bewertung wählt nach Fläche und A/V. Die Hofbreite folgt nicht den Abstandsflächen (Lichthof im eigenen Gebäude).
+ */
+function atriumLayouts(ctx: ZoneCtx, opts: CandidateOptions): Layout[] {
+  const w = opts.depth.O;
+  const zone = ctx.zone;
+  let k = 0;
+  for (let i = 1; i < zone.length; i++) if (ctx.sideLen[i] > ctx.sideLen[k]) k = i;
+  const ex = ctx.dirs[k], ey = perp(ex);
+  // Schwerpunkt der Zone
+  let A = 0, cx = 0, cy = 0;
+  for (let i = 0; i < zone.length; i++) {
+    const p = zone[i], q = zone[(i + 1) % zone.length], c = p.x * q.y - q.x * p.y;
+    A += c; cx += (p.x + q.x) * c; cy += (p.y + q.y) * c;
+  }
+  if (Math.abs(A) < 1e-6) return [];
+  const C = v(cx / (3 * A), cy / (3 * A));
+  const out: Layout[] = [];
+  // lichte Hofmaße längs (ex) und quer (ey): quadratisch bis gestreckt; Außenmaß = 2 × Tiefe + Hof
+  for (const cx0 of ATRIUM_COURTS)
+    for (const cy0 of ATRIUM_COURTS) {
+      if (cy0 > cx0) continue;
+      const X = 2 * w + cx0, Y = 2 * w + cy0;
+      for (const [ax, ay] of [[ex, ey], [ey, mul(ex, -1)]] as const) {
+        const hx = (X - w) / 2, hy = (Y - w) / 2;
+        const ring = [add(C, add(mul(ax, -hx), mul(ay, -hy))), add(C, add(mul(ax, hx), mul(ay, -hy))), add(C, add(mul(ax, hx), mul(ay, hy))), add(C, add(mul(ax, -hx), mul(ay, hy)))];
+        const outer = [add(C, add(mul(ax, -X / 2), mul(ay, -Y / 2))), add(C, add(mul(ax, X / 2), mul(ay, -Y / 2))), add(C, add(mul(ax, X / 2), mul(ay, Y / 2))), add(C, add(mul(ax, -X / 2), mul(ay, Y / 2)))];
+        if (!polygonInside(outer, zone, 0.1)) continue;
+        const blocks = segmentCached(ctx, ring, true, w, opts);
+        if (!blocks) continue;
+        const b = makeBuilding('O', [...ring, ring[0]], true, w, blocks);
+        if (buildingInside(b, zone, ctx.obstacles, ctx.clearance)) out.push({ buildings: [b] });
+        if (cx0 === cy0) break;
+      }
+    }
+  return out;
 }
 
 /** Durchgänge je Layout höchstens; Schnittlagen auf der längsten Seite (Anteil der Seitenlänge, Mitte zuerst). */

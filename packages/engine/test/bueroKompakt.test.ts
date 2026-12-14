@@ -42,4 +42,18 @@ describe('Bürokörper kompakt (A/V)', () => {
       expect(av(gen(Z, 'office'))).toBeLessThan(av(gen(Z, 'apartments')));
     });
   }
+  // Lichthof-Bürohaus (Dok. 121, 15.12.2026): Außenmaß = 2 × Tiefe + Hof 12–24 m – kein Blockrand-Ring mit Innenhof von 40 m
+  for (const [w, h] of [[70, 60], [90, 70], [60, 60]] as const)
+    it(`${w} × ${h}: Ring im Büro ist ein Atriumhaus mit Lichthof 12–24 m`, () => {
+      const objs = gen(R(w, h), 'office', { pointHouseBuildings: false, slabBuildings: false, lShapedBuildings: false, uShapedBuildings: false, oShapedBuildings: true, targetFloorAreaRatio: 1.2, averageNumberOfFloorsMin: 2, averageNumberOfFloorsMax: 4 }) as unknown as { footprint: { points: { x: number; y: number }[]; width: number } }[];
+      expect(objs.length).toBeGreaterThan(0);
+      for (const b of objs) {
+        const xs = b.footprint.points.map((p) => p.x), ys = b.footprint.points.map((p) => p.y);
+        // Mittellinie des Rings: lichter Hof = Mittelmaß − Tiefe
+        for (const d of [Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)]) {
+          expect(d - b.footprint.width).toBeGreaterThanOrEqual(12 - 0.2);
+          expect(d - b.footprint.width).toBeLessThanOrEqual(24 + 0.2);
+        }
+      }
+    });
 });

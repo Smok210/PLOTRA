@@ -275,7 +275,22 @@ export function officeZoneFrames(zonesIn: readonly OfficeZoneIn[], cores: readon
  * `axes`: Stützenmitten – die Ausbaumodule (Zellwände, Glasfelder) laufen dann vom Stützenraster aus statt vom Zonenanfang
  * (Nutzer 14.12.2026: „Innenwände nur an die 1,35-m-Teilung anschließend“). Ohne `axes` (Raumprogramm, eigene Zellen) ab u = 0.
  */
-export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: readonly V[][], grid = OFFICE_GRID, neighbours: readonly OfficeNeighbour[] = [], cells?: ReadonlyMap<number, readonly PlannedCell[]>, axes: readonly V[] = [], sanitary: readonly boolean[] = [], fitOut?: OfficeFitOut, centre?: V): OfficeLayout {
+/** ASR A4.1 Tabelle 2, niedrige Gleichzeitigkeit: Toiletten bzw. Urinale je Geschlecht (Dok. 123 §1.1) */
+export function asrToilets(perSex: number): number {
+  const T: [number, number][] = [[10, 1], [25, 2], [50, 3], [75, 5], [100, 6], [130, 7], [160, 8], [190, 9], [220, 10], [250, 11]];
+  for (const [n, c] of T) if (perSex <= n) return c;
+  return 11 + Math.ceil((perSex - 250) / 30);
+}
+/** ASR A4.1 Tabelle 2: Handwaschgelegenheiten je Geschlecht */
+export function asrBasins(perSex: number): number {
+  const T: [number, number][] = [[50, 1], [100, 2], [190, 3], [250, 4]];
+  for (const [n, c] of T) if (perSex <= n) return c;
+  return 4 + Math.ceil((perSex - 250) / 90);
+}
+/** Herren: mindestens ein Drittel der Plätze als Toilette, der Rest Urinale (ASR A4.1 Nr. 5.2) */
+export const asrMenWc = (places: number): number => Math.max(1, Math.ceil(places / 3));
+
+export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: readonly V[][], grid = OFFICE_GRID, neighbours: readonly OfficeNeighbour[] = [], cells?: ReadonlyMap<number, readonly PlannedCell[]>, axes: readonly V[] = [], sanitary: readonly boolean[] = [], fitOut?: OfficeFitOut, centre?: V, floorSanitary = false): OfficeLayout {
   const zonesIn = applyFitOut(zonesIn0, fitOut, centre);
   const { inset, coreQ, nbQ } = prepareZones(zonesIn, cores, neighbours);
   /** Sanitärkern (Blockrand-Ecke ohne Treppe) je Eintrag von coreQ */
@@ -344,12 +359,14 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
   type ZoneT = (typeof inset)[number];
   /** WC-Anlage je Mittelzone: 'both' = Damen + Herren, 'D'/'H' = eine Hälfte (Anlage über den Kern hinweg geteilt) */
   const wcZones = new Map<ZoneT, 'both' | 'D' | 'H'>();
-  /** WC-Zahl je Geschlecht nach ASR A4.1 (vereinfacht): ≤ 10 → 1, ≤ 25 → 2, ≤ 50 → 3, ≤ 75 → 4, sonst je 25 eine mehr */
-  const wcCount = (persons: number) => { const ps = Math.ceil(persons / 2); return ps <= 10 ? 1 : ps <= 25 ? 2 : ps <= 50 ? 3 : ps <= 75 ? 4 : 4 + Math.ceil((ps - 75) / 25); };
-  /** Achsen der WC-Anlage: Damen (Kabinen 1,0 m + Vorraum 1,35 m) und Herren (eine Kabine weniger, Urinale 0,7 m) */
+  /** Toiletten/Urinale je Geschlecht nach ASR A4.1 Tabelle 2, niedrige Gleichzeitigkeit (Büro) – Dok. 123 §1.1 */
+  const wcCount = (persons: number) => asrToilets(Math.ceil(persons / 2));
+  /** Achsen der WC-Anlage: Damen (Kabinen 1,0 m + Vorraum mit Handwaschbecken) und Herren (≥ 1/3 Toiletten, Rest Urinale 0,7 m) */
   const wcAxes = (persons: number): [number, number] => {
-    const n = wcCount(persons);
-    return [Math.max(2, Math.ceil((n * 1.0 + 1.35) / grid)), Math.max(2, Math.ceil((Math.max(1, n - 1) * 1.0 + 0.7 * n + 1.35) / grid))];
+    const n = wcCount(persons), hw = asrBasins(Math.ceil(persons / 2));
+    const vor = Math.max(1.35, 0.7 * hw + 0.6);
+    const m = asrMenWc(n);
+    return [Math.max(2, Math.ceil((n * 1.0 + vor) / grid)), Math.max(2, Math.ceil((m * 1.0 + 0.7 * (n - m) + vor) / grid))];
   };
   {
     const all = inset.filter((z) => z.kind === 'Middle' && zoneFrame(z).f.L >= 2 * grid - 1e-6);
@@ -417,19 +434,24 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
   // Teeküche und Kopierraum – Fassadenzellen am Kern (Strang am Kernschacht), vom Kern weg gezählt. Nur ohne Sanitärkern und ohne Programm.
   type CellSvc = { kind: OfficeRoomKind; name?: string; men?: boolean };
   const cellSvc = new Map<ZoneT, { end: 0 | 1; list: CellSvc[] }>();
-  if (!wcZones.size && !coreSan.some(Boolean) && !cells?.size) {
+  // Teeküche und Kopie auch dann, wenn die WCs im Sanitärkern liegen (Blockrand): dann zuerst an den Sanitärkernen (gleicher Schacht)
+  const wcInCells = !coreSan.some(Boolean) && !floorSanitary;
+  if (!wcZones.size && !svcZones.size && !cells?.size) {
     let kitchens = Math.ceil(floorPersons / 60), copies = Math.ceil(floorPersons / 80), sets = 0;
     const touchEnd = (z: ZoneT, cq: readonly V[]): 0 | 1 | null => {
       const { f } = zoneFrame(z);
       const hit = (u: number) => [0.3, 0.5, 0.7].some((k) => pointInRing(at(f, u, f.D * k), cq));
       return hit(-0.4) ? 0 : hit(f.L + 0.4) ? 1 : null;
     };
-    for (const cq of coreQ) {
+    const order = coreQ.map((cq, i) => ({ cq, san: !!coreSan[i] })).sort((a, b) => Number(b.san) - Number(a.san));
+    for (const { cq } of order) {
+      if (!wcInCells && kitchens <= 0 && copies <= 0) break;
       const adj = inset.filter((z) => z.kind === 'Work' && !cellSvc.has(z) && zoneFrame(z).f.L >= 4 * grid).map((z) => ({ z, end: touchEnd(z, cq) })).filter((x) => x.end !== null) as { z: ZoneT; end: 0 | 1 }[];
-      if (!adj.length || sets >= wcSets) continue;
+      if (!adj.length || (wcInCells && sets >= wcSets)) continue;
       sets++;
       const lists: CellSvc[][] = adj.length >= 2 ? [[], []] : [[]];
-      if (floorPersons <= 10) lists[0]!.push({ kind: 'wc', name: 'WC' });
+      if (!wcInCells) {}
+      else if (floorPersons <= 10) lists[0]!.push({ kind: 'wc', name: 'WC' });
       else { lists[0]!.push({ kind: 'wc', name: 'WC D' }); lists[lists.length - 1]!.push({ kind: 'wc', name: 'WC H', men: true }); }
       if (kitchens-- > 0) lists[0]!.push({ kind: 'kitchen' });
       if (copies-- > 0) lists[lists.length - 1]!.push({ kind: 'copy' });
@@ -716,10 +738,12 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
           const a0 = u0 + INNER_WALL / 2, a1 = u1 - INNER_WALL / 2, vF = 0.05, vC = f.D - INNER_WALL / 2;
           if (svc.kind === 'wc') {
             // Kabinen 1,0 m an der Fassade (Fenster über der Kabinenreihe), Urinale an der Seitenwand, Waschtische am Vorraum zur Tür
-            const nC = Math.max(1, Math.floor((a1 - a0 - (svc.men ? 0 : 0.1)) / 1.0));
-            const nCab = svc.men ? Math.max(1, nC - 1) : nC;
+            // Zahl nach ASR A4.1 (Belegung des Geschosses), begrenzt durch die Zellbreite bzw. die Seitenwand
+            const need = wcCount(floorPersons);
+            const fitC = Math.max(1, Math.floor((a1 - a0 - 0.1) / 1.0));
+            const nCab = Math.min(fitC, svc.men ? asrMenWc(need) : need);
             for (let k = 0; k < nCab; k++) put('wc', a0 + 0.5 + k * 1.0, vF, inV, 0.4, 0.7);
-            if (svc.men) for (let k = 0; k < Math.min(3, Math.floor((f.D - 2.6) / 0.7)); k++) put('urinal', a1, 1.6 + 0.35 + k * 0.7, mul(inU, -1), 0.4, 0.35);
+            if (svc.men) for (let k = 0; k < Math.min(need - asrMenWc(need), Math.floor((f.D - 2.6) / 0.7)); k++) put('urinal', a1, 1.6 + 0.35 + k * 0.7, mul(inU, -1), 0.4, 0.35);
             put('waschtisch', a0, vC - 1.4, inU, 0.6, 0.45);
           } else if (svc.kind === 'kitchen') {
             put('kuechenzeile', a0, Math.min(f.D - 1.4, 3.6) / 2 + 0.1, inU, Math.min(f.D - 1.4, 3.6), 0.6);
@@ -834,16 +858,24 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
       const inner = (a: number, b: number) => [lo + INNER_WALL / 2 + a, hi - INNER_WALL / 2 - b] as const;
       if (svc.kind === 'wc') {
         // Kabinen an der Wand gegenüber der Tür, ab dem Kern; Urinale dahinter; Waschtische beim Vorraum an der Stirnwand
-        const cab = svc.men ? Math.max(1, wcN - 1) : wcN;
+        const cab = svc.men ? asrMenWc(wcN) : wcN;
+        const nUr = svc.men ? wcN - cab : 0;
         const [i0, i1] = inner(0, 0);
         const dir = coreEnd ? -1 : 1;
         let x = coreEnd ? i1 : i0;
         for (let k = 0; k < cab && Math.abs(x - (coreEnd ? i0 : i1)) > 1.0; k++) { atWall('wc', x + (dir * 0.5), dv, 0.4, 0.6, 0.05); x += dir * 1.0; }
-        if (svc.men) for (let k = 0; k < wcN && Math.abs(x - (coreEnd ? i0 : i1)) > 1.3; k++) { atWall('urinal', x + (dir * 0.35), dv, 0.4, 0.35, 0.05); x += dir * 0.7; }
+        for (let k = 0; k < nUr && Math.abs(x - (coreEnd ? i0 : i1)) > 1.3; k++) { atWall('urinal', x + (dir * 0.35), dv, 0.4, 0.35, 0.05); x += dir * 0.7; }
         // Waschtisch an der kernfernen Stirnwand, nahe der Türseite
         const uw = coreEnd ? i0 : i1;
         const vw = dv < f.D / 2 ? Math.min(f.D - 0.4, 0.3 + DOOR_W + 0.35) : Math.max(0.4, f.D - 0.3 - DOOR_W - 0.35);
-        if (f.D >= 2.4) atEnd('waschtisch', uw, coreEnd ? 1 : -1, vw, 0.6, 0.45);
+        // Handwaschbecken nach ASR A4.1 Tabelle 2 (je Geschlecht), an der Stirnwand von der Türseite weg gereiht
+        const nHw = asrBasins(Math.ceil(persons / 2));
+        const step = dv < f.D / 2 ? 0.7 : -0.7;
+        for (let k = 0; k < nHw && f.D >= 2.4; k++) {
+          const vk = vw + k * step;
+          if (vk < 0.35 || vk > f.D - 0.35) break;
+          atEnd('waschtisch', uw, coreEnd ? 1 : -1, vk, 0.6, 0.45);
+        }
       } else if (svc.kind === 'kitchen') {
         // Teeküche: Zeile an der Wand gegenüber der Tür, Stehtisch davor, wenn Platz
         const [i0, i1] = inner(0.1, 0.1);
@@ -1259,6 +1291,8 @@ export function officeBlockLayouts(meshDatas: readonly MeshLike[], floor: number
   const per = new Map(blocks.map((bi) => [bi, officeZonesOf(meshDatas, floor, [bi])]));
   // Flügel nach Himmelsrichtung vom Mittelpunkt des ganzen Geschosses (nicht des Abschnitts – ein Ring besteht aus zwei Hälften)
   const centre = zonesCentre([...per.values()].flatMap((o) => o.zones.filter((z) => z.kind === 'Work')));
+  // Sanitärkerne irgendwo im Geschoss (Blockrand: Sanitärecken in der anderen Ringhälfte) – dann keine WC-Zellen zusätzlich
+  const floorSanitary = [...per.values()].some((o) => o.sanitary.some(Boolean));
   for (const bi of blocks) {
     const own = per.get(bi)!;
     const neighbours: OfficeNeighbour[] = [];
@@ -1268,7 +1302,7 @@ export function officeBlockLayouts(meshDatas: readonly MeshLike[], floor: number
       for (const c of o.cores) neighbours.push({ quad: c, draw: false });
     }
     const axes = own.columns.map((c) => mul(c.reduce((q, p) => add(q, p), { x: 0, y: 0 }), 1 / c.length));
-    const lay = officeFloorLayout(own.zones, own.cores, OFFICE_GRID, neighbours, undefined, axes, own.sanitary, fitOut, centre);
+    const lay = officeFloorLayout(own.zones, own.cores, OFFICE_GRID, neighbours, undefined, axes, own.sanitary, fitOut, centre, floorSanitary);
     if (own.columns.length) lay.columns = own.columns;
     if (lay.rooms.length) out.set(bi, lay);
   }
