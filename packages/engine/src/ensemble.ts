@@ -11,7 +11,7 @@
 import { add, dist, dot, ensureCCW, mul, pointInPolygon, polygonArea, sub, type V } from './geometry.js';
 import { distToPolygonBoundary } from './geometry.js';
 import { freeIntervals, type SolitaireTree } from './solitaer.js';
-import { FREE, siteSpace, siteTerms, type SiteBuilding, type SiteContext } from './siteRules.js';
+import { FREE, siteSpace, siteTerms, spaceBound, type SiteBuilding, type SiteContext } from './siteRules.js';
 
 export type RoleKind = 'head' | 'street' | 'corner' | 'firewall' | 'fill';
 export interface Role {
@@ -28,7 +28,7 @@ export interface Role {
   height?: number;
 }
 
-export type HouseKind = 'slab' | 'point' | 'polygon' | 'L' | 'knick' | 'stumpf';
+export type HouseKind = 'slab' | 'point' | 'polygon' | 'L' | 'U' | 'knick' | 'stumpf';
 export interface EnsembleHouse {
   role: Role;
   kind: HouseKind;
@@ -63,10 +63,12 @@ export interface EnsembleInput {
   neighbours: V[][];
   trees: SolitaireTree[];
   /** erlaubte Typologien nach Nutzerwahl (leer = alle) */
-  allowed: { point: boolean; slab: boolean; L: boolean };
+  allowed: { point: boolean; slab: boolean; L: boolean; U?: boolean };
   minKnotDeg: number;
   /** Fläche, auf der Häuser stehen dürfen, je Abstandstiefe (Zone abzüglich Rand, an Straßen bis zur Straßenmitte) */
   areaFor: (d: number, firewallFlush?: boolean) => V[] | null;
+  /** Kopfumrisse in den Fluchten der Spitze (aus dem Kopfpfad), schon an der eingerückten Spitze gelegen */
+  headShapes?: V[][];
 }
 
 export interface EnsembleOptions {
@@ -124,7 +126,8 @@ const REST_COVER = 0.45;
 export function ensembleRoles(inp: Pick<EnsembleInput, 'site' | 'allowed'>): Role[] {
   const { site, allowed } = inp;
   const roles: Role[] = [];
-  const any = allowed.point || allowed.slab || allowed.L;
+  const any = allowed.point || allowed.slab || allowed.L || !!allowed.U;
+  const U = !any || !!allowed.U;
   const pt = !any || allowed.point;
   const slab = !any || allowed.slab;
   const L = !any || allowed.L;
@@ -136,7 +139,7 @@ export function ensembleRoles(inp: Pick<EnsembleInput, 'site' | 'allowed'>): Rol
         break;
       }
   site.edges.forEach((e, i) => {
-    if (e.kind === 'street' && e.length >= SLAB_MIN + 4 && (slab || L)) roles.push({ kind: 'street', id: `strasse${i}`, deg: e.dirDeg, at: mul(add(e.a, e.b), 0.5), edge: { a: e.a, b: e.b, half: e.half, normal: e.normal } });
+    if (e.kind === 'street' && e.length >= SLAB_MIN + 4 && (slab || L || U)) roles.push({ kind: 'street', id: `strasse${i}`, deg: e.dirDeg, at: mul(add(e.a, e.b), 0.5), edge: { a: e.a, b: e.b, half: e.half, normal: e.normal } });
     if (e.kind === 'firewall' && e.length >= 8 && (slab || L)) roles.push({ kind: 'firewall', id: `anbau${i}`, deg: e.dirDeg, at: mul(add(e.a, e.b), 0.5), edge: { a: e.a, b: e.b, half: 0, normal: e.normal }, height: e.neighbourHeight ?? undefined });
   });
   if (L) for (const t of site.triggers) if (t.kind === 'streetCorner') roles.push({ kind: 'corner', id: `ecke@${t.at.x.toFixed(0)},${t.at.y.toFixed(0)}`, at: t.at });
@@ -195,9 +198,16 @@ function slabs(area: V[], soft: { q: V[]; g: number }[], trees: SolitaireTree[],
       const L = Math.min(s1 - s0, len);
       if (L < (kind === 'point' ? w - 0.5 : SLAB_MIN)) continue;
       const starts = s1 - s0 - L < 2 ? [s0] : [s0, s1 - L, (s0 + s1 - L) / 2];
-      for (const a of starts) {
+      const push = (a: number, L: number) => {
         const q = barRect(deg, t, w, a, a + L);
         out.push({ kind, bars: [q], points: kind === 'point' ? [add(mul(d, a + L / 2), mul(n, t))] : [add(mul(d, a), mul(n, t)), add(mul(d, a + L), mul(n, t))], area: L * w });
+      };
+      for (const a of starts) push(a, L);
+      // durchgezogen (Flucht bis an das Ende der freien Strecke, höchstens SLAB_MAX): die Geschosse der Stufe tragen den Überschuss
+      if (kind === 'slab' && s1 - s0 > L + 2) {
+        const F = Math.min(s1 - s0, SLAB_MAX);
+        if (F >= s1 - s0 - 0.01) push(s0, F);
+        else for (const a of [s0, s1 - F]) push(a, F);
       }
     }
   return out;
@@ -305,7 +315,8 @@ function candidates(inp: EnsembleInput, role: Role, placed: Placed, f: number, n
   if (!area || area.length < 3) return [];
   const soft = placed.solids.map((q) => ({ q, g: d + MARGIN }));
   const len = Math.max(SLAB_MIN, Math.min(SLAB_MAX, need / Math.max(1, fl) / w));
-  const any = inp.allowed.point || inp.allowed.slab || inp.allowed.L;
+  const any = inp.allowed.point || inp.allowed.slab || inp.allowed.L || !!inp.allowed.U;
+  const okU = !any || !!inp.allowed.U;
   const okSlab = !any || inp.allowed.slab;
   const okL = !any || inp.allowed.L;
   const okPt = !any || inp.allowed.point;
@@ -313,6 +324,12 @@ function candidates(inp: EnsembleInput, role: Role, placed: Placed, f: number, n
   if (role.kind === 'head') {
     const degs = [...new Set(inp.site.edges.filter((e) => e.kind === 'street' && dist(e.a, role.at!) + dist(e.b, role.at!) < e.length + 60).map((e) => Math.round(e.dirDeg)))].slice(0, 2);
     raw = polygons(area, soft, inp.trees, role.at!, degs.length ? degs : [0], HEAD_DIA).slice(0, 6);
+    // zuerst die Umrisse in den Fluchten (Darmstadt: Fünfeck mit drei Kanten an den drei Straßen)
+    for (const q of inp.headShapes ?? []) {
+      const c = q.reduce((s, p) => add(s, mul(p, 1 / q.length)), { x: 0, y: 0 });
+      if (!q.every((p) => pointInPolygon(p, area) || distToPolygonBoundary(p, area) < 0.3)) continue;
+      raw.unshift({ kind: 'polygon', bars: [q], points: [c], area: polygonArea(q) });
+    }
   } else if (role.kind === 'street' || role.kind === 'firewall') {
     const e = role.edge!;
     const deg = role.deg!;
@@ -321,6 +338,7 @@ function candidates(inp: EnsembleInput, role: Role, placed: Placed, f: number, n
     const edgeT = dot(e.a, nrmOf(deg));
     const t = Math.abs(edgeT - t0) < Math.abs(edgeT - t1) ? t0 + w / 2 + 0.05 : t1 - w / 2 - 0.05;
     if (okSlab) raw.push(...slabs(area, soft, inp.trees, deg, [t], w, len));
+    if (okU && role.kind === 'street') raw.push(...yous(area, soft, inp.trees, deg, t, w, need / fl, inwardOf(area, e)));
     if (okL && role.kind === 'street') raw.push(...ells(area, soft, inp.trees, deg, [t], [norm180(deg + 90), ...streetDegs(inp, deg)], w, need / fl, inwardOf(area, e)));
   } else if (role.kind === 'corner') {
     const at = role.at!;
@@ -341,6 +359,51 @@ function candidates(inp: EnsembleInput, role: Role, placed: Placed, f: number, n
     if (okL) for (const deg of degs.slice(0, 2)) raw.push(...ells(area, soft, inp.trees, deg, spread(area, deg, w, 3), [norm180(deg + 90)], w, need / fl, null));
   }
   return raw.map((h) => ({ ...h, role, floors: fl }));
+}
+
+/**
+ * U aus drei Riegeln: Rücken A an der Flucht (ganze freie Strecke bis SLAB_MAX), zwei Schenkel in Richtung degB an beiden Enden
+ * nach innen (Blockrandabschnitt, offener Hof). Schenkellänge nach Bedarf, je ≥ LEG_MIN.
+ */
+function yous(area: V[], soft: { q: V[]; g: number }[], trees: SolitaireTree[], degA: number, t: number, w: number, need: number, inward: V): Omit<EnsembleHouse, 'role' | 'floors'>[] {
+  const out: Omit<EnsembleHouse, 'role' | 'floors'>[] = [];
+  const dA = dirOf(degA), nA = nrmOf(degA);
+  const degB = norm180(degA + 90);
+  const dB = dirOf(degB), nB = nrmOf(degB);
+  const inp = { area, soft, trees };
+  const sg = dot(inward, dB) >= 0 ? 1 : -1;
+  for (const [s0, s1] of freeIntervals(inp, degA, t, w)) {
+    const span = Math.min(s1 - s0, SLAB_MAX);
+    // der Hof zwischen den Schenkeln: mindestens so breit wie tief (C4), sonst kein U
+    if (span < 2 * w + 2 * LEG_MIN) continue;
+    for (const a0 of s1 - s0 - span < 2 ? [s0] : [s0, s1 - span]) {
+      const legs: { q: V[]; tip: V; K: V; avail: number }[] = [];
+      for (const sK of [a0 + w / 2, a0 + span - w / 2]) {
+        const K = add(mul(dA, sK), mul(nA, t));
+        const tB = dot(K, nB), sB = dot(K, dB);
+        const iv = freeIntervals(inp, degB, tB, w).find(([a, b]) => a <= sB - w / 2 + 0.01 && b >= sB + w / 2 - 0.01);
+        if (!iv) break;
+        const avail = sg > 0 ? iv[1] - (sB + w / 2) : sB - w / 2 - iv[0];
+        if (avail < LEG_MIN) break;
+        legs.push({ q: [], tip: K, K, avail });
+      }
+      if (legs.length < 2) continue;
+      const back = span * w;
+      const LB = Math.max(LEG_MIN, Math.min(legs[0].avail, legs[1].avail, (need / w - span) / 2));
+      const bars = [barRect(degA, t, w, a0, a0 + span)];
+      const pts: V[] = [];
+      legs.forEach(({ K }, i) => {
+        const tB = dot(K, nB), sB = dot(K, dB);
+        const b0 = sg > 0 ? sB + w / 2 : sB - w / 2 - LB;
+        bars.push(barRect(degB, tB, w, b0, b0 + LB));
+        const tip = add(mul(dB, sg > 0 ? b0 + LB : b0), mul(nB, tB));
+        if (i === 0) pts.push(tip, K);
+        else pts.push(K, tip);
+      });
+      out.push({ kind: 'U', bars, points: pts, area: back + 2 * LB * w });
+    }
+  }
+  return out;
 }
 
 /** Richtungen der übrigen Straßen, die mit deg einen planbaren Winkel bilden */
@@ -367,7 +430,7 @@ export function asSiteBuilding(h: EnsembleHouse): SiteBuilding {
     const L = dist(a, b) || 1;
     return { quad: q, dir: mul(sub(b, a), 1 / L) };
   });
-  const shape = h.kind === 'slab' ? 'slab' : h.kind === 'point' ? 'point' : h.kind === 'polygon' ? 'polygon' : 'L';
+  const shape = h.kind === 'slab' ? 'slab' : h.kind === 'point' ? 'point' : h.kind === 'polygon' ? 'polygon' : h.kind === 'U' ? 'U' : 'L';
   return { shape, points: h.points, closed: false, parts };
 }
 
@@ -401,6 +464,10 @@ function boxCells(site: SiteContext, q: V[], gap: number): [number, number, numb
   ];
 }
 
+/** Stempel je Zelle (statt einer Menge je Kandidat) */
+let STAMP = new Int32Array(0);
+let STAMP_TAG = 0;
+
 function rootCover(site: SiteContext): Cover {
   const r = site.raster;
   let free = 0;
@@ -412,7 +479,9 @@ function rootCover(site: SiteContext): Cover {
 function coverDelta(site: SiteContext, cov: Cover, bars: V[][], gap: number, apply = false): number {
   const r = site.raster;
   let n = 0;
-  const seen = apply ? null : new Set<number>();
+  const N = r.free.length;
+  if (STAMP.length < N) STAMP = new Int32Array(N);
+  const tag = ++STAMP_TAG;
   for (const q of bars) {
     const [i0, j0, i1, j1] = boxCells(site, q, gap);
     for (let j = j0; j <= j1; j++)
@@ -422,8 +491,8 @@ function coverDelta(site: SiteContext, cov: Cover, bars: V[][], gap: number, app
         if (apply) {
           cov.mask[k] = 1;
           n++;
-        } else if (!seen!.has(k)) {
-          seen!.add(k);
+        } else if (STAMP[k] !== tag) {
+          STAMP[k] = tag;
           n++;
         }
       }
@@ -431,32 +500,42 @@ function coverDelta(site: SiteContext, cov: Cover, bars: V[][], gap: number, app
   return n;
 }
 
-/** Bewertung eines (Teil-)Ensembles: Ziel (fertig) bzw. Vorprüfung des Rests (offen), Lage S1, Freiraum S2, Zahl der Häuser */
-function scoreState(inp: EnsembleInput, s: Pick<State, 'houses' | 'gfa'>, f: number, final: boolean, freeAfter = 0): { score: number; detail: Record<string, number> } {
+/**
+ * Bewertung fertiger Gebäude (Ziel, Lage S1, Freiraum S2, Zahl der Häuser) – dieselbe für Ensembles und für die Wahl der
+ * bisherigen Suche (Eichung, Prüflauf). Kontext mit `withSite`.
+ */
+export function scoreBuildings(inp: Pick<EnsembleInput, 'target'>, sb: SiteBuilding[], fl: number[], gfa: number, space = true): { score: number; detail: Record<string, number> } {
   const detail: Record<string, number> = {};
   const T = inp.target;
-  let target: number;
-  if (final) {
-    const err = Math.abs(s.gfa - T) / T;
-    target = err + Math.max(0, err - TARGET_SOFT);
-  } else {
-    // offen: Überschuss zählt, Fehlbetrag nur, soweit der Rest neben den gesetzten Häusern keinen Platz mehr hat
-    const rem = T - s.gfa;
-    const over = Math.max(0, -rem) / T;
-    const cell = inp.site.raster.cell;
-    const cap = rem > 0 ? freeAfter * cell * cell * REST_COVER * f : 0;
-    target = over + Math.max(0, rem - cap) / T;
-  }
+  const err = Math.abs(gfa - T) / T;
+  const target = err + Math.max(0, err - TARGET_SOFT);
   detail.ziel = target;
-  const sb = s.houses.map(asSiteBuilding);
-  const fl = s.houses.map((h) => h.floors);
-  let lage = siteTerms(sb, fl, detail);
-  // offen: Straßen und Ecken fassen die folgenden Häuser noch – nicht vorzeitig bestrafen (der Kopf ginge sonst im Strahl verloren)
-  if (!final) for (const k of ['B1', 'B5']) if (detail[k]) { lage -= detail[k]; delete detail[k]; }
-  const raum = final ? siteSpace(sb, fl, detail) : 0;
-  const many = Math.max(0, s.houses.length - 4) * HOUSE_MALUS;
+  const lage = siteTerms(sb, fl, detail);
+  const raum = space ? siteSpace(sb, fl, detail) : 0;
+  const many = Math.max(0, sb.length - 4) * HOUSE_MALUS;
   if (many) detail.haeuser = many;
   return { score: target + lage + raum + many, detail };
+}
+
+/** Bewertung eines (Teil-)Ensembles: fertig wie `scoreBuildings`; offen mit Vorprüfung des Rests, ohne B1/B5 und S2 */
+function scoreState(inp: EnsembleInput, s: Pick<State, 'houses' | 'gfa'>, f: number, final: boolean, freeAfter = 0): { score: number; detail: Record<string, number> } {
+  const sb = s.houses.map(asSiteBuilding);
+  const fl = s.houses.map((h) => h.floors);
+  if (final) return scoreBuildings(inp, sb, fl, s.gfa);
+  const detail: Record<string, number> = {};
+  const T = inp.target;
+  // offen: Überschuss zählt, Fehlbetrag nur, soweit der Rest neben den gesetzten Häusern keinen Platz mehr hat
+  const rem = T - s.gfa;
+  const over = Math.max(0, -rem) / T;
+  const cell = inp.site.raster.cell;
+  const cap = rem > 0 ? freeAfter * cell * cell * REST_COVER * f : 0;
+  const target = over + Math.max(0, rem - cap) / T;
+  detail.ziel = target;
+  let lage = siteTerms(sb, fl, detail);
+  // Straßen und Ecken fassen die folgenden Häuser noch – nicht vorzeitig bestrafen (der Kopf ginge sonst im Strahl verloren)
+  for (const k of ['B1', 'B5']) if (detail[k]) { lage -= detail[k]; delete detail[k]; }
+  const many = Math.max(0, s.houses.length - 4) * HOUSE_MALUS;
+  return { score: target + lage + many, detail };
 }
 
 const signature = (e: { houses: EnsembleHouse[] }) =>
@@ -471,7 +550,7 @@ const signature = (e: { houses: EnsembleHouse[] }) =>
  */
 export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): EnsembleResult {
   const t0 = performance.now();
-  const B = opts.beam ?? 8;
+  const B = opts.beam ?? 6;
   const C = opts.perRole ?? 3;
   const maxHouses = opts.maxHouses ?? 5;
   const roles = ensembleRoles(inp);
@@ -546,9 +625,25 @@ export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): 
     }
     for (const s of beam) finish(s);
   }
+  // fertige Ensembles erst ohne Freiraum/Licht (S2); S2 nur für die, die danach noch in die Endauswahl kommen können (Schranke
+  // wie in der Spitzengruppe, §11.5), die übrigen bekommen die Schranke
   function finish(s: State) {
-    const { score, detail } = scoreState(inp, s, 0, true);
+    const sb = s.houses.map(asSiteBuilding);
+    const { score, detail } = scoreBuildings(inp, sb, s.houses.map((h) => h.floors), s.gfa, false);
     finals.push({ houses: s.houses, gfa: s.gfa, score, detail });
+  }
+  finals.sort((a, b) => a.score - b.score);
+  // der Reihe nach (Wert ohne S2 ist Untergrenze): sobald die Untergrenze über dem besten vollen Wert plus Spielraum der
+  // Endauswahl liegt, kann keines der übrigen mehr gewählt werden – sie bekommen die Schranke
+  const W = spaceBound();
+  let bestFull = Infinity;
+  for (const e of finals) {
+    if (e.score > bestFull + PICK_SLACK) {
+      e.score += W;
+      continue;
+    }
+    e.score += siteSpace(e.houses.map(asSiteBuilding), e.houses.map((h) => h.floors), e.detail);
+    bestFull = Math.min(bestFull, e.score);
   }
   finals.sort((a, b) => a.score - b.score);
   // gleiche Figur aus verschiedenen Rollen (Riegel an der Straße als Straßenkante oder als Füllung): nur einmal

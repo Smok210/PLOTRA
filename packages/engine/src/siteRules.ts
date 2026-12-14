@@ -48,7 +48,7 @@ export const SITE_RULES: readonly SiteRule[] = [
   { id: 'A6', group: 'A', tier: 'S1', weight: 0.01, needs: [], title: 'mehrere Hochpunkte an den Rand, Binnenraum frei' },
   { id: 'A7', group: 'A', tier: 'S3', weight: 0, needs: [], title: 'kein Dauerschatten auf Spielflächen und Plätze' },
   { id: 'A8', group: 'A', tier: 'S1', weight: 0.02, needs: [], title: 'keine radiale Ausrichtung auf einen Hochpunkt' },
-  { id: 'B1', group: 'B', tier: 'S1', weight: 0.04, ramp: { at: 0.4, width: 0.4, unit: 'ungefasster Anteil der Straßenlänge' }, needs: ['street'], title: 'Haupt-/Lärmstraße als klare Kante fassen' },
+  { id: 'B1', group: 'B', tier: 'S1', weight: 0.05, ramp: { at: 0.25, width: 0.45, unit: 'ungefasster Anteil der Straßenlänge' }, needs: ['street'], title: 'Haupt-/Lärmstraße als klare Kante fassen' },
   { id: 'B2', group: 'B', tier: 'S1', weight: 0.01, needs: ['green'], title: 'zum Grün öffnen, aber nicht ausfransen' },
   { id: 'B3', group: 'B', tier: 'S1', weight: 0, needs: ['street'], title: 'offener Block: eigenständige Häuser an der Flucht, Fugen ≥ Abstandsfläche' },
   { id: 'B4', group: 'B', tier: 'S2', weight: 0.01, needs: [], title: 'Fugen mit Ziel (Wunschlinie, Sichtachse)' },
@@ -69,6 +69,7 @@ export const SITE_RULES: readonly SiteRule[] = [
   { id: 'E2', group: 'E', tier: 'S0', weight: 0, needs: [], title: 'Neigungen nur entlang realer Fluchten' },
   { id: 'E3', group: 'E', tier: 'S1', weight: 0.01, ramp: { at: 3, width: 1, unit: 'Typologien' }, needs: [], title: 'Vielfalt als Familie' },
   { id: 'E4', group: 'E', tier: 'S1', weight: 0.01, needs: ['street'], title: 'Auftakt am Gebietszugang' },
+  { id: 'E5', group: 'E', tier: 'S1', weight: 0.03, ramp: { at: 0, width: 0.5, unit: 'Anteil Häuser ohne gemeinsame Flucht' }, needs: [], derived: true, title: 'Häuser teilen Fluchten untereinander oder mit der Straße (kein Streuen)' },
   { id: 'F1', group: 'F', tier: 'S1', weight: 0.01, needs: [], title: 'jedes Haus mit Eingang am öffentlichen Raum' },
   { id: 'F2', group: 'F', tier: 'S3', weight: 0, needs: [], title: 'öffentlich, halböffentlich, privat trennen' },
   { id: 'F3', group: 'F', tier: 'S1', weight: 0, needs: [], title: 'robuste Baufelder (Planbarkeit)' },
@@ -468,6 +469,10 @@ export function describeSiteContext(c: SiteContext): string {
 const SYSTEM_TOL = 4;
 /** Fassade gilt als an der Straße, wenn höchstens so weit (m) hinter der Kante und parallel (±10°) [Ableitung] */
 const STREET_REACH = 8;
+/** E5: Fassaden ab dieser Länge (m) bilden Fluchten; auf einer Linie bis FLUCHT_TOL (m) Versatz und FLUCHT_SIN Winkel */
+const FLUCHT_MIN = 8;
+const FLUCHT_TOL = 1;
+const FLUCHT_SIN = Math.sin((3 * Math.PI) / 180);
 const PARALLEL_SIN = Math.sin((10 * Math.PI) / 180);
 /** Ecke zweier Straßen gilt als besetzt, wenn ein Körper höchstens so weit (m) vom Eckpunkt liegt [Ableitung] */
 const CORNER_REACH = 8;
@@ -501,7 +506,7 @@ let ACTIVE_FACTORS: Record<RuleGroup, number> = GROUP_FACTORS.targets;
 let ACTIVE_BOUND = 0;
 let ACTIVE_FH = { first: 3, floor: 3 };
 /** Regeln, die `siteTerms` rechnet */
-const S1_RULES = ['A1', 'A2', 'A3', 'A5', 'B1', 'B5', 'C7', 'D2', 'D4', 'E1', 'E3'];
+const S1_RULES = ['A1', 'A2', 'A3', 'A5', 'B1', 'B5', 'C7', 'D2', 'D4', 'E1', 'E3', 'E5'];
 const RULE = new Map(SITE_RULES.map((r) => [r.id, r]));
 
 /**
@@ -641,6 +646,39 @@ export function siteTerms(buildings: readonly SiteBuilding[], floors: readonly n
       else if (!free.some((q) => angMod90(q, deg) <= SYSTEM_TOL)) free.push(deg);
     }
   add('E1', ramp('E1', used.size + 2 * free.length));
+
+  // E5 gemeinsame Fluchten: lange Fassaden (≥ FLUCHT_MIN) jedes Hauses auf einer Linie mit einem anderen Haus oder an einer Straße
+  if (buildings.length >= 2) {
+    type Line = { b: number; u: V; off: number };
+    const lines: Line[] = [];
+    buildings.forEach((b, i) => {
+      for (const p of b.parts)
+        for (let k = 0; k < p.quad.length; k++) {
+          const a = p.quad[k], e = p.quad[(k + 1) % p.quad.length];
+          const L = dist(a, e);
+          if (L < FLUCHT_MIN) continue;
+          let u = mul(sub(e, a), 1 / L);
+          if (u.x < -1e-9 || (Math.abs(u.x) < 1e-9 && u.y < 0)) u = mul(u, -1);
+          lines.push({ b: i, u, off: a.x * -u.y + a.y * u.x });
+        }
+    });
+    const onStreet = (l: Line) =>
+      c.edges.some((e) => {
+        if (e.kind !== 'street' || e.length < 8) return false;
+        const d = mul(sub(e.b, e.a), 1 / e.length);
+        if (Math.abs(d.x * l.u.y - d.y * l.u.x) > PARALLEL_SIN) return false;
+        // Abstand der Linie zur Straßenkante (Punkt der Kante gegen die Linie)
+        const o = Math.abs(e.a.x * -l.u.y + e.a.y * l.u.x - l.off);
+        return o <= STREET_REACH + 1;
+      });
+    let loose = 0;
+    buildings.forEach((_, i) => {
+      const own = lines.filter((l) => l.b === i);
+      const ok = own.some((l) => onStreet(l) || lines.some((m) => m.b !== i && Math.abs(l.u.x * m.u.y - l.u.y * m.u.x) <= FLUCHT_SIN && Math.abs(l.off - m.off) <= FLUCHT_TOL));
+      if (!ok) loose++;
+    });
+    add('E5', ramp('E5', loose / buildings.length));
+  }
 
   // E3 Typologien
   add('E3', ramp('E3', new Set(buildings.map((b) => b.shape)).size));

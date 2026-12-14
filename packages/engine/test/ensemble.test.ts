@@ -9,7 +9,7 @@ import { polygonArea, type V } from '../src/geometry.js';
 const sq = (x: number, y: number, w: number, h: number): V[] => [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }];
 const rules = { enabled: true, factor: 0.4, minDepth: 3, exemptAngleDeg: 75 };
 
-function input(zone: V[], streets: { a: V; b: V; half: number }[], neighbours: { polygon: V[]; height: number }[] = [], allowed = { point: false, slab: false, L: false }): EnsembleInput {
+function input(zone: V[], streets: { a: V; b: V; half: number }[], neighbours: { polygon: V[]; height: number }[] = [], allowed: EnsembleInput['allowed'] = { point: false, slab: false, L: false }): EnsembleInput {
   const site = siteContext({ zone, streets, neighbours, north: { x: 0, y: 1 }, far: 1.6, floorHeight: 3, firstFloorHeight: 3 });
   return {
     zone,
@@ -78,6 +78,33 @@ describe('Ensemble-Suche', () => {
     const fw = r.ensembles.flatMap((x) => x.houses).filter((h) => h.role.kind === 'firewall');
     expect(fw.length).toBeGreaterThan(0);
     for (const h of fw) expect(Math.min(...h.bars[0].map((p) => p.x))).toBeLessThan(0.2);
+  });
+
+  it('U: Rücken an der Straße, zwei Schenkel nach innen, Hof mindestens so breit wie die Tiefe (Schärfung §11.15)', () => {
+    const inp = input(zone, streets, [], { point: false, slab: false, L: false, U: true });
+    const r = withSite(inp.site, 'targets', inp.fh, () => ensembleSearch(inp, { keep: 8 }));
+    const us = r.ensembles.flatMap((x) => x.houses).filter((h) => h.kind === 'U');
+    expect(us.length).toBeGreaterThan(0);
+    for (const h of us) {
+      expect(h.bars).toHaveLength(3);
+      expect(h.points).toHaveLength(4);
+      // Rücken an der Straße (y = −35 plus Rand), Schenkel nach Norden
+      expect(Math.min(...h.bars[0].map((p) => p.y))).toBeLessThan(-25);
+      const [l, rr] = [h.bars[1], h.bars[2]].map((q) => Math.min(...q.map((p) => p.x)));
+      expect(Math.abs(rr - l) - 12).toBeGreaterThanOrEqual(12 - 0.01);
+    }
+  });
+
+  it('Kopf: vorgegebener Umriss in den Fluchten der Spitze wird Kandidat', () => {
+    const tip = [{ x: 0, y: 0 }, { x: 90, y: 0 }, { x: 95, y: 60 }, { x: 67.7, y: 86.7 }];
+    const st = [{ a: tip[3], b: tip[0], half: 6 }, { a: tip[0], b: tip[1], half: 6 }];
+    const inp = input(tip, st);
+    // Fünfeck an der Spitze (0,0): zwei Kanten in den Straßenfluchten
+    const head = [{ x: 10, y: 5 }, { x: 26, y: 5 }, { x: 28, y: 15 }, { x: 22, y: 22 }, { x: 14, y: 13 }];
+    inp.headShapes = [head];
+    const r = withSite(inp.site, 'targets', inp.fh, () => ensembleSearch(inp, { keep: 8 }));
+    const heads = r.ensembles.flatMap((x) => x.houses).filter((h) => h.role.kind === 'head');
+    expect(heads.some((h) => h.bars[0] === head || h.bars[0].every((p, i) => p.x === head[i].x && p.y === head[i].y))).toBe(true);
   });
 
   it('Laufzeit: Rechteck unter 300 ms', () => {

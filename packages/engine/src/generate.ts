@@ -26,8 +26,8 @@ const DEEP_LINE_MAX = 18.5;
 /** Punkthaus bis Länge ≤ 1,8 × Tiefe (wie floorplan.isPointBlock) */
 const POINT_MAX_RATIO = 1.8;
 import { decomposePolygon } from './decompose.js';
-import { DOMINANT_RADIUS, siteContext, siteSpace, siteTerms, spaceBound, withSite, type SiteContext } from './siteRules.js';
-import { ensembleSearch, type EnsembleResult } from './ensemble.js';
+import { type SiteBuilding, DOMINANT_RADIUS, siteContext, siteSpace, siteTerms, spaceBound, withSite, type SiteContext } from './siteRules.js';
+import { ensembleSearch, scoreBuildings, type EnsembleResult } from './ensemble.js';
 import { protectedRadius, solitaireCompositions, type SolitaireComposition, type SolitaireTree } from './solitaer.js';
 import { buildingTotals } from './statistics.js';
 import { DEFAULT_INPUTS, DEFAULT_UNIT_DISTRIBUTION } from './defaults.js';
@@ -1202,8 +1202,12 @@ function generateZone(
     firstFloorHeight: inputs.firstFloorHeight,
   });
   siteContextSink?.(site);
-  if (ensembleSink) withSite(site, inputs.volumePriority, { first: inputs.firstFloorHeight, floor: inputs.floorHeight }, () => ensembleSink!(polyLocal, ensembleOf(polyLocal, inputs, site, alignPolys, trees)));
-  return withSite(site, inputs.volumePriority, { first: inputs.firstFloorHeight, floor: inputs.floorHeight }, () => generateZoneSited(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees, site));
+  const fh = { first: inputs.firstFloorHeight, floor: inputs.floorHeight };
+  const ens = ensembleSink ? withSite(site, inputs.volumePriority, fh, () => ensembleOf(polyLocal, inputs, site, alignPolys, trees)) : null;
+  const res = withSite(site, inputs.volumePriority, fh, () => generateZoneSited(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees, site));
+  // Prüflauf: die Wahl der bisherigen Suche mit derselben Bewertung wie die Ensembles (Eichung, Dok. 121 §11.15)
+  if (ensembleSink && ens) ensembleSink(polyLocal, ens, withSite(site, inputs.volumePriority, fh, () => scoreZoneResult(res, frame, inputs, inputs.targetFloorAreaRatio * polygonArea(cleanPolygon(ensureCCW(polyLocal))))));
+  return res;
 }
 
 function generateZoneSited(
@@ -1255,9 +1259,36 @@ const zoneGfa = (r: ZoneResult) => r.objects.reduce((s, o) => s + (o.type === 'b
 const zoneViolations = (r: ZoneResult) => (r.messages.some((m) => /still violate the setback rules/.test(m.message)) ? 1 : 0);
 
 /** Prüflauf der Ensemble-Suche (Dok. 121 §9 E1–E3, R4): erhält je Zone die Rollen und die besten Ensembles als Umrisse */
-let ensembleSink: ((zone: V[], r: EnsembleResult) => void) | null = null;
-export function setEnsembleSink(fn: ((zone: V[], r: EnsembleResult) => void) | null): void {
+type EnsembleSink = (zone: V[], r: EnsembleResult, generator: { score: number; detail: Record<string, number>; buildings: SiteBuilding[] }) => void;
+let ensembleSink: EnsembleSink | null = null;
+export function setEnsembleSink(fn: EnsembleSink | null): void {
   ensembleSink = fn;
+}
+
+/** Gebäude eines Zonenergebnisses als Lagegebäude (Zonenrahmen) mit `scoreBuildings` bewertet */
+function scoreZoneResult(r: ZoneResult, frame: ZoneFrame, inputs: GenerateOnParcelInputs, target: number): { score: number; detail: Record<string, number>; buildings: SiteBuilding[] } {
+  const toLocal = (p: V): V => rotate(sub(p, frame.position), -frame.rotation);
+  const sb: SiteBuilding[] = [];
+  const fl: number[] = [];
+  let gfa = 0;
+  for (const o of r.objects) {
+    if (o.type !== 'building') continue;
+    const b = o as Building;
+    const solid = buildingSolid(b);
+    if (!solid) continue;
+    const quads = solid.parts.filter((x) => (x.base ?? 0) < 0.5).map((x) => x.quad.map(toLocal));
+    if (!quads.length) continue;
+    const H = Math.max(...solid.parts.map((x) => x.height));
+    fl.push(Math.max(1, Math.round((H - inputs.firstFloorHeight) / inputs.floorHeight) + 1));
+    gfa += buildingTotals(b).gfa ?? 0;
+    const w = toWorldFn({ position: b.transformation.position, rotation: b.transformation.rotation ?? 0 } as ZoneFrame);
+    const f = b.footprint;
+    const pts = f.type === 'polyline' ? f.points.map((p) => toLocal(w(p))) : [];
+    const closed = f.type === 'polyline' && pts.length > 3 && dist(pts[0], pts[pts.length - 1]) < 0.5;
+    const shape = f.type === 'polygon' ? 'polygon' : closed ? 'O' : pts.length === 2 ? 'slab' : pts.length === 3 ? 'L' : 'U';
+    sb.push({ shape, points: pts, closed, parts: quads.map((q) => ({ quad: q, dir: norm(sub(q[1], q[0])) })) });
+  }
+  return { ...scoreBuildings({ target }, sb, fl, gfa), buildings: sb };
 }
 
 /** Ensemble-Suche für eine Zone mit den Eingaben des Generators (noch ohne Grundrisse, E4) */
@@ -1279,9 +1310,17 @@ function ensembleOf(polyLocal: V[], inputs: GenerateOnParcelInputs, site: SiteCo
     streets: rules.streets ?? [],
     neighbours: alignPolys,
     trees,
-    allowed: { point: !!inputs.pointHouseBuildings, slab: !!inputs.slabBuildings, L: !!inputs.lShapedBuildings },
+    allowed: { point: !!inputs.pointHouseBuildings, slab: !!inputs.slabBuildings, L: !!inputs.lShapedBuildings, U: !!inputs.uShapedBuildings },
     minKnotDeg: rules.enabled ? rules.exemptAngleDeg : 75,
     areaFor: (d, flush) => insetPolygonVar(zone, (a, b) => (flush && fwEdges.some((e) => near(a, b, e)) ? 0.05 : rules.enabled ? Math.max(1, d - streetHalfFor(a, b, rules.streets)) : 3)),
+    headShapes: (() => {
+      // Kopfumriss in den Fluchten der Spitze wie im Kopfpfad (headOutlines), Rand der Höchstzahl an Geschossen
+      const dHead = rules.enabled ? setbackDepth(inputs.firstFloorHeight + (hi - 1) * inputs.floorHeight, rules) : 3;
+      const { tips, side } = zoneTips(zone, rules, dHead);
+      if (!tips.length) return [];
+      const t = tips[0];
+      return headOutlines(t.lines, norm(add(t.uA, t.uB)), side);
+    })(),
   });
 }
 
@@ -1335,44 +1374,9 @@ function headComposition(
   const rules = resolveSetbackRules(inputs.setbackRules);
   const H = inputs.firstFloorHeight + (hi - 1) * inputs.floorHeight;
   const d = rules.enabled ? setbackDepth(H, rules) : 3;
-  const P = (i: number) => zone[((i % n) + n) % n];
-  const angle = (i: number) => interiorAngle(P(i - 1), P(i), P(i + 1));
-  const onStreet = (p: V, q: V) => rules.enabled && streetHalfFor(p, q, rules.streets) > 0;
-  // Rand je Kante: Abstandsfläche des Kopfs, an Straßen nur bis zur Straßenmitte
-  const side = (p: V, q: V) => (rules.enabled ? Math.max(1, d - streetHalfFor(p, q, rules.streets)) : 3);
-  // Spitzen (Nutzer 14.12.2026: Darmstadt „Nordspitze“): eine spitze Ecke oder eine gekappte Spitze – kurze Kante, deren
-  // Nachbarkanten unter weniger als HEAD_MAX_DEG zusammenlaufen. Je Spitze: Scheitel (bei der gekappten der Schnittpunkt der
-  // Nachbarkanten), Richtungen der Schenkel, Mindestabstand der Kopfmitte vom Scheitel und Zahl der Straßenkanten.
-  /** `lines`: die Zonenkanten der Spitze in Umlaufrichtung (Schenkel, ggf. Kappe, Schenkel) – Fluchten für den Umriss des Kopfs */
-  interface Tip { apex: V; uA: V; uB: V; ang: number; c0: number; streets: number; lines: [V, V][] }
-  const tips: Tip[] = [];
-  const centre = (ang: number, sA: number, sB: number) => (HEAD_RADIUS + Math.max(sA, sB)) / Math.sin((ang * Math.PI) / 360);
-  for (let i = 0; i < n; i++) {
-    const a = angle(i);
-    if (a > 1 && a < HEAD_MAX_DEG) {
-      const V0 = P(i);
-      tips.push({ apex: V0, uA: norm(sub(P(i - 1), V0)), uB: norm(sub(P(i + 1), V0)), ang: a, c0: centre(a, side(P(i - 1), V0), side(V0, P(i + 1))), streets: +onStreet(P(i - 1), V0) + +onStreet(V0, P(i + 1)), lines: [[P(i - 1), V0], [V0, P(i + 1)]] });
-    }
-    // gekappt: Kante i → i+1 kurz, beide Ecken stumpf, Nachbarkanten laufen zusammen
-    const a2 = angle(i + 1);
-    const conv = a + a2 - 180;
-    if (dist(P(i), P(i + 1)) <= HEAD_TRUNC_MAX && a > 90 && a2 > 90 && conv > 1 && conv < HEAD_MAX_DEG) {
-      const dA = norm(sub(P(i), P(i - 1))), dB = norm(sub(P(i + 2), P(i + 1)));
-      const den = dA.x * dB.y - dA.y * dB.x;
-      if (Math.abs(den) < 1e-6) continue;
-      const w = sub(P(i + 1), P(i - 1));
-      const apex = add(P(i - 1), mul(dA, (w.x * dB.y - w.y * dB.x) / den));
-      const uA = norm(sub(P(i - 1), apex)), uB = norm(sub(P(i + 2), apex));
-      const bis = norm(add(uA, uB));
-      const dTrunc = dot(sub(mul(add(P(i), P(i + 1)), 0.5), apex), bis);
-      if (dTrunc <= 0) continue;
-      const c0 = Math.max(centre(conv, side(P(i - 1), P(i)), side(P(i + 1), P(i + 2))), dTrunc + HEAD_RADIUS + side(P(i), P(i + 1)));
-      tips.push({ apex, uA, uB, ang: conv, c0, streets: +onStreet(P(i - 1), P(i)) + +onStreet(P(i), P(i + 1)) + +onStreet(P(i + 1), P(i + 2)), lines: [[P(i - 1), P(i)], [P(i), P(i + 1)], [P(i + 1), P(i + 2)]] });
-    }
-  }
+  const { tips, side } = zoneTips(zone, rules, d);
   if (!tips.length) return null;
-  // Hochpunkt gehört an die Straße: die Spitze mit den meisten Straßenkanten, dann die spitzere
-  tips.sort((x, y) => y.streets - x.streets || x.ang - y.ang);
+  // Hochpunkt gehört an die Straße: die Spitze mit den meisten Straßenkanten, dann die spitzere (sortiert in zoneTips)
   const { apex: V0, uA, uB, ang, c0, lines } = tips[0];
   const bis = norm(add(uA, uB));
   // Schnitt hinter dem Kopf mit seiner eigenen Fläche
@@ -1447,6 +1451,53 @@ function headComposition(
     ],
     ok: true,
   };
+}
+
+/** Spitze einer Zone (Kopf, Dok. 121 K2): Scheitel, Schenkelrichtungen, Winkel, Mindestabstand der Kopfmitte, Straßen, Fluchten */
+interface Tip { apex: V; uA: V; uB: V; ang: number; c0: number; streets: number; lines: [V, V][] }
+
+/**
+ * Spitzen der Zone (< HEAD_MAX_DEG), spitz oder gekappt, und der Rand je Kante (Abstandsfläche der Tiefe d, an Straßen bis zur
+ * Straßenmitte). Für den Kopfpfad und die Rolle „Kopf“ der Ensemble-Suche.
+ */
+function zoneTips(zone: V[], rules: SetbackRules, d: number): { tips: Tip[]; side: (p: V, q: V) => number } {
+  const n = zone.length;
+  const P = (i: number) => zone[((i % n) + n) % n];
+  const angle = (i: number) => interiorAngle(P(i - 1), P(i), P(i + 1));
+  const onStreet = (p: V, q: V) => rules.enabled && streetHalfFor(p, q, rules.streets) > 0;
+  // Rand je Kante: Abstandsfläche des Kopfs, an Straßen nur bis zur Straßenmitte
+  const side = (p: V, q: V) => (rules.enabled ? Math.max(1, d - streetHalfFor(p, q, rules.streets)) : 3);
+  // Spitzen (Nutzer 14.12.2026: Darmstadt „Nordspitze“): eine spitze Ecke oder eine gekappte Spitze – kurze Kante, deren
+  // Nachbarkanten unter weniger als HEAD_MAX_DEG zusammenlaufen. Je Spitze: Scheitel (bei der gekappten der Schnittpunkt der
+  // Nachbarkanten), Richtungen der Schenkel, Mindestabstand der Kopfmitte vom Scheitel und Zahl der Straßenkanten.
+  /** `lines`: die Zonenkanten der Spitze in Umlaufrichtung (Schenkel, ggf. Kappe, Schenkel) – Fluchten für den Umriss des Kopfs */
+  const tips: Tip[] = [];
+  const centre = (ang: number, sA: number, sB: number) => (HEAD_RADIUS + Math.max(sA, sB)) / Math.sin((ang * Math.PI) / 360);
+  for (let i = 0; i < n; i++) {
+    const a = angle(i);
+    if (a > 1 && a < HEAD_MAX_DEG) {
+      const V0 = P(i);
+      tips.push({ apex: V0, uA: norm(sub(P(i - 1), V0)), uB: norm(sub(P(i + 1), V0)), ang: a, c0: centre(a, side(P(i - 1), V0), side(V0, P(i + 1))), streets: +onStreet(P(i - 1), V0) + +onStreet(V0, P(i + 1)), lines: [[P(i - 1), V0], [V0, P(i + 1)]] });
+    }
+    // gekappt: Kante i → i+1 kurz, beide Ecken stumpf, Nachbarkanten laufen zusammen
+    const a2 = angle(i + 1);
+    const conv = a + a2 - 180;
+    if (dist(P(i), P(i + 1)) <= HEAD_TRUNC_MAX && a > 90 && a2 > 90 && conv > 1 && conv < HEAD_MAX_DEG) {
+      const dA = norm(sub(P(i), P(i - 1))), dB = norm(sub(P(i + 2), P(i + 1)));
+      const den = dA.x * dB.y - dA.y * dB.x;
+      if (Math.abs(den) < 1e-6) continue;
+      const w = sub(P(i + 1), P(i - 1));
+      const apex = add(P(i - 1), mul(dA, (w.x * dB.y - w.y * dB.x) / den));
+      const uA = norm(sub(P(i - 1), apex)), uB = norm(sub(P(i + 2), apex));
+      const bis = norm(add(uA, uB));
+      const dTrunc = dot(sub(mul(add(P(i), P(i + 1)), 0.5), apex), bis);
+      if (dTrunc <= 0) continue;
+      const c0 = Math.max(centre(conv, side(P(i - 1), P(i)), side(P(i + 1), P(i + 2))), dTrunc + HEAD_RADIUS + side(P(i), P(i + 1)));
+      tips.push({ apex, uA, uB, ang: conv, c0, streets: +onStreet(P(i - 1), P(i)) + +onStreet(P(i), P(i + 1)) + +onStreet(P(i + 1), P(i + 2)), lines: [[P(i - 1), P(i)], [P(i), P(i + 1)], [P(i + 1), P(i + 2)]] });
+    }
+  }
+  tips.sort((x, y) => y.streets - x.streets || x.ang - y.ang);
+  return { tips, side };
 }
 
 /**

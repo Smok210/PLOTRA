@@ -34,8 +34,8 @@ if (proj) {
 }
 for (const c of runs) {
   if (only && c.name !== only) continue;
-  const got: { zone: P[]; r: any }[] = [];
-  eng.setEnsembleSink((z: P[], r: any) => got.push({ zone: z, r }));
+  const got: { zone: P[]; r: any; g: any }[] = [];
+  eng.setEnsembleSink((z: P[], r: any, g: any) => got.push({ zone: z, r, g }));
   const t0 = performance.now();
   const res = eng.generateOnParcel(c.req ?? { generativeZone: c.zone, inputs, plotraObjects: [], contextBuildings: c.ctx, seed: 0, variation: 0, deferGarage: true });
   const tAll = performance.now() - t0;
@@ -47,10 +47,12 @@ for (const c of runs) {
   const zonePoly: P[] = c.zone.footprint.polygon;
   const area = Math.abs(zonePoly.reduce((s, p, i, a) => s + p.x * a[(i + 1) % a.length].y - a[(i + 1) % a.length].x * p.y, 0) / 2);
   const gfa = bs.reduce((s: number, b: any) => s + (eng.buildingTotals(b).gfa ?? 0), 0);
-  for (const { r } of got) {
+  for (const { r, g } of got) {
     const roles = r.roles.map((x: any) => x.id).join(' ');
     console.log(`\n${c.name}: Generator GFZ ${(gfa / area).toFixed(2)} [${bs.map((b: any) => (b.footprint.type === 'polygon' ? 'Vieleck' : `${b.footprint.points.length - 1}S`)).join(' ')}] ${tGen.toFixed(0)} ms · Suche ${r.stats.ms.toFixed(0)} ms (${r.stats.states} Zustände, ${r.stats.candidates} Kandidaten, Geschosse ${r.stats.levels.join('/')})`);
     console.log(`  Rollen: ${roles}`);
+    const gtop = Object.entries(g.detail as Record<string, number>).filter(([, v]) => v > 0.001).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, v]) => `${k} ${v.toFixed(3)}`).join(', ');
+    console.log(`  G ${g.score.toFixed(3)} bisherige Suche [${g.buildings.map((b: any) => b.shape).join(' ')}] · ${gtop}`);
     for (const e of r.ensembles) {
       const top = Object.entries(e.detail as Record<string, number>).filter(([, v]) => v > 0.001).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, v]) => `${k} ${v.toFixed(3)}`).join(', ');
       console.log(`  ${e.score.toFixed(3)} GFZ ${(e.gfa / area).toFixed(2)} · ${e.houses.map((h: any) => `${h.role.kind}/${h.kind}×${h.floors}`).join(' + ')} · ${top}`);
@@ -78,9 +80,10 @@ for (const c of runs) {
       return out.join('');
     };
     {
-      const p0 = panel(0, `Generator GFZ ${(gfa / area).toFixed(2)}`, '');
+      const p0 = panel(0, `bisher ${got[0].g.score.toFixed(3)} GFZ ${(gfa / area).toFixed(2)}`, '');
       const parts: string[] = [];
-      if (!c.req)
+      for (const b of got[0].g.buildings) for (const pt of b.parts) parts.push(`<polygon points="${pt.quad.map(p0.Pt).join(' ')}" fill="#888" fill-opacity="0.6"/>`);
+      if (false)
         for (const b of bs) {
           const pos = b.transformation.position, f = b.footprint, r = ((b.transformation.rotation ?? 0) * Math.PI) / 180;
           const w = (q: P) => ({ x: q.x * Math.cos(r) - q.y * Math.sin(r) + pos.x, y: q.x * Math.sin(r) + q.y * Math.cos(r) + pos.y });

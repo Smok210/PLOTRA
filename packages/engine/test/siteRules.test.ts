@@ -20,8 +20,9 @@ describe('Regeltabelle', () => {
     expect(new Set(SITE_RULES.map((r) => r.group))).toEqual(new Set(['A', 'B', 'C', 'D', 'E', 'F']));
     for (const r of SITE_RULES) if (r.ramp) expect(r.ramp.width).toBeGreaterThan(0);
     const b1 = SITE_RULES.find((r) => r.id === 'B1')!;
-    expect(rampOf(b1, 0.3)).toBe(0);
-    expect(rampOf(b1, 0.6)).toBeCloseTo(0.5);
+    // ab einem Viertel ungefasster Straßenlänge (Schärfung, §11.15), voll ab 70 %
+    expect(rampOf(b1, 0.2)).toBe(0);
+    expect(rampOf(b1, 0.475)).toBeCloseTo(0.5);
     expect(rampOf(b1, 2)).toBe(1);
   });
 });
@@ -135,6 +136,15 @@ describe('Lageglieder S1 (R2)', () => {
       const straight = siteTerms([bar({ x: -30, y: 0 }, { x: 30, y: 0 }), bar({ x: -30, y: 20 }, { x: 30, y: 20 })], [5, 5]);
       const skew = siteTerms([bar({ x: -30, y: 0 }, { x: 30, y: 0 }), bar({ x: -30, y: 10 }, { x: 30, y: 30 })], [5, 5]);
       expect(skew).toBeGreaterThan(straight);
+    });
+  });
+  it('Häuser ohne gemeinsame Flucht werden belastet, Reihen in einer Flucht nicht (E5)', () => {
+    withSite(ctx, 'targets', fh, () => {
+      const row: Record<string, number> = {}, loose: Record<string, number> = {};
+      siteTerms([bar({ x: -40, y: 10 }, { x: -10, y: 10 }), bar({ x: 0, y: 10 }, { x: 30, y: 10 })], [5, 5], row);
+      siteTerms([bar({ x: -40, y: 10 }, { x: -10, y: 10 }), bar({ x: 0, y: 3 }, { x: 30, y: 3 })], [5, 5], loose);
+      expect(row.E5 ?? 0).toBe(0);
+      expect(loose.E5).toBeGreaterThan(0);
     });
   });
   it('Hochpunkt ohne Auslöser und neben niedrigerem Nachbarn wird belastet (A1, D2)', () => {
