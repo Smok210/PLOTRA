@@ -180,4 +180,60 @@ describe('Freiraum und Licht S2 (R3)', () => {
     });
   });
   it('ohne Kontext 0', () => expect(siteSpace([blk(0, 0, 10, 10)], [3])).toBe(0));
+  it('Fugen zwischen Teilen desselben Gebäudes sind keine Südfassaden (C6)', () => {
+    withSite(ctx, 'targets', fh, () => {
+      const d: Record<string, number> = {};
+      // ein Gebäude aus zwei Abschnitten übereinander: die Fuge bei y = 0 zeigt nach Süden und läge im Schatten des unteren
+      const two = { shape: 'slab', points: [{ x: -20, y: -12 }, { x: -20, y: 12 }], closed: false, parts: [{ quad: sq(-20, -12, 12, 12), dir: { x: 0, y: 1 } }, { quad: sq(-20, 0, 12, 12), dir: { x: 0, y: 1 } }] };
+      siteSpace([two], [8], d);
+      expect(d.C6 ?? 0).toBe(0);
+    });
+  });
+});
+
+describe('Figur statt Streuung (F1, Dok. 121 §12)', () => {
+  const z = sq(-50, -35, 100, 70);
+  const fh = { first: 3, floor: 3 };
+  const blk = (x: number, y: number, w: number, h: number, shape = 'slab') => ({ shape, points: [{ x, y }, { x: x + w, y }], closed: false, parts: [{ quad: sq(x, y, w, h), dir: { x: 1, y: 0 } }] });
+  const ctx = siteContext({ ...base, zone: z, streets: [{ a: z[0], b: z[1], half: 8 }], neighbours: [] });
+  it('Hof ohne Abzug (C8), Streuung mit Insel in der Mitte belastet (C9)', () => {
+    withSite(ctx, 'targets', fh, () => {
+      const ring: Record<string, number> = {}, scatter: Record<string, number> = {};
+      siteSpace([blk(-48, -33, 96, 12), blk(-48, 21, 96, 12), blk(-48, -21, 12, 42), blk(36, -21, 12, 42)], [4, 4, 4, 4], ring);
+      siteSpace([blk(-45, -30, 25, 12), blk(-5, -30, 25, 12), blk(-45, -5, 12, 25), blk(-15, -2, 25, 12), blk(25, -5, 12, 25), blk(-5, 20, 25, 12)], [4, 4, 4, 4, 4, 4], scatter);
+      expect(ring.C8 ?? 0).toBe(0);
+      // die Streuung hat ein Haus als Insel in der Mitte (C9, Nutzer 14.12.2026)
+      siteTerms([blk(-45, -30, 25, 12), blk(-5, -30, 25, 12), blk(-45, -5, 12, 25), blk(-15, -2, 25, 12), blk(25, -5, 12, 25), blk(-5, 20, 25, 12)], [4, 4, 4, 4, 4, 4], scatter);
+      expect(scatter.C9).toBeGreaterThan(0);
+    });
+  });
+  it('Häuser im Innern als Schar (E6): quer zueinander belastet, parallel nicht', () => {
+    withSite(ctx, 'targets', fh, () => {
+      const par: Record<string, number> = {}, cross: Record<string, number> = {};
+      siteTerms([blk(-30, -5, 30, 12), blk(-30, 15, 30, 12)], [4, 4], par);
+      siteTerms([blk(-30, -5, 30, 12), blk(10, -5, 12, 30)], [4, 4], cross);
+      expect(par.E6 ?? 0).toBe(0);
+      expect(cross.E6).toBeGreaterThan(0);
+    });
+  });
+  it('Punkthaus nur als Familie oder am Auslöser (E7)', () => {
+    withSite(ctx, 'targets', fh, () => {
+      const lone: Record<string, number> = {}, family: Record<string, number> = {};
+      siteTerms([blk(-40, -30, 80, 12), blk(-10, 5, 20, 20, 'point')], [5, 5], lone);
+      siteTerms([blk(-40, -30, 80, 12), blk(-35, 5, 20, 20, 'point'), blk(15, 5, 20, 20, 'point')], [5, 5, 5], family);
+      expect(lone.E7).toBeGreaterThan(0);
+      expect(family.E7 ?? 0).toBe(0);
+    });
+  });
+  it('Brandwand des Nachbarn anbauen (B7)', () => {
+    const fw = siteContext({ ...base, zone: z, streets: [{ a: z[0], b: z[1], half: 8 }], neighbours: [{ polygon: sq(-65, -35, 15, 70), height: 15 }], boundaryEdges: [{ a: z[3], b: z[0] }] });
+    expect(fw.edges.some((e) => e.kind === 'firewall')).toBe(true);
+    withSite(fw, 'targets', fh, () => {
+      const open: Record<string, number> = {}, built: Record<string, number> = {};
+      siteTerms([blk(-40, -34, 80, 12)], [5], open);
+      siteTerms([blk(-50, -34, 90, 12), blk(-49.95, -22, 12, 57)], [5, 5], built);
+      expect(open.B7).toBeGreaterThan(0.04);
+      expect(built.B7 ?? 0).toBeLessThan(open.B7);
+    });
+  });
 });

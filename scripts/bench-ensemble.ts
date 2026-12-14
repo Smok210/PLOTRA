@@ -52,10 +52,10 @@ for (const c of runs) {
     console.log(`\n${c.name}: Generator GFZ ${(gfa / area).toFixed(2)} [${bs.map((b: any) => (b.footprint.type === 'polygon' ? 'Vieleck' : `${b.footprint.points.length - 1}S`)).join(' ')}] ${tGen.toFixed(0)} ms · Suche ${r.stats.ms.toFixed(0)} ms (${r.stats.states} Zustände, ${r.stats.candidates} Kandidaten, Geschosse ${r.stats.levels.join('/')})`);
     console.log(`  Rollen: ${roles}`);
     const gtop = Object.entries(g.detail as Record<string, number>).filter(([, v]) => v > 0.001).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, v]) => `${k} ${v.toFixed(3)}`).join(', ');
-    console.log(`  G ${g.score.toFixed(3)} bisherige Suche [${g.buildings.map((b: any) => b.shape).join(' ')}] · ${gtop}`);
+    console.log(`  G ${g.score.toFixed(3)} bisherige Suche [${g.buildings.map((b: any) => b.shape).join(' ')}] · ${gtop}${g.detail.spaces ? ` · Räume ${g.detail.spaces}` : ''}`);
     for (const e of r.ensembles) {
       const top = Object.entries(e.detail as Record<string, number>).filter(([, v]) => v > 0.001).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, v]) => `${k} ${v.toFixed(3)}`).join(', ');
-      console.log(`  ${e.score.toFixed(3)} GFZ ${(e.gfa / area).toFixed(2)} · ${e.houses.map((h: any) => `${h.role.kind}/${h.kind}×${h.floors}`).join(' + ')} · ${top}`);
+      console.log(`  ${e.score.toFixed(3)} GFZ ${(e.gfa / area).toFixed(2)} · ${e.houses.map((h: any) => `${h.role.kind}/${h.kind}×${h.floors}${h.area ? `(${h.area.toFixed(0)})` : ''}`).join(' + ')} · ${top}${e.detail.spaces ? ` · Räume ${e.detail.spaces}` : ''}`);
     }
   }
   if (svgDir && got.length) {

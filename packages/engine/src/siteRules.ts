@@ -9,7 +9,7 @@
  *
  * R1 hat noch keine Wirkung auf die Wahl: der Kontext wird gebaut, gemessen und im Prüflauf gezeigt.
  */
-import { add, dist, distPointSegment, dot, ensureCCW, interiorAngle, mul, norm, pointInPolygon, polygonArea, sub, type V } from './geometry.js';
+import { add, dist, distPointSegment, distToPolygonBoundary, dot, ensureCCW, interiorAngle, mul, norm, pointInPolygon, polygonArea, sub, type V } from './geometry.js';
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // Regeltabelle
@@ -19,7 +19,7 @@ export type RuleTier = 'S0' | 'S1' | 'S2' | 'S3';
 /** Gruppen aus §10.2: Hochpunkt, Straßenkante/Fugen, Freiraum, Höhe/Maßstab, Ordnung, Adresse */
 export type RuleGroup = 'A' | 'B' | 'C' | 'D' | 'E' | 'F';
 /** was eine Regel im Grundstück braucht; fehlt es, kostet die Regel nichts (§11.6) */
-export type RuleNeed = 'street' | 'neighbours' | 'trigger' | 'green' | 'dominant';
+export type RuleNeed = 'street' | 'neighbours' | 'trigger' | 'green' | 'dominant' | 'firewall';
 
 export interface SiteRule {
   id: string;
@@ -48,11 +48,12 @@ export const SITE_RULES: readonly SiteRule[] = [
   { id: 'A6', group: 'A', tier: 'S1', weight: 0.01, needs: [], title: 'mehrere Hochpunkte an den Rand, Binnenraum frei' },
   { id: 'A7', group: 'A', tier: 'S3', weight: 0, needs: [], title: 'kein Dauerschatten auf Spielflächen und Plätze' },
   { id: 'A8', group: 'A', tier: 'S1', weight: 0.02, needs: [], title: 'keine radiale Ausrichtung auf einen Hochpunkt' },
-  { id: 'B1', group: 'B', tier: 'S1', weight: 0.05, ramp: { at: 0.25, width: 0.45, unit: 'ungefasster Anteil der Straßenlänge' }, needs: ['street'], title: 'Haupt-/Lärmstraße als klare Kante fassen' },
+  { id: 'B1', group: 'B', tier: 'S1', weight: 0.07, ramp: { at: 0.25, width: 0.45, unit: 'ungefasster Anteil der Straßenlänge' }, needs: ['street'], title: 'Haupt-/Lärmstraße als klare Kante fassen' },
   { id: 'B2', group: 'B', tier: 'S1', weight: 0.01, needs: ['green'], title: 'zum Grün öffnen, aber nicht ausfransen' },
   { id: 'B3', group: 'B', tier: 'S1', weight: 0, needs: ['street'], title: 'offener Block: eigenständige Häuser an der Flucht, Fugen ≥ Abstandsfläche' },
   { id: 'B4', group: 'B', tier: 'S2', weight: 0.01, needs: [], title: 'Fugen mit Ziel (Wunschlinie, Sichtachse)' },
-  { id: 'B5', group: 'B', tier: 'S1', weight: 0.02, needs: ['street'], title: 'Ecke zweier Straßen besetzen, nicht öffnen' },
+  { id: 'B5', group: 'B', tier: 'S1', weight: 0.04, needs: ['street'], title: 'Ecke zweier Straßen besetzen, nicht öffnen' },
+  { id: 'B7', group: 'B', tier: 'S1', weight: 0.06, ramp: { at: 0.1, width: 0.4, unit: 'unbedeckter Anteil der Brandwände der Nachbarn' }, needs: ['firewall'], derived: true, title: 'Brandwand des Nachbarn anbauen, keine sichtbare Brandwand' },
   { id: 'B6', group: 'B', tier: 'S1', weight: 0.01, needs: ['street'], title: 'keine Rückseiten zur Straße; Solitär mit Umgang' },
   { id: 'C1', group: 'C', tier: 'S2', weight: 0.04, ramp: { at: 0.15, width: 0.25, unit: 'Anteil Restfläche (< 12 m breit) an der Freifläche' }, needs: [], derived: true, title: 'Freiraum als positive Figur, keine Restflächen' },
   { id: 'C2', group: 'C', tier: 'S2', weight: 0.02, needs: [], title: 'eine ablesbare gemeinsame Mitte' },
@@ -60,6 +61,7 @@ export const SITE_RULES: readonly SiteRule[] = [
   { id: 'C4', group: 'C', tier: 'S2', weight: 0.03, ramp: { at: 0, width: 0.5, unit: 'Fehlbetrag Hoftiefe / Traufhöhe unter 1,0' }, needs: [], derived: true, title: 'Höfe und Gassen nicht zu eng' },
   { id: 'C5', group: 'C', tier: 'S2', weight: 0.01, needs: [], title: 'hohe Bauteile nicht auf die Südseite des Freiraums' },
   { id: 'C6', group: 'C', tier: 'S2', weight: 0.03, ramp: { at: 0, width: 0.3, unit: 'Anteil Südfassaden ohne Ersatz-Besonnung' }, needs: [], derived: true, title: 'Besonnung DIN EN 17037 (Ersatz: freie Strecke ≥ Faktor × Höhe nach Süden)' },
+  { id: 'C8', group: 'C', tier: 'S2', weight: 0.08, needs: [], derived: true, title: 'Freiraum gegliedert: gefasster Hof oder Mitte mit Randräumen, keine gleichwertigen Räume (Nutzer 14.12.2026)' },
   { id: 'C7', group: 'C', tier: 'S1', weight: 0.02, needs: [], title: 'keine dichte, gleichförmige Zeilenschar' },
   { id: 'D1', group: 'D', tier: 'S1', weight: 0.01, needs: [], title: 'einheitliche Grundhöhe, Akzente sparsam' },
   { id: 'D2', group: 'D', tier: 'S1', weight: 0.02, ramp: { at: 2, width: 2, unit: 'Geschosse Unterschied zur Nachbartraufe' }, needs: ['neighbours'], derived: true, title: 'zum Bestand abstaffeln' },
@@ -67,9 +69,13 @@ export const SITE_RULES: readonly SiteRule[] = [
   { id: 'D4', group: 'D', tier: 'S1', weight: 0.01, ramp: { at: 2, width: 1, unit: 'Riegellänge / Median der Nachbarlängen' }, needs: ['neighbours'], derived: true, title: 'Körnung des Bestands aufnehmen' },
   { id: 'E1', group: 'E', tier: 'S1', weight: 0.02, ramp: { at: 2, width: 2, unit: 'Ordnungsrichtungen' }, needs: [], title: 'höchstens zwei bis drei Ordnungsrichtungen' },
   { id: 'E2', group: 'E', tier: 'S0', weight: 0, needs: [], title: 'Neigungen nur entlang realer Fluchten' },
-  { id: 'E3', group: 'E', tier: 'S1', weight: 0.01, ramp: { at: 3, width: 1, unit: 'Typologien' }, needs: [], title: 'Vielfalt als Familie' },
+  { id: 'E3', group: 'E', tier: 'S1', weight: 0.02, ramp: { at: 2, width: 2, unit: 'Typologien' }, needs: [], title: 'Vielfalt als Familie' },
   { id: 'E4', group: 'E', tier: 'S1', weight: 0.01, needs: ['street'], title: 'Auftakt am Gebietszugang' },
   { id: 'E5', group: 'E', tier: 'S1', weight: 0.03, ramp: { at: 0, width: 0.5, unit: 'Anteil Häuser ohne gemeinsame Flucht' }, needs: [], derived: true, title: 'Häuser teilen Fluchten untereinander oder mit der Straße (kein Streuen)' },
+  { id: 'C9', group: 'C', tier: 'S1', weight: 0.04, needs: [], derived: true, title: 'keine Häuser als Inseln in der Mitte: Häuser stehen am Rand oder an anderen Häusern (Nutzer 14.12.2026)' },
+  { id: 'E8', group: 'E', tier: 'S1', weight: 0.04, needs: [], derived: true, title: 'kein zu kleines Haus im Ensemble (Masse, Nutzer 14.12.2026)' },
+  { id: 'E6', group: 'E', tier: 'S1', weight: 0.03, needs: [], derived: true, title: 'Häuser im Innern als Schar: eine Richtung' },
+  { id: 'E7', group: 'E', tier: 'S1', weight: 0.03, needs: [], derived: true, title: 'Punkthaus nur als Familie oder an einem Auslöser' },
   { id: 'F1', group: 'F', tier: 'S1', weight: 0.01, needs: [], title: 'jedes Haus mit Eingang am öffentlichen Raum' },
   { id: 'F2', group: 'F', tier: 'S3', weight: 0, needs: [], title: 'öffentlich, halböffentlich, privat trennen' },
   { id: 'F3', group: 'F', tier: 'S1', weight: 0, needs: [], title: 'robuste Baufelder (Planbarkeit)' },
@@ -441,6 +447,7 @@ function buildSiteContext(inp: SiteContextInput): SiteContext {
     trigger: triggers.length > 0,
     green: false,
     dominant: dominant !== null,
+    firewall: edges.some((e) => e.kind === 'firewall'),
   };
   const active = SITE_RULES.filter((r) => r.needs.every((x) => has[x])).map((r) => r.id);
   // Ordnungssysteme aus den Kanten ab 8 m (mod 90°, auf SYSTEM_TOL zusammengefasst), längste zuerst
@@ -469,6 +476,17 @@ export function describeSiteContext(c: SiteContext): string {
 const SYSTEM_TOL = 4;
 /** Fassade gilt als an der Straße, wenn höchstens so weit (m) hinter der Kante und parallel (±10°) [Ableitung] */
 const STREET_REACH = 8;
+/** B7: Nachbar steht auf der Grenze, wenn eine Ecke bis so weit (m) an der Kante liegt; Anbau = Fassade bis FIREWALL_REACH davor */
+const FIREWALL_TOUCH = 1;
+const FIREWALL_REACH = 1.5;
+/** E7: Mitten einer Punkthaus-Familie auf einer Linie bis so viel (m) Versatz */
+const FAMILY_TOL = 1.5;
+/** E8: Häuser mit weniger Grundfläche (m²) sind zu klein für ein Ensemble */
+const SMALL_HOUSE = 250;
+/** C9: weiter als dies (m) von jeder Zonenkante steht ein Haus in der Mitte */
+const ISLAND_REACH = 15;
+/** B1: so lang (m) darf ein Straßenende an einem Nachbargrundstück offen bleiben */
+const OPEN_CORNER = 12;
 /** E5: Fassaden ab dieser Länge (m) bilden Fluchten; auf einer Linie bis FLUCHT_TOL (m) Versatz und FLUCHT_SIN Winkel */
 const FLUCHT_MIN = 8;
 const FLUCHT_TOL = 1;
@@ -506,7 +524,7 @@ let ACTIVE_FACTORS: Record<RuleGroup, number> = GROUP_FACTORS.targets;
 let ACTIVE_BOUND = 0;
 let ACTIVE_FH = { first: 3, floor: 3 };
 /** Regeln, die `siteTerms` rechnet */
-const S1_RULES = ['A1', 'A2', 'A3', 'A5', 'B1', 'B5', 'C7', 'D2', 'D4', 'E1', 'E3', 'E5'];
+const S1_RULES = ['A1', 'A2', 'A3', 'A5', 'B1', 'B5', 'B7', 'C7', 'D2', 'D4', 'E1', 'E3', 'E5', 'E6', 'E7', 'E8', 'C9'];
 const RULE = new Map(SITE_RULES.map((r) => [r.id, r]));
 
 /**
@@ -530,7 +548,7 @@ export function withSite<T>(ctx: SiteContext | null, priority: keyof typeof GROU
 export function spaceBound(): number {
   const c = ACTIVE;
   if (!c) return 0;
-  return ['C1', 'C2', 'C4', 'C5', 'C6'].filter((id) => c.active.includes(id)).reduce((s, id) => s + RULE.get(id)!.weight * ACTIVE_FACTORS[RULE.get(id)!.group], 0);
+  return ['C1', 'C2', 'C4', 'C5', 'C6', 'C8'].filter((id) => c.active.includes(id)).reduce((s, id) => s + RULE.get(id)!.weight * ACTIVE_FACTORS[RULE.get(id)!.group], 0);
 }
 
 /** obere Schranke aller S1-Glieder (für das Sparen in `scorePass`): ein Layout, das ohne sie schon um mehr schlechter ist, verliert */
@@ -560,10 +578,8 @@ export function siteTerms(buildings: readonly SiteBuilding[], floors: readonly n
   const ramp = (id: string, x: number) => rampOf(RULE.get(id)!, x);
   const quads = buildings.map((b) => b.parts.map((p) => p.quad));
 
-  // B1 Straßen fassen: ungefasster Anteil der Straßenlänge (Hauptstraßen voll, Nebenstraßen 0,6)
-  let wSum = 0, wOpen = 0;
-  for (const e of c.edges) {
-    if (e.kind !== 'street' || e.length < 8) continue;
+  // Abdeckung einer Kante durch parallele Fassaden bis `reach` (m) davor: Intervalle entlang der Kante
+  const coverOf = (e: SiteEdge, reach: number): [number, number][] => {
     const d = mul(sub(e.b, e.a), 1 / e.length);
     const iv: [number, number][] = [];
     for (const qs of quads)
@@ -576,25 +592,59 @@ export function siteTerms(buildings: readonly SiteBuilding[], floors: readonly n
           if (Math.abs(d.x * dq.y - d.y * dq.x) > PARALLEL_SIN) continue;
           const m = mul(add2(p0, p1), 0.5);
           const off = -dot(sub(m, e.a), e.normal);
-          if (off < -1 || off > STREET_REACH) continue;
+          if (off < -1 || off > reach) continue;
           let t0 = dot(sub(p0, e.a), d), t1 = dot(sub(p1, e.a), d);
           if (t0 > t1) [t0, t1] = [t1, t0];
           t0 = Math.max(0, t0);
           t1 = Math.min(e.length, t1);
           if (t1 > t0) iv.push([t0, t1]);
         }
-    iv.sort((x, y) => x[0] - y[0]);
-    let cov = 0, end = -Infinity;
-    for (const [a, b] of iv) {
-      if (b <= end) continue;
-      cov += b - Math.max(a, end);
-      end = b;
+    return iv;
+  };
+  // B1 Straßen fassen: ungefasster Anteil der Straßenlänge (Hauptstraßen voll, Nebenstraßen 0,6)
+  let wSum = 0, wOpen = 0;
+  c.edges.forEach((e, i) => {
+    if (e.kind !== 'street' || e.length < 8) return;
+    const iv = coverOf(e, STREET_REACH);
+    // offene Ecke (Nutzer 14.12.2026, Gegenwinkel): grenzt die Straße an ein Nachbargrundstück, darf ihr Ende bis OPEN_CORNER
+    // offen bleiben, wenn die Straße sonst gefasst ist
+    if (iv.length) {
+      const n = c.edges.length;
+      if (c.edges[(i - 1 + n) % n].kind !== 'street') iv.push([0, OPEN_CORNER]);
+      if (c.edges[(i + 1) % n].kind !== 'street') iv.push([e.length - OPEN_CORNER, e.length]);
     }
+    const cov = coveredLength(iv, 0, e.length);
     const w = (e.rank === 'main' ? 1 : 0.6) * e.length;
     wSum += w;
     wOpen += w * (1 - cov / e.length);
-  }
+  });
   if (wSum > 0) add('B1', ramp('B1', wOpen / wSum));
+
+  // B7 Brandwände: der Teil der Kante, an dem ein Nachbar auf der Grenze steht, soll angebaut sein (Fassade bis 1,5 m davor)
+  let fwLen = 0, fwOpen = 0;
+  for (const e of c.edges) {
+    if (e.kind !== 'firewall' || e.length < 3) continue;
+    const d = mul(sub(e.b, e.a), 1 / e.length);
+    // Ausdehnung der Brandwand: Nachbarn bis 1 m vor der Kante, auf die Kante projiziert
+    let s0 = Infinity, s1 = -Infinity;
+    for (const n of c.solids) {
+      const touching = n.polygon.filter((p) => Math.abs(dot(sub(p, e.a), e.normal)) <= FIREWALL_TOUCH);
+      for (const p of touching) {
+        const t = dot(sub(p, e.a), d);
+        s0 = Math.min(s0, t);
+        s1 = Math.max(s1, t);
+      }
+    }
+    s0 = Math.max(0, s0);
+    s1 = Math.min(e.length, s1);
+    if (!(s1 - s0 > 3)) {
+      s0 = 0;
+      s1 = e.length;
+    }
+    fwLen += s1 - s0;
+    fwOpen += s1 - s0 - coveredLength(coverOf(e, FIREWALL_REACH), s0, s1);
+  }
+  if (fwLen > 0) add('B7', ramp('B7', fwOpen / fwLen));
 
   // B5 Ecke zweier Straßen besetzt
   // dazu Spitzen an mindestens zwei Straßen (Darmstadt: Kopf an drei Straßen) – im Umkreis wie beim Hochpunkt (A1)
@@ -680,6 +730,80 @@ export function siteTerms(buildings: readonly SiteBuilding[], floors: readonly n
     add('E5', ramp('E5', loose / buildings.length));
   }
 
+  // E6 Häuser im Innern (ohne Fassade an Straße oder Brandwand) als Schar: eine gemeinsame Richtung
+  // E7 Punkthäuser (Punkt, Vieleck) nur als Familie (≥ 2 ähnliche auf einer Linie eines Ordnungssystems) oder am Auslöser
+  {
+    const atEdge = buildings.map((_, i) =>
+      c.edges.some((e) => (e.kind === 'street' || e.kind === 'firewall') && e.length >= 8 && coverOfOne(e, quads[i], e.kind === 'street' ? STREET_REACH : FIREWALL_REACH)),
+    );
+    const axisOf = (b: SiteBuilding): number | null => {
+      if (b.shape === 'point' || b.shape === 'polygon') return null;
+      let best = 0, deg = 0;
+      for (const p of b.parts)
+        for (let k = 0; k < p.quad.length; k++) {
+          const a = p.quad[k], q = p.quad[(k + 1) % p.quad.length];
+          const L = dist(a, q);
+          if (L > best) {
+            best = L;
+            deg = ((Math.atan2(q.y - a.y, q.x - a.x) * 180) / Math.PI + 180) % 180;
+          }
+        }
+      return deg;
+    };
+    const inner = buildings.map((b, i) => (atEdge[i] ? null : axisOf(b))).filter((x): x is number => x !== null);
+    if (inner.length) {
+      const diff = (a: number, b: number) => { const x = Math.abs(a - b) % 180; return Math.min(x, 180 - x); };
+      // Bezug: die Richtung, die die meisten Häuser im Innern teilen
+      let most = 0;
+      for (const a of inner) most = Math.max(most, inner.filter((b) => diff(a, b) <= 3).length);
+      const off = inner.length - most;
+      // Ein einzelnes Haus im Innern quer zu allen Häusern am Rand zählt ebenso
+      add('E6', off / Math.max(2, inner.length));
+    }
+    const pts = buildings.map((b, i) => ({ b, i })).filter(({ b }) => b.shape === 'point' || b.shape === 'polygon');
+    if (pts.length) {
+      const info = pts.map(({ b, i }) => {
+        const all = b.parts.flatMap((p) => p.quad);
+        const cc = centroidOf(b.parts.map((p) => p.quad));
+        return { i, cc, area: b.parts.reduce((s0, p) => s0 + Math.abs(polygonArea(p.quad)), 0), span: spanOf(quads[i]), n: all.length };
+      });
+      const sysDirs = (c.systems.length ? c.systems : [0]).flatMap((s0) => [dirOf(s0), dirOf(s0 + 90)]);
+      let loose = 0;
+      for (const p of info) {
+        const atTrigger = c.triggers.some((t) => dist(t.at, p.cc) <= TRIGGER_REACH + p.span);
+        const family = info.some((o) => o !== p && Math.abs(o.area - p.area) <= 0.15 * p.area && sysDirs.some((u) => Math.abs(dot(sub(o.cc, p.cc), { x: -u.y, y: u.x })) <= FAMILY_TOL));
+        if (!atTrigger && !family) loose++;
+      }
+      add('E7', loose / pts.length);
+    }
+  }
+
+  // E8 kein zu kleines Haus: Grundfläche unter SMALL_HOUSE m² bzw. unter 40 % des Medians der Häuser (ab zwei Häusern)
+  if (buildings.length >= 2) {
+    const areas = quads.map((qs) => qs.reduce((s0, q) => s0 + Math.abs(polygonArea(q)), 0));
+    const sorted = [...areas].sort((a, b) => a - b);
+    const med = sorted[sorted.length >> 1];
+    // Köpfe (Vielecke) sind Türme: kleine Grundfläche ist dort gewollt
+    const small = areas.filter((a, i) => buildings[i].shape !== 'polygon' && a < Math.max(SMALL_HOUSE, 0.4 * med)).length;
+    add('E8', small / Math.max(1, buildings.length - 1));
+  }
+
+  // C9 Inseln: Haus weiter als ISLAND_REACH von jeder Zonenkante und nicht an ein anderes Haus angebaut (≤ 1 m)
+  if (buildings.length >= 2) {
+    const ring = c.edges.map((e) => e.a);
+    let isl = 0;
+    quads.forEach((qs, i) => {
+      const pts = qs.flat();
+      if (Math.min(...pts.map((p) => distToPolygonBoundary(p, ring))) < ISLAND_REACH) return;
+      for (let j = 0; j < quads.length; j++) {
+        if (j === i) continue;
+        for (const q of quads[j]) if (pts.some((p) => pointInPolygon(p, q) || distToPolygonBoundary(p, q) <= 1)) return;
+      }
+      isl++;
+    });
+    add('C9', (2 * isl) / buildings.length);
+  }
+
   // E3 Typologien
   add('E3', ramp('E3', new Set(buildings.map((b) => b.shape)).size));
 
@@ -711,6 +835,7 @@ export function siteTerms(buildings: readonly SiteBuilding[], floors: readonly n
 }
 
 const add2 = (a: V, b: V): V => ({ x: a.x + b.x, y: a.y + b.y });
+const dirOf = (deg: number): V => ({ x: Math.cos((deg * Math.PI) / 180), y: Math.sin((deg * Math.PI) / 180) });
 
 function centroidOf(qs: V[][]): V {
   let x = 0, y = 0, n = 0;
@@ -742,6 +867,20 @@ function nearQuad(p: V, q: V[], reach: number): boolean {
 
 /** Restfläche: freie Zellen, in die kein Kreis dieses Halbmessers (m) passt (C1: schmaler als 12 m) [Ableitung] */
 const REST_RADIUS = 6;
+/** Hauptfreifläche (C2, C8): Kern mindestens so weit (m) von Häusern und Zonenrand – Gänge unter 12 m verbinden nicht */
+const EDGE_CORE = 6;
+/** Räume: Verschmelzen nur über Engstellen ≥ ROOM_NECK × Radius des kleineren Raums; Räume ab ROOM_MIN_PEAK (m) Radius */
+const ROOM_NECK = 0.8;
+const ROOM_MIN_PEAK = 5;
+/** C8: Räume zählen ab dieser Fläche (m²); ein Raum allein ist ein Hof ab diesem Anteil gefasster Ränder; gegliedert ab diesem Anteil außerhalb der Mitte */
+const ROOM_MIN_AREA = 400;
+const ROOM_HOF = 0.7;
+/** C8: Mitte gilt als zerfasert (Häuser als Halbinseln) unter dieser Konvexität */
+const ROOM_FRAYED = 0.65;
+/** C8: so viel des Rands der Mitte muss an Häusern liegen, auch bei gegliedertem Freiraum */
+const ROOM_FRAMED = 0.65;
+const ROOM_ZONED = 0.25;
+const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 /** gegenüberliegende Fassaden: Überdeckung mindestens (m), Abstand höchstens (m) (C4) */
 const FACING_OVERLAP = 4;
 const FACING_MAX = 40;
@@ -757,6 +896,12 @@ interface SpaceGeom {
   largest: number;
   /** Mitte der größten Freifläche */
   centre: V | null;
+  /** Konvexität der Hauptfreifläche (Kern ≥ REST_RADIUS von Häusern): Fläche / konvexe Hülle, 1 = konvex (C8) */
+  convex: number;
+  /** alle Freiräume (Kernflächen, ≥ EDGE_CORE von Häusern und Rand), größte zuerst: Fläche des Kerns (m²), Konvexität */
+  spaces: { area: number; convex: number; centre: V }[];
+  /** Freiräume nach Engstellen getrennt (Wasserscheide über den Abstand zu Häusern und Rand): Fläche (m²), Radius (m), Konvexität */
+  rooms: { area: number; peak: number; convex: number; enclosed: number }[];
 }
 
 const SPACE_CACHE = new WeakMap<object, SpaceGeom>();
@@ -789,20 +934,43 @@ export function siteSpace(buildings: readonly SiteBuilding[], floors: readonly n
   }
   add('C1', ramp('C1', g.rest));
   add('C2', Math.max(0, 0.5 - g.largest) / 0.5);
+  // C8 Gliederung (Nutzer 14.12.2026): Räume ab ROOM_MIN_AREA; ein Raum muss ein gefasster Hof sein, sonst Mitte mit
+  // Randräumen (Anteil außerhalb der Mitte ≥ 25 %); gleich große Räume (zweiter ≥ 60 % des größten) ohne Mitte
+  {
+    const rooms = g.rooms.filter((r) => r.area >= ROOM_MIN_AREA);
+    if (rooms.length) {
+      const T = rooms.reduce((s0, r) => s0 + r.area, 0);
+      const main = rooms[0];
+      const zoned = (T - main.area) / T;
+      // Mitte: von Häusern gefasst (Ränder an Häusern) und kompakt (keine Häuser als Halbinseln darin)
+      const hof = clamp01((ROOM_HOF - main.enclosed) / 0.3);
+      const zon = clamp01((ROOM_ZONED - zoned) / ROOM_ZONED);
+      const frayed = clamp01((ROOM_FRAYED - main.convex) / 0.3);
+      const equal = rooms.length > 1 ? clamp01((rooms[1].area / main.area - 0.6) / 0.3) : 0;
+      // die Mitte braucht auch mit Randräumen eine Fassung (sonst: zwei Häuser in einer Leere)
+      const open = clamp01((ROOM_FRAMED - main.enclosed) / 0.3);
+      add('C8', Math.min(1, Math.max(hof * zon, frayed, open) + equal));
+    }
+  }
+  if (detail && process.env.DBG_SP) (detail as Record<string, unknown>).spaces = g.rooms.map((x) => `${x.area.toFixed(0)}/r${x.peak.toFixed(0)}/k${x.convex.toFixed(2)}/g${x.enclosed.toFixed(2)}`).join(' ') as unknown as number;
 
   // Teile mit Höhe und nach außen zeigenden Kanten
   const parts: { q: V[]; b: number; H: number }[] = [];
   buildings.forEach((b, i) => b.parts.forEach((p) => parts.push({ q: p.quad, b: i, H: heightOf(floors[i]) })));
   const facades = parts.flatMap((p, pi) => {
     const m0 = centroidOf([p.q]);
-    return p.q.map((a, k) => {
+    const same = parts.filter((o, oi) => oi !== pi && o.b === p.b);
+    return p.q.flatMap((a, k) => {
       const b = p.q[(k + 1) % p.q.length];
       const L = dist(a, b);
       const d = L > 0 ? mul(sub(b, a), 1 / L) : { x: 1, y: 0 };
       let n = { x: d.y, y: -d.x };
       const m = mul(add2(a, b), 0.5);
       if (dot(sub(m, m0), n) < 0) n = mul(n, -1);
-      return { a, b, m, d, n, L, pi };
+      // Fuge zu einem anderen Teil desselben Gebäudes (Abschnitt, Gehrung, Knie): keine Fassade
+      const probe = add2(m, mul(n, 0.3));
+      if (same.some((o) => pointInPolygon(probe, o.q))) return [];
+      return [{ a, b, m, d, n, L, pi }];
     });
   });
 
@@ -860,6 +1028,36 @@ export function siteSpace(buildings: readonly SiteBuilding[], floors: readonly n
   return sum;
 }
 
+/** Länge von [s0, s1], die von den Intervallen überdeckt ist */
+function coveredLength(iv: [number, number][], s0: number, s1: number): number {
+  const xs = iv.map(([a, b]) => [Math.max(a, s0), Math.min(b, s1)] as [number, number]).filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0]);
+  let cov = 0, end = -Infinity;
+  for (const [a, b] of xs) {
+    if (b <= end) continue;
+    cov += b - Math.max(a, end);
+    end = b;
+  }
+  return cov;
+}
+
+/** Hat das Haus eine Fassade parallel zur Kante bis `reach` davor? */
+function coverOfOne(e: SiteEdge, qs: V[][], reach: number): boolean {
+  const d = mul(sub(e.b, e.a), 1 / e.length);
+  for (const q of qs)
+    for (let k = 0; k < q.length; k++) {
+      const p0 = q[k], p1 = q[(k + 1) % q.length];
+      const L = dist(p0, p1);
+      if (L < 4) continue;
+      const dq = mul(sub(p1, p0), 1 / L);
+      if (Math.abs(d.x * dq.y - d.y * dq.x) > PARALLEL_SIN) continue;
+      const off = -dot(sub(mul(add2(p0, p1), 0.5), e.a), e.normal);
+      if (off < -1 || off > reach) continue;
+      const t0 = dot(sub(p0, e.a), d), t1 = dot(sub(p1, e.a), d);
+      if (Math.max(t0, t1) > 0 && Math.min(t0, t1) < e.length) return true;
+    }
+  return false;
+}
+
 /** Abstand entlang des Strahls bis zum Rand des Vielecks (Infinity = kein Treffer) */
 function rayHit(o: V, d: V, q: V[]): number {
   let best = Infinity;
@@ -905,14 +1103,24 @@ function spaceGeom(r: SiteRaster, buildings: readonly SiteBuilding[]): SpaceGeom
     inside++;
     if (D2[k] > REST_RADIUS) rest++;
   }
-  // größte zusammenhängende Freifläche in der Zone (4er-Nachbarschaft)
+  // Hauptfreifläche: größte zusammenhängende Fläche des Kerns (frei, ≥ REST_RADIUS von Häusern, 4er-Nachbarschaft). Ein Hof
+  // ist ein Kern, eine Streuung ein Netz aus Gängen um die Häuser – das zeigt die Konvexität (Fläche / konvexe Hülle).
   const seen = buf('seen', N);
   seen.fill(0, 0, N);
   const stack = buf('stack', N);
-  let largest = 0, centre: V | null = null;
+  // Kern der Hauptfläche auch fern vom Zonenrand: Streifen am Rand sind Vorzone bzw. Abstandsfläche, sie verbinden nichts
+  const D0 = chamfer(g, nx, ny, cell, (v) => v === BLOCKED || v === OUTSIDE, buf('d0', N));
+  const isCore = (k: number) => g[k] === FREE && D0[k] >= EDGE_CORE;
+  let coreAll = 0;
+  for (let k = 0; k < N; k++) if (isCore(k)) coreAll++;
+  // je Freiraum (Komponente des Kerns): Fläche (Zellen), Mitte, Konvexität (Fläche / Hülle aus den Zeilenenden)
+  const spaces: { cells: number; centre: V; convex: number }[] = [];
+  const lo = new Float64Array(ny), hi = new Float64Array(ny);
   for (let k0 = 0; k0 < N; k0++) {
-    if (g[k0] !== FREE || seen[k0]) continue;
+    if (!isCore(k0) || seen[k0]) continue;
     let top = 0, size = 0, sx = 0, sy = 0;
+    lo.fill(Infinity);
+    hi.fill(-Infinity);
     stack[top++] = k0;
     seen[k0] = 1;
     while (top) {
@@ -921,21 +1129,127 @@ function spaceGeom(r: SiteRaster, buildings: readonly SiteBuilding[]): SpaceGeom
       const i = k % nx, j = (k / nx) | 0;
       sx += i;
       sy += j;
-      if (i > 0 && g[k - 1] === FREE && !seen[k - 1]) { seen[k - 1] = 1; stack[top++] = k - 1; }
-      if (i < nx - 1 && g[k + 1] === FREE && !seen[k + 1]) { seen[k + 1] = 1; stack[top++] = k + 1; }
-      if (j > 0 && g[k - nx] === FREE && !seen[k - nx]) { seen[k - nx] = 1; stack[top++] = k - nx; }
-      if (j < ny - 1 && g[k + nx] === FREE && !seen[k + nx]) { seen[k + nx] = 1; stack[top++] = k + nx; }
+      if (i < lo[j]) lo[j] = i;
+      if (i > hi[j]) hi[j] = i;
+      if (i > 0 && isCore(k - 1) && !seen[k - 1]) { seen[k - 1] = 1; stack[top++] = k - 1; }
+      if (i < nx - 1 && isCore(k + 1) && !seen[k + 1]) { seen[k + 1] = 1; stack[top++] = k + 1; }
+      if (j > 0 && isCore(k - nx) && !seen[k - nx]) { seen[k - nx] = 1; stack[top++] = k - nx; }
+      if (j < ny - 1 && isCore(k + nx) && !seen[k + nx]) { seen[k + nx] = 1; stack[top++] = k + nx; }
     }
-    if (size > largest) {
-      largest = size;
-      centre = { x: x0 + (sx / size + 0.5) * cell, y: y0 + (sy / size + 0.5) * cell };
+    const pts: V[] = [];
+    for (let j = 0; j < ny; j++) {
+      if (lo[j] === Infinity) continue;
+      pts.push({ x: lo[j], y: j }, { x: lo[j], y: j + 1 }, { x: hi[j] + 1, y: j }, { x: hi[j] + 1, y: j + 1 });
+    }
+    const ha = Math.abs(polygonArea(convexHull(pts)));
+    spaces.push({ cells: size, centre: { x: x0 + (sx / size + 0.5) * cell, y: y0 + (sy / size + 0.5) * cell }, convex: ha > 0 ? Math.min(1, size / ha) : 1 });
+  }
+  spaces.sort((p, q) => q.cells - p.cells);
+  const rooms = roomsOf(g, D0, nx, ny, cell);
+
+  const largest = spaces[0]?.cells ?? 0;
+  const centre = spaces[0]?.centre ?? null;
+  const convex = spaces[0]?.convex ?? 1;
+  return { rest: inside ? rest / inside : 0, largest: coreAll ? largest / coreAll : 1, centre, convex, spaces: spaces.map((x) => ({ area: x.cells * cell * cell, convex: x.convex, centre: x.centre })), rooms };
+}
+
+/**
+ * Räume des Freiraums (Nutzer 14.12.2026: Mitte und Randräume): Zellen nach dem Abstand D zu Häusern und Zonenrand absteigend,
+ * Vereinigung benachbarter Zellen; zwei Räume verschmelzen nur, wenn die Engstelle (D an der Berührung) mindestens NECK × dem
+ * Radius des kleineren Raums ist. Fugen zwischen Häusern trennen also Räume, weite Öffnungen nicht.
+ */
+function roomsOf(g: Uint8Array, D: Float32Array, nx: number, ny: number, cell: number): { area: number; peak: number; convex: number; enclosed: number }[] {
+  const N = nx * ny;
+  const idx: number[] = [];
+  for (let k = 0; k < N; k++) if (g[k] === FREE) idx.push(k);
+  idx.sort((a, b) => D[b] - D[a]);
+  const parent = new Int32Array(N).fill(-1);
+  const peak = new Float32Array(N);
+  const size = new Int32Array(N);
+  const find = (k: number): number => {
+    while (parent[k] !== k) {
+      parent[k] = parent[parent[k]];
+      k = parent[k];
+    }
+    return k;
+  };
+  for (const k of idx) {
+    const i = k % nx, j = (k / nx) | 0;
+    const roots: number[] = [];
+    for (const m of [i > 0 ? k - 1 : -1, i < nx - 1 ? k + 1 : -1, j > 0 ? k - nx : -1, j < ny - 1 ? k + nx : -1]) {
+      if (m < 0 || parent[m] < 0) continue;
+      const r = find(m);
+      if (!roots.includes(r)) roots.push(r);
+    }
+    if (!roots.length) {
+      parent[k] = k;
+      peak[k] = D[k];
+      size[k] = 1;
+      continue;
+    }
+    roots.sort((a, b) => peak[b] - peak[a]);
+    const main = roots[0];
+    parent[k] = main;
+    size[main]++;
+    for (const r of roots.slice(1)) {
+      if (D[k] >= ROOM_NECK * Math.min(peak[main], peak[r])) {
+        parent[r] = main;
+        size[main] += size[r];
+      }
     }
   }
-  return { rest: inside ? rest / inside : 0, largest: inside ? largest / inside : 1, centre };
+  // Räume mit Radius ≥ ROOM_MIN_PEAK; Konvexität aus den Zeilenenden der zugewiesenen Zellen
+  const byRoot = new Map<number, { lo: Map<number, number>; hi: Map<number, number>; n: number; b: number; o: number }>();
+  for (const k of idx) {
+    const r = find(k);
+    if (peak[r] < ROOM_MIN_PEAK) continue;
+    let e = byRoot.get(r);
+    if (!e) byRoot.set(r, (e = { lo: new Map(), hi: new Map(), n: 0, b: 0, o: 0 }));
+    const i = k % nx, j = (k / nx) | 0;
+    e.n++;
+    // Rand des Raums: an Häusern (gefasst) oder am Zonenrand (offen)
+    for (const m of [i > 0 ? k - 1 : -1, i < nx - 1 ? k + 1 : -1, j > 0 ? k - nx : -1, j < ny - 1 ? k + nx : -1]) {
+      if (m < 0) continue;
+      if (g[m] === BLOCKED) e.b++;
+      else if (g[m] === OUTSIDE) e.o++;
+    }
+    if (!e.lo.has(j) || i < e.lo.get(j)!) e.lo.set(j, i);
+    if (!e.hi.has(j) || i > e.hi.get(j)!) e.hi.set(j, i);
+  }
+  const out: { area: number; peak: number; convex: number; enclosed: number }[] = [];
+  for (const [r, e] of byRoot) {
+    const pts: V[] = [];
+    for (const [j, l] of e.lo) {
+      const h = e.hi.get(j)!;
+      pts.push({ x: l, y: j }, { x: l, y: j + 1 }, { x: h + 1, y: j }, { x: h + 1, y: j + 1 });
+    }
+    const ha = Math.abs(polygonArea(convexHull(pts)));
+    out.push({ area: e.n * cell * cell, peak: peak[r], convex: ha > 0 ? Math.min(1, e.n / ha) : 1, enclosed: e.b + e.o ? e.b / (e.b + e.o) : 0 });
+  }
+  return out.sort((a, b) => b.area - a.area);
+}
+
+/** Konvexe Hülle (monotone Kette) */
+function convexHull(ps: V[]): V[] {
+  const p = [...ps].sort((a, b) => a.x - b.x || a.y - b.y);
+  if (p.length < 3) return p;
+  const cross = (o: V, a: V, b: V) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const lower: V[] = [];
+  for (const q of p) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], q) <= 0) lower.pop();
+    lower.push(q);
+  }
+  const upper: V[] = [];
+  for (let i = p.length - 1; i >= 0; i--) {
+    const q = p[i];
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], q) <= 0) upper.pop();
+    upper.push(q);
+  }
+  return lower.slice(0, -1).concat(upper.slice(0, -1));
 }
 
 /** Chamfer-Abstand (m) jeder Zelle zur nächsten Quellzelle */
-const BUF = { d1: new Float32Array(0), d2: new Float32Array(0), core: new Uint8Array(0), seen: new Uint8Array(0), stack: new Int32Array(0), g: new Uint8Array(0) };
+const BUF = { d0: new Float32Array(0), d1: new Float32Array(0), d2: new Float32Array(0), core: new Uint8Array(0), seen: new Uint8Array(0), stack: new Int32Array(0), g: new Uint8Array(0) };
 function buf<K extends keyof typeof BUF>(k: K, n: number): (typeof BUF)[K] {
   if (BUF[k].length < n) (BUF as Record<string, unknown>)[k] = new (BUF[k].constructor as new (n: number) => (typeof BUF)[K])(n);
   return BUF[k];

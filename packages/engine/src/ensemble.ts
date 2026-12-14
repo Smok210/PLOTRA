@@ -8,7 +8,7 @@
  *
  * Alles in Zonenkoordinaten. Der Aufrufer setzt den Lagekontext mit `withSite`.
  */
-import { add, dist, dot, ensureCCW, mul, pointInPolygon, polygonArea, sub, type V } from './geometry.js';
+import { add, dist, dot, ensureCCW, interiorAngle, mul, pointInPolygon, polygonArea, sub, type V } from './geometry.js';
 import { distToPolygonBoundary } from './geometry.js';
 import { freeIntervals, type SolitaireTree } from './solitaer.js';
 import { FREE, siteSpace, siteTerms, spaceBound, type SiteBuilding, type SiteContext } from './siteRules.js';
@@ -118,6 +118,8 @@ const TARGET_SOFT = 0.08;
 const HEAD_MAX_DEG = 65;
 /** Ecke einer Straße: Knie eines Winkels höchstens so weit vom Auslöser (m, zusätzlich zu Rand und Tiefe) */
 const CORNER_REACH = 10;
+/** Gegenwinkel: Knie so weit (m) von der Ecke nach innen versuchen (spitze Ecken, schräge Nachbarkanten) */
+const KNEE_SHIFTS = [0, 5, 10, 15];
 /** Endauswahl: andere Rollen dürfen so viel schlechter sein als das beste Ensemble */
 const PICK_SLACK = 0.06;
 /** Grundflächenzahl, um die herum die Geschosszahlen der Suche liegen */
@@ -265,7 +267,7 @@ function polygons(area: V[], soft: { q: V[]; g: number }[], trees: SolitaireTree
  * Winkel aus zwei Riegeln (billig, nur freie Strecken): Schenkel A in Richtung degA bei den Lagen ts, Knie an einem Ende seiner
  * freien Strecke, Schenkel B in Richtung degB vom Knie nach innen (oder beiden Seiten). Länge nach Bedarf, je Schenkel ≥ LEG_MIN.
  */
-function ells(area: V[], soft: { q: V[]; g: number }[], trees: SolitaireTree[], degA: number, ts: number[], degsB: number[], dep: (deg: number) => number, need: number, inward: V | null): Omit<EnsembleHouse, 'role' | 'floors'>[] {
+function ells(area: V[], soft: { q: V[]; g: number }[], trees: SolitaireTree[], degA: number, ts: number[], degsB: number[], dep: (deg: number) => number, need: number, inward: V | null, kneeShifts: number[] = [0]): Omit<EnsembleHouse, 'role' | 'floors'>[] {
   const out: Omit<EnsembleHouse, 'role' | 'floors'>[] = [];
   const dA = dirOf(degA), nA = nrmOf(degA);
   const wA = dep(degA);
@@ -280,8 +282,9 @@ function ells(area: V[], soft: { q: V[]; g: number }[], trees: SolitaireTree[], 
     for (const t of ts)
       for (const [s0, s1] of freeIntervals(inp, degA, t, wA)) {
         if (s1 - s0 < LEG_MIN + wB) continue;
-        for (const end of [0, 1]) {
-          const sK = end ? s1 - wB / 2 : s0 + wB / 2;
+        for (const end of [0, 1]) for (const k of kneeShifts) {
+          if (s1 - s0 - k < LEG_MIN + wB) continue;
+          const sK = end ? s1 - wB / 2 - k : s0 + wB / 2 + k;
           const K = add(mul(dA, sK), mul(nA, t));
           const tB = dot(K, nB), sB = dot(K, dB);
           const ivB = freeIntervals(inp, degB, tB, wB).find(([a, b]) => a <= sB - wA / 2 + 0.01 && b >= sB + wA / 2 - 0.01);
@@ -290,7 +293,7 @@ function ells(area: V[], soft: { q: V[]; g: number }[], trees: SolitaireTree[], 
           for (const sg of sides) {
             const availB = sg > 0 ? ivB[1] - (sB + wA / 2) : sB - wA / 2 - ivB[0];
             if (availB < LEG_MIN - wA / 2) continue;
-            const availA = s1 - s0 - wB;
+            const availA = s1 - s0 - wB - k;
             // Bedarf: B nimmt die Hälfte (mindestens LEG_MIN), A den Rest bis SLAB_MAX
             const LB = Math.max(LEG_MIN - wA / 2, Math.min(availB, need / 2 / wB));
             const LA = Math.max(LEG_MIN, Math.min(availA, SLAB_MAX - wB, (need - LB * wB) / wA - wB));
@@ -305,6 +308,44 @@ function ells(area: V[], soft: { q: V[]; g: number }[], trees: SolitaireTree[], 
         }
       }
   }
+  return out;
+}
+
+/** Winkel mit dem Knie an der Ecke `at`: Schenkel entlang der Kanten der Ecke (nur Straßen oder alle) */
+function cornerElls(inp: EnsembleInput, at: V, area: V[], soft: { q: V[]; g: number }[], d: number, needFoot: number, streetsOnly: boolean): Omit<EnsembleHouse, 'role' | 'floors'>[] {
+  const dep = (deg: number) => depthFor(inp, deg);
+  const reach = d + inp.depth + CORNER_REACH;
+  const es = inp.site.edges.filter((e) => (!streetsOnly || e.kind === 'street') && Math.min(dist(e.a, at), dist(e.b, at)) < 1);
+  const out: Omit<EnsembleHouse, 'role' | 'floors'>[] = [];
+  for (const e of es) {
+    const [t0, t1] = lateralRange(area, e.dirDeg);
+    const eT = dot(e.a, nrmOf(e.dirDeg));
+    const w = dep(e.dirDeg);
+    const t = Math.abs(eT - t0) < Math.abs(eT - t1) ? t0 + w / 2 + 0.05 : t1 - w / 2 - 0.05;
+    out.push(...ells(area, soft, inp.trees, e.dirDeg, [t], es.filter((o) => o !== e).map((o) => o.dirDeg).concat(norm180(e.dirDeg + 90)), dep, needFoot, inwardOf(area, e), streetsOnly ? [0] : KNEE_SHIFTS).filter((c) => dist(c.points[1], at) <= reach && (streetsOnly || dist(c.points[1], c.points[2]) >= LEG_MIN)));
+  }
+  return out;
+}
+
+/**
+ * Gegenwinkel (Nutzer 14.12.2026, Dok. 121 §12.7): Paare gegenüberliegender Zonenecken (Innenwinkel 60…135°, nicht benachbart,
+ * weit auseinander). Zwei Winkel daran fassen eine gemeinsame Mitte, die offenen Ecken dazwischen werden kleinere Randräume.
+ */
+function opposedCorners(zone: V[]): [V, V][] {
+  const z = ensureCCW(zone);
+  const n = z.length;
+  const ok = z.map((p, i) => {
+    const a = interiorAngle(z[(i - 1 + n) % n], p, z[(i + 1) % n]);
+    return a >= 60 && a <= 135;
+  });
+  let far = 0;
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) far = Math.max(far, dist(z[i], z[j]));
+  const out: [V, V][] = [];
+  for (let i = 0; i < n; i++)
+    for (let j = i + 2; j < n; j++) {
+      if (!ok[i] || !ok[j] || (i === 0 && j === n - 1)) continue;
+      if (dist(z[i], z[j]) >= 0.7 * far) out.push([z[i], z[j]]);
+    }
   return out;
 }
 
@@ -349,17 +390,8 @@ function candidates(inp: EnsembleInput, role: Role, placed: Placed, f: number, n
     if (okU && role.kind === 'street') raw.push(...yous(area, soft, inp.trees, deg, t, dep, need / fl, inwardOf(area, e)));
     if (okL && role.kind === 'street') raw.push(...ells(area, soft, inp.trees, deg, [t], [norm180(deg + 90), ...streetDegs(inp, deg)], dep, need / fl, inwardOf(area, e)));
   } else if (role.kind === 'corner') {
-    const at = role.at!;
-    const reach = d + inp.depth + CORNER_REACH;
-    // Schenkel an den beiden Straßen der Ecke, Knie am Auslöser
-    const es = inp.site.edges.filter((e) => e.kind === 'street' && Math.min(dist(e.a, at), dist(e.b, at)) < 1);
-    for (const e of es) {
-      const [t0, t1] = lateralRange(area, e.dirDeg);
-      const eT = dot(e.a, nrmOf(e.dirDeg));
-      const w = dep(e.dirDeg);
-      const t = Math.abs(eT - t0) < Math.abs(eT - t1) ? t0 + w / 2 + 0.05 : t1 - w / 2 - 0.05;
-      raw.push(...ells(area, soft, inp.trees, e.dirDeg, [t], es.filter((o) => o !== e).map((o) => o.dirDeg).concat(norm180(e.dirDeg + 90)), dep, need / fl, inwardOf(area, e)).filter((c) => dist(c.points[1], at) <= reach));
-    }
+    // Schenkel an den beiden Kanten der Ecke, Knie am Auslöser; Straßenecke nur an Straßen, Gegenwinkel an jeder Kante
+    raw.push(...cornerElls(inp, role.at!, area, soft, d, need / fl, !role.id.startsWith('gegen')));
   } else {
     // Füllung: Riegel in den Ordnungssystemen, Punkthäuser, Winkel
     const degs = inp.site.systems.flatMap((s) => [norm180(s), norm180(s + 90)]).slice(0, 4);
@@ -594,7 +626,38 @@ export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): 
     if (grz > 0.6 || grz < 0.1) continue;
     levels.push(f);
     const gap = inp.setback(H(inp, f)) * 2 + 2;
-    let beam: State[] = [{ houses: [], solids: [], cover: rootCover(inp.site), gfa: 0, used: new Set(), score: 0, detail: {}, done: false }];
+    const root: State = { houses: [], solids: [], cover: rootCover(inp.site), gfa: 0, used: new Set(), score: 0, detail: {}, done: false };
+    // Zustand nach einem weiteren Haus (Körper, Abstandsflächen, Belegung, Bewertung)
+    const grow = (s: State, h: EnsembleHouse): State => {
+      const houses = [...s.houses, h];
+      const gfa = s.gfa + h.area * h.floors;
+      const d = inp.setback(H(inp, h.floors));
+      const solids = [...s.solids, ...h.bars, ...h.bars.flatMap((q) => wallRects(q, d))];
+      const used = new Set(s.used);
+      used.add(h.role.id);
+      const cover = { mask: s.cover.mask.slice(), free: s.cover.free };
+      cover.free -= coverDelta(inp.site, cover, h.bars, gap, true);
+      const { score, detail } = scoreState(inp, { houses, gfa }, f, false, cover.free);
+      states++;
+      return { houses, solids, cover, gfa, used, score, detail, done: gfa >= inp.target * (1 - TARGET_SOFT / 2) };
+    };
+    // Gegenwinkel als Startfiguren: Winkel an der ersten Ecke mit halbem Bedarf, dann der Gegenwinkel mit dem Rest
+    const seeds: State[] = [];
+    if (!inp.allowed.point && !inp.allowed.slab && !inp.allowed.L && !inp.allowed.U ? true : inp.allowed.L)
+      for (const [pa, pb] of opposedCorners(inp.zone).flatMap(([a, b]) => [[a, b], [b, a]] as [V, V][])) {
+        const rA: Role = { kind: 'corner', id: `gegenwinkel@${pa.x.toFixed(0)},${pa.y.toFixed(0)}`, at: pa };
+        const rB: Role = { kind: 'corner', id: `gegenwinkel@${pb.x.toFixed(0)},${pb.y.toFixed(0)}`, at: pb };
+        const as = candidates(inp, rA, root, f, inp.target / 2);
+        cands += as.length;
+        const sa = as.map((h) => grow(root, h)).sort((a, b) => a.score - b.score).slice(0, C);
+        for (const s1 of sa) {
+          const bs = candidates(inp, rB, s1, f, inp.target - s1.gfa);
+          cands += bs.length;
+          seeds.push(...bs.map((h) => grow(s1, h)).sort((a, b) => a.score - b.score).slice(0, C));
+        }
+      }
+    for (const s of seeds) if (s.done) finish(s);
+    let beam: State[] = [root, ...seeds.filter((s) => !s.done).sort((a, b) => a.score - b.score).slice(0, C)];
     for (let step = 0; step < maxHouses && beam.length; step++) {
       const next: State[] = [];
       for (const s of beam) {
@@ -604,7 +667,9 @@ export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): 
           // Kopf nur als erstes Haus (er braucht die Spitze frei)
           if (role.kind === 'head' && s.houses.length) continue;
           const need = inp.target - s.gfa;
+          // Masse statt kleiner Häuser (Nutzer 14.12.2026, §12.7): Straßen- und Füllhäuser auch ein Geschoss höher
           const cs = candidates(inp, role, s, f, need);
+          if ((role.kind === 'street' || role.kind === 'fill' || role.kind === 'corner') && f + 1 <= inp.hi) cs.push(...candidates(inp, role, s, f + 1, need));
           cands += cs.length;
           const scored = cs
             .map((h) => {
@@ -655,9 +720,11 @@ export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): 
   // fertige Ensembles erst ohne Freiraum/Licht (S2); S2 nur für die, die danach noch in die Endauswahl kommen können (Schranke
   // wie in der Spitzengruppe, §11.5), die übrigen bekommen die Schranke
   function finish(s: State) {
-    const sb = s.houses.map(asSiteBuilding);
-    const { score, detail } = scoreBuildings(inp, sb, s.houses.map((h) => h.floors), s.gfa, false);
-    finals.push({ houses: s.houses, gfa: s.gfa, score, detail });
+    const push = (houses: EnsembleHouse[], gfa: number) => {
+      const { score, detail } = scoreBuildings(inp, houses.map(asSiteBuilding), houses.map((h) => h.floors), gfa, false);
+      finals.push({ houses, gfa, score, detail });
+    };
+    push(s.houses, s.gfa);
   }
   finals.sort((a, b) => a.score - b.score);
   // der Reihe nach (Wert ohne S2 ist Untergrenze): sobald die Untergrenze über dem besten vollen Wert plus Spielraum der
