@@ -2,7 +2,12 @@
 // Laufzeit, gewählte Formen, Abstand zur Grenze. Aufruf: npx tsx scripts/bench-komposition.ts <auszug.json> [--runs=5] [--seeds=1,2,3]
 import { readFileSync, writeFileSync } from 'node:fs';
 // ENGINE=<Pfad zu packages/engine/src/index.ts> misst einen anderen Stand (z. B. die Basis in einem zweiten Worktree)
-const { generateOnParcel, buildingTotals } = (await import(process.env.ENGINE || '../packages/engine/src/index.js')) as typeof import('../packages/engine/src/index.js');
+const eng = (await import(process.env.ENGINE || '../packages/engine/src/index.js')) as typeof import('../packages/engine/src/index.js');
+const { generateOnParcel, buildingTotals } = eng;
+// Grundstückskontext (Dok. 121 §11, R1): Zeit von S0 und Kurzfassung; ältere Stände haben ihn nicht
+const siteMs: number[] = [];
+let siteText = '';
+eng.setSiteContextSink?.((c) => { siteMs.push(c.ms); siteText = eng.describeSiteContext(c); });
 
 const file = process.argv[2];
 if (!file) throw new Error('Auszug fehlt');
@@ -56,6 +61,11 @@ for (const seed of seeds) {
   const area = Math.abs(zpoly.reduce((s: number, p: any, i: number) => { const q = zpoly[(i + 1) % zpoly.length]; return s + p.x * q.y - q.x * p.y; }, 0) / 2);
   if (process.argv.includes('--detail')) for (const b of bs) { const fl = b.detailing?.floors?.length ?? b.detailing?.storeys?.length ?? '?'; console.log(`  ${b.footprint.type} pos ${b.transformation.position.x.toFixed(0)},${b.transformation.position.y.toFixed(0)} G ${fl} BGF ${(buildingTotals(b).gfa ?? 0).toFixed(0)}`); }
   console.log(`  BGF ${gfa.toFixed(0)} / Ziel ${(inputs.targetFloorAreaRatio * area).toFixed(0)} (GFZ ${(gfa / area).toFixed(2)})`);
+  if (siteText) {
+    const built = siteMs.filter((x) => x > 0);
+    console.log(`  Kontext S0: ${built.length ? built.map((x) => x.toFixed(2)).join('/') : '–'} ms gebaut, ${siteMs.length - built.length}× gemerkt · ${siteText}`);
+    siteMs.length = 0;
+  }
   console.log(`seed ${seed}: Median ${times[Math.floor(times.length / 2)].toFixed(0)} ms (min ${times[0].toFixed(0)}) · ${bs.length} Gebäude [${shapes}] · Meldungen: ${(res.messages ?? []).map((m: any) => m.message).join(" | ")}`);
 }
 // --svg=<datei>: Zone, Nachbarn und Gebäude des letzten Laufs (seed wie zuletzt) als Lageplan

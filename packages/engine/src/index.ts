@@ -14,6 +14,8 @@ export {
   maxStoreysBelowHighRise,
 } from './generate.js';
 export { computeStatistics, buildingTotals } from './statistics.js';
+export { SITE_RULES, GROUP_FACTORS, rampOf, siteContext, describeSiteContext, type SiteContext, type SiteRule } from './siteRules.js';
+export { setSiteContextSink } from './generate.js';
 export { mitreWarp, hasMitre, type Mitre } from './mitre.js';
 export { polygonToLine } from './polygonLine.js';
 export { stackOps, stackParts, hasStack, floorOutlines, footprintOutline, stackAdjustedMeshes, stackedSimpleTotals, type StackOp, type StackPart, type Compass } from './stack.js';

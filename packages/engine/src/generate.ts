@@ -26,6 +26,7 @@ const DEEP_LINE_MAX = 18.5;
 /** Punkthaus bis Länge ≤ 1,8 × Tiefe (wie floorplan.isPointBlock) */
 const POINT_MAX_RATIO = 1.8;
 import { decomposePolygon } from './decompose.js';
+import { DOMINANT_RADIUS, siteContext, type SiteContext } from './siteRules.js';
 import { protectedRadius, solitaireCompositions, type SolitaireComposition, type SolitaireTree } from './solitaer.js';
 import { buildingTotals } from './statistics.js';
 import { DEFAULT_INPUTS, DEFAULT_UNIT_DISTRIBUTION } from './defaults.js';
@@ -1162,7 +1163,23 @@ function generateZone(
   variation = 0,
   gradRng?: Rng,
   trees: SolitaireTree[] = [],
+  farMaxHeight = 0,
 ): ZoneResult {
+  // Grundstückskontext (Dok. 121 §11 S0, Schritt R1): einmal je Zone gebaut und gemerkt; noch ohne Wirkung auf die Wahl
+  const site = siteContext({
+    zone: polyLocal,
+    streets: inputs.setbackRules?.enabled ? inputs.setbackRules.streets : inputs.accessStreets,
+    boundaryEdges: inputs.setbackRules?.boundaryEdges,
+    neighbours: heightRefs,
+    farMaxHeight,
+    trees,
+    reserved: inputs.reservedAreas,
+    north: rotate({ x: 0, y: 1 }, -frame.rotation),
+    far: inputs.targetFloorAreaRatio,
+    floorHeight: inputs.floorHeight,
+    firstFloorHeight: inputs.firstFloorHeight,
+  });
+  siteContextSink?.(site);
   // Kopf-Komposition (Dok. 121 K2): Punkthaus in der Spitze, dahinter die übrigen Bauformen. Zuerst gerechnet: trifft sie das Ziel
   // auf HEAD_TARGET_SLACK ohne Verstöße, entfällt die Rechnung ohne Kopf (ersetzen statt hinzufügen, Laufzeit §7); sonst gewinnt sie,
   // wenn sie das Ziel höchstens HEAD_TARGET_SLACK schlechter trifft als die beste ohne Kopf
@@ -1195,6 +1212,12 @@ function generateZone(
 }
 const zoneGfa = (r: ZoneResult) => r.objects.reduce((s, o) => s + (o.type === 'building' ? (buildingTotals(o as Building).gfa ?? 0) : 0), 0);
 const zoneViolations = (r: ZoneResult) => (r.messages.some((m) => /still violate the setback rules/.test(m.message)) ? 1 : 0);
+
+/** Prüflauf (Dok. 121 §11.9): erhält den Grundstückskontext jeder Zone */
+let siteContextSink: ((c: SiteContext) => void) | null = null;
+export function setSiteContextSink(fn: ((c: SiteContext) => void) | null): void {
+  siteContextSink = fn;
+}
 
 /** Spitzen unter diesem Innenwinkel (Grad) bekommen ein Punkthaus als Kopf (Dok. 121 K2; Darmstadt 54°) */
 const HEAD_MAX_DEG = 65;
@@ -2876,6 +2899,16 @@ function generateOnParcelInner(req: GenerateOnParcelRequest): ComputeResult {
   const alignSolids = contextSolids(localContext, [poly], 100);
   const alignPolys = alignSolids.map((e) => e.parts[0].quad);
   const heightRefs = alignSolids.map((e) => ({ polygon: e.parts[0].quad, height: e.parts[0].height }));
+  // Dominante im Umkreis (Dok. 121 A3): nur die Höhe, über einen Begrenzungsrahmen um die Zone
+  let farMaxHeight = 0;
+  {
+    let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+    for (const q of poly) {
+      bx0 = Math.min(bx0, q.x); by0 = Math.min(by0, q.y); bx1 = Math.max(bx1, q.x); by1 = Math.max(by1, q.y);
+    }
+    for (const c of localContext)
+      if (c.height > farMaxHeight && c.polygon.some((q) => q.x > bx0 - DOMINANT_RADIUS && q.x < bx1 + DOMINANT_RADIUS && q.y > by0 - DOMINANT_RADIUS && q.y < by1 + DOMINANT_RADIUS)) farMaxHeight = c.height;
+  }
   // Bestandsbäume (Dok. 69 Schritt 2): ohne den geschätzten Füllwald, nur nahe der Zone
   const trees: SolitaireTree[] =
     inputs.protectTrees === false
@@ -2897,7 +2930,7 @@ function generateOnParcelInner(req: GenerateOnParcelRequest): ComputeResult {
     const messages: ComputeMessage[] = [];
     let any = false;
     for (const p of parts) {
-      const r = generateZone(p, scaled, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees);
+      const r = generateZone(p, scaled, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees, farMaxHeight);
       if (r.ok) any = true;
       objects.push(...r.objects);
       for (const m of r.messages) if (!messages.some((x) => x.message === m.message)) messages.push(m);
@@ -2905,7 +2938,7 @@ function generateOnParcelInner(req: GenerateOnParcelRequest): ComputeResult {
     if (any) return { plotraObjects: objects, messages: messages.filter((m) => m.message !== TOO_SMALL_MESSAGE), success: true };
     return { plotraObjects: [], messages: [{ message: TOO_SMALL_MESSAGE }], success: false };
   }
-  const r = generateZone(poly, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees);
+  const r = generateZone(poly, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees, farMaxHeight);
   return { plotraObjects: r.objects, messages: r.messages, success: r.ok };
 }
 
