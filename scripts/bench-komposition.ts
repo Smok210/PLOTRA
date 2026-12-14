@@ -66,6 +66,8 @@ for (const seed of seeds) {
     console.log(`  Kontext S0: ${built.length ? built.map((x) => x.toFixed(2)).join('/') : '–'} ms gebaut, ${siteMs.length - built.length}× gemerkt · ${siteText}`);
     siteMs.length = 0;
   }
+  const st = (eng as any).siteStats;
+  if (st) { console.log(`  Lage S1: ${st.computed}× gerechnet (${st.ms.toFixed(1)} ms), ${st.skipped}× gespart`); st.computed = 0; st.skipped = 0; st.ms = 0; }
   console.log(`seed ${seed}: Median ${times[Math.floor(times.length / 2)].toFixed(0)} ms (min ${times[0].toFixed(0)}) · ${bs.length} Gebäude [${shapes}] · Meldungen: ${(res.messages ?? []).map((m: any) => m.message).join(" | ")}`);
 }
 // --svg=<datei>: Zone, Nachbarn und Gebäude des letzten Laufs (seed wie zuletzt) als Lageplan

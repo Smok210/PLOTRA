@@ -11,6 +11,7 @@
  *   none  – free corner
  * Runs of joined sides become slab (1 side), L (2), U (≥3) or O (closed ring) buildings.
  */
+import { siteBound, siteStats, siteTerms } from './siteRules.js';
 import { PLAN } from './defaults.js';
 import {
   add,
@@ -1111,6 +1112,11 @@ function scorePass(
   let best: ScoredLayout[] = [];
   let bestScore = Infinity;
   const all: ScoredLayout[] = collect ?? [];
+  // Lageglieder (Dok. 121 §11.4, S1) mit Schranke: erst alle ohne sie bewerten; nur wer damit höchstens um die Summe ihrer
+  // Gewichte hinter dem besten liegt, bekommt sie gerechnet – die übrigen können nicht mehr gewinnen und erhalten die Schranke
+  const W = siteBound();
+  const pre: { l: Layout; floors: number[]; gfa: number; score: number }[] = [];
+  let bestPre = Infinity;
   for (const l of layouts) {
     const per = l.buildings.map((b) => b.perFloor);
     const floors = assignFloors(per, T, lo, hi);
@@ -1133,6 +1139,18 @@ function scorePass(
         score += coverageTerm(inputs, avgF, scr, lo, hi);
     }
     if (noneSelected) score -= 0.02 * (new Set(l.buildings.map((b) => b.shape)).size - 1);
+    pre.push({ l, floors, gfa, score });
+    if (score < bestPre) bestPre = score;
+  }
+  for (const { l, floors, gfa, score: s0 } of pre) {
+    let score = s0;
+    if (W > 0) {
+      if (s0 <= bestPre + W + 1e-9) score += siteTerms(l.buildings, floors);
+      else {
+        score += W;
+        siteStats.skipped++;
+      }
+    }
     score = Math.round(score * 1e6) / 1e6;
     if (variation > 0 || collect) all.push({ ...l, floors, gfa, score });
     if (score < bestScore - 1e-9) {

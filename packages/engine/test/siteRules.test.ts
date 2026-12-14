@@ -1,6 +1,6 @@
 // Grundstückskontext S0 und Regeltabelle (Dok. 121 §10/§11, Schritt R1): noch ohne Wirkung auf die Wahl
 import { describe, expect, it } from 'vitest';
-import { SITE_RULES, rampOf, siteContext } from '../src/siteRules.js';
+import { SITE_RULES, rampOf, siteBound, siteContext, siteTerms, withSite } from '../src/siteRules.js';
 import { generateOnParcel, setSiteContextSink } from '../src/generate.js';
 import { makeZone } from './helpers.js';
 import type { SiteContext } from '../src/siteRules.js';
@@ -98,5 +98,51 @@ describe('im Generator (ohne Wirkung)', () => {
     } finally {
       setSiteContextSink(null);
     }
+  });
+});
+
+describe('Lageglieder S1 (R2)', () => {
+  // Rechteck 100 × 70, Südkante Hauptstraße, Ostkante Nebenstraße
+  const z = sq(-50, -35, 100, 70);
+  const streets = [
+    { a: z[0], b: z[1], half: 10 },
+    { a: z[1], b: z[2], half: 6 },
+  ];
+  const ctx = siteContext({ ...base, zone: z, streets, neighbours: [{ polygon: sq(-50, 40, 100, 12), height: 15 }] });
+  const fh = { first: 3, floor: 3 };
+  const bar = (a: { x: number; y: number }, b: { x: number; y: number }, w = 12) => {
+    const d = { x: b.x - a.x, y: b.y - a.y };
+    const L = Math.hypot(d.x, d.y);
+    const n = { x: (-d.y / L) * (w / 2), y: (d.x / L) * (w / 2) };
+    const quad = [{ x: a.x - n.x, y: a.y - n.y }, { x: b.x - n.x, y: b.y - n.y }, { x: b.x + n.x, y: b.y + n.y }, { x: a.x + n.x, y: a.y + n.y }];
+    return { shape: 'slab', points: [a, b], closed: false, parts: [{ quad, dir: { x: d.x / L, y: d.y / L } }] };
+  };
+  it('ohne Kontext 0, Schranke = Summe der aktiven Gewichte', () => {
+    expect(siteTerms([bar({ x: -40, y: -29 }, { x: 40, y: -29 })], [5])).toBe(0);
+    withSite(ctx, 'targets', fh, () => expect(siteBound()).toBeGreaterThan(0.1));
+  });
+  it('Riegel an der Hauptstraße schlägt denselben Riegel im Inneren (B1)', () => {
+    withSite(ctx, 'targets', fh, () => {
+      const at: Record<string, number> = {}, inner: Record<string, number> = {};
+      const a = siteTerms([bar({ x: -44, y: -29 }, { x: 44, y: -29 })], [5], at);
+      const b = siteTerms([bar({ x: -44, y: 0 }, { x: 44, y: 0 })], [5], inner);
+      expect(a).toBeLessThan(b);
+      expect((inner.B1 ?? 0) - (at.B1 ?? 0)).toBeGreaterThan(0.01);
+    });
+  });
+  it('freie Richtung kostet mehr als eine Flucht (E1/E2)', () => {
+    withSite(ctx, 'targets', fh, () => {
+      const straight = siteTerms([bar({ x: -30, y: 0 }, { x: 30, y: 0 }), bar({ x: -30, y: 20 }, { x: 30, y: 20 })], [5, 5]);
+      const skew = siteTerms([bar({ x: -30, y: 0 }, { x: 30, y: 0 }), bar({ x: -30, y: 10 }, { x: 30, y: 30 })], [5, 5]);
+      expect(skew).toBeGreaterThan(straight);
+    });
+  });
+  it('Hochpunkt ohne Auslöser und neben niedrigerem Nachbarn wird belastet (A1, D2)', () => {
+    withSite(ctx, 'targets', fh, () => {
+      const d: Record<string, number> = {};
+      siteTerms([bar({ x: -40, y: -29 }, { x: 0, y: -29 }), bar({ x: -40, y: 25 }, { x: -10, y: 25 })], [4, 10], d);
+      expect(d.A1).toBeGreaterThan(0);
+      expect(d.D2).toBeGreaterThan(0);
+    });
   });
 });

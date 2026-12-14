@@ -198,6 +198,8 @@ export interface SiteSun {
 export interface SiteContext {
   area: number;
   edges: SiteEdge[];
+  /** Ordnungssysteme (E1): Richtungen der Fluchten mod 90° (Kante und ihre Senkrechte sind ein System) */
+  systems: number[];
   triggers: SiteTrigger[];
   neighbours: SiteNeighbours;
   density: SiteDensity;
@@ -426,7 +428,13 @@ function buildSiteContext(inp: SiteContextInput): SiteContext {
     dominant: dominant !== null,
   };
   const active = SITE_RULES.filter((r) => r.needs.every((x) => has[x])).map((r) => r.id);
-  return { area, edges, triggers, neighbours, density, raster, sun, has, active, ms: 0, cached: false };
+  // Ordnungssysteme aus den Kanten ab 8 m (mod 90°, auf SYSTEM_TOL zusammengefasst), längste zuerst
+  const systems: number[] = [];
+  for (const e of [...edges].filter((x) => x.length >= 8).sort((x, y) => y.length - x.length)) {
+    const d = e.dirDeg % 90;
+    if (!systems.some((q) => angMod90(q, d) <= SYSTEM_TOL)) systems.push(d);
+  }
+  return { area, edges, systems, triggers, neighbours, density, raster, sun, has, active, ms: 0, cached: false };
 }
 
 /** Kurzfassung für Prüflauf und Trace */
@@ -435,4 +443,218 @@ export function describeSiteContext(c: SiteContext): string {
   const trig = c.triggers.map((t) => `${t.kind}${Math.round(t.angle)}°/${t.streets}`).join(' ') || '–';
   const nb = c.neighbours.meanFloors === null ? 'keine' : `${c.neighbours.count}, Ø ${c.neighbours.meanFloors} G. (${(c.neighbours.meanHeight ?? 0).toFixed(1)} m), Länge ${Math.round(c.neighbours.medianLength ?? 0)} m${c.neighbours.dominant ? `, Dominante ${Math.round(c.neighbours.dominant)} m` : ''}`;
   return `Kanten ${kinds} · Auslöser ${trig} · Nachbarn ${nb} · Dichte L ${c.density.L.toFixed(1)} → ${c.density.kind}${c.density.highPoint ? '' : ' (ohne Hochpunkt)'} · Raster ${c.raster.nx}×${c.raster.ny} (${c.raster.freeCells} frei) · Sonne ${c.sun.altitude.toFixed(0)}° ×${c.sun.factor.toFixed(2)} · Regeln ${c.active.length}/${SITE_RULES.length}`;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// S1: Lageglieder je Layout (Dok. 121 §11.4)
+
+/** Richtungen gelten bis zu diesem Winkel (°) als ein Ordnungssystem bzw. als Flucht */
+const SYSTEM_TOL = 4;
+/** Fassade gilt als an der Straße, wenn höchstens so weit (m) hinter der Kante und parallel (±10°) [Ableitung] */
+const STREET_REACH = 8;
+const PARALLEL_SIN = Math.sin((10 * Math.PI) / 180);
+/** Ecke zweier Straßen gilt als besetzt, wenn ein Körper höchstens so weit (m) vom Eckpunkt liegt [Ableitung] */
+const CORNER_REACH = 8;
+/** Hochpunkt: so viele Geschosse über dem Median des Layouts; Auslöser höchstens so weit (m) entfernt [Ableitung] */
+const HIGH_POINT_EXTRA = 2;
+const TRIGGER_REACH = 30;
+/** Fläche je Hochpunkt (m², A5) [Ableitung] */
+const AREA_PER_HIGH_POINT = 15000;
+/** Körnung: Bezugslänge mindestens (m), Bestand mit kurzen Häusern bleibt sonst zu streng [Ableitung] */
+const GRAIN_MIN = 25;
+/** Nachbar-Anschluss (D2): Körper höchstens so weit (m) innen vor einer Nachbarkante */
+const NEIGHBOUR_REACH_IN = 25;
+
+const angMod90 = (a: number, b: number) => {
+  const d = Math.abs((((a - b) % 90) + 90) % 90);
+  return Math.min(d, 90 - d);
+};
+
+/** Gebäude eines Layouts, wie `scorePass` sie kennt (layout.ts LayoutBuilding) */
+export interface SiteBuilding {
+  shape: string;
+  points: V[];
+  closed: boolean;
+  parts: { quad: V[]; dir: V }[];
+}
+
+let ACTIVE: SiteContext | null = null;
+let ACTIVE_FACTORS: Record<RuleGroup, number> = GROUP_FACTORS.targets;
+let ACTIVE_BOUND = 0;
+let ACTIVE_FH = { first: 3, floor: 3 };
+/** Regeln, die `siteTerms` rechnet */
+const S1_RULES = ['A1', 'A2', 'A3', 'A5', 'B1', 'B5', 'C7', 'D2', 'D4', 'E1', 'E3'];
+const RULE = new Map(SITE_RULES.map((r) => [r.id, r]));
+
+/**
+ * Kontext für die Bewertung der Zone setzen (generateZone), `fn` damit ausführen, danach zurücksetzen. Ohne Kontext rechnet
+ * `siteTerms` 0 (Aufrufe außerhalb einer Zone, Tests der Bausteine).
+ */
+export function withSite<T>(ctx: SiteContext | null, priority: keyof typeof GROUP_FACTORS | undefined, fh: { first: number; floor: number }, fn: () => T): T {
+  const prev = [ACTIVE, ACTIVE_FACTORS, ACTIVE_BOUND, ACTIVE_FH] as const;
+  ACTIVE = ctx;
+  ACTIVE_FACTORS = GROUP_FACTORS[priority ?? 'targets'] ?? GROUP_FACTORS.targets;
+  ACTIVE_FH = fh;
+  ACTIVE_BOUND = ctx ? S1_RULES.filter((id) => ctx.active.includes(id)).reduce((s, id) => s + RULE.get(id)!.weight * ACTIVE_FACTORS[RULE.get(id)!.group], 0) : 0;
+  try {
+    return fn();
+  } finally {
+    [ACTIVE, ACTIVE_FACTORS, ACTIVE_BOUND, ACTIVE_FH] = prev;
+  }
+}
+
+/** obere Schranke aller S1-Glieder (für das Sparen in `scorePass`): ein Layout, das ohne sie schon um mehr schlechter ist, verliert */
+export function siteBound(): number {
+  return ACTIVE_BOUND;
+}
+
+/** Zählwerk für den Prüflauf: wie oft `siteTerms` gerechnet bzw. durch die Schranke gespart wurde */
+export const siteStats = { computed: 0, skipped: 0, ms: 0 };
+
+/**
+ * Lageglieder S1 (≥ 0, Malus) eines Layouts mit `floors` Geschossen je Gebäude. `detail` sammelt die Werte je Regel (Prüflauf).
+ * Rechnet nur über Gebäudeteile und die Tabellen des Kontexts; keine Polygon-Operationen.
+ */
+export function siteTerms(buildings: readonly SiteBuilding[], floors: readonly number[], detail?: Record<string, number>): number {
+  const c = ACTIVE;
+  if (!c || !buildings.length) return 0;
+  const t0 = performance.now();
+  let sum = 0;
+  const add = (id: string, x: number) => {
+    if (!(x > 0) || !c.active.includes(id)) return;
+    const r = RULE.get(id)!;
+    const v = r.weight * ACTIVE_FACTORS[r.group] * Math.min(1, x);
+    sum += v;
+    if (detail) detail[id] = (detail[id] ?? 0) + v;
+  };
+  const ramp = (id: string, x: number) => rampOf(RULE.get(id)!, x);
+  const quads = buildings.map((b) => b.parts.map((p) => p.quad));
+
+  // B1 Straßen fassen: ungefasster Anteil der Straßenlänge (Hauptstraßen voll, Nebenstraßen 0,6)
+  let wSum = 0, wOpen = 0;
+  for (const e of c.edges) {
+    if (e.kind !== 'street' || e.length < 8) continue;
+    const d = mul(sub(e.b, e.a), 1 / e.length);
+    const iv: [number, number][] = [];
+    for (const qs of quads)
+      for (const q of qs)
+        for (let k = 0; k < q.length; k++) {
+          const p0 = q[k], p1 = q[(k + 1) % q.length];
+          const L = dist(p0, p1);
+          if (L < 1) continue;
+          const dq = mul(sub(p1, p0), 1 / L);
+          if (Math.abs(d.x * dq.y - d.y * dq.x) > PARALLEL_SIN) continue;
+          const m = mul(add2(p0, p1), 0.5);
+          const off = -dot(sub(m, e.a), e.normal);
+          if (off < -1 || off > STREET_REACH) continue;
+          let t0 = dot(sub(p0, e.a), d), t1 = dot(sub(p1, e.a), d);
+          if (t0 > t1) [t0, t1] = [t1, t0];
+          t0 = Math.max(0, t0);
+          t1 = Math.min(e.length, t1);
+          if (t1 > t0) iv.push([t0, t1]);
+        }
+    iv.sort((x, y) => x[0] - y[0]);
+    let cov = 0, end = -Infinity;
+    for (const [a, b] of iv) {
+      if (b <= end) continue;
+      cov += b - Math.max(a, end);
+      end = b;
+    }
+    const w = (e.rank === 'main' ? 1 : 0.6) * e.length;
+    wSum += w;
+    wOpen += w * (1 - cov / e.length);
+  }
+  if (wSum > 0) add('B1', ramp('B1', wOpen / wSum));
+
+  // B5 Ecke zweier Straßen besetzt
+  const corners = c.triggers.filter((t) => t.kind === 'streetCorner');
+  if (corners.length) {
+    const empty = corners.filter((t) => !quads.some((qs) => qs.some((q) => nearQuad(t.at, q, CORNER_REACH)))).length;
+    add('B5', empty / corners.length);
+  }
+
+  // A1/A2/A3/A5 Hochpunkte: Gebäude mit ≥ HIGH_POINT_EXTRA Geschossen über dem Median (nur bei mehreren Gebäuden)
+  if (buildings.length > 1) {
+    const sorted = [...floors].sort((x, y) => x - y);
+    // unterer Median: bei zwei Gebäuden zählt das niedrigere als Grundhöhe
+    const med = sorted[(sorted.length - 1) >> 1];
+    let highs = 0;
+    buildings.forEach((b, i) => {
+      if (floors[i] < med + HIGH_POINT_EXTRA) return;
+      highs++;
+      const centre = centroidOf(quads[i]);
+      if (!c.triggers.some((t) => dist(t.at, centre) <= TRIGGER_REACH + spanOf(quads[i]))) add('A1', 1);
+      if (c.neighbours.meanFloors !== null) add('A2', ramp('A2', c.neighbours.meanFloors + 3 - floors[i]));
+      if (c.neighbours.dominant !== null) add('A3', ramp('A3', ACTIVE_FH.first + (floors[i] - 1) * ACTIVE_FH.floor - c.neighbours.dominant));
+    });
+    const allowed = Math.max(1, Math.floor(c.area / AREA_PER_HIGH_POINT));
+    if (highs > allowed) add('A5', (highs - allowed) / allowed);
+  }
+
+  // E1 Ordnung: genutzte Ordnungssysteme + freie Richtungen (zählen doppelt, E2)
+  const used = new Set<number>();
+  const free: number[] = [];
+  for (const b of buildings)
+    for (const p of b.parts) {
+      const deg = ((Math.atan2(p.dir.y, p.dir.x) * 180) / Math.PI + 360) % 90;
+      const k = c.systems.findIndex((q) => angMod90(q, deg) <= SYSTEM_TOL);
+      if (k >= 0) used.add(k);
+      else if (!free.some((q) => angMod90(q, deg) <= SYSTEM_TOL)) free.push(deg);
+    }
+  add('E1', ramp('E1', used.size + 2 * free.length));
+
+  // E3 Typologien
+  add('E3', ramp('E3', new Set(buildings.map((b) => b.shape)).size));
+
+  // C7 Zeilenschar: ≥ 3 Riegel gleicher Richtung (±3°) und Länge (±15 %)
+  const slabs = buildings.filter((b) => b.shape === 'slab' && b.points.length === 2).map((b) => ({ deg: ((Math.atan2(b.points[1].y - b.points[0].y, b.points[1].x - b.points[0].x) * 180) / Math.PI + 360) % 180, L: dist(b.points[0], b.points[1]) }));
+  if (slabs.length >= 3 && slabs.some((s) => slabs.filter((o) => Math.min(Math.abs(o.deg - s.deg), 180 - Math.abs(o.deg - s.deg)) <= 3 && Math.abs(o.L - s.L) <= 0.15 * s.L).length >= 3)) add('C7', 1);
+
+  // D2 Abstaffeln zum Nachbarn, D4 Körnung
+  if (c.neighbours.meanFloors !== null) {
+    let worst = 0;
+    for (const e of c.edges) {
+      if (e.neighbourHeight === null || (e.kind !== 'neighbour' && e.kind !== 'firewall')) continue;
+      const nf = Math.max(1, Math.round((e.neighbourHeight - ACTIVE_FH.first) / ACTIVE_FH.floor) + 1);
+      buildings.forEach((_, i) => {
+        if (quads[i].some((q) => q.some((p) => { const o = -dot(sub(p, e.a), e.normal); const t = dot(sub(p, e.a), mul(sub(e.b, e.a), 1 / e.length)); return o >= 0 && o <= NEIGHBOUR_REACH_IN && t >= 0 && t <= e.length; }))) worst = Math.max(worst, Math.abs(floors[i] - nf));
+      });
+    }
+    add('D2', ramp('D2', worst));
+    const grain = Math.max(GRAIN_MIN, c.neighbours.medianLength ?? 0);
+    let longest = 0;
+    for (const b of buildings) for (let k = 1; k < b.points.length; k++) longest = Math.max(longest, dist(b.points[k - 1], b.points[k]));
+    add('D4', ramp('D4', longest / grain));
+  }
+
+  siteStats.computed++;
+  siteStats.ms += performance.now() - t0;
+  return sum;
+}
+
+const add2 = (a: V, b: V): V => ({ x: a.x + b.x, y: a.y + b.y });
+
+function centroidOf(qs: V[][]): V {
+  let x = 0, y = 0, n = 0;
+  for (const q of qs) for (const p of q) {
+    x += p.x;
+    y += p.y;
+    n++;
+  }
+  return n ? { x: x / n, y: y / n } : { x: 0, y: 0 };
+}
+
+/** halbe Ausdehnung der Teile (m) */
+function spanOf(qs: V[][]): number {
+  const c = centroidOf(qs);
+  let r = 0;
+  for (const q of qs) for (const p of q) r = Math.max(r, dist(c, p));
+  return r;
+}
+
+/** Punkt höchstens `reach` von einem Viereck entfernt (innen = 0) */
+function nearQuad(p: V, q: V[], reach: number): boolean {
+  if (pointInPolygon(p, q)) return true;
+  for (let k = 0; k < q.length; k++) if (distPointSegment(p, q[k], q[(k + 1) % q.length]) <= reach) return true;
+  return false;
 }

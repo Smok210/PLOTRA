@@ -26,7 +26,7 @@ const DEEP_LINE_MAX = 18.5;
 /** Punkthaus bis Länge ≤ 1,8 × Tiefe (wie floorplan.isPointBlock) */
 const POINT_MAX_RATIO = 1.8;
 import { decomposePolygon } from './decompose.js';
-import { DOMINANT_RADIUS, siteContext, type SiteContext } from './siteRules.js';
+import { DOMINANT_RADIUS, siteContext, siteTerms, withSite, type SiteContext } from './siteRules.js';
 import { protectedRadius, solitaireCompositions, type SolitaireComposition, type SolitaireTree } from './solitaer.js';
 import { buildingTotals } from './statistics.js';
 import { DEFAULT_INPUTS, DEFAULT_UNIT_DISTRIBUTION } from './defaults.js';
@@ -816,7 +816,9 @@ function chooseWithSetbacks(
         // a miss that the user is told about (more than 5 % below the target) counts double: otherwise the preference
         // for few storeys (coverage term) picked a layout 10 % short over one that reaches the target a storey higher
         const shortfall = Math.max(0, 0.95 * T - x.gfa) / Math.max(T, 1);
-        return Math.abs(x.gfa - T) / Math.max(T, 1) + shortfall + 0.004 * x.buildings.length + coverageTerm(inputs, avgF, S / zoneArea, lo, hi) + penalty;
+        // Lageglieder (Dok. 121 S1) mit den Geschossen nach der Abstandsprüfung (höchster Abschnitt je Gebäude)
+        const fl = x.blockFloors ? x.blockFloors.map((b, i) => (b.length ? Math.max(...b) : x.floors[i])) : x.floors;
+        return Math.abs(x.gfa - T) / Math.max(T, 1) + shortfall + 0.004 * x.buildings.length + coverageTerm(inputs, avgF, S / zoneArea, lo, hi) + penalty + siteTerms(x.buildings, fl);
       };
       let feasibleCount = 0;
       const ofCap: { l: ScoredLayout; score: number; rem: number }[] = [];
@@ -1180,10 +1182,28 @@ function generateZone(
     firstFloorHeight: inputs.firstFloorHeight,
   });
   siteContextSink?.(site);
+  return withSite(site, inputs.volumePriority, { first: inputs.firstFloorHeight, floor: inputs.floorHeight }, () => generateZoneSited(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees, site));
+}
+
+function generateZoneSited(
+  polyLocal: V[],
+  inputs: GenerateOnParcelInputs,
+  global: GlobalInputs,
+  frame: ZoneFrame,
+  rng: Rng,
+  existing: SetbackBuilding[],
+  alignPolys: V[][],
+  heightRefs: { polygon: V[]; height: number }[],
+  variation: number,
+  gradRng: Rng | undefined,
+  trees: SolitaireTree[],
+  site: SiteContext,
+): ZoneResult {
   // Kopf-Komposition (Dok. 121 K2): Punkthaus in der Spitze, dahinter die übrigen Bauformen. Zuerst gerechnet: trifft sie das Ziel
   // auf HEAD_TARGET_SLACK ohne Verstöße, entfällt die Rechnung ohne Kopf (ersetzen statt hinzufügen, Laufzeit §7); sonst gewinnt sie,
   // wenn sie das Ziel höchstens HEAD_TARGET_SLACK schlechter trifft als die beste ohne Kopf
-  const head = inputs.solitaireBuildings || headExcluded(inputs) ? null : headComposition(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees);
+  // Kopf nur, wo ein Hochpunkt passt (Dok. 121 A4: nicht im Einzelhausgebiet)
+  const head = inputs.solitaireBuildings || headExcluded(inputs) || !site.density.highPoint ? null : headComposition(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees);
   const T0 = inputs.targetFloorAreaRatio * polygonArea(ensureCCW(polyLocal));
   const errOf = (r: ZoneResult) => Math.abs(zoneGfa(r) - T0) / Math.max(1, T0);
   let base: ZoneResult;
