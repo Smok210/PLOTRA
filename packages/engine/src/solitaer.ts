@@ -116,6 +116,8 @@ const LEG_MIN = 16;
 const LEG_MIN_EDGE = 12;
 /** Abstand des Knicks von der nächsten Ecke der Fläche, ab dem er als „mittig“ gilt (m; Zug zum Rand) */
 const KNEE_FAR = 30;
+/** Neigung des Querschenkels eines Straßenwinkels gegen die Senkrechte (Grad, beide Seiten) */
+const ANCHOR_TILT = 11;
 /** Kreuz und T nur bis zu dieser Gebäudetiefe (m): tiefer bleibt am Anschluss zu viel unbelichtete Fläche (Nutzer 21.11.2026) */
 export const CROSS_MAX_DEPTH = 11;
 /** gerader Abschnitt hinter dem Fugenabschnitt eines Knotens (kürzester planbarer gerader Abschnitt mit Giebel, segmentation.ts) */
@@ -339,6 +341,14 @@ export function solitaireCompositions(inp: SolitaireInput): SolitaireComposition
       const deg = norm180(d.deg + 90);
       if (!dirs.some((o) => angDiff(o.deg, deg) <= 4)) dirs.push({ deg, weight: d.weight * 0.6, source: 'zone' });
     }
+  // Winkel an der Straße: der Querschenkel darf auch schräg stehen (Referenz: Innenwinkel ≈ 101°); knapp vor der Senkrechten
+  // gewichtet – der geneigte Schenkel öffnet den Hof zur Zone und lässt dem zweiten Winkel Platz
+  const street = inp.anchorDeg !== undefined ? dirs.find((o) => angDiff(o.deg, inp.anchorDeg!) <= 4) : undefined;
+  if (street)
+    for (const off of [-ANCHOR_TILT, ANCHOR_TILT]) {
+      const deg = norm180(street.deg + 90 + off);
+      if (!dirs.some((o) => angDiff(o.deg, deg) <= 4)) dirs.push({ deg, weight: street.weight * 0.65, source: 'zone' });
+    }
   const wMax = Math.max(...dirs.map((d) => d.weight)) || 1;
   const out: SolitaireComposition[] = [];
   const seen = new Set<string>();
@@ -465,6 +475,9 @@ export function solitaireCompositions(inp: SolitaireInput): SolitaireComposition
             // L (fast rechtwinklig): Schenkel von einem Ende zum Schnittpunkt und weiter
             if (delta >= 78 - 1e-6) {
               for (const ea of [-1, 1] as const) for (const eb of [-1, 1] as const) {
+                // Straßenwinkel mit geneigtem Querschenkel: nur mit stumpfem Innenwinkel wie in der Referenz (≈ 101°, der Querschenkel
+                // neigt sich vom Straßenschenkel weg); der spitze ergäbe einen Keil zwischen den Schenkeln
+                if (inp.anchorDeg !== undefined && delta < 90 - 4 && dot(mul(dA, ea), mul(dB, eb)) > 0) continue;
                 // Rest bis zum Ende der freien Strecke; der Riegel endet am Polylinienende (Winkel hinter dem Kopf: ohne Zuschlag)
                 const slack = inp.edgeBias ? 0 : w / 2;
                 const la = (ea < 0 ? sA - a.iv[0] : a.iv[1] - sA) - slack;
