@@ -13,6 +13,7 @@
   import { programView } from '../../lib/program/view.svelte';
   import ProgramGraph from './ProgramGraph.svelte';
   import ProgramTable from './ProgramTable.svelte';
+  import ProgramStack from './ProgramStack.svelte';
 
   const ws = getWorkspace();
   const obj = $derived(programObjectOf(ws.objects));
@@ -88,9 +89,10 @@
         value={programView.mode}
         options={[
           { value: 'graph', label: t('Organigram') },
-          { value: 'table', label: t('Table') }
+          { value: 'table', label: t('Table') },
+          { value: 'stack', label: t('Zoning') }
         ]}
-        onchange={(v: string) => (programView.mode = v as 'graph' | 'table')}
+        onchange={(v: string) => (programView.mode = v as 'graph' | 'table' | 'stack')}
       />
       {#if programView.mode === 'graph'}
         <div class="tools">
@@ -121,7 +123,7 @@
           <IconButton icon="grid" label={t('Arrange again')} size="small" onclick={relayout} />
           <IconButton icon="fit" label={t('Fit to view')} size="small" onclick={() => graph?.refit()} />
         </div>
-      {:else}
+      {:else if programView.mode === 'table'}
         <div class="tools">
           <label class="only"><input type="checkbox" bind:checked={programView.onlyUnclear} /> {t('Only unclear rows')}</label>
         </div>
@@ -141,8 +143,10 @@
     <div class="body">
       {#if programView.mode === 'graph'}
         <ProgramGraph bind:this={graph} program={p} />
-      {:else}
+      {:else if programView.mode === 'table'}
         <ProgramTable program={p} />
+      {:else}
+        <ProgramStack program={p} />
       {/if}
     </div>
   </section>

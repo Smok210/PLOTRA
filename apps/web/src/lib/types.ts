@@ -532,6 +532,10 @@ export interface GenTrace {
 export interface GenerateOnParcelInputs {
   /** Hallen-Nutzungen (Dok. 121 N7): Leitgröße und Optionen des Hallen-Generators */
   hall?: import('@plotra/engine/halls').HallInputs;
+  /** BGF-Ziel aus dem Raumprogramm statt GFZ (Dok. 121 N5) */
+  targetGfa?: number;
+  /** NUF-Ziel aus dem Raumprogramm (Vorrang vor targetGfa) */
+  targetNia?: number;
   volumePriority: 'targets' | 'targetsAndSkyViewFactor' | 'targetsAndDirectSun';
   targetFloorAreaRatio: number;
   averageNumberOfFloorsMin: number;

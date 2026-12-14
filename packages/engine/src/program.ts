@@ -52,6 +52,10 @@ export interface Program {
   quelle: string;
   /** Lage der Knoten im Organigramm (Raum-ID oder `b:<Bereich>`), in Metern des Organigramms */
   pos?: Record<string, ProgramNodePos>;
+  /** Zonierung (N5, zoning.ts): vom Nutzer gesetzte Geschosse je Raum-ID (0 = EG) */
+  stack?: Record<string, number>;
+  /** Zonierung (N5): Reihenfolge und Grenzen der Bereiche je Geschoss (Schlüssel = Geschoss) */
+  blocking?: Record<string, import('./zoning.js').BlockingSaved>;
 }
 
 // ── Raumarten ────────────────────────────────────────────────────────────────────────────────────────────────────────────

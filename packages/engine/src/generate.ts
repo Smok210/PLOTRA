@@ -2378,6 +2378,49 @@ function solitaireZone(c: {
 
 /** /compute/generate-on-parcel */
 export function generateOnParcel(req: GenerateOnParcelRequest): ComputeResult {
+  const tn = req.inputs?.targetNia;
+  const tg = req.inputs?.targetGfa;
+  if (!hallKind(req.inputs?.use, req.inputs?.hall)) {
+    if (tn && tn > 0) return generateToGfa(req, tn, 'nia');
+    if (tg && tg > 0) return generateToGfa(req, tg, 'gfa');
+  }
+  return generateOnParcelOne(req);
+}
+
+/**
+ * BGF-Ziel statt GFZ (Dok. 121 N5, Volumenvorschlag aus dem Raumprogramm): der Generator trifft eine GFZ je nach Bauform und
+ * Mindestgeschossen nur ungefähr. Mehrere Läufe mit nachgeregelter GFZ (je ~0,1 s), das Ergebnis mit der kleinsten Abweichung gilt;
+ * ab 3 % Abweichung wird nicht weiter gesucht.
+ */
+function generateToGfa(req: GenerateOnParcelRequest, target: number, measure: 'gfa' | 'nia'): ComputeResult {
+  const poly = req.generativeZone?.footprint?.polygon;
+  const area = poly && poly.length >= 3 ? polygonArea(poly) : 0;
+  const base = { ...req.inputs, targetGfa: undefined, targetNia: undefined };
+  if (!area) return generateOnParcelOne({ ...req, inputs: base });
+  const gfaOf = (r: ComputeResult) => r.plotraObjects.reduce((s, o) => s + (o.type === 'building' ? (buildingTotals(o as Building)[measure] ?? 0) : 0), 0);
+  // NUF-Ziel: Startwert über den NUF-Anteil der Nutzung, danach misst jeder Lauf die echte NUF der Gebäude
+  let far = (measure === 'nia' ? target / (useOf(base.use)?.niaToGfa ?? 0.75) : target) / area;
+  let best: { r: ComputeResult; err: number } | null = null;
+  // erst mit den eingestellten Mindestgeschossen (kompakte Baukörper); nur wenn das Ziel so nicht erreicht wird, mit einem Geschoss
+  // (Mindestgeschosse treiben die BGF kleiner Programme hoch)
+  const start = far;
+  for (const minF of [base.averageNumberOfFloorsMin, 1]) {
+    far = start;
+    for (let i = 0; i < 6; i++) {
+      const inputs = { ...base, targetFloorAreaRatio: Math.max(0.05, far), ...(minF !== undefined ? { averageNumberOfFloorsMin: minF } : {}) };
+      const r = generateOnParcelOne({ ...req, inputs });
+      const g = gfaOf(r);
+      const err = g > 0 ? g / target - 1 : -1;
+      if (r.success && (!best || Math.abs(err) < Math.abs(best.err))) best = { r, err };
+      if (best && Math.abs(best.err) <= 0.03) break;
+      far = far / (1 + Math.max(-0.6, Math.min(1.5, err)));
+    }
+    if (best && Math.abs(best.err) <= 0.05) break;
+  }
+  return best?.r ?? generateOnParcelOne({ ...req, inputs: base });
+}
+
+function generateOnParcelOne(req: GenerateOnParcelRequest): ComputeResult {
   const r = generateOnParcelOuter(req);
   return req.inputs?.mittelgang === true ? withMittelgang(r) : r;
 }

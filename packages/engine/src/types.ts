@@ -414,6 +414,10 @@ export interface GenerateOnParcelInputs {
   use?: string;
   /** Hallen-Nutzungen (Dok. 121 N7, halls.ts): Leitgröße und Optionen des Hallen-Generators (Rechenzentrum, Logistik, Produktion, Fachmarkt) */
   hall?: import('./halls.js').HallInputs;
+  /** BGF-Ziel (m²) statt GFZ (Dok. 121 N5, Volumenvorschlag aus dem Raumprogramm): mehrere Läufe mit nachgeregelter GFZ */
+  targetGfa?: number;
+  /** NUF-Ziel (m²) des Raumprogramms; hat Vorrang vor targetGfa (BGF folgt aus der NUF der erzeugten Gebäude) */
+  targetNia?: number;
   volumePriority: VolumePriority;
   targetFloorAreaRatio: number;
   averageNumberOfFloorsMin: number;

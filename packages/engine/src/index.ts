@@ -84,3 +84,4 @@ export { COLUMN_GRID_DEFAULT, columnPitch, placeColumns, accessibleCount, ACCESS
 export type { GarageRule, GarageGeometry, GarageFinding, RampSectionRule, GarageSizeLevel, SpotSpec } from './garageRules.js';
 export * from './program.js';
 export * from './halls.js';
+export * from './zoning.js';
