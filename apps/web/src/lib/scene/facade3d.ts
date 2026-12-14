@@ -2307,7 +2307,7 @@ const ringEdges = (r: readonly PtM[]): [PtM, PtM][] => r.map((q, i) => [q, r[(i 
 
 /** Achsmaß der Proxy-Fassade (m) */
 export const PROXY_BAY = 3.0;
-/** Anteil der Achsen mit Balkon (deterministisch je Achse) */
+/** Balkone an der Proxy-Fassade (0 = keine); die Lage folgt einem festen Takt (proxyBalconyAxes), nicht mehr einem Anteil */
 export const PROXY_BALCONY_SHARE = 0.2;
 
 /** Ganzzahliger Hash (FNV-1a) → [0, 1): stabile Verteilung der Balkone, springt nicht bei jedem Neuaufbau */
@@ -2328,12 +2328,32 @@ export function proxyHash(key: string): number {
 }
 
 /**
- * Fassade aus einem Achsraster, solange es noch keinen Grundriss gibt: je Außenfläche n = round(L / Achsmaß) Achsen, gestreckt
- * auf die Kantenlänge, Fenster mittig; ein fester Hash aus Abschnitt, Fläche und Achse setzt Balkone (bodentiefes Fenster mit
- * Balkon davor) – nicht an den Enden einer Fläche und nur an Flächen ab 6 m. Der Hauseingang liegt in der Mitte der längsten
- * Fläche. Flächen an Nachbarabschnitten verwirft composeFacade (freeSpans). Sobald ein Grundriss vorliegt, ersetzt er dieses Raster.
+ * Achsen mit Balkon auf einer Fläche mit n Achsen: ein fester Takt (jede 3. Achse, sonst jede 2., zuletzt jede 4.), der
+ * spiegelgleich zur Flächenmitte liegt (erste + letzte Achse = n − 1), die Endachsen und die Eingangsachse frei lässt.
+ * Ohne passenden Takt bleibt die Fläche ohne Balkone (lieber ruhig als beliebig).
  */
-export function proxyLayout(edges: readonly [PtM, PtM][], seed: string, opts: { bay?: number; balconyShare?: number } = {}): FacadeLayout | null {
+export function proxyBalconyAxes(n: number, entrance = -1): Set<number> {
+  if (n < 3) return new Set();
+  for (const p of [3, 2, 4]) {
+    for (let s0 = 1; s0 <= p; s0++) {
+      const ks: number[] = [];
+      for (let k = s0; k <= n - 2; k += p) ks.push(k);
+      if (!ks.length || ks.includes(entrance)) continue;
+      if (ks[0]! + ks[ks.length - 1]! !== n - 1) continue;
+      return new Set(ks);
+    }
+  }
+  return new Set();
+}
+
+/**
+ * Fassade aus einem Achsraster, solange es noch keinen Grundriss gibt: je Außenfläche n = round(L / Achsmaß) Achsen, gestreckt
+ * auf die Kantenlänge, Fenster mittig. Balkone (bodentiefes Fenster mit Balkon davor) folgen einem festen Takt wie die
+ * Ordnungen (proxyBalconyAxes): jede 3. Achse, sonst jede 2., spiegelgleich zur Flächenmitte, nie an den Enden, nie in der
+ * Eingangsachse, nur an Flächen ab 6 m und mindestens 60 % der längsten Fläche (Giebel bleiben ruhig). Der Hauseingang liegt
+ * in der Mitte der längsten Fläche. Flächen an Nachbarabschnitten verwirft composeFacade (freeSpans). Sobald ein Grundriss vorliegt, ersetzt er dieses Raster.
+ */
+export function proxyLayout(edges: readonly [PtM, PtM][], _seed: string, opts: { bay?: number; balconyShare?: number } = {}): FacadeLayout | null {
   const faces = facesOf(edges);
   if (!faces.length) return null;
   const bayTarget = opts.bay ?? PROXY_BAY;
@@ -2342,11 +2362,13 @@ export function proxyLayout(edges: readonly [PtM, PtM][], seed: string, opts: { 
   const freisitze: FacadeFreisitz[] = [];
   const cores: FacadeCoreFace[] = [];
   const longest = faces.reduce((m, f) => (f.L > m.L ? f : m), faces[0]!);
-  faces.forEach((f, fi) => {
+  faces.forEach((f) => {
     if (f.L < 1.2) return;
     const n = Math.max(1, Math.round(f.L / bayTarget));
     const axis = f.L / n;
     const entrance = f === longest ? Math.floor(n / 2) : -1;
+    const withBalconies = share > 0 && f.L >= 6 && f.L >= 0.6 * longest.L;
+    const balconyAxes = withBalconies ? proxyBalconyAxes(n, entrance) : new Set<number>();
     for (let k = 0; k < n; k++) {
       const c = (k + 0.5) * axis;
       if (k === entrance) {
@@ -2354,7 +2376,7 @@ export function proxyLayout(edges: readonly [PtM, PtM][], seed: string, opts: { 
         cores.push({ a: add(f.a, f.u, c - w / 2), b: add(f.a, f.u, c + w / 2), n: f.n });
         continue;
       }
-      const balcony = f.L >= 6 && n >= 3 && k > 0 && k < n - 1 && proxyHash(`${seed}|${fi}|${k}`) < share;
+      const balcony = balconyAxes.has(k);
       if (balcony) {
         const w = Math.min(axis - 0.5, 1.0);
         openings.push({ kind: 'french', a: add(f.a, f.u, c - w / 2), b: add(f.a, f.u, c + w / 2), n: f.n, sill: 0, height: 2.25 });

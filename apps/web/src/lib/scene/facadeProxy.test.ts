@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emptyRecord, proxyHash, proxyLayout, simpleFacade } from './facade3d';
+import { emptyRecord, proxyBalconyAxes, proxyHash, proxyLayout, simpleFacade } from './facade3d';
 import { resolveDesign } from './facadeDesign';
 import type { PtM } from '../workspace/floorPlanDto';
 
@@ -40,6 +40,24 @@ describe('Proxy-Fassade ohne Grundriss (Dok. 85 §3)', () => {
     expect(a.openings.filter((o) => o.kind === 'french').length).toBe(a.freisitze.length);
     expect(proxyHash('x')).toBeGreaterThanOrEqual(0);
     expect(proxyHash('x')).toBeLessThan(1);
+  });
+
+  it('Balkone im festen Takt, spiegelgleich zur Flächenmitte, Giebel ohne Balkone (Nutzer 14.12.2026)', () => {
+    expect([...proxyBalconyAxes(10)]).toEqual([3, 6]);
+    expect([...proxyBalconyAxes(20, 10)]).toEqual([2, 5, 8, 11, 14, 17]);
+    expect([...proxyBalconyAxes(5)]).toEqual([2]);
+    expect([...proxyBalconyAxes(5, 2)]).toEqual([1, 3]);
+    for (let n = 3; n <= 40; n++) {
+      const ks = [...proxyBalconyAxes(n, Math.floor(n / 2))];
+      for (const k of ks) expect(ks.includes(n - 1 - k)).toBe(true);
+      expect(ks.includes(0) || ks.includes(n - 1) || ks.includes(Math.floor(n / 2))).toBe(false);
+      const gaps = ks.slice(1).map((k, i) => k - ks[i]!);
+      expect(new Set(gaps).size).toBeLessThanOrEqual(1);
+    }
+    // 30 × 12 m: nur die Längsseiten tragen Balkone
+    const l = proxyLayout(edges(ring(30, 12)), 'b1')!;
+    expect(l.freisitze.length).toBeGreaterThan(0);
+    expect(l.freisitze.every((f) => Math.abs(f.n.y) > 0.5)).toBe(true);
   });
 
   it('kurze Flächen (< 1,2 m) bleiben ohne Öffnung', () => {
