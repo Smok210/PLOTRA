@@ -46,6 +46,41 @@ function onAxis(p: Pt, a: Pt, b: Pt): { t: number; off: number; L: number } {
   return { t: q[0] * ex + q[1] * ey, off: -q[0] * ey + q[1] * ex, L };
 }
 
+/** äußerer Rand einer Menge von Flächen eines ebenen Graphen: Kanten, die nur eine Fläche hat, zu Ringen verkettet; der größte Ring */
+export function outerRing(rings: readonly (readonly Pt[])[]): Pt[] {
+  const key = (p: Pt) => `${p[0].toFixed(3)},${p[1].toFixed(3)}`;
+  const count = new Map<string, number>();
+  const edges: [Pt, Pt][] = [];
+  for (const r of rings)
+    for (let i = 0; i < r.length; i++) {
+      const a = r[i]!, b = r[(i + 1) % r.length]!;
+      if (key(a) === key(b)) continue;
+      const k = [key(a), key(b)].sort().join('|');
+      count.set(k, (count.get(k) ?? 0) + 1);
+      edges.push([a, b]);
+    }
+  const free = edges.filter(([a, b]) => count.get([key(a), key(b)].sort().join('|')) === 1);
+  const from = new Map<string, [Pt, Pt][]>();
+  for (const e of free) from.set(key(e[0]), [...(from.get(key(e[0])) ?? []), e]);
+  const used = new Set<[Pt, Pt]>();
+  let best: Pt[] = [];
+  let bestA = 0;
+  for (const e0 of free) {
+    if (used.has(e0)) continue;
+    const ring: Pt[] = [];
+    let e: [Pt, Pt] | undefined = e0;
+    while (e && !used.has(e)) {
+      used.add(e);
+      ring.push(e[0]);
+      e = (from.get(key(e[1])) ?? []).find((x) => !used.has(x));
+    }
+    let A = 0;
+    for (let i = 0; i < ring.length; i++) A += cross(ring[i]!, ring[(i + 1) % ring.length]!);
+    if (Math.abs(A) > bestA) (bestA = Math.abs(A)), (best = ring);
+  }
+  return best;
+}
+
 const FRAME: FpModel['frame'] = { o: { x: 0, y: 0 }, ox: { x: 100, y: 0 }, oy: { x: 0, y: 100 } };
 
 /** Variante eines Abschnitts aus seiner Raumaufteilung; null, wenn keine Räume entstehen */
@@ -107,11 +142,12 @@ export function officeVariant(lay: OfficeLayout, block: number, buildingKey: str
     const hit = wallAt(P(x.at), P(x.dir), (w) => w.kind === 'aussen');
     if (!hit) continue;
     const t = Math.min(Math.max(hit.t, x.width / 2 + 0.05), hit.L - x.width / 2 - 0.05);
-    if (windows.some((o) => o.wallId === hit.w.id && Math.abs(o.t - t) < x.width)) continue;
+    // Glasfassade (Felder je 1,35-m-Modul, Brüstung 15 cm, Glas 2,60 m)
+    if (windows.some((o) => o.wallId === hit.w.id && Math.abs(o.t - t) < Math.min(o.width, x.width) / 2)) continue;
     const d = sub(hit.w.b, hit.w.a), L = len(d);
     const inside: Pt = [hit.w.a[0] + (d[0] / L) * t - (d[1] / L) * 0.4, hit.w.a[1] + (d[1] / L) * t + (d[0] / L) * 0.4];
     const inside2: Pt = [hit.w.a[0] + (d[0] / L) * t + (d[1] / L) * 0.4, hit.w.a[1] + (d[1] / L) * t - (d[0] / L) * 0.4];
-    windows.push({ id: `f${windows.length + 1}`, wallId: hit.w.id, t: r4(t), width: x.width, height: 1.6, sill: 0.85, roomId: roomAt(inside) ?? roomAt(inside2), frenchDoor: false });
+    windows.push({ id: `f${windows.length + 1}`, wallId: hit.w.id, t: r4(t), width: x.width, height: 2.6, sill: 0.15, roomId: roomAt(inside) ?? roomAt(inside2), frenchDoor: false });
   }
   const doors: FpModelDoor[] = [];
   for (const x of lay.doors) {
@@ -146,6 +182,20 @@ export function officeVariant(lay: OfficeLayout, block: number, buildingKey: str
     for (const sh of furnitureShapes(x.type, x.w, x.d)) drawing.push({ s: 'furniture', k: sh.closed ? 'poly' : 'line', e: id, p: sh.p.map(([u, v]) => ({ x: r4(back[0] + c * u - s * v), y: r4(back[1] + s * u + c * v) })) });
   });
 
+  // Kernmuster (engine officeCore.ts): Treppe, Podeste, Aufzüge, Vorraum, WC, Schacht als Kernzeichnung (PlanCoreShapes)
+  const M = (p: { x: number; y: number }): PtM => ({ x: r4(p.x), y: r4(p.y) });
+  // Wände im Kern (Treppenraum feuerbeständig, Schächte) schwarz gefüllt; Türen und Bewegungsflächen nur als Linien
+  const CORE_STYLE: Record<string, FpDraw['s']> = { basis: 'coreBase', vorraum: 'gap', schacht: 'shaft', wand: 'coreWall', treppe: 'escape' };
+  for (const fit of lay.coreFits ?? [])
+    for (const it of fit.items) {
+      if (it.ring.length >= 3) drawing.push({ s: CORE_STYLE[it.kind] ?? 'core', k: 'poly', p: it.ring.map(M) });
+      for (const l of it.lines ?? []) drawing.push({ s: 'core', k: 'line', p: l.map(M) });
+      if (it.label) {
+        const c = it.ring.reduce((q, p) => ({ x: q.x + p.x / it.ring.length, y: q.y + p.y / it.ring.length }), { x: 0, y: 0 });
+        drawing.push({ s: 'label', k: 'text', t: it.label, p: [M(c)] });
+      }
+    }
+
   const model: FpModel = { frame: FRAME, walls, doors, windows, openings: [], furniture, balconies: [], rooms, wallsFromModel: true };
   const ring = (r: readonly Pt[]): PtM[] => r.map((p) => ({ x: r4(p[0]), y: r4(p[1]) }));
   const units: FpUnit[] = [];
@@ -156,16 +206,15 @@ export function officeVariant(lay: OfficeLayout, block: number, buildingKey: str
     const wp = [...new Set(mine.map((r) => r.k!))].reduce((s, k) => s + lay.rooms[k]!.workplaces, 0);
     units.push({ index: no, unitType: '1Zi', name: `Mieteinheit ${block + 1}.${no}`, woflvM2: Math.round(fr.reduce((s, r) => s + r.areaM2, 0) * 100) / 100, persons: wp, polygon: ring(outline), rooms: fr, freisitze: [] });
   }
-  const outline: PtM[] = (() => {
-    const xs = walls.flatMap((w) => [w.a[0], w.b[0]]), ys = walls.flatMap((w) => [w.a[1], w.b[1]]);
-    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-    return [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
-  })();
+  // Umriss = äußerer Rand aller Flächen (nicht das achsparallele Rechteck um die Wände: das deckte bei Winkeln und gedrehten
+  // Abschnitten Nachbarabschnitte weiß ab)
+  const outline: PtM[] = ring(outerRing(rs.map((r) => r.f.axis as Pt[])));
   return {
     key: derivedKey(`buero:${buildingKey}:${block}`, model),
     rank: 1,
     aborted: false,
     outline,
+    ...(lay.columns?.length ? { columns: lay.columns.map((c) => c.map((p) => ({ x: r4(p.x), y: r4(p.y) }))) } : {}),
     units,
     walls: [],
     doors: [],

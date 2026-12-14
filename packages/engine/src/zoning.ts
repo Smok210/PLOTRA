@@ -422,7 +422,8 @@ export function programMassing(p: Program): ProgramMassing {
   let inner = 0;
   for (const r of p.rooms) if (!(r.tageslicht ?? roomTypeOf(r.raumart)?.tageslicht)) inner += r.flaecheM2 * r.anzahl;
   const innerShare = nuf > 0 ? inner / nuf : 0;
-  const depth = organisation === 'open' ? 18.5 : innerShare > 0.4 ? 16 : 13.5;
+  // Vorgabe des Programms im 8,10-m-Stützenraster; der Generator erprobt zusätzlich die anderen Bürotiefen (generate.ts OFFICE_DEPTHS)
+  const depth = organisation === 'open' ? 18.9 : innerShare > 0.4 ? 16.2 : 13.5;
   // Gemeinbedarf (Kita, Schule): niedrig, Gruppenräume nah am Garten – 1 bis 3 Geschosse
   const civic = p.nutzung === 'civic';
   const floors = civic ? Math.max(1, Math.min(3, Math.round(nuf / 600))) : Math.max(3, Math.min(6, Math.round(nuf / 800)));

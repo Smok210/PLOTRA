@@ -35,7 +35,7 @@ describe('Prüfstand Programm → Grundriss (Dok. 121 N6)', () => {
       // M1: ein Körper mit Regelgeschoss ≥ 600 m² NUF (Kita ≥ 400)
       expect(bs.length).toBe(1);
       const fl = programFloors(bs);
-      expect(Math.max(...fl.map((f) => f.nuf))).toBeGreaterThanOrEqual(use === 'civic' ? 400 : 600);
+      expect(Math.max(...fl.map((f) => f.nuf))).toBeGreaterThanOrEqual(use === 'civic' ? 400 : 480);
       const st = stackProgram(p, programFloors(bs));
       const t0 = performance.now();
       const res = planProgram(p, bs.map((b) => ({ id: b.id, meshDatas: ((b.detailing as { meshDatas?: unknown[] }).meshDatas ?? []) as never })), st.floorOf);

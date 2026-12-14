@@ -12,6 +12,7 @@
  * Runs of joined sides become slab (1 side), L (2), U (≥3) or O (closed ring) buildings.
  */
 import { PLAN } from './defaults.js';
+import { officeSpec } from './office.js';
 import {
   add,
   cross,
@@ -834,7 +835,9 @@ function buildTopology(ctx: ZoneCtx, t: Topology, opts: CandidateOptions): Layou
 /** `segmentRun` mit Zwischenspeicher je Zonenkontext; liefert eine Kopie, weil die Blöcke später ergänzt werden. */
 function segmentCached(ctx: ZoneCtx, pts: V[], closed: boolean, w: number, opts: CandidateOptions): SegBlock[] | null {
   const key = `${closed ? 1 : 0}|${w}|${pts.map((p) => `${p.x.toFixed(3)},${p.y.toFixed(3)}`).join(';')}`;
-  if (!ctx.seg.has(key)) ctx.seg.set(key, segmentRun(pts, closed, w, opts.cfg, undefined, { laubengang: laubengangFor(w, opts.inputs.laubengang), north: opts.north }));
+  // Büro im Skelettbau: durchgehende Platte je Lauf (segmentation.ts skeletonRun, Dok. 121)
+  const skeleton = !!officeSpec(opts.inputs.use);
+  if (!ctx.seg.has(key)) ctx.seg.set(key, segmentRun(pts, closed, w, opts.cfg, undefined, { laubengang: laubengangFor(w, opts.inputs.laubengang), north: opts.north, ...(skeleton ? { skeleton: true } : {}) }));
   const r = ctx.seg.get(key)!;
   // tiefe Kopie (nur Zahlen, Punkte, Zeichenketten), weil die Blöcke später ergänzt werden
   return r ? (JSON.parse(JSON.stringify(r)) as SegBlock[]) : null;

@@ -20,7 +20,8 @@ export interface OfficeSpec {
 
 /** Fläche je Arbeitsplatz in der Arbeitszone je Büroform (m²): Zellen 10,5, Kombi 7,5 (Zweierzellen, ASR 8 + 6 m²), Open Space 9,5 – zusammen mit Flur und
  *  Mittelzone ≈ 12 m² NUF je Arbeitsplatz (Dok. 121 §2.3, Leitgröße des Profils) */
-export const OFFICE_M2_PER_WORKPLACE: Record<OfficeForm, number> = { '2B': 10.5, '3B': 7.5, OS: 9.5 };
+// Skelettbau (14.12.2026): Kerne nach dem Rettungsweg im Raster, Kombi mit Fassadenzone 4,05 m und Kombizone (Teamtische zählen anteilig)
+export const OFFICE_M2_PER_WORKPLACE: Record<OfficeForm, number> = { '2B': 10, '3B': 6.8, OS: 9.2 };
 
 /** Grenze Rettungsweg (m) */
 export const OFFICE_ROUTE_MAX = 35;
@@ -54,9 +55,14 @@ export function officeZones(y0: number, y1: number): { form: OfficeForm; zones: 
     return { form: '2B', zones: [z(y0, m - c / 2, 'Work'), z(m - c / 2, m + c / 2, 'Corridor'), z(m + c / 2, y1, 'Work')] };
   }
   if (form === '3B') {
-    // Kombi/Dreibund: Fassadenzone 4 Achsen (5,40 m), Flure 1,50 m, Mittelzone dazwischen
-    const c = 1.5;
-    const fz = Math.min(5.4, (D - 2 * c - 2.5) / 2);
+    // Kombi/Dreibund (Skelettbau, Dok. 121): Fassadenzone 3–4 Achsen (4,05–5,40 m, Kombizelle 2,70 × 4,05 ≈ 11 m²), Gänge 1,35 m,
+    // Mittelzone dazwischen mindestens 3 Achsen breit – dort stehen Kerne, Besprechung, Teeküche, Kopie (vorher 5,40 m Fassadenzone
+    // und eine Mittelzone von 2–3 m, in die kein Kern passte)
+    // Gänge 1,35 m (ASR A2.3: 1,20 m bis 200 Personen), damit die Mittelzone einer 16,2-m-Platte ≥ 4,80 m für den Durchgangskern
+    // (officeCore.ts) bleibt
+    const c = 1.35;
+    const g = 1.35;
+    const fz = Math.min(4 * g, Math.max(3 * g, Math.floor((D - 2 * c - 3 * g) / 2 / g + 1e-6) * g));
     return {
       form,
       zones: [z(y0, y0 + fz, 'Work'), z(y0 + fz, y0 + fz + c, 'Corridor'), z(y0 + fz + c, y1 - fz - c, 'Middle'), z(y1 - fz - c, y1 - fz, 'Corridor'), z(y1 - fz, y1, 'Work')],

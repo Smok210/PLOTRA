@@ -14,6 +14,7 @@
  * Außenwände liegen mit der Achse eine halbe Wandstärke hinter der Fassadenkante, Kernwände auf der Kernkante.
  */
 import type { OfficeForm, OfficeZoneKind } from './office.js';
+import { officeCoreFit, CORE_THROUGH_MIN, type OfficeCoreFit } from './officeCore.js';
 
 export type V = { x: number; y: number };
 
@@ -93,11 +94,16 @@ export interface OfficeLayout {
   furniture: OfficeFurniture[];
   findings: OfficeRoomFinding[];
   workplaces: number;
+  /** Stützen des Skelettbaus (Dok. 121), Vierecke im Gebäuderahmen */
+  columns?: V[][];
+  /** Belegung der Kerne (Kernmuster, officeCore.ts): Treppe, Aufzüge, Vorraum, WC, Schacht */
+  coreFits?: OfficeCoreFit[];
 }
 
 export const OFFICE_GRID = 1.35;
 export const OUTER_WALL = 0.35;
-export const CORE_WALL = 0.2;
+/** Kernaußenwand 25 cm Stahlbeton, feuerbeständig (notwendiger Treppenraum, Nutzer: Kernwände 25 cm) */
+export const CORE_WALL = 0.25;
 export const INNER_WALL = 0.1;
 /** Tisch nach ASR A1.2 / DIN EN 527 */
 export const DESK_W = 1.6;
@@ -105,7 +111,8 @@ export const DESK_D = 0.8;
 /** Bewegungsfläche vor dem Tisch (Tiefe, m) */
 export const MOVE_D = 1.0;
 const DOOR_W = 0.885;
-const WIN_W = 1.1;
+/** Glasfeld je Ausbaumodul: 1,35 m abzüglich Pfosten/Wandanschluss (Nutzer 14.12.2026: Fassade durchgehend im Raster und gläsern) */
+const WIN_W = OFFICE_GRID - 0.1;
 
 // ── Vektoren ──
 const sub = (a: V, b: V): V => ({ x: a.x - b.x, y: a.y - b.y });
@@ -219,7 +226,11 @@ export function officeZoneFrames(zonesIn: readonly OfficeZoneIn[], cores: readon
   return out;
 }
 
-export function officeFloorLayout(zonesIn: readonly OfficeZoneIn[], cores: readonly V[][], grid = OFFICE_GRID, neighbours: readonly OfficeNeighbour[] = [], cells?: ReadonlyMap<number, readonly PlannedCell[]>): OfficeLayout {
+/**
+ * `axes`: Stützenmitten – die Ausbaumodule (Zellwände, Glasfelder) laufen dann vom Stützenraster aus statt vom Zonenanfang
+ * (Nutzer 14.12.2026: „Innenwände nur an die 1,35-m-Teilung anschließend“). Ohne `axes` (Raumprogramm, eigene Zellen) ab u = 0.
+ */
+export function officeFloorLayout(zonesIn: readonly OfficeZoneIn[], cores: readonly V[][], grid = OFFICE_GRID, neighbours: readonly OfficeNeighbour[] = [], cells?: ReadonlyMap<number, readonly PlannedCell[]>, axes: readonly V[] = []): OfficeLayout {
   const { inset, coreQ, nbQ } = prepareZones(zonesIn, cores, neighbours);
   const rooms: OfficeRoom[] = [];
   const doors: OfficeDoor[] = [];
@@ -236,20 +247,36 @@ export function officeFloorLayout(zonesIn: readonly OfficeZoneIn[], cores: reado
     return others.some((r) => pointInRing(p, r));
   };
 
+  /** Phase des Ausbaurasters in einem Rahmen: häufigste Lage der Stützen längs u modulo Modul (die ans Plattenende gerückte letzte
+   *  Achse fällt so heraus); nur Stützen auf Achsen parallel zum Rahmen zählen */
+  const phaseOf = (f: Frame): number => {
+    if (!axes.length) return 0;
+    const phs = axes.map((c) => { const u = dot(sub(c, f.a), f.ex); return ((u % grid) + grid) % grid; });
+    const near = (x: number, y: number) => Math.min(Math.abs(x - y), grid - Math.abs(x - y)) < 0.03;
+    let best = phs[0]!, bestN = 0;
+    for (const p of phs) {
+      const n = phs.filter((q) => near(p, q)).length;
+      if (n > bestN) { best = p; bestN = n; }
+    }
+    return best;
+  };
   const addWindows = (f: Frame, u0: number, u1: number) => {
-    // je Achsfeld ein Fenster (Feldmitte), mit Abstand zu den Raumwänden
-    const k0 = Math.ceil(u0 / grid - 1e-6), k1 = Math.floor(u1 / grid + 1e-6);
+    // je Ausbaumodul ein Glasfeld (Feldmitte), Module ab dem Stützenraster
+    const ph = phaseOf(f);
+    const k0 = Math.ceil((u0 - ph) / grid - 1e-6), k1 = Math.floor((u1 - ph) / grid + 1e-6);
     let n = 0;
     for (let k = k0; k < k1; k++) {
-      const c = (k + 0.5) * grid;
-      if (c - WIN_W / 2 < u0 + 0.12 || c + WIN_W / 2 > u1 - 0.12) continue;
+      const c = ph + (k + 0.5) * grid;
+      if (c - WIN_W / 2 < u0 + 0.04 || c + WIN_W / 2 > u1 - 0.04) continue;
       windows.push({ at: rp(at(f, c, 0)), dir: f.ex, width: WIN_W });
       n++;
     }
-    if (!n && u1 - u0 >= WIN_W + 0.3) {
-      windows.push({ at: rp(at(f, (u0 + u1) / 2, 0)), dir: f.ex, width: Math.min(WIN_W, u1 - u0 - 0.3) });
-      n++;
-    }
+    // Reststücke außerhalb ganzer Module (Plattenende, letzte Achse) ebenfalls verglast
+    for (const [a0, a1] of [[u0, Math.max(u0, ph + k0 * grid)], [Math.min(u1, ph + k1 * grid), u1]] as const)
+      if (a1 - a0 >= 0.6) {
+        windows.push({ at: rp(at(f, (a0 + a1) / 2, 0)), dir: f.ex, width: r4(a1 - a0 - 0.1) });
+        n++;
+      }
     return n > 0;
   };
   const desk = (back: V, dirDeg: number, room: number) => {
@@ -443,7 +470,15 @@ export function officeFloorLayout(zonesIn: readonly OfficeZoneIn[], cores: reado
 
     if (z.kind === 'Work') {
       // Zellen auf den Achsen
-      const n = Math.floor(f.L / grid + 1e-6);
+      // Modullinien ab dem Stützenraster; Reststücke unter 0,9 m an den Enden gehen in die erste bzw. letzte Zelle
+      const ph = phaseOf(f);
+      const lines: number[] = [];
+      for (let x = ph; x < f.L - 0.9 + 1e-6; x += grid) if (x > 0.9 - 1e-6) lines.push(x);
+      // Teilstücke an den Enden (kürzer als ein Modul) zählen nicht als eigenes Modul: sie gehen in die Nachbarzelle
+      if (lines.length && lines[0]! < grid - 0.05) lines.shift();
+      if (lines.length && f.L - lines[lines.length - 1]! < grid - 0.05) lines.pop();
+      const seg = [0, ...lines, f.L];
+      const n = seg.length - 1;
       const parts: number[] = [];
       if (n < 2) parts.push(f.L);
       else {
@@ -455,12 +490,11 @@ export function officeFloorLayout(zonesIn: readonly OfficeZoneIn[], cores: reado
           else if (k === 1) { out[out.length - 1] = (out[out.length - 1] ?? 0) + 1; k = 0; }
           else { out.push(3); k -= 3; }
         }
-        let u = 0;
-        out.forEach((ax, i) => {
-          const w = i === out.length - 1 ? f.L - u : ax * grid;
-          parts.push(w);
-          u += w;
-        });
+        let j = 0;
+        for (const ax of out) {
+          parts.push(seg[j + ax]! - seg[j]!);
+          j += ax;
+        }
       }
       let u = 0;
       const cellsNoAccess: { u0: number; u1: number }[] = [];
@@ -550,26 +584,81 @@ export function officeFloorLayout(zonesIn: readonly OfficeZoneIn[], cores: reado
   // Treppenraumtüren: je Kern eine Tür zu jeder angrenzenden Mieteinheit (Flur vor Open Space / Kombizone vor Büro); die Öffnung muss
   // über ihre ganze Breite an einen Raum stoßen (kein Spalt zwischen Kern und Zone)
   const CORE_DOOR = 1.01;
-  for (const c of coreQ) {
-    const best = new Map<number, { at: V; dir: V; into: V; score: number }>();
+  // Kernmuster (officeCore.ts): Türen nur am Vorraum (nie in Treppe, Aufzug oder WC). Randkern mit dem Vorraum zur Seite des Flurs
+  // bzw. der größten Fläche; ein fast quadratischer Durchgangskern so gedreht, dass sein Vorraum die meisten Mieteinheiten erreicht.
+  // Eine Einheit, die nur an Treppe/Aufzug grenzt, bekommt ihre Tür wie bisher irgendwo an der Kernkante (Erreichbarkeit vor Bild).
+  type Cand = { at: V; dir: V; into: V; score: number };
+  const inSpan = (p: V, spans: readonly [V, V][]) =>
+    spans.some(([a, b]) => {
+      const d = sub(b, a), L = len(d), t = dot(sub(p, a), d) / (L || 1);
+      return Math.abs(cross(unit(d), sub(p, a))) < 0.05 && t >= CORE_DOOR / 2 - 0.05 && t <= L - CORE_DOOR / 2 + 0.05;
+    });
+  const coreDoors = (c: readonly V[], spans: readonly [V, V][] | null): Map<number, Cand> => {
+    const best = new Map<number, Cand>();
     for (let k = 0; k < c.length; k++) {
       const a = c[k]!, b = c[(k + 1) % c.length]!;
       const d = unit(sub(b, a));
       const L = len(sub(b, a));
       if (L < CORE_DOOR + 0.3) continue;
       const nrm = { x: d.y, y: -d.x };
-      for (let s2 = 0; s2 <= 8; s2++) {
-        const t = CORE_DOOR / 2 + 0.15 + ((L - CORE_DOOR - 0.3) * s2) / 8;
+      // Raster längs der Kante, dazu die Mitten der Vorraum-Spannen auf dieser Kante
+      const ts = Array.from({ length: 9 }, (_, s2) => CORE_DOOR / 2 + 0.15 + ((L - CORE_DOOR - 0.3) * s2) / 8);
+      for (const [p, q] of spans ?? []) {
+        const mm = mul(add(p, q), 0.5), tt = dot(sub(mm, a), d);
+        if (Math.abs(cross(d, sub(mm, a))) < 0.05 && tt > CORE_DOOR / 2 && tt < L - CORE_DOOR / 2) ts.push(tt);
+      }
+      for (const t of ts) {
+        const m = add(a, mul(d, t));
+        if (spans && !inSpan(m, spans)) continue;
         const pts = [-CORE_DOOR / 2 - 0.05, 0, CORE_DOOR / 2 + 0.05].map((o) => add(add(a, mul(d, t + o)), mul(nrm, 0.15)));
         const ri = rooms.findIndex((x) => pts.every((p) => pointInRing(p, x.ring)));
         if (ri < 0) continue;
         const r = rooms[ri]!;
-        const score = (r.kind === 'corridor' ? 10 : r.kind === 'open' || r.kind === 'kombi' ? 5 : r.workplaces ? 0 : 2) - Math.abs(t - L / 2) * 0.01;
+        // schmale Reststreifen (Skelettbau: Zone zwischen Kern und Plattenkante unter 2 m) taugen nicht als Vorraum; größere Räume vorziehen
+        const longest = Math.max(...r.ring.map((q, j) => len(sub(r.ring[(j + 1) % r.ring.length]!, q))));
+        const narrow = longest > 0 && r.area / longest < 2 ? -4 : 0;
+        const score = (r.kind === 'corridor' ? 10 : r.kind === 'open' || r.kind === 'kombi' ? 5 : r.workplaces ? 0 : 2) + narrow + Math.min(r.area, 40) * 0.02 - Math.abs(t - L / 2) * 0.01;
         const cur = best.get(r.unit);
-        const m = add(a, mul(d, t));
         if (!cur || score > cur.score) best.set(r.unit, { at: rp(m), dir: d, into: rp(add(m, mul(nrm, 0.6))), score });
       }
     }
+    return best;
+  };
+  const coreFits: OfficeCoreFit[] = [];
+  for (const c of coreQ) {
+    let fit: OfficeCoreFit | null = null;
+    let best = new Map<number, Cand>();
+    if (c.length === 4) {
+      const ab = len(sub(c[1]!, c[0]!)), bc = len(sub(c[2]!, c[1]!));
+      const cands: OfficeCoreFit[] = [];
+      if (Math.min(ab, bc) < CORE_THROUGH_MIN) {
+        // lange Seiten: (c0,c1)/(c2,c3) wenn ab ≥ bc, sonst (c1,c2)/(c3,c0)
+        const sides = ab >= bc ? [[c[0]!, c[1]!], [c[2]!, c[3]!]] : [[c[1]!, c[2]!], [c[3]!, c[0]!]];
+        const cen = centroid(c);
+        const rate = ([p, q]: V[]) => {
+          const m = mul(add(p!, q!), 0.5);
+          const out = add(m, mul(unit(sub(m, cen)), 0.4));
+          const r = rooms.find((x) => pointInRing(out, x.ring));
+          return !r ? -1 : r.kind === 'corridor' ? 1000 : r.area;
+        };
+        const f = officeCoreFit(c, rate(sides[1]!) > rate(sides[0]!) ? 1 : 0);
+        if (f) cands.push(f);
+      } else {
+        for (const turn of [false, true]) {
+          // gedreht nur bei fast quadratischen Kernen (beide Seiten tragen ein Kernfeld)
+          if (turn && Math.min(ab, bc) < 7.5) continue;
+          const f = officeCoreFit(turn ? [c[1]!, c[2]!, c[3]!, c[0]!] : c, 0, turn);
+          if (f) cands.push(f);
+        }
+      }
+      for (const f of cands) {
+        const m = coreDoors(c, f.doorSpans);
+        if (!fit || m.size > best.size) { fit = f; best = m; }
+      }
+    }
+    if (fit) coreFits.push(fit);
+    // Einheiten ohne Tür am Vorraum: wie bisher an der Kernkante
+    for (const [u, x] of coreDoors(c, null)) if (!best.has(u)) best.set(u, x);
     for (const x of best.values()) doors.push({ at: x.at, dir: x.dir, width: CORE_DOOR, into: x.into, kind: 'treppenhaus' });
   }
 
@@ -624,7 +713,8 @@ export function officeFloorLayout(zonesIn: readonly OfficeZoneIn[], cores: reado
     return best ? { at: rp(best.at), dir: best.dir } : null;
   };
   // Reparatur: unerreichbare Räume einer Einheit mit Zugang bekommen eine Tür zum angrenzenden erreichbaren Raum derselben Einheit
-  for (let pass = 0; pass < 12; pass++) {
+  // je Durchgang eine Tür; große Skelettplatten (Hof, Open Space) brauchen mehr als ein Dutzend
+  for (let pass = 0; pass < Math.max(12, rooms.length); pass++) {
     const got = reach();
     const unitsIn = new Set([...got].map((i) => rooms[i]!.unit));
     let added = false;
@@ -667,7 +757,25 @@ export function officeFloorLayout(zonesIn: readonly OfficeZoneIn[], cores: reado
     if (blocked) findings.push({ kind: 'asrMove', at: x.at, room });
   }
   const workplaces = rooms.reduce((s, r) => s + r.workplaces, 0);
-  return { rooms, walls, doors, windows, furniture, findings, workplaces };
+  // Fassade durchgehend verglast: Modulfelder an Flurenden, Giebeln und Nebenräumen, die noch kein Glas tragen; geschlossen nur am Kern
+  for (const z of inset)
+    for (const k of z.facade) {
+      const a = z.quad[k]!, b = z.quad[(k + 1) % 4]!;
+      const L = len(sub(b, a));
+      if (L < 0.6) continue;
+      const d = unit(sub(b, a));
+      const inward = { x: -d.y, y: d.x };
+      const n = Math.max(1, Math.round(L / grid));
+      const m = L / n;
+      for (let i = 0; i < n; i++) {
+        const c = add(a, mul(d, (i + 0.5) * m));
+        const probe = add(c, mul(inward, 0.4)), probe2 = add(c, mul(inward, -0.4));
+        if (coreQ.some((q) => pointInRing(probe, q) || pointInRing(probe2, q))) continue;
+        if (windows.some((x) => len(sub(x.at, c)) < m / 2)) continue;
+        windows.push({ at: rp(c), dir: d, width: r4(m - 0.1) });
+      }
+    }
+  return { rooms, walls, doors, windows, furniture, findings, workplaces, ...(coreFits.length ? { coreFits } : {}) };
 }
 
 const centroid = (r: readonly V[]): V => mul(r.reduce((s, p) => add(s, p), { x: 0, y: 0 }), 1 / r.length);
@@ -707,7 +815,8 @@ function planarWalls(rooms: readonly OfficeRoom[], zones: readonly { quad: V[]; 
       segs.push({ a, b, kind });
     }
   // Kernkanten zuerst: sie geben die Lage der Linie vor (Zonenkanten bis 15 cm daneben rücken auf die Kernachse)
-  segs.unshift(...coreEdges.map(([a, b]) => ({ a, b, kind: 'kern' as const })));
+  // Kernkante auf der Fassade bleibt Außenwand (sonst eine dünnere Kernwand auf der Fassadenlinie neben der Außenwand – Doppellinie)
+  segs.unshift(...coreEdges.map(([a, b]): S => ({ a, b, kind: facadeSegs.some(([p, q]) => onSeg(a, p, q) && onSeg(b, p, q)) ? 'aussen' : 'kern' })));
   // Linien gruppieren (Richtung + Abstand), Intervalle vereinigen
   const lines: { o: V; d: V; kind: S['kind']; iv: [number, number][] }[] = [];
   const rank = { aussen: 4, kern: 3, innen: 2, virtuell: 1 } as const;
@@ -784,17 +893,19 @@ function boxQuads(positions: readonly number[]): V[][] {
 interface MeshLike { properties: { type: string; unitTypeName?: string; floorIndex: number; unitIndex?: number; blockIndex: number; officeForm?: string; useId?: string }; mesh: { positions: number[] } }
 
 /** Zonen und Kerne eines Bürogeschosses aus den Meshes des Gebäudes (Abschnitte `blocks`, sonst alle) */
-export function officeZonesOf(meshDatas: readonly MeshLike[], floor: number, blocks?: readonly number[]): { zones: OfficeZoneIn[]; cores: V[][] } {
+export function officeZonesOf(meshDatas: readonly MeshLike[], floor: number, blocks?: readonly number[]): { zones: OfficeZoneIn[]; cores: V[][]; columns: V[][] } {
   const zones: OfficeZoneIn[] = [];
   const cores: V[][] = [];
+  const columns: V[][] = [];
   for (const m of meshDatas) {
     const p = m.properties;
     if (blocks && !blocks.includes(p.blockIndex)) continue;
     if (p.type === 'room' && p.floorIndex === floor && (p.unitTypeName === 'Work' || p.unitTypeName === 'Middle' || p.unitTypeName === 'Corridor') && p.officeForm) {
       for (const quad of boxQuads(m.mesh.positions)) zones.push({ quad, kind: p.unitTypeName, unit: p.blockIndex * 1000 + (p.unitIndex ?? 0), form: p.officeForm as OfficeForm });
     } else if (p.type === 'staircase') cores.push(...boxQuads(m.mesh.positions));
+    else if (p.type === 'column') columns.push(...boxQuads(m.mesh.positions));
   }
-  return { zones, cores };
+  return { zones, cores, columns };
 }
 
 /**
@@ -814,7 +925,9 @@ export function officeBlockLayouts(meshDatas: readonly MeshLike[], floor: number
       for (const z of o.zones) neighbours.push({ quad: z.quad, draw: bi < bj });
       for (const c of o.cores) neighbours.push({ quad: c, draw: false });
     }
-    const lay = officeFloorLayout(own.zones, own.cores, OFFICE_GRID, neighbours);
+    const axes = own.columns.map((c) => mul(c.reduce((q, p) => add(q, p), { x: 0, y: 0 }), 1 / c.length));
+    const lay = officeFloorLayout(own.zones, own.cores, OFFICE_GRID, neighbours, undefined, axes);
+    if (own.columns.length) lay.columns = own.columns;
     if (lay.rooms.length) out.set(bi, lay);
   }
   return out;

@@ -169,7 +169,7 @@
   const generated = $derived(!!lv?.generated);
   const cellars = $derived(allRooms.filter((r) => r.kind === 'cellar'));
   /** Kern aus dem generierten Grundriss (wie DetailedPlanLayer): Treppenraum und Kern hell, Öffnungen weiß, Schächte Nebel */
-  const CORE_FILL: Record<string, string> = { coreBase: PAL.graphite10, core: PAL.graphite10, escape: PAL.graphite10, gap: PAL.white, shaft: PAL.fog10, wallCore: PAL.graphite100 };
+  const CORE_FILL: Record<string, string> = { coreBase: PAL.graphite10, core: PAL.graphite10, escape: PAL.graphite10, gap: PAL.white, shaft: PAL.fog10, wallCore: PAL.graphite100, coreWall: PAL.graphite100 };
   const coreDraw = $derived(generated ? (lv?.coreDraw ?? []) : []);
   // Kerne der Nachbarhäuser: gezeichnet, sobald deren Grundrisse generiert sind (unabhängig vom eigenen Stand)
   const otherCoreDraw = $derived(lv?.otherCoreDraw ?? []);

@@ -1,0 +1,254 @@
+/**
+ * Kernmuster im Skelettbau (Dok. 121 „Kernmuster“, Nutzer 14.12.2026): Belegung eines Bürokerns mit Normmaßen.
+ *
+ * Maße (Nutzer 14.12.2026: „korrekte Aufzugsmaße, Brandschutz, Schächte und Bewegungsflächen“):
+ * - Treppenraum (notwendiger Treppenraum, MBO § 35): Wände 25 cm Stahlbeton (feuerbeständig/F90, Bauart Brandwand nicht gefordert),
+ *   Tür T30-RS (dicht- und selbstschließend) zum Vorraum; Lauf 1,20 m (ASR A2.3 bis 200 Personen), Auge 10 cm, Podest ≥ Laufbreite
+ *   1,20 m, Steigung 17 / Auftritt 27 cm (DIN 18065), 3,75 m Geschoss → 22 Steigungen, 2 × 11, Lauflänge 10 × 27 = 2,70 m;
+ *   Treppenraum licht 2,50 × 5,10 m.
+ * - Aufzug: Fahrkorb 1,10 × 2,10 m (DIN EN 81-70 Typ 3, krankentragengeeignet nach MBO § 39 Abs. 4), Schacht licht 1,80 × 2,60 m,
+ *   Schachtwände 20 cm feuerbeständig, Tür 0,90 m; davor Bewegungsfläche 1,50 × 1,50 m (DIN 18040-1, 4.3.5).
+ * - Installationsschacht (Lüftung, Steigleitungen) als eigener Schacht mit 20-cm-Wand, Abschottung je Geschoss.
+ * - WC: barrierefreies WC licht 2,20 × 2,15 m mit 1,50 × 1,50 m Bewegungsfläche (DIN 18040-1, 5.3.3); WC-Anlagen Damen/Herren nach
+ *   ASR A4.1 im zweiten Kernfeld.
+ * Kerntypen:
+ * - Durchgangskern (licht ≥ 5,10 m quer): Treppenraum quer | Vorraum quer durch den Kern (Türen zu beiden Seiten) | Aufzüge | Schacht.
+ *   Ein Kernfeld: ein Aufzug + barrierefreies WC; zwei Felder: zwei Aufzüge, im zweiten Feld Sanitärvorraum, WC D, WC H, Putzraum.
+ * - Randkern (schmaler): Treppenraum längs und Aufzug an der Rückseite, Vorraum an der Vorderseite; Bewegungsfläche vor dem Aufzug
+ *   zusammen mit dem Flur.
+ * Die Türen zum Kern liegen nur am Vorraum (`doorSpans`).
+ */
+import type { V } from './officeRooms.js';
+
+export type OfficeCoreItemKind = 'basis' | 'treppe' | 'podest' | 'aufzug' | 'vorraum' | 'wc' | 'schacht' | 'putz' | 'wand' | 'tuer' | 'bewegung';
+export interface OfficeCoreItem {
+  kind: OfficeCoreItemKind;
+  /** leer bei reinen Linien (Türen, Bewegungsfläche) */
+  ring: V[];
+  label?: string;
+  /** Linien in der Fläche: Stufen, Lauflinie, Aufzugskreuz */
+  lines?: V[][];
+}
+export interface OfficeCoreFit {
+  /** Durchgangskern (Vorraum quer) oder Randkern (Vorraum an der Vorderseite) */
+  pattern: 'durchgang' | 'rand';
+  items: OfficeCoreItem[];
+  /** Kanten des Kernumrisses, an denen Treppenhaustüren liegen dürfen (am Vorraum) */
+  doorSpans: [V, V][];
+}
+
+const FIELD = 8.1;
+const RUN_W = 1.2;
+const EYE = 0.1;
+const STAIR_W = 2 * RUN_W + EYE; // 2,50
+const LANDING = 1.2;
+const TREAD = 0.27;
+const TREADS = 10; // je Lauf (11 Steigungen à 17 cm)
+const STAIR_L = 2 * LANDING + TREADS * TREAD; // 5,10
+const FW = 0.25; // Treppenraumwand feuerbeständig
+const IW = 0.2; // Schacht- und Kerninnenwand
+const SHAFT_W = 1.8, SHAFT_D = 2.6; // Aufzugsschacht licht
+const CAR_W = 1.1, CAR_D = 2.1; // Fahrkorb
+const LIFT_DOOR = 0.9;
+const MOVE = 1.5; // Bewegungsfläche
+const VOR = 1.6; // Vorraum ≥ Bewegungsfläche
+const STAIR_DOOR = 1.0;
+const WC_BF_W = 2.2;
+/** halbe Kernaußenwand (CORE_WALL 25 cm in officeRooms): Belegung im lichten Maß */
+const WALL = 0.125;
+/** Mindestbreite des Durchgangskerns (Achsmaß): Treppenraum quer + Kernwände */
+export const CORE_THROUGH_MIN = STAIR_L + 2 * WALL; // 5,35
+
+const sub = (a: V, b: V): V => ({ x: a.x - b.x, y: a.y - b.y });
+const len = (a: V) => Math.hypot(a.x, a.y);
+const r4 = (x: number) => Math.round(x * 1e4) / 1e4;
+
+/**
+ * Belegung eines Kerns (Viereck). `front`: Längsseite zum Flur bzw. zur größten Fläche – 0 = Seite c0→c1 bzw. die erste lange Seite,
+ * 1 = die gegenüberliegende (nur für den Randkern von Bedeutung).
+ */
+export function officeCoreFit(core: readonly V[], front: 0 | 1 = 0, turned = false): OfficeCoreFit | null {
+  if (core.length !== 4) return null;
+  const [c0, c1, c2, c3] = core as [V, V, V, V];
+  const a = len(sub(c1, c0)), b = len(sub(c2, c1));
+  if (Math.min(a, b) < 3 || Math.max(a, b) < 7) return null;
+  // Rahmen: u längs (lange Seite), v quer; v = 0 ist die Seite `front`
+  // `turned`: Aufrufer hat die Ecken um eins gedreht und will die erste Seite als Längsrichtung, auch wenn sie etwas kürzer ist
+  const long0 = turned || a >= b;
+  const o0 = long0 ? c0 : c1, uEnd = long0 ? c1 : c2, vEnd = long0 ? c3 : c0;
+  const L = long0 ? a : b, W = long0 ? b : a;
+  const U = { x: (uEnd.x - o0.x) / L, y: (uEnd.y - o0.y) / L };
+  let V0 = { x: (vEnd.x - o0.x) / W, y: (vEnd.y - o0.y) / W };
+  let o = o0;
+  if (front === 1) {
+    o = { x: o0.x + V0.x * W, y: o0.y + V0.y * W };
+    V0 = { x: -V0.x, y: -V0.y };
+  }
+  const P = (u: number, v: number): V => ({ x: r4(o.x + U.x * u + V0.x * v), y: r4(o.y + U.y * u + V0.y * v) });
+  const rect = (u0: number, u1: number, v0: number, v1: number): V[] => [P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1)];
+  const items: OfficeCoreItem[] = [];
+  const doorSpans: [V, V][] = [];
+  const t = WALL;
+  const u1 = L - t, v1 = W - t; // lichte Grenzen
+  const w = v1 - t; // lichte Breite quer
+  items.push({ kind: 'basis', ring: rect(t, u1, t, v1) });
+  const nf = Math.max(1, Math.round(L / FIELD));
+  const Lf = L / nf;
+
+  /** Wand längs u (v fest) mit Öffnungen [von, bis] */
+  const wallU = (ua: number, ub: number, va: number, vb: number, gaps: [number, number][] = []) => {
+    let cur = ua;
+    for (const [g0, g1] of [...gaps].sort((x, y) => x[0] - y[0])) {
+      if (g0 - cur > 0.02) items.push({ kind: 'wand', ring: rect(cur, g0, va, vb) });
+      cur = Math.max(cur, g1);
+    }
+    if (ub - cur > 0.02) items.push({ kind: 'wand', ring: rect(cur, ub, va, vb) });
+  };
+  /** Wand längs v (u fest) mit Öffnungen */
+  const wallV = (ua: number, ub: number, va: number, vb: number, gaps: [number, number][] = []) => {
+    let cur = va;
+    for (const [g0, g1] of [...gaps].sort((x, y) => x[0] - y[0])) {
+      if (g0 - cur > 0.02) items.push({ kind: 'wand', ring: rect(ua, ub, cur, g0) });
+      cur = Math.max(cur, g1);
+    }
+    if (vb - cur > 0.02) items.push({ kind: 'wand', ring: rect(ua, ub, cur, vb) });
+  };
+  /** Drehflügeltür als Linien: Blatt aufgeschlagen + Viertelkreis; Angel (uh, vh), Öffnung längs (du, dv), Aufschlag (su, sv) */
+  const door = (uh: number, vh: number, du: number, dv: number, su: number, sv: number, wd: number) => {
+    const arc: V[] = [];
+    for (let k = 0; k <= 8; k++) {
+      const ph = (k / 8) * (Math.PI / 2);
+      arc.push(P(uh + wd * (Math.cos(ph) * du + Math.sin(ph) * su), vh + wd * (Math.cos(ph) * dv + Math.sin(ph) * sv)));
+    }
+    items.push({ kind: 'tuer', ring: [], lines: [[P(uh, vh), P(uh + su * wd, vh + sv * wd)], arc] });
+  };
+  /** Aufzug: Schacht (u0..u0+du, v0..v0+dv), Tür auf der Seite `doorSide` */
+  const lift = (r: V[], car: V[]) => {
+    items.push({ kind: 'aufzug', ring: r, label: 'A', lines: [car.concat([car[0]!]), [car[0]!, car[2]!], [car[1]!, car[3]!]] });
+  };
+  const move = (u0: number, v0: number) => items.push({ kind: 'bewegung', ring: [], lines: [rect(u0, u0 + MOVE, v0, v0 + MOVE).concat([P(u0, v0)])] });
+  /** zweiläufige Treppe; `across`: Läufe quer zum Kern (v), sonst längs (u); Stufen an beiden Läufen */
+  const stair = (ua: number, ub: number, va: number, vb: number, across: boolean) => {
+    const lines: V[][] = [];
+    if (across) {
+      const s0 = va + LANDING, s1 = s0 + TREADS * TREAD;
+      const mid = (ua + ub) / 2;
+      items.push({ kind: 'treppe', ring: rect(ua, ub, va, vb), label: 'TR' });
+      items.push({ kind: 'podest', ring: rect(mid - EYE / 2, mid + EYE / 2, s0, s1) });
+      for (let k = 0; k <= TREADS; k++) lines.push([P(ua, s0 + k * TREAD), P(mid - EYE / 2, s0 + k * TREAD)], [P(mid + EYE / 2, s0 + k * TREAD), P(ub, s0 + k * TREAD)]);
+      const q0 = (ua + mid) / 2, q1 = (mid + ub) / 2;
+      lines.push([P(q0, s0 + 0.15), P(q0, s1 + LANDING / 2), P(q1, s1 + LANDING / 2), P(q1, s0 + 0.3)]);
+    } else {
+      const s0 = ua + LANDING, s1 = s0 + TREADS * TREAD;
+      const mid = (va + vb) / 2;
+      items.push({ kind: 'treppe', ring: rect(ua, ub, va, vb), label: 'TR' });
+      items.push({ kind: 'podest', ring: rect(s0, s1, mid - EYE / 2, mid + EYE / 2) });
+      for (let k = 0; k <= TREADS; k++) lines.push([P(s0 + k * TREAD, va), P(s0 + k * TREAD, mid - EYE / 2)], [P(s0 + k * TREAD, mid + EYE / 2), P(s0 + k * TREAD, vb)]);
+      const q0 = (va + mid) / 2, q1 = (mid + vb) / 2;
+      lines.push([P(s0 + 0.15, q0), P(s1 + LANDING / 2, q0), P(s1 + LANDING / 2, q1), P(s0 + 0.3, q1)]);
+    }
+    items[items.length - 1]!.lines = lines;
+  };
+  /** Sanitärfeld (zweites Kernfeld): Wand, Vorraum quer mit Türen zu beiden Seiten, WC D | WC H, Putzraum + Schacht am Ende */
+  const sanitary = (fa: number, fb: number, rand: boolean, vv: number) => {
+    if (rand) {
+      // Randkern: WCs an der Rückseite hinter dem durchgehenden Vorraum
+      wallU(fa, fb, vv, vv + IW, [[fa + 0.3, fa + 1.2], [(fa + fb) / 2 + 0.3, (fa + fb) / 2 + 1.2]]);
+      const mid = (fa + fb) / 2;
+      wallV(mid - IW / 2, mid + IW / 2, vv + IW, v1);
+      items.push({ kind: 'wc', ring: rect(fa, mid - IW / 2, vv + IW, v1), label: 'WC D' }, { kind: 'wc', ring: rect(mid + IW / 2, fb, vv + IW, v1), label: 'WC H' });
+      return;
+    }
+    wallV(fa, fa + IW, t, v1);
+    const va0 = fa + IW, va1 = va0 + VOR;
+    items.push({ kind: 'vorraum', ring: rect(va0, va1, t, v1) });
+    doorSpans.push([P(va0, 0), P(va1, 0)], [P(va0, W), P(va1, W)]);
+    const vm = (t + v1) / 2;
+    wallV(va1, va1 + IW, t, v1, [[t + 0.4, t + 1.3], [vm + 0.4, vm + 1.3]]);
+    const ws = va1 + IW, we = Math.max(ws + 2, fb - 1.4 - IW);
+    wallU(ws, fb, vm - IW / 2, vm + IW / 2);
+    items.push({ kind: 'wc', ring: rect(ws, we, t, vm - IW / 2), label: 'WC D' }, { kind: 'wc', ring: rect(ws, we, vm + IW / 2, v1), label: 'WC H' });
+    if (fb - we > 1) {
+      wallV(we, we + IW, t, v1);
+      items.push({ kind: 'putz', ring: rect(we + IW, fb, t, vm - IW / 2), label: 'P' }, { kind: 'schacht', ring: rect(we + IW, fb, vm + IW / 2, v1), label: 'S' });
+    }
+    door(va1, t + 0.4, 0, 1, 1, 0, 0.9);
+    door(va1, vm + 0.4, 0, 1, 1, 0, 0.9);
+  };
+
+  if (w >= STAIR_L - 1e-6) {
+    // Durchgangskern, Feld 1 längs: Treppenraum | Treppenraumwand (T30-RS) | Vorraum | Schachtwand | Aufzüge (+ bf-WC) | Schacht
+    let u = t;
+    stair(u, u + STAIR_W, t, t + STAIR_L, true);
+    if (w - STAIR_L > 0.3) items.push({ kind: 'schacht', ring: rect(u, u + STAIR_W, t + STAIR_L + IW, v1), label: 'S' }), wallU(u, u + STAIR_W, t + STAIR_L, t + STAIR_L + IW);
+    u += STAIR_W;
+    const vd = t + LANDING / 2 - STAIR_DOOR / 2 + 0.6; // Tür am unteren Podest
+    wallV(u, u + FW, t, v1, [[vd, vd + STAIR_DOOR]]);
+    door(u + FW, vd, 0, 1, 1, 0, STAIR_DOOR);
+    u += FW;
+    items.push({ kind: 'vorraum', ring: rect(u, u + VOR, t, v1) });
+    doorSpans.push([P(u, 0), P(u + VOR, 0)], [P(u, W), P(u + VOR, W)]);
+    const vorU = u;
+    u += VOR;
+    const twoLifts = nf >= 2 && w >= 2 * SHAFT_W + IW;
+    const liftV: number[] = twoLifts ? [t, t + SHAFT_W + IW] : [t];
+    const gaps: [number, number][] = liftV.map((v) => [v + (SHAFT_W - LIFT_DOOR) / 2, v + (SHAFT_W + LIFT_DOOR) / 2]);
+    const bf = !twoLifts && w - SHAFT_W - IW >= WC_BF_W;
+    const vBf = t + SHAFT_W + IW;
+    if (bf) gaps.push([vBf + 0.2, vBf + 1.1]);
+    wallV(u, u + IW, t, v1, gaps);
+    u += IW;
+    for (const v of liftV) {
+      lift(rect(u, u + SHAFT_D, v, v + SHAFT_W), rect(u + 0.15, u + 0.15 + CAR_D, v + (SHAFT_W - CAR_W) / 2, v + (SHAFT_W + CAR_W) / 2));
+      move(vorU + (VOR - MOVE) / 2, v + (SHAFT_W - MOVE) / 2 < t ? t : v + (SHAFT_W - MOVE) / 2);
+    }
+    for (let k = 1; k < liftV.length; k++) wallU(u, u + SHAFT_D, liftV[k]! - IW, liftV[k]!);
+    const lastV = liftV[liftV.length - 1]! + SHAFT_W;
+    if (bf) {
+      wallU(u, u + SHAFT_D, lastV, lastV + IW);
+      items.push({ kind: 'wc', ring: rect(u, Math.min(u + SHAFT_D, Lf - t), vBf, v1), label: 'WC bf' });
+      door(u, vBf + 0.2, 0, 1, 1, 0, 0.9);
+    } else if (v1 - lastV > 0.5) {
+      wallU(u, u + SHAFT_D, lastV, lastV + IW);
+      items.push({ kind: 'schacht', ring: rect(u, u + SHAFT_D, lastV + IW, v1), label: 'S' });
+    }
+    u += SHAFT_D;
+    const fEnd = nf >= 2 ? Lf : u1;
+    if (fEnd - u > IW + 0.3) {
+      wallV(u, u + IW, t, v1);
+      items.push({ kind: 'schacht', ring: rect(u + IW, fEnd - (nf >= 2 ? IW / 2 : 0), t, v1), label: 'S' });
+    }
+    for (let k = 1; k < nf; k++) sanitary(k * Lf, k === nf - 1 ? u1 : (k + 1) * Lf, false, 0);
+    return { pattern: 'durchgang', items, doorSpans };
+  }
+  // Randkern: Vorraum an der Vorderseite (v = 0), Treppenraum längs und Aufzug an der Rückseite
+  const vv = v1 - SHAFT_D - IW; // Vorderkante der Rückwand
+  if (vv - t < 1.1 || L - 2 * t < STAIR_L + FW + SHAFT_W) return null;
+  items.push({ kind: 'vorraum', ring: rect(t, u1, t, vv) });
+  const f1 = nf >= 2 ? Lf : u1;
+  // Treppenraum hinter feuerbeständiger Wand mit T30-RS-Tür, daneben der Aufzug
+  const du = t + LANDING / 2 - STAIR_DOOR / 2 + 0.2;
+  wallU(t, t + STAIR_L, vv, vv + FW, [[du, du + STAIR_DOOR]]);
+  door(du, vv, 1, 0, 0, -1, STAIR_DOOR);
+  stair(t, t + STAIR_L, vv + FW, v1, false);
+  let u = t + STAIR_L;
+  wallV(u, u + FW, vv, v1);
+  u += FW;
+  const lu = u;
+  wallU(lu, lu + SHAFT_W, vv, vv + IW, [[lu + (SHAFT_W - LIFT_DOOR) / 2, lu + (SHAFT_W + LIFT_DOOR) / 2]]);
+  lift(rect(lu, lu + SHAFT_W, vv + IW, v1), rect(lu + (SHAFT_W - CAR_W) / 2, lu + (SHAFT_W + CAR_W) / 2, vv + IW + 0.15, vv + IW + 0.15 + CAR_D));
+  move(lu + (SHAFT_W - MOVE) / 2, Math.max(t, vv - MOVE));
+  u += SHAFT_W;
+  if (f1 - u > IW + 0.3) {
+    wallV(u, u + IW, vv, v1);
+    wallU(u + IW, f1, vv, vv + IW);
+    items.push({ kind: 'schacht', ring: rect(u + IW, f1, vv + IW, v1), label: 'S' });
+  }
+  for (let k = 1; k < nf; k++) {
+    const fa = k * Lf, fb = k === nf - 1 ? u1 : (k + 1) * Lf;
+    wallV(fa - IW / 2, fa + IW / 2, vv, v1);
+    sanitary(fa + IW / 2, fb, true, vv);
+  }
+  doorSpans.push([P(0, 0), P(L, 0)]);
+  return { pattern: 'rand', items, doorSpans };
+}

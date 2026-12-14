@@ -81,7 +81,7 @@ import { coverageTerm, dropStraightCorners, floorBounds, formKey, generateCandid
 import { buildingSolid, contextSolids, mergeComplexes, roofAdditionParts } from './abstandScenario.js';
 import { checkSetbacks, insetPolygonVar, partRoof, setbackAreas, resolveSetbackRules, setbackDepth, storeyHeight, streetHalfFor, type SetbackBuilding, type SetbackRules } from './abstand.js';
 import { createRng, hashString, type Rng } from './random.js';
-import { segmentRun, type SegBlock } from './segmentation.js';
+import { segmentRun, skeletonRun, type SegBlock } from './segmentation.js';
 import { carryUserTeilung } from './userTeilung.js';
 import { applyTeilungVolumes } from './handTeilung.js';
 import { LG_CORNER_ARM_SIDE_REVISION } from './floorplan.js';
@@ -1159,7 +1159,49 @@ export function groundFloorFunctionFor(
   return pts.some((p) => streets.some((s) => s.half > 0 && distPointSegment(p, s.a, s.b) <= reach)) ? 'commercial' : 'apartments';
 }
 
+/** Bürotiefen, die der Generator gegeneinander erprobt (Dok. 121 §2.3; Nutzer 14.12.2026: „ganz andere Gebäudeabmessungen erproben“):
+ *  Zweibund 13,5 m, Kombi 16,2 m (2 × 8,10-m-Feld), Dreibund / Open Space 18,9 m */
+const OFFICE_DEPTHS = [13.5, 16.2, 18.9];
+
 function generateZone(
+  polyLocal: V[],
+  inputs: GenerateOnParcelInputs,
+  global: GlobalInputs,
+  frame: ZoneFrame,
+  rng: Rng,
+  existing: SetbackBuilding[] = [],
+  alignPolys: V[][] = [],
+  heightRefs: { polygon: V[]; height: number }[] = [],
+  variation = 0,
+  gradRng?: Rng,
+  trees: SolitaireTree[] = [],
+): ZoneResult {
+  if (!officeSpec(inputs.use) || inputs.solitaireBuildings) return generateZoneOne(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees);
+  // Büro: dieselbe Zone in mehreren Bürotiefen planen; gewählt wird nach Abstandsflächen, dann Flächenziel (BGF) – gleichwertige
+  // Tiefen (≤ 3 % schlechter) wechseln beim Durchklicken der Varianten
+  // Vorgabe (Programm: Zellen 13,5 / Kombi 16,2 / Open Space 18,9; ohne Programm Kombi) auf die nächste Bürotiefe gerundet; sie gewinnt bei
+  // Gleichstand, die anderen Tiefen treten gegen sie an
+  const raw = inputs.slabDepth > 0 ? inputs.slabDepth : 16.2;
+  const given = OFFICE_DEPTHS.reduce((m, d) => (Math.abs(d - raw) < Math.abs(m - raw) ? d : m));
+  const depths = [given, ...OFFICE_DEPTHS.filter((d) => d !== given)];
+  const T = inputs.targetFloorAreaRatio * polygonArea(cleanPolygon(ensureCCW(polyLocal)));
+  const gfa = (r: ZoneResult) => r.objects.reduce((s2, o) => s2 + (o.type === 'building' ? (buildingTotals(o as Building).gfa ?? 0) : 0), 0);
+  const viol = (r: ZoneResult) => (r.messages.some((m) => /still violate the setback rules/.test(m.message)) ? 1 : 0);
+  const runs = depths.map((d) => {
+    const r = generateZoneOne(polyLocal, { ...inputs, slabDepth: d, lDepth: d, uDepth: d, oDepth: d }, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees);
+    const ok = r.ok && r.objects.some((o) => o.type === 'building');
+    return { r, ok, v: viol(r), e: T > 0 ? Math.abs(gfa(r) - T) / T : 0 };
+  });
+  const good = runs.filter((x) => x.ok);
+  if (!good.length) return runs[0]!.r;
+  const best = good.reduce((m, x) => (x.v < m.v || (x.v === m.v && x.e < m.e) ? x : m));
+  // beim Durchklicken der Varianten zufällig unter den gleichwertigen (≤ 3 % schlechter)
+  const near = good.filter((x) => x.v === best.v && x.e <= best.e + 0.03);
+  if (variation > 0 && near.length > 1) return near[Math.floor(rng.next() * near.length)]!.r;
+  return (near.includes(runs[0]!) ? runs[0]! : best).r;
+}
+
+function generateZoneOne(
   polyLocal: V[],
   inputs: GenerateOnParcelInputs,
   global: GlobalInputs,
@@ -2661,6 +2703,18 @@ function resegment(
   const ring = closed ? pts.slice(0, -1) : pts;
   const sides = closed ? ring.length : ring.length - 1;
   const wOf = (k: number): number => widths?.[k] ?? width;
+  // Büro im Skelettbau (Dok. 121 „Skelettbau“, Nutzer 14.12.2026: „in keiner Weise an den Wohngrundrissen orientieren“): ein Gebäude
+  // ohne Wohngeschosse mit Büro/Gemeinbedarf ist eine durchgehende Geschossplatte – ein Abschnitt je Lauf statt Spänner-Abschnitten mit
+  // Fugen; Kerne und Stützen setzt floorplan.ts nach dem Konstruktionsraster. Ein Hof (geschlossener Ring) wird an zwei
+  // gegenüberliegenden Seiten in zwei Winkel/U geteilt (segmentation.ts skeletonRun)
+  {
+    const fnsS = template?.floorFunctionIds ?? [];
+    const skeleton = fnsS.length > 0 && fnsS.every((id) => id === 'commercial' || !!officeSpec(id)) && fnsS.some((id) => !!officeSpec(id));
+    if (skeleton && sides >= 1) {
+      const segs = skeletonRun(pts, closed, width, gables, Array.from({ length: sides }, (_, k) => wOf(k)));
+      if (segs) return segBlocksToSpecs(segs, floors, (p) => p, true).map((b) => ({ ...template, ...b, floorFunctionIds: template?.floorFunctionIds }));
+    }
+  }
   // Dok. 78 G3: im Hochhaus (oberster Fußboden über 22 m) der Mittelgang mit Hochhauskern auch ohne Wahl, wo die Tiefe passt (abschaltbar
   // mit mittelgang: false); Spänner sind im Hochhaus gesperrt
   const tpl = template as { floorHeight?: number; firstFloorHeight?: number } | undefined;
@@ -3109,7 +3163,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
   if (fpIn?.type === 'polygon') {
     const polyIn = fpIn.polygon;
     // Polygon-Gebäude (Dok. 68 §5.2): riegelartige Umrisse werden zum Liniengebäude (Mittellinie, Tiefe je Schenkel)
-    const conv = polygonToLine(fpIn.polygon);
+    let conv = polygonToLine(fpIn.polygon);
     const basicFl = b.detailing?.type === 'basic' && b.detailing.floors?.length ? b.detailing.floors.map((f) => f.height) : undefined;
     const mixIn = (opts.targetUnitDistribution ?? b.targets?.targetUnitDistribution ?? DEFAULT_UNIT_DISTRIBUTION).targetDistribution;
     const fanResult = (fan: FanDivision): ComputeResult => {
@@ -3380,6 +3434,18 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       const dec = decomposePolygon(polyIn, { split: true });
       return dec && dec.parts.length > 1 ? complexOf(dec) : null;
     };
+    // Büro im Skelettbau (Dok. 121): ein rechteckiger Umriss bis 36 m Tiefe ist eine Geschossplatte (Mittelkern, je Seite 10–14 m
+    // Bürotiefe bis zur Fassade) – kein Punkthaus-Fächer, kein Ring/U/Zeilenpaar aus der Wohnlogik
+    if (!conv && noDwellings && fnIds.some((id) => !!officeSpec(id)) && polyIn.length === 4) {
+      const e = [0, 1, 2, 3].map((k) => sub(polyIn[(k + 1) % 4]!, polyIn[k]!));
+      const square = e.every((d, k) => Math.abs(d.x * e[(k + 1) % 4]!.x + d.y * e[(k + 1) % 4]!.y) < 0.02 * Math.hypot(d.x, d.y) * Math.hypot(e[(k + 1) % 4]!.x, e[(k + 1) % 4]!.y));
+      if (square) {
+        const k = Math.hypot(e[0]!.x, e[0]!.y) >= Math.hypot(e[1]!.x, e[1]!.y) ? 1 : 0; // kurze Seite k und k + 2
+        const mid = (i: number) => ({ x: (polyIn[i]!.x + polyIn[(i + 1) % 4]!.x) / 2, y: (polyIn[i]!.y + polyIn[(i + 1) % 4]!.y) / 2 });
+        const w = Math.hypot(e[k]!.x, e[k]!.y);
+        if (w <= 36 + 1e-6) conv = { footprint: { type: 'polyline', points: [mid(k), mid(k + 2)], width: Math.round(w * 100) / 100, alignment: 'center' } as PolylineFootprint, iou: 1 };
+      }
+    }
     if (!conv) {
       // kompakter Umriss (Vieleck, Rundbau, unregelmäßiger Turm): Fächerteilung um einen Mittelkern (Dok. 68 §5.3)
       // vier Wohnungen bevorzugt (Kreuz/Windmühle haben Grundrisse, Nutzer 30.11.2026); passen sie nicht, der Fächer mit 3–6 Wohnungen

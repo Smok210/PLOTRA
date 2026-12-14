@@ -248,7 +248,7 @@ function planOnce(p: Program, buildings: readonly ProgramBuildingIn[], floorOf: 
       const per = new Map(
         blocks.map((bi) => {
           const zc = officeZonesOf(b.meshDatas, floor, [bi]);
-          return [bi, { zones: zc.zones.map((z) => ({ ...z, unit: bi * 1000 })), cores: zc.cores }] as const;
+          return [bi, { zones: zc.zones.map((z) => ({ ...z, unit: bi * 1000 })), cores: zc.cores, columns: zc.columns }] as const;
         }),
       );
       const entry: (typeof perBuilding)[number] = { b, blocks: [] };
@@ -567,6 +567,10 @@ function planOnce(p: Program, buildings: readonly ProgramBuildingIn[], floorOf: 
       for (const it of [...inst].sort((a, b) => b.area - a.area)) if (it.area > zoneMax * 0.9 && tryHall(it)) halls.add(it.key);
       // große Räume (ab 40 m²) vor den übrigen in die am besten passende Zone, damit kleine Räume die langen Zonen nicht zerteilen
       for (const it of [...inst].sort((a, b) => b.area - a.area)) if (!halls.has(it.key) && it.area >= 40 && (bestFit(it) || tryHall(it) || trySpan(it))) halls.add(it.key);
+      // muss-Partner der großen Räume gleich daneben (Wickelraum am Gruppenraum, Geräteraum an der Halle): im Skelettbau teilen Knoten
+      // und Kerne die Zonen, später fände der Partner neben dem großen Raum keinen Platz mehr
+      for (const it of inst)
+        if (!halls.has(it.key) && it.area < 40 && (partners.get(it.room.id) ?? []).some((id) => inst.some((o) => o.room.id === id && o.area >= 40 && halls.has(o.key))) && tryPartner(it)) halls.add(it.key);
       for (const it of inst) {
         if (halls.has(it.key)) continue;
         if (tryPartner(it) || tryAny(it)) continue;
@@ -612,7 +616,9 @@ function planOnce(p: Program, buildings: readonly ProgramBuildingIn[], floorOf: 
           // schmaler Rest: eine angrenzende Zelle über die volle Tiefe verlängern (keine kleinen Räume aufblähen), sonst Reserve
           const full = (c: PlannedCell) => c.v0 < 1e-6 && Math.abs(c.v1 - z.frame.D) < 1e-6 && !c.joined;
           const big = (c: PlannedCell) => !c.ref || (target.get(c.ref)?.area ?? 0) >= 20;
-          const nbC = z.cells.filter((c) => full(c) && big(c) && (Math.abs(c.u1 - a) < 1e-6 || Math.abs(c.u0 - b) < 1e-6)).sort((x, y) => y.u1 - y.u0 - (x.u1 - x.u0))[0];
+          const touch = (c: PlannedCell) => full(c) && (Math.abs(c.u1 - a) < 1e-6 || Math.abs(c.u0 - b) < 1e-6);
+          // ohne großen Nachbarn nimmt ihn auch ein kleiner Raum: ein Streifen unter 0,6 m (Skelettraster am Giebel) ist nie ein Raum
+          const nbC = z.cells.filter((c) => touch(c) && big(c)).sort((x, y) => y.u1 - y.u0 - (x.u1 - x.u0))[0] ?? z.cells.filter(touch).sort((x, y) => y.u1 - y.u0 - (x.u1 - x.u0))[0];
           if (nbC && Math.abs(nbC.u1 - a) < 1e-6) nbC.u1 = b;
           else if (nbC) nbC.u0 = a;
           else z.cells.push({ ...RES, u0: a, u1: b, v0: 0, v1: z.frame.D });
@@ -624,6 +630,7 @@ function planOnce(p: Program, buildings: readonly ProgramBuildingIn[], floorOf: 
         const cells = new Map<number, PlannedCell[]>();
         for (const z of states) if (z.building === b.id && z.block === bi && z.cells.length) cells.set(z.frame.src, z.cells);
         const lay = officeFloorLayout(zones.zones, zones.cores, grid, nb, cells);
+        if (zones.columns?.length) lay.columns = zones.columns;
         if (!lay.rooms.length) continue;
         if (!layouts.has(b.id)) layouts.set(b.id, new Map());
         const byFloor = layouts.get(b.id)!;

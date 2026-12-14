@@ -139,7 +139,7 @@ export interface Block {
 
 /** 'gallery': Laubengang je Wohngeschoss (Erschließungsfläche, keine Wohnung); 'room': Fläche eines Nicht-Wohngeschosses mit Plan
  *  (Dok. 121): Beherbergung N1 (unitTypeName 'Room' | 'Room-BF' | 'Service' | 'Lobby'), Büro N2 ('Work' | 'Middle' | 'Corridor') */
-export type MeshType = 'block-volume' | 'staircase' | 'commercial' | 'apartment' | 'gallery' | 'room' | 'GFA' | 'GIA' | 'NIA';
+export type MeshType = 'block-volume' | 'staircase' | 'commercial' | 'apartment' | 'gallery' | 'room' | 'column' | 'GFA' | 'GIA' | 'NIA';
 
 export interface MeshProperties {
   type: MeshType;

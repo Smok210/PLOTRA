@@ -21,6 +21,7 @@ import type { BlockPlanConfig, LineData, LineType, Mesh, MeshData, MeshPropertie
 import { hasDwellings } from './uses.js';
 import { divideLodging, lodgingSpec, type LodgingSegment, type LodgingSpec, type ModuleKind } from './lodging.js';
 import { OFFICE_M2_PER_WORKPLACE, officeSpec, officeUnits, officeZones, type OfficeSpec, type OfficeZoneKind } from './office.js';
+import { CORE_THROUGH_MIN } from './officeCore.js';
 
 interface Strip {
   origin: V;
@@ -423,6 +424,172 @@ function stripPoint(s: Strip, x: number, y: number): V {
   const n = perp(s.dir);
   const k = shearAt(s, x);
   return add(add(s.origin, mul(s.dir, x + y * k)), mul(n, y));
+}
+
+/** Konstruktionsraster des Büro-Skelettbaus (Dok. 121 „Skelettbau“): Achsabstand der Stützen längs (6 Ausbauachsen à 1,35 m) */
+export const OFFICE_BAY = 8.1;
+const OFFICE_AXIS = 1.35;
+/** Stützenquerschnitt (Stahlbeton, m) */
+export const OFFICE_COLUMN = 0.3;
+/** Rettungsweg (MBO § 35: ≤ 35 m von jeder Stelle eines Aufenthaltsraums): längs bis zum Kern höchstens 28 m – dazu quer bis zur Fassade
+ *  rund 6 m und die Hälfte der Kernlänge; Kerne höchstens doppelt so weit voneinander */
+const OFFICE_CORE_REACH = 28;
+/** Plattenfläche je Kern, ab der der Kern zwei Felder lang wird (WC nach ASR A4.1 für > 50 Beschäftigte je Geschlecht) */
+const OFFICE_CORE_SERVES = 1100;
+
+/** Knick am Ende von Strip k (Winkel, U): Drehsinn (+1 links) und folgender Strip; null bei geradem Weiterlauf oder Ende */
+function stripTurn(strips: readonly Strip[], k: number): { sign: number; next: Strip } | null {
+  const st = strips[k], nx = strips[k + 1];
+  if (!st || !nx) return null;
+  const sn = st.dir.x * nx.dir.y - st.dir.y * nx.dir.x;
+  return Math.abs(sn) < 0.5 ? null : { sign: Math.sign(sn), next: nx };
+}
+
+/**
+ * Knoten eines Winkels im Skelettbau: die Gänge und die Mittelzone des folgenden Arms laufen durch die Arbeitszone des Strips auf der
+ * Seite der Drehung bis zu dessen Flur bzw. Mittelzone (sonst endete der Flur des zweiten Arms an einer Bürozone). Bereiche längs (x im
+ * Strip) mit der Zonenart des Arms; null, wenn y0…y1 nicht die Arbeitszone auf der Drehseite ist.
+ */
+function officeKnotLanes(strips: readonly Strip[], st: Strip, y0: number, y1: number, yIn: (st: Strip) => [number, number]): { x0: number; x1: number; kind: OfficeZoneKind }[] | null {
+  const k = strips.indexOf(st);
+  const turn = stripTurn(strips, k);
+  if (!turn) return null;
+  const [j0, j1] = yIn(st);
+  const zs = officeZones(j0, j1).zones;
+  const tz = turn.sign > 0 ? zs[zs.length - 1]! : zs[0]!;
+  if (Math.abs(tz.y0 - y0) > 1e-6 || Math.abs(tz.y1 - y1) > 1e-6) return null;
+  const cx = st.len - turn.next.w / 2;
+  const [n0, n1] = yIn(turn.next);
+  return officeZones(n0, n1).zones
+    .filter((q) => q.kind !== 'Work')
+    .map((q) => {
+      const a = cx - turn.sign * q.y0, b = cx - turn.sign * q.y1;
+      return { x0: Math.min(a, b), x1: Math.max(a, b), kind: q.kind };
+    });
+}
+
+/**
+ * Büro im Skelettbau (Dok. 121 „Bürotypologien und Skelettbau“, Nutzer 14.12.2026): Kerne und Stützen einer durchgehenden Platte.
+ * - Kerne eine Achse lang (8,10 m) auf dem Konstruktionsraster: in der Mittelzone (Kombi, Open Space, ≥ 4,05 m breit) mittig, sonst als
+ *   Kernbucht in einer Arbeitszone (Zweibund); im Knoten eines Winkels in der Mittelzone bzw. im inneren Eckfeld (dunkle Innenecke) –
+ *   die Gänge beider Arme treffen sich daneben.
+ * - Zahl und Lage nach dem Rettungsweg: freies Ende ≤ 28 m vom nächsten Kern, Kerne ≤ 56 m auseinander (Weg ≤ 35 m mit Querweg).
+ * - Stützen 30 × 30 cm im Achsabstand 8,10 m längs; quer in der Fassadenebene und an den Grenzen der Arbeitszonen zu Flur bzw.
+ *   Mittelzone (Spannweiten 4–8 m, Flachdecke); keine Stützen in Kernen.
+ */
+function officeSkeletonOf(strips: readonly Strip[], yIn: (st: Strip) => [number, number]): { cores: { strip: Strip; x0: number; x1: number; y0: number; y1: number }[]; columns: { strip: Strip; x0: number; x1: number; y0: number; y1: number }[] } {
+  type R = { strip: Strip; x0: number; x1: number; y0: number; y1: number };
+  const cores: R[] = [];
+  const columns: R[] = [];
+  const Z = strips.map((st) => { const [i0, i1] = yIn(st); return { i0, i1, ...officeZones(i0, i1) }; });
+  const midOf = (k: number) => {
+    const m = Z[k]!.zones.find((z) => z.kind === 'Middle');
+    return m && m.y1 - m.y0 >= 3 * OFFICE_AXIS - 1e-6 ? m : null;
+  };
+  /** Kern um xc: Mittelzone, sonst Kernbucht in der Arbeitszone auf Seite side (−1: y0) */
+  const coreAt = (k: number, xc: number, side: number, bays = 1): R => {
+    const st = strips[k]!;
+    const m = midOf(k);
+    // zweites Feld (Kernmuster 1 × 2 Felder, ASR A4.1: mehr WC) zum längeren freien Ende hin
+    const xb = st.len - st.endFace;
+    const ext = bays > 1 ? (xc + OFFICE_BAY * 1.5 <= xb + 1e-6 ? 1 : -1) : 0;
+    const x0 = xc - OFFICE_BAY / 2 + (ext < 0 ? -OFFICE_BAY : 0), x1 = xc + OFFICE_BAY / 2 + (ext > 0 ? OFFICE_BAY : 0);
+    if (m) {
+      // Durchgangskern (officeCore.ts) über die ganze Mittelzone, sonst auf volle Ausbaumodule
+      const mw = m.y1 - m.y0;
+      // höchstens 4 Achsen (5,40 m) breit: breite Mittelzonen (Punkthaus) behalten Flächen an den Kernenden;
+      // schmaler als 5,40 m: über die ganze Mittelzone (kein Spalt zwischen Kern- und Zonenwand – sonst zwei Wände dicht nebeneinander)
+      const cd = Math.min(mw, Math.max(CORE_THROUGH_MIN, 4 * OFFICE_AXIS));
+      const yc = (m.y0 + m.y1) / 2;
+      return { strip: st, x0, x1, y0: yc - cd / 2, y1: yc + cd / 2 };
+    }
+    const zs = Z[k]!.zones;
+    const w = side > 0 ? zs[zs.length - 1]! : zs[0]!;
+    return { strip: st, x0, x1, y0: w.y0, y1: w.y1 };
+  };
+  // Seite der Kernbuchten: der Drehung abgewandt (Außenseite des Winkels; die Innenseite bleibt dem Hof)
+  const turnSum = strips.reduce((s, _, k) => s + (stripTurn(strips, k)?.sign ?? 0), 0);
+  const bucht = turnSum > 0 ? -1 : turnSum < 0 ? 1 : -1;
+  strips.forEach((st, k) => {
+    const xa = st.startFace;
+    const xb = st.len - st.endFace;
+    if (xb - xa < 6) return;
+    const turn = stripTurn(strips, k);
+    const prev = k > 0 ? stripTurn(strips, k - 1) : null;
+    const mine: R[] = [];
+    // Knotenkern am Ende
+    let endCore: number | null = null;
+    if (turn) {
+      const cx = st.len - turn.next.w / 2;
+      if (midOf(k)) {
+        mine.push(coreAt(k, cx, bucht));
+        endCore = cx;
+      } else {
+        // Zweibund: inneres Eckfeld zwischen Innenecke und dem Gang des folgenden Arms
+        const lanes = officeKnotLanes(strips, st, ...((): [number, number] => { const zs = Z[k]!.zones; const tz = turn.sign > 0 ? zs[zs.length - 1]! : zs[0]!; return [tz.y0, tz.y1]; })(), yIn) ?? [];
+        const lane0 = Math.min(...lanes.map((l) => l.x0), cx);
+        const x0 = st.len - turn.next.w; // Innenecke (rechter Winkel)
+        const zs = Z[k]!.zones;
+        const tz = turn.sign > 0 ? zs[zs.length - 1]! : zs[0]!;
+        if (lane0 - x0 >= 4 * OFFICE_AXIS - 1e-6) {
+          mine.push({ strip: st, x0, x1: lane0, y0: tz.y0, y1: tz.y1 });
+          endCore = (x0 + lane0) / 2;
+        }
+      }
+    }
+    // Kern des vorigen Knotens (liegt im vorigen Strip, hinter dem Anfang dieses Strips)
+    const startCore = prev && cores.some((c) => c.strip === strips[k - 1]) ? -strips[k - 1]!.w / 2 : null;
+    // freie Strecken nach dem Rettungsweg füllen
+    const add: number[] = [];
+    const a = startCore ?? xa, b = endCore ?? xb;
+    const d = b - a;
+    if (startCore === null && endCore === null) {
+      const n = Math.max(1, Math.ceil(d / (2 * OFFICE_CORE_REACH) - 1e-9));
+      for (let j = 0; j < n; j++) add.push(a + ((j + 0.5) * d) / n);
+    } else if (startCore === null || endCore === null) {
+      const n = d > OFFICE_CORE_REACH + 1e-6 ? Math.ceil(d / (2 * OFFICE_CORE_REACH) - 0.5 - 1e-9) : 0;
+      const g = d / (n + 0.5);
+      for (let j = 1; j <= n; j++) add.push(endCore !== null ? b - j * g : a + j * g);
+    } else {
+      const n = Math.max(0, Math.ceil(d / (2 * OFFICE_CORE_REACH) - 1e-9) - 1);
+      for (let j = 1; j <= n; j++) add.push(a + (j * d) / (n + 1));
+    }
+    // Kerngröße nach Belegung (Dok. 121 Kernmuster): mehr als etwa 1.100 m² Platte je Kern (≈ 100 Beschäftigte, 50 je Geschlecht nach
+    // ASR A4.1) → Kern über zwei Felder
+    const [i0k, i1k] = [Z[k]!.i0, Z[k]!.i1];
+    const served = ((b - a) * (i1k - i0k)) / Math.max(1, add.length + mine.length);
+    const bays = served > OFFICE_CORE_SERVES ? 2 : 1;
+    for (const x of add) {
+      // auf das Konstruktionsraster (Achsfeld ab dem Strip-Anfang)
+      let xc = xa + Math.round((x - xa - OFFICE_BAY / 2) / OFFICE_BAY) * OFFICE_BAY + OFFICE_BAY / 2;
+      xc = Math.min(Math.max(xc, xa + OFFICE_BAY / 2), xb - OFFICE_BAY / 2);
+      if (mine.some((c) => xc > c.x0 - OFFICE_BAY / 2 && xc < c.x1 + OFFICE_BAY / 2)) continue;
+      mine.push(coreAt(k, xc, bucht, bays));
+    }
+    cores.push(...mine);
+    // Stützen: Reihen quer (Fassade, Grenzen der Arbeitszonen), Achsen längs
+    const zs = Z[k]!.zones;
+    const h = OFFICE_COLUMN / 2;
+    const rows = [Z[k]!.i0 + h, Z[k]!.i1 - h];
+    for (let i = 1; i < zs.length; i++) {
+      const lo = zs[i - 1]!, hi = zs[i]!;
+      if (lo.kind === 'Work' && hi.kind !== 'Work') rows.push(lo.y1 - h);
+      else if (lo.kind !== 'Work' && hi.kind === 'Work') rows.push(hi.y0 + h);
+    }
+    const xs: number[] = [];
+    for (let x = xa; x <= xb + 1e-6; x += OFFICE_BAY) xs.push(x);
+    // Rest am Ende: unter 3 m rückt die letzte Achse an das Ende (kein Stützenpaar dicht nebeneinander), sonst eine Achse mehr
+    if (xb - xs[xs.length - 1]! > 1) { if (xb - xs[xs.length - 1]! < 3 && xs.length > 1) xs[xs.length - 1] = xb; else xs.push(xb); }
+    for (const x0 of xs) {
+      if (st.startFace === 0 && x0 < 0.5) continue; // Anfang hinter einem Knoten: die Stützen stehen im vorigen Strip
+      const x = Math.min(Math.max(x0, xa + h), xb - h);
+      for (const y of rows) {
+        if (mine.some((c) => x > c.x0 - 0.2 && x < c.x1 + 0.2 && y > c.y0 - 0.2 && y < c.y1 + 0.2)) continue;
+        columns.push({ strip: st, x0: x - h, x1: x + h, y0: y - h, y1: y + h });
+      }
+    }
+  });
+  return { cores, columns };
 }
 
 function pushBox(mesh: Mesh, s: Strip, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): void {
@@ -2842,13 +3009,22 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
   const mirrorOf = (st?: Strip): boolean => (lgCorner && st === strips[1] ? lgMirrorB : mirror);
   const fl = <T extends { y0: number; y1: number; strip?: Strip }>(r: T): T => (mirrorOf(r.strip) ? { ...r, y0: -r.y1, y1: -r.y0 } : r);
   const layout: BlockLayout = { cores: raw.cores.map(fl), tiles: raw.tiles.map((ts) => ts.map(fl)) };
-  // Büro/Beherbergung in Abschnitten ohne Wohnungsteilung (generisch, z. B. Open Space 20 m tief, Dok. 121 N2): eigene Kerne nach dem
-  // Rettungsweg – Treppe, Aufzug, WC in 5,40 × 8,10 m (Raster 1,35 / 2,70), mittig in der Tiefe, Abstand ≤ 65 m (Weg ≤ 35 m)
+  // Büro/Beherbergung in Abschnitten ohne Wohnungsteilung (generisch, Dok. 121 N2): eigene Kerne nach dem Rettungsweg
   const synthCores =
     generic &&
     layout.cores.length === 0 &&
     Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]).some((fn) => !!officeSpec(fn) || !!lodgingSpec(fn));
-  if (synthCores) {
+  // Büro (generischer Abschnitt): Kerne nur aus dem Skelettraster – die generische Teilung legt sonst einen Wohnkern an
+  const officeSkeleton = generic && Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]).some((fn) => !!officeSpec(fn));
+  /** Stützen des Skelettbaus (Dok. 121 „Skelettbau“): Rechtecke je Strip */
+  const columns: { strip: Strip; x0: number; x1: number; y0: number; y1: number }[] = [];
+  if (officeSkeleton) {
+    layout.cores.length = 0;
+    const sk = officeSkeletonOf(strips, yIn);
+    layout.cores.push(...sk.cores);
+    columns.push(...sk.columns);
+  } else if (synthCores) {
+    // Beherbergung: Treppe, Aufzug, WC in 5,40 × 8,10 m mittig in der Tiefe, Abstand ≤ 65 m (Weg ≤ 35 m)
     for (const st of strips) {
       const xa = st.startFace;
       const xb = st.len - st.endFace;
@@ -3158,8 +3334,16 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     }
     // Einheit als Kacheln (ohne Kerne): für Trennwände und die geschrumpfte Fläche
     const minusCores = (st: Strip, x0: number, x1: number, y0: number, y1: number): Piece[] => {
-      const cuts = layout.cores.filter((c) => c.strip === st && c.y0 < y1 - 1e-3 && c.y1 > y0 + 1e-3).map((c) => [c.x0, c.x1] as const).sort((a, b) => a[0] - b[0]);
+      const hit = layout.cores.filter((c) => c.strip === st && c.y0 < y1 - 1e-3 && c.y1 > y0 + 1e-3 && c.x0 < x1 - 1e-3 && c.x1 > x0 + 1e-3);
+      const cuts = hit.map((c) => [c.x0, c.x1] as const).sort((a, b) => a[0] - b[0]);
       const out: Piece[] = [];
+      // neben einem Kern, der schmaler ist als die Zone (Mittelkern in einer breiten Mittelzone): die Streifen davor und dahinter
+      // bleiben Fläche (vorher fiel die ganze Zonenbreite weg – weiße Leerflächen ohne Raum am Kern)
+      for (const c of hit) {
+        const a0 = Math.max(c.x0, x0), a1 = Math.min(c.x1, x1);
+        if (c.y0 - y0 > 0.05) out.push({ strip: st, x0: a0, x1: a1, y0, y1: c.y0 });
+        if (y1 - c.y1 > 0.05) out.push({ strip: st, x0: a0, x1: a1, y0: c.y1, y1 });
+      }
       let x = x0;
       for (const [c0, c1] of [...cuts, [x1, x1] as const]) {
         if (Math.min(c0, x1) - x > 0.05) out.push({ strip: st, x0: x, x1: Math.min(c0, x1), y0, y1 });
@@ -3198,7 +3382,24 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
           { ...z, x0: cuts[2]!, x1: cuts[3]!, kind: 'Work' as OfficeZoneKind },
         ].filter((q) => q.x1 - q.x0 > 0.05);
       });
-      for (const z of parts)
+      // Knoten eines Winkels (Skelettbau): Gänge und Mittelzone des folgenden Arms laufen durch die Arbeitszone auf der Drehseite
+      const knotted = parts.flatMap((z) => {
+        if (z.kind !== 'Work') return [z];
+        const lanes = officeKnotLanes(strips, u.st, z.y0, z.y1, yIn);
+        if (!lanes?.length) return [z];
+        const out: typeof parts = [];
+        let x = z.x0;
+        for (const l of [...lanes].sort((p, q) => p.x0 - q.x0)) {
+          const l0 = Math.max(l.x0, z.x0), l1 = Math.min(l.x1, z.x1);
+          if (l1 - l0 < 0.05) continue;
+          if (l0 - x > 0.05) out.push({ ...z, x0: x, x1: l0 });
+          out.push({ ...z, x0: l0, x1: l1, kind: l.kind });
+          x = l1;
+        }
+        if (z.x1 - x > 0.05) out.push({ ...z, x0: x, x1: z.x1 });
+        return out;
+      });
+      for (const z of knotted)
         for (const t of minusCores(u.st, z.x0, z.x1, z.y0, z.y1)) {
           plan.tiles.push([t]);
           plan.apt.push((shrunk[ui] ?? []).map((q) => inter(t, q)).filter((q): q is Piece => !!q));
@@ -3400,7 +3601,8 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
   const coreVisRect = (c: (typeof layout.cores)[number]) => {
     const si = strips.indexOf(c.strip);
     const wo = cfg.outerWallThickness + 1e-3;
-    const here = layout.tiles.flat().filter((t) => t.strip === c.strip);
+    // Skelettbau: Kerne genau im Konstruktionsraster (die Kacheln der generischen Teilung gelten für das Büro nicht)
+    const here = officeSkeleton ? [] : layout.tiles.flat().filter((t) => t.strip === c.strip);
     const ovX = (t: Piece) => Math.min(t.x1, c.x1) - Math.max(t.x0, c.x0) > 1e-3;
     const ovY = (t: Piece) => Math.min(t.y1, c.y1) - Math.max(t.y0, c.y0) > 1e-3;
     const front = here.filter((t) => t.y0 >= c.y1 - 1e-3 && ovX(t)).map((t) => t.y0);
@@ -3431,6 +3633,24 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
       const a = (c.x1 - c.x0) * (c.y1 - c.y0 + cfg.shaftWallThickness);
       meshDatas.push({ properties: props({ ...base, type: 'staircase', grossInternalArea: a * floors, footprintArea: a }), mesh: coreMesh });
     }
+  // Stützen des Skelettbaus (Büro, Dok. 121): ein Mesh je Abschnitt über alle Geschosse
+  if (floors > 0 && columns.length) {
+    const colMesh: Mesh = { positions: [], indices: [] };
+    // Stütze als Quadrat um ihren Mittelpunkt (pushBox schert an schiefen Knoten – die Stütze wurde dort zum Balken)
+    for (const c of columns) {
+      const xc = (c.x0 + c.x1) / 2, yc = (c.y0 + c.y1) / 2, h = (c.x1 - c.x0) / 2;
+      const m = stripPoint(c.strip, xc, yc);
+      const e = sub(stripPoint(c.strip, xc + 1, 0), stripPoint(c.strip, xc, 0));
+      const el = Math.hypot(e.x, e.y) || 1;
+      const u = { x: e.x / el, y: e.y / el }, n = { x: -u.y, y: u.x };
+      const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => ({ x: m.x + (u.x * a! + n.x * b!) * h, y: m.y + (u.y * a! + n.y * b!) * h }));
+      const b0 = colMesh.positions.length / 3;
+      for (const z of [zOff, zOff + H]) for (const q of corners) colMesh.positions.push(round(q.x), round(q.y), round(z));
+      const q4 = (a: number, b: number, cc: number, d: number) => colMesh.indices.push(b0 + a, b0 + b, b0 + cc, b0 + a, b0 + cc, b0 + d);
+      q4(3, 2, 1, 0); q4(4, 5, 6, 7); q4(0, 1, 5, 4); q4(1, 2, 6, 5); q4(2, 3, 7, 6); q4(3, 0, 4, 7);
+    }
+    meshDatas.push({ properties: props({ ...base, type: 'column', grossInternalArea: 0, footprintArea: 0 }), mesh: colMesh });
+  }
   meshDatas.push(...floorMeshes);
 
   // --- detail lines (lineDatas): slabs, outlines, block separations, unit and shaft walls
