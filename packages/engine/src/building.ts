@@ -526,7 +526,6 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
     let altPick: (() => { typologyId: string; variantId: string; units: UnitType[] }) | null = null;
     let altFallback: ((primary: Teilung, primarySig?: string) => Teilung[]) | null = null;
     let lgAltPick: (() => { typologyId: string; variantId: string; units: UnitType[] }[]) | null = null;
-    const twoDepthCorner = !!bs.corner && !!widths && widths.some((x) => Math.abs(x - widths[0]) > 1e-6);
     // Gebäude mit Tiefe je Schenkel: auch gerade Abschnitte bekommen eine Ersatzteilung (Ring 80 × 62 m, 96°: ein 13-m-Abschnitt
     // mit der Teilung 2 Zi/1 Zi/1 Zi blieb ohne Grundriss, die nächste Variante des Mix plant)
     const altStraight = !bs.corner && !!spec.widths?.some((x) => Math.abs(x - spec.width) > 1e-6);
@@ -681,7 +680,9 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
         // 13/14 m: drei L-Felder ohne Grundriss, die Teilung 1 Zi/Studio/1 Zi/1 Zi mit einem L-Feld plant). Gerade Abschnitte eines
         // Gebäudes mit Tiefe je Schenkel: die nächste planbare Variante des Mix mit anderen Feldern. Laubengang hat seine eigene Kette
         // (lgAltPick, Regel LG-6/6a: andere Wohnungsfolge an derselben Galerie, zuletzt die Galerie ohne Kerne und Felder).
-        if ((twoDepthCorner || altStraight) && !fam.laubengang) {
+        // Auch gleich tiefe Ecken (Nutzer 13.12.2026, Leipziger 1: „ein Ecktreppenhaus erschließt vier Wohnungen in beiden Schenkeln“ –
+        // Darmstadt 13,5 m: drei Felder, zwei davon L um die Ecke ohne Grundriss; die Kette bietet die Teilung mit den wenigsten L-Feldern an)
+        if ((bs.corner || altStraight) && !fam.laubengang) {
           altFallback = (primary: Teilung, primarySig?: string) => {
             const primaryKey = JSON.stringify(primary.fields);
             const found: { t: Teilung; score: number; order: number }[] = [];
@@ -800,7 +801,7 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
       if (alt && JSON.stringify(alt.fields) !== JSON.stringify(plan.teilung.fields)) plan.teilung.alt = alt;
     }
     // Ersatzteilungen der Tiefe je Schenkel an die Kette hängen (hinter die des 4-Zi-Eckmusters), höchstens MAX_ALT_CHAIN insgesamt
-    if (altFallback && plan.teilung && plan.cornerViolations === 0) {
+    if (altFallback && plan.teilung && (plan.cornerViolations === 0 || bs.corner)) {
       let tail: Teilung = plan.teilung;
       let n = 0;
       const have = new Set<string>([JSON.stringify(plan.teilung.fields)]);
@@ -900,13 +901,27 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
     // Abschnitt ganz ohne Ersatz (U: Zweispänner 13,8 m mit 2 × 3 Zi ohne Grundriss): dieselben Felder je eine Stufe kleiner. Auch
     // am Eckabschnitt (Nutzer 13.12.2026, gezeichnete Linien: Dresden Haus 1 mit zwei Knicken, Ecken mit 2 × 3 Zi auf 107 m² NUF –
     // „Wohnungen passen nicht“, die Ecke blieb ohne Grundriss, weil die Eckteilung keinen Ersatz hatte)
-    if (plan.teilung?.fields.length && !plan.teilung.alt && plan.teilung.access !== 'laubengang') {
-      const ORDER: UnitType[] = ['Studio', '1-bed', '2-bed', '3-bed', '4-bed'];
-      const fields = plan.teilung.fields.map((f) => {
-        const k = ORDER.indexOf(f.unitType as UnitType);
-        return k > 1 ? { ...f, unitType: ORDER[k - 1]! } : f;
-      });
-      if (fields.some((f, i) => f.unitType !== plan.teilung!.fields[i]!.unitType)) plan.teilung.alt = { ...plan.teilung, fields } as Teilung;
+    // Ebenso am Ende einer kurzen Ersatzkette (U 40/25/40, Giebelabschnitt 14,3 m: 3 + 2 Zi, Ersatz 2 + 2 Zi – beide „Wohnungen passen
+    // nicht“ auf 134 m² NUF; der Server probiert bis zu vier Ersatzteilungen)
+    if (plan.teilung?.fields.length && plan.teilung.access !== 'laubengang') {
+      let last: Teilung = plan.teilung;
+      let depth = 0;
+      while (last.alt) {
+        last = last.alt;
+        depth++;
+      }
+      if (depth < 2) {
+        const ORDER: UnitType[] = ['Studio', '1-bed', '2-bed', '3-bed', '4-bed'];
+        const fields = last.fields.map((f) => {
+          const k = ORDER.indexOf(f.unitType as UnitType);
+          return k > 1 ? { ...f, unitType: ORDER[k - 1]! } : f;
+        });
+        if (fields.some((f, i) => f.unitType !== last.fields[i]!.unitType)) {
+          const { alt: _a, ...base } = last;
+          void _a;
+          last.alt = { ...base, fields } as Teilung;
+        }
+      }
     }
     if (lgAltPick && plan.teilung?.access === 'laubengang' && !plan.teilung.alt) {
       let last = plan.teilung;

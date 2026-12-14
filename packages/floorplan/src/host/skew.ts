@@ -19,7 +19,8 @@ import type { Teilung } from './teilung';
 import { clipIntersection, polygonArea } from '@/geom';
 
 /** größte Abweichung vom rechten Winkel, die über eine Trapezwohnung ausgeglichen wird (darüber: Ecke teilen) */
-export const MAX_SKEW_DEG = 12;
+/** spitze Ecken bis 30° Abweichung (Innenwinkel ab 60°): Ecktreppenhaus statt Stoß (Nutzer 13.12.2026) */
+export const MAX_SKEW_DEG = 30;
 /**
  * Knotenmodul (Dok. 69 §10, Nutzer 21.11.2026: Gelenke wie Ecken, Kern im unbelichteten Gelenk; stumpfe Winkel über 100° belichten
  * besser): stumpfe Ecken bis 150° Innenwinkel werden ebenso rechtwinklig geplant und zurückgedreht – um die Außenecke (`knot`,
@@ -116,7 +117,7 @@ export function rectifyBends(block: BlockGeometry): { block: BlockGeometry; bend
     const dev = Math.abs(turnDeg - 90);
     if (turnDeg < Math.min(45, 90 - MAX_OBTUSE_SKEW_DEG - 1e-6)) continue; // (nahezu) gerade – kein Eckknick (Gelenk der Engine)
     if (dev < MIN_SKEW_DEG) continue;
-    if (dev > maxSkewFor(turnDeg)) return null;
+    if (dev > maxSkewFor(turnDeg) + 0.01) return null;
     const sgn = cross > 0 ? 1 : -1;
     const dBrect = { x: -sgn * dA.y, y: sgn * dA.x };
     const delta = Math.atan2(dBrect.x * dB.y - dBrect.y * dB.x, dot(dBrect, dB));

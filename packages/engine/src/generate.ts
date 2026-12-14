@@ -17,6 +17,8 @@ const ATTACH_REACH = 8;
 const KNICK_SPLIT_MAX_DEG = 30;
 /** Eckabschnitt mit kleinerer Drehung (Grad) plant die Grundrissplanung nicht (host/skew.ts: 90° − MAX_OBTUSE_SKEW_DEG) */
 const FLAT_CORNER_MAX_TURN_DEG = 78;
+/** spitze Ecken bis 30° Abweichung (Innenwinkel ab 60°) plant die Grundrissplanung mit Ecktreppenhaus (Nutzer 13.12.2026), erst darüber Stoß */
+const ACUTE_CORNER_MAX_DEV_DEG = 30.01;
 /** steilste Gehrung für diese Teilung (halbe Drehung; bis 39° = Drehung 78°) */
 const FLAT_CORNER_MITRE_MAX_DEG = 39;
 /** tiefster Riegel mit Wohnungsschnitt (Spänner und Mittelgang, typologies.usesGeneric) */
@@ -2991,6 +2993,14 @@ function segDist(p: V, a: V, b: V): number {
 }
 
 /** /compute/regenerate-building */
+/** Knickpunkte der Eckabschnitte, deren Eckteilung keine Regel einhält (alle Felder fit „Ecke“, teilungCheck.ts) */
+function badCorners(b: Building): V[] {
+  const bl = b.detailing?.type === 'detailed' ? (b.detailing as DetailedDetailing).blocks ?? [] : [];
+  return bl
+    .filter((x) => x.centerline.length === 3 && x.typologyId !== KEIL_ID && x.typologyId !== FUGE_ID && x.teilung?.access !== 'laubengang' && !isLaubengangId(x.typologyId) && !!x.teilung?.fields?.length && x.teilung.fields.every((f) => f.fit?.ok === false && f.fit.kind === 'Ecke'))
+    .map((x) => x.centerline[1]!);
+}
+
 export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResult {
   let b = req.building;
   const global = resolveGlobalInputs(req.userProjectDefaults);
@@ -3024,6 +3034,8 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       const { editedFootprint: _ef, ...restOpts } = opts;
       void _ef;
       const out: Building[] = [];
+      /** je Teil: Ausgangsgebäude und Sehnen zum Nachbarn (für die zweite Fassung des Kopfs ohne Punkthaus) */
+      const partIn: { pb: Building; attach: { a: V; b: V }[] }[] = [];
       let planned = 0;
       dec.parts.forEach((part, k) => {
         const pb: Building = {
@@ -3041,6 +3053,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
         // Sehnen am Rand dieses Teils: dort muss es gebaut bleiben (attach)
         const onEdge = (p: V): boolean => part.polygon.some((q, i) => segDist(p, q, part.polygon[(i + 1) % part.polygon.length]!) < 0.1);
         const attach = part.kind === 'line' ? [] : dec.chords.filter((c) => onEdge(c.a) && onEdge(c.b));
+        partIn[k] = { pb, attach };
         const r = regenerateBuilding({ ...req, building: pb, blockPlanGenerationParamsList: [{ blockIndex: 0, isStartGable: true, isEndGable: true } as never], options: { ...restOpts, ...(attach.length ? { attach } : {}) } });
         const rb = r.success ? (r.plotraObjects.find((o) => o.type === 'building') as Building | undefined) : undefined;
         if (rb) planned++;
@@ -3048,7 +3061,8 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       });
       // Riegel + Hof-Flügel in seiner Flucht (Kopfbau am Riegel, Nutzer 12.12.2026: „der Baukörper wurde geteilt“): die Fuge entfällt,
       // beide Teile werden ein Liniengebäude – Riegelachse bis zur Ecke des Flügels, Tiefe je Schenkel
-      if (out.length === 2 && out.every((o) => o.footprint.type === 'polyline' && o.detailing?.type === 'detailed')) {
+      const mergeKopf = (out: Building[]): ComputeResult | null => {
+        if (!(out.length === 2 && out.every((o) => o.footprint.type === 'polyline' && o.detailing?.type === 'detailed'))) return null;
         for (const [bi, wi] of [[0, 1], [1, 0]] as const) {
           const bar = out[bi]!.footprint as PolylineFootprint;
           const wing = out[wi]!.footprint as PolylineFootprint;
@@ -3077,6 +3091,23 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
                 return { plotraObjects: [mb], messages: [{ message: 'The deep head of this outline carries no flats without a court, so the bar was continued around it as one L-shaped building with an open court.' }, ...(rm.messages ?? [])], success: true };
             }
           }
+        }
+        return null;
+      };
+      const merged = mergeKopf(out);
+      if (merged) return merged;
+      // Kopf als Punkthaus neben dem Riegel (seit dem maßgerechten Aufzugsschacht, 7e95ff1e, passt das Windrad in den tiefen Kopf
+      // des Darmstädter Riegels): zweite Fassung des Kopfs ohne Punkthaus – läuft der Riegel dann als ein Winkel um den Hof des Kopfs,
+      // bleibt es ein Gebäude (Nutzer 12.12.2026: „der Baukörper wurde geteilt“)
+      if (out.length === 2) {
+        for (const [bi, hi] of [[0, 1], [1, 0]] as const) {
+          const head = out[hi]!;
+          if (out[bi]!.footprint.type !== 'polyline' || out[bi]!.detailing?.type !== 'detailed' || head.detailing?.type !== 'basic' || !(head.detailing as { fan?: unknown }).fan || !partIn[hi]?.attach.length) continue;
+          const r = regenerateBuilding({ ...req, building: partIn[hi]!.pb, blockPlanGenerationParamsList: [{ blockIndex: 0, isStartGable: true, isEndGable: true } as never], options: { ...restOpts, attach: partIn[hi]!.attach, noPointHouse: true } });
+          const wing = r.success ? (r.plotraObjects.find((o) => o.type === 'building') as Building | undefined) : undefined;
+          if (!wing) continue;
+          const m = mergeKopf(out.map((o, i) => (i === hi ? wing : o)));
+          if (m) return m;
         }
       }
       return {
@@ -3224,12 +3255,12 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
         const fan = fanDivision(fpIn.polygon, mixIn, basicFl, { preferFour: true });
         // großes Punkthaus mit Flurring (typologies.isBigPointBlock, Nutzer 11.12.2026): vor dem Fächer ohne Grundrisse
         const big = isBigPointBlock(w, len);
-        if (fan?.layout) return fanResult(fan);
+        if (fan?.layout && !opts.noPointHouse) return fanResult(fan);
         if (!big) {
           const rr = ringResult();
           if (rr) return rr;
         }
-        if (fan && !big) return fanResult(fan);
+        if (fan && !big && !opts.noPointHouse) return fanResult(fan);
         if (!big) return { plotraObjects: [b], messages: [{ message: 'This outline is deeper than 18.5 m and too large for a point house around one core, so it cannot be divided yet. It stays a massing.' }], success: false };
       }
       if (ratio > POINT_MAX_RATIO + 1e-6 || !isBigPointBlock(w, len)) return { plotraObjects: [b], messages: [{ message: 'This outline is deeper than 18.5 m and too elongated for a point house, so it cannot be divided yet. It stays a massing. Make it narrower or more compact.' }], success: false };
@@ -3251,7 +3282,8 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
     if (!conv) {
       // kompakter Umriss (Vieleck, Rundbau, unregelmäßiger Turm): Fächerteilung um einen Mittelkern (Dok. 68 §5.3)
       // vier Wohnungen bevorzugt (Kreuz/Windmühle haben Grundrisse, Nutzer 30.11.2026); passen sie nicht, der Fächer mit 3–6 Wohnungen
-      const fan = fanDivision(fpIn.polygon, mixIn, basicFl, { preferFour: true });
+      // (noPointHouse: zweite Fassung eines Kopfs am Riegel, ohne Mittelkern)
+      const fan = opts.noPointHouse ? null : fanDivision(fpIn.polygon, mixIn, basicFl, { preferFour: true });
       if (fan?.layout) return fanResult(fan);
       // verzweigter Umriss (T, X, Y, Riegel mit Kopfbau): in Teile zerlegen, jedes Teil ein Gebäude des Verbunds (Dok. 69 Schritt 1)
       const dec = fan ? null : decomposePolygon(fpIn.polygon);
@@ -3353,6 +3385,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
     // [12, 14, 12, 14] neben 13 m tiefen Abschnitten)
     !blocksMatchSideWidths(centerline, blocks, widths, width, oldFp?.width ?? width);
   let specs: BlockSpec[] | null;
+  let buttSplitAt: ((minTurn: number, maxTurn: number, onlyAt?: V[]) => ComputeResult | null) | null = null;
   if (geometryChanged) {
     const p0 = params.get(0);
     const pl = params.get(blocks.length - 1);
@@ -3438,6 +3471,137 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       }
       return { plotraObjects: parts, messages: [{ message: `This bent building has bends no section plan can follow, so it was divided on their mitres into ${parts.length} wings of one building complex.` }], success: true };
     };
+    /**
+     * Stoß an einem Knick (Nutzer 13.12.2026, „alle Gebäude, auch selbstgezeichnete“): ein Flügel läuft über den Knick hinaus bis zur
+     * Außenfassade des anderen, der andere beginnt an seiner Innenfassade (Fuge mit Gehrung Drehung − 90°), die Strecke dort ist am
+     * durchlaufenden Flügel verdeckt (Dok. 69, Kern an die verdeckte Strecke). Für spitze Ecken (Innenwinkel unter 78°, die die
+     * Grundrissplanung nicht zurückdrehen kann) und kurze Schenkel, an denen kein Eckabschnitt Platz hat (Z 25/20/25). Die äußere
+     * Spitze des gezeichneten Umrisses entfällt.
+     */
+    const buttSplit = (minTurn: number, maxTurn: number, onlyAt?: V[]): ComputeResult | null => {
+      // nicht in der Laubengang-Fassung nach Lärm (vorgegebene Galerieseiten): scheitert sie an der Teilung, gilt sie als nicht möglich
+      if (closed || centerline.length < 3 || opts.galleryCourt) return null;
+      const segW = (i: number) => widths?.[i] ?? width;
+      const cross2 = (a: V, b: V) => a.x * b.y - a.y * b.x;
+      /** Schnitt der Geraden p + t·d mit q + s·e */
+      const meet = (p: V, d: V, q: V, e: V): V | null => {
+        const den = cross2(d, e);
+        if (Math.abs(den) < 1e-9) return null;
+        return add(p, mul(d, cross2(sub(q, p), e) / den));
+      };
+      const turnAt = (k: number): number => {
+        const u = norm(sub(centerline[k]!, centerline[k - 1]!));
+        const v = norm(sub(centerline[k + 1]!, centerline[k]!));
+        return (Math.atan2(u.x * v.y - u.y * v.x, u.x * v.x + u.y * v.y) * 180) / Math.PI;
+      };
+      const r3 = (q: V) => ({ x: Math.round(q.x * 1000) / 1000, y: Math.round(q.y * 1000) / 1000 });
+      const mitreOf = (face: V, d: V, end: 'start' | 'end'): number | null => {
+        const n = { x: -d.y, y: d.x };
+        const ang = (Math.atan2(dot(face, d), dot(face, n)) * 180) / Math.PI;
+        const m = end === 'end' ? -ang : ang;
+        const mm = ((((m + 90) % 180) + 180) % 180) - 90;
+        if (Math.abs(mm) > FLAT_CORNER_MITRE_MAX_DEG) return null;
+        return Math.abs(mm) < 1 ? 0 : Math.round(mm * 10) / 10;
+      };
+      const ks = Array.from({ length: centerline.length - 2 }, (_, i) => i + 1).filter((k) => Math.abs(turnAt(k)) >= minTurn && Math.abs(turnAt(k)) <= maxTurn && (!onlyAt || onlyAt.some((q) => dist(q, centerline[k]!) < width)));
+      const { editedFootprint: _e3, ...rest } = opts;
+      void _e3;
+      const complexId = ((b.properties as { complexId?: string } | undefined)?.complexId ?? b.id) as string;
+      const ownJ = (fp as PolylineFootprint).joints;
+      const ownCovered = (fp as PolylineFootprint).covered;
+      const n = centerline.length - 1; // Segmente
+      for (const k of ks) {
+        const s = Math.sign(turnAt(k)); // +1: Innenseite links
+        const p = centerline[k]!;
+        const dIn = norm(sub(p, centerline[k - 1]!));
+        const dOut = norm(sub(centerline[k + 1]!, p));
+        const left = (d: V) => ({ x: -d.y, y: d.x });
+        // zuerst der längere Schenkel als durchlaufender Flügel
+        const lenIn = dist(p, centerline[k - 1]!);
+        const lenOut = dist(p, centerline[k + 1]!);
+        for (const throughFirst of lenIn >= lenOut ? [true, false] : [false, true]) {
+          // durchlaufender Flügel T (Richtung dT, über p hinaus), anstoßender Flügel S (Richtung dS von p weg)
+          const dT = throughFirst ? dIn : mul(dOut, -1);
+          const dS = throughFirst ? dOut : mul(dIn, -1);
+          const wT = segW(throughFirst ? k - 1 : k);
+          const wS = segW(throughFirst ? k : k - 1);
+          // Innenseite: auf der Seite von T, zu der S abbiegt
+          const side = Math.sign(dot(dS, left(dT))) || s;
+          const nT = mul(left(dT), side);
+          const innerT = add(p, mul(nT, wT / 2));
+          const sStart = meet(p, dS, innerT, dT);
+          const nS = left(dS);
+          const outerS = Math.sign(dot(nS, dT)) > 0 ? nS : mul(nS, -1); // Fassade von S auf der Außenseite (Richtung T-Fortsetzung)
+          const X = meet(add(p, mul(outerS, wS / 2)), dS, innerT, dT);
+          const Y = meet(add(p, mul(outerS, -wS / 2)), dS, innerT, dT);
+          if (!sStart || !X || !Y) continue;
+          const ext = dot(sub(X, p), dT);
+          if (ext < 0 || ext > wT * 1.5) continue;
+          const tEnd = add(p, mul(dT, ext));
+          const sLen = throughFirst ? dist(sStart, centerline[k + 1]!) : dist(sStart, centerline[k - 1]!);
+          if (sLen < 6) continue;
+          let tPts: V[];
+          let sPts: V[];
+          let tWs: number[] | undefined;
+          let sWs: number[] | undefined;
+          let tJ: { start?: number; end?: number } | undefined;
+          let sJ: { start?: number; end?: number };
+          if (throughFirst) {
+            tPts = [...centerline.slice(0, k), tEnd];
+            sPts = [sStart, ...centerline.slice(k + 1)];
+            tWs = widths?.slice(0, k);
+            sWs = widths?.slice(k, n);
+            const m = mitreOf(dT, dS, 'start');
+            if (m === null) continue;
+            tJ = ownJ?.start !== undefined ? { start: ownJ.start } : undefined;
+            sJ = { start: m, ...(ownJ?.end !== undefined ? { end: ownJ.end } : {}) };
+          } else {
+            tPts = [tEnd, ...centerline.slice(k + 1)];
+            sPts = [...centerline.slice(0, k), sStart];
+            tWs = widths?.slice(k, n);
+            sWs = widths?.slice(0, k);
+            const m = mitreOf(dT, mul(dS, -1), 'end');
+            if (m === null) continue;
+            tJ = ownJ?.end !== undefined ? { end: ownJ.end } : undefined;
+            sJ = { ...(ownJ?.start !== undefined ? { start: ownJ.start } : {}), end: m };
+          }
+          const even = (ws?: number[]) => !ws?.length || ws.every((w) => Math.abs(w - ws[0]!) < 1e-6);
+          const fpOf = (pts: V[], ws: number[] | undefined, joints: { start?: number; end?: number } | undefined, covered: { a: V; b: V }[]): PolylineFootprint => ({
+            type: 'polyline',
+            points: pts.map(r3),
+            width: ws?.[0] ?? width,
+            ...(even(ws) ? {} : { widths: ws }),
+            alignment: 'center',
+            ...(joints && Object.keys(joints).length ? { joints } : {}),
+            ...(covered.length ? { covered } : {}),
+          });
+          const onLine = (c: { a: V; b: V }, pts: V[]) => pts.some((_, i) => i + 1 < pts.length && Math.abs(cross2(norm(sub(pts[i + 1]!, pts[i]!)), sub(mul(add(c.a, c.b), 0.5), pts[i]!))) < segW(i) / 2 + 1 && dot(sub(mul(add(c.a, c.b), 0.5), pts[i]!), sub(pts[i + 1]!, pts[i]!)) >= 0 && dot(sub(mul(add(c.a, c.b), 0.5), pts[i + 1]!), sub(pts[i]!, pts[i + 1]!)) >= 0);
+          const fpT = fpOf(tPts, tWs, tJ, [{ a: r3(Y), b: r3(X) }, ...(ownCovered ?? []).filter((c) => onLine(c, tPts))]);
+          const fpS = fpOf(sPts, sWs, sJ, (ownCovered ?? []).filter((c) => onLine(c, sPts)));
+          const order = throughFirst ? [fpT, fpS] : [fpS, fpT];
+          const parts: Building[] = [];
+          for (const [i, pf] of order.entries()) {
+            const pb: Building = { ...b, id: i === 0 ? b.id : `${b.id}~${i}`, footprint: pf, properties: { ...(b.properties ?? { isLocked: false, isVisible: true }), complexId } as Building['properties'] };
+            const r = regenerateBuilding({ ...req, building: pb, blockPlanGenerationParamsList: [], options: { ...rest, editedFootprint: pf } });
+            const rbs = r.success ? (r.plotraObjects.filter((o) => o.type === 'building') as Building[]) : [];
+            if (!rbs.length || rbs.some((x) => x.detailing?.type !== 'detailed')) break;
+            // ein Flügel kann selbst wieder geteilt werden (Z: der anstoßende Flügel ist ein L) – Kennungen fortlaufend
+            parts.push(...rbs.map((x, j) => (j === 0 ? x : { ...x, id: `${pb.id}~${j}` })));
+          }
+          if (parts.length >= 2 && parts.length >= order.length) {
+            const seen = new Set<string>();
+            const uniq = parts.map((x, i) => {
+              const id = seen.has(x.id) ? `${b.id}~${i}` : x.id;
+              seen.add(id);
+              return { ...x, id };
+            });
+            return { plotraObjects: uniq, messages: [{ message: `At a bend without a plannable corner section, one wing now runs through and the other abuts it (${uniq.length} wings of one building complex).` }], success: true };
+          }
+        }
+      }
+      return null;
+    };
+    buttSplitAt = buttSplit;
     // Eckabschnitt an einem Knick, den die Grundrissplanung nicht rechtwinklig planen und zurückdrehen kann (Nutzer 13.12.2026,
     // gezeichnete Linien: flacher Knick 150°, Dresden – Drehung unter 78° ohne Knotenmodul, host/skew.ts MAX_OBTUSE_SKEW_DEG; die
     // Ecke blieb ohne Grundriss, „Teilstück ohne Treppenkern“): ebenso am Knick auf Gehrung in zwei Flügel teilen
@@ -3454,11 +3618,26 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       const ms = mitreSplitAll(FLAT_CORNER_MITRE_MAX_DEG) ?? mitreSplit(FLAT_CORNER_MITRE_MAX_DEG);
       if (ms) return ms;
     }
+    // spitze Ecke (Innenwinkel unter 78°, Drehung über 102°): die Grundrissplanung dreht sie nicht zurück → Stoß
+    const acuteCorner = !!specs?.some((sp) => {
+      if (!sp.corner || sp.centerline.length !== 3 || sp.typologyId === KEIL_ID || sp.typologyId === FUGE_ID) return false;
+      const [p0, p1, p2] = sp.centerline as [V, V, V];
+      const u = norm(sub(p1, p0));
+      const v = norm(sub(p2, p1));
+      return (Math.acos(Math.max(-1, Math.min(1, u.x * v.x + u.y * v.y))) * 180) / Math.PI > 90 + ACUTE_CORNER_MAX_DEV_DEG;
+    });
+    if (acuteCorner) {
+      const bs = buttSplit(90 + ACUTE_CORNER_MAX_DEV_DEG, 90 + FLAT_CORNER_MITRE_MAX_DEG);
+      if (bs) return bs;
+    }
     if (!specs) {
       const fb = polygonFallback?.();
       if (fb) return fb;
       const ms = mitreSplit();
       if (ms) return ms;
+      // kein Eckabschnitt hat Platz (kurze Schenkel, Z): Stoß an einem Knick, rechtwinklig bis spitz
+      const bs = buttSplit(180 - FLAT_CORNER_MAX_TURN_DEG - 24, 90 + FLAT_CORNER_MITRE_MAX_DEG);
+      if (bs) return bs;
       return { plotraObjects: [b], messages: [{ message: 'The building is too short for a block plan.' }], success: false };
     }
     // schräge Fuge: Gehrung am ersten/letzten Abschnitt (Übergangsfeld, mitre.ts)
@@ -3590,6 +3769,15 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
   else delete ofp.mittelgang;
   if ((fp as PolylineFootprint).eckkern) ofp.eckkern = true;
   else delete ofp.eckkern;
+  // Eckabschnitt ohne regelkonforme Eckteilung (Nutzer 13.12.2026, Darmstadt: 13,5 m tief, kurzer Schenkel 11 m – die alte Teilung
+  // legte eine Eckwohnung von 12,8 × 17,5 m an, für die es keinen Grundriss gibt): Stoß an diesem Knick, wenn danach jede Ecke passt
+  if (geometryChanged && buttSplitAt && !carried) {
+    const bad = badCorners(out);
+    if (bad.length) {
+      const bs = buttSplitAt(180 - FLAT_CORNER_MAX_TURN_DEG - 24, 90 + FLAT_CORNER_MITRE_MAX_DEG, bad);
+      if (bs && bs.plotraObjects.every((o) => o.type !== 'building' || !badCorners(o as Building).length)) return bs;
+    }
+  }
   const result: ComputeResult = { plotraObjects: [out], messages: [], success: true };
   // Mittelgang gewählt, aber nicht möglich (Länge außerhalb 21–56 m, Ecken): Hinweis, die Teilung ist die ohne Mittelgang
   const mgBlocks = (out.detailing as DetailedDetailing).blocks?.filter((bl) => isMittelgangId(bl.typologyId)).length ?? 0;
