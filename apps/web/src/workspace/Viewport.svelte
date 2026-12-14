@@ -86,6 +86,8 @@
   import { toast as uiToast } from '../lib/stores/ui';
   import { useDrag, USE_MIME, endUseDrag } from '../lib/workspace/useDrag.svelte';
   import { floorUsesOf, useOf } from '@plotra/engine/uses';
+  import { isOfficeBuilding } from '../lib/scene/officeFacade';
+  import { OFFICE_DEFAULT_ORDER } from '../lib/scene/facadeOrders';
 
   interface Props {
     onContextLoaded?: (b: ContextBuildingNormalized[]) => void;
@@ -723,7 +725,9 @@
       // einfaches Gebäude (Nutzer 01.12.2026): nie mit Fassade – weißer Baukörper, Wohnungsteilung als feine Linie bleibt sichtbar
       if (!on || buildingDetailOf(o) === 'einfach') continue;
       const designJson = JSON.stringify(o.properties?.facadeDesign ?? null);
-      const design = resolveDesign(o.properties?.facadeDesign as FacadeDesign | undefined);
+      // Bürobau (Dok. 121): ohne eigene Wahl Glasfassade im 1,35-m-Modul, Achsraster als Glasfelder
+      const office = isOfficeBuilding(o);
+      const design = resolveDesign(o.properties?.facadeDesign as FacadeDesign | undefined, office ? OFFICE_DEFAULT_ORDER : null);
       // Färbung des Baukörpers (Wohnungen, Sonne …): ohne Wandschicht, damit die Farben sichtbar bleiben
       const skin = ws.sceneColorBy === 'none';
       // Lage zur Straße und Lärm nur, wenn die Gestaltung sie nutzt (Bereich Straße/Hof, Schallschutz-Regel)
@@ -749,12 +753,12 @@
       if (meshes === undefined) {
         const st = stackParts(o as any);
         if (d.type === 'detailed') {
-          meshes = buildingFacade(d.blocks, plans, d.meshDatas, { seed: o.id, floorsOf: st ? (bi) => st.firstModified.get(bi) : undefined, parts: st?.parts, design, skin, rotation: o.transformation.rotation ?? 0, context: { ...fc?.context, guard }, dimRooms: dim ? (bi) => dim.get(bi) : undefined, attic: (bi) => atticWindowsRoof(o, bi) });
+          meshes = buildingFacade(d.blocks, plans, d.meshDatas, { seed: o.id, floorsOf: st ? (bi) => st.firstModified.get(bi) : undefined, parts: st?.parts, design, skin, office, rotation: o.transformation.rotation ?? 0, context: { ...fc?.context, guard }, dimRooms: dim ? (bi) => dim.get(bi) : undefined, attic: (bi) => atticWindowsRoof(o, bi) });
         } else {
           // einfaches Volumen: Wandschicht und Dach aus Umriss und Geschosshöhen (wie stackParts: Volumen in 3-m-Geschossen)
           const n = d.type === 'volume' ? Math.max(1, Math.round(d.height / 3)) : 0;
           const heights = d.type === 'basic' ? d.floors.map((f) => f.height) : Array.from({ length: n }, (_, i) => (i < n - 1 ? 3 : Math.max(0.5, d.height - 3 * (n - 1))));
-          meshes = simpleFacade(footprintPolygon(o.footprint), heights, !d.roof || d.roof.type === 'flat', { seed: o.id, parts: st?.parts, design, skin, rotation: o.transformation.rotation ?? 0, context: { ...fc?.context, guard }, attic: (bi) => atticWindowsRoof(o, bi) });
+          meshes = simpleFacade(footprintPolygon(o.footprint), heights, !d.roof || d.roof.type === 'flat', { seed: o.id, parts: st?.parts, design, skin, office, rotation: o.transformation.rotation ?? 0, context: { ...fc?.context, guard }, attic: (bi) => atticWindowsRoof(o, bi) });
         }
         facadeCache.set(`${o.id}@${key}`, meshes);
         if (facadeCache.size > 200) facadeCache.delete(facadeCache.keys().next().value!);

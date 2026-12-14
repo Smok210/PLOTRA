@@ -5922,5 +5922,15 @@ const dict: Record<string, string> = {
   "Combi office (three-bay)": "Kombibüro (Dreibund)",
   "Double-loaded (two-bay)": "Zweibund",
   "{form}, {d} m deep, {n} storeys, about {a} m² NIA per floor": "{form}, {d} m tief, {n} Geschosse, etwa {a} m² NUF je Geschoss",
+  "Glass curtain wall": "Glas-Vorhangfassade",
+  "Mullion-transom facade: storey-high glass on every 1.35 m module, slab edges behind dark spandrel glass, slim profiles on every module line.": "Pfosten-Riegel-Fassade: geschosshohes Glas auf jedem 1,35-m-Modul, Deckenstirnen hinter dunklem Brüstungsglas, schlanke Profile auf jeder Modullinie.",
+  "Ribbon facade": "Bandfassade",
+  "Continuous glass ribbons between storey-high parapet bands; mullions on every module (Bandfassade of the post-war office building).": "Durchlaufende Glasbänder zwischen geschosshohen Brüstungsbändern; Pfosten auf jedem Modul (Bandfassade des Nachkriegs-Bürohauses).",
+  "Precast grid": "Rasterfassade",
+  "A deep grid of storey bands and piers on every second module (2.70 m), the glass set back behind it: precast concrete or stone (Rasterfassade).": "Ein tiefes Raster aus Geschossbändern und Pfeilern auf jedem zweiten Modul (2,70 m), das Glas dahinter zurückgesetzt: Betonfertigteil oder Naturstein.",
+  "Storey-high glazing with deep vertical fins on every module line as solar shading: closed when seen at an angle, open head-on.": "Geschosshohe Verglasung mit tiefen senkrechten Lamellen auf jeder Modullinie als Sonnenschutz: schräg gesehen geschlossen, frontal offen.",
+  "Colossal piers": "Kolossalpfeiler",
+  "Piers on every second module run through all floors, slab edges and spandrels recessed and dark: the building reads vertically.": "Pfeiler auf jedem zweiten Modul laufen über alle Geschosse, Deckenstirnen und Brüstungen zurückgesetzt und dunkel: das Haus wirkt senkrecht.",
+  "Spandrel glass": "Brüstungsglas",
 };
 export default dict;

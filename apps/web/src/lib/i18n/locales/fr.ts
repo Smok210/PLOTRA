@@ -5922,5 +5922,15 @@ const dict: Record<string, string> = {
   "Combi office (three-bay)": "Bureau combiné (trois travées)",
   "Double-loaded (two-bay)": "Double travée",
   "{form}, {d} m deep, {n} storeys, about {a} m² NIA per floor": "{form}, {d} m de profondeur, {n} niveaux, environ {a} m² SU par niveau",
+  "Glass curtain wall": "Mur-rideau en verre",
+  "Mullion-transom facade: storey-high glass on every 1.35 m module, slab edges behind dark spandrel glass, slim profiles on every module line.": "Façade poteaux-traverses : verre toute hauteur sur chaque module de 1,35 m, nez de dalle derrière un verre d’allège sombre, profils fins sur chaque ligne de module.",
+  "Ribbon facade": "Façade en bandeaux",
+  "Continuous glass ribbons between storey-high parapet bands; mullions on every module (Bandfassade of the post-war office building).": "Bandes vitrées continues entre des allèges pleine hauteur ; meneaux sur chaque module (immeuble de bureaux d’après-guerre).",
+  "Precast grid": "Trame préfabriquée",
+  "A deep grid of storey bands and piers on every second module (2.70 m), the glass set back behind it: precast concrete or stone (Rasterfassade).": "Une trame profonde de bandeaux d’étage et de piliers tous les deux modules (2,70 m), le vitrage en retrait : béton préfabriqué ou pierre.",
+  "Storey-high glazing with deep vertical fins on every module line as solar shading: closed when seen at an angle, open head-on.": "Vitrage toute hauteur avec de profondes lames verticales sur chaque ligne de module comme protection solaire : fermé de biais, ouvert de face.",
+  "Colossal piers": "Piliers colossaux",
+  "Piers on every second module run through all floors, slab edges and spandrels recessed and dark: the building reads vertically.": "Des piliers tous les deux modules traversent tous les étages, nez de dalle et allèges en retrait et sombres : le bâtiment se lit à la verticale.",
+  "Spandrel glass": "Verre d’allège",
 };
 export default dict;

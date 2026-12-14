@@ -5922,5 +5922,15 @@ const dict: Record<string, string> = {
   "Combi office (three-bay)": "Kombikontor (tre zoner)",
   "Double-loaded (two-bay)": "Mittkorridor (två zoner)",
   "{form}, {d} m deep, {n} storeys, about {a} m² NIA per floor": "{form}, {d} m djup, {n} våningar, cirka {a} m² NTA per våning",
+  "Glass curtain wall": "Glasad vägg (curtain wall)",
+  "Mullion-transom facade: storey-high glass on every 1.35 m module, slab edges behind dark spandrel glass, slim profiles on every module line.": "Post- och regelfasad: våningshögt glas på varje modul om 1,35 m, bjälklagskanter bakom mörkt bröstningsglas, smala profiler på varje modullinje.",
+  "Ribbon facade": "Bandfasad",
+  "Continuous glass ribbons between storey-high parapet bands; mullions on every module (Bandfassade of the post-war office building).": "Genomgående glasband mellan våningshöga bröstningsband; poster på varje modul (efterkrigstidens kontorshus).",
+  "Precast grid": "Prefabricerat raster",
+  "A deep grid of storey bands and piers on every second module (2.70 m), the glass set back behind it: precast concrete or stone (Rasterfassade).": "Ett djupt raster av våningsband och pelare på varannan modul (2,70 m), glaset indraget: prefabricerad betong eller sten.",
+  "Storey-high glazing with deep vertical fins on every module line as solar shading: closed when seen at an angle, open head-on.": "Våningshögt glas med djupa vertikala lameller på varje modullinje som solskydd: stängt snett från sidan, öppet rakt framifrån.",
+  "Colossal piers": "Kolossala pelare",
+  "Piers on every second module run through all floors, slab edges and spandrels recessed and dark: the building reads vertically.": "Pelare på varannan modul går genom alla våningar, bjälklagskanter och bröstningar indragna och mörka: huset läses vertikalt.",
+  "Spandrel glass": "Bröstningsglas",
 };
 export default dict;

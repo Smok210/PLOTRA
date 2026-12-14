@@ -5922,5 +5922,15 @@ const dict: Record<string, string> = {
   "Combi office (three-bay)": "Combikantoor (drie beuken)",
   "Double-loaded (two-bay)": "Middengang (twee beuken)",
   "{form}, {d} m deep, {n} storeys, about {a} m² NIA per floor": "{form}, {d} m diep, {n} bouwlagen, ca. {a} m² NVO per laag",
+  "Glass curtain wall": "Glazen vliesgevel",
+  "Mullion-transom facade: storey-high glass on every 1.35 m module, slab edges behind dark spandrel glass, slim profiles on every module line.": "Stijl-en-regelgevel: verdiepingshoog glas op elke module van 1,35 m, vloerranden achter donker borstweringsglas, slanke profielen op elke modulelijn.",
+  "Ribbon facade": "Bandgevel",
+  "Continuous glass ribbons between storey-high parapet bands; mullions on every module (Bandfassade of the post-war office building).": "Doorlopende glasbanden tussen verdiepingshoge borstweringsbanden; stijlen op elke module (naoorlogs kantoorgebouw).",
+  "Precast grid": "Prefab raster",
+  "A deep grid of storey bands and piers on every second module (2.70 m), the glass set back behind it: precast concrete or stone (Rasterfassade).": "Een diep raster van verdiepingsbanden en penanten op elke tweede module (2,70 m), het glas teruggezet: prefab beton of natuursteen.",
+  "Storey-high glazing with deep vertical fins on every module line as solar shading: closed when seen at an angle, open head-on.": "Verdiepingshoge beglazing met diepe verticale lamellen op elke modulelijn als zonwering: schuin gezien gesloten, recht ervoor open.",
+  "Colossal piers": "Kolossale penanten",
+  "Piers on every second module run through all floors, slab edges and spandrels recessed and dark: the building reads vertically.": "Penanten op elke tweede module lopen door alle verdiepingen, vloerranden en borstweringen teruggezet en donker: het gebouw leest verticaal.",
+  "Spandrel glass": "Borstweringsglas",
 };
 export default dict;

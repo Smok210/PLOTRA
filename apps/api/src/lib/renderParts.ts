@@ -71,6 +71,7 @@ export const DESIGN_MATERIALS = {
   roof_seam: ['grey standing-seam zinc roofing', '#7b8185'],
   pv: ['rows of dark photovoltaic panels on the flat roof', '#2c3b52'],
   deck: ['timber-decked roof terrace', '#a77d52'],
+  glass_spandrel: ['dark enamelled spandrel glass', '#56656b'],
 } as const satisfies Record<string, readonly [string, string]>;
 
 /** Wandmaterial aus dem Render-Panel (FACADE_MATERIALS ohne „gemischt“/„wie gestaltet“) */

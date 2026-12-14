@@ -5922,5 +5922,15 @@ const dict: Record<string, string> = {
   "Combi office (three-bay)": "Biuro kombinowane (trzytraktowe)",
   "Double-loaded (two-bay)": "Dwutraktowe",
   "{form}, {d} m deep, {n} storeys, about {a} m² NIA per floor": "{form}, głębokość {d} m, {n} kondygnacje, ok. {a} m² p.u. na kondygnację",
+  "Glass curtain wall": "Szklana ściana osłonowa",
+  "Mullion-transom facade: storey-high glass on every 1.35 m module, slab edges behind dark spandrel glass, slim profiles on every module line.": "Fasada słupowo-ryglowa: szkło na wysokość kondygnacji na każdym module 1,35 m, czoła stropów za ciemnym szkłem podokiennym, smukłe profile na każdej linii modułu.",
+  "Ribbon facade": "Fasada pasmowa",
+  "Continuous glass ribbons between storey-high parapet bands; mullions on every module (Bandfassade of the post-war office building).": "Ciągłe pasma szkła między podokiennikami na wysokość kondygnacji; słupki na każdym module (powojenny biurowiec).",
+  "Precast grid": "Raster prefabrykowany",
+  "A deep grid of storey bands and piers on every second module (2.70 m), the glass set back behind it: precast concrete or stone (Rasterfassade).": "Głęboki raster pasów stropowych i filarów co drugi moduł (2,70 m), szkło cofnięte: prefabrykowany beton lub kamień.",
+  "Storey-high glazing with deep vertical fins on every module line as solar shading: closed when seen at an angle, open head-on.": "Przeszklenie na wysokość kondygnacji z głębokimi pionowymi lamelami na każdej linii modułu jako osłona słoneczna: z ukosa zamknięte, z przodu otwarte.",
+  "Colossal piers": "Kolosalne filary",
+  "Piers on every second module run through all floors, slab edges and spandrels recessed and dark: the building reads vertically.": "Filary co drugi moduł biegną przez wszystkie kondygnacje, czoła stropów i podokienniki cofnięte i ciemne: budynek czyta się pionowo.",
+  "Spandrel glass": "Szkło podokienne",
 };
 export default dict;

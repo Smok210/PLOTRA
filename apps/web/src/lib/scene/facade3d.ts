@@ -2054,6 +2054,42 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
     const W = Math.min(1.2, freeAt(f, atStart) - 0.1, freeAt(g, gAtStart) - 0.1);
     return W >= 0.2 ? W : 0;
   };
+  /**
+   * Modulfugen einer Fläche (Büro-Ordnungen): aus den Öffnungen des Grundrisses bzw. Achsrasters vor dem Zusammenfassen zu Bändern –
+   * Mitte jeder Fuge unter 0,5 m zwischen zwei Glasfeldern, dazu die Enden jedes Glasbands. Jede `every`-te Fuge eines Bands trägt ein
+   * Glied, die Enden immer.
+   */
+  const jointCache = new Map<VolFace, number[]>();
+  const jointsOf = (f: VolFace, lay: FacadeLayout | null, every: number): number[] => {
+    let v = jointCache.get(f);
+    if (v) return v;
+    const sp: [number, number][] = [];
+    for (const o of lay?.openings ?? []) {
+      if (o.kind !== 'window' && o.kind !== 'french') continue;
+      if (dot(o.n, f.n) < 0.9 || Math.abs(dot(sub(mid(o.a, o.b), f.a), f.n)) > 0.6) continue;
+      const s0 = dot(sub(o.a, f.a), f.u), s1 = dot(sub(o.b, f.a), f.u);
+      const x0 = Math.max(0, Math.min(s0, s1)), x1 = Math.min(f.L, Math.max(s0, s1));
+      if (x1 - x0 > 0.2 && !sp.some(([p, q]) => Math.abs(p - x0) < 0.05 && Math.abs(q - x1) < 0.05)) sp.push([x0, x1]);
+    }
+    sp.sort((p, q) => p[0] - q[0]);
+    v = [];
+    let k = 0;
+    for (let j = 0; j < sp.length; j++) {
+      const gapBefore = j > 0 ? sp[j]![0] - sp[j - 1]![1] : Infinity;
+      if (gapBefore >= -0.01 && gapBefore < 0.5) {
+        k++;
+        if (k % every === 0) v.push((sp[j - 1]![1] + sp[j]![0]) / 2);
+      } else {
+        // neues Band: Ende des vorigen und Anfang dieses
+        if (j > 0) v.push(sp[j - 1]![1]);
+        v.push(sp[j]![0]);
+        k = 0;
+      }
+    }
+    if (sp.length) v.push(sp[sp.length - 1]![1]);
+    jointCache.set(f, v);
+    return v;
+  };
   if (skin) {
     blocks.forEach((b, bi) => {
       const vol = vols[bi]!;
@@ -2159,6 +2195,16 @@ export function composeFacade(blocks: readonly FacadeBlockInput[], design: Resol
               for (let k = 0; k + 1 < axes.length; k++) {
                 const g0 = axes[k]!.s1, g1 = axes[k + 1]!.s0;
                 if (g1 - g0 >= w + 0.1) put((g0 + g1 - w) / 2, (g0 + g1 + w) / 2);
+              }
+            }
+            // senkrechte Glieder der Büro-Ordnung (Pfosten, Lamellen, Pfeiler) auf den Modulfugen, über die ganze Geschosshöhe
+            const mu = design.mullions;
+            if (mu) {
+              for (const at of jointsOf(f, b.layout, Math.max(1, Math.round(mu.every)))) {
+                const a0 = Math.max(ea, at - mu.size / 2), a1 = Math.min(eb, at + mu.size / 2);
+                if (a1 - a0 < 0.02 || at < sa - 0.05 || at > sb + 0.05) continue;
+                fbox(bucket(m, mu.mat), f.a, f.u, f.n, a0, a1, T, T + mu.out, fl.z, fl.z + fl.h);
+                rec?.trims.push({ kind: 'pilaster', face: f, s0: a0, s1: a1, z0: fl.z, z1: fl.z + fl.h, out: mu.out, mat: mu.mat, over: wm });
               }
             }
             // Eckbetonung (Dok. 76 §21): an freien Ecken ein Feld über die ganze Geschosshöhe im abgesetzten Material
@@ -2298,6 +2344,8 @@ export interface FacadeOptions {
   proxy?: boolean;
   /** Startwert der Balkonverteilung der Proxy-Fassade (z. B. Gebäude-ID) */
   seed?: string;
+  /** Bürobau (Dok. 121): Achsraster als Glasfeld je 1,35-m-Modul statt Wohnfenstern und Balkonen */
+  office?: boolean;
   /** genutztes Dachgeschoss je Abschnitt (null = Gebäude ohne Abschnitte): Dachdreiecke und Fensterart (attic.ts atticWindowsRoof) */
   attic?: (blockIndex: number | null) => FacadeBlockInput['attic'] | null | undefined;
 }
@@ -2333,9 +2381,10 @@ export function proxyHash(key: string): number {
  * Balkon davor) – nicht an den Enden einer Fläche und nur an Flächen ab 6 m. Der Hauseingang liegt in der Mitte der längsten
  * Fläche. Flächen an Nachbarabschnitten verwirft composeFacade (freeSpans). Sobald ein Grundriss vorliegt, ersetzt er dieses Raster.
  */
-export function proxyLayout(edges: readonly [PtM, PtM][], seed: string, opts: { bay?: number; balconyShare?: number } = {}): FacadeLayout | null {
+export function proxyLayout(edges: readonly [PtM, PtM][], seed: string, opts: { bay?: number; balconyShare?: number; office?: boolean } = {}): FacadeLayout | null {
   const faces = facesOf(edges);
   if (!faces.length) return null;
+  if (opts.office) return officeProxyLayout(faces);
   const bayTarget = opts.bay ?? PROXY_BAY;
   const share = opts.balconyShare ?? PROXY_BALCONY_SHARE;
   const openings: FacadeOpening[] = [];
@@ -2371,7 +2420,28 @@ export function proxyLayout(edges: readonly [PtM, PtM][], seed: string, opts: { 
   return { outline: [], openings, freisitze, cores, galleries: [], facadeEdges: faces.filter((f) => f.L >= 1.2).map((f) => ({ a: f.a, b: f.b, n: f.n })), source: 'variant' };
 }
 
-const partInput = (p: FacadeStackPart, flatRoof: boolean, proxy?: string): FacadeBlockInput => {
+/** Bürobau ohne Grundriss (Dok. 121): Glasfeld je 1,35-m-Modul (1,25 m Glas, Brüstung 15 cm), Eingang in der Mitte der längsten Fläche */
+export const OFFICE_MODULE = 1.35;
+function officeProxyLayout(faces: VolFace[]): FacadeLayout | null {
+  const openings: FacadeOpening[] = [];
+  const cores: FacadeCoreFace[] = [];
+  const longest = faces.reduce((m, f) => (f.L > m.L ? f : m), faces[0]!);
+  for (const f of faces) {
+    if (f.L < 1.2) continue;
+    const n = Math.max(1, Math.round(f.L / OFFICE_MODULE));
+    const axis = f.L / n;
+    const entrance = f === longest ? Math.floor(n / 2) : -1;
+    for (let k = 0; k < n; k++) {
+      const c = (k + 0.5) * axis, w = axis - 0.1;
+      if (k === entrance) cores.push({ a: add(f.a, f.u, c - w / 2), b: add(f.a, f.u, c + w / 2), n: f.n });
+      else openings.push({ kind: 'window', a: add(f.a, f.u, c - w / 2), b: add(f.a, f.u, c + w / 2), n: f.n, sill: 0.15, height: 2.6 });
+    }
+  }
+  if (!openings.length && !cores.length) return null;
+  return { outline: [], openings, freisitze: [], cores, galleries: [], facadeEdges: faces.filter((f) => f.L >= 1.2).map((f) => ({ a: f.a, b: f.b, n: f.n })), source: 'variant' };
+}
+
+const partInput = (p: FacadeStackPart, flatRoof: boolean, proxy?: string, office = false): FacadeBlockInput => {
   let z = p.z0;
   const floors = p.floorHeights.map((h) => {
     const f = { z, h, commercial: false };
@@ -2379,7 +2449,7 @@ const partInput = (p: FacadeStackPart, flatRoof: boolean, proxy?: string): Facad
     return f;
   });
   const edges = ringEdges(p.polygon);
-  return { layout: proxy ? proxyLayout(edges, proxy) : null, floors, edges, flatRoof };
+  return { layout: proxy ? proxyLayout(edges, proxy, { office }) : null, floors, edges, flatRoof };
 };
 
 /**
@@ -2403,7 +2473,7 @@ export function buildingFacade(blocks: readonly Block[], plans: readonly { block
     }
     // ohne Grundriss: Achsraster (Proxy-Fassade) statt geschlossener Wandschicht
     if (!layout && opt.proxy !== false && edges.length) {
-      layout = proxyLayout(edges, `${opt.seed ?? ''}#${bi}`);
+      layout = proxyLayout(edges, `${opt.seed ?? ''}#${bi}`, { office: opt.office });
       if (layout) any = true;
     }
     const roof = (bl as { roof?: { type?: string } }).roof;
@@ -2415,7 +2485,7 @@ export function buildingFacade(blocks: readonly Block[], plans: readonly { block
     const flat = cut || !roof || roof.type === 'flat';
     const attic = flat ? null : opt.attic?.(bi);
     inputs.push({ layout, floors: cut ? all.slice(0, Math.max(0, lim)) : all, edges, flatRoof: flat, ...(dim?.size ? { dim } : {}), ...(attic ? { attic } : {}) });
-    if (cut) for (const part of opt.parts ?? []) if (part.blockIndex === bi && part.modified && part.polygon.length >= 3) inputs.push(partInput(part, true));
+    if (cut) for (const part of opt.parts ?? []) if (part.blockIndex === bi && part.modified && part.polygon.length >= 3) inputs.push(partInput(part, true, opt.office && opt.proxy !== false ? `${opt.seed ?? ''}#${bi}+` : undefined, opt.office));
   });
   const skin = opt.skin !== false;
   if (!any && !inputs.some((i) => i.edges.length)) return null;
@@ -2426,16 +2496,17 @@ export function buildingFacade(blocks: readonly Block[], plans: readonly { block
  * Wandschicht und Dach eines Gebäudes ohne Abschnitte (einfaches Volumen): Umriss und Geschosshöhen, bei einem Geschossstapel
  * dessen Teile. Bei einer Färbung des Baukörpers (`skin = false`) bleiben Attika und Dachfläche.
  */
-export function simpleFacade(outline: readonly PtM[], floorHeights: readonly number[], flatRoof: boolean, opt: Pick<FacadeOptions, 'parts' | 'design' | 'skin' | 'stats' | 'record' | 'rotation' | 'context' | 'proxy' | 'seed' | 'attic'> = {}): FacadeMeshes | null {
+export function simpleFacade(outline: readonly PtM[], floorHeights: readonly number[], flatRoof: boolean, opt: Pick<FacadeOptions, 'parts' | 'design' | 'skin' | 'stats' | 'record' | 'rotation' | 'context' | 'proxy' | 'seed' | 'attic' | 'office'> = {}): FacadeMeshes | null {
   const proxy = (k: string | number) => (opt.proxy === false ? undefined : `${opt.seed ?? ''}#${k}`);
   const parts = (opt.parts ?? []).filter((p) => p.polygon.length >= 3 && p.floorHeights.length);
   let inputs: FacadeBlockInput[];
   if (parts.length) {
     const top = Math.max(...parts.map((p) => p.z0 + p.floorHeights.reduce((a, h) => a + h, 0)));
-    inputs = parts.map((p, i) => partInput(p, p.modified || p.z0 + p.floorHeights.reduce((a, h) => a + h, 0) < top - 1e-3 || flatRoof, p.modified ? undefined : proxy(i)));
+    // Bürobau: auch aufgesetzte Teile verglast (keine geschlossenen Fassaden außer am Kern)
+    inputs = parts.map((p, i) => partInput(p, p.modified || p.z0 + p.floorHeights.reduce((a, h) => a + h, 0) < top - 1e-3 || flatRoof, p.modified && !opt.office ? undefined : proxy(i), opt.office));
   } else {
     if (outline.length < 3 || !floorHeights.length) return null;
-    inputs = [partInput({ blockIndex: null, z0: 0, polygon: outline, modified: false, floorHeights }, flatRoof, proxy(0))];
+    inputs = [partInput({ blockIndex: null, z0: 0, polygon: outline, modified: false, floorHeights }, flatRoof, proxy(0), opt.office)];
     const attic = flatRoof ? null : opt.attic?.(null);
     if (attic) inputs[0] = { ...inputs[0]!, attic };
   }

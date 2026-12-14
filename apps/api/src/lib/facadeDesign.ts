@@ -26,7 +26,7 @@ export const DIVISION_IDS = ['phi', 'even', 'classic', 'none'] as const;
 /** Fassadenraster für den Grundrissgenerator (Dok. 94 §7 Schritt 1) */
 export const FACADE_GRID_IDS = ['plan', 'narrow', 'wide'] as const;
 /** Fassadenordnungen (Dok. 94 §7 Schritt 5; Inhalt in der Web-App, facadeOrders.ts) */
-export const FACADE_ORDER_IDS = ['calm', 'tallLow', 'loggias', 'framework', 'modules', 'bands', 'classic', 'balconies', 'pilasters', 'layered', 'openCorners', 'baseCrown', 'bays', 'offset', 'winterGarden', 'patchwork', 'cornerWindows', 'shutters', 'fineBands'] as const;
+export const FACADE_ORDER_IDS = ['calm', 'tallLow', 'loggias', 'framework', 'modules', 'bands', 'classic', 'balconies', 'pilasters', 'layered', 'openCorners', 'baseCrown', 'bays', 'offset', 'winterGarden', 'patchwork', 'cornerWindows', 'shutters', 'fineBands', 'officeCurtain', 'officeBands', 'officeGrid', 'officeFins', 'officePiers'] as const;
 /** Felder, die eine Ordnung bestimmt (wie ORDER_FIELDS in der Web-App): beim Wählen einer Ordnung entfallen eigene Werte */
 export const ORDER_FIELDS = ['format', 'division', 'rules', 'trims', 'ribbon', 'stagger', 'cornerWindows', 'patchwork', 'deepReveals', 'baseLarge'] as const;
 /** Voreinstellung der Gliederung in Metern (wie TRIM_DEFAULT in der Web-App) */
