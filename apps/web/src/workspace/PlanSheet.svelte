@@ -290,7 +290,7 @@
     if (!building || calculating) return null;
     // Bürogeschoss (Dok. 121 N3): Zellen, Open Space und Nebenräume aus dem Zonenplan als bearbeitbarer Grundriss je Abschnitt
     const office = plan.floor >= 0 && !(plan.floor === 0 && groundPlansOf(building, ws.objects, effectivePlans(building))) ? officePlansOf(building, plan.floor, programPlanOf(ws.objects)) : null;
-    if (office) return { gp: null, lv: null, owner: null, plans: groundItems(building.id, office) };
+    if (office) return { gp: null, lv: null, owner: null, office: true, plans: groundItems(building.id, office) };
     if (plan.floor > 0) return null;
     if (plan.floor < 0) {
       // UG (basementModel.ts, Nutzer 10.12.2026): 1. UG als Grundriss; Stellplätze und Rampe zeichnet das Blatt zusätzlich
@@ -303,6 +303,8 @@
   });
   /** UG-Ebene: Rampe (nicht bearbeitbar) */
   const groundLv = $derived(ground?.lv ?? null);
+  /** Bürogeschoss: Katalog mit Büromöbeln statt Wohnmöbeln */
+  const groundOffice = $derived(!!(ground && 'office' in ground && ground.office));
   /** UG in einer gemeinsamen Tiefgarage: Haus, das die Stellplätze führt (sonst null) */
   const spotOwner = $derived(ground?.owner ?? null);
   const groundPlans = $derived(ground?.plans ?? null);
@@ -3797,7 +3799,7 @@
               {/key}
             {/if}
             {#key `${sel.id}:${activeEntry?.ops.length ?? 0}`}
-              <div class="sel" use:tooltip={t('Add furniture …')}><Select stretch size="small" ariaLabel={t('Add furniture …')} value="" placeholder={t('Add furniture …')} options={catalogFor(!!groundLv).map((o) => ({ value: o.key, label: entryName(o) }))} onchange={(v) => addFurniture(v)} /></div>
+              <div class="sel" use:tooltip={t('Add furniture …')}><Select stretch size="small" ariaLabel={t('Add furniture …')} value="" placeholder={t('Add furniture …')} options={catalogFor(!!groundLv, groundOffice).map((o) => ({ value: o.key, label: entryName(o) }))} onchange={(v) => addFurniture(v)} /></div>
             {/key}
           {:else if lockNote}
             <span class="hint lock" role="status" title={t(LOCK_TEXT[lockNote])}>{t(LOCK_TEXT[lockNote])}</span>

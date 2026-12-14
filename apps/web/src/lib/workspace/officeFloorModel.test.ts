@@ -79,3 +79,41 @@ describe('Raumprogramm im Bürogeschoss (N6)', () => {
     expect(officePlansOf(b as never, 1)?.[0]?.variant.units.flatMap((u) => u.rooms.map((r) => r.label))).not.toContain('Teambüro');
   });
 });
+
+// Standardeinrichtung im Bürogeschoss (Nutzer 15.12.2026: Möbel je Zonenart): Besprechung, Teeküche, Kopie, Büro werden geräumt und
+// neu eingerichtet – Pflichtmöbel vorhanden, keine Überdeckung
+import { furnishRoom } from './planFurnish';
+import { dtoRoomOf, furnitureRect, rectsOverlap, type PlanOp } from './planEdit';
+import { catalogFor } from './planFurniture';
+describe('Büromöbel im Editor', () => {
+  it('Katalog im Bürogeschoss ohne Betten, mit Bürotischen; Wohngeschoss ohne Büromöbel', () => {
+    const office = catalogFor(false, true).map((x) => x.key), home = catalogFor(false).map((x) => x.key);
+    expect(office).toContain('konferenz-8');
+    expect(office).toContain('kopierer');
+    expect(office.some((k) => k.startsWith('bett'))).toBe(false);
+    expect(home.some((k) => k.startsWith('konferenz') || k === 'kopierer')).toBe(false);
+  });
+  it('Standardeinrichtung Besprechung, Teeküche, Kopie, Büro', () => {
+    const b = regen(P([[0, 0], [60, 0], [60, 16.2], [0, 16.2]]) as never);
+    const vs = officePlansOf(b, 1)!;
+    const types = new Set<string>();
+    for (const { variant } of vs) {
+      const r0 = applyPlanOps(variant, []);
+      const part0 = r0.parts![0]!;
+      for (const room of part0.rooms.filter((r) => ['BESPRECHUNG', 'TEEKUECHE', 'COPY', 'BUERO'].includes(r.type)).slice(0, 6)) {
+        const clear: PlanOp[] = part0.furniture.filter((f) => f.roomId === room.id && (f.group === undefined || f.group === f.id)).map((f) => ({ op: 'furniture.remove', id: f.id }));
+        const r1 = applyPlanOps(variant, clear);
+        const part = r1.parts![0]!;
+        const poly = dtoRoomOf(r1.variant, part, room.id)!.room.polygon;
+        const res = furnishRoom(part, poly, room.type, (k) => `neu${k}`);
+        expect(res, `${room.type}`).not.toBeNull();
+        expect(res!.missing, `${room.type} ${room.areaM2} m²`).toBe(0);
+        const p2 = applyPlanOps(variant, [...clear, ...res!.ops]).parts![0]!;
+        const rects = p2.furniture.filter((f) => f.id.startsWith('neu')).map((f) => furnitureRect(p2, f)!);
+        for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) expect(rectsOverlap(rects[i]!, rects[j]!, 0.01)).toBe(false);
+        types.add(room.type);
+      }
+    }
+    expect([...types].sort()).toEqual(['BESPRECHUNG', 'BUERO', 'COPY', 'TEEKUECHE']);
+  });
+});

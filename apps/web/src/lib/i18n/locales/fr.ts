@@ -5956,5 +5956,7 @@ const dict: Record<string, string> = {
   "Sideboard": "Buffet",
   "Seating group": "Coin salon",
   "Bar counter": "Comptoir",
+  "Office desk {w} cm": "Bureau {w} cm",
+  "Conference table for {n}": "Table de réunion pour {n}",
 };
 export default dict;

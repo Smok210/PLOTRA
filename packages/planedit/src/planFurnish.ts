@@ -48,7 +48,13 @@ export const FURNISH_PROGRAMMES: Readonly<Record<string, readonly (readonly Item
   ],
   WC: [[{ keys: ['wc'] }, { keys: ['handwaschbecken'] }]],
   HWR: [[{ keys: ['waschmaschine'] }]],
-  DIELE: [[{ keys: ['schrank-120', 'schrank-100', 'schrank-80'], optional: true }]]
+  DIELE: [[{ keys: ['schrank-120', 'schrank-100', 'schrank-80'], optional: true }]],
+  // Büro (Dok. 121, Nutzer 15.12.2026: Möbel je Zonenart)
+  BUERO: [[{ keys: ['buerotisch-180', 'buerotisch-160', 'schreibtisch-120'] }, { keys: ['buerotisch-160', 'schreibtisch-120'], optional: true }, { keys: ['regal-100'], optional: true }]],
+  BESPRECHUNG: [[{ keys: ['konferenz-10', 'konferenz-8', 'konferenz-6', 'konferenz-4'], gaps: [0.3, 0.6] }, { keys: ['sideboard-160'], optional: true }]],
+  TEEKUECHE: [[{ keys: KITCHEN }, { keys: ['stehtisch'], optional: true, gaps: [0.9, 1.2] }]],
+  COPY: [[{ keys: ['kopierer'] }, { keys: ['regal-200', 'regal-100'], optional: true }]],
+  KOMBIZONE: [[{ keys: ['sitzgruppe'] }, { keys: ['fokusbox'], optional: true }, { keys: ['regal-200'], optional: true }]]
 };
 
 const STEP_M = 0.125;
