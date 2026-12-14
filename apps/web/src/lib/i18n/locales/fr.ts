@@ -5759,5 +5759,15 @@ const dict: Record<string, string> = {
   "Draw the outline on the roof of the building (at least 4 m² on the roof).": "Dessinez le contour sur le toit du bâtiment (au moins 4 m² sur le toit).",
   "The building would get more than 40 floors.": "Le bâtiment aurait plus de 40 niveaux.",
   "Plain volumes have one use; divide the building first.": "Les volumes simples ont un seul usage ; divisez d’abord le bâtiment.",
+  "Lodging: only {p} % barrier-free rooms on a floor (at least 10 %).": "Hébergement : seulement {p} % de chambres accessibles sur un niveau (au moins 10 %).",
+  "Lodging: dead-end corridor of {m} m to a room door (at most 15 m, MBeVO § 6).": "Hébergement : couloir en impasse de {m} m jusqu’à une porte (au plus 15 m, MBeVO § 6).",
+  "Lodging: escape route of {m} m to the next stair (at most 35 m).": "Hébergement : cheminement d’évacuation de {m} m jusqu’à l’escalier (au plus 35 m).",
+  "Lodging: {n} guest beds with only one stair direction – above 60 beds a second structural escape route is needed.": "Hébergement : {n} lits avec escalier dans une seule direction – au-delà de 60 lits, une seconde issue construite est nécessaire.",
+  "Only {p} % barrier-free rooms (at least 10 %).": "Seulement {p} % de chambres accessibles (au moins 10 %).",
+  "Dead-end corridor {m} m (at most 15 m).": "Impasse {m} m (au plus 15 m).",
+  "Escape route {m} m (at most 35 m).": "Évacuation {m} m (au plus 35 m).",
+  "{n} guest beds: a second stair in the other direction is needed.": "{n} lits : un second escalier dans l’autre direction est nécessaire.",
+  "{n} barrier-free": "{n} accessibles",
+  "escape route ≤ {m} m": "évacuation ≤ {m} m",
 };
 export default dict;

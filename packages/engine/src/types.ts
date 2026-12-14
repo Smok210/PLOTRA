@@ -137,8 +137,9 @@ export interface Block {
   sunSides?: SunSides;
 }
 
-/** 'gallery': Laubengang je Wohngeschoss (Erschließungsfläche, keine Wohnung) */
-export type MeshType = 'block-volume' | 'staircase' | 'commercial' | 'apartment' | 'gallery' | 'GFA' | 'GIA' | 'NIA';
+/** 'gallery': Laubengang je Wohngeschoss (Erschließungsfläche, keine Wohnung); 'room': Zimmer/Lobby/Etagenoffice eines
+ *  Beherbergungsgeschosses (Dok. 121 N1, unitTypeName 'Room' | 'Room-BF' | 'Service' | 'Lobby') */
+export type MeshType = 'block-volume' | 'staircase' | 'commercial' | 'apartment' | 'gallery' | 'room' | 'GFA' | 'GIA' | 'NIA';
 
 export interface MeshProperties {
   type: MeshType;
@@ -164,6 +165,12 @@ export interface MeshProperties {
   stackPlan?: boolean;
   /** Staffelgeschoss: Abschnitte ohne eigenen Kern, deren Staffelgeschoss dieser Grundriss mit abdeckt */
   stackCovers?: number[];
+  /** Beherbergung (type 'room'): Nutzung des Geschosses */
+  useId?: string;
+  /** Beherbergung: Weg von der Zimmertür über den Flur bis zum nächsten Treppenraum (m) */
+  escapeRoute?: number;
+  /** Beherbergung: Länge des Stichflurs bis zur Zimmertür (m, 0 = Treppenräume in beiden Richtungen) */
+  deadEnd?: number;
 }
 
 /** Uncompressed mesh. z is up, coordinates local to the building (relative to transformation.position). */

@@ -603,7 +603,7 @@ export function stackAdjustedMeshes(b: Pick<Building, 'footprint' | 'detailing' 
       out.push({ mesh: { positions: [], indices: [] }, properties: { ...p, type: 'NIA', grossFloorArea: 0, grossInternalArea: 0, netInternalArea: nia, footprintArea: 0, facadeArea: 0, floorIndex: fm, unitIndex: -1, unitTypeName: null } });
       continue;
     }
-    if (f >= fm && (p.type === 'apartment' || p.type === 'commercial' || p.type === 'NIA' || p.type === 'GFA' || p.type === 'GIA' || p.type === 'gallery')) continue;
+    if (f >= fm && (p.type === 'apartment' || p.type === 'commercial' || p.type === 'room' || p.type === 'NIA' || p.type === 'GFA' || p.type === 'GIA' || p.type === 'gallery')) continue;
     out.push(m);
   }
   return out;

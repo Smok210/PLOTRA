@@ -212,6 +212,10 @@ const SERVER_PATTERNS: [RegExp, string, string[]][] = [
     'The target FAR cannot be reached with the selected typologies and storeys on this zone: about {max} without Abstandsflächen, {far} with them.',
     ['max', 'far']
   ],
+  [/^Lodging: only (\d+) % barrier-free rooms on a floor \(at least 10 %\)\.$/, 'Lodging: only {p} % barrier-free rooms on a floor (at least 10 %).', ['p']],
+  [/^Lodging: dead-end corridor of (\d+) m to a room door \(at most 15 m, MBeVO § 6\)\.$/, 'Lodging: dead-end corridor of {m} m to a room door (at most 15 m, MBeVO § 6).', ['m']],
+  [/^Lodging: escape route of (\d+) m to the next stair \(at most 35 m\)\.$/, 'Lodging: escape route of {m} m to the next stair (at most 35 m).', ['m']],
+  [/^Lodging: (\d+) guest beds with only one stair direction – above 60 beds a second structural escape route is needed\.$/, 'Lodging: {n} guest beds with only one stair direction – above 60 beds a second structural escape route is needed.', ['n']],
   [/^Parking: (\d+) spot\(s\) for non-residential uses \(guide values of the use profiles\)\.$/, 'Parking: {n} spot(s) for non-residential uses (guide values of the use profiles).', ['n']],
   [/^Parking: demand (\d+) spot\(s\) by (.+?) \((.+); base ([\d.]+), reduction (\d+) %\)\.$/, 'Parking: demand {n} spot(s) by {rule} ({src}; base {base}, reduction {p} %).', ['n', 'rule', 'src', 'base', 'p']],
   [/^Garage: spot length ([\d.]+) m is below the minimum ([\d.]+) m \((.+)\)\.$/, 'Garage: spot length {v} m is below the minimum {min} m ({law}).', ['v', 'min', 'law']],

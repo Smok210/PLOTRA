@@ -34,7 +34,11 @@ import { FUGE_ID, KEIL_ID, keilCoreDepth } from './knot.js';
 const KNOT_SEG_FLOORS = 8;
 import { plasticityOf, reliefFromRuns, type Plasticity } from './relief.js';
 import polygonClipping from 'polygon-clipping';
-import { nonResidentialParking, useOf } from './uses.js';
+import { lodgingFindings, nonResidentialParking, useOf } from './uses.js';
+import { lodgingSpec } from './lodging.js';
+
+/** Gebäudetiefe für Beherbergung mit Mittelflur (Dok. 121 §2.1: Zweibund ≈ 15–19 m) */
+const LODGING_DEPTH = [14, 19] as const;
 import { adjustFloorFunctions, assembleBuilding, segBlocksToSpecs, type AssembledBuilding, type BlockSpec } from './building.js';
 import { PLAN, resolveGlobalInputs, resolveInputs } from './defaults.js';
 import { groundFloorHeightFor } from './groundFloorHeight.js';
@@ -1118,6 +1122,8 @@ export function mainUseFloors(eg: string, use: string | undefined): string[] {
   // Hallen, Parkhaus, Einfamilienhaus, Technik: kein Laden im Erdgeschoss
   const p = useOf(use);
   if (p && (p.family === 'halle' || p.id === 'parking' || p.id === 'house' || p.id === 'technical')) return [use, use];
+  // Hotel: Erdgeschoss ist Lobby/Frühstück des Hotels (Fläche), kein Laden
+  if (p?.id === 'hotel') return [use, use];
   return [eg === 'apartments' ? use : eg, use];
 }
 
@@ -1216,6 +1222,11 @@ function generateZoneCore(
   if (inputs.laubengang === true) for (const k of Object.keys(depth) as (keyof typeof depth)[]) if (!laubengangFor(depth[k], true)) depth[k] = LG_DEFAULT_DEPTH;
   // Mittelflur gewählt: Riegeltiefe ins Mittelgangband (15–18,5 m), sonst bliebe der Schalter wirkungslos
   if (inputs.mittelgang === true && !mittelgangFor(depth.slab, true)) depth.slab = MG_DEFAULT_DEPTH;
+  // Beherbergung (Dok. 121 §2.1/§2.2, N1): Zweibund mit Mittelflur braucht 2 × Zimmertiefe + Flur – Tiefen außerhalb 14–19 m werden
+  // auf Hotel 16,5 m / Wohnheim 15,5 m gesetzt (Laubengang behält sein Band: Zimmer über die ganze Tiefe)
+  const lodging = lodgingSpec(inputs.use);
+  if (lodging && inputs.laubengang !== true)
+    for (const k of Object.keys(depth) as (keyof typeof depth)[]) if (depth[k] < LODGING_DEPTH[0] || depth[k] > LODGING_DEPTH[1]) depth[k] = lodging.use === 'hotel' ? 16.5 : 15.5;
   // Dok. 78 G3: wird schon die kleinste Geschosszahl ein Hochhaus (oberster Fußboden über 22 m), ist das Punkthaus 24 m groß – nur dort
   // haben Hochhauskern, U-Flur und Wohnungen Platz (18 × 19 m trägt den Hochhauskern nicht)
   const minFloors = Math.max(1, Math.floor(inputs.averageNumberOfFloorsMin));
@@ -1960,6 +1971,7 @@ function planZoneParking(c: {
   const usesSpots = nonResidentialParking(c.buildings as never).spots;
   const required = requiredHomes + usesSpots;
   if (usesSpots > 0) messages.push({ message: `Parking: ${usesSpots} spot(s) for non-residential uses (guide values of the use profiles).` });
+  messages.push(...lodgingMessages(c.buildings as never));
   if (demand) messages.push({ message: `Parking: demand ${demand.required} spot(s) by ${demand.ruleName} (${demand.source.title}; base ${Math.round(demand.base * 10) / 10}, reduction ${Math.round(demand.reductionPct)} %).` });
   const ptype = wantSurface || wantGarage ? null : chooseParkingType(inputs, zoneArea, frame.rotation);
   if (required > 0 && (wantSurface || wantGarage)) {
@@ -4039,4 +4051,20 @@ function resplitChain(chain: BlockSpec[], covered: readonly { a: V; b: V }[], wi
       ...(Object.keys(mitre).length ? { mitre } : {}),
     };
   });
+}
+
+/** Befunde Beherbergung als Generator-Meldungen (Dok. 121 N1), je Art einmal mit dem schlechtesten Wert */
+export function lodgingMessages(buildings: Parameters<typeof lodgingFindings>[0]): { message: string }[] {
+  const fs = lodgingFindings(buildings);
+  const worst = (k: string, pick: (a: number, b: number) => number) => fs.filter((f) => f.kind === k).reduce<number | null>((m, f) => (m === null ? f.value : pick(m, f.value)), null);
+  const out: { message: string }[] = [];
+  const bf = worst('bf', Math.min);
+  if (bf !== null) out.push({ message: `Lodging: only ${Math.round(bf * 100)} % barrier-free rooms on a floor (at least 10 %).` });
+  const st = worst('stich', Math.max);
+  if (st !== null) out.push({ message: `Lodging: dead-end corridor of ${Math.round(st)} m to a room door (at most 15 m, MBeVO § 6).` });
+  const ro = worst('route', Math.max);
+  if (ro !== null) out.push({ message: `Lodging: escape route of ${Math.round(ro)} m to the next stair (at most 35 m).` });
+  const be = worst('stairs', Math.max);
+  if (be !== null) out.push({ message: `Lodging: ${Math.round(be)} guest beds with only one stair direction – above 60 beds a second structural escape route is needed.` });
+  return out;
 }

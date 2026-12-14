@@ -5759,5 +5759,15 @@ const dict: Record<string, string> = {
   "Draw the outline on the roof of the building (at least 4 m² on the roof).": "Teken de omtrek op het dak van het gebouw (minstens 4 m² op het dak).",
   "The building would get more than 40 floors.": "Het gebouw zou meer dan 40 verdiepingen krijgen.",
   "Plain volumes have one use; divide the building first.": "Eenvoudige volumes hebben één functie; deel het gebouw eerst.",
+  "Lodging: only {p} % barrier-free rooms on a floor (at least 10 %).": "Logies: slechts {p} % toegankelijke kamers op een verdieping (minstens 10 %).",
+  "Lodging: dead-end corridor of {m} m to a room door (at most 15 m, MBeVO § 6).": "Logies: doodlopende gang van {m} m tot een kamerdeur (hoogstens 15 m, MBeVO § 6).",
+  "Lodging: escape route of {m} m to the next stair (at most 35 m).": "Logies: vluchtweg van {m} m tot het trappenhuis (hoogstens 35 m).",
+  "Lodging: {n} guest beds with only one stair direction – above 60 beds a second structural escape route is needed.": "Logies: {n} gastbedden met trappenhuis in één richting – boven 60 bedden is een tweede vluchtweg nodig.",
+  "Only {p} % barrier-free rooms (at least 10 %).": "Slechts {p} % toegankelijke kamers (minstens 10 %).",
+  "Dead-end corridor {m} m (at most 15 m).": "Doodlopende gang {m} m (hoogstens 15 m).",
+  "Escape route {m} m (at most 35 m).": "Vluchtweg {m} m (hoogstens 35 m).",
+  "{n} guest beds: a second stair in the other direction is needed.": "{n} gastbedden: een tweede trappenhuis in de andere richting is nodig.",
+  "{n} barrier-free": "{n} toegankelijk",
+  "escape route ≤ {m} m": "vluchtweg ≤ {m} m",
 };
 export default dict;

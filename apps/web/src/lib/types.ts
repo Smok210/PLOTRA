@@ -119,6 +119,10 @@ export interface MeshProperties {
   stackPlan?: boolean;
   /** Staffelgeschoss: Abschnitte ohne eigenen Kern, deren Staffelgeschoss dieser Grundriss mit abdeckt */
   stackCovers?: number[];
+  /** Beherbergung (type 'room', Dok. 121 N1): Nutzung, Rettungsweg und Stichflur bis zur Zimmertür (m) */
+  useId?: string;
+  escapeRoute?: number;
+  deadEnd?: number;
 }
 
 export interface MeshData {

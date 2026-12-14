@@ -4067,6 +4067,21 @@ export class SceneView {
             if (gg) addMesh(gg, SceneView.lambert(GALLERY_COLOR), 'building-unit', true).userData.blockIndex = md.properties?.blockIndex;
             continue;
           }
+          if (t === 'room') {
+            // Beherbergung (Dok. 121 N1): Zimmer in der Nutzungsfarbe, barrierefreie Zimmer dunkler, Etagenoffice/Lobby hell
+            const gr = outlinePrism(md)?.geometry ?? meshDataGeometry(md);
+            if (!gr) continue;
+            const kind = md.properties.unitTypeName;
+            let cr: string = PAL.white;
+            if (colorBy === 'function' || colorBy === 'unit') {
+              const base = new THREE.Color(fnColorOf(md.properties.useId ?? 'hotel'));
+              if (kind === 'Room-BF') base.lerp(new THREE.Color(0x000000), 0.28);
+              else if (kind === 'Service' || kind === 'Lobby') base.lerp(new THREE.Color(0xffffff), 0.55);
+              cr = '#' + base.getHexString();
+            }
+            addMesh(gr, SceneView.lambert(cr), 'building-unit', true).userData.blockIndex = md.properties?.blockIndex;
+            continue;
+          }
           if (t !== 'apartment' && t !== 'commercial' && t !== 'staircase') continue;
           // L-Wohnungen (mehrere Teilrechtecke) als ein Prisma: keine Fugen zwischen den Teilrechtecken
           const g = (t !== 'staircase' ? outlinePrism(md)?.geometry : null) ?? meshDataGeometry(md);
@@ -4075,7 +4090,10 @@ export class SceneView {
           let color: string = PAL.white;
           if (colorBy === 'function') {
             const bl = d.blocks[md.properties.blockIndex ?? 0];
-            color = fnColorOf(bl?.floorFunctionIds?.[md.properties.floorIndex ?? 0] ?? (t === 'commercial' ? 'commercial' : 'apartments'));
+            // Treppenhaus (floorIndex −1, über alle Geschosse): Nutzung des obersten Geschosses, nicht die Wohnfarbe
+            const fi = md.properties.floorIndex ?? 0;
+            const ids = bl?.floorFunctionIds;
+            color = fnColorOf((fi >= 0 ? ids?.[fi] : ids?.[ids.length - 1]) ?? (t === 'commercial' ? 'commercial' : 'apartments'));
           } else if (colorBy === 'unit' && t === 'apartment') color = unitTypeColor(md.properties.unitTypeName, unitOrder);
           else if (colorBy === 'unitSun' && t === 'apartment') color = sunOf(md);
           else if (colorBy === 'unit' && t === 'staircase') {

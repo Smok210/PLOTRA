@@ -383,9 +383,37 @@ export interface UseRow {
  * Flächen und Leitgrößen je Nutzung: BGF/NUF eines Gebäudes werden nach dem Gewicht seiner Geschosse auf deren Nutzungen
  * verteilt (Summe = Gebäudewerte). Wohnungen (units) gehen an Wohnen.
  */
+/** geplante Zimmer je Beherbergungsnutzung aus den Flächen des Grundrissgenerators (type 'room', Dok. 121 N1) */
+export function plannedRooms(b: BuildingLike): Map<string, { rooms: number; bf: number; routeMax: number; stichMax: number }> {
+  const out = new Map<string, { rooms: number; bf: number; routeMax: number; stichMax: number }>();
+  const ms = (b.detailing as { meshDatas?: { properties?: { type?: string; unitTypeName?: string | null; useId?: string; escapeRoute?: number; deadEnd?: number } }[] }).meshDatas;
+  for (const m of ms ?? []) {
+    const p = m.properties;
+    if (p?.type !== 'room' || !p.useId || (p.unitTypeName !== 'Room' && p.unitTypeName !== 'Room-BF')) continue;
+    const r = out.get(p.useId) ?? { rooms: 0, bf: 0, routeMax: 0, stichMax: 0 };
+    r.rooms += 1;
+    if (p.unitTypeName === 'Room-BF') r.bf += 1;
+    r.routeMax = Math.max(r.routeMax, p.escapeRoute ?? 0);
+    r.stichMax = Math.max(r.stichMax, p.deadEnd ?? 0);
+    out.set(p.useId, r);
+  }
+  return out;
+}
+
+/** Leitgrößen einer Beherbergungsnutzung aus geplanten Zimmern statt aus der Fläche */
+function lodgingLeads(use: string, rooms: number, params?: Record<string, number>): Record<string, number> | null {
+  const p = useOf(use);
+  if (!p || p.family !== 'beherbergung' || rooms <= 0) return null;
+  const q = { ...p.params, ...(params ?? {}) };
+  if (p.id === 'hotel') return { rooms, beds: Math.round(rooms * (q.bedsPerRoom ?? 1.6)) };
+  return { apartments: rooms };
+}
+
 export function useRows(list: { building: BuildingLike; gfa: number; nia: number; units?: number }[], params?: Record<string, Record<string, number>>): UseRow[] {
   const rows = new Map<string, UseRow & { ids: Set<string> }>();
+  const planned = new Map<string, number>();
   for (const { building: b, gfa, nia, units } of list) {
+    for (const [u, r] of plannedRooms(b)) planned.set(u, (planned.get(u) ?? 0) + r.rooms);
     const fl = floorUsesOf(b);
     const sum = fl.reduce((a, f) => a + f.weight, 0);
     if (sum <= 0 || gfa <= 0) continue;
@@ -407,7 +435,8 @@ export function useRows(list: { building: BuildingLike; gfa: number; nia: number
   }
   const out: UseRow[] = [];
   for (const r of rows.values()) {
-    const leads = useOf(r.use) && r.use !== 'apartments' ? leadMetrics(r.use, r.nia, r.gfa, r.buildings, params?.[r.use]) : r.leads;
+    const leads =
+      lodgingLeads(r.use, planned.get(r.use) ?? 0, params?.[r.use]) ?? (useOf(r.use) && r.use !== 'apartments' ? leadMetrics(r.use, r.nia, r.gfa, r.buildings, params?.[r.use]) : r.leads);
     out.push({ use: r.use, gfa: r.gfa, nia: r.nia, floors: r.floors, buildings: r.buildings, leads, parking: useParkingDemand(r.use, r.nia, leads) });
   }
   return out.sort((a, b) => b.gfa - a.gfa);
@@ -420,6 +449,8 @@ export function useRows(list: { building: BuildingLike; gfa: number; nia: number
  */
 export function nonResidentialParking(buildings: BuildingLike[], params?: Record<string, Record<string, number>>): { spots: number; byUse: Record<string, number> } {
   const area = new Map<string, { gfa: number; ids: Set<string> }>();
+  const planned = new Map<string, number>();
+  for (const b of buildings) for (const [u, r] of plannedRooms(b)) planned.set(u, (planned.get(u) ?? 0) + r.rooms);
   for (const b of buildings)
     for (const f of floorUsesOf(b)) {
       // Wohnen: Satzung bzw. Quote; Laden-EG der Wohnhäuser ('commercial') war schon immer im Wohnungsbedarf enthalten
@@ -435,7 +466,7 @@ export function nonResidentialParking(buildings: BuildingLike[], params?: Record
     const prof = useOf(use);
     if (!prof?.parking) continue;
     const nia = r.gfa * prof.niaToGfa;
-    const leads = leadMetrics(use, nia, r.gfa, r.ids.size, params?.[use]);
+    const leads = lodgingLeads(use, planned.get(use) ?? 0, params?.[use]) ?? leadMetrics(use, nia, r.gfa, r.ids.size, params?.[use]);
     const n = useParkingDemand(use, nia, leads) ?? 0;
     if (n > 0) {
       byUse[use] = n;
@@ -511,3 +542,34 @@ export function applyRoofVolume(b: Building, blockIndex: number | null, drawn: r
   (b.properties as unknown as Record<string, unknown>).stack = ops;
   return { ok: true, floorFrom: from, floorTo: from + n - 1 };
 }
+
+export interface LodgingFinding {
+  buildingId: string;
+  use: string;
+  kind: 'bf' | 'stich' | 'route' | 'stairs';
+  /** Ist-Wert (Anteil bzw. Meter bzw. Gastbetten) und Grenze */
+  value: number;
+  limit: number;
+}
+
+/**
+ * Befunde Beherbergung (Dok. 121 §2.1, §15 N1): BF-Anteil ≥ 10 %, Stichflur ≤ 15 m, Rettungsweg ≤ 35 m (MBeVO § 6),
+ * Hotel über 60 Gastbetten mit nur einem Treppenraum je Abschnitt (zweiter baulicher Rettungsweg nötig).
+ */
+export function lodgingFindings(buildings: BuildingLike[]): LodgingFinding[] {
+  const out: LodgingFinding[] = [];
+  for (const b of buildings) {
+    for (const [use, r] of plannedRooms(b)) {
+      if (r.rooms > 0 && r.bf / r.rooms < LODGING_BF_SHARE - 1e-9) out.push({ buildingId: b.id, use, kind: 'bf', value: r.bf / r.rooms, limit: LODGING_BF_SHARE });
+      if (r.stichMax > 15 + 1e-6) out.push({ buildingId: b.id, use, kind: 'stich', value: r.stichMax, limit: 15 });
+      if (r.routeMax > 35 + 1e-6) out.push({ buildingId: b.id, use, kind: 'route', value: r.routeMax, limit: 35 });
+      if (use === 'hotel') {
+        const beds = lodgingLeads(use, r.rooms)?.beds ?? 0;
+        if (beds > 60 && r.stichMax > 0) out.push({ buildingId: b.id, use, kind: 'stairs', value: beds, limit: 60 });
+      }
+    }
+  }
+  return out;
+}
+
+const LODGING_BF_SHARE = 0.1;

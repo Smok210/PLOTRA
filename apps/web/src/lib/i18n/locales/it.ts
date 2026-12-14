@@ -5759,5 +5759,15 @@ const dict: Record<string, string> = {
   "Draw the outline on the roof of the building (at least 4 m² on the roof).": "Disegna il contorno sul tetto dell’edificio (almeno 4 m² sul tetto).",
   "The building would get more than 40 floors.": "L’edificio avrebbe più di 40 piani.",
   "Plain volumes have one use; divide the building first.": "I volumi semplici hanno una sola destinazione; dividi prima l’edificio.",
+  "Lodging: only {p} % barrier-free rooms on a floor (at least 10 %).": "Ricettivo: solo {p} % di camere accessibili su un piano (almeno 10 %).",
+  "Lodging: dead-end corridor of {m} m to a room door (at most 15 m, MBeVO § 6).": "Ricettivo: corridoio cieco di {m} m fino a una porta (al massimo 15 m, MBeVO § 6).",
+  "Lodging: escape route of {m} m to the next stair (at most 35 m).": "Ricettivo: via di fuga di {m} m fino alla scala (al massimo 35 m).",
+  "Lodging: {n} guest beds with only one stair direction – above 60 beds a second structural escape route is needed.": "Ricettivo: {n} posti letto con scala in una sola direzione – oltre 60 letti serve una seconda via di fuga.",
+  "Only {p} % barrier-free rooms (at least 10 %).": "Solo {p} % di camere accessibili (almeno 10 %).",
+  "Dead-end corridor {m} m (at most 15 m).": "Corridoio cieco {m} m (al massimo 15 m).",
+  "Escape route {m} m (at most 35 m).": "Via di fuga {m} m (al massimo 35 m).",
+  "{n} guest beds: a second stair in the other direction is needed.": "{n} posti letto: serve una seconda scala nell’altra direzione.",
+  "{n} barrier-free": "{n} accessibili",
+  "escape route ≤ {m} m": "via di fuga ≤ {m} m",
 };
 export default dict;

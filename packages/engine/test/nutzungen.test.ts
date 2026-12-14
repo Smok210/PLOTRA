@@ -78,7 +78,8 @@ describe('Hauptnutzung im Generator', () => {
     expect(mainUseFloors('commercial', undefined)).toEqual(['commercial']);
     expect(mainUseFloors('apartments', 'apartments')).toEqual(['apartments']);
     expect(mainUseFloors('apartments', 'office')).toEqual(['office', 'office']);
-    expect(mainUseFloors('commercial', 'hotel')).toEqual(['commercial', 'hotel']);
+    expect(mainUseFloors('commercial', 'hotel')).toEqual(['hotel', 'hotel']); // Hotel-EG = Lobby (N1)
+    expect(mainUseFloors('commercial', 'student')).toEqual(['commercial', 'student']);
     expect(mainUseFloors('commercial', 'datacenter')).toEqual(['datacenter', 'datacenter']);
     expect(mainUseFloors('commercial', 'parking')).toEqual(['parking', 'parking']);
   });

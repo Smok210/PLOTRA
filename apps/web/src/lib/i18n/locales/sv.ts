@@ -5759,5 +5759,15 @@ const dict: Record<string, string> = {
   "Draw the outline on the roof of the building (at least 4 m² on the roof).": "Rita konturen på byggnadens tak (minst 4 m² på taket).",
   "The building would get more than 40 floors.": "Byggnaden skulle få fler än 40 våningar.",
   "Plain volumes have one use; divide the building first.": "Enkla volymer har en användning; dela byggnaden först.",
+  "Lodging: only {p} % barrier-free rooms on a floor (at least 10 %).": "Boende: endast {p} % tillgängliga rum på en våning (minst 10 %).",
+  "Lodging: dead-end corridor of {m} m to a room door (at most 15 m, MBeVO § 6).": "Boende: återvändskorridor på {m} m till en rumsdörr (högst 15 m, MBeVO § 6).",
+  "Lodging: escape route of {m} m to the next stair (at most 35 m).": "Boende: utrymningsväg på {m} m till trapphuset (högst 35 m).",
+  "Lodging: {n} guest beds with only one stair direction – above 60 beds a second structural escape route is needed.": "Boende: {n} gästbäddar med trapphus i bara en riktning – över 60 bäddar krävs en andra utrymningsväg.",
+  "Only {p} % barrier-free rooms (at least 10 %).": "Endast {p} % tillgängliga rum (minst 10 %).",
+  "Dead-end corridor {m} m (at most 15 m).": "Återvändskorridor {m} m (högst 15 m).",
+  "Escape route {m} m (at most 35 m).": "Utrymningsväg {m} m (högst 35 m).",
+  "{n} guest beds: a second stair in the other direction is needed.": "{n} gästbäddar: ett andra trapphus i andra riktningen behövs.",
+  "{n} barrier-free": "{n} tillgängliga",
+  "escape route ≤ {m} m": "utrymning ≤ {m} m",
 };
 export default dict;

@@ -19,6 +19,7 @@ import { fitWidths, lgMaxWidth, lgMinWidth, lgRange, type LgPos } from './lauben
 import { snapToAxes } from './axisSnap.js';
 import type { BlockPlanConfig, LineData, LineType, Mesh, MeshData, MeshProperties, MeshType } from './types.js';
 import { hasDwellings } from './uses.js';
+import { divideLodging, lodgingSpec, type LodgingSegment, type LodgingSpec, type ModuleKind } from './lodging.js';
 
 interface Strip {
   origin: V;
@@ -461,6 +462,9 @@ function props(p: Partial<MeshProperties> & { type: MeshType; buildingId: string
     unitTypeName: p.unitTypeName ?? null,
     buildingId: p.buildingId,
     blockIndex: p.blockIndex,
+    ...(p.useId !== undefined ? { useId: p.useId } : {}),
+    ...(p.escapeRoute !== undefined ? { escapeRoute: round(p.escapeRoute, 2) } : {}),
+    ...(p.deadEnd !== undefined ? { deadEnd: round(p.deadEnd, 2) } : {}),
   };
 }
 
@@ -3017,20 +3021,110 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
       y1: p.y1 > yi1 - 1e-3 ? Math.max(p.y1, p.strip.w / 2) : p.y1,
     };
   };
+  // Beherbergung (Dok. 121 N1): Zimmermodule am Flur, je Nutzung einmal geplant (alle Geschosse gleich, Kerne wie die Wohngeschosse)
+  type LodgingPlan = { tiles: Piece[][]; apt: Piece[][]; kinds: ModuleKind[]; route: number[]; stich: number[]; walls: ReturnType<typeof unitWallEdges> };
+  const lodgingPlans = new Map<string, LodgingPlan | null>();
+  const lodgingPlan = (spec: LodgingSpec): LodgingPlan | null => {
+    if (lodgingPlans.has(spec.use)) return lodgingPlans.get(spec.use)!;
+    // Flur je Strip: Laubengang, Mittelflur des Mittelgang-Layouts oder ein mittiger Flur
+    const access = (st: Strip): [number, number] => {
+      const g = galleryRects.find((r) => r.strip === st);
+      if (g) return [g.y0, g.y1];
+      if (mgCorridor && mgCorridor.strip === st) {
+        const c = fl(mgCorridor);
+        return [c.y0, c.y1];
+      }
+      return [-spec.corridor / 2, spec.corridor / 2];
+    };
+    // Lauflänge entlang der Flure: Strips hintereinander (an Ecken genähert)
+    const off: number[] = [];
+    strips.reduce((s, st, i) => ((off[i] = s), s + st.len), 0);
+    const coreIv = layout.cores.map((c) => [off[strips.indexOf(c.strip)]! + c.x0, off[strips.indexOf(c.strip)]! + c.x1] as const);
+    const tiles: Piece[][] = [];
+    const kinds: ModuleKind[] = [];
+    const route: number[] = [];
+    const stich: number[] = [];
+    const segs: (LodgingSegment & { st: Strip; x0: number; y0: number; y1: number; realLen?: number })[] = [];
+    for (const st of strips) {
+      const [i0, i1] = yIn(st);
+      const [a0, a1] = access(st);
+      const bands: [number, number][] = [];
+      if (a0 - i0 > 0.5) bands.push([i0, Math.min(a0, i1)]);
+      if (i1 - a1 > 0.5) bands.push([Math.max(a1, i0), i1]);
+      for (const [y0, y1] of bands) {
+        const xa = st.startFace;
+        const xb = st.len - st.endFace;
+        const cuts = layout.cores
+          .filter((c) => c.strip === st && c.y0 < y1 - 1e-3 && c.y1 > y0 + 1e-3)
+          .map((c) => [Math.max(xa, c.x0), Math.min(xb, c.x1)] as const)
+          .filter(([c0, c1]) => c1 > c0)
+          .sort((p, q) => p[0] - q[0]);
+        let x = xa;
+        for (const [c0, c1] of [...cuts, [xb, xb] as const]) {
+          if (c0 - x > 0.5) {
+            const atStart = cuts.some(([, e]) => Math.abs(e - x) < 1e-3);
+            const atEnd = c0 < xb - 1e-3;
+            const coreSide = atStart && atEnd ? 'both' : atStart ? 'start' : atEnd ? 'end' : null;
+            // flaches Band (Flur nahe der Fassade): Nebenfläche statt Zimmer
+            const shallow = y1 - y0 < spec.minDepth;
+            segs.push({ len: shallow ? 0 : c0 - x, coreSide, st, x0: x, y0, y1, ...(shallow ? { realLen: c0 - x } : {}) });
+          }
+          x = Math.max(x, c1);
+        }
+      }
+    }
+    const div = divideLodging(segs, spec);
+    segs.forEach((sg, i) => {
+      const d = sg.realLen !== undefined ? { widths: [sg.realLen], kinds: ['Service' as ModuleKind] } : div[i]!;
+      let x = sg.x0;
+      d.widths.forEach((w, j) => {
+        const kind = d.kinds[j]!;
+        tiles.push([{ strip: sg.st, x0: x, x1: x + w, y0: sg.y0, y1: sg.y1 }]);
+        kinds.push(kind);
+        const s = off[strips.indexOf(sg.st)]! + x + w / 2;
+        if (!coreIv.length) {
+          route.push(-1);
+          stich.push(-1);
+        } else {
+          const dd = coreIv.map(([c0, c1]) => (s < c0 ? c0 - s : s > c1 ? s - c1 : 0));
+          const r = Math.min(...dd);
+          const both = coreIv.some(([, c1]) => c1 <= s + 1e-3) && coreIv.some(([c0]) => c0 >= s - 1e-3);
+          route.push(r);
+          stich.push(both ? 0 : r);
+        }
+        x += w;
+      });
+    });
+    const plan = tiles.length
+      ? { tiles, apt: shrinkTiles(tiles, cfg.unitSeparatingWallThickness, layout.cores, cfg.shaftWallThickness), kinds, route, stich, walls: unitWallEdges(tiles) }
+      : null;
+    lodgingPlans.set(spec.use, plan);
+    return plan;
+  };
+
   for (let f = 0; f < floors; f++) {
     const z0 = zOff + (f === 0 ? 0 : input.firstFloorHeight + (f - 1) * input.floorHeight);
     const z1 = z0 + (f === 0 ? input.firstFloorHeight : input.floorHeight);
     const fn = input.floorFunctionIds[f] ?? (f === 0 ? 'commercial' : 'apartments');
     // Nutzungen ohne Wohnungen (Dok. 121): Geschoss als eine Fläche wie Gewerbe
-    const commercial = !hasDwellings(fn);
+    const lspec = lodgingSpec(fn);
+    const lobby = !!lspec && f === 0 && lspec.lobby;
+    const lplan = lspec && !lobby && !generic ? lodgingPlan(lspec) : null;
+    const commercial = !hasDwellings(fn) && !lplan;
     let pieces: Piece[][];
-    let types: (UnitType | 'Commercial' | null)[];
+    let types: (UnitType | 'Commercial' | ModuleKind | 'Lobby' | null)[];
+    let wallsHere: ReturnType<typeof unitWallEdges> = [];
     // dispPieces: ungeschrumpfte Kacheln für die Flächen-Darstellung (Mittellinien-Modell); pieces bleibt geschrumpft
     // für die Kennzahlen. Index je Einheit deckt sich mit pieces.
     let dispPieces: Piece[][];
-    if (commercial) {
+    if (lplan) {
+      pieces = lplan.apt;
+      types = lplan.kinds;
+      dispPieces = lplan.tiles;
+      wallsHere = lplan.walls;
+    } else if (commercial) {
       pieces = [allTiles.map((p) => ({ ...p }))];
-      types = ['Commercial'];
+      types = [lobby ? 'Lobby' : 'Commercial'];
       dispPieces = pieces;
     } else if (generic) {
       pieces = [allTiles.map((p) => ({ ...p }))];
@@ -3041,8 +3135,11 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
       pieces = cov ? cov.apt : aptTiles;
       types = cov ? cov.types : unitTypes;
       dispPieces = cov ? cov.apt : layout.tiles;
+      wallsHere = cov ? cov.walls : wallEdges;
+    }
+    {
       // unit separating walls: up the facade, across the floor top, down the facade where they meet one
-      for (const e of cov ? cov.walls : wallEdges) {
+      for (const e of wallsHere) {
         const st = e.strip;
         const si = strips.indexOf(st);
         const outer = (x: number, y: number): V | null => {
@@ -3081,6 +3178,23 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
           properties: props({ ...base, type: 'commercial', netInternalArea: a, grossInternalArea: a, floorIndex: f, unitIndex: ui, unitTypeName: 'Commercial' }),
           mesh,
         });
+      } else if (type === 'Lobby' || type === 'Room' || type === 'Room-BF' || type === 'Service') {
+        const r = lplan?.route[ui];
+        const s = lplan?.stich[ui];
+        floorMeshes.push({
+          properties: props({
+            ...base,
+            type: 'room',
+            netInternalArea: a,
+            grossInternalArea: a,
+            floorIndex: f,
+            unitIndex: ui,
+            unitTypeName: type,
+            useId: fn,
+            ...(r !== undefined && r >= 0 && type !== 'Service' ? { escapeRoute: r, deadEnd: s ?? 0 } : {}),
+          }),
+          mesh,
+        });
       } else {
         aptNia += a;
         units.push({ type, area: a, floor: f });
@@ -3091,7 +3205,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
       }
     });
     // Laubengang: die Galerie als eigene Fläche je Wohngeschoss (keine Wohnung, nicht in der NIA), ohne die Podeste der Kerne
-    if (galleryRects.length && !commercial) {
+    if (galleryRects.length && !commercial && !lobby) {
       const gMesh: Mesh = { positions: [], indices: [] };
       let gArea = 0;
       for (const gr of galleryRects) {

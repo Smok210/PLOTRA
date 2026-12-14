@@ -4,7 +4,7 @@
   import { getWorkspace } from '../../lib/workspace/context';
   import { t } from '../../lib/i18n/index.svelte';
   import { formatNumber } from '../../lib/util/math';
-  import { useOf, useRows } from '@plotra/engine/uses';
+  import { lodgingFindings, plannedRooms, useOf, useRows } from '@plotra/engine/uses';
   import type { BuildingObject } from '../../lib/types';
 
   let { building }: { building: BuildingObject } = $props();
@@ -16,6 +16,18 @@
     return useRows([{ building: building as never, gfa: s.gfa, nia: s.nia, units: s.units }]).filter((r) => useOf(r.use)?.depth === 'massing' && r.use !== 'commercial');
   });
   const fn = (id: string) => ws.buildingFunctions.find((f) => f.id === id);
+  // Beherbergung (Dok. 121 N1): geplante Zimmer, davon barrierefrei, längster Rettungsweg/Stichflur und Befunde
+  const planned = $derived(plannedRooms(building as never));
+  const findings = $derived(lodgingFindings([building as never]));
+  const findingText = (f: (typeof findings)[number]) =>
+    f.kind === 'bf'
+      ? t('Only {p} % barrier-free rooms (at least 10 %).', { p: Math.round(f.value * 100) })
+      : f.kind === 'stich'
+        ? t('Dead-end corridor {m} m (at most 15 m).', { m: Math.round(f.value) })
+        : f.kind === 'route'
+          ? t('Escape route {m} m (at most 35 m).', { m: Math.round(f.value) })
+          : t('{n} guest beds: a second stair in the other direction is needed.', { n: Math.round(f.value) });
+  const massingOnly = $derived(rows.some((r) => !planned.has(r.use)));
   const lead = (r: (typeof rows)[number]) =>
     (useOf(r.use)?.leads ?? [])
       .filter((l) => r.leads[l.id] !== undefined)
@@ -31,9 +43,16 @@
         <span class="name">{t(fn(r.use)?.name ?? r.use)}</span>
         <span class="v hk-num">{formatNumber(r.gfa, 0)} m² {t('GFA')} · {formatNumber(r.nia, 0)} m² {t('NIA')}</span>
         {#if lead(r)}<span class="lead">{lead(r)}</span>{/if}
+        {#if planned.get(r.use)}
+          {@const p = planned.get(r.use)!}
+          <span class="lead">{t('{n} barrier-free', { n: p.bf })} · {t('escape route ≤ {m} m', { m: Math.round(p.routeMax) })}</span>
+        {/if}
+        {#each findings.filter((f) => f.use === r.use) as f (f.kind)}
+          <span class="warn">{findingText(f)}</span>
+        {/each}
       </div>
     {/each}
-    <p class="hint">{t('These floors are planned as massing for now; floor plans for this use follow in a later stage.')}</p>
+    {#if massingOnly}<p class="hint">{t('These floors are planned as massing for now; floor plans for this use follow in a later stage.')}</p>{/if}
   </div>
 {/if}
 
@@ -64,6 +83,10 @@
   .lead {
     grid-column: 2;
     color: var(--tinte-2);
+  }
+  .warn {
+    grid-column: 2;
+    color: var(--ui-warn-text);
   }
   .hint {
     margin: 0;
