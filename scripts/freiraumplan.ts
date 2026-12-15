@@ -753,6 +753,26 @@ export function freiraumPlan(
       extras.push(`Die Mitte öffnet sich auf ${fmt0(openLen)} m nach Süden: dort keine Bäume und keine Mulden, damit Sonne und Blick tief in den Hof reichen.`);
     }
   }
+  // Öffnung der Mitte zur Straße (Freiraumjury B, R15: lang-quer – Spiel und Rad besetzten die Öffnung): als Adressplatz frei halten
+  let streetOpen: { c: P; r: number } | null = null;
+  if (mSp) {
+    let sl = 0, sx = 0, sy = 0;
+    for (let k = 0; k < N; k++) {
+      /* auch hinter einer Vorzone: die Mitte reicht bis auf 10 m an die Straßenkante */
+      if (label[k] !== mitteId || dE[k] > 16) continue;
+      const p = at(k);
+      let bd = Infinity, st = false, foot: P = p;
+      zone.forEach((a, i) => { const b = zone[(i + 1) % zone.length]; const d = segD(p, a, b); if (d < bd) { bd = d; st = streets.some((e) => segD({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, e.a, e.b) < 1); const L2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2 || 1; const t = Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / L2)); foot = { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) }; } });
+      if (!st) continue;
+      /* kein Haus zwischen Mitte und Straße (geschlossener Block mit Durchgängen ist keine Öffnung) */
+      let blockedBy = false;
+      for (let u = 0.1; u <= 1 && !blockedBy; u += 0.1) { const q = { x: p.x + u * (foot.x - p.x), y: p.y + u * (foot.y - p.y) }; if (houses.some((h) => h.bars.some((b) => pip(q, b)))) blockedBy = true; }
+      if (blockedBy) continue;
+      sl += cell * cell; sx += p.x; sy += p.y;
+    }
+    sl /= 16; if (process.env.SODBG) console.error("SO", sl.toFixed(1));
+    if (sl >= 10) streetOpen = { c: { x: sx / ((sl * 16) / (cell * cell)), y: sy / ((sl * 16) / (cell * cell)) }, r: Math.min(Math.max(sl / 2, 10), 20) };
+  }
   if (extras.length) ideaText.push(...extras);
   if (commGarden) ideaText.push(`Der sonnige Randraum (${fmt0(commGarden.area)} m²) wird Gemeinschaftsgarten: ${commGarden.n} Hochbeete und ein Tisch – Nutzung statt Abstandsgrün.`);
   // Adressplatz (Jury B, Runde 3: „Quartiersbezug an den Rändern“): am Zugang der längsten erreichten Straße ein kleiner
@@ -889,7 +909,7 @@ export function freiraumPlan(
     let relax = false;
     // Fassadenpunkte > 50 m von der Straße brauchen eine FW-Aufstellfläche davor: dort kein Spielplatz (raute: Spielplatz verstellte die Zufahrt)
     const farPts: P[] = streets.length ? houses.flatMap((h) => h.bars.flatMap((q) => q.filter((p) => Math.min(...streets.map((st) => segD(p, st.a, st.b))) > 50))) : [];
-    const okPlay = (k: number) => { if (relax) return true; const p = at(k); if (farPts.some((f) => Math.hypot(f.x - p.x, f.y - p.y) < 16 + r)) return false; /* nicht im Durchgang (u-foermig, Jury B R12) */ if (gates.some((ga) => ga.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < r + 10))) return false; for (const [dx, dy] of [[r + 1.5, 0], [-r - 1.5, 0], [0, r + 1.5], [0, -r - 1.5], [0, 0], [0.7 * r, 0.7 * r], [-0.7 * r, 0.7 * r], [0.7 * r, -0.7 * r], [-0.7 * r, -0.7 * r]]) { const m = cellOf({ x: p.x + dx, y: p.y + dy }); if (m >= 0 && (reserve[m] || (fuge && axis[m]))) return false; } return true; };
+    const okPlay = (k: number) => { if (relax) return true; const p = at(k); if (streetOpen && Math.hypot(p.x - streetOpen.c.x, p.y - streetOpen.c.y) < streetOpen.r + r + 4) return false; if (farPts.some((f) => Math.hypot(f.x - p.x, f.y - p.y) < 16 + r)) return false; /* nicht im Durchgang (u-foermig, Jury B R12) */ if (gates.some((ga) => ga.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < r + 10))) return false; for (const [dx, dy] of [[r + 1.5, 0], [-r - 1.5, 0], [0, r + 1.5], [0, -r - 1.5], [0, 0], [0.7 * r, 0.7 * r], [-0.7 * r, 0.7 * r], [0.7 * r, -0.7 * r], [-0.7 * r, -0.7 * r]]) { const m = cellOf({ x: p.x + dx, y: p.y + dy }); if (m >= 0 && (reserve[m] || (fuge && axis[m]))) return false; } return true; };
     for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= (ideaKind === 'obst' ? 5 : 8) + r && dE[k] >= r + 6 && !onPath[k] && !paved[k] && okPlay(k)) { /* Obstwiese: Spiel an den Rand der Wiese, nicht in die Mitte (siebeneck, Jury B R12) */ const pk = at(k); if (ideaKind === 'obst' && address && Math.hypot(pk.x - address.x, pk.y - address.y) < 24 + r) continue; const sc = (ideaKind === 'obst' ? -0.08 * dB[k] + (address ? 0.02 * Math.hypot(pk.x - address.x, pk.y - address.y) : 0) : 0.02 * Math.min(dB[k], 20)) + sunH[k] - (ideaKind === 'obst' ? 0 : 0.04) * Math.hypot(pk.x - ref.x, pk.y - ref.y) * (sunTerrace ? 8 : playHint ? 3 : 1); if (sc > bs) { bs = sc; best = k; } }
     if (best < 0) for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 4 + r && dE[k] >= r + 3 && !paved[k] && okPlay(k)) { const sc = sunH[k] + 0.02 * dB[k] - ((ideaKind === 'anger' || sunTerrace) && playHint ? 0.12 * Math.hypot(at(k).x - playHint.x, at(k).y - playHint.y) : 0); if (sc > bs) { bs = sc; best = k; } }
     // Rundhof: außen am Ring, abseits von Öffnung und Adresse – nie auf der Rundwiese (Ring mit einer Fuge, Jury B R10)
@@ -962,17 +982,20 @@ export function freiraumPlan(
   const occ = new Uint8Array(N);
   for (let k = 0; k < N; k++) if (paved[k] || reserve[k] || (address && Math.hypot(at(k).x - address.x, at(k).y - address.y) < 14)) occ[k] = 1;
   const fits = (k: number, w: number, h: number) => { const i0 = k % nx, j0 = (k / nx) | 0, rw = Math.ceil(w / 2 / cell), rh = Math.ceil(h / 2 / cell); for (let dj = -rh; dj <= rh; dj++) for (let di = -rw; di <= rw; di++) { const i = i0 + di, j = j0 + dj; if (i < 0 || j < 0 || i >= nx || j >= ny) return false; const m = j * nx + i; if (g[m] !== 1 || occ[m] || garden[m] || dB[m] < 0.5) return false; } return true; };
+  let soPad = 1;
+  let maxDs = 15;
   const near = (hq: P[][], need: (k: number) => boolean, w = 0, h = 0) => {
     let best = -1, bd = Infinity;
     for (let k = 0; k < N; k++) {
       if (!need(k) || occ[k] || onPath[k] || garden[k] || !fits(k, w, h)) continue;
       const p = at(k);
-      if (spitzC && Math.hypot(p.x - spitzC.x, p.y - spitzC.y) < 16) continue; // Müll/Rad nicht in den Spitzgarten (raute, Jury B R13)
+      if (spitzC && Math.hypot(p.x - spitzC.x, p.y - spitzC.y) < 16) continue; if (streetOpen && Math.hypot(p.x - streetOpen.c.x, p.y - streetOpen.c.y) < soPad * (streetOpen.r + 4) && Math.min(...streets.map((st) => segD(p, st.a, st.b)), 1e6) > 10) continue; /* Öffnung zur Straße frei, an der Straßenkante (Vorzone) bleibt Platz (lang-quer, Jury B R15) */ // Müll/Rad nicht in den Spitzgarten (raute, Jury B R13)
       const dh = Math.min(...hq.flatMap((q) => q.map((a, i) => segD(p, a, q[(i + 1) % q.length]))));
       if (dh > 30 || dh < 1.5) continue;
       const ds = Math.min(...streets.map((st) => segD(p, st.a, st.b)), 1e6);
       // Müllabfuhr: höchstens 15 m Weg ab der Straße (Jury)
-      if (streets.length && ds > 15) continue;
+      if (streets.length && ds > maxDs) continue;
+      if (ds > 15) { /* weiter als 15 m nur mit freiem Blick zur Straße (kein Haus dazwischen) */ const st = streets.reduce((m, e) => (segD(p, e.a, e.b) < segD(p, m.a, m.b) ? e : m)); const L2 = (st.b.x - st.a.x) ** 2 + (st.b.y - st.a.y) ** 2 || 1; const t = Math.max(0, Math.min(1, ((p.x - st.a.x) * (st.b.x - st.a.x) + (p.y - st.a.y) * (st.b.y - st.a.y)) / L2)); const ft = { x: st.a.x + t * (st.b.x - st.a.x), y: st.a.y + t * (st.b.y - st.a.y) }; let hit = false; for (let u = 0.1; u <= 1 && !hit; u += 0.1) { const q = { x: p.x + u * (ft.x - p.x), y: p.y + u * (ft.y - p.y) }; if (houses.some((hh) => hh.bars.some((b) => pip(q, b)))) hit = true; } if (hit) continue; }
       const d = ds + 0.3 * dh;
       if (d < bd) { bd = d; best = k; }
     }
@@ -992,7 +1015,7 @@ export function freiraumPlan(
         if (bp && bd <= 15) indoorBins.push(bp);
       } }
     // Besucher-Radplätze außen (≤ 40 m²), die übrigen im Haus/UG
-    { const a = Math.min(40, 1.5 * 2 * we); const w = Math.max(4, Math.min(12, a / 2.5)), hh = a / w; const kr = near(h.bars, free1, w, hh); if (kr >= 0) { svc.push({ c: at(kr), w, h: hh, kind: 'rad' }); block(at(kr), Math.max(w, hh) / 2 + 1.5); } }
+    { const a = Math.min(40, 1.5 * 2 * we); const w = Math.max(4, Math.min(12, a / 2.5)), hh = a / w; let kr = near(h.bars, free1, w, hh); if (kr < 0 && streetOpen) { maxDs = 25; kr = near(h.bars, free1, w, hh); maxDs = 15; for (const sp of [0.5, 0]) { soPad = sp; if (kr < 0) kr = near(h.bars, free1, w, hh); } soPad = 1; } /* Rad darf weiter von der Straße weg als Müll (keine Abfuhr) */ if (kr >= 0) { svc.push({ c: at(kr), w, h: hh, kind: 'rad' }); block(at(kr), Math.max(w, hh) / 2 + 1.5); } }
     // Feuerwehr: Fassadenpunkte weiter als 50 m von jeder Straße
     if (streets.length) {
       let far: P | null = null, fd = 50;

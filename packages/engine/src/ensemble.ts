@@ -1435,7 +1435,12 @@ function rowFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: number 
       // offene Zeile (Städtebaujury A, Schlussrunde 15.12.2026): wo kein Hof von 1,5 × Traufhöhe entsteht, ein Riegel über die
       // Länge – an der Straße oder an der hinteren Kante –, die Gartenseite bleibt ganz offen
       if (len >= SLAB_MIN && f === inp.lo) {
-        for (const back of [false, true]) {
+        // die Gartenseite zur Sonne (Freiraumjury B, R15): eine Zeile mit dem Garten im Norden nur, wenn die andere Lage nicht geht
+        // (halbrund: hinten zu kurz für das Ziel) – erst die Lage mit Südgarten, dann die andere nur als Ersatz
+        const gsOf = (back: boolean) => dot(mul(nA, back ? -inward : inward), inp.site.sun.south);
+        let sunny = false;
+        for (const back of [false, true].sort((x, y) => gsOf(y) - gsOf(x))) {
+          if (gsOf(back) < -0.3 && sunny) continue;
           const ta = back ? tE + inward * (depth - w - 0.05) : tE + inward * 0.05, tb = ta + inward * w;
           // an gekrümmten Rändern von beiden Enden einkürzen, bis der Riegel in der Fläche liegt
           let sa = s0, sb = s1;
@@ -1447,6 +1452,7 @@ function rowFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: number 
           if (Math.abs(g1 - inp.target) > inp.target * TARGET_SOFT * 2) continue;
           const h1 = { ...house(rect(sa, sb, Math.min(ta, tb), Math.max(ta, tb)), back ? 1 : 0), floors: fz };
           out.push({ houses: [h1], gfa: g1 });
+          if (gsOf(back) >= -0.3) sunny = true;
         }
       }
       // Kamm: Straßenriegel über die ganze Länge in zwei bis vier Abschnitten, je Abschnitt ein Flügel nach hinten (Winkel);
