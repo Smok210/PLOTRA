@@ -2606,6 +2606,8 @@ export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): 
       for (const v of cornerAccents(inp, e0)) {
         const k = v.houses.find((h) => h.kind === 'point' && h.role.kind === 'corner' && !e0.houses.includes(h));
         if (!k || !sq.some((t) => dist(t.at, k.points[0]) <= 25)) continue;
+        /* ablesbar: das Eckhaus ist der höchste Punkt des Ensembles (Jury A, vier-strassen: 4 G über 3 G liest sich nicht) */
+        if (v.houses.some((h) => h !== k && h.floors >= k.floors)) continue;
         if (mainEnclosed(v.houses.map(asSiteBuilding)) < enc0 - 0.03) continue;
         /* Jury A: kein Eckhaus südlich der Mitte (es nähme ihr die Sonne) */
         const dl = sub(k.points[0], c), rl = Math.hypot(dl.x, dl.y) || 1;
