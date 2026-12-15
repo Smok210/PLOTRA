@@ -560,6 +560,92 @@ function closureFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: num
   return out;
 }
 
+/**
+ * Hofhausfolge und Kamm (Jury 15.12.2026, §12.18), je Straße:
+ * – tief: Vorderhaus an der Straße über die ganze Breite, dahinter Querzeilen im Abstand zweier Abstandsflächen (Höfe in die Tiefe);
+ * – lang: Straßenriegel, daran nach hinten Flügel im Takt (Kamm), Höfe zwischen den Flügeln.
+ * Geschosse und Anzahl bzw. Flügellänge nach dem Ziel; die Teile sind eigene Häuser (Riegel), am Kamm stoßen sie an.
+ */
+function rowFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: number }[] {
+  const any = inp.allowed.point || inp.allowed.slab || inp.allowed.L || !!inp.allowed.U;
+  if (any && !inp.allowed.slab) return [];
+  const out: { houses: EnsembleHouse[]; gfa: number }[] = [];
+  for (const [ei, e] of inp.site.edges.entries()) {
+    if (e.kind !== 'street') continue;
+    for (let f = inp.lo; f <= inp.hi; f++) {
+      const d = inp.setback(H(inp, f));
+      const raw = inp.areaFor(d, true);
+      if (!raw || raw.length < 3) continue;
+      const a = ensureCCW(raw);
+      const deg = e.dirDeg;
+      const dA = dirOf(deg), nA = nrmOf(deg);
+      const [t0, t1] = lateralRange(a, deg);
+      const inward = Math.abs(dot(e.a, nA) - t0) < Math.abs(dot(e.a, nA) - t1) ? 1 : -1;
+      const tE = inward > 0 ? t0 : t1, depth = t1 - t0;
+      const ss = a.map((p) => dot(p, dA));
+      const s0 = Math.min(...ss) + 0.05, s1 = Math.max(...ss) - 0.05, len = s1 - s0;
+      const w = depthFor(inp, deg), wB = depthFor(inp, norm180(deg + 90));
+      const gap = 2 * d + 1;
+      const P = (sv: number, tv: number) => add(mul(dA, sv), mul(nA, tv));
+      const rect = (sa: number, sb: number, ta: number, tb: number) => [P(sa, ta), P(sb, ta), P(sb, tb), P(sa, tb)];
+      const role = (k: number): Role => (k === 0 ? { kind: 'street', id: `zeile-strasse${ei}`, deg, at: mul(add(e.a, e.b), 0.5), edge: { a: e.a, b: e.b, half: e.half, normal: e.normal } } : { kind: 'fill', id: `zeile${ei}-${k}` });
+      const house = (q: V[], k: number, kind: HouseKind = 'slab'): EnsembleHouse => {
+        const m0 = mul(add(q[0], q[3]), 0.5), m1 = mul(add(q[1], q[2]), 0.5);
+        return { kind, bars: [q], points: [m0, m1], widths: [w], area: polygonArea(q), role: role(k), floors: f };
+      };
+      const ok = (hs: EnsembleHouse[]) => hs.every((h) => h.bars.every((q) => polygonInside(q, a, 0.2) && !inp.trees.some((t) => pointInPolygon(t, q))));
+      // Hofhausfolge: Zeilen über die Breite (Breite ≤ SLAB_MAX), so viele, wie das Ziel braucht
+      if (depth >= 2 * len && len >= SLAB_MIN && len <= SLAB_MAX * 1.2) {
+        const per = len * w * f;
+        const n = Math.round(inp.target / per);
+        if (n >= 2 && (n - 1) * (w + gap) + w <= depth + 0.01) {
+          const hs: EnsembleHouse[] = [];
+          for (let k = 0; k < n; k++) {
+            const ta = tE + inward * (k * (w + gap) + 0.05), tb = ta + inward * w;
+            hs.push(house(rect(s0, s1, Math.min(ta, tb), Math.max(ta, tb)), k));
+          }
+          if (ok(hs)) out.push({ houses: hs, gfa: n * per });
+        }
+      }
+      // Kamm: Straßenriegel über die ganze Länge in zwei bis vier Abschnitten, je Abschnitt ein Flügel nach hinten (Winkel);
+      // die Abschnitte stoßen aneinander, die Höfe zwischen den Flügeln öffnen sich nach hinten
+      if (len >= 2.5 * depth && depth >= w + LEG_MIN + 1) {
+        const minPitch = wB + Math.max(gap, 1.2 * H(inp, f));
+        // Flügel gleichmäßig von Ende zu Ende (3…5), Häuser dazwischen: Winkel, das letzte ein U
+        const nMax = Math.min(5, Math.floor((len - wB) / minPitch) + 1);
+        if (nMax < 3) continue;
+        // gleichmäßig oder mit großer Mitte und kleineren Randhöfen (Nutzer 14.12.2026: keine gleichwertigen Räume)
+        for (const fr of [Array.from({ length: nMax }, (_, k) => k / (nMax - 1)), [0, 0.24, 0.76, 1]]) {
+        const nW = fr.length;
+        if (nW > nMax && fr.length === 4) continue;
+        if ((fr[1] - fr[0]) * (len - wB) < minPitch) continue;
+        const LB = Math.min(depth - w - 0.2, (inp.target / f - len * w) / (nW * wB));
+        if (LB < LEG_MIN) continue;
+        const ta = tE + inward * 0.05, tb = ta + inward * w, ub = tb + inward * LB;
+        const xs = fr.map((x) => s0 + x * (len - wB));
+        const wingQ = (x: number) => rect(x, x + wB, Math.min(tb, ub), Math.max(tb, ub));
+        const hs: EnsembleHouse[] = [];
+        for (let k = 0; k < nW - 1; k++) {
+          const last = k === nW - 2;
+          const sa = xs[k], sb = last ? s1 : xs[k + 1];
+          const qa = rect(sa, sb, Math.min(ta, tb), Math.max(ta, tb));
+          const tc = (ta + tb) / 2;
+          if (last) {
+            const pts = [P(xs[k] + wB / 2, ub), P(xs[k] + wB / 2, tc), P(xs[nW - 1] + wB / 2, tc), P(xs[nW - 1] + wB / 2, ub)];
+            hs.push({ kind: 'U', bars: [qa, wingQ(xs[k]), wingQ(xs[nW - 1])], points: pts, widths: [w, wB, wB], area: polygonArea(qa) + 2 * polygonArea(wingQ(xs[k])), role: role(k), floors: f });
+          } else {
+            hs.push({ kind: 'L', bars: [qa, wingQ(xs[k])], points: [P(sb, tc), P(xs[k] + wB / 2, tc), P(xs[k] + wB / 2, ub)], widths: [w, wB], area: polygonArea(qa) + polygonArea(wingQ(xs[k])), role: role(k), floors: f });
+          }
+        }
+        const gfa = hs.reduce((t, h) => t + h.area * f, 0);
+        if (ok(hs) && Math.abs(gfa - inp.target) <= inp.target * TARGET_SOFT) out.push({ houses: hs, gfa });
+        }
+      }
+    }
+  }
+  return out;
+}
+
 /** Winkel an der Ecke P der bebaubaren Fläche, Schenkel entlang P→nx (Länge LA) und P→pv (LB); null, wenn zu kurz */
 function cornerFigure(inp: EnsembleInput, P: V, nx: V, pv: V, LA: number, LB: number): Omit<EnsembleHouse, 'role' | 'floors'> | null {
   const dA = mul(sub(nx, P), 1 / dist(P, nx)), dB = mul(sub(pv, P), 1 / dist(P, pv));
@@ -1143,7 +1229,7 @@ export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): 
     push(s.houses, s.gfa);
   }
   // offener Block aus Winkeln (§12.14) und Blockschluss zwischen Brandwänden (§12.17): geometrisch gesetzt
-  for (const v of [...blockFigures(inp), ...closureFigures(inp)]) {
+  for (const v of [...blockFigures(inp), ...closureFigures(inp), ...rowFigures(inp)]) {
     const { score, detail } = scoreBuildings(inp, v.houses.map(asSiteBuilding), v.houses.map((h) => h.floors), v.gfa, false);
     finals.push({ houses: v.houses, gfa: v.gfa, score, detail });
   }
