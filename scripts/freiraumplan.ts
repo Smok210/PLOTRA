@@ -1,0 +1,242 @@
+// Freiraumplan eines Ensembles (Dok. 121 §12.25, Jury 15.12.2026): Freiräume unabhängig von der Bewertung gemessen und gezeichnet.
+//   Mitte (größter Raum ≥ 6 m von Häusern, 3 m vom Rand, um 6 m zurückgewachsen), Randräume (weitere Räume ≥ 150 m²),
+//   Vorzone (Streifen ≤ 10 m an der Straße), Abstandsgrün/Wege (Rest).
+// Je Raum: Fläche, größter Kreis (Ø), Fassung (Anteil des Raumrands an Hauswänden), Besonnung am 21. März (50° N, 8–16 Uhr,
+// halbstündlich): Anteil der Fläche mit mindestens 2 Stunden Sonne – das Kriterium der BRE-Richtlinie für Freiflächen (≥ 50 %).
+type P = { x: number; y: number };
+export type PlanHouse = { bars: P[][]; floors: number };
+export type PlanSpace = { kind: 'mitte' | 'rand' | 'vorzone' | 'rest'; area: number; dia: number; sun2h: number; framed: number; centre: P };
+export type Plan = { spaces: PlanSpace[]; svg: string; free: number; zoneArea: number };
+
+const pip = (p: P, q: P[]) => {
+  let c = false;
+  for (let i = 0, j = q.length - 1; i < q.length; j = i++)
+    if (q[i].y > p.y !== q[j].y > p.y && p.x < ((q[j].x - q[i].x) * (p.y - q[i].y)) / (q[j].y - q[i].y) + q[i].x) c = !c;
+  return c;
+};
+const segD = (p: P, a: P, b: P) => {
+  const dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy;
+  const t = L > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / L)) : 0;
+  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+};
+/** Abstand entlang des Strahls o + t·d bis in das Vieleck (erste Kante), Infinity ohne Treffer */
+const rayIn = (o: P, d: P, q: P[]) => {
+  let best = Infinity;
+  for (let k = 0; k < q.length; k++) {
+    const a = q[k], b = q[(k + 1) % q.length];
+    const ex = b.x - a.x, ey = b.y - a.y;
+    const den = d.x * ey - d.y * ex;
+    if (Math.abs(den) < 1e-9) continue;
+    const wx = a.x - o.x, wy = a.y - o.y;
+    const t = (wx * ey - wy * ex) / den, u = (wx * d.y - wy * d.x) / den;
+    if (t > 0 && u >= 0 && u <= 1 && t < best) best = t;
+  }
+  return best;
+};
+
+export function freiraumPlan(
+  zone: P[],
+  streets: { a: P; b: P }[],
+  houses: PlanHouse[],
+  context: { polygon: P[]; height: number }[],
+  opts: { cell?: number; north?: P; fh?: { first: number; floor: number }; title?: string } = {},
+): Plan {
+  const cell = opts.cell ?? 1;
+  const fh = opts.fh ?? { first: 3.5, floor: 3 };
+  const north = opts.north ?? { x: 0, y: 1 };
+  const xs = zone.map((p) => p.x), ys = zone.map((p) => p.y);
+  const x0 = Math.min(...xs), y0 = Math.min(...ys);
+  const nx = Math.ceil((Math.max(...xs) - x0) / cell), ny = Math.ceil((Math.max(...ys) - y0) / cell);
+  const N = nx * ny;
+  const at = (k: number): P => ({ x: x0 + ((k % nx) + 0.5) * cell, y: y0 + (((k / nx) | 0) + 0.5) * cell });
+  const parts = houses.flatMap((h) => h.bars.map((q) => ({ q, H: fh.first + (h.floors - 1) * fh.floor })));
+  const obst = [...parts, ...context.map((c) => ({ q: c.polygon, H: c.height }))];
+  // 0 außen, 1 frei, 2 Haus
+  const g = new Uint8Array(N);
+  for (let k = 0; k < N; k++) {
+    const p = at(k);
+    if (!pip(p, zone)) continue;
+    g[k] = parts.some((o) => pip(p, o.q)) ? 2 : 1;
+  }
+  // Abstand zu Häusern (Chamfer 3-4 auf dem Raster) und zum Zonenrand (genau)
+  const dB = new Float32Array(N).fill(1e9);
+  for (let k = 0; k < N; k++) if (g[k] === 2) dB[k] = 0;
+  const a1 = cell, a2 = cell * Math.SQRT2;
+  for (let j = 0; j < ny; j++)
+    for (let i = 0; i < nx; i++) {
+      const k = j * nx + i;
+      if (i > 0) dB[k] = Math.min(dB[k], dB[k - 1] + a1);
+      if (j > 0) dB[k] = Math.min(dB[k], dB[k - nx] + a1);
+      if (i > 0 && j > 0) dB[k] = Math.min(dB[k], dB[k - nx - 1] + a2);
+      if (i < nx - 1 && j > 0) dB[k] = Math.min(dB[k], dB[k - nx + 1] + a2);
+    }
+  for (let j = ny - 1; j >= 0; j--)
+    for (let i = nx - 1; i >= 0; i--) {
+      const k = j * nx + i;
+      if (i < nx - 1) dB[k] = Math.min(dB[k], dB[k + 1] + a1);
+      if (j < ny - 1) dB[k] = Math.min(dB[k], dB[k + nx] + a1);
+      if (i < nx - 1 && j < ny - 1) dB[k] = Math.min(dB[k], dB[k + nx + 1] + a2);
+      if (i > 0 && j < ny - 1) dB[k] = Math.min(dB[k], dB[k + nx - 1] + a2);
+    }
+  const dE = new Float32Array(N), nearStreet = new Uint8Array(N);
+  for (let k = 0; k < N; k++) {
+    if (g[k] !== 1) continue;
+    const p = at(k);
+    let best = Infinity;
+    for (let i = 0; i < zone.length; i++) best = Math.min(best, segD(p, zone[i], zone[(i + 1) % zone.length]));
+    dE[k] = best;
+    const ds = Math.min(...streets.map((s) => segD(p, s.a, s.b)), Infinity);
+    // Vorzone: an der Straße und näher an ihr als an jedem Haus dahinter
+    nearStreet[k] = ds <= 10 && ds <= best + 0.01 && ds < dB[k] + 0.01 ? 1 : 0;
+  }
+  // Räume: Kerne (≥ 6 m von Häusern, ≥ 3 m vom Rand, keine Vorzone), Komponenten, um 6 m zurückgewachsen
+  const label = new Int32Array(N).fill(-1);
+  const comps: number[] = [];
+  for (let k0 = 0; k0 < N; k0++) {
+    const core = (k: number) => g[k] === 1 && !nearStreet[k] && dB[k] >= 6 && dE[k] >= 3;
+    if (!core(k0) || label[k0] >= 0) continue;
+    const id = comps.length;
+    let n = 0;
+    const st = [k0];
+    label[k0] = id;
+    while (st.length) {
+      const k = st.pop()!;
+      n++;
+      const i = k % nx;
+      for (const m of [i > 0 ? k - 1 : -1, i < nx - 1 ? k + 1 : -1, k - nx, k + nx]) if (m >= 0 && m < N && label[m] < 0 && core(m)) { label[m] = id; st.push(m); }
+    }
+    comps.push(n);
+  }
+  // zurückwachsen: Wellenfront über freie Zellen (ohne Vorzone) bis 6 m
+  const grow = new Float32Array(N).fill(Infinity);
+  let front: number[] = [];
+  for (let k = 0; k < N; k++) if (label[k] >= 0) { grow[k] = 0; front.push(k); }
+  for (let step = 1; step <= Math.round(6 / cell) && front.length; step++) {
+    const next: number[] = [];
+    for (const k of front) {
+      const i = k % nx;
+      for (const m of [i > 0 ? k - 1 : -1, i < nx - 1 ? k + 1 : -1, k - nx, k + nx])
+        if (m >= 0 && m < N && g[m] === 1 && !nearStreet[m] && label[m] < 0) { label[m] = label[k]; grow[m] = step; next.push(m); }
+    }
+    front = next;
+  }
+  const sizes = new Map<number, number>();
+  for (let k = 0; k < N; k++) if (label[k] >= 0) sizes.set(label[k], (sizes.get(label[k]) ?? 0) + 1);
+  const order = [...sizes.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id);
+  const kindOf = new Map<number, PlanSpace['kind']>();
+  order.forEach((id, r) => kindOf.set(id, r === 0 ? 'mitte' : sizes.get(id)! * cell * cell >= 150 ? 'rand' : 'rest'));
+  // Besonnung 21. März, 50° N: Deklination 0, Stundenwinkel 15° je Stunde
+  const lat = (50 * Math.PI) / 180;
+  const east = { x: north.y, y: -north.x };
+  const suns: { d: P; tan: number }[] = [];
+  for (let t = 8; t <= 16.001; t += 0.5) {
+    const h = ((t - 12) * 15 * Math.PI) / 180;
+    const alt = Math.asin(Math.cos(lat) * Math.cos(h));
+    if (alt <= 0.02) continue;
+    // Azimut von Süden, positiv nach Westen
+    const az = Math.atan2(Math.sin(h), Math.cos(h) * Math.sin(lat));
+    const south = { x: -north.x, y: -north.y };
+    const d = { x: south.x * Math.cos(az) - east.x * Math.sin(az), y: south.y * Math.cos(az) - east.y * Math.sin(az) };
+    suns.push({ d, tan: Math.tan(alt) });
+  }
+  const sunH = new Float32Array(N);
+  for (let k = 0; k < N; k++) {
+    if (g[k] !== 1) continue;
+    const p = at(k);
+    let n = 0;
+    for (const s of suns) {
+      let lit = true;
+      for (const o of obst) {
+        const t = rayIn(p, s.d, o.q);
+        if (t < Infinity && o.H > t * s.tan) { lit = false; break; }
+      }
+      if (lit) n++;
+    }
+    sunH[k] = n * 0.5;
+  }
+  // Kennwerte je Raum
+  type Acc = { kind: PlanSpace['kind']; n: number; sun: number; peak: number; edge: number; framedEdge: number; sx: number; sy: number };
+  const acc = new Map<string, Acc>();
+  const keyOf = (k: number) => (g[k] !== 1 ? null : nearStreet[k] ? 'vorzone' : label[k] >= 0 ? (kindOf.get(label[k]) === 'rest' ? 'rest' : `r${label[k]}`) : 'rest');
+  for (let k = 0; k < N; k++) {
+    const key = keyOf(k);
+    if (!key) continue;
+    const kind = key === 'vorzone' ? 'vorzone' : key === 'rest' ? 'rest' : kindOf.get(label[k])!;
+    const a = acc.get(key) ?? { kind, n: 0, sun: 0, peak: 0, edge: 0, framedEdge: 0, sx: 0, sy: 0 };
+    a.n++;
+    if (sunH[k] >= 2) a.sun++;
+    a.peak = Math.max(a.peak, Math.min(dB[k], dE[k] + (nearStreet[k] ? 10 : 0)));
+    const p = at(k);
+    a.sx += p.x;
+    a.sy += p.y;
+    const i = k % nx;
+    for (const m of [i > 0 ? k - 1 : -1, i < nx - 1 ? k + 1 : -1, k - nx, k + nx]) {
+      if (m < 0 || m >= N || keyOf(m) === key) continue;
+      a.edge++;
+      if (g[m] === 2) a.framedEdge++;
+    }
+    acc.set(key, a);
+  }
+  const spaces: PlanSpace[] = [...acc.values()].map((a) => ({
+    kind: a.kind,
+    area: a.n * cell * cell,
+    dia: 2 * a.peak,
+    sun2h: a.n ? a.sun / a.n : 0,
+    framed: a.edge ? a.framedEdge / a.edge : 0,
+    centre: { x: a.sx / a.n, y: a.sy / a.n },
+  }));
+  spaces.sort((a, b) => ['mitte', 'rand', 'vorzone', 'rest'].indexOf(a.kind) - ['mitte', 'rand', 'vorzone', 'rest'].indexOf(b.kind) || b.area - a.area);
+  const zoneArea = Math.abs(zone.reduce((s, p, i) => s + p.x * zone[(i + 1) % zone.length].y - zone[(i + 1) % zone.length].x * p.y, 0) / 2);
+  const free = spaces.reduce((s, x) => s + x.area, 0);
+
+  // Zeichnung
+  const pad = 14, W = nx * cell + 2 * pad, Hh = ny * cell + 2 * pad + 30;
+  const X = (x: number) => (x - x0 + pad).toFixed(1), Y = (y: number) => (ny * cell - (y - y0) + pad).toFixed(1);
+  const pts = (q: P[]) => q.map((p) => `${X(p.x)},${Y(p.y)}`).join(' ');
+  const FILL: Record<string, string> = { mitte: '#6fa86a', rand: '#a9cf8f', vorzone: '#d9d2c1', rest: '#e9efe2' };
+  const out: string[] = [];
+  for (const c of context) out.push(`<polygon points="${pts(c.polygon)}" fill="#ddd" stroke="#aaa" stroke-width="0.3"/>`);
+  for (let k = 0; k < N; k++) {
+    const key = keyOf(k);
+    if (!key) continue;
+    const kind = key === 'vorzone' ? 'vorzone' : key === 'rest' ? 'rest' : kindOf.get(label[k])!;
+    const p = at(k);
+    const shade = sunH[k] < 2 ? ' fill-opacity="0.55"' : '';
+    out.push(`<rect x="${X(p.x - cell / 2)}" y="${Y(p.y + cell / 2)}" width="${cell}" height="${cell}" fill="${FILL[kind]}"${shade}/>`);
+  }
+  // Schatten unter 2 h: Schraffur
+  for (let k = 0; k < N; k++) {
+    if (g[k] !== 1 || sunH[k] >= 2) continue;
+    const p = at(k);
+    out.push(`<line x1="${X(p.x - cell / 2)}" y1="${Y(p.y - cell / 2)}" x2="${X(p.x + cell / 2)}" y2="${Y(p.y + cell / 2)}" stroke="#556" stroke-width="0.12"/>`);
+  }
+  out.push(`<polygon points="${pts(zone)}" fill="none" stroke="#666" stroke-width="0.4" stroke-dasharray="2 1"/>`);
+  for (const s of streets) out.push(`<line x1="${X(s.a.x)}" y1="${Y(s.a.y)}" x2="${X(s.b.x)}" y2="${Y(s.b.y)}" stroke="#c00" stroke-width="1"/>`);
+  for (const h of houses) for (const q of h.bars) out.push(`<polygon points="${pts(q)}" fill="#3b3b3b" stroke="#3b3b3b" stroke-width="0.2"/>`);
+  for (const h of houses) {
+    const q = h.bars[0];
+    const c = q.reduce((s, p) => ({ x: s.x + p.x / q.length, y: s.y + p.y / q.length }), { x: 0, y: 0 });
+    out.push(`<text x="${X(c.x)}" y="${Y(c.y)}" font-size="3" fill="#fff" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif">${h.floors} G</text>`);
+  }
+  const fmt = (x: number) => Math.round(x).toLocaleString('de-DE');
+  const NAME: Record<string, string> = { mitte: 'Mitte', rand: 'Randraum', vorzone: 'Vorzone', rest: 'Abstandsgrün/Wege' };
+  for (const s of spaces) {
+    if (s.kind === 'rest' || s.area < 60) continue;
+    const t = s.kind === 'vorzone' ? `${NAME[s.kind]} ${fmt(s.area)} m²` : `${NAME[s.kind]} ${fmt(s.area)} m² · Ø ${fmt(s.dia)} m · ${Math.round(s.sun2h * 100)} % ≥ 2 h`;
+    out.push(`<text x="${X(s.centre.x)}" y="${Y(s.centre.y)}" font-size="2.6" text-anchor="middle" font-family="sans-serif" fill="#123" stroke="#fff" stroke-width="0.5" paint-order="stroke">${t}</text>`);
+  }
+  const m = spaces.find((s) => s.kind === 'mitte');
+  const sunAll = spaces.filter((s) => s.kind !== 'vorzone').reduce((t, s) => t + s.sun2h * s.area, 0) / Math.max(1, spaces.filter((s) => s.kind !== 'vorzone').reduce((t, s) => t + s.area, 0));
+  const foot1 = `${opts.title ?? ''} · Freifläche ${fmt(free)} m² (${Math.round((free / zoneArea) * 100)} %)`;
+  const foot2 = `Mitte ${m ? `${fmt(m.area)} m², Ø ${fmt(m.dia)} m, Fassung ${Math.round(m.framed * 100)} %` : '–'} · Sonne ≥ 2 h am 21.3.: ${Math.round(sunAll * 100)} % der Gartenflächen (BRE ≥ 50 %)`;
+  const fs = Math.min(3, W / 60);
+  out.push(`<text x="${pad}" y="${(ny * cell + 2 * pad + 6).toFixed(1)}" font-size="${fs.toFixed(2)}" font-family="sans-serif">${foot1}</text>`);
+  out.push(`<text x="${pad}" y="${(ny * cell + 2 * pad + 6 + fs * 1.4).toFixed(1)}" font-size="${fs.toFixed(2)}" font-family="sans-serif">${foot2}</text>`);
+  out.push(
+    `<g font-size="${(fs * 0.85).toFixed(2)}" font-family="sans-serif" transform="translate(${pad},${(ny * cell + 2 * pad + 8 + fs * 2.4).toFixed(1)}) scale(${(fs / 3).toFixed(3)})">` +
+      Object.entries(FILL).map(([k, c], i) => `<rect x="${i * 34}" y="0" width="4" height="3" fill="${c}"/><text x="${i * 34 + 5}" y="2.6" font-size="2.6">${NAME[k]}</text>`).join('') +
+      `<line x1="${4 * 34 + 8}" y1="3" x2="${4 * 34 + 12}" y2="0" stroke="#556" stroke-width="0.3"/><text x="${4 * 34 + 13}" y="2.6" font-size="2.6">unter 2 h Sonne (21.3.)</text></g>`,
+  );
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${(W * 5).toFixed(0)}" height="${(Hh * 5).toFixed(0)}" viewBox="0 0 ${W.toFixed(1)} ${Hh.toFixed(1)}"><rect width="100%" height="100%" fill="#fff"/>${out.join('')}</svg>`;
+  return { spaces, svg, free, zoneArea };
+}

@@ -3,9 +3,13 @@
 // Aufruf: npx tsx scripts/bench-ensemble.ts [--svg=<ordner>] [--only=<name>] [--project=<darmstadt.json>]
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { loadProject } from './projekt-laden.js';
+import { freiraumPlan, type PlanSpace } from './freiraumplan.js';
 const eng: any = await import(process.env.ENGINE || '../packages/engine/src/index.js');
 const arg = (k: string, d: string) => process.argv.find((x) => x.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d;
 const svgDir = arg('svg', '');
+const planDir = arg('plan', '');
+if (planDir) mkdirSync(planDir, { recursive: true });
+const planRows: { name: string; free: number; mitte: PlanSpace | null; rand: number; randArea: number; sun: number }[] = [];
 const only = arg('only', '');
 if (svgDir) mkdirSync(svgDir, { recursive: true });
 type P = { x: number; y: number };
@@ -63,10 +67,14 @@ for (const c of runs) {
   if (only && c.name !== only) continue;
   const got: { zone: P[]; r: any; g: any }[] = [];
   eng.setEnsembleSink((z: P[], r: any, g: any) => got.push({ zone: z, r, g }));
+  // Nordrichtung im Zonenrahmen (Freiraumplan, Sonne): aus dem Grundstückskontext der Zone
+  let northLocal: P | undefined;
+  eng.setSiteContextSink?.((sc: any) => { northLocal ??= { x: -sc.sun.south.x, y: -sc.sun.south.y }; });
   const t0 = performance.now();
   const res = eng.generateOnParcel(c.req ?? { generativeZone: c.zone, inputs, plotraObjects: [], contextBuildings: c.ctx, seed: 0, variation: 0, deferGarage: true });
   const tAll = performance.now() - t0;
   eng.setEnsembleSink(null);
+  eng.setSiteContextSink?.(null);
   const t1 = performance.now();
   eng.generateOnParcel(c.req ?? { generativeZone: c.zone, inputs, plotraObjects: [], contextBuildings: c.ctx, seed: 0, variation: 0, deferGarage: true });
   const tGen = performance.now() - t1;
@@ -84,6 +92,20 @@ for (const c of runs) {
       const top = Object.entries(e.detail as Record<string, number>).filter(([, v]) => v > 0.001).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, v]) => `${k} ${v.toFixed(3)}`).join(', ');
       console.log(`  ${e.score.toFixed(3)} GFZ ${(e.gfa / area).toFixed(2)} · ${e.houses.map((h: any) => `${h.role.kind}/${h.kind}×${h.floors}${h.area ? `(${h.area.toFixed(0)})` : ''}`).join(' + ')} · ${top}${e.detail.spaces ? ` · Räume ${e.detail.spaces}` : ''}`);
     }
+  }
+  // Freiraumplan (Dok. 121 §12.25): Platz 1 gemessen, unabhängig von der Bewertung
+  if (planDir && got.length && got[0].r.ensembles.length) {
+    const e = got[0].r.ensembles[0];
+    const streets = got[0].r.roles.filter((x: any) => x.edge && x.kind === 'street').map((x: any) => ({ a: x.edge.a, b: x.edge.b }));
+    const ctx = c.req ? [] : c.ctx.map((n: any) => ({ polygon: n.polygon, height: n.height }));
+    const pl = freiraumPlan(got[0].zone, streets, e.houses.map((h: any) => ({ bars: h.bars, floors: h.floors })), ctx, { title: `${c.name}, GFZ ${(e.gfa / area).toFixed(2)}`, ...(northLocal ? { north: northLocal } : {}) });
+    writeFileSync(`${planDir}/${c.name}.svg`, pl.svg);
+    const m = pl.spaces.find((x) => x.kind === 'mitte');
+    const gard = pl.spaces.filter((x) => x.kind !== 'vorzone');
+    const sun = gard.reduce((t, x) => t + x.sun2h * x.area, 0) / Math.max(1, gard.reduce((t, x) => t + x.area, 0));
+    const rand = pl.spaces.filter((x) => x.kind === 'rand');
+    console.log(`  Freiraum: ${Math.round((pl.free / pl.zoneArea) * 100)} % frei · Mitte ${m ? `${Math.round(m.area)} m² Ø ${Math.round(m.dia)} m Fassung ${Math.round(m.framed * 100)} % Sonne ${Math.round(m.sun2h * 100)} %` : '–'} · Randräume ${rand.length} (${Math.round(rand.reduce((t, x) => t + x.area, 0))} m²) · Gärten ≥ 2 h Sonne ${Math.round(sun * 100)} %`);
+    planRows.push({ name: c.name, free: pl.free / pl.zoneArea, mitte: m ?? null, rand: rand.length, randArea: rand.reduce((t, x) => t + x.area, 0), sun });
   }
   if (svgDir && got.length) {
     const z: P[] = got[0].zone;
@@ -136,4 +158,10 @@ for (const c of runs) {
     const rows = Math.ceil((1 + ens.length) / 2);
     writeFileSync(`${svgDir}/${c.name}.svg`, `<svg xmlns="http://www.w3.org/2000/svg" width="${2 * (W + 4) * 4}" height="${rows * (Hh + 4) * 4}" viewBox="0 0 ${2 * (W + 4)} ${rows * (Hh + 4)}"><rect width="100%" height="100%" fill="#fff"/>${panels.join('')}</svg>`);
   }
+}
+if (planDir && planRows.length) {
+  const pc = (x: number) => `${Math.round(x * 100)} %`;
+  const lines = ['| Fall | frei | Mitte m² | Ø Kreis | Fassung | Sonne Mitte | Randräume | Gärten ≥ 2 h |', '|---|---|---|---|---|---|---|---|'];
+  for (const r of planRows) lines.push(`| ${r.name} | ${pc(r.free)} | ${r.mitte ? Math.round(r.mitte.area) : '–'} | ${r.mitte ? Math.round(r.mitte.dia) + ' m' : '–'} | ${r.mitte ? pc(r.mitte.framed) : '–'} | ${r.mitte ? pc(r.mitte.sun2h) : '–'} | ${r.rand} (${Math.round(r.randArea)} m²) | ${pc(r.sun)} |`);
+  writeFileSync(`${planDir}/freiraum.md`, lines.join('\n') + '\n');
 }
