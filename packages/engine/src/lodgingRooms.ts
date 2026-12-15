@@ -776,6 +776,11 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
             try { ov = mpArea(polygonClipping.intersection(PQ(rm.ring), PQ(q))); } catch { ov = 0; }
             if (ov < 0.5 * rm.area) continue;
             rooms.splice(ri, 1);
+            // Befunde mit Raumverweis nachziehen (Dok. 121 §17, Wohnheim-Fünfeck: Flächenbefund zeigte danach auf ein Flurstück)
+            for (let k = findings.length - 1; k >= 0; k--) {
+              if (findings[k]!.room === ri) findings.splice(k, 1);
+              else if (findings[k]!.room > ri) findings[k]!.room--;
+            }
             for (let k = doors.length - 1; k >= 0; k--) if (pointInRing(doors[k]!.into, rm.ring) && doors[k]!.kind === 'innen') doors.splice(k, 1);
             for (let k = furniture.length - 1; k >= 0; k--) if (pointInRing(furniture[k]!.at, rm.ring)) furniture.splice(k, 1);
             for (let k = windows.length - 1; k >= 0; k--) if (pointInRing(windows[k]!.at, rm.ring)) windows.splice(k, 1);

@@ -80,18 +80,20 @@ const courtOf = (fps: any[]) => fps.reduce((s, f) => {
   const c = insetPolygon(pts.slice(0, -1), f.width / 2);
   return s + (c ? area(c.polygon) : 0);
 }, 0);
-const MIN: Record<string, number> = { office: 0.65, hotel: 0.54 };
+const MIN: Record<string, number> = { office: 0.65, hotel: 0.54, student: 0.47 };
 
-describe('Büro und Hotel auf jeder Geometrie (Dok. 121 §17)', () => {
+describe('Büro, Hotel und Wohnheim auf jeder Geometrie (Dok. 121 §17)', () => {
   for (const [n, poly] of Object.entries(SHAPES))
     it(n, () => {
-      for (const u of ['office', 'hotel']) {
+      for (const u of (process.env.USES ?? 'office,hotel,student').split(',')) {
         const m = measure({ poly, floors: 5 }, u);
+        if (process.env.PRINT) console.log('M', n, u, (m.eff*100).toFixed(0), m.units, m.furnished + '/' + m.rooms, m.simple, m.wardrobes + '/' + m.beds, m.findings.join(','));
+        if (process.env.PRINT) continue;
         expect(m.simple, `${n} ${u}: alle Teile mit Grundriss`).toBe(0);
         expect(m.eff, `${n} ${u}: NUF/BGF`).toBeGreaterThanOrEqual(MIN[u]!);
         expect(m.furnished, `${n} ${u}: jeder Aufenthaltsraum möbliert`).toBe(m.rooms);
         expect(m.findings, `${n} ${u}: keine Befunde`).toEqual([]);
-        if (u === 'hotel') expect(m.wardrobes, `${n}: Schrank in jedem Zimmer`).toBe(m.beds);
+        if (u !== 'office') expect(m.wardrobes, `${n}: Schrank in jedem Zimmer`).toBe(m.beds);
       }
     }, 900_000);
 });
