@@ -712,13 +712,45 @@ function setbackSolids(l: ScoredLayout, inputs: GenerateOnParcelInputs, sections
   const solids = l.buildings.map((b, i) => {
     const parts: SetbackBuilding['parts'] = [];
     const own: number[] = [];
-    b.blocks.forEach((bl, k) => {
-      const h = heightOf(sections?.[i]?.[k] ?? l.floors[i], inputs);
-      for (const p of mitredParts(bl.centerline, false, bl.widths?.length ? bl.widths : b.width)) {
-        parts.push({ quad: p.quad, height: h, roof: partRoof(inputs.roof, p.quad) });
-        own.push(k);
+    // Abschnitte, die an einem Knick der Mittellinie aneinanderstoßen (stumpfer Knick, Jury 15.12.2026): gemeinsam auf Gehrung
+    // schneiden wie das Gebäude selbst – rechtwinklige Enden je Abschnitt ließen außen einen Keil mit Wänden, die sich gegenüberstehen
+    const chain: { pts: V[]; ws: number[]; own: number[] } | null = (() => {
+      if (b.blocks.length < 2) return null;
+      const pts: V[] = [], ws: number[] = [], own: number[] = [];
+      let bent = false;
+      for (const [k, bl] of b.blocks.entries()) {
+        const c = bl.centerline;
+        if (c.length < 2) return null;
+        if (pts.length) {
+          if (dist(pts[pts.length - 1], c[0]) > 0.05) return null;
+          const a0 = pts[pts.length - 2], a1 = pts[pts.length - 1], c1 = c[1];
+          const u = norm(sub(a1, a0)), v = norm(sub(c1, c[0]));
+          if (Math.abs(u.x * v.y - u.y * v.x) > 0.05) bent = true;
+        } else pts.push(c[0]);
+        for (let j = 1; j < c.length; j++) {
+          if (dist(pts[pts.length - 1], c[j]) < 1e-6) continue;
+          const wl = bl.widths?.length ? bl.widths[Math.min(j - 1, bl.widths.length - 1)] : b.width;
+          pts.push(c[j]);
+          ws.push(wl);
+          own.push(k);
+        }
       }
-    });
+      return bent && pts.length === ws.length + 1 ? { pts, ws, own } : null;
+    })();
+    if (chain) {
+      mitredParts(chain.pts, false, chain.ws).forEach((p, j) => {
+        const k = chain.own[j];
+        parts.push({ quad: p.quad, height: heightOf(sections?.[i]?.[k] ?? l.floors[i], inputs), roof: partRoof(inputs.roof, p.quad) });
+        own.push(k);
+      });
+    } else
+      b.blocks.forEach((bl, k) => {
+        const h = heightOf(sections?.[i]?.[k] ?? l.floors[i], inputs);
+        for (const p of mitredParts(bl.centerline, false, bl.widths?.length ? bl.widths : b.width)) {
+          parts.push({ quad: p.quad, height: h, roof: partRoof(inputs.roof, p.quad) });
+          own.push(k);
+        }
+      });
     owner.push(own);
     const c = ensembleComplex.get(String(i));
     return { id: String(i), ...(group ? { group } : {}), ...(c ? { complex: c } : {}), parts };

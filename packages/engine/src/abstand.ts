@@ -783,10 +783,10 @@ export function checkSetbacks(
       if (oneBody(A.buildingId, B.buildingId)) {
         // Geschossstapel (Dok. 68): Flächen übereinanderliegender Wände desselben Gebäudes sind keine Hofsituation
         if ((A.base ?? 0) > 0.01 || (B.base ?? 0) > 0.01) continue;
-        // walls at > 75° to each other may overlap (inner corners); parallel walls (courtyards) may not
-        const da = norm(sub(A.polygon[1], A.polygon[0]));
-        const db = norm(sub(B.polygon[1], B.polygon[0]));
-        if (Math.abs(dot(da, db)) < cosExempt) continue;
+        // walls at > 75° to each other may overlap (inner corners); parallel walls (courtyards) may not. Maßgeblich ist der
+        // Öffnungswinkel zwischen den Wänden (180° − Winkel der Außennormalen, HBO § 6 Abs. 3): stumpfe Innenecken (Knick 160°,
+        // Kopf 139°) sind ebenso zulässig wie rechte – unzulässig nur Wände, die sich unter höchstens 75° gegenüberstehen
+        if (dot(A.normal, B.normal) > -cosExempt) continue;
         // walls of the same façade line pointing the same way never overlap meaningfully
         if (dot(A.normal, B.normal) > 0.9) continue;
       }
@@ -823,8 +823,7 @@ export function checkSetbacks(
       for (const a of areas) {
         if (oneBody(a.buildingId, e.buildingId)) {
           // Wände desselben Komplexes über Eck (> 75°) dürfen sich überdecken
-          const da = norm(sub(a.polygon[1], a.polygon[0])), de = norm(sub(e.polygon[1], e.polygon[0]));
-          if (Math.abs(dot(da, de)) < cosExempt || dot(a.normal, e.normal) > 0.9) continue;
+          if (dot(a.normal, e.normal) > -cosExempt) continue;
         }
         const ov = overlapArea(a.polygon, e.polygon);
         if (ov > tolArea) {

@@ -143,7 +143,8 @@ describe('Generator-Variante (ensembleVariant)', () => {
     for (const v of [1, 2]) {
       const res = generateOnParcel({ generativeZone: trapez, inputs: inputs(v), plotraObjects: [], contextBuildings: [], seed: 0, variation: 0, deferGarage: true } as never);
       const bs = res.plotraObjects.filter((o: { type: string }) => o.type === 'building');
-      expect(bs.length).toBeGreaterThan(1);
+      // Variante 1 ist der offene Ring (ein U, 15.12.2026): stumpfe Innenecken sind nach HBO zulässig, die Prüfung verwarf ihn früher
+      expect(bs.length).toBeGreaterThan(0);
       const gfa = bs.reduce((s: number, b: never) => s + (buildingTotals(b).gfa ?? 0), 0);
       expect(Math.abs(gfa / 8000 - 1.6)).toBeLessThan(0.08);
       expect(bs.reduce((s: number, b: never) => s + (buildingTotals(b).units ?? 0), 0)).toBeGreaterThan(50);

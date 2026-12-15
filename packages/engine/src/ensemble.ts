@@ -807,7 +807,8 @@ function headArmFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: num
         if (freeK >= 0) {
           // frei: so weit vom Kopf (und vom angebauten Arm), dass sich die Abstandsflächen nicht treffen
           const room = arms[freeK].max - L[freeK];
-          const clear = () => polygonDistance(bars[freeK], q2) >= d + dH && polygonDistance(bars[freeK], bars[1 - freeK]) >= 2 * d;
+          // 1 m Spielraum: der Generator teilt die Arme in Abschnitte und hält ihre Länge nicht auf den Meter genau
+          const clear = () => polygonDistance(bars[freeK], q2) >= d + dH + 1 && polygonDistance(bars[freeK], bars[1 - freeK]) >= 2 * d + 1;
           while (shift <= room && !clear()) {
             shift += 1;
             bars = mk(L);
@@ -1144,7 +1145,9 @@ function sideUFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: numbe
     const u = norm(sub(Q, P)), nn = { x: -u.y, y: u.x };
     const len = dist(P, Q);
     // Tiefe nach Orientierung (Nutzer 14.12.2026): Zeilen längs der Rückkante, Flügel quer dazu
-    const deg = norm180(Math.atan2(u.y, u.x) / DEG), w = depthFor(inp, deg), wq = depthFor(inp, norm180(deg + 90));
+    // der Generator baut ein U mit einer Tiefe für alle Schenkel (Mittellinie) – der Flügel bekommt die Tiefe der Zeilen, nur
+    // das frei stehende Querhaus im Hals die eigene
+    const deg = norm180(Math.atan2(u.y, u.x) / DEG), w = depthFor(inp, deg), wq = w, wG = depthFor(inp, norm180(deg + 90));
     const at = (s: number, t: number) => add(P, add(mul(u, s), mul(nn, t)));
     const box = (s0: number, s1: number, t0: number, t1: number) => ensureCCW([at(s0, t0), at(s1, t0), at(s1, t1), at(s0, t1)]);
     // Ausdehnung einer Zeile in der Tiefe t0..t1: die freie Strecke in der Fläche
@@ -1194,7 +1197,7 @@ function sideUFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: numbe
               const g0 = Math.min(dot(sub(G0, P), u), dot(sub(G1, P), u)), g1 = Math.max(dot(sub(G0, P), u), dot(sub(G1, P), u));
               // zuerst in der Flucht des Flügels (gemeinsame Kante), sonst an einer Seite des Halses
               // so breit wie der Flügel, im engen Hals schmaler (mindestens 11 m)
-              const wg = Math.min(wq, Math.floor((g1 - g0 - 1) * 4) / 4);
+              const wg = Math.min(wG, Math.floor((g1 - g0 - 1) * 4) / 4);
               if (wg < 11) continue;
               const xsG = [side === 0 ? e : e - wg, side === 0 ? e + wq - wg : e - wq, e - wg, e, g0 + 0.5, g1 - 0.5 - wg].filter((x) => x >= g0 + 0.4 && x + wg <= g1 - 0.4);
               gate = xsG.map((x) => box(x, x + wg, tS - Lg, tS)).find((q) => polygonInside(q, a, 0.2) && polygonDistance(q, row) >= gap) ?? null;
@@ -1224,7 +1227,7 @@ function sideUFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: numbe
                 { kind: 'U', bars: [backU, wing, row], points: [at(sB, w / 2), at(sw, w / 2), at(sw, T + w / 2), at(sR, T + w / 2)], widths: [w, wq, w], area: areaU - (stubOk ? polygonArea(stubOk) : 0), role, floors: fU },
               ];
               if (stubOk) houses.push({ kind: 'slab', bars: [stubOk], points: [at(side === 0 ? b0 : b1, w / 2), at(side === 0 ? sF : sN, w / 2)], widths: [w], area: polygonArea(stubOk), role: { ...role, id: `liegendesU${k}a` }, floors: fU });
-              if (gate) houses.push({ kind: 'slab', bars: [gate], points: [mid(gate[0], gate[3]), mid(gate[1], gate[2])], widths: [G === 1 ? w : Math.min(dist(gate[0], gate[1]), dist(gate[1], gate[2]))], area: polygonArea(gate), role: { kind: 'street', id: 'tor', deg: se.dirDeg, at: mid(se.a, se.b), edge: { a: se.a, b: se.b, half: se.half, normal: se.normal } }, floors: fG });
+              if (gate) houses.push({ kind: 'slab', bars: [gate], points: dist(gate[0], gate[1]) >= dist(gate[1], gate[2]) ? [mid(gate[0], gate[3]), mid(gate[1], gate[2])] : [mid(gate[0], gate[1]), mid(gate[3], gate[2])], widths: [Math.min(dist(gate[0], gate[1]), dist(gate[1], gate[2]))], area: polygonArea(gate), role: { kind: 'street', id: 'tor', deg: se.dirDeg, at: mid(se.a, se.b), edge: { a: se.a, b: se.b, half: se.half, normal: se.normal } }, floors: fG });
               out.push({ houses, gfa });
             }
           }
