@@ -5707,7 +5707,7 @@ const dict: Record<string, string> = {
   "From the digital development plan and checked.": "Del plan parcial digital y revisado.",
   "From the digital development plan (XPlanung) – please confirm.": "Del plan parcial digital (XPlanung): confírmelo.",
   "Open room boundary": "Línea divisoria (límite abierto)",
-  "For CAD, all in millimetres: site plan with plot, zones, buildings, parking, trees and street axes, plus one file per floor for every building – ground floor with its surroundings, walls filled, doors and windows as blocks. Together in one ZIP.": "Para CAD, todo en milímetros: plano de situación con parcela, zonas, edificios, aparcamiento, árboles y ejes de calle, más un archivo por planta de cada edificio – planta baja con su entorno, muros rellenos, puertas y ventanas como bloques. Juntos en un ZIP.",
+  "For CAD, all in millimetres: site plan with plot, zones, buildings, parking, trees and street axes, plus one file per floor and one with the surroundings for every building – walls filled, doors and windows as blocks. Together in one ZIP.": "Para CAD, todo en milímetros: plano de situación con parcela, zonas, edificios, aparcamiento, árboles y ejes de calle, más por cada edificio un archivo por planta y uno con el entorno – muros rellenos, puertas y ventanas como bloques. Juntos en un ZIP.",
   "Floor plans as in the site plan": "Plantas orientadas como el plano de situación",
   "Rotated and placed like the site plan; otherwise the building axis runs horizontally.": "Giradas y colocadas como en el plano de situación; si no, el eje del edificio queda horizontal.",
 };

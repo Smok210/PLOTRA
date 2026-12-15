@@ -95,7 +95,7 @@ let basementSource: FloorPlanBasement | null = null;
 export const setFloorPlanDetail = (fn: FloorPlanDetail | null): void => { detailSource = fn; };
 export const setFloorPlanGround = (fn: FloorPlanGround | null): void => { groundSource = fn; };
 export const setFloorPlanBasement = (fn: FloorPlanBasement | null): void => { basementSource = fn; };
-/** Umgebung fürs EG (Lageplan + Kartendaten), vom Arbeitsbereich gesetzt; lädt Straßenachsen nach */
+/** Umgebung der Grundrisse (Lageplan + Kartendaten), vom Arbeitsbereich gesetzt; lädt Straßenachsen nach */
 let envSource: (() => Promise<SiteEnv | null>) | null = null;
 export const setFloorPlanEnv = (fn: (() => Promise<SiteEnv | null>) | null): void => { envSource = fn; };
 /** Umgebung des Arbeitsbereichs, null ohne Quelle oder bei Fehler (der Export geht dann ohne) */
@@ -114,11 +114,14 @@ export interface FloorPlanOptions {
   detail?: FloorPlanDetail | readonly PlanItem[];
   basement?: BasementPlan | null;
   ground?: FloorPlanGround | null;
-  /** Umgebung im EG (Grundstück, Straßen, Nachbarn …); fehlt = ohne */
+  /** Umgebung (Grundstück, Straßen, Nachbarn …) als eigene Datei; fehlt = ohne */
   env?: SiteEnv | null;
 }
 
-export interface FloorFile { floor: number; tag: string; data: string }
+export interface FloorFile { /** null = Umgebung */ floor: number | null; tag: string; data: string }
+
+/** Dateikürzel der Umgebung */
+export const ENV_TAG = 'Umgebung';
 
 /** Kürzel eines Geschosses im Dateinamen: UG1, EG, OG1 … */
 export const floorTag = (f: number): string => (f < 0 ? `UG${-f}` : f === 0 ? 'EG' : `OG${f}`);
@@ -133,16 +136,19 @@ export function floorPlanFiles(b: BuildingObject, o: FloorPlanOptions = {}): Flo
   const floors = o.floors ?? 'all';
   const list = floors === 'all' ? [...(basement?.levels ?? []).map((l) => -l.level).sort((x, y) => x - y), ...unitFloors(b)] : floors;
   const out: FloorFile[] = [];
+  // Umgebung als eigene Datei (in Vectorworks eine eigene Konstruktionsebene, Nutzer 15.12.2026), in der Lage der Grundrisse
+  if (o.env) {
+    const fd = new FloorDraw(b, !!o.site, label);
+    fd.environment(o.env);
+    if (!fd.empty) out.push({ floor: null, tag: ENV_TAG, data: fd.write() });
+  }
   for (const f of list) {
     const fd = new FloorDraw(b, !!o.site, label);
     if (f < 0) {
       const lv = basement?.levels.find((l) => l.level === -f);
       if (!lv) continue;
       fd.basement(lv, ground?.(b, f) ?? []);
-    } else {
-      if (f === 0 && o.env) fd.environment(o.env);
-      if (!fd.floor(f, f === 0 ? (ground?.(b, 0) ?? []) : [], detail(b, f))) continue;
-    }
+    } else if (!fd.floor(f, f === 0 ? (ground?.(b, 0) ?? []) : [], detail(b, f))) continue;
     out.push({ floor: f, tag: floorTag(f), data: fd.write() });
   }
   return out;
@@ -265,7 +271,8 @@ class FloorDraw {
     const dx = p.x - t.position.x, dy = p.y - t.position.y;
     return this.P({ x: dx * c - dy * s, y: dx * s + dy * c });
   };
-  /** Umgebung (EG): Lageplan-Objekte außer diesem Haus, Straßenachsen, Flurstücke, Bäume; gleiche Klassen wie im Lageplan */
+  get empty() { return !this.ents.length && !this.under.length && !this.walls.size; }
+  /** Umgebung: Lageplan-Objekte außer diesem Haus, Straßenachsen, Flurstücke, Bäume; gleiche Klassen wie im Lageplan */
   environment(env: SiteEnv) {
     const { ents, layers } = siteEntities(env, this.W, { skip: new Set([this.b.id]) });
     this.under.push(...ents);

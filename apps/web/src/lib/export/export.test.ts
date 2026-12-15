@@ -109,6 +109,9 @@ describe('dxf', () => {
     const model = sitePlanModel([b as unknown as PlotraObject, { id: 'nb', type: 'building', footprint: sq(80, 0, 10), transformation: T, properties: { isVisible: true, isLocked: false }, detailing: { type: 'volume', height: 9, functionId: 'f' } } as unknown as PlotraObject], {});
     const env = { model, roads: [{ line: [{ x: -2000, y: 30 }, { x: 2000, y: 30 }], name: 'Leipziger Straße' }], parcels: [{ polygons: [[[{ x: -20, y: -20 }, { x: 70, y: -20 }, { x: 70, y: 20 }, { x: -20, y: 20 }]]] }], context: true };
     const eg = floorPlanFiles(b, { floors: [0, 1], label: (s) => s, detail: [], basement: null, ground: null, env });
+    // eigene Datei vor den Geschossen (eigene Konstruktionsebene), die Geschosse ohne Umgebung
+    expect(eg.map((f) => f.tag)).toEqual(['Umgebung', 'EG', 'OG1']);
+    expect(eg[1]!.data).not.toContain('HK_');
     const egRecs = scanDxf(eg[0]!.data);
     expect(entitiesOn(egRecs, 'LWPOLYLINE', 'HK_STRASSENACHSE').length).toBe(1);
     expect(egRecs.some((r) => r.type === 'TEXT' && r.codes.some(([c, v]) => c === 1 && v.includes('Leipziger')))).toBe(true);
@@ -117,8 +120,6 @@ describe('dxf', () => {
     // beschnitten auf das Szenario mit Rand: keine Koordinate weit draußen
     const xs = entitiesOn(egRecs, 'LWPOLYLINE', 'HK_STRASSENACHSE')[0]!.codes.filter(([c]) => c === 10).map(([, v]) => Math.abs(parseFloat(v)));
     expect(Math.max(...xs)).toBeLessThan(300_000);
-    // nur das EG bekommt die Umgebung
-    expect(eg[1]!.data).not.toContain('HK_STRASSENACHSE');
     // Lageplan in Millimetern (R2000) wie die Grundrisse
     expect(parseDxf(sitePlanDXF(model, { roads: env.roads })).unitToMetre).toBe(0.001);
     const dxf = files[0]!.data;

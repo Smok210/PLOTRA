@@ -5707,7 +5707,7 @@ const dict: Record<string, string> = {
   "From the digital development plan and checked.": "Uit het digitale bestemmingsplan en gecontroleerd.",
   "From the digital development plan (XPlanung) – please confirm.": "Uit het digitale bestemmingsplan (XPlanung) – graag bevestigen.",
   "Open room boundary": "Scheidingslijn (open ruimtegrens)",
-  "For CAD, all in millimetres: site plan with plot, zones, buildings, parking, trees and street axes, plus one file per floor for every building – ground floor with its surroundings, walls filled, doors and windows as blocks. Together in one ZIP.": "Voor CAD, alles in millimeters: situatie met perceel, zones, gebouwen, parkeren, bomen en straatassen, plus per gebouw één bestand per verdieping – begane grond met omgeving, wanden gevuld, deuren en ramen als blokken. Samen in één ZIP.",
+  "For CAD, all in millimetres: site plan with plot, zones, buildings, parking, trees and street axes, plus one file per floor and one with the surroundings for every building – walls filled, doors and windows as blocks. Together in one ZIP.": "Voor CAD, alles in millimeters: situatie met perceel, zones, gebouwen, parkeren, bomen en straatassen, plus per gebouw één bestand per verdieping en één met de omgeving – wanden gevuld, deuren en ramen als blokken. Samen in één ZIP.",
   "Floor plans as in the site plan": "Plattegronden georiënteerd als de situatie",
   "Rotated and placed like the site plan; otherwise the building axis runs horizontally.": "Gedraaid en geplaatst als in de situatie; anders ligt de gebouwas horizontaal.",
 };

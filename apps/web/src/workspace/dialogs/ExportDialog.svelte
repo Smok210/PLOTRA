@@ -71,7 +71,7 @@
       title: 'Plans and tables',
       icon: 'cad',
       formats: [
-        { id: 'dxf-site', title: 'Site plan and floor plans', ext: 'DXF', desc: 'For CAD, all in millimetres: site plan with plot, zones, buildings, parking, trees and street axes, plus one file per floor for every building \u2013 ground floor with its surroundings, walls filled, doors and windows as blocks. Together in one ZIP.', icon: 'cad', context: true },
+        { id: 'dxf-site', title: 'Site plan and floor plans', ext: 'DXF', desc: 'For CAD, all in millimetres: site plan with plot, zones, buildings, parking, trees and street axes, plus one file per floor and one with the surroundings for every building \u2013 walls filled, doors and windows as blocks. Together in one ZIP.', icon: 'cad', context: true },
         { id: 'svg-site', title: 'Site plan', ext: 'SVG', desc: 'Vector drawing for Illustrator, Affinity or InDesign.', icon: 'potential', context: true },
         { id: 'excel', title: 'Key figures and lists', ext: 'XLSX', desc: 'Four sheets: key figures, unit mix, one row per building, one row per apartment.', icon: 'table' }
       ]
