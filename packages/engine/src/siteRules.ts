@@ -73,6 +73,7 @@ export const SITE_RULES: readonly SiteRule[] = [
   { id: 'E4', group: 'E', tier: 'S1', weight: 0.01, needs: ['street'], title: 'Auftakt am Gebietszugang' },
   { id: 'E5', group: 'E', tier: 'S1', weight: 0.03, ramp: { at: 0, width: 0.5, unit: 'Anteil Häuser ohne gemeinsame Flucht' }, needs: [], derived: true, title: 'Häuser teilen Fluchten untereinander oder mit der Straße (kein Streuen)' },
   { id: 'C10', group: 'C', tier: 'S2', weight: 0.02, needs: [], derived: true, title: 'Güte der Mitte: je gefasster und kompakter der größte Raum, desto besser (stetig, entscheidet unter sonst gleichen Ensembles)' },
+  { id: 'E10', group: 'E', tier: 'S1', weight: 0.03, needs: [], derived: true, title: 'Bauteile an der Grenze parallel oder stirnseitig, keine Keile (Jury 15.12.2026)' },
   { id: 'E9', group: 'E', tier: 'S1', weight: 0.03, needs: [], derived: true, title: 'Winkel ohne Stummel: kurzer Schenkel ≥ 35 % des langen und ≥ 18 m bis zum Knie (Jury 15.12.2026)' },
   { id: 'C9', group: 'C', tier: 'S1', weight: 0.04, needs: [], derived: true, title: 'keine Häuser als Inseln in der Mitte: Häuser stehen am Rand oder an anderen Häusern (Nutzer 14.12.2026)' },
   { id: 'E8', group: 'E', tier: 'S1', weight: 0.04, needs: [], derived: true, title: 'kein zu kleines Haus im Ensemble (Masse, Nutzer 14.12.2026)' },
@@ -526,7 +527,9 @@ let ACTIVE_FACTORS: Record<RuleGroup, number> = GROUP_FACTORS.targets;
 let ACTIVE_BOUND = 0;
 let ACTIVE_FH = { first: 3, floor: 3 };
 /** Regeln, die `siteTerms` rechnet */
-const S1_RULES = ['A1', 'A2', 'A3', 'A5', 'B1', 'B5', 'B7', 'C7', 'D2', 'D4', 'E1', 'E3', 'E5', 'E6', 'E7', 'E8', 'E9', 'C9'];
+const S1_RULES = ['A1', 'A2', 'A3', 'A5', 'B1', 'B5', 'B7', 'C7', 'D2', 'D4', 'E1', 'E3', 'E5', 'E6', 'E7', 'E8', 'E9', 'E10', 'C9'];
+/** E10: Bauteile, deren Mitte näher als so viel (m) an einer Zonenkante liegt, gelten als „an der Grenze“ */
+const EDGE_NEAR = 20;
 /** E9: kürzester Winkelschenkel, Achse bis Knie (m) */
 const LEG_SHORT = 18;
 const RULE = new Map(SITE_RULES.map((r) => [r.id, r]));
@@ -790,6 +793,33 @@ export function siteTerms(buildings: readonly SiteBuilding[], floors: readonly n
     // Köpfe (Vielecke) sind Türme: kleine Grundfläche ist dort gewollt
     const small = areas.filter((a, i) => buildings[i].shape !== 'polygon' && a < Math.max(SMALL_HOUSE, 0.4 * med)).length;
     add('E8', small / Math.max(1, buildings.length - 1));
+  }
+  // E10 an der Grenze parallel (Jury 15.12.2026): ein Bauteil nah an einer Zonenkante steht parallel zu ihr oder stirnseitig
+  // (rechtwinklig), nicht schräg – sonst bleiben Keile zwischen Haus und Grenze
+  {
+    let bad = 0, nP = 0;
+    for (const b of buildings) {
+      if (b.shape === 'point' || b.shape === 'polygon') continue;
+      for (const p of b.parts) {
+        const q = p.quad;
+        let best: SiteEdge | null = null, bd = Infinity;
+        // nächste Kante von der Mitte des Bauteils aus (an Ecken berühren die Ecken beide Kanten)
+        const m = { x: q.reduce((t, v) => t + v.x, 0) / q.length, y: q.reduce((t, v) => t + v.y, 0) / q.length };
+        for (const e of c.edges) {
+          const dd = distPointSegment(m, e.a, e.b);
+          if (dd < bd) [bd, best] = [dd, e];
+        }
+        if (!best || bd > EDGE_NEAR) continue;
+        nP++;
+        const pd = (Math.atan2(p.dir.y, p.dir.x) * 180) / Math.PI;
+        let dlt = Math.abs((((pd - best.dirDeg) % 180) + 180) % 180);
+        dlt = Math.min(dlt, 180 - dlt);
+        // 0° parallel, 90° stirnseitig: beides gut; dazwischen schräg
+        const off = Math.min(dlt, 90 - dlt);
+        bad += clamp01((off - 4) / 8);
+      }
+    }
+    if (nP) add('E10', bad / nP);
   }
   // E9 Winkel ohne Stummel (Jury 15.12.2026): kurzer Schenkel (Achse bis Knie) mindestens 35 % des langen und LEG_SHORT m
   {
