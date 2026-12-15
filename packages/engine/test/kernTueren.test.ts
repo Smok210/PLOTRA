@@ -1,3 +1,4 @@
+import polygonClipping from 'polygon-clipping';
 /**
  * Prüfstand Kerne Hotel/Wohnheim/Büro (Nutzer 15.12.2026, Hotel-L: „Der Kern erschließt gar nichts. Von der Treppe führt die Tür in den
  * Aufzugsschacht. Die Türen zu den Mittelfluren kollidieren mit einer Wand“):
@@ -164,6 +165,19 @@ describe('Hochhaus über 60 m: zwei Kerne', () => {
 
 // Hochhaus-Zentralkern K8 (Dok. 121): massives Büro-Hochhaus 40 × 40 m → Ring in Bürotiefe um zwei Hochhauskern-Hälften, Ringflur am
 // Kern, Büros zur Fassade; jede Kerntür im Vorraum
+/** Flurstücke: ein zusammenhängender Flur (Vereinigung ein Polygon ohne Loch), Summe der Flächen = Fläche der Vereinigung, reicht bis zur Fassade */
+function corridorsClean(corr: { ring: { x: number; y: number }[]; area: number }[]): { w: number; h: number } {
+  const P = (r: { x: number; y: number }[]): [number, number][][] => [r.map((p) => [Math.round(p.x * 1e3) / 1e3, Math.round(p.y * 1e3) / 1e3] as [number, number])];
+  const u = polygonClipping.union(P(corr[0]!.ring), ...corr.slice(1).map((r) => P(r.ring)));
+  const ar = (ring: [number, number][]) => { let a = 0; for (let i = 0; i < ring.length - 1; i++) a += ring[i]![0] * ring[i + 1]![1] - ring[i + 1]![0] * ring[i]![1]; return Math.abs(a) / 2; };
+  const uArea = u.reduce((t, poly) => t + poly.reduce((v, ring, k) => v + (k ? -1 : 1) * ar(ring), 0), 0);
+  expect(u.length, 'Flur zusammenhängend').toBe(1);
+  expect(Math.abs(corr.reduce((t, r) => t + r.area, 0) - uArea), 'keine Überlappung').toBeLessThan(0.3);
+  // an den Ecken offen (Nutzer 15.12.2026): der Flur reicht über den Kernumriss hinaus bis nahe an die Fassade – Eckeinheiten liegen am Flur
+  const xs = corr.flatMap((r) => r.ring.map((p) => p.x)), ys = corr.flatMap((r) => r.ring.map((p) => p.y));
+  return { w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) } as never;
+}
+
 describe('Büro-Hochhaus mit Zentralkern K8', () => {
   for (const [w, h] of [[40, 40], [40, 48], [36, 36]] as const)
     it(`${w} × ${h} m, 12 Geschosse`, () => {
@@ -177,13 +191,9 @@ describe('Büro-Hochhaus mit Zentralkern K8', () => {
       for (const f of fits) expect(f.pattern).toBe('hochhaus');
       for (const [bi, L] of lays) checkLayout(L, `K8 ${w}x${h}:${bi}`);
       for (const L of lays.values()) expect(L.findings.filter((f) => f.kind !== 'asrMove')).toEqual([]);
-      // Büro: Ringflur geschlossen, ohne Kerben an den Ecken
-      const corr = [...lays.values()].flatMap((L) => L.rooms).filter((r) => r.kind === 'corridor');
-      const xs = corr.flatMap((r) => r.ring.map((p) => p.x)), ys = corr.flatMap((r) => r.ring.map((p) => p.y));
-      const bw = Math.max(...xs) - Math.min(...xs), bh = Math.max(...ys) - Math.min(...ys);
-      const ringA = corr.reduce((t, r) => t + r.area, 0);
-      const core = b.detailing.meshDatas.filter((m: any) => m.properties.type === 'staircase').reduce((t: number, m: any) => t + m.properties.footprintArea, 0);
-      expect(Math.abs(ringA - (bw * bh - core))).toBeLessThan(1);
+      // Büro: Flure zusammenhängend, ohne Kerben, an den Ecken offen bis zur Fassade (Eckeinheiten erreichbar)
+      const ext = corridorsClean([...lays.values()].flatMap((L) => L.rooms).filter((r) => r.kind === 'corridor'));
+      expect(Math.min(ext.w, ext.h)).toBeGreaterThan(Math.min(w, h) - 2);
       // Bruttofläche je Geschoss = ganze Platte (Kern eingeschlossen)
       const gfa = b.detailing.meshDatas.filter((m: any) => m.properties.type === 'GFA' && m.properties.floorIndex === 3).reduce((t: number, m: any) => t + m.properties.grossFloorArea, 0);
       expect(Math.abs(gfa - w * h) / (w * h)).toBeLessThan(0.03);
@@ -200,14 +210,9 @@ describe('Büro-Hochhaus mit Zentralkern K8', () => {
       for (const L of lays.values()) expect(L.findings).toEqual([]);
       const rooms = [...lays.values()].flatMap((L) => L.rooms).filter((r) => r.kind === 'guest' || r.kind === 'student');
       expect(rooms.length).toBeGreaterThanOrEqual(20);
-      // Ringflur geschlossen (Nutzer 15.12.2026: „Versätze oder Löcher“): Flurfläche = Kern um die Flurbreite erweitert minus Kern,
-      // ohne Überlappung
-      const corr = [...lays.values()].flatMap((L) => L.rooms).filter((r) => r.kind === 'corridor');
-      const area = corr.reduce((t, r) => t + r.area, 0);
-      const cw = use === 'hotel' ? 1.8 : 2.5;
-      const core = b.detailing.meshDatas.filter((m: any) => m.properties.type === 'staircase').reduce((t: number, m: any) => t + m.properties.footprintArea, 0);
-      const side = Math.sqrt(core);
-      expect(Math.abs(area - ((side + 2 * cw) ** 2 - core))).toBeLessThan(1);
+      // Flure am Zentralkern (Nutzer 15.12.2026): zusammenhängend, ohne Lücken oder Überlappung, an den Ecken offen bis zur Fassade
+      const ext = corridorsClean([...lays.values()].flatMap((L) => L.rooms).filter((r) => r.kind === 'corridor'));
+      expect(Math.min(ext.w, ext.h)).toBeGreaterThan(32);
     });
   // Treppenräume diagonal (weit auseinander), Aufzugsgruppe mit der Höhe
   for (const use of ['office', 'hotel'] as const)

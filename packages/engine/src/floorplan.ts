@@ -3498,7 +3498,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     const kinds: ModuleKind[] = [];
     const route: number[] = [];
     const stich: number[] = [];
-    const segs: (LodgingSegment & { st: Strip; x0: number; y0: number; y1: number; realLen?: number; side: number; dark?: boolean; cornerRoom?: boolean })[] = [];
+    const segs: (LodgingSegment & { st: Strip; x0: number; y0: number; y1: number; realLen?: number; side: number; dark?: boolean })[] = [];
     /** Flur (Mittelflur) je Strip ohne Laubengang, ohne Kerne, die ihn überdecken – Grundrisse der Zimmer (lodgingRooms.ts) */
     const corr: Piece[] = [];
     for (const st of strips) {
@@ -3506,15 +3506,14 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
       const [a0, a1] = access(st);
       /** Kerne, die den Flur sperren: der Flur weicht in das Zimmerband gegenüber aus (Zimmer dort flacher, Prüfstand Knick 15.12.2026) */
       const blockers: { x0: number; x1: number; side: number }[] = [];
-      /** Zentralkern: Eckzimmer am Strip-Ende (der Strip besitzt die Ecke) ab xCut, der Flur endet dort am Flur des nächsten Arms */
-      const kTurnL = lodgingEinbund ? stripTurn(strips, strips.indexOf(st)) : null;
-      const xCutL = kTurnL ? st.len - kTurnL.next.w + spec.corridor : null;
+      // Zentralkern: Flurring an den Ecken offen (Nutzer 15.12.2026: „Flurring nicht schließen, da sonst die Eckeinheiten nicht
+      // erreichbar sind“) – der Flur läuft bis zur Fassade, die Eckeinheiten liegen an ihm
       if (!galleryRects.some((r) => r.strip === st) && a1 - a0 > 0.5) {
         // Zentralkern: an der Abschnittsfuge (Stirn < 1 m) läuft der Flur durch
         // nach einer Ecke im Abschnitt (Gehrung): der Flur beginnt an der Kernseite des vorigen Arms, ohne Scherung (sonst Dreieck über
         // dem Flurstück des vorigen Arms, der die Ecke besitzt)
         const kPrev = lodgingEinbund && strips.indexOf(st) > 0 ? stripTurn(strips, strips.indexOf(st) - 1) : null;
-        const xa = kPrev ? st.startFace + 0.002 : lodgingEinbund && st.startFace < 1 ? 0 : st.startFace, xb = xCutL ?? (lodgingEinbund && st.endFace < 1 ? st.len : st.len - st.endFace);
+        const xa = kPrev ? st.startFace + 1e-5 : lodgingEinbund && st.startFace < 1 ? 0 : st.startFace, xb = lodgingEinbund && st.endFace < 1 ? st.len : st.len - st.endFace;
         // nur Kerne, die den Flur sperren (Restbreite < 1,0 m); ragt ein Kern nur hinein, läuft der Flur vorbei (Kern im Grundriss gekürzt)
         const cuts = layout.cores.filter((c) => c.strip === st && c.y0 < a1 - 1e-3 && c.y1 > a0 + 1e-3 && Math.max(c.y0 - a0, a1 - c.y1) < 1.0).map((c) => [Math.max(xa, c.x0), Math.min(xb, c.x1)] as const).sort((p, q) => p[0] - q[0]);
         let x = xa;
@@ -3556,7 +3555,6 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
           ...layout.cores.filter((c) => c.strip === st && c.y0 < y1 - 1e-3 && c.y1 > y0 + 1e-3).map((c) => [Math.max(xa, c.x0), Math.min(xb, c.x1)] as const),
           ...byp.map((b) => [b.x0, b.x1] as const),
           ...myJoins.map((j) => [j.c0, j.c1] as const),
-          ...(xCutL !== null ? [[xCutL, xb] as const] : []),
         ]
           .filter(([c0, c1]) => c1 > c0)
           .sort((p, q) => p[0] - q[0]);
@@ -3575,11 +3573,6 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
             segs.push({ len: shallow ? 0 : c0 - x, coreSide, st, x0: x, y0, y1, side, ...(shallow ? { realLen: c0 - x } : {}), ...(scale !== undefined ? { scale } : {}) });
           }
           x = Math.max(x, c1);
-        }
-        // Zentralkern: Eckzimmer über Zimmer- und Flurtiefe, Tür am Flurende (Richtung Strip-Anfang)
-        if (xCutL !== null && xb - xCutL > 2.5) {
-          const cy0 = side > 0 ? y0 : a0, cy1 = side > 0 ? a1 : y1;
-          segs.push({ len: 0, coreSide: null, st, x0: xCutL, y0: cy0, y1: cy1, side, realLen: xb - xCutL, cornerRoom: true });
         }
         // verdeckte Strecke: Nebenräume links und rechts des Querflurs (ohne Fenster)
         for (const j of myJoins) {
@@ -3614,9 +3607,8 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     segs.forEach((sg, i) => {
       // Richtung Zimmer → Flur (Grad im Objektsystem): Querrichtung des Strips zur Flurseite
       const n = sub(stripPoint(sg.st, sg.x0, 1), stripPoint(sg.st, sg.x0, 0));
-      const ax = sub(stripPoint(sg.st, sg.x0, 0), stripPoint(sg.st, sg.x0 + 1, 0));
-      const ang = sg.cornerRoom ? (Math.atan2(ax.y, ax.x) * 180) / Math.PI : (Math.atan2(n.y * sg.side, n.x * sg.side) * 180) / Math.PI;
-      const d = sg.realLen !== undefined ? { widths: [sg.realLen], kinds: [(sg.cornerRoom ? 'Room' : 'Service') as ModuleKind] } : div[i]!;
+      const ang = (Math.atan2(n.y * sg.side, n.x * sg.side) * 180) / Math.PI;
+      const d = sg.realLen !== undefined ? { widths: [sg.realLen], kinds: ['Service' as ModuleKind] } : div[i]!;
       let x = sg.x0;
       d.widths.forEach((w, j) => {
         const kind = d.kinds[j]!;
@@ -3753,18 +3745,8 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
       });
       // Einbund am Zentralkern (K8): der Strip besitzt die Ecke an seinem Ende – sein Flur endet am Flur des nächsten Arms, die Ecke
       // wird Eckbüro (sonst liefe jeder Flur bis zur Fassade und zerschnitte das Eckfeld)
-      const kTurn = officeEinbund ? stripTurn(strips, strips.indexOf(u.st)) : null;
-      const corr = u.zones.find((q) => q.kind === 'Corridor');
-      // bis zur Außenkante des Flurs im nächsten Arm (Flurtiefe ab Kernseite; mit 1,80 m blieb eine Kerbe von einer Wandstärke)
-      const corrDepth = corr ? (officeEinbund > 0 ? u.st.w / 2 - corr.y0 : corr.y1 + u.st.w / 2) : 1.8;
-      const xCut = kTurn ? u.st.len - kTurn.next.w + corrDepth : Infinity;
-      const zoned = !kTurn || !corr ? knotted : knotted.flatMap((z) => {
-        if (z.x1 <= xCut + 0.05) return [z];
-        if (z.kind === 'Corridor') return z.x0 >= xCut - 0.05 ? [] : [{ ...z, x1: xCut }];
-        // Eckbüro über die ganze Tiefe (Fassadenzone und Flurband)
-        const full = { ...z, y0: Math.min(z.y0, corr.y0), y1: Math.max(z.y1, corr.y1) };
-        return z.x0 >= xCut - 0.05 ? [{ ...full }] : [{ ...z, x1: xCut }, { ...full, x0: xCut }];
-      });
+      // Zentralkern: Flur bis zur Fassade (Nutzer 15.12.2026: „Flurring nicht schließen, da sonst die Eckeinheiten nicht erreichbar sind“)
+      const zoned = knotted;
       for (const z of zoned)
         for (const t of minusCores(u.st, z.x0, z.x1, z.y0, z.y1)) {
           plan.tiles.push([t]);
