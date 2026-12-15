@@ -79,6 +79,7 @@ export const SITE_RULES: readonly SiteRule[] = [
   { id: 'E10', group: 'E', tier: 'S1', weight: 0.03, needs: [], derived: true, title: 'Bauteile an der Grenze parallel oder stirnseitig, keine Keile (Jury 15.12.2026)' },
   { id: 'E11', group: 'E', tier: 'S1', weight: 0.03, needs: [], derived: true, title: 'Fugen zwischen Häusern 0 (angebaut) oder ≥ 12 m, keine Schlitze (Jury 15.12.2026)' },
   { id: 'E12', group: 'E', tier: 'S1', weight: 0.03, needs: [], derived: true, title: 'keine Schlucht: parallele Längsseiten zweier Häuser mindestens Traufhöhe auseinander (Jury 15.12.2026)' },
+  { id: 'E13', group: 'E', tier: 'S1', weight: 0.02, needs: [], derived: true, title: 'kein Restsolitär: kleines Einzelhaus abseits der Straße ohne Anschluss (Jury 15.12.2026)' },
   { id: 'E9', group: 'E', tier: 'S1', weight: 0.04, needs: [], derived: true, title: 'Winkel ohne Stummel: kurzer Schenkel ≥ 35 % des langen und ≥ 18 m bis zum Knie (Jury 15.12.2026)' },
   { id: 'C9', group: 'C', tier: 'S1', weight: 0.04, needs: [], derived: true, title: 'keine Häuser als Inseln in der Mitte: Häuser stehen am Rand oder an anderen Häusern (Nutzer 14.12.2026)' },
   { id: 'E8', group: 'E', tier: 'S1', weight: 0.04, needs: [], derived: true, title: 'kein zu kleines Haus im Ensemble (Masse, Nutzer 14.12.2026)' },
@@ -555,7 +556,7 @@ let ACTIVE_FACTORS: Record<RuleGroup, number> = GROUP_FACTORS.targets;
 let ACTIVE_BOUND = 0;
 let ACTIVE_FH = { first: 3, floor: 3 };
 /** Regeln, die `siteTerms` rechnet */
-const S1_RULES = ['A1', 'A2', 'A3', 'A5', 'B1', 'B5', 'B7', 'C7', 'D2', 'D4', 'E1', 'E3', 'E5', 'E6', 'E7', 'E8', 'E9', 'E10', 'E11', 'D5', 'C9'];
+const S1_RULES = ['A1', 'A2', 'A3', 'A5', 'B1', 'B5', 'B7', 'C7', 'D2', 'D4', 'E1', 'E3', 'E5', 'E6', 'E7', 'E8', 'E9', 'E10', 'E11', 'E13', 'D5', 'C9'];
 /** E11: kleinste Fuge zwischen zwei Häusern, die nicht angebaut sind (m) */
 const GAP_MIN = 12;
 /** E10: Bauteile, deren Mitte näher als so viel (m) an einer Zonenkante liegt, gelten als „an der Grenze“ */
@@ -958,6 +959,22 @@ export function siteTerms(buildings: readonly SiteBuilding[], floors: readonly n
         bad += worst;
       }
     add('E12', bad / (buildings.length - 1));
+  }
+  // E13 Restsolitär (Jury 15.12.2026, stumpfe Ecke/Knick): ein kleines einteiliges Haus abseits der Straße, frei zwischen den
+  // anderen – Füllmasse ohne Bezug; besser als Flügel an ein anderes Haus oder weglassen
+  if (buildings.length >= 3) {
+    const foot = buildings.map((b) => b.parts.reduce((s, p) => s + polygonArea(p.quad), 0));
+    const total = foot.reduce((s, x) => s + x, 0);
+    const streets = c.edges.filter((e) => e.kind === 'street');
+    let bad = 0;
+    buildings.forEach((b, i) => {
+      if (b.shape === 'polygon' || b.parts.length !== 1 || foot[i] > 0.2 * total) return;
+      const q = b.parts[0].quad;
+      if (streets.some((e) => q.some((v) => distPointSegment(v, e.a, e.b) < 8))) return;
+      const attached = buildings.some((o, j) => j !== i && o.parts.some((p) => polygonDistance(p.quad, q) <= 1));
+      if (!attached) bad += 1;
+    });
+    add('E13', bad / buildings.length);
   }
   // E9 Winkel ohne Stummel (Jury 15.12.2026): kurzer Schenkel (Achse bis Knie) mindestens 35 % des langen und LEG_SHORT m
   {
