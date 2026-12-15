@@ -1632,9 +1632,11 @@ function centralSanitary(out: Map<number, OfficeLayout>, meshDatas: readonly Mes
       if (ring.length < 3) continue;
       const c = centroid(ring);
       let bestK = -1, bd = Infinity;
-      ring.forEach((p, k) => { const q = ring[(k + 1) % ring.length]!; const d = len(sub(mul(add(p, q), 0.5), core)); if (d < bd && len(sub(q, p)) >= 2.3) { bd = d; bestK = k; } });
+      ring.forEach((p, k) => { const q = ring[(k + 1) % ring.length]!; const d = Math.max(len(sub(p, core)), len(sub(q, core))); if (d < bd && len(sub(q, p)) >= 2.3) { bd = d; bestK = k; } });
       if (bestK < 0) continue;
       const A = ring[bestK]!, B = ring[(bestK + 1) % ring.length]!;
+      // Kernseite: die übrigen Ecken liegen weiter vom Kern weg (sonst wäre es eine Radialwand)
+      if (ring.some((p) => p !== A && p !== B && len(sub(p, core)) < bd - 0.5)) continue;
       const e = unit(sub(B, A));
       let nrm = { x: -e.y, y: e.x };
       if (dot(sub(c, A), nrm) < 0) nrm = mul(nrm, -1);
