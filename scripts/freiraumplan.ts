@@ -1141,6 +1141,11 @@ export function freiraumPlan(
     ideaTitle = ideaTitle.replace('Obstwiese', 'Sonnenwiese');
     ideaText.splice(0, 2, `Die Mitte ist zu ${Math.round(mSp.sun2h * 100)} % besonnt und zu knapp für ein Baumraster: sie bleibt eine offene Sonnenwiese für Liegen, Spiel und Feste,`, `${keptObst ? `${keptObst} Obstbäume am Rand spenden Schatten` : 'Schatten spenden die Bäume am Rand'}.`);
   }
+  // unter 16 Bäumen ist es kein Obstwiesen-Raster, sondern ein Obsthain (Jury B, Typregel Obstwiese)
+  if (ideaKind === 'obst' && ideaTitle === 'Obstwiese' && keptObst >= 8 && keptObst < 16) {
+    ideaTitle = 'Obsthain';
+    for (let i = 0; i < ideaText.length; i++) ideaText[i] = ideaText[i].replace(/genug für eine Obstwiese: (\d+|\{BAEUME\}) Obstbäume im \d+-m-Raster/, `genug für einen Obsthain: ${keptObst} Obstbäume in lockerem Verband`);
+  }
   // Spielplatz mitten auf der Obstwiese (siebeneck: Rand kollidiert mit der Feuerwehr) – ehrlich benennen (Jury B nach R7)
   if (ideaKind === 'obst' && ideaTitle === 'Obstwiese' && play && mSp && Math.hypot(play.c.x - mSp.centre.x, play.c.y - mSp.centre.y) < 0.25 * mSp.dia) {
     ideaTitle = 'Spielwiese im Obsthain';
