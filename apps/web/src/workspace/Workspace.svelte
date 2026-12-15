@@ -47,10 +47,11 @@
   import { setWorkspace } from '../lib/workspace/context';
   import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
   import { adoptionBlocks } from '../lib/workspace/adoptPlan';
-  import { effectivePlans, staffelPlans } from '../lib/workspace/effectivePlans.svelte';
+  import { effectivePlans, plansOnFloor, staffelPlans } from '../lib/workspace/effectivePlans.svelte';
+  import type { FpVariant } from '../lib/workspace/floorPlanDto';
   import { planEditor } from '../lib/workspace/planEditor.svelte';
   import { planEditApiFor } from '../lib/workspace/planEditApi';
-  import { setFloorPlanBasement, setFloorPlanDetail, setFloorPlanGround } from '../lib/export/dxf';
+  import { setFloorPlanBasement, setFloorPlanDetail, setFloorPlanGround, type PlanItem } from '../lib/export/dxfPlan';
   import { basementPlan, planCoreProps, type PlanCoreProps } from '../lib/workspace/basementPlan';
   import { cellarUnitsFromPlans } from '../lib/workspace/cellarUnits';
   import BasementSheet from './BasementSheet.svelte';
@@ -159,16 +160,21 @@
     void detailedPlans.legalState;
     untrack(() => planEditor.recheckAll());
   });
-  // DXF-Export der Grundrisse: Räume und Wände aus dem wirksamen detaillierten Plan (lib/export/dxf.ts)
-  setFloorPlanDetail((b) => effectivePlans(b));
-  // … und die Untergeschosse (vereinfachter UG-Plan aus den Tiefgaragen der Szene, basementPlan.ts)
+  // DXF-Export der Grundrisse (lib/export/dxfPlan.ts): je Geschoss die Pläne wie im Plan-Blatt (plansOnFloor: Staffelgeschosse mit
+  // eigenem Plan), bearbeitete Abschnitte mit Ausgangsfassung und Bearbeitung – gezeichnet wie dort (drawFromModel)
+  const planItem = (b: BuildingObject, x: { blockIndex: number; variant: FpVariant }): PlanItem => {
+    const c = planEditor.committed(b.id, x.blockIndex);
+    return c?.res.parts ? { blockIndex: x.blockIndex, variant: c.res.variant, base: c.base, edit: { parts: c.res.parts, touchedWalls: c.res.touchedWalls, removed: c.res.removed, catalog: c.res.catalog } } : x;
+  };
+  setFloorPlanDetail((b, floor) => plansOnFloor(b, floor).map((x) => planItem(b, x)));
+  // … die Untergeschosse (vereinfachter UG-Plan aus den Tiefgaragen der Szene, basementPlan.ts)
   setFloorPlanBasement((b) => basementPlan(b, ws.objects, effectivePlans(b)));
   // … und EG mit Gewerbe / UG als Grundriss, bearbeitete Abschnitte im bearbeiteten Stand (wie das Planblatt)
   setFloorPlanGround((b, floor) => {
     const plans = effectivePlans(b);
     const vs = floor === 0 ? groundPlansOf(b, ws.objects, plans)?.variants : floor < 0 ? ugPlansOf(b, ws.objects, -floor)?.variants : null;
     // (EG/UG-Bearbeitungen stehen nicht in effectivePlans – planEditor.frozen lässt sie aus)
-    return vs?.map((x) => { const c = planEditor.committed(b.id, x.blockIndex); return c?.res.parts ? { blockIndex: x.blockIndex, variant: c.res.variant } : x; }) ?? null;
+    return vs?.map((x) => planItem(b, x)) ?? null;
   });
   // UG als bearbeitbarer Grundriss im Grundrissblatt (basementModel.ts, Nutzer 10.12.2026), sonst das UG-Blatt
   const basementEditable = $derived.by(() => {
@@ -177,7 +183,7 @@
     const bs = ws.objects.filter((o): o is BuildingObject => o.type === 'building' && hasPlanDivision(o as BuildingObject));
     return bs.some((x) => !!ugPlansOf(x, ws.objects, -plan.floor));
   });
-  onDestroy(() => (setFloorPlanDetail(null), setFloorPlanBasement(null)));
+  onDestroy(() => (setFloorPlanDetail(null), setFloorPlanBasement(null), setFloorPlanGround(null)));
   // Kellerabteile nur für Wohnungen ohne Abstellraum (Nutzer 20.11.2026): die Zahl aus den Detailgrundrissen steht am Gebäude
   // (properties.cellarUnits), damit Garage, Statistik und UG-Plan – auch auf dem Server – dasselbe rechnen. Ohne Eintrag in
   // der Rückgängig-Liste; ohne Detailgrundriss bleibt die Angabe, wie sie ist.

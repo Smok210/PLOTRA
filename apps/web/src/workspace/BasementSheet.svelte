@@ -21,7 +21,8 @@
   import { CELLAR_SPOT_SHARE, centroidOf } from '@plotra/engine/basement';
   import { sheetAngle } from '../lib/workspace/planOrientation';
   import { overviewFrameRings, sheetFrame } from '../lib/workspace/sheetFrame';
-  import { floorPlanDXF } from '../lib/export/dxf';
+  import { floorPlanEntries } from '../lib/export/dxfPlan';
+  import { makeZip } from '../lib/export/zip';
   import { downloadBlob, safeName } from '../lib/scene/exporters';
   import { formatNumber } from '../lib/util/math';
   import { rotationToRad } from '../lib/util/geo';
@@ -268,7 +269,9 @@
   }
   function exportDxf() {
     if (!building) return;
-    downloadBlob(new Blob([floorPlanDXF(building, 'all', (x) => t(x))], { type: 'application/dxf' }), `${safeName(objectLabel(building))}-${safeName(t('Floor plans'))}.dxf`);
+    // eine DXF-Datei je Geschoss (Nutzer 15.12.2026: in Vectorworks je Geschoss eine Konstruktionsebene)
+    const prefix = `${safeName(objectLabel(building))}-${safeName(t('Floor plans'))}`;
+    downloadBlob(new Blob([makeZip(floorPlanEntries(building, prefix, { label: (x) => t(x) })) as BlobPart], { type: 'application/zip' }), `${prefix}-DXF.zip`);
   }
 </script>
 

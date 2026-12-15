@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { dxfLayerName, dxfText, floorPlanDXF, setFloorPlanDetail, sitePlanDXF, writeDXF } from './dxf';
+import { dxfLayerName, dxfText, sitePlanDXF, writeDXF } from './dxf';
+import { floorPlanFiles, setFloorPlanDetail } from './dxfPlan';
+import { asciiText, writeDxf2000 } from './dxfWriter';
+import { attribValues, entitiesOn, scanDxf } from './dxfScan';
+import { parseDxf } from '../cad/dxf';
+import { formatNumber } from '../util/math';
 import { buildingsCSV, toCSV } from './tables';
 import { planWindow, roman, scaleBarLength, sitePlanModel, sitePlanSVG } from '../workspace/sitePlan';
 import { parseFpModel, type FpVariant } from '../workspace/floorPlanDto';
 import { applyPlanOps } from '../workspace/planEdit';
+import { drawFromModel } from '../workspace/planModelDraw';
 import type { BuildingObject, PlotraObject } from '../types';
 
 const T = { position: { x: 0, y: 0 }, rotation: 0 };
@@ -85,25 +91,77 @@ describe('dxf', () => {
       properties: {}
     };
     const b = eng.regenerateBuilding({ building: raw as never, options: { changedParameter: 'width' } }).plotraObjects[0] as unknown as BuildingObject;
-    const plain = floorPlanDXF(b, 'all', (s) => s, []);
-    expect(plain).not.toContain('HK_WAENDE');
+    const all = (o: Parameters<typeof floorPlanFiles>[1]) => floorPlanFiles(b, o).map((f) => f.data).join('');
+    // ohne Detailgrundriss: Wohnungen schematisch, keine Wände
+    const plain = floorPlanFiles(b, { label: (s) => s, detail: [], basement: null, ground: null });
+    expect(plain.map((f) => f.tag)).toEqual(plain.map((f) => (f.floor === 0 ? 'EG' : `OG${f.floor}`)));
+    expect(plain.map((f) => f.data).join('')).not.toContain('A-WAND-');
     const base = JSON.parse(readFileSync(new URL('../workspace/__fixtures__/planModel-zeile-neustadt.json', import.meta.url), 'utf8')) as FpVariant;
     const edited = applyPlanOps(base, [{ op: 'room.rename', id: 'r1', label: 'Duschbad' }]).variant;
-    const dxf = floorPlanDXF(b, [1], (s) => s, [{ blockIndex: 0, variant: edited }]);
-    expect(dxf).toContain('HK_WAENDE');
-    expect(dxf).toContain('Duschbad');
-    expect(dxf).toContain(`Studio ${edited.units[0]!.woflvM2.toFixed(1)} m2`);
-    // eine Wand je Modellwand mit Stärke, ein Raum je Raumpolygon
-    const walls = (dxf.match(/POLYLINE\r\n  8\r\nHK_WAENDE\r\n/g) ?? []).length;
-    expect(walls).toBe(parseFpModel(edited)![0]!.walls.filter((w) => w.thickness > 0).length);
+    const files = floorPlanFiles(b, { floors: [1], label: (s) => s, detail: [{ blockIndex: 0, variant: edited }], basement: null, ground: null });
+    expect(files).toHaveLength(1);
+    const dxf = files[0]!.data;
+    expect(dxf).toContain('AC1015');
+    const recs = scanDxf(dxf);
+    // Beschriftung als Block mit Attributen
+    expect(attribValues(recs, 'NAME')).toContain('Duschbad');
+    expect(attribValues(recs, 'FLAECHE')).toContain(asciiText(`${formatNumber(edited.units[0]!.woflvM2, 1)} m²`));
+    // Wände: vereinigte Umrisse mit Vollschraffur, deutlich weniger Linienzüge als Wandstücke
+    const wallLayers = ['A-WAND-AUSSEN', 'A-WAND-WTW', 'A-WAND-KERN', 'A-WAND-INNEN', 'A-WAND-BRUESTUNG'];
+    const outlines = wallLayers.flatMap((l) => entitiesOn(recs, 'LWPOLYLINE', l)).length;
+    const hatches = wallLayers.flatMap((l) => entitiesOn(recs, 'HATCH', `${l}-SCHRAFF`)).length;
+    expect(hatches).toBeGreaterThan(0);
+    expect(outlines).toBeGreaterThan(0);
+    // (vereinigt: weniger Umrisse als Wandstücke der Zeichnung)
+    expect(outlines).toBeLessThan(drawFromModel(edited)!.walls.length);
+    // Türen und Fenster als Blöcke; Raumflächen und Wohnungsgrenzen auf eigenen Klassen
+    expect(entitiesOn(recs, 'INSERT', 'A-TUER').length).toBeGreaterThan(0);
+    expect(entitiesOn(recs, 'INSERT', 'A-FENSTER').length).toBeGreaterThan(0);
+    expect(recs.some((r) => r.type === 'BLOCK' && r.codes.some(([c, v]) => c === 2 && /^TUER_\d+[LR]/.test(v)))).toBe(true);
+    // (die übrigen Abschnitte des Hauses schematisch dazu)
+    expect(entitiesOn(recs, 'LWPOLYLINE', 'A-RAUM-FLAECHE').length).toBeGreaterThanOrEqual(edited.units.reduce((n, u) => n + u.rooms.length, 0));
+    expect(entitiesOn(recs, 'LWPOLYLINE', 'A-WOHNUNG-GRENZE').length).toBeGreaterThanOrEqual(edited.units.length);
+    // Millimeter, Gebäudeachse: gleiche Zeichnung lagerichtig gedreht ist eine andere Lage, gleiche Ausdehnung
+    const cad = parseDxf(dxf);
+    expect(cad.unitToMetre).toBe(0.001);
+    expect(cad.paths.length).toBeGreaterThan(outlines);
     // Quelle des Arbeitsbereichs: ohne Argument gilt sie
     setFloorPlanDetail(() => [{ blockIndex: 0, variant: edited }]);
     try {
-      expect(floorPlanDXF(b, [1])).toContain('Duschbad');
+      expect(all({ floors: [1], basement: null, ground: null })).toContain('Duschbad');
     } finally {
       setFloorPlanDetail(null);
     }
-    expect(floorPlanDXF(b, [1])).not.toContain('Duschbad');
+    expect(all({ floors: [1], basement: null, ground: null })).not.toContain('Duschbad');
+  });
+  it('R2000 writer: unique handles, seed above all, owners known, attribs after inserts', () => {
+    const dxf = writeDxf2000({
+      layers: [{ name: 'W', color: 7, weight: 50 }, { name: 'R', color: 9, plot: false }],
+      blocks: [{ name: 'B', ents: [{ t: 'line', layer: '0', a: { x: 0, y: 0 }, b: { x: 0, y: 900 } }, { t: 'arc', layer: '0', c: { x: 0, y: 0 }, r: 900, start: 0, end: 90 }], attdefs: [{ tag: 'NAME', prompt: 'Name', at: { x: 0, y: 0 }, h: 200, layer: 'R' }] }],
+      ents: [
+        { t: 'poly', layer: 'W', pts: [{ x: 0, y: 0 }, { x: 1000, y: 0 }, { x: 1000, y: 1000 }], closed: true },
+        { t: 'hatch', layer: 'W', rings: [[{ x: 0, y: 0 }, { x: 1000, y: 0 }, { x: 1000, y: 1000 }]] },
+        { t: 'insert', layer: 'R', block: 'B', at: { x: 10, y: 20 }, rot: 30, attrs: { NAME: 'Küche' } }
+      ]
+    });
+    const lines = dxf.split('\r\n');
+    expect(lines.length % 2).toBe(1);
+    const recs = scanDxf(dxf);
+    const handles = recs.flatMap((r) => r.codes.filter(([c]) => (c === 5 && r.type !== 'SECTION') || (c === 105 && r.type === 'DIMSTYLE')).map(([, v]) => v)).filter((v) => /^[0-9A-F]+$/.test(v));
+    expect(new Set(handles).size).toBe(handles.length);
+    const seed = parseInt(lines[lines.indexOf('$HANDSEED') + 2]!, 16);
+    expect(Math.max(...handles.map((h) => parseInt(h, 16)))).toBeLessThan(seed);
+    const known = new Set([...handles, '0']);
+    for (const r of recs) for (const [c, v] of r.codes) if (c === 330) expect(known.has(v)).toBe(true);
+    const ins = recs.findIndex((r) => r.type === 'INSERT');
+    expect(recs[ins + 1]!.type).toBe('ATTRIB');
+    expect(recs[ins + 2]!.type).toBe('SEQEND');
+    expect(attribValues(recs, 'NAME')).toEqual(['K\\U+00FCche']);
+    // eigener Leser (Planimport): Linienzug, Block aufgelöst, Einheit mm
+    const cad = parseDxf(dxf);
+    expect(cad.unitToMetre).toBe(0.001);
+    expect(cad.paths.length).toBeGreaterThanOrEqual(2);
+    expect(cad.layers.find((l) => l.name === 'R')).toBeTruthy();
   });
 });
 

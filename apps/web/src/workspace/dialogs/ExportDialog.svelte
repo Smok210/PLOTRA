@@ -17,7 +17,8 @@
   import { scenarioToIfc } from '../../lib/export/ifc';
   import { exportRhino } from '../../lib/export/rhino';
   import { sitePlanModel, sitePlanSVG } from '../../lib/workspace/sitePlan';
-  import { floorPlanDXF, sitePlanDXF } from '../../lib/export/dxf';
+  import { sitePlanDXF } from '../../lib/export/dxf';
+  import { floorPlanEntries } from '../../lib/export/dxfPlan';
   import { unitRows } from '../../lib/export/tables';
   import { xlsxWorkbook } from '../../lib/export/xlsx';
   import { scenarioSheets } from '../../lib/export/workbook';
@@ -70,7 +71,7 @@
       title: 'Plans and tables',
       icon: 'cad',
       formats: [
-        { id: 'dxf-site', title: 'Site plan and floor plans', ext: 'DXF', desc: 'For CAD: site plan with plot, zones, buildings, parking and trees, and the floor plans of all floors – together in one ZIP. Layers, in metres.', icon: 'cad', context: true },
+        { id: 'dxf-site', title: 'Site plan and floor plans', ext: 'DXF', desc: 'For CAD: site plan with plot, zones, buildings, parking and trees in metres, plus one file per floor for every building in millimetres \u2013 walls filled, doors and windows as blocks. Together in one ZIP.', icon: 'cad', context: true },
         { id: 'svg-site', title: 'Site plan', ext: 'SVG', desc: 'Vector drawing for Illustrator, Affinity or InDesign.', icon: 'potential', context: true },
         { id: 'excel', title: 'Key figures and lists', ext: 'XLSX', desc: 'Four sheets: key figures, unit mix, one row per building, one row per apartment.', icon: 'table' }
       ]
@@ -79,6 +80,8 @@
   const FORMATS = GROUPS.flatMap((g) => g.formats);
   let format = $state<Format>('png');
   let includeContext = $state(false);
+  /** Grundriss-DXF lagerichtig wie der Lageplan (sonst Gebäudeachse waagrecht, Nutzer 15.12.2026) */
+  let plansSite = $state(false);
   let busy = $state(false);
   const fmt = $derived(FORMATS.find((f) => f.id === format)!);
   const fmtTitle = $derived(`${t(fmt.title)} (${fmt.ext})`);
@@ -139,14 +142,16 @@
       } else if (format === 'dxf-site') {
         const site = { name: `${base}-${safeName(t('Site plan'))}.dxf`, data: sitePlanDXF(planModel(), { context: includeContext }) };
         // Grundrisse aller Häuser mit Wohnungen dazu: dann ein ZIP, sonst nur der Lageplan
-        const plans = detailed.map((b) => ({ name: `${base}-${safeName(objectLabel(b))}-${safeName(t('Floor plans'))}.dxf`, data: floorPlanDXF(b, 'all', (s) => t(s)) }));
+        // je Gebäude eine Datei pro Geschoss (Nutzer 15.12.2026: in Vectorworks je Geschoss eine Konstruktionsebene)
+        const plans = detailed.flatMap((b) => floorPlanEntries(b, `${base}-${safeName(objectLabel(b))}`, { label: (s) => t(s), site: plansSite }));
         if (plans.length) downloadBlob(new Blob([makeZip([site, ...plans]) as BlobPart], { type: 'application/zip' }), `${base}-DXF.zip`);
         else downloadBlob(text(site.data, 'application/dxf'), site.name);
       } else if (format === 'svg-site') {
         downloadBlob(text(sitePlanSVG(planModel(), { standalone: true, title: `${ws.project?.name ?? ''} – ${t('Site plan')}` }), 'image/svg+xml'), `${base}-${safeName(t('Site plan'))}.svg`);
       } else if (format === 'dxf-plans') {
         if (!planBuilding) throw new Error(t('Needs a building with apartments.'));
-        downloadBlob(text(floorPlanDXF(planBuilding, 'all', (s) => t(s)), 'application/dxf'), `${base}-${safeName(objectLabel(planBuilding))}-${safeName(t('Floor plans'))}.dxf`);
+        const prefix = `${base}-${safeName(objectLabel(planBuilding))}`;
+        downloadBlob(new Blob([makeZip(floorPlanEntries(planBuilding, prefix, { label: (s) => t(s), site: plansSite })) as BlobPart], { type: 'application/zip' }), `${prefix}-DXF.zip`);
       } else if (format === 'excel') {
         // im Browser erzeugt (der Server-Export liefert keine XLSX): vier gestaltete Blätter (30.11.2026)
         const title = `${ws.project?.name ?? 'PLOTRA'} – ${variantName(ws.evaluation?.name) || t('Scenario')}`;
@@ -248,6 +253,9 @@
         <Checkbox bind:checked={includeContext} label={t('Include context')} description={t('Surrounding buildings, roads, and terrain')} />
       {:else if format === 'dxf-plans' && planBuilding}
         <span class="note"><Icon name="building" size={16} />{objectLabel(planBuilding)} · {t('all floors')}</span>
+      {/if}
+      {#if format === 'dxf-site' || format === 'dxf-plans'}
+        <Checkbox bind:checked={plansSite} label={t('Floor plans as in the site plan')} description={t('Rotated and placed like the site plan; otherwise the building axis runs horizontally.')} />
       {/if}
     </div>
     <Button variant="primary" icon={format === 'sheets' ? 'layout' : 'download'} loading={busy} disabled={!!unavailable[format]} onclick={doExport}>

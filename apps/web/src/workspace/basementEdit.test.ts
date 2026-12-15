@@ -15,7 +15,8 @@ import { plan } from '../lib/workspace/planState.svelte';
 import { basementPlansOf, UG_BLOCK } from '../lib/workspace/basementModel';
 import { basementLevels, basementPlan, garageIdUnder, planCoreRings } from '../lib/workspace/basementPlan';
 import { coreAxis, offsetConvex } from '../lib/workspace/groundFloorPlan';
-import { floorPlanDXF } from '../lib/export/dxf';
+import { floorPlanFiles } from '../lib/export/dxfPlan';
+import { entitiesOn, scanDxf } from '../lib/export/dxfScan';
 import { garageOwner, levelPlanSpots, planSpotDelta, ugPlansOf } from '../lib/workspace/planSpots.svelte';
 import { outerWallThickness } from '../lib/workspace/outerWall';
 import { parseFpModel } from '../lib/workspace/floorPlanDto';
@@ -100,13 +101,15 @@ describe('UG Neustadt 848/a als bearbeitbarer Grundriss', () => {
     expect(applyPlanOps(v, [{ op: 'furniture.remove', id: f0.id }]).skipped).toBe(0);
     // DXF im bearbeiteten Stand: Stellplätze aus dem Modell (ein gelöschter fehlt), Wände des UG, Nebenräume als Räume
     const bp = basementPlan(b, fx.objects as never, plansOf(b), plansOf);
-    const count = (dxf: string, layer: string) => dxf.split('\n').filter((l, i, a) => l.trim() === layer && a[i - 2]?.trim() === 'POLYLINE').length;
+    const count = (dxf: string, layer: string) => entitiesOn(scanDxf(dxf), 'LWPOLYLINE', layer).length;
     const gv = (vv: FpVariant) => (_: BuildingObject, f: number) => (f === -1 ? [{ blockIndex: UG_BLOCK, variant: vv }] : null);
-    const dxf0 = floorPlanDXF(b, [-1], (x) => x, [], bp, gv(v));
-    const dxf1 = floorPlanDXF(b, [-1], (x) => x, [], bp, gv(applyPlanOps(v, [{ op: 'furniture.remove', id: f0.id }]).variant));
-    expect(count(dxf0, 'HK_STELLPLAETZE')).toBe(spots.length);
-    expect(count(dxf1, 'HK_STELLPLAETZE')).toBe(spots.length - 1);
-    expect(count(dxf0, 'HK_WAENDE')).toBe(p.walls.length);
+    const ug = (g: ReturnType<typeof gv>) => floorPlanFiles(b, { floors: [-1], label: (x) => x, detail: [], basement: bp, ground: g })[0]!.data;
+    const dxf0 = ug(gv(v));
+    const dxf1 = ug(gv(applyPlanOps(v, [{ op: 'furniture.remove', id: f0.id }]).variant));
+    expect(count(dxf0, 'A-STELLPLATZ')).toBe(spots.length);
+    expect(count(dxf1, 'A-STELLPLATZ')).toBe(spots.length - 1);
+    // Wände des UG vereinigt mit Schraffur
+    expect(entitiesOn(scanDxf(dxf0), 'HATCH', 'A-WAND-AUSSEN-SCHRAFF').length).toBeGreaterThan(0);
     expect(drawFromModel(v)!.symbols.length).toBe(spots.length);
     const chk = checkPlanEdit(applyPlanOps(v, []), []);
     expect(chk.map((i) => i.code)).toEqual([]);
@@ -207,9 +210,8 @@ describe('UG Neustadt 848/a als bearbeitbarer Grundriss', () => {
     expect(sumDelta()).toBe(d0 - 1);
     // DXF des anderen Hauses: die übernommenen Plätze auf dem Stellplatz-Layer
     const bpx = basementPlan(other, objs, plansOf(other), plansOf);
-    const dxf = floorPlanDXF(other, [-1], (x) => x, [], bpx, (_, f) => (f === -1 ? ux2.variants : null));
-    const lines = dxf.split('\n').map((l) => l.trim());
-    expect(lines.filter((l, i) => l === 'HK_STELLPLAETZE' && lines[i - 2] === 'POLYLINE').length).toBe(n - 1);
+    const dxf = floorPlanFiles(other, { floors: [-1], label: (x) => x, detail: [], basement: bpx, ground: (_, f) => (f === -1 ? ux2.variants : null) })[0]!.data;
+    expect(entitiesOn(scanDxf(dxf), 'LWPOLYLINE', 'A-STELLPLATZ').length).toBe(n - 1);
   });
 
   it('Treppenraum im UG wie in den Obergeschossen: Umriss eine Wandstärke vor der Achse der Kernwände (Nutzer 11.12.2026)', () => {

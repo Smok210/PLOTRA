@@ -9,7 +9,10 @@ import { basementLevels, basementPlan } from './basementPlan';
 import { extractFloor, ringArea, unitFloors } from './floorPlan';
 import { plannedGarageLayout, plannedGarageLevels } from './parkingLayout';
 import polygonClipping from 'polygon-clipping';
-import { floorPlanDXF } from '../export/dxf';
+import { floorPlanFiles } from '../export/dxfPlan';
+import { attribValues, entitiesOn, scanDxf } from '../export/dxfScan';
+import { asciiText } from '../export/dxfWriter';
+import { formatNumber } from '../util/math';
 import { computeScenarioStatistics } from './statistics';
 import type { BuildingObject, ParkingObject, PlotraObject } from '../types';
 
@@ -87,16 +90,19 @@ describe('basementPlan', () => {
       }
     // BGF des 1. UG: mindestens die Tiefgarage
     expect(ug.gfa).toBeGreaterThanOrEqual(Math.abs(ringArea(g1.outline)) - 0.5);
-    // DXF: Untergeschosse mit eigenen Layern vor den Wohngeschossen; ohne UG-Plan wie bisher
-    const dxf = floorPlanDXF(b, 'all', (x) => x, [], bp);
-    expect(dxf).toContain('HK_STELLPLAETZE_UG1');
-    expect(dxf).toContain('HK_KERNE_UG1');
-    // Nebenräume mit Bezeichnung und Fläche
-    expect(dxf).toContain(`${anc[0]!.label} ${anc[0]!.area.toFixed(1)} m2`);
-    expect(dxf).toContain(`HK_UMRISS_UG${levels}`);
-    expect(dxf.indexOf('HK_UMRISS_UG1')).toBeLessThan(dxf.indexOf('HK_UMRISS_EG'));
-    const plain = floorPlanDXF(b, 'all', (x) => x, [], null);
-    expect(plain).not.toContain('_UG1');
+    // DXF: je Untergeschoss eine Datei vor den Wohngeschossen, Klassen ohne Geschossendung; ohne UG-Plan keine
+    const files = floorPlanFiles(b, { label: (x) => x, detail: [], basement: bp, ground: null });
+    expect(files.slice(0, levels).map((f) => f.tag)).toEqual(Array.from({ length: levels }, (_, i) => `UG${levels - i}`));
+    expect(files[levels]!.tag).toBe('EG');
+    const ug1 = scanDxf(files.find((f) => f.tag === 'UG1')!.data);
+    expect(entitiesOn(ug1, 'LWPOLYLINE', 'A-STELLPLATZ').length).toBeGreaterThan(0);
+    expect(entitiesOn(ug1, 'LWPOLYLINE', 'A-KERN').length).toBeGreaterThan(0);
+    expect(entitiesOn(ug1, 'LWPOLYLINE', 'A-UMRISS').length).toBeGreaterThan(0);
+    // Nebenräume mit Bezeichnung und Fläche (Raumstempel)
+    expect(attribValues(ug1, 'NAME')).toContain(asciiText(anc[0]!.label));
+    expect(attribValues(ug1, 'FLAECHE')).toContain(asciiText(`${formatNumber(anc[0]!.area, 1)} m²`));
+    const plain = floorPlanFiles(b, { label: (x) => x, detail: [], basement: null, ground: null });
+    expect(plain.some((f) => f.tag.startsWith('UG'))).toBe(false);
   });
 
   it('ohne Tiefgarage: ein Keller-UG (Vorgabe, Dok. 96), mit „Keller aus“ kein Untergeschoss', async () => {

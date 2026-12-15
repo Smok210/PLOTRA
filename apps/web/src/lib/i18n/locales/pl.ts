@@ -5707,5 +5707,8 @@ const dict: Record<string, string> = {
   "From the digital development plan and checked.": "Z cyfrowego planu miejscowego, sprawdzone.",
   "From the digital development plan (XPlanung) – please confirm.": "Z cyfrowego planu miejscowego (XPlanung) – potwierdź.",
   "Open room boundary": "Linia podziału (otwarta granica)",
+  "For CAD: site plan with plot, zones, buildings, parking and trees in metres, plus one file per floor for every building in millimetres – walls filled, doors and windows as blocks. Together in one ZIP.": "Do CAD: plan sytuacyjny z działką, strefami, budynkami, parkingami i drzewami w metrach oraz dla każdego budynku jeden plik na kondygnację w milimetrach – ściany wypełnione, drzwi i okna jako bloki. Razem w jednym ZIP.",
+  "Floor plans as in the site plan": "Rzuty zorientowane jak plan sytuacyjny",
+  "Rotated and placed like the site plan; otherwise the building axis runs horizontally.": "Obrócone i umieszczone jak na planie sytuacyjnym; w przeciwnym razie oś budynku jest pozioma.",
 };
 export default dict;

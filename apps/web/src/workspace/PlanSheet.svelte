@@ -4,7 +4,8 @@
   import { theme } from '../lib/stores/theme.svelte';
   import { flushSync, untrack } from 'svelte';
   import { sheetView } from '../lib/workspace/panZoom.svelte';
-  import { floorPlanDXF } from '../lib/export/dxf';
+  import { floorPlanEntries } from '../lib/export/dxfPlan';
+  import { makeZip } from '../lib/export/zip';
   import { downloadBlob, safeName } from '../lib/scene/exporters';
   // Plan-Blatt über der Szene im Schritt „Grundrisse“ (Redesign 2026-11-09, Plan-Editor-Layout).
   // Zeichnet das gewählte Geschoss aus der Wohnungsteilung der Engine; Raumzonierung Stufe 1 (lib/workspace/floorPlan).
@@ -3232,7 +3233,9 @@
   let svgEl: SVGSVGElement | undefined = $state();
   function exportDxf() {
     if (!building) return;
-    downloadBlob(new Blob([floorPlanDXF(building, 'all', (x) => t(x))], { type: 'application/dxf' }), `${safeName(objectLabel(building))}-${safeName(t('Floor plans'))}.dxf`);
+    // eine DXF-Datei je Geschoss (Nutzer 15.12.2026: in Vectorworks je Geschoss eine Konstruktionsebene)
+    const prefix = `${safeName(objectLabel(building))}-${safeName(t('Floor plans'))}`;
+    downloadBlob(new Blob([makeZip(floorPlanEntries(building, prefix, { label: (x) => t(x) })) as BlobPart], { type: 'application/zip' }), `${prefix}-DXF.zip`);
   }
   /**
    * Schema im dunklen Modus (Nutzer 07.12.2026, „wie im How-to“ der Website): Wohnungsflächen durchscheinend auf dunklem Grund,
