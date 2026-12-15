@@ -773,7 +773,7 @@ export function freiraumPlan(
     const ref = playHint ?? mc;
     let relax = false;
     const okPlay = (k: number) => { if (relax) return true; const p = at(k); for (const [dx, dy] of [[r + 1.5, 0], [-r - 1.5, 0], [0, r + 1.5], [0, -r - 1.5], [0, 0], [0.7 * r, 0.7 * r], [-0.7 * r, 0.7 * r], [0.7 * r, -0.7 * r], [-0.7 * r, -0.7 * r]]) { const m = cellOf({ x: p.x + dx, y: p.y + dy }); if (m >= 0 && (reserve[m] || (fuge && axis[m]))) return false; } return true; };
-    for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 8 + r && dE[k] >= r + 6 && !onPath[k] && !paved[k] && okPlay(k)) { const pk = at(k); const sc = sunH[k] + 0.02 * Math.min(dB[k], 20) - 0.04 * Math.hypot(pk.x - ref.x, pk.y - ref.y) * (playHint ? 3 : 1); if (sc > bs) { bs = sc; best = k; } }
+    for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 8 + r && dE[k] >= r + 6 && !onPath[k] && !paved[k] && okPlay(k)) { const pk = at(k); const sc = (ideaKind === 'obst' ? -0.08 * dB[k] : 0.02 * Math.min(dB[k], 20)) + sunH[k] - (ideaKind === 'obst' ? 0 : 0.04) * Math.hypot(pk.x - ref.x, pk.y - ref.y) * (playHint ? 3 : 1); if (sc > bs) { bs = sc; best = k; } }
     if (best < 0) for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 4 + r && dE[k] >= r + 3 && !paved[k] && okPlay(k)) { const sc = sunH[k] + 0.02 * dB[k]; if (sc > bs) { bs = sc; best = k; } }
     // kleine Mitte: Kleinkinderspiel ≥ 1 m von der Grenze
     if (best < 0) for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 3 + r && dE[k] >= r + 1 && okPlay(k)) { const sc = sunH[k] + 0.02 * dB[k]; if (sc > bs) { bs = sc; best = k; } }
@@ -898,7 +898,7 @@ export function freiraumPlan(
           if ((ideaKind === 'anger' || ideaKind === 'gartenhof' || ideaKind === 'rund' || ideaKind === 'obst') && reserve[k]) continue;
           if (svc.some((v) => Math.abs(v.c.x - p.x) < v.w / 2 + rx + 1 && Math.abs(v.c.y - p.y) < v.h / 2 + ry + 1)) continue;
           if (address && Math.hypot(address.x - p.x, address.y - p.y) < 10 + rx) continue;
-          if (fuge && [[rx, 0], [-rx, 0], [0, ry], [0, -ry]].some(([dx, dy]) => { const m = cellOf({ x: p.x + dx, y: p.y + dy }); return m >= 0 && !!axis[m]; })) continue; // ganze Mulde vom Adressplatz weg, nicht nur ihre Mitte
+          if ([[rx, 0], [-rx, 0], [0, ry], [0, -ry]].some(([dx, dy]) => { const m = cellOf({ x: p.x + dx, y: p.y + dy }); return m >= 0 && (!!noSwale[m] || (!!fuge && !!axis[m])); })) continue; // ganzer Umriss frei von Sperrzonen (Jury R7, raute: Mulde in der Südöffnung) // ganze Mulde vom Adressplatz weg, nicht nur ihre Mitte
           if (noSwale[k] || (ideaKind === 'anger' && label[k] === mitteId && (sunH[k] >= 2 || dB[k] > rx + 8))) continue;
           if (ideaPaths.some((ip) => ip.pts.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < rx + 3))) continue;
           if (fireArea.some((a) => Math.hypot(a.x - p.x, a.y - p.y) < rx + 8) || fireRoutes.some((r) => r.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < rx + 2.5))) continue;
