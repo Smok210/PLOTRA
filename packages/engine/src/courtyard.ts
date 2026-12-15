@@ -461,6 +461,14 @@ export function pieceWings(pieces: V[][], d: number): { a: V; b: V; joints: { st
  * Kreuzteilung um einen Mittelkern – ein Riegel quer durch den Umriss mit schrägen Giebeln. Je Kantenrichtung und Tiefe ein Streifen
  * durch die Mitte, als Viereck im Streifen und Linie (Deckung ≥ 0,8); Ergebnis nach Fläche, die größte zuerst.
  */
+const inPoly = (p: V, P: readonly V[]): boolean => {
+  let c = false;
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+    const a = P[i]!, b = P[j]!;
+    if ((a.y > p.y) !== (b.y > p.y) && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) c = !c;
+  }
+  return c;
+};
 export function compactBars(poly: V[], depths: readonly number[] = [17, 16.5, 15.5, 14, 13]): PolylineFootprint[] {
   const P = ensureCCW(poly);
   const dirs: V[] = [];
@@ -485,6 +493,29 @@ export function compactBars(poly: V[], depths: readonly number[] = [17, 16.5, 15
       const l = polygonToLine(strip, { minIou: 0.8 });
       if (!l || l.footprint.points.length !== 2) continue;
       out.push({ fp: l.footprint, area: polygonArea(lineOutline(l.footprint)) });
+      break;
+    }
+    // Riegel längs u (unabhängige Prüfung 16.12.: kleines Fünfeck 17 × 11 m – polygonToLine legte den Streifen quer, 17 m tief und
+    // 8,5 m lang): das längste Stück längs u, in dem das Band der Tiefe d ganz im Umriss liegt
+    const span = Math.max(...proj) - Math.min(...proj);
+    const along = P.map((p) => dot(p, u));
+    const u0 = Math.min(...along), u1 = Math.max(...along);
+    const n0 = Math.min(...proj);
+    for (const d of depths) {
+      if (d > span + 1e-6) continue;
+      // Lage des Bands quer zu u: von einer Kante zur anderen in 0,5-m-Schritten, das längste Stück gilt
+      let best: [number, number, number] | null = null;
+      for (let a = n0; a + d <= n0 + span + 1e-6; a += 0.5) {
+        const b = a + d;
+        const ok = (t: number) => [a + 0.01, (a + b) / 2, b - 0.01].every((y) => inPoly(add(mul(u, t), mul(n, y)), P));
+        let s0: number | null = null;
+        for (let t = u0; t <= u1 + 1e-9; t += 0.25) {
+          if (ok(t)) { s0 ??= t; if (!best || t - s0 > best[1] - best[0]) best = [s0, t, (a + b) / 2]; } else s0 = null;
+        }
+      }
+      if (!best || best[1] - best[0] < 10) continue;
+      const fp = { type: 'polyline', points: [add(mul(u, best[0]), mul(n, best[2])), add(mul(u, best[1]), mul(n, best[2]))], width: d, alignment: 'center' } as PolylineFootprint;
+      out.push({ fp, area: (best[1] - best[0]) * d });
       break;
     }
   }

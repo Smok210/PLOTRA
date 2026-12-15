@@ -3561,7 +3561,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       const { editedFootprint: _e2, ...barOpts2 } = opts;
       void _e2;
       let best = rd, bestA = rd ? plannedArea(rd) : 0;
-      for (const line of compactBars(polyIn, [17, 16.5, 15.5, 14, 13.5, 12.5, 12, 11]).slice(0, 4)) {
+      for (const line of compactBars(polyIn, [17, 16.5, 15.5, 14, 13.5, 12.5, 12, 11, 10, 9.5]).slice(0, 4)) {
         const r = regenerateBuilding({ ...req, building: { ...b, footprint: line }, blockPlanGenerationParamsList: [{ blockIndex: 0, isStartGable: true, isEndGable: true } as never], options: barOpts2 });
         if (!r.success) continue;
         const a = plannedArea(r);
@@ -3667,7 +3667,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
         const { editedFootprint: _e1, ...barOpts } = opts;
         void _e1;
         let bestBar: ComputeResult | null = null, bestBarA = decLater ? plannedArea(decLater) : 0;
-        for (const line of compactBars(fpIn.polygon, [17, 16.5, 15.5, 14, 13.5, 12.5, 12, 11]).slice(0, 6)) {
+        for (const line of compactBars(fpIn.polygon, [17, 16.5, 15.5, 14, 13.5, 12.5, 12, 11, 10, 9.5]).slice(0, 6)) {
           const r = regenerateBuilding({ ...req, building: { ...b, footprint: line }, blockPlanGenerationParamsList: [{ blockIndex: 0, isStartGable: true, isEndGable: true } as never], options: barOpts });
           if (!r.success || !r.plotraObjects.every((o) => o.type !== 'building' || (o as Building).detailing?.type === 'detailed')) continue;
           const a = plannedArea(r);
