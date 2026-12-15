@@ -1604,7 +1604,7 @@ export function officeBlockLayouts(meshDatas: readonly MeshLike[], floor: number
         }
     if (lay.rooms.length) out.set(bi, lay);
   }
-  if (!blocks.some((bi) => tradeUseOf(meshDatas, floor, bi))) floorAmenities(out, meshDatas, floor);
+  if (!blocks.some((bi) => tradeUseOf(meshDatas, floor, bi))) { fillCells(out); floorAmenities(out, meshDatas, floor); }
   return out;
 }
 
@@ -2317,3 +2317,27 @@ export function tradeFitOut(lay: OfficeLayout, use: 'retail' | 'gastro'): void {
   lay.workplaces = 0;
   lay.findings = lay.findings.filter((f) => f.kind !== 'asrArea' && f.kind !== 'asrMove' && f.kind !== 'noSight');
 }
+
+/**
+ * Zellen nachbelegen (Hochhaus-Vieleck Ø 28–30, 16.12.2026: Doppelbüros als Trapez im Ring mit 17–29 m² trugen einen Schreibtisch, 13
+ * Plätze auf 650 m²): Doppelbüro ab 14 m² mit zwei Plätzen (ASR A1.2: 8 m² für den ersten, 6 m² je weiteren) – der zweite Tisch an einer
+ * freien Wand, Stuhl davor. Arbeitsplätze von Raum und Geschoss zählen mit.
+ */
+function fillCells(out: Map<number, OfficeLayout>): void {
+  for (const L of out.values())
+    for (const r of L.rooms) {
+      if (r.kind !== 'double' || r.area < 14) continue;
+      const have = L.furniture.filter((m) => m.type === 'schreibtisch' && pointInRing(m.at, r.ring)).length;
+      if (have >= 2) continue;
+      for (let k = have; k < 2; k++) {
+        const n0 = L.furniture.length;
+        if (!(placeAlongWalls(r.ring, L.furniture, L.doors, L.windows, 'schreibtisch', DESK_W, DESK_D, 1.1) || placeAlongWalls(r.ring, L.furniture, L.doors, L.windows, 'schreibtisch', 1.4, 0.7, 1.0))) break;
+        const d = L.furniture[n0]!;
+        const rad = (d.rotation * Math.PI) / 180, l = { x: -Math.sin(rad), y: Math.cos(rad) };
+        L.furniture.push({ type: 'stuhl', back: rp(add(d.back, mul(l, d.d + 0.6))), rotation: r4(d.rotation + 180), w: 0.5, d: 0.5, at: rp(add(d.back, mul(l, d.d + 0.35))) });
+        r.workplaces++;
+        L.workplaces++;
+      }
+    }
+}
+

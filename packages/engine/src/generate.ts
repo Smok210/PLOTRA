@@ -3263,7 +3263,10 @@ function compactCoreFootprint(q0: V[], fl: { height: number; functionId: string 
   const office = fl.slice(1).every((f) => !!officeSpec(f.functionId)?.workplaces);
   const lsp = office ? null : lodgingSpec(fl[1]!.functionId);
   if (!office && !(lsp && fl.slice(1).every((f) => f.functionId === fl[1]!.functionId))) return null;
-  const coreMin = hh ? 12.1 : 7;
+  // Hochhaus unter Ø 34 (22–60 m, ein Sicherheitstreppenraum genügt): ein Hochhauskern mit Sicherheitstreppe, Vorraum, Feuerwehraufzug
+  // und Aufzug ab 8,5 m – mit 12,1 m (zwei Kerne) passte er erst ab Ø 34, darunter zerfiel der Turm in Riegel (Achteck Ø 32, 14 G.:
+  // zwei Häuser mit zusammen 13 Arbeitsplätzen je Geschoss)
+  const coreMin = hh ? (Math.min(bw, bh) < 34 && top <= 60 ? 8.5 : 12.1) : 7;
   const std = office ? 12.15 : Math.round(((lsp!.use === 'hotel' ? 16.5 : 15.5) / 2 + lsp!.corridor / 2) * 100) / 100;
   // kleiner Umriss (Achteck/Fünfeck Ø 24, vierte/fünfte Paritätsprüfung 16.12.2026): schmalerer Ring, damit der Kern in die Mitte passt
   const lo = Math.min(bw, bh) < 28 ? 6.5 : office ? 7.5 : std - 1.5;
