@@ -755,8 +755,10 @@ export function freiraumPlan(
   }
   // Öffnung der Mitte zur Straße (Freiraumjury B, R15: lang-quer – Spiel und Rad besetzten die Öffnung): als Adressplatz frei halten
   let streetOpen: { c: P; r: number } | null = null;
+  let pavilion: { q: P[]; l: number } | null = null;
   if (mSp) {
     let sl = 0, sx = 0, sy = 0;
+    const feet: P[] = [];
     for (let k = 0; k < N; k++) {
       /* auch hinter einer Vorzone: die Mitte reicht bis auf 10 m an die Straßenkante */
       if (label[k] !== mitteId || dE[k] > 16) continue;
@@ -768,10 +770,39 @@ export function freiraumPlan(
       let blockedBy = false;
       for (let u = 0.1; u <= 1 && !blockedBy; u += 0.1) { const q = { x: p.x + u * (foot.x - p.x), y: p.y + u * (foot.y - p.y) }; if (houses.some((h) => h.bars.some((b) => pip(q, b)))) blockedBy = true; }
       if (blockedBy) continue;
-      sl += cell * cell; sx += p.x; sy += p.y;
+      sl += cell * cell; sx += p.x; sy += p.y; feet.push(foot);
     }
-    sl /= 16; if (process.env.SODBG) console.error("SO", sl.toFixed(1));
+    sl /= 16;
     if (sl >= 10) streetOpen = { c: { x: sx / ((sl * 16) / (cell * cell)), y: sy / ((sl * 16) / (cell * cell)) }, r: Math.min(Math.max(sl / 2, 10), 20) };
+    /* Pavillon (Städtebaujury A, lang-quer): eine Öffnung über 40 m zur Straße fasst ein niedriger Gemeinschaftspavillon (1 G) in der
+       Flucht der Häuser, die Öffnung bleibt etwa 25 m breit – der Hof hat eine Torsituation statt einer Lücke in der Straßenwand */
+    if (streetOpen && feet.length) {
+      let ei = -1, eb = 0;
+      zone.forEach((a, i) => { const b = zone[(i + 1) % zone.length]; const n = feet.filter((f) => segD(f, a, b) < 0.5).length; if (n > eb) { eb = n; ei = i; } });
+      if (ei >= 0) {
+        const a = zone[ei], b = zone[(ei + 1) % zone.length], L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        const t = { x: (b.x - a.x) / L, y: (b.y - a.y) / L };
+        let nn = { x: -t.y, y: t.x };
+        if ((streetOpen.c.x - a.x) * nn.x + (streetOpen.c.y - a.y) * nn.y < 0) nn = { x: -nn.x, y: -nn.y };
+        const ss = feet.filter((f) => segD(f, a, b) < 0.5).map((f) => (f.x - a.x) * t.x + (f.y - a.y) * t.y);
+        const s0 = Math.min(...ss), s1 = Math.max(...ss), openW = s1 - s0;
+        if (openW >= 40) {
+          const pl = Math.min(openW - 25, 30), v0 = 0.5, v1 = 8.5;
+          /* an das Ende der Öffnung, das von der Mitte der Straßenkante weiter weg ist – die Öffnung bleibt mittig zur Mitte */
+          const mid = (streetOpen.c.x - a.x) * t.x + (streetOpen.c.y - a.y) * t.y;
+          const left = Math.abs(s0 - mid) > Math.abs(s1 - mid);
+          const u0 = left ? s0 : s1 - pl, u1 = u0 + pl;
+          const q = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(([u, v]) => ({ x: a.x + u * t.x + v * nn.x, y: a.y + u * t.y + v * nn.y }));
+          let okP = true;
+          for (let k = 0; k < N && okP; k++) if (pip(at(k), q) && g[k] !== 1) okP = false;
+          if (okP) {
+            for (let k = 0; k < N; k++) if (pip(at(k), q)) { g[k] = 2; reserve[k] = 1; noSwale[k] = 1; }
+            pavilion = { q, l: pl };
+            extras.push(`Die ${fmt0(openW)} m breite Öffnung zur Straße fasst ein Gemeinschaftspavillon (1 G, ${fmt0(pl)} m) in der Flucht der Häuser – es bleibt ein Tor von ${fmt0(openW - pl)} m in den Hof.`);
+          }
+        }
+      }
+    }
   }
   if (extras.length) ideaText.push(...extras);
   if (commGarden) ideaText.push(`Der sonnige Randraum (${fmt0(commGarden.area)} m²) wird Gemeinschaftsgarten: ${commGarden.n} Hochbeete und ein Tisch – Nutzung statt Abstandsgrün.`);
@@ -1440,6 +1471,7 @@ export function freiraumPlan(
     const w0 = wp as P, ux = (w0.x - f.x) / (wd || 1), uy = (w0.y - f.y) / (wd || 1);
     for (let i = trees.length - 1; i >= 0; i--) { const dx = trees[i].x - f.x, dy = trees[i].y - f.y, a = dx * ux + dy * uy, b = -dx * uy + dy * ux; if (a > -4 && a < wd + 1 && Math.abs(b) < 7 + 2.5) { trees.splice(i, 1); ladderCut++; } }
   });
+  if (pavilion) { const pq = pavilion.q; for (let i = trees.length - 1; i >= 0; i--) { const tp = trees[i]; const c = { x: (pq[0].x + pq[2].x) / 2, y: (pq[0].y + pq[2].y) / 2 }; if (pip(tp, pq) || Math.hypot(tp.x - c.x, tp.y - c.y) < pavilion.l / 2 + 2) trees.splice(i, 1); } }
   uses.trees = trees.length;
   // Leittext auf Planbreite umbrechen
   const pad = 14, W = nx * cell + 2 * pad, fsH = Math.min(3, W / 70), maxC = Math.max(30, Math.floor((W - 2 * pad) / (fsH * 0.95 * 0.47)));
@@ -1484,6 +1516,7 @@ export function freiraumPlan(
   for (const pa of hofWege) out.push(`<polyline points="${pa.filter((_, i) => i % 2 === 0 || i === pa.length - 1).map((p) => `${X(p.x)},${Y(p.y)}`).join(' ')}" fill="none" stroke="#e8e2d2" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`);
   for (const ip of ideaPaths.filter((x) => x.main)) out.push(`<polyline points="${ip.pts.filter((_, i) => i % 2 === 0 || i === ip.pts.length - 1).map((p) => `${X(p.x)},${Y(p.y)}`).join(' ')}" fill="none" stroke="#c4ae84" stroke-width="${ip.w}" stroke-linejoin="round" stroke-linecap="round"/>`);
   for (let k = 0; k < N; k++) if (paved[k]) { const p = at(k); out.push(`<rect x="${X(p.x - cell / 2)}" y="${Y(p.y + cell / 2)}" width="${cell}" height="${cell}" fill="#e3dccb"/>`); }
+  if (pavilion) { const pq = pavilion.q, pc = { x: (pq[0].x + pq[2].x) / 2, y: (pq[0].y + pq[2].y) / 2 }; out.push(`<polygon points="${pq.map((p) => `${X(p.x)},${Y(p.y)}`).join(' ')}" fill="#6d6a66" stroke="#fff" stroke-width="0.4"/><text x="${X(pc.x)}" y="${Y(pc.y) + 1}" font-size="3" fill="#fff" text-anchor="middle" font-family="Helvetica">Pavillon 1 G</text>`); }
   if (terrace) out.push(`<rect x="${X(terrace.c.x - terrace.w / 2)}" y="${Y(terrace.c.y + terrace.h / 2)}" width="${terrace.w}" height="${terrace.h}" fill="#e8e2d2" stroke="#b9ae92" stroke-width="0.3"/><text x="${X(terrace.c.x)}" y="${Y(terrace.c.y)}" font-size="1.8" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" fill="#123">Gemeinschaft</text>`);
   for (const r of rills) out.push(`<polyline points="${r.map((p) => `${X(p.x)},${Y(p.y)}`).join(' ')}" fill="none" stroke="#4a8aa3" stroke-width="0.7" stroke-dasharray="1.6 0.6" stroke-linecap="round"/>`);
   for (const k of strip) { const p = at(k); out.push(`<rect x="${X(p.x - cell / 2)}" y="${Y(p.y + cell / 2)}" width="${cell}" height="${cell}" fill="#a8cfdc"/>`); }
