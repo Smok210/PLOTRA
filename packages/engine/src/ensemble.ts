@@ -2178,6 +2178,85 @@ function hookEnds(inp: EnsembleInput, e: Pick<Ensemble, 'houses' | 'gfa'>): { ho
 }
 
 /**
+ * Randfigur für Grundstücke mit einspringender Ecke (Jury A+B 15.12.2026, innen-eck, 2. Preis bei beiden): je Straße eine Zeile,
+ * an Straßenenden, deren Nachbarkante nicht nach Süden zeigt, ein Schenkel entlang dieser Kante; die Südseite bleibt offen, die
+ * Mitte liegt im Knick
+ */
+function rimFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: number }[] {
+  const out: { houses: EnsembleHouse[]; gfa: number }[] = [];
+  const z = ensureCCW(inp.zone), zn = z.length;
+  /* genau eine echte Innenecke (über 240°): kein flacher Knick (Jury B, knick-streifen), keine Z-Form mit zwei Ecken (Jury A, z-form) */
+  if (zn < 5 || z.filter((p, i) => interiorAngle(z[(i - 1 + zn) % zn], p, z[(i + 1) % zn]) > 240).length !== 1) return out;
+  const w = 12, S = inp.site.sun.south;
+  for (let f = Math.max(inp.lo, 4); f <= Math.min(inp.hi, 6); f++) {
+    const raw = inp.areaFor(inp.setback(H(inp, f)), false);
+    if (!raw || raw.length < 5) continue;
+    const a = ensureCCW(raw), n = a.length;
+    const isStreet = (i: number) => {
+      const p = a[i], q = a[(i + 1) % n], m = mul(add(p, q), 0.5), d = sub(q, p), L = Math.hypot(d.x, d.y) || 1;
+      return inp.site.edges.some((e) => { const ed = sub(e.b, e.a), el = Math.hypot(ed.x, ed.y) || 1; return e.kind === 'street' && Math.abs((d.x * ed.y - d.y * ed.x) / (L * el)) < 0.1 && distPointSegment(m, e.a, e.b) < inp.setback(H(inp, f)) + e.half + 3; });
+    };
+    const inw = (i: number) => { const p = a[i], q = a[(i + 1) % n], d = sub(q, p), L = Math.hypot(d.x, d.y) || 1; return { u: mul(d, 1 / L), nrm: { x: -d.y / L, y: d.x / L }, L }; };
+    const houses: EnsembleHouse[] = [];
+    for (let i = 0; i < n; i++) {
+      if (!isStreet(i)) continue;
+      const { u, nrm, L } = inw(i);
+      if (L < 20) continue;
+      const p = a[i], q = a[(i + 1) % n];
+      const bars: V[][] = [[p, q, add(q, mul(nrm, w)), add(p, mul(nrm, w))]];
+      // Schenkel an beiden Enden: Nachbarkante j, nicht Straße, Außennormale nicht nach Süden
+      for (const [j, c, sgn] of [[(i + 1) % n, q, 1], [(i - 1 + n) % n, p, -1]] as [number, V, number][]) {
+        if (isStreet(j)) continue;
+        const ej = inw(j);
+        const out0 = mul(ej.nrm, -1);
+        if (dot(out0, S) > 0.3) continue;
+        // vom Eckpunkt c entlang der Kante j ins Innere der Kante
+        const dir = sgn > 0 ? ej.u : mul(ej.u, -1);
+        const len = Math.min(ej.L - w - 6, 36);
+        if (len < 14) continue;
+        const s0 = add(c, mul(dir, w)), s1 = add(c, mul(dir, w + len));
+        bars.push([s0, s1, add(s1, mul(ej.nrm, w)), add(s0, mul(ej.nrm, w))]);
+        void u;
+      }
+      const area = bars.reduce((t, b) => t + polygonArea(b), 0);
+      houses.push({ kind: bars.length > 1 ? 'L' : 'slab', bars: bars.map((b) => ensureCCW(b)), points: [p, q], widths: bars.map(() => w), area, floors: f, role: { kind: 'street', id: `rand-strasse${i}`, deg: 0, at: mul(add(p, q), 0.5) } } as unknown as EnsembleHouse);
+    }
+    if (houses.length < 2) continue;
+    // Geschosse: einheitlich, dann einzelne ±1 zum Ziel
+    let gfa = houses.reduce((t, h) => t + h.area * h.floors, 0);
+    for (let guard = 0; guard < 6 && Math.abs(gfa - inp.target) > inp.target * TARGET_SOFT / 2; guard++) {
+      const up = gfa < inp.target;
+      let bi = -1, be = Math.abs(gfa - inp.target);
+      houses.forEach((h, k) => { const nf = h.floors + (up ? 1 : -1); if (nf < inp.lo || nf > inp.hi) return; const ee = Math.abs(gfa + (up ? 1 : -1) * h.area - inp.target); if (ee < be) { be = ee; bi = k; } });
+      if (bi < 0) break;
+      gfa += (up ? 1 : -1) * houses[bi].area;
+      houses[bi] = { ...houses[bi], floors: houses[bi].floors + (up ? 1 : -1) };
+    }
+    // Feinabgleich: den längsten Schenkel auf das Ziel verlängern oder kürzen (± 8 m)
+    {
+      let bk = -1, bb = -1, bl = 0;
+      houses.forEach((h, k) => h.bars.forEach((b, j) => { if (j === 0) return; const l = dist(b[0], b[1]); if (l > bl) { bl = l; bk = k; bb = j; } }));
+      if (bk >= 0) {
+        const h = houses[bk], b = h.bars[bb];
+        const dl = Math.max(-8, Math.min(8, (inp.target - gfa) / (h.floors * w)));
+        const d = sub(b[1], b[0]), L = Math.hypot(d.x, d.y) || 1, e = mul(d, dl / L);
+        const nb = [b[0], add(b[1], e), add(b[2], e), b[3]];
+        if (polygonInside(ensureCCW(nb), a, 0.1)) {
+          const area = h.area - polygonArea(b) + polygonArea(nb);
+          gfa += (area - h.area) * h.floors;
+          houses[bk] = { ...h, bars: h.bars.map((q, j) => (j === bb ? ensureCCW(nb) : q)), area };
+        }
+      }
+    }
+    if (Math.abs(gfa - inp.target) > inp.target * TARGET_SOFT) continue;
+    if (!houses.every((h) => h.bars.every((b) => polygonInside(b, a, 0.1)))) continue;
+    if (!joinLegal(houses.flatMap((o) => o.bars.map((q) => ({ q, d: inp.setback(H(inp, o.floors)) }))))) continue;
+    out.push({ houses, gfa });
+  }
+  return out;
+}
+
+/**
  * Eckbau betont (Jury A 15.12.2026, eckgrundstueck): ein rechtwinkliger Winkel an einer Ecke wird Eckhaus + zwei angebaute
  * Schenkel (eine Gruppe, `attachedGroups`); das Eckhaus steht ein bis zwei Geschosse höher, die übrigen Häuser geben die Fläche ab
  */
@@ -2517,6 +2596,11 @@ export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): 
       const e8 = bigCourt ? detail.E8 ?? 0 : 0;
       finals.push({ houses: v.houses, gfa: v.gfa, score: score - e8, detail: { ...detail, ...(e8 ? { E8: 0 } : {}) } });
     }
+  }
+  for (const v of rimFigures(inp)) {
+    const { score, detail } = scoreBuildings(inp, v.houses.map(asSiteBuilding), v.houses.map((h) => h.floors), v.gfa, false);
+    if (process.env.DBG_RIM) console.error('RIM', score.toFixed(3), v.houses.map((h) => h.kind + h.floors).join('+'), v.gfa.toFixed(0));
+    finals.push({ houses: v.houses, gfa: v.gfa, score, detail });
   }
   for (const e of closedPen) {
     e.score += COURT_CLOSED_PEN;

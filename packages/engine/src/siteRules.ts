@@ -1276,7 +1276,14 @@ export function siteSpace(buildings: readonly SiteBuilding[], floors: readonly n
       const main = rooms[0];
       const zoned = (T - main.area) / T;
       // Mitte: von Häusern gefasst (Ränder an Häusern) und kompakt (keine Häuser als Halbinseln darin)
-      const hof = clamp01((ROOM_HOF - main.enclosed) / 0.3);
+      /* einspringende Ecke (Jury A+B 15.12.2026, innen-eck): eine einzige große Mitte im Knick (r ≥ 18 m) gilt ab 55 % Fassung als gefasst */
+      const zv = c.edges.map((e) => e.a), zvn = zv.length;
+      const turn = zv.map((p, i) => { const pr = zv[(i - 1 + zvn) % zvn], nx = zv[(i + 1) % zvn]; return Math.atan2((p.x - pr.x) * (nx.y - p.y) - (p.y - pr.y) * (nx.x - p.x), (p.x - pr.x) * (nx.x - p.x) + (p.y - pr.y) * (nx.y - p.y)); });
+      const tsum = turn.reduce((t, x) => t + x, 0);
+      /* genau eine Innenecke über 240° (Wendung gegen den Umlaufsinn > 60°) */
+      const reflex = turn.filter((t) => t * tsum < 0 && Math.abs(t) > Math.PI / 3).length === 1;
+      const big = reflex && main.peak >= 18 && rooms.length === 1;
+      const hof = clamp01(((big ? 0.55 : ROOM_HOF) - main.enclosed) / 0.3);
       const zon = clamp01((ROOM_ZONED - zoned) / ROOM_ZONED);
       // Kompaktheit relativ zur Zone: auf einem L-Grundstück ist auch der beste Hof L-förmig (Jury 15.12.2026)
       const kz = zoneConvexity(c.edges.map((e) => e.a));
@@ -1284,11 +1291,11 @@ export function siteSpace(buildings: readonly SiteBuilding[], floors: readonly n
       const frayed = clamp01((ROOM_FRAYED - convex) / 0.3);
       const equal = rooms.length > 1 ? clamp01((rooms[1].area / main.area - 0.6) / 0.3) : 0;
       // die Mitte braucht auch mit Randräumen eine Fassung (sonst: zwei Häuser in einer Leere)
-      const open = clamp01((ROOM_FRAMED - main.enclosed) / 0.3);
+      const open = clamp01(((big ? 0.55 : ROOM_FRAMED) - main.enclosed) / 0.3);
       add('C8', Math.min(1, Math.max(hof * zon, frayed, open) + equal));
       // C11 Fläche nutzen (Jury 15.12.2026): weit von allen Häusern nur in einem gefassten Hof
       add('C11', clamp01((g.far - 0.03) / 0.12) * (1 - main.enclosed));
-      add('C10', 1 - main.enclosed * convex);
+      add('C10', 1 - (big ? Math.min(1, main.enclosed / 0.55) : main.enclosed) * convex);
       // C14 Schlauchhof: Länge zu Breite aus Fläche und Radius des größten Kreises (Quadrat = 1), nur für einen gefassten Raum
       const stretch = main.area / (4 * main.peak * main.peak);
       add('C14', clamp01((stretch - 2.5) / 2) * clamp01((main.enclosed - 0.35) / 0.3));
