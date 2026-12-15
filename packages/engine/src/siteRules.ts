@@ -1379,9 +1379,9 @@ export function siteSpace(buildings: readonly SiteBuilding[], floors: readonly n
   if (g.centre && g.rooms.length && c16w > 0) {
     const tanA = Math.tan((c.sun.altitude * Math.PI) / 180);
     const west = { x: c.sun.south.y, y: -c.sun.south.x };
-    const rr = 0.65 * g.rooms[0].peak;
+    /* drei Ringe bis an den Rand des größten Kreises (Jury A+B 15.12.2026, innen-eck: der Rand der Mitte zählt mit) */
     const pts: V[] = [g.centre];
-    for (let a = 0; a < 8; a++) pts.push(add2(g.centre, { x: rr * Math.cos((a * Math.PI) / 4), y: rr * Math.sin((a * Math.PI) / 4) }));
+    for (const f of [0.35, 0.65, 0.95]) for (let a = 0; a < 8; a++) { const rr = f * g.rooms[0].peak, w = (a + (f === 0.65 ? 0.5 : 0)) * Math.PI / 4; pts.push(add2(g.centre, { x: rr * Math.cos(w), y: rr * Math.sin(w) })); }
     let n = 0, shade = 0;
     for (const pt of pts) {
       if (parts.some((p) => pointInPolygon(pt, p.q))) continue;
