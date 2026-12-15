@@ -822,7 +822,9 @@ export function freiraumPlan(
             const mCells: number[] = []; for (let k = 0; k < N; k++) if (keyOf(k) === mKey) mCells.push(k);
             const lossOf = (sh: Map<number, number>) => mCells.length ? mCells.filter((k) => sunH[k] >= 2 && (sh.get(k) ?? sunH[k]) < 2).length / mCells.length : 0;
             let sh = sunWith(fh.first + (pf - 1) * fh.floor);
-            if (pf > 2 && lossOf(sh) > 0.08) { pf = 2; sh = sunWith(fh.first + (pf - 1) * fh.floor); }
+            /* Jury A (23:10): zusätzlich muss die Mitte danach mindestens 60 % Sonne ≥ 2 h behalten */
+            const litOf = (sh0: Map<number, number>) => mCells.length ? mCells.filter((k) => (sh0.get(k) ?? sunH[k]) >= 2).length / mCells.length : 1;
+            if (pf > 2 && (lossOf(sh) > 0.08 || litOf(sh) < 0.6)) { pf = 2; sh = sunWith(fh.first + (pf - 1) * fh.floor); }
             for (const [k, v] of sh) sunH[k] = v;
             /* Kennwerte der Räume mit dem Schatten des Hauses */
             for (const sp of spaces) { const key = spaceKey.get(sp); let n0 = 0, s0 = 0; for (let k = 0; k < N; k++) if (keyOf(k) === key && !pip(at(k), q)) { n0++; if (sunH[k] >= 2) s0++; } if (n0) sp.sun2h = s0 / n0; }
