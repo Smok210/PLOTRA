@@ -244,6 +244,40 @@ export function parseDxf(text: string): CadDrawing {
           emit(layer, bulgePts(v, closed), closed, ocs);
           break;
         }
+        case 'HATCH': {
+          // Ränder der Schraffur als geschlossene Linien (PLOTRA-Grundrisse geben Wände nur gefüllt aus, Nutzer 15.12.2026):
+          // Polylinienränder (92 Bit 2) mit Stich, Kantenränder mit Strecken; Bögen/Ellipsen/Splines der Kantenränder fehlen
+          const c = r.codes;
+          let i = c.findIndex(([k]) => k === 91);
+          if (i < 0) { skip(r.type); break; }
+          const val = (k: number) => (c[i]?.[0] === k ? parseFloat(c[i++]![1]) : NaN);
+          while (++i < c.length && c[i]![0] === 92) {
+            const kind = parseInt(c[i++]![1], 10);
+            if (kind & 2) {
+              const bulge = val(72) === 1;
+              val(73);
+              const n = val(93);
+              const v: { x: number; y: number; b: number }[] = [];
+              for (let k = 0; k < n; k++) v.push({ x: val(10), y: val(20), b: bulge ? val(42) || 0 : 0 });
+              if (v.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y))) emit(layer, bulgePts(v, true), true, ocs);
+            } else {
+              const n = val(93);
+              const pts: number[] = [];
+              for (let k = 0; k < n && c[i]?.[0] === 72; k++) {
+                const t = val(72);
+                if (t !== 1) { skip('HATCH-Kante'); break; }
+                const x1 = val(10), y1 = val(20), x2 = val(11), y2 = val(21);
+                if (!pts.length) pts.push(x1, y1);
+                pts.push(x2, y2);
+              }
+              if (pts.length >= 6) emit(layer, pts.slice(0, -2), true, ocs);
+            }
+            // Quellobjekte des Randes überspringen
+            while (i < c.length && c[i]![0] !== 92 && c[i]![0] !== 75) i++;
+            i--;
+          }
+          break;
+        }
         case 'POLYLINE': {
           const flags = num(r, 70);
           // 3D-Netze und Vielflächennetze: keine Planlinien

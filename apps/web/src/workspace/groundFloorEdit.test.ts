@@ -87,7 +87,7 @@ describe('EG Neustadt 848/a als bearbeitbarer Grundriss', () => {
     const eg = (g: FloorPlanGround | null) => floorPlanFiles(b, { floors: [0], label: (x) => x, detail: plans, basement: null, ground: g })[0]!.data;
     const dxf = eg((_, f) => (f === 0 ? vs : null));
     expect(dxf).toContain('Gewerbe 1');
-    expect(dxf).toContain('A-WAND-AUSSEN-SCHRAFF');
+    expect(dxf).toContain('A-WAND-AUSSEN');
     expect(eg(null)).not.toContain('Gewerbe 1');
   });
 

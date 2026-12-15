@@ -17,6 +17,7 @@ import type { BuildingObject, Point2 } from '../types';
 import { transformPoints } from '../util/geo';
 import { formatNumber } from '../util/math';
 import { labelPoint } from '../workspace/sitePlan';
+import { STAFFEL_BLOCK, isStaffelBlock } from '../workspace/groundBlock';
 import { extractFloor, roomSchema, unitFloors, type Ring } from '../workspace/floorPlan';
 import { fpModelToBuilding, parseFpModel, ZI_TO_UNIT, type FpDraw, type FpVariant, type PtM } from '../workspace/floorPlanDto';
 import type { BasementLevel, BasementPlan } from '../workspace/basementPlan';
@@ -27,11 +28,11 @@ import { dxfName, writeDxf2000, type DxfAttDef, type DxfBlock, type DxfEnt, type
 /** Klassen (DXF-Ebenen) der Grundrisse, in allen Geschossen gleich */
 export const PLAN_LAYERS = {
   outline: { name: 'A-UMRISS', color: 7, weight: 35 },
-  wallOuter: { name: 'A-WAND-AUSSEN', color: 7, weight: 50 },
-  wallParty: { name: 'A-WAND-WTW', color: 7, weight: 50 },
-  wallCore: { name: 'A-WAND-KERN', color: 7, weight: 50 },
-  wallParapet: { name: 'A-WAND-BRUESTUNG', color: 7, weight: 25 },
-  wallInner: { name: 'A-WAND-INNEN', color: 7, weight: 25 },
+  wallOuter: { name: 'A-WAND-AUSSEN', color: 8, weight: 50 },
+  wallParty: { name: 'A-WAND-WTW', color: 8, weight: 50 },
+  wallCore: { name: 'A-WAND-KERN', color: 8, weight: 50 },
+  wallParapet: { name: 'A-WAND-BRUESTUNG', color: 9, weight: 25 },
+  wallInner: { name: 'A-WAND-INNEN', color: 9, weight: 25 },
   door: { name: 'A-TUER', color: 3, weight: 18 },
   window: { name: 'A-FENSTER', color: 4, weight: 18 },
   stair: { name: 'A-TREPPE', color: 7, weight: 18 },
@@ -52,9 +53,6 @@ export const PLAN_LAYERS = {
 type WallClass = 'wallCore' | 'wallOuter' | 'wallParty' | 'wallParapet' | 'wallInner';
 /** Rangfolge: höhere Klassen behalten die Fläche, wo sich Wände verschiedener Art überdecken */
 const WALL_ORDER: WallClass[] = ['wallCore', 'wallOuter', 'wallParty', 'wallParapet', 'wallInner'];
-/** Schraffur: tragende Wände dunkler als Ausbauwände */
-const HATCH_COLOR: Record<WallClass, number> = { wallCore: 8, wallOuter: 8, wallParty: 8, wallParapet: 9, wallInner: 9 };
-const hatchLayer = (c: WallClass): DxfLayerDef => ({ name: `${PLAN_LAYERS[c].name}-SCHRAFF`, color: HATCH_COLOR[c] });
 
 const MODEL_KIND: Record<string, WallClass | null> = { aussen: 'wallOuter', trenn: 'wallParty', kern: 'wallCore', bruestung: 'wallParapet', innen: 'wallInner', schacht: 'wallInner', virtuell: null };
 const DRAW_KIND: Record<string, WallClass> = { wallOuter: 'wallOuter', wallParty: 'wallParty', wallCore: 'wallCore', wallInner: 'wallInner' };
@@ -141,6 +139,34 @@ const ringPts = (r: Ring): PtM[] => r.map(([x, y]) => ({ x, y }));
 /** Genauigkeit der Wandvereinigung: 0,1 mm */
 const PREC = 4;
 const toPath = (r: readonly PtM[]): PathD => r.map((p) => ({ x: p.x, y: p.y }));
+/**
+ * Wandstück mit Gehrung zu einem rechtwinkligen Ende ergänzt: kleinstes umschließendes Rechteck längs einer Kante, wenn das
+ * Stück fast eines ist (Viereck mit schrägem Ende). So nimmt die höhere Wandart die ganze Ecke, statt dass die Ecke schräg
+ * zwischen Kern- und Innenwand geteilt bleibt (Nutzer 15.12.2026); geschnitten wird danach mit der Fläche aller Wände.
+ */
+const squareEnds = (r: PathD): PathD => {
+  if (r.length < 4 || r.length > 8) return r;
+  const a = Math.abs(Clipper.areaD(r));
+  let best: PathD | null = null, bestA = Infinity;
+  for (let i = 0; i < r.length; i++) {
+    const p = r[i]!, q = r[(i + 1) % r.length]!;
+    const len = Math.hypot(q.x - p.x, q.y - p.y);
+    if (len < 1e-6) continue;
+    const ux = (q.x - p.x) / len, uy = (q.y - p.y) / len;
+    let s0 = Infinity, s1 = -Infinity, t0 = Infinity, t1 = -Infinity;
+    for (const v of r) {
+      const s = v.x * ux + v.y * uy, t = -v.x * uy + v.y * ux;
+      s0 = Math.min(s0, s); s1 = Math.max(s1, s); t0 = Math.min(t0, t); t1 = Math.max(t1, t);
+    }
+    const ra = (s1 - s0) * (t1 - t0);
+    if (ra < bestA) {
+      bestA = ra;
+      const P = (s: number, t: number) => ({ x: s * ux - t * uy, y: s * uy + t * ux });
+      best = [P(s0, t0), P(s1, t0), P(s1, t1), P(s0, t1)];
+    }
+  }
+  return best && bestA <= a * 1.35 ? best : r;
+};
 /** schmale Spalte zwischen Wänden, die als Wand gelten (wie planModelDraw.wallFills) */
 const thinHole = (r: readonly PtM[]) => {
   const a = Math.abs(area(r));
@@ -384,7 +410,14 @@ class FloorDraw {
       for (const it of groundItems) { this.drawing(it); this.units(it.variant); }
       return true;
     }
-    const det = new Map(detailed.filter((d) => d.variant.units.length).map((d) => [d.blockIndex, d]));
+    // Staffelgeschoss: dessen Pläne tragen STAFFEL_BLOCK + Abschnitt und ersetzen den Abschnitt des Regelgeschosses (Nutzer 15.12.2026)
+    const src = (bi: number) => (isStaffelBlock(bi) ? bi - STAFFEL_BLOCK : bi);
+    const det = new Map<number, PlanItem>();
+    for (const d of detailed) {
+      if (!d.variant.units.length) continue;
+      const k = src(d.blockIndex);
+      if (!det.has(k) || isStaffelBlock(d.blockIndex)) det.set(k, d);
+    }
     const drawn = new Set<number>();
     for (const u of fp.units) {
       const it = det.get(u.blockIndex);
@@ -472,25 +505,28 @@ class FloorDraw {
     }
   }
 
-  /** Wände je Art vereinigen (ohne Überdeckung), Umrisse + Schraffur; dann die Datei */
+  /** Wände je Art vereinigen (ohne Überdeckung) und gefüllt ausgeben; dann die Datei */
   write(): string {
     const wallEnts: DxfEnt[] = [];
     const layers: DxfLayerDef[] = [];
     let taken: PathsD = [];
+    // Fläche aller Wände aus den rechtwinklig ergänzten Stücken: die Gehrungsstücke der Zeichnung lassen an Ecken zwischen
+    // Wandarten ein Dreieck frei (Kern an Innenwand, 7–13 cm), das sonst als schräge Kante bliebe
+    const allWalls = Clipper.unionD([...this.walls.values()].flat().flatMap((r) => [r, squareEnds(r)]), [], FillRule.NonZero, PREC);
     for (const c of WALL_ORDER) {
       const paths = this.walls.get(c);
       if (!paths?.length) continue;
       // vereinigt, ohne die Flächen höherer Wandarten; schmale Spalte zwischen Wänden gelten als Wand (Löcher entfallen)
-      let u = Clipper.unionD(paths, [], FillRule.NonZero, PREC);
+      let u = Clipper.intersectD(Clipper.unionD(paths.map(squareEnds), [], FillRule.NonZero, PREC), allWalls, FillRule.NonZero, PREC);
       if (taken.length) u = Clipper.differenceD(u, taken, FillRule.NonZero, PREC);
       taken = Clipper.unionD(taken, u, FillRule.NonZero, PREC);
       const rings = u.filter((r) => r.length >= 3 && Math.abs(Clipper.areaD(r)) > 1e-6 && !(Clipper.areaD(r) < 0 && thinHole(r)));
       if (!rings.length) continue;
-      layers.push(PLAN_LAYERS[c], hatchLayer(c));
-      const out = rings.map((r) => r.map(this.P));
-      // eine Schraffur je Wandart (Ränder gerade-ungerade: Löcher bleiben frei), Umrisse als geschlossene Linienzüge
-      wallEnts.push({ t: 'hatch', layer: hatchLayer(c).name, rings: out });
-      for (const r of out) wallEnts.push({ t: 'poly', layer: PLAN_LAYERS[c].name, pts: r, closed: true });
+      layers.push(PLAN_LAYERS[c]);
+      // je Wandart eine gefüllte Fläche in ihrer Klasse (Ränder gerade-ungerade: Löcher bleiben frei); kein zweiter Umriss
+      // darüber – Vectorworks liest die Schraffur als Polygon mit Füllung, Linie und Schraffur ergaben jede Wand doppelt (Nutzer 15.12.2026).
+      // Tragende Wände dunkler (Farbe 8) als Brüstung und Ausbau (9)
+      wallEnts.push({ t: 'hatch', layer: PLAN_LAYERS[c].name, rings: rings.map((r) => r.map(this.P)) });
     }
     const ents = [...wallEnts, ...this.ents];
     const used = new Set(ents.map((e) => e.layer));

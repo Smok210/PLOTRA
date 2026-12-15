@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { dxfLayerName, dxfText, sitePlanDXF, writeDXF } from './dxf';
+import { STAFFEL_BLOCK } from '../workspace/groundBlock';
 import { floorPlanFiles, setFloorPlanDetail } from './dxfPlan';
 import { asciiText, writeDxf2000 } from './dxfWriter';
 import { attribValues, entitiesOn, scanDxf } from './dxfScan';
@@ -100,20 +101,25 @@ describe('dxf', () => {
     const edited = applyPlanOps(base, [{ op: 'room.rename', id: 'r1', label: 'Duschbad' }]).variant;
     const files = floorPlanFiles(b, { floors: [1], label: (s) => s, detail: [{ blockIndex: 0, variant: edited }], basement: null, ground: null });
     expect(files).toHaveLength(1);
+    // Staffelgeschoss: Plan mit STAFFEL_BLOCK + Abschnitt ersetzt den Abschnitt, statt schematisch zu bleiben (Nutzer 15.12.2026)
+    const staffel = floorPlanFiles(b, { floors: [1], label: (s) => s, detail: [{ blockIndex: 0, variant: base }, { blockIndex: STAFFEL_BLOCK, variant: edited }], basement: null, ground: null })[0]!.data;
+    expect(attribValues(scanDxf(staffel), 'NAME')).toContain('Duschbad');
+    expect(entitiesOn(scanDxf(staffel), 'HATCH', 'A-WAND-AUSSEN').length).toBeGreaterThan(0);
     const dxf = files[0]!.data;
     expect(dxf).toContain('AC1015');
     const recs = scanDxf(dxf);
     // Beschriftung als Block mit Attributen
     expect(attribValues(recs, 'NAME')).toContain('Duschbad');
     expect(attribValues(recs, 'FLAECHE')).toContain(asciiText(`${formatNumber(edited.units[0]!.woflvM2, 1)} m²`));
-    // Wände: vereinigte Umrisse mit Vollschraffur, deutlich weniger Linienzüge als Wandstücke
+    // Wände: je Wandart eine gefüllte Fläche in ihrer Klasse, kein zweiter Umriss darüber (Nutzer 15.12.2026)
     const wallLayers = ['A-WAND-AUSSEN', 'A-WAND-WTW', 'A-WAND-KERN', 'A-WAND-INNEN', 'A-WAND-BRUESTUNG'];
-    const outlines = wallLayers.flatMap((l) => entitiesOn(recs, 'LWPOLYLINE', l)).length;
-    const hatches = wallLayers.flatMap((l) => entitiesOn(recs, 'HATCH', `${l}-SCHRAFF`)).length;
-    expect(hatches).toBeGreaterThan(0);
-    expect(outlines).toBeGreaterThan(0);
-    // (vereinigt: weniger Umrisse als Wandstücke der Zeichnung)
-    expect(outlines).toBeLessThan(drawFromModel(edited)!.walls.length);
+    const hatches = wallLayers.flatMap((l) => entitiesOn(recs, 'HATCH', l));
+    expect(hatches.length).toBeGreaterThan(0);
+    expect(wallLayers.flatMap((l) => entitiesOn(recs, 'LWPOLYLINE', l)).length).toBe(0);
+    expect(recs.some((r) => r.codes.some(([c, v]) => c === 8 && v.endsWith('-SCHRAFF')))).toBe(false);
+    // (vereinigt: weniger Ränder als Wandstücke der Zeichnung)
+    const rings = hatches.reduce((n, h) => n + h.codes.filter(([c]) => c === 92).length, 0);
+    expect(rings).toBeLessThan(drawFromModel(edited)!.walls.length);
     // Türen und Fenster als Blöcke; Raumflächen und Wohnungsgrenzen auf eigenen Klassen
     expect(entitiesOn(recs, 'INSERT', 'A-TUER').length).toBeGreaterThan(0);
     expect(entitiesOn(recs, 'INSERT', 'A-FENSTER').length).toBeGreaterThan(0);
@@ -124,7 +130,9 @@ describe('dxf', () => {
     // Millimeter, Gebäudeachse: gleiche Zeichnung lagerichtig gedreht ist eine andere Lage, gleiche Ausdehnung
     const cad = parseDxf(dxf);
     expect(cad.unitToMetre).toBe(0.001);
-    expect(cad.paths.length).toBeGreaterThan(outlines);
+    expect(cad.paths.length).toBeGreaterThan(rings);
+    // eigene Leser: Wandränder kommen aus der Schraffur
+    expect(cad.paths.filter((p) => cad.layers[p.layer]?.name === 'A-WAND-AUSSEN').length).toBeGreaterThan(0);
     // Quelle des Arbeitsbereichs: ohne Argument gilt sie
     setFloorPlanDetail(() => [{ blockIndex: 0, variant: edited }]);
     try {

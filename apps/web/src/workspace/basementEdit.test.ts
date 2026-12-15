@@ -109,7 +109,7 @@ describe('UG Neustadt 848/a als bearbeitbarer Grundriss', () => {
     expect(count(dxf0, 'A-STELLPLATZ')).toBe(spots.length);
     expect(count(dxf1, 'A-STELLPLATZ')).toBe(spots.length - 1);
     // Wände des UG vereinigt mit Schraffur
-    expect(entitiesOn(scanDxf(dxf0), 'HATCH', 'A-WAND-AUSSEN-SCHRAFF').length).toBeGreaterThan(0);
+    expect(entitiesOn(scanDxf(dxf0), 'HATCH', 'A-WAND-AUSSEN').length).toBeGreaterThan(0);
     expect(drawFromModel(v)!.symbols.length).toBe(spots.length);
     const chk = checkPlanEdit(applyPlanOps(v, []), []);
     expect(chk.map((i) => i.code)).toEqual([]);
