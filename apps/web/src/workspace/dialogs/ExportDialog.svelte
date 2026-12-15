@@ -18,7 +18,7 @@
   import { exportRhino } from '../../lib/export/rhino';
   import { sitePlanModel, sitePlanSVG } from '../../lib/workspace/sitePlan';
   import { floorPlanDXF, sitePlanDXF } from '../../lib/export/dxf';
-  import { unitRows } from '../../lib/export/tables';
+  import { roomRows, unitRows } from '../../lib/export/tables';
   import { xlsxWorkbook } from '../../lib/export/xlsx';
   import { scenarioSheets } from '../../lib/export/workbook';
   import { statRows, UNIT_TYPES } from '../../lib/workspace/statistics';
@@ -157,6 +157,7 @@
             stats: ws.stats,
             rows: statRows(ws.stats),
             units: unitRows(ws.objects),
+            rooms: roomRows(ws.objects),
             unitTypes: UNIT_TYPES,
             unitColor: (type) => unitTypeColor(type),
             text: {
@@ -185,6 +186,9 @@
               units: t('Apartments'),
               total: t('Total'),
               groundFloor: t('Ground floor'),
+              roomsSheet: t('Rooms'),
+              room: t('Room'),
+              workplaces: t('Workplaces'),
               usesSheet: t('Uses'),
               use: t('Use'),
               lead: t('Key figure'),

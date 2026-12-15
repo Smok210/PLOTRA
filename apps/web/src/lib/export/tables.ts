@@ -2,6 +2,8 @@
 import type { BuildingObject, PlotraObject } from '../types';
 import type { ScenarioStatistics } from '../workspace/statistics';
 import { extractFloor, unitFloors } from '../workspace/floorPlan';
+import { officePlansOf } from '../workspace/officeFloorModel';
+import { programPlanOf } from '../program/programPlan';
 
 const esc = (v: string) => (/[;"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
 export const toCSV = (lines: (string | number)[][]) => '﻿' + lines.map((l) => l.map((v) => esc(String(v))).join(';')).join('\r\n');
@@ -65,4 +67,36 @@ export function unitsTable(objects: PlotraObject[], L: TableLabels): (string | n
 }
 export function unitsCSV(objects: PlotraObject[], L: TableLabels): string {
   return toCSV(unitsTable(objects, L));
+}
+
+/** Raum eines Büro-, Hotel- oder Wohnheimgeschosses (Dok. 121, Parität Wohnungsliste): Mieteinheit bzw. Zimmer, Raum, Fläche */
+export interface RoomRow {
+  building: number;
+  floor: number;
+  unit: string;
+  room: string;
+  /** Arbeitsplätze der Einheit (nur in der ersten Zeile der Einheit) */
+  workplaces: number | null;
+  area: number;
+}
+
+/** Räume aller Büro- und Beherbergungsgeschosse (Generator- bzw. Raumprogramm-Grundrisse) */
+export function roomRows(objects: PlotraObject[]): RoomRow[] {
+  const rows: RoomRow[] = [];
+  const plan = programPlanOf(objects);
+  let n = 0;
+  for (const o of objects) {
+    if (o.type !== 'building') continue;
+    n++;
+    const b = o as BuildingObject;
+    if (b.detailing.type !== 'detailed') continue;
+    const md = (b.detailing.meshDatas ?? []) as unknown as { properties: { floorIndex?: number } }[];
+    const floors = [...new Set(md.map((m) => m.properties.floorIndex).filter((f): f is number => typeof f === 'number' && f >= 0))].sort((a, c) => a - c);
+    for (const floor of floors) {
+      for (const { variant } of officePlansOf(b, floor, plan) ?? [])
+        for (const u of variant.units)
+          u.rooms.forEach((r, i) => rows.push({ building: n, floor, unit: u.name ?? String(u.index), room: r.label || r.type, workplaces: i === 0 && u.persons > 0 ? u.persons : null, area: r.areaM2 }));
+    }
+  }
+  return rows;
 }
