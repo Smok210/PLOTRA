@@ -603,6 +603,26 @@ function closureFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: num
         const ta = tEdge + inward * (wA + 0.05), tb = ta + inward * LB;
         return [P(sa, ta), P(sa + wB, ta), P(sa + wB, tb), P(sa, tb)];
       };
+      const mid = (p: V, q: V) => mul(add(p, q), 0.5);
+      const role = { kind: 'street' as const, id: `blockschluss${inp.site.edges.indexOf(e)}`, deg, at: mid(e.a, e.b), edge: { a: e.a, b: e.b, half: e.half, normal: e.normal } };
+      // Baulücke (15.12.2026): zu schmal für zwei Flügel mit Hof dazwischen – Vorderhaus von Wand zu Wand, ein Seitenflügel
+      // an einer Brandwand (Hof zur anderen), oder das Vorderhaus allein
+      if (s1 - s0 - 2 * wB < 2 * inp.setback(H(inp, f))) {
+        const W = s1 - s0;
+        if (Math.abs(W * wA * f - inp.target) <= inp.target * TARGET_SOFT && polygonInside(back, a, 0.2))
+          out.push({ houses: [{ kind: 'slab', bars: [back], points: [mid(back[0], back[3]), mid(back[1], back[2])], widths: [wA], area: W * wA, role, floors: f }], gfa: W * wA * f });
+        const LB1 = Math.min((inp.target / f - W * wA) / wB, t1 - t0 - wA - 0.2);
+        if (LB1 >= LEG_MIN && W - wB >= 2 * inp.setback(H(inp, f)) / 2)
+          for (const left of [true, false]) {
+            const wq = wing(LB1, left);
+            if (!polygonInside(wq, a, 0.2) || !polygonInside(back, a, 0.2)) continue;
+            const g1 = (W * wA + LB1 * wB) * f;
+            if (Math.abs(g1 - inp.target) > inp.target * TARGET_SOFT) continue;
+            const pts = left ? [mid(wq[2], wq[3]), mid(back[0], back[3]), mid(back[1], back[2])] : [mid(back[0], back[3]), mid(back[1], back[2]), mid(wq[2], wq[3])];
+            out.push({ houses: [{ kind: 'L', bars: left ? [wq, back] : [back, wq], points: pts, widths: left ? [wB, wA] : [wA, wB], area: g1 / f, role, floors: f }], gfa: g1 });
+          }
+        continue;
+      }
       const gfaOf = (LB: number) => ((s1 - s0) * wA + 2 * LB * wB) * f;
       let LB = (inp.target / f - (s1 - s0) * wA) / (2 * wB);
       const maxLB = t1 - t0 - wA - 0.2;
@@ -612,9 +632,8 @@ function closureFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: num
       if (!bars.every((q) => polygonInside(q, a, 0.2))) continue;
       const gfa = gfaOf(LB);
       if (Math.abs(gfa - inp.target) > inp.target * TARGET_SOFT) continue;
-      const mid = (p: V, q: V) => mul(add(p, q), 0.5);
       const pts = [mid(bars[1][2], bars[1][3]), mid(back[0], back[3]), mid(back[1], back[2]), mid(bars[2][2], bars[2][3])];
-      const h: EnsembleHouse = { kind: 'U', bars, points: pts, widths: [wA, wB, wB], area: gfa / f, role: { kind: 'street', id: `blockschluss${inp.site.edges.indexOf(e)}`, deg, at: mid(e.a, e.b), edge: { a: e.a, b: e.b, half: e.half, normal: e.normal } }, floors: f };
+      const h: EnsembleHouse = { kind: 'U', bars, points: pts, widths: [wA, wB, wB], area: gfa / f, role, floors: f };
       out.push({ houses: [h], gfa });
     }
   }

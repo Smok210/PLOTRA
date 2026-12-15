@@ -647,8 +647,10 @@ export function siteTerms(buildings: readonly SiteBuilding[], floors: readonly n
     // offen bleiben, wenn die Straße sonst gefasst ist
     if (iv.length) {
       const n = c.edges.length;
-      if (c.edges[(i - 1 + n) % n].kind !== 'street') iv.push([0, OPEN_CORNER]);
-      if (c.edges[(i + 1) % n].kind !== 'street') iv.push([e.length - OPEN_CORNER, e.length]);
+      // an einer Brandwand ist die Ecke nicht offen: dort setzt die Straßenwand des Nachbarn fort (Baulücke, 15.12.2026)
+      const openEnd = (k: SiteEdge['kind']) => k !== 'street' && k !== 'firewall';
+      if (openEnd(c.edges[(i - 1 + n) % n].kind)) iv.push([0, OPEN_CORNER]);
+      if (openEnd(c.edges[(i + 1) % n].kind)) iv.push([e.length - OPEN_CORNER, e.length]);
       // spitze Straßenecke (< 75°, Jury 15.12.2026): Rücksprung bis zur Abstandsfläche + 10 m ist keine Lücke
       const tipOpen = (o: SiteEdge) => {
         const u = { x: e.b.x - e.a.x, y: e.b.y - e.a.y }, v = { x: o.b.x - o.a.x, y: o.b.y - o.a.y };

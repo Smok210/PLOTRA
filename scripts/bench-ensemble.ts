@@ -36,6 +36,13 @@ const CASES: { name: string; zone: any; ctx: any[] }[] = [
   { name: 'rund', zone: zone(Array.from({ length: 10 }, (_, i) => ({ x: 55 * Math.cos((i * Math.PI) / 5 - Math.PI / 2), y: 55 * Math.sin((i * Math.PI) / 5 - Math.PI / 2) })), [8, 0, 0, 0, 0, 0, 0, 0, 0, 0]), ctx: [] },
   { name: 'streifen', zone: zone(R(200, 32), [8, 0, 0, 0]), ctx: [...row(-100, 100, 28, 10, 'n')] },
   { name: 'eck-schief', zone: zone([{ x: 0, y: 0 }, { x: 95, y: 0 }, { x: 70, y: 80 }, { x: -5, y: 70 }], [8, 6, 0, 0]), ctx: [...row(-5, 70, 85, 15, 'n'), box(-40, 0, 25, 60, 12, 'w')] },
+  // zweite Runde ohne Eichung (15.12.2026)
+  { name: 'vier-strassen', zone: zone(R(110, 80), [8, 6, 8, 6]), ctx: [] },
+  { name: 'baulücke', zone: zone(R(28, 55), [8, 0, 0, 0]), ctx: [box(-30, -27.5, 16, 30, 15, 'w'), box(14, -27.5, 16, 30, 15, 'o'), ...row(-40, 40, 40, 12, 'n')] },
+  { name: 'zwickel', zone: zone([{ x: 0, y: 0 }, { x: 150, y: 0 }, { x: 20, y: 70 }], [8, 6, 0]), ctx: [] },
+  { name: 'siebeneck', zone: zone([{ x: 0, y: 0 }, { x: 60, y: -15 }, { x: 115, y: 5 }, { x: 130, y: 55 }, { x: 95, y: 95 }, { x: 30, y: 90 }, { x: -12, y: 45 }], [0, 8, 0, 0, 6, 0, 0]), ctx: [...row(30, 95, 105, 12, 'n')] },
+  { name: 'keil-lang', zone: zone([{ x: 0, y: 0 }, { x: 160, y: 0 }, { x: 160, y: 60 }, { x: 0, y: 25 }], [8, 0, 0, 0]), ctx: [] },
+  { name: 'innen-eck', zone: zone([{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 40 }, { x: 45, y: 40 }, { x: 45, y: 95 }, { x: 0, y: 95 }], [0, 8, 0, 0, 0, 6]), ctx: [box(55, 50, 40, 12, 12, 'h')] },
 ];
 const inputs = { setbackRules: { enabled: true, factor: 0.4, minDepth: 3 }, targetFloorAreaRatio: 1.6, averageNumberOfFloorsMin: 3, averageNumberOfFloorsMax: 7 };
 type Run = { name: string; zone: any; ctx: any[]; req?: any };
