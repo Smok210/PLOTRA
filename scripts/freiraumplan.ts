@@ -1066,7 +1066,9 @@ export function freiraumPlan(
     for (let k = 0; k < N; k++) { if (blocked(k) || inPlay(k)) continue; const d = play ? Math.hypot(at(k).x - play.c.x, at(k).y - play.c.y) - play.r : Math.hypot(at(k).x - hub.x, at(k).y - hub.y); if (play ? d >= 1.5 && d < 2.5 : d < 1) net[k] = 1; }
     for (const ip of ideaPaths) for (const p of ip.pts) { const k = cellOf(p); if (k >= 0) net[k] = 1; }
     for (let k = 0; k < N; k++) if (paved[k]) net[k] = 1;
-    if (play) { const ring: P[] = []; for (let t = 0; t <= 64; t++) { const w = (t / 64) * 2 * Math.PI; ring.push({ x: play.c.x + Math.cos(w) * (play.r + 2), y: play.c.y + Math.sin(w) * (play.r + 2) }); } hofWege.push(ring); }
+    if (play) { const ring: P[] = []; for (let t = 0; t <= 64; t++) { const w = (t / 64) * 2 * Math.PI; ring.push({ x: play.c.x + Math.cos(w) * (play.r + 2), y: play.c.y + Math.sin(w) * (play.r + 2) }); } // Ring nie über die Grundstücksgrenze (klein, baulücke)
+      const inside = (p: P) => { const m = cellOf(p); return m >= 0 && g[m] === 1 && dE[m] >= 1.2; };
+      if (ring.every(inside)) hofWege.push(ring); else { let seg: P[] = []; const start = ring.findIndex((p) => !inside(p)); for (let i = 1; i <= ring.length; i++) { const p = ring[(start + i) % ring.length]; if (inside(p)) seg.push(p); else { if (seg.length >= 4) hofWege.push(seg); seg = []; } } if (seg.length >= 4) hofWege.push(seg); } }
     const targets: number[] = [];
     for (const pa of paths) { const e = pa[pa.length - 1]; const i = Math.floor((e.x - x0) / cell), j = Math.floor((e.y - y0) / cell); targets.push(j * nx + i); }
     const doorTargets: number[] = [];
@@ -1151,6 +1153,26 @@ export function freiraumPlan(
   if (swales.length > 1 && rills.length) ideaText.push(`Regenwasser als Zug: ${rills.length} offene ${rills.length === 1 ? 'Rinne führt' : 'Rinnen führen'} das Dachwasser von den Fassaden durch ${swales.length - 1} ${swales.length === 2 ? 'Mulde' : 'Mulden'} in eine Senke, ohne Wege zu queren.`);
   // Rigole statt Streugut (Jury B, Runde 8): was keine Mulde findet, nimmt eine Rigole unter dem Hauptweg auf – offen benannt
   if (uses.swaleNeed > 0 && uses.swale < 0.9 * uses.swaleNeed) ideaText.push(`Was nicht in Mulden passt (${fmt0(uses.swaleNeed - uses.swale)} m² Muldenfläche), nimmt eine Rigole unter dem Hauptweg auf – unsichtbar, ohne Freifläche zu kosten.`);
+  // Gartenhof (Jury B, Typregel Gartenhof): ein Baum je ~150 m² Mitte, mindestens drei – Schatten über Tisch und Beeten
+  if (ideaKind === 'gartenhof' && mSp && mitteId !== undefined) {
+    const want = Math.max(3, Math.round(mSp.area / 150));
+    const inMitte = trees.filter((t) => { const m = cellOf(t); return m >= 0 && label[m] === mitteId; }).length;
+    const cand: number[] = [];
+    for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 4 && dE[k] >= 2.5 && !onPath[k] && !paved[k] && !garden[k]) cand.push(k);
+    cand.sort((a, b) => dB[b] - dB[a]);
+    let n = inMitte, added = 0;
+    for (const k of cand) {
+      if (n >= want) break;
+      const p = at(k);
+      if (play && Math.hypot(p.x - play.c.x, p.y - play.c.y) < play.r + 3.5) continue;
+      if (swales.some((w) => ((p.x - w.c.x) / (w.rx + 1.5)) ** 2 + ((p.y - w.c.y) / (w.ry + 1.5)) ** 2 <= 1)) continue;
+      if (beds.some((b) => Math.hypot(b.x - p.x, b.y - p.y) < 2.5) || fireArea.some((f) => Math.abs(f.x - p.x) < 8.5 && Math.abs(f.y - p.y) < 6)) continue;
+      if (!trees.every((t) => Math.hypot(t.x - p.x, t.y - p.y) >= 7)) continue;
+      if (southOpen && Math.hypot(p.x - southOpen.c.x, p.y - southOpen.c.y) < southOpen.r + 3) continue;
+      trees.push(p); n++; added++;
+    }
+    if (added) ideaText.push(`${n} Hausbäume (einer je ${fmt0(mSp.area / n)} m²) geben Tisch und Beeten Halbschatten.`);
+  }
   // Schattenhof in Kammern (Jury B, Typregel Schattenhof): eine lange Mitte gliedern Baumgruppen quer alle 25–30 m
   if (ideaTitle.startsWith('Schattenhof') && mSp && mitteId !== undefined) {
     for (const l of ideaLabels) if (l.t.startsWith('Lichtung')) l.t = l.t.replace('Lichtung', 'Sonnenplatz');
