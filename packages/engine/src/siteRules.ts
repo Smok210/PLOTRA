@@ -1056,14 +1056,17 @@ export function siteSpace(buildings: readonly SiteBuilding[], floors: readonly n
       // Mitte: von Häusern gefasst (Ränder an Häusern) und kompakt (keine Häuser als Halbinseln darin)
       const hof = clamp01((ROOM_HOF - main.enclosed) / 0.3);
       const zon = clamp01((ROOM_ZONED - zoned) / ROOM_ZONED);
-      const frayed = clamp01((ROOM_FRAYED - main.convex) / 0.3);
+      // Kompaktheit relativ zur Zone: auf einem L-Grundstück ist auch der beste Hof L-förmig (Jury 15.12.2026)
+      const kz = zoneConvexity(c.edges.map((e) => e.a));
+      const convex = Math.min(1, main.convex / kz);
+      const frayed = clamp01((ROOM_FRAYED - convex) / 0.3);
       const equal = rooms.length > 1 ? clamp01((rooms[1].area / main.area - 0.6) / 0.3) : 0;
       // die Mitte braucht auch mit Randräumen eine Fassung (sonst: zwei Häuser in einer Leere)
       const open = clamp01((ROOM_FRAMED - main.enclosed) / 0.3);
       add('C8', Math.min(1, Math.max(hof * zon, frayed, open) + equal));
       // C11 Fläche nutzen (Jury 15.12.2026): weit von allen Häusern nur in einem gefassten Hof
       add('C11', clamp01((g.far - 0.03) / 0.12) * (1 - main.enclosed));
-      add('C10', 1 - main.enclosed * main.convex);
+      add('C10', 1 - main.enclosed * convex);
     }
   }
   if (detail && process.env.DBG_SP) (detail as Record<string, unknown>).spaces = g.rooms.map((x) => `${x.area.toFixed(0)}/r${x.peak.toFixed(0)}/k${x.convex.toFixed(2)}/g${x.enclosed.toFixed(2)}`).join(' ') as unknown as number;
@@ -1189,6 +1192,18 @@ function rayHit(o: V, d: V, q: V[]): number {
 }
 
 /** Rasterteil von S2: Restflächen (Öffnen mit REST_RADIUS) und größte zusammenhängende Freifläche */
+/** Fläche / Fläche der konvexen Hülle (1 = konvex) */
+function zoneConvexity(ring: V[]): number {
+  const pts = [...ring].sort((a, b) => a.x - b.x || a.y - b.y);
+  const cross = (o: V, a: V, b: V) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const lo: V[] = [], hi: V[] = [];
+  for (const p of pts) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+  for (const p of [...pts].reverse()) { while (hi.length >= 2 && cross(hi[hi.length - 2], hi[hi.length - 1], p) <= 0) hi.pop(); hi.push(p); }
+  const hull = [...lo.slice(0, -1), ...hi.slice(0, -1)];
+  const h = Math.abs(polygonArea(hull));
+  return h > 0 ? Math.max(0.3, Math.min(1, Math.abs(polygonArea(ring)) / h)) : 1;
+}
+
 function spaceGeom(r: SiteRaster, buildings: readonly SiteBuilding[]): SpaceGeom {
   const { nx, ny, x0, y0, cell } = r;
   const N = nx * ny;
