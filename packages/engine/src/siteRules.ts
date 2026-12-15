@@ -764,10 +764,11 @@ export function siteTerms(buildings: readonly SiteBuilding[], floors: readonly n
     const atEdge = buildings.map((_, i) =>
       c.edges.some((e) => (e.kind === 'street' || e.kind === 'firewall') && e.length >= 8 && coverOfOne(e, quads[i], e.kind === 'street' ? STREET_REACH : FIREWALL_REACH)),
     );
-    const axisOf = (b: SiteBuilding): number | null => {
+    // Richtungen eines Hauses: je Teil die lange Achse (ein Winkel hat zwei, er passt zu beiden – Jury 15.12.2026, Blockrand)
+    const axesOf = (b: SiteBuilding): number[] | null => {
       if (b.shape === 'point' || b.shape === 'polygon') return null;
-      let best = 0, deg = 0;
-      for (const p of b.parts)
+      return b.parts.map((p) => {
+        let best = 0, deg = 0;
         for (let k = 0; k < p.quad.length; k++) {
           const a = p.quad[k], q = p.quad[(k + 1) % p.quad.length];
           const L = dist(a, q);
@@ -776,14 +777,15 @@ export function siteTerms(buildings: readonly SiteBuilding[], floors: readonly n
             deg = ((Math.atan2(q.y - a.y, q.x - a.x) * 180) / Math.PI + 180) % 180;
           }
         }
-      return deg;
+        return deg;
+      });
     };
-    const inner = buildings.map((b, i) => (atEdge[i] ? null : axisOf(b))).filter((x): x is number => x !== null);
+    const inner = buildings.map((b, i) => (atEdge[i] ? null : axesOf(b))).filter((x): x is number[] => x !== null);
     if (inner.length) {
       const diff = (a: number, b: number) => { const x = Math.abs(a - b) % 180; return Math.min(x, 180 - x); };
       // Bezug: die Richtung, die die meisten Häuser im Innern teilen
       let most = 0;
-      for (const a of inner) most = Math.max(most, inner.filter((b) => diff(a, b) <= 3).length);
+      for (const a of inner.flat()) most = Math.max(most, inner.filter((bs) => bs.some((b) => diff(a, b) <= 3)).length);
       const off = inner.length - most;
       // Ein einzelnes Haus im Innern quer zu allen Häusern am Rand zählt ebenso
       add('E6', off / Math.max(2, inner.length));

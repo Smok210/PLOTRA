@@ -463,8 +463,9 @@ function blockFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: numbe
           const fw = (q: V) => inp.site.edges.some((e) => e.kind === 'firewall' && distPointSegment(mul(add(P, q), 0.5), e.a, e.b) < 0.5);
           // geteilte Kante zu kurz für zwei Schenkel mit Fuge: die Winkel stoßen in der Mitte aneinander (Gelenk)
           const leg = (len: number, shared: boolean, wall: boolean, street: boolean) =>
-            // geschlossen (midGap 0): an geteilten Kanten bis SLAB_MAX × 2 stoßen die Winkel in der Mitte aneinander
-            wall || (shared && (len - G) / 2 < LEG_MIN) || (!midGap && shared && len / 2 <= SLAB_MAX) ? (shared ? len / 2 : len) : Math.max(Math.min(BLOCK_LEG, shared ? (len - G) / 2 : open * len - G / 2), Math.min(SLAB_MAX, shared ? (len - G) / 2 : open * len - G / 2) * (keepStreet && street ? 1 : scale));
+            // geschlossen (midGap 0): an geteilten Kanten bis 2 × SLAB_MAX + SLAB_MIN stoßen die Winkel in der Mitte aneinander
+            // (darüber passt ein Mittelriegel; dazwischen bliebe eine Lücke)
+            wall || (shared && (len - G) / 2 < LEG_MIN) || (!midGap && shared && len / 2 < SLAB_MAX + SLAB_MIN / 2) ? (shared ? len / 2 : len) : Math.max(Math.min(BLOCK_LEG, shared ? (len - G) / 2 : open * len - G / 2), Math.min(SLAB_MAX, shared ? (len - G) / 2 : open * len - G / 2) * (keepStreet && street ? 1 : scale));
           const h = cornerFigure(inp, P, nx, pv, leg(dist(P, nx), inRun(i + 1), fw(nx), onStreet(P, nx)), leg(dist(P, pv), inRun(i - 1), fw(pv), onStreet(P, pv)));
           if (!h) return null;
           const Z = inp.zone.reduce((m, z) => (dist(z, P) < dist(m, P) ? z : m));
@@ -491,6 +492,26 @@ function blockFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: numbe
         return { houses, gfa: houses.reduce((t, h) => t + h.area * f, 0) };
       };
       const full = build(1);
+      // geschlossener Block unter dem Ziel: die Häuser an der Straße ein Geschoss höher, wenn das näher ans Ziel führt
+      // (Kante städtisch, Hof bleibt hell)
+      if (full && !midGap && full.gfa < inp.target && f < inp.hi) {
+        const atStreet = (h: EnsembleHouse) => h.bars.some((q) => q.some((p, k) => onStreet(p, q[(k + 1) % q.length])));
+        // gierig: je Schritt das Straßenhaus, dessen Aufstockung dem Ziel am nächsten kommt
+        const houses = full.houses.map((h) => ({ ...h }));
+        let gfa = full.gfa;
+        for (;;) {
+          let bi = -1;
+          for (let i = 0; i < houses.length; i++)
+            if (houses[i].floors === f && atStreet(houses[i]) && Math.abs(gfa + houses[i].area - inp.target) < Math.abs(gfa - inp.target) && (bi < 0 || Math.abs(gfa + houses[i].area - inp.target) < Math.abs(gfa + houses[bi].area - inp.target))) bi = i;
+          if (bi < 0) break;
+          houses[bi].floors = f + 1;
+          gfa += houses[bi].area;
+        }
+        if (Math.abs(gfa - inp.target) <= inp.target * TARGET_SOFT && Math.abs(gfa - inp.target) < inp.target - full.gfa) {
+          out.push({ houses, gfa, open: open + 200 });
+          continue;
+        }
+      }
       if (!full || full.gfa < inp.target * (1 - TARGET_SOFT)) continue;
       if (full.gfa <= inp.target * 1.01) { if (!keepStreet) out.push({ ...full, open: open + (midGap ? 0 : 100) }); continue; }
       // zu viel Fläche: Schenkel kürzen, bis das Ziel getroffen ist
