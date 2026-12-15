@@ -1109,7 +1109,7 @@ export function freiraumPlan(
     units += we;
     /* kleines Grundstück (< 1.500 m²): Müll und Rad ins EG, die Vorzone bleibt Adresse (Städtebaujury A, klein) */
     const free1 = (k: number) => zoneArea >= 1500 && g[k] === 1 && dE[k] >= 1 && !wegEingang.some((e) => Math.hypot(at(k).x - e.x, at(k).y - e.y) < 12);
-    { const a = Math.max(6, Math.min(30, we)); const w = Math.sqrt(a * 1.5), hh = a / w; const km = near(h.bars, free1, w, hh); if (km >= 0) { svc.push({ c: at(km), w, h: hh, kind: 'muell' }); block(at(km), Math.max(w, hh) / 2 + 1.5); }
+    { const a = Math.max(6, Math.min(30, we)); const w = Math.sqrt(a * 1.5), hh = a / w; /* Müll nicht an den Spielplatz (Jury B, knick-streifen), sonst ins EG */ const freeM = (k: number) => free1(k) && (!play || Math.hypot(at(k).x - play.c.x, at(k).y - play.c.y) > play.r + 10); const km = near(h.bars, freeM, w, hh); if (km >= 0) { svc.push({ c: at(km), w, h: hh, kind: 'muell' }); block(at(km), Math.max(w, hh) / 2 + 1.5); }
       else if (streets.length) {
         // Blockrand an der Straße: Müllraum im EG, an der straßennächsten Fassadenstelle
         let bp: P | null = null, bd = Infinity;
