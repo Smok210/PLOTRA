@@ -17,6 +17,7 @@ import { clipPolygon } from './geometry.js';
 import { convexHull } from './adoptFloorplan.js';
 import { compactCoreFit, hochhausCoreFit, pairedStairEnd, officeCoreFit, type OfficeCoreFit } from './officeCore.js';
 import { boxQuads, clipToOutline, isHochhausMeshes, fitFurniture, placeAlongWalls, planarWalls, smokeSections, pointInRing, type MeshLike, type OfficeDoor, type OfficeFurniture, type OfficeLayout, type OfficeRoom, type OfficeRoomFinding, type OfficeWindow, type V } from './officeRooms.js';
+import { CORE_LOBBY_UNIT } from './office.js';
 
 const sub = (a: V, b: V): V => ({ x: a.x - b.x, y: a.y - b.y });
 const add = (a: V, b: V): V => ({ x: a.x + b.x, y: a.y + b.y });
@@ -378,6 +379,8 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
   const hh = isHochhausMeshes(meshDatas);
   const mods: Module[] = [];
   const corr = new Map<number, V[][]>();
+  const lobbyQuads: V[][] = [];
+  const inLobby = (q: readonly V[]) => { const c = q.reduce((t, p) => ({ x: t.x + p.x / q.length, y: t.y + p.y / q.length }), { x: 0, y: 0 }); return lobbyQuads.some((l) => pointInRing(c, l)); };
   const cores = new Map<number, V[][]>();
   const coreLiftsBy = new Map<number, number[]>();
   const gfa = new Map<number, V[][]>();
@@ -387,9 +390,14 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
       const a = (p.corridorDir * Math.PI) / 180;
       for (const quad of boxQuads(m.mesh.positions)) mods.push({ quad, kind: p.unitTypeName, use: p.useId ?? 'hotel', toward: { x: Math.cos(a), y: Math.sin(a) }, unit: p.blockIndex * 1000 + (p.unitIndex ?? 0) + 1, block: p.blockIndex, ...((p as { dark?: boolean }).dark ? { dark: true } : {}) });
     } else if ((p.type === 'room' && p.unitTypeName === 'Corridor' && !p.officeForm && p.floorIndex === floor) || (p.type === 'gallery' && p.floorIndex === floor)) {
-      corr.set(p.blockIndex, [...(corr.get(p.blockIndex) ?? []), ...boxQuads(m.mesh.positions)]);
+      const qs0 = boxQuads(m.mesh.positions);
+      // Vorraum am Vieleck-Zentralkern (building.ts): Stücke merken, sie werden zu einem Flur zusammengefasst (officeRooms.mergeLobby)
+      if (p.unitIndex === CORE_LOBBY_UNIT) lobbyQuads.push(...qs0);
+      corr.set(p.blockIndex, [...(corr.get(p.blockIndex) ?? []), ...qs0]);
     } else if (p.type === 'staircase') {
       const qs = boxQuads(m.mesh.positions);
+      // Restflächen im Vieleck-Zentralkern (neben Treppe und Aufzug) gehören zum Vorraum
+      if ((p as { centralCore?: boolean }).centralCore && meshDatas.some((x) => x.properties.unitIndex === CORE_LOBBY_UNIT)) lobbyQuads.push(...qs);
       cores.set(p.blockIndex, [...(cores.get(p.blockIndex) ?? []), ...qs]);
       coreLiftsBy.set(p.blockIndex, [...(coreLiftsBy.get(p.blockIndex) ?? []), ...qs.map(() => (p as { lifts?: number }).lifts ?? 0)]);
     }
@@ -481,7 +489,7 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
     });
     for (const h of halls) {
       const q = ccw([...h]);
-      rooms.push({ ring: q.map(rp), kind: 'corridor', unit: bi * 1000, workplaces: 0, area: r4(areaOf(q)), window: false });
+      rooms.push({ ring: q.map(rp), kind: 'corridor', unit: bi * 1000 + (inLobby(h) ? CORE_LOBBY_UNIT : 0), workplaces: 0, area: r4(areaOf(q)), window: false });
       zones.push({ quad: q, facade: facadeOf(q) });
     }
     // Spiegeln: Nachbarmodule entlang derselben Flurseite abwechselnd (Bäder Rücken an Rücken)
@@ -791,7 +799,7 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
           if (host && merged && merged[0]!.length === 1) {
             host.ring = merged[0]![0]!.slice(0, -1).map(([x, y]) => rp({ x, y }));
             host.area = r4(areaOf(host.ring));
-          } else rooms.push({ ring: q.map(rp), kind: 'corridor', unit: bi * 1000, workplaces: 0, area: r4(areaOf(q)), window: false });
+          } else rooms.push({ ring: q.map(rp), kind: 'corridor', unit: bi * 1000 + (inLobby(q) ? CORE_LOBBY_UNIT : 0), workplaces: 0, area: r4(areaOf(q)), window: false });
           zones.push({ quad: q, facade: [] });
           allQuads.push(q);
         }

@@ -13,6 +13,7 @@
  * Alles gebäudelokal in Metern; die Zonen kommen als Vierecke (Boden der Raum-Meshes), Kerne als Vierecke der Treppenräume.
  * Außenwände liegen mit der Achse eine halbe Wandstärke hinter der Fassadenkante, Kernwände auf der Kernkante.
  */
+import polygonClipping from 'polygon-clipping';
 import { CORE_LOBBY_UNIT, type OfficeForm, type OfficeZoneKind } from './office.js';
 import { clipPolygon } from './geometry.js';
 import { pairedStairEnd, hochhausCoreFit, officeCoreFit, CORE_THROUGH_MIN, type OfficeCoreFit } from './officeCore.js';
@@ -1675,11 +1676,10 @@ export function smokeSections(rooms: OfficeRoom[], doors: OfficeDoor[], findings
 }
 
 /**
- * Vorraum am Vieleck-Zentralkern (Stücke je Kante, building.ts coreGapQuads): Stücke mit genau einer gemeinsamen Kante zu einer Fläche
- * vereinigen – ein Raum „Flur“ statt zwölf; das letzte Stück, das den Ring schlösse (zwei gemeinsame Kanten), bleibt eigen
+ * Vorraum am Vieleck-Zentralkern (Stücke je Kante, building.ts coreGapQuads): anstoßende Stücke zu einer Fläche vereinigen – ein Raum
+ * „Flur“ statt zwölf; ein Stück, das den Ring um den Kern schlösse (Vereinigung mit Loch), bleibt eigen
  */
 function mergeLobby(rooms: OfficeRoom[], findings?: OfficeRoomFinding[]): void {
-  const eq = (p: V, q: V) => len(sub(p, q)) < 0.02;
   let map = rooms.map((_, i) => i);
   for (let changed = true; changed; ) {
     changed = false;
@@ -1689,17 +1689,14 @@ function mergeLobby(rooms: OfficeRoom[], findings?: OfficeRoomFinding[]): void {
       for (let j = 0; j < rooms.length; j++) {
         const B = rooms[j]!;
         if (j === i || B.kind !== 'corridor' || B.unit !== A.unit) continue;
-        const sh: [number, number][] = [];
-        for (let k = 0; k < A.ring.length; k++)
-          for (let m = 0; m < B.ring.length; m++)
-            if (eq(A.ring[k]!, B.ring[(m + 1) % B.ring.length]!) && eq(A.ring[(k + 1) % A.ring.length]!, B.ring[m]!)) sh.push([k, m]);
-        if (sh.length !== 1) continue;
-        const [k, m] = sh[0]!;
-        const nA = A.ring.length, nB = B.ring.length;
-        const ring: V[] = [];
-        for (let t = 0; t <= k; t++) ring.push(A.ring[t]!);
-        for (let t = 2; t < nB; t++) ring.push(B.ring[(m + t) % nB]!);
-        for (let t = k + 1; t < nA; t++) ring.push(A.ring[t]!);
+        // Vereinigung als ein Vieleck ohne Loch (T-Stöße und Teilkanten eingeschlossen); Berührung nur im Punkt → zwei Teile, bleibt
+        const PQ = (r: readonly V[]): [number, number][][] => [r.map((v) => [Math.round(v.x * 1e4) / 1e4, Math.round(v.y * 1e4) / 1e4] as [number, number])];
+        let u: [number, number][][][];
+        try { u = polygonClipping.union(PQ(A.ring), PQ(B.ring)); } catch { continue; }
+        if (u.length !== 1 || u[0]!.length !== 1) continue;
+        // kollineare Zwischenpunkte entfernen
+        const raw = u[0]![0]!.slice(0, -1).map(([x, y]) => ({ x, y }));
+        const ring = raw.filter((p, t) => { const a0 = raw[(t + raw.length - 1) % raw.length]!, a1 = raw[(t + 1) % raw.length]!; return Math.abs((p.x - a0.x) * (a1.y - p.y) - (p.y - a0.y) * (a1.x - p.x)) > 1e-4; });
         rooms[i] = { ...A, ring, area: Math.round((A.area + B.area) * 1e4) / 1e4 };
         rooms.splice(j, 1);
         map = map.map((x) => (x === j ? (j < i ? i - 1 : i) : x > j ? x - 1 : x));

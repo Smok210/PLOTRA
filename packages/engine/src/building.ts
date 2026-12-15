@@ -506,15 +506,18 @@ function centralCoreMeshes(c: V[], spec: BuildingSpec, floors: number, innerRing
   }
   // Vieleck (kompakter Büro-Solitär, Dok. 121 §17.12): Flurstücke zwischen Ring-Innenseite und Kern, je Kante ein Viereck (Strahl vom
   // Kernmittelpunkt; Kernecken als Zwischenpunkte, damit jedes Stück an genau einer Kernseite liegt)
-  if (innerRing && office) {
+  if (innerRing) {
     const gap = coreGapQuads(innerRing, c);
     for (let f = 0; f < floors; f++) {
-      if (!officeSpec(spec.blocks[0]?.floorFunctionIds?.[f] ?? null)) continue;
+      const fn = spec.blocks[0]?.floorFunctionIds?.[f] ?? null;
+      const of = !!officeSpec(fn);
+      // Hotel/Wohnheim: Flurstücke ohne Bürozonenform (lodgingRooms liest Corridor-Räume ohne officeForm)
+      if (!of && !lodgingSpecOf(fn)) continue;
       const z = f === 0 ? 0 : spec.firstFloorHeight + (f - 1) * spec.floorHeight;
       gap.forEach((q) => {
         const a = area(q);
         if (a < 0.5) return;
-        out.push({ properties: { ...base, type: 'room', grossInternalArea: round(a, 2), netInternalArea: round(a, 2), floorIndex: f, unitIndex: CORE_LOBBY_UNIT, unitTypeName: 'Corridor', useId: spec.blocks[0]?.floorFunctionIds?.[f], officeForm: '2B', centralCore: true }, mesh: box(q, z, z + spec.floorHeight) } as unknown as MeshData);
+        out.push({ properties: { ...base, type: 'room', grossInternalArea: round(a, 2), netInternalArea: round(a, 2), floorIndex: f, unitIndex: CORE_LOBBY_UNIT, unitTypeName: 'Corridor', useId: fn, ...(of ? { officeForm: '2B' } : {}), centralCore: true }, mesh: box(q, z, z + spec.floorHeight) } as unknown as MeshData);
       });
     }
   }
