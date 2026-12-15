@@ -477,7 +477,7 @@ export function freiraumPlan(
         const r = smooth(route, 2);
         ideaPaths.push({ pts: r, w: 4.5, main: true });
         markBand(r, 4.5, reserve);
-        alley(r, 4, 11);
+        alley(r, 4, 9);
         // Platz auf dem Weg nahe der Mitte
         let pi = 0, pd = Infinity;
         r.forEach((p, i) => { const k = cellOf(p); const d = k === -1 ? Infinity : -Math.min(dB[k], 15) + 0.3 * Math.hypot(p.x - mSp.centre.x, p.y - mSp.centre.y); if (d < pd) { pd = d; pi = i; } });
