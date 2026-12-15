@@ -194,6 +194,22 @@ describe('Büro-Hochhaus mit Zentralkern K8', () => {
       const rooms = [...lays.values()].flatMap((L) => L.rooms).filter((r) => r.kind === 'guest' || r.kind === 'student');
       expect(rooms.length).toBeGreaterThan(20);
     });
+  // Treppenräume diagonal (weit auseinander), Aufzugsgruppe mit der Höhe
+  for (const use of ['office', 'hotel'] as const)
+    it(`${use}: Treppenräume diagonal, 30 Geschosse ≥ 6 Aufzüge`, () => {
+      const lay = (n: number) => {
+        const b = regen(use === 'office' ? R(40, 40) : R(34, 34), use, n)[0];
+        const lays = use === 'office' ? officeBlockLayouts(b.detailing.meshDatas, 3) : lodgingBlockLayouts(b.detailing.meshDatas, 3);
+        return [...lays.values()].flatMap((L) => (L as { coreFits?: OfficeCoreFit[] }).coreFits ?? []);
+      };
+      const cen = (r: { x: number; y: number }[]) => ({ x: r.reduce((t, p) => t + p.x, 0) / r.length, y: r.reduce((t, p) => t + p.y, 0) / r.length });
+      const f16 = lay(16);
+      const st = f16.map((f) => cen(f.items.find((it) => it.kind === 'treppe')!.ring));
+      expect(Math.hypot(st[0]!.x - st[1]!.x, st[0]!.y - st[1]!.y)).toBeGreaterThan(10);
+      const lifts = (fs: OfficeCoreFit[]) => fs.flatMap((f) => f.items.filter((it) => it.kind === 'aufzug')).length;
+      expect(lifts(lay(30))).toBeGreaterThanOrEqual(6);
+      expect(lifts(lay(30))).toBeLessThanOrEqual(8);
+    });
   it('unter der Hochhausgrenze: kein Zentralkern', () => {
     expect(regen(R(40, 40), 'office', 5)[0].properties.centralCore).toBeUndefined();
     expect(regen(R(40, 40), 'hotel', 5)[0].properties.centralCore).toBeUndefined();

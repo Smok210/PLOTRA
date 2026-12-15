@@ -15,7 +15,7 @@
 import polygonClipping, { type MultiPolygon } from 'polygon-clipping';
 import { clipPolygon } from './geometry.js';
 import { convexHull } from './adoptFloorplan.js';
-import { compactCoreFit, hochhausCoreFit, officeCoreFit, type OfficeCoreFit } from './officeCore.js';
+import { compactCoreFit, hochhausCoreFit, pairedStairEnd, officeCoreFit, type OfficeCoreFit } from './officeCore.js';
 import { boxQuads, clipToOutline, isHochhausMeshes, fitFurniture, planarWalls, smokeSections, pointInRing, type MeshLike, type OfficeDoor, type OfficeFurniture, type OfficeLayout, type OfficeRoom, type OfficeRoomFinding, type OfficeWindow, type V } from './officeRooms.js';
 
 const sub = (a: V, b: V): V => ({ x: a.x - b.x, y: a.y - b.y });
@@ -356,6 +356,7 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
   const mods: Module[] = [];
   const corr = new Map<number, V[][]>();
   const cores = new Map<number, V[][]>();
+  const coreLiftsBy = new Map<number, number[]>();
   const gfa = new Map<number, V[][]>();
   for (const m of meshDatas) {
     const p = m.properties;
@@ -365,7 +366,9 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
     } else if ((p.type === 'room' && p.unitTypeName === 'Corridor' && !p.officeForm && p.floorIndex === floor) || (p.type === 'gallery' && p.floorIndex === floor)) {
       corr.set(p.blockIndex, [...(corr.get(p.blockIndex) ?? []), ...boxQuads(m.mesh.positions)]);
     } else if (p.type === 'staircase') {
-      cores.set(p.blockIndex, [...(cores.get(p.blockIndex) ?? []), ...boxQuads(m.mesh.positions)]);
+      const qs = boxQuads(m.mesh.positions);
+      cores.set(p.blockIndex, [...(cores.get(p.blockIndex) ?? []), ...qs]);
+      coreLiftsBy.set(p.blockIndex, [...(coreLiftsBy.get(p.blockIndex) ?? []), ...qs.map(() => (p as { lifts?: number }).lifts ?? 0)]);
     }
     if (p.type === 'GFA' && p.floorIndex === floor) gfa.set(p.blockIndex, [...(gfa.get(p.blockIndex) ?? []), ...boxQuads(m.mesh.positions)]);
   }
@@ -438,6 +441,7 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
     // Kerne auf die Lücke zwischen Zimmern und Flur kürzen (Darstellungskern des Punkthauses ist breiter als der Schnitt der Module)
     // alle Kerne des Geschosses: ein Kern zwischen zwei Abschnitten (Punkthaus) erschließt beide Flure
     const coreQ = [...cores.values()].flat().map((c) => trimCore(c, [...mods.map((m) => m.quad), ...[...corr.values()].flat()]));
+    const coreLiftQ = [...cores.keys()].flatMap((k) => coreLiftsBy.get(k) ?? []);
     const rooms: OfficeRoom[] = [];
     const doors: OfficeDoor[] = [];
     const windows: OfficeWindow[] = [];
@@ -747,9 +751,17 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
         const edges = [0, 1, 2, 3].map((k) => [c[k]!, c[(k + 1) % 4]!] as [V, V]);
         const longL = Math.max(...edges.map(([p, q]) => len(sub(q, p))));
         const longs = edges.filter(([p, q]) => len(sub(q, p)) > longL - 0.3);
+        // Zentralkern K8: Treppenräume diagonal – Tür an das Gegenende der Langseite (der Treppenraum liegt fern der Tür)
+        const se = pairedStairEnd(c, coreQ.filter((q) => q.length === 4).map((q) => ccw([...q])));
+        if (se) {
+          const e = longs.find((ed) => pts.some((p) => onSpan(p, ed))) ?? longs[0]!;
+          const d = sub(e[1], e[0]);
+          const t = dot(sub(se, e[0]), d) / dot(d, d) > 0.5 ? 0.15 : 0.85;
+          return add(e[0], mul(d, t));
+        }
         return pts.find((p) => longs.some((e) => onSpan(p, e))) ?? pts[0]!;
       })();
-      let fit: OfficeCoreFit | null = hh ? hochhausCoreFit(c, hhDoor, { service: true }) : null;
+      let fit: OfficeCoreFit | null = hh ? hochhausCoreFit(c, hhDoor, { service: true, lifts: coreLiftQ[ci] || undefined }) : null;
       for (const turn of [false, true])
         for (const front of [0, 1] as const) {
           if (fit) break;

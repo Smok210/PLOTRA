@@ -480,8 +480,16 @@ function centralCoreMeshes(c: V[], spec: BuildingSpec, floors: number): MeshData
     indices: [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7],
   });
   const base = { grossInternalArea: 0, netInternalArea: 0, footprintArea: 0, facadeArea: 0, numberOfFloors: floors, unitIndex: -1, unitTypeName: null, buildingId: spec.id, blockIndex: 0 };
+  // Aufzugsgruppe (Dok. 121 K8: 4–8 Aufzüge): Büro ein Aufzug je ≈ 3500 m² BGF der Obergeschosse, Hotel/Wohnheim je ≈ 90 Zimmer
+  // (≈ 35 m² BGF je Zimmer); je Hälfte die Hälfte, mindestens Feuerwehraufzug + Aufzug
+  const w = spec.width;
+  const plate = (dist(c[0]!, c[1]!) + 2 * w) * (dist(c[1]!, c[2]!) + 2 * w) - area(c);
+  const upper = plate * Math.max(0, floors - 1);
+  const office = !lodgingSpecOf(spec.blocks[0]?.floorFunctionIds?.[1] ?? null);
+  const need = Math.max(4, Math.min(8, Math.ceil(office ? upper / 3500 : upper / 35 / 90)));
+  const lifts = Math.ceil(need / 2);
   const out: MeshData[] = halves.map((r) => ({
-    properties: { ...base, type: 'staircase', grossFloorArea: 0, grossInternalArea: round(area(r) * floors, 2), footprintArea: round(area(r), 3), floorIndex: -1, centralCore: true },
+    properties: { ...base, type: 'staircase', grossFloorArea: 0, grossInternalArea: round(area(r) * floors, 2), footprintArea: round(area(r), 3), floorIndex: -1, centralCore: true, lifts },
     mesh: box(r, 0, top),
   }) as unknown as MeshData);
   for (let f = 0; f < floors; f++) {

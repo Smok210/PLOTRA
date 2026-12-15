@@ -64,6 +64,9 @@ export const CORE_THROUGH_MIN = STAIR_L + 2 * WALL; // 5,35
 
 const sub = (a: V, b: V): V => ({ x: a.x - b.x, y: a.y - b.y });
 const len = (a: V) => Math.hypot(a.x, a.y);
+const add = (a: V, b: V): V => ({ x: a.x + b.x, y: a.y + b.y });
+const mul = (a: V, k: number): V => ({ x: a.x * k, y: a.y * k });
+const dot = (a: V, b: V) => a.x * b.x + a.y * b.y;
 const r4 = (x: number) => Math.round(x * 1e4) / 1e4;
 
 /**
@@ -435,7 +438,34 @@ const HH_VOR_D = 3.0;
  * `door`: Lage der Flurtür (bestimmt die Flurseite und die Stirn des Treppenraums: die ferne). null, wenn der Kern zu klein ist
  * (< 6,80 × 6,05 m) oder nicht rechtwinklig.
  */
-export function hochhausCoreFit(core: readonly V[], door: V, opts: { sanitary?: boolean; service?: boolean } = {}): OfficeCoreFit | null {
+/**
+ * Zentralkern K8 aus zwei Hälften Seite an Seite (gemeinsame Langseite): die Sicherheitstreppenräume liegen diagonal (je Hälfte am
+ * anderen Ende), damit die beiden Rettungswege weit auseinander liegen. Liefert den Endpunkt (Mitte der Stirn), an den der Treppenraum
+ * der Hälfte `c` soll, sonst null.
+ */
+export function pairedStairEnd(c: readonly V[], all: readonly (readonly V[])[]): V | null {
+  if (c.length !== 4) return null;
+  const E = [0, 1, 2, 3].map((k) => [c[k]!, c[(k + 1) % 4]!] as const);
+  const lens = E.map(([p, q]) => len(sub(q, p)));
+  const Lmax = Math.max(...lens);
+  if (Lmax - Math.min(...lens) < 0.5) return null;
+  const k0 = lens.indexOf(Lmax);
+  let U = mul(sub(E[k0]![1], E[k0]![0]), 1 / Lmax);
+  if (U.x < -0.01 || (Math.abs(U.x) <= 0.01 && U.y < 0)) U = mul(U, -1);
+  const cen = (r: readonly V[]): V => ({ x: r.reduce((t, p) => t + p.x, 0) / r.length, y: r.reduce((t, p) => t + p.y, 0) / r.length });
+  const mc = cen(c);
+  const N = { x: -U.y, y: U.x };
+  const W = Math.min(...lens);
+  const other = all.find((d) => d !== c && d.length === 4 && (() => {
+    const md = cen(d), dv = sub(md, mc);
+    return Math.abs(dot(dv, U)) < 0.5 && Math.abs(Math.abs(dot(dv, N)) - W) < 0.5;
+  })());
+  if (!other) return null;
+  const sign = dot(sub(cen(other), mc), N) > 0 ? 1 : -1;
+  return add(mc, mul(U, (sign * Lmax) / 2));
+}
+
+export function hochhausCoreFit(core: readonly V[], door: V, opts: { sanitary?: boolean; service?: boolean; lifts?: number } = {}): OfficeCoreFit | null {
   if (core.length !== 4) return null;
   // Rahmen: v = 0 ist die Kante, an der die Flurtür liegt
   let best = -1, bd = Infinity;
@@ -480,12 +510,17 @@ export function hochhausCoreFit(core: readonly V[], door: V, opts: { sanitary?: 
   for (let k = 0; k <= 8; k++) { const ph = (k / 8) * (Math.PI / 2); arc.push(P(wa - STAIR_DOOR * Math.sin(ph), d0 + STAIR_DOOR * Math.cos(ph))); }
   items.push({ kind: 'tuer', ring: [], lines: [[P(wa, d0), P(wa - STAIR_DOOR, d0)], [P(wa, d1), ...arc.slice(1)]] });
   // Vorraum an der Flurseite, dahinter zwei Aufzüge (Feuerwehraufzug zuerst, am Treppenraum)
-  const va = wb, vbU = Math.min(u1, va + 2 * SHAFT_W + IW);
+  // Aufzugsgruppe (Zentralkern K8, sehr hohe Türme): weitere Aufzüge neben FA + A, solange der Rest die WC-Anlage bzw. das
+  // Etagenoffice trägt
+  const restNeed = opts.sanitary ? 4.4 + IW : opts.service ? 4.2 + IW : 0;
+  let nL = 2;
+  while (nL < Math.max(2, Math.min(4, opts.lifts ?? 2)) && u1 - (wb + (nL + 1) * SHAFT_W + nL * IW) >= restNeed) nL++;
+  const va = wb, vbU = Math.min(u1, va + nL * SHAFT_W + (nL - 1) * IW);
   const vD = t + HH_VOR_D;
   items.push({ kind: 'vorraum', ring: rect(va, vbU, t, vD), label: 'Vorraum FA/STR' });
   const ls = vD + IW, le = ls + SHAFT_D;
   const gaps: [number, number][] = [];
-  const shafts: [number, number, string][] = [[va, va + SHAFT_W, 'FA'], [va + SHAFT_W + IW, va + 2 * SHAFT_W + IW, 'A']];
+  const shafts: [number, number, string][] = Array.from({ length: nL }, (_, k) => [va + k * (SHAFT_W + IW), va + k * (SHAFT_W + IW) + SHAFT_W, k === 0 ? 'FA' : 'A'] as [number, number, string]);
   for (const [a, b, lab] of shafts) {
     const cu = (a + b) / 2;
     gaps.push([cu - LIFT_DOOR / 2, cu + LIFT_DOOR / 2]);
@@ -497,7 +532,7 @@ export function hochhausCoreFit(core: readonly V[], door: V, opts: { sanitary?: 
   let cur = va;
   for (const [g0, g1] of gaps) { if (g0 - cur > 0.02) items.push({ kind: 'wand', ring: rect(cur, g0, vD, ls) }); cur = g1; }
   if (vbU - cur > 0.02) items.push({ kind: 'wand', ring: rect(cur, vbU, vD, ls) });
-  items.push({ kind: 'wand', ring: rect(va + SHAFT_W, va + SHAFT_W + IW, ls, le) });
+  for (let k = 1; k < nL; k++) items.push({ kind: 'wand', ring: rect(va + k * SHAFT_W + (k - 1) * IW, va + k * (SHAFT_W + IW), ls, le) });
   // hinter den Aufzügen bis zur Rückwand und an der Stirn der Flurtür: Installationsschacht
   if (v1 - le > IW + 0.4) {
     items.push({ kind: 'wand', ring: rect(va, vbU, le, le + IW) });
