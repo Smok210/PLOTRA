@@ -1030,7 +1030,7 @@ export function freiraumPlan(
     if ((ideaKind === 'anger' || ideaKind === 'rund' || ideaKind === 'obst') && have < 0.5 * need) {
       let resA = 0; for (let k = 0; k < N; k++) if (reserve[k] && !paved[k] && g[k] === 1) resA += cell * cell;
       let A = Math.min(0.52 * need - have, 0.35 * resA);
-      const ok = (p: P, rx: number, ry: number) => { for (let t = 0; t < 12; t++) { const w = (t / 12) * 2 * Math.PI; const m = cellOf({ x: p.x + Math.cos(w) * rx, y: p.y + Math.sin(w) * ry }); if (m < 0 || !reserve[m] || paved[m] || g[m] !== 1) return false; } return !(play && Math.hypot(play.c.x - p.x, play.c.y - p.y) < play.r + Math.max(rx, ry) + 3) && !swales.some((w) => Math.hypot(w.c.x - p.x, w.c.y - p.y) < w.rx + rx + 2); };
+      const ok = (p: P, rx: number, ry: number) => { for (let t = 0; t < 12; t++) { const w = (t / 12) * 2 * Math.PI; const m = cellOf({ x: p.x + Math.cos(w) * rx, y: p.y + Math.sin(w) * ry }); if (m < 0 || !reserve[m] || paved[m] || g[m] !== 1 || label[m] !== mitteId) return false; } return !fireArea.some((f) => Math.abs(f.x - p.x) < 7 + rx && Math.abs(f.y - p.y) < 4.5 + ry) && !(play && Math.hypot(play.c.x - p.x, play.c.y - p.y) < play.r + Math.max(rx, ry) + 3) && !swales.some((w) => Math.hypot(w.c.x - p.x, w.c.y - p.y) < w.rx + rx + 2); };
       while (A >= 40) {
         const rx = Math.sqrt(A / Math.PI) * 1.3, ry = A / (Math.PI * rx);
         let best = -1, bs = -Infinity;
@@ -1112,9 +1112,30 @@ export function freiraumPlan(
   for (let i = beds.length - 1; i >= 0; i--) if (fireArea.some((a) => Math.abs(a.x - beds[i].x) < 8 && Math.abs(a.y - beds[i].y) < 5.5)) beds.splice(i, 1);
   if (commGarden) {
     const cg = commGarden as { c: P; n: number; area: number };
-    const left = beds.filter((b) => Math.hypot(b.x - cg.c.x, b.y - cg.c.y) < 16).length;
+    let left = beds.filter((b) => Math.hypot(b.x - cg.c.x, b.y - cg.c.y) < 16).length;
     const ti = ideaText.findIndex((t) => t.includes('wird Gemeinschaftsgarten'));
-    const fwIn = fireArea.some((a) => Math.hypot(a.x - cg.c.x, a.y - cg.c.y) < 12); // Jury B R9: Aufstellfläche nie im Garten
+    let fwIn = fireArea.some((a) => Math.hypot(a.x - cg.c.x, a.y - cg.c.y) < 12); // Jury B R9: Aufstellfläche nie im Garten
+    if (fwIn) {
+      // Garten im selben Randraum von der Aufstellfläche wegrücken (Jury B, R10), statt ihn aufzugeben
+      const rid = label[cellOf(cg.c)];
+      const free = (p: P) => fireArea.every((a) => Math.hypot(a.x - p.x, a.y - p.y) >= 12) && fireRoutes.every((r) => r.every((q) => Math.hypot(q.x - p.x, q.y - p.y) >= 3)) && !(play && Math.hypot(play.c.x - p.x, play.c.y - p.y) < play.r + 3);
+      const cand: number[] = [];
+      for (let k = 0; k < N; k++) if (label[k] === rid && sunH[k] >= 2 && dB[k] >= 4 && dE[k] >= 2 && !onPath[k] && !paved[k] && !garden[k] && free(at(k))) cand.push(k);
+      if (cand.length * cell * cell >= 80) {
+        for (let i = beds.length - 1; i >= 0; i--) if (Math.hypot(beds[i].x - cg.c.x, beds[i].y - cg.c.y) < 16) beds.splice(i, 1);
+        const mc = cand.reduce((t, k) => ({ x: t.x + at(k).x / cand.length, y: t.y + at(k).y / cand.length }), { x: 0, y: 0 });
+        const seed = at(cand.reduce((b, k) => (Math.hypot(at(k).x - mc.x, at(k).y - mc.y) < Math.hypot(at(b).x - mc.x, at(b).y - mc.y) ? k : b)));
+        cand.sort((a, b) => Math.hypot(at(a).x - seed.x, at(a).y - seed.y) - Math.hypot(at(b).x - seed.x, at(b).y - seed.y));
+        let n2 = 0; const placed: P[] = [];
+        for (const k of cand) { if (n2 >= cg.n) break; const p = at(k); if (Math.hypot(p.x - seed.x, p.y - seed.y) > 11) break; if ([...beds, ...placed].every((b) => Math.hypot(b.x - p.x, b.y - p.y) >= 4.5)) { placed.push(p); n2++; } }
+        if (n2 >= 4) {
+          beds.push(...placed);
+          const c2 = placed.reduce((t, p) => ({ x: t.x + p.x / n2, y: t.y + p.y / n2 }), { x: 0, y: 0 });
+          const li = ideaLabels.findIndex((l) => l.t === 'Gemeinschaftsgarten'); if (li >= 0) ideaLabels[li].p = { x: c2.x, y: c2.y + 5 };
+          cg.c = c2; left = n2; fwIn = false;
+        }
+      }
+    }
     if (left < 4 || fwIn) { for (let i = beds.length - 1; i >= 0; i--) if (Math.hypot(beds[i].x - cg.c.x, beds[i].y - cg.c.y) < 16) beds.splice(i, 1); if (ti >= 0) ideaText.splice(ti, 1); const li = ideaLabels.findIndex((l) => l.t === 'Gemeinschaftsgarten'); if (li >= 0) ideaLabels.splice(li, 1); }
     else if (ti >= 0) ideaText[ti] = ideaText[ti].replace(`${cg.n} Hochbeete`, `${left} Hochbeete`);
   }
