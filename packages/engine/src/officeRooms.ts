@@ -13,7 +13,7 @@
  * Alles gebäudelokal in Metern; die Zonen kommen als Vierecke (Boden der Raum-Meshes), Kerne als Vierecke der Treppenräume.
  * Außenwände liegen mit der Achse eine halbe Wandstärke hinter der Fassadenkante, Kernwände auf der Kernkante.
  */
-import type { OfficeForm, OfficeZoneKind } from './office.js';
+import { CORE_LOBBY_UNIT, type OfficeForm, type OfficeZoneKind } from './office.js';
 import { clipPolygon } from './geometry.js';
 import { pairedStairEnd, hochhausCoreFit, officeCoreFit, CORE_THROUGH_MIN, type OfficeCoreFit } from './officeCore.js';
 
@@ -1118,6 +1118,10 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     // Flure gehen ohne Tür ineinander über (gemeinsame Kante)
     const halls = rooms.flatMap((r, i) => (r.kind === 'corridor' ? [i] : []));
     for (const a of halls) for (const b of halls) if (a < b && shared(rooms[a]!.ring, rooms[b]!.ring)) links.push([a, b]);
+    // Vorraum am Vieleck-Zentralkern: seine Stücke hängen zusammen, an den Ringflur genügt 1 m gemeinsame Kante
+    const lobby = halls.filter((i) => rooms[i]!.unit % 1000 === CORE_LOBBY_UNIT);
+    if (lobby.length > 1) links.push(lobby);
+    for (const a of lobby) for (const b of halls) if (!lobby.includes(b) && sharedLen(rooms[a]!.ring, rooms[b]!.ring) >= 1) links.push([a, b]);
     // Teile eines Raums (gleicher Programmschlüssel) hängen ohne Tür zusammen
     for (const ref of new Set(rooms.map((r) => r.ref).filter((x): x is string => !!x))) {
       const ids = rooms.flatMap((r, i) => (r.ref === ref ? [i] : []));
@@ -1623,6 +1627,7 @@ export const SMOKE_SECTION_MAX = 30;
  * stünden an den Zonengrenzen Wände ohne Tür quer im Flur. Indizes in `findings` werden nachgeführt.
  */
 export function smokeSections(rooms: OfficeRoom[], doors: OfficeDoor[], findings?: OfficeRoomFinding[]): void {
+  mergeLobby(rooms, findings);
   mergeCorridors(rooms, findings);
   // Flurstücke verschiedener Nutzungseinheiten in einer Flucht: die Wand an der Stirnkante bekommt eine Rauchschutztür (Abschnittsgrenze)
   joinCorridors(rooms, doors);
@@ -1667,6 +1672,43 @@ export function smokeSections(rooms: OfficeRoom[], doors: OfficeDoor[], findings
       doors.push({ at, dir: eyU, width: Math.round(Math.min(2.0, W - 0.4) * 100) / 100, into: add(at, mul(ex, 0.6)), kind: 'innen', smoke: true });
     }
   }
+}
+
+/**
+ * Vorraum am Vieleck-Zentralkern (Stücke je Kante, building.ts coreGapQuads): Stücke mit genau einer gemeinsamen Kante zu einer Fläche
+ * vereinigen – ein Raum „Flur“ statt zwölf; das letzte Stück, das den Ring schlösse (zwei gemeinsame Kanten), bleibt eigen
+ */
+function mergeLobby(rooms: OfficeRoom[], findings?: OfficeRoomFinding[]): void {
+  const eq = (p: V, q: V) => len(sub(p, q)) < 0.02;
+  let map = rooms.map((_, i) => i);
+  for (let changed = true; changed; ) {
+    changed = false;
+    outer: for (let i = 0; i < rooms.length; i++) {
+      const A = rooms[i]!;
+      if (A.kind !== 'corridor' || A.unit % 1000 !== CORE_LOBBY_UNIT) continue;
+      for (let j = 0; j < rooms.length; j++) {
+        const B = rooms[j]!;
+        if (j === i || B.kind !== 'corridor' || B.unit !== A.unit) continue;
+        const sh: [number, number][] = [];
+        for (let k = 0; k < A.ring.length; k++)
+          for (let m = 0; m < B.ring.length; m++)
+            if (eq(A.ring[k]!, B.ring[(m + 1) % B.ring.length]!) && eq(A.ring[(k + 1) % A.ring.length]!, B.ring[m]!)) sh.push([k, m]);
+        if (sh.length !== 1) continue;
+        const [k, m] = sh[0]!;
+        const nA = A.ring.length, nB = B.ring.length;
+        const ring: V[] = [];
+        for (let t = 0; t <= k; t++) ring.push(A.ring[t]!);
+        for (let t = 2; t < nB; t++) ring.push(B.ring[(m + t) % nB]!);
+        for (let t = k + 1; t < nA; t++) ring.push(A.ring[t]!);
+        rooms[i] = { ...A, ring, area: Math.round((A.area + B.area) * 1e4) / 1e4 };
+        rooms.splice(j, 1);
+        map = map.map((x) => (x === j ? (j < i ? i - 1 : i) : x > j ? x - 1 : x));
+        changed = true;
+        break outer;
+      }
+    }
+  }
+  if (findings) for (const f of findings) f.room = map[f.room] ?? f.room;
 }
 
 /** Flurrechtecke in einer Flucht vereinigen (Zonengrenzen quer zum Flur); `findings[].room` wird auf die neuen Indizes umgeschrieben */
@@ -1717,6 +1759,8 @@ function joinCorridors(rooms: readonly OfficeRoom[], doors: OfficeDoor[]): void 
   const cs = rooms.filter((r) => r.kind === 'corridor' && r.ring.length === 4);
   for (let i = 0; i < cs.length; i++)
     for (let j = i + 1; j < cs.length; j++) {
+      // Vorraum am Vieleck-Zentralkern: offen zu sich selbst und zum Ringflur
+      if (cs[i]!.unit % 1000 === CORE_LOBBY_UNIT || cs[j]!.unit % 1000 === CORE_LOBBY_UNIT) continue;
       const A = cs[i]!.ring, B = cs[j]!.ring;
       for (let k = 0; k < 4; k++) {
         const p0 = A[k]!, p1 = A[(k + 1) % 4]!;

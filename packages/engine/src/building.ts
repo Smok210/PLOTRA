@@ -8,7 +8,7 @@ import { pushPrism } from './adoptFloorplan.js';
 import { coreContact, isPointBlock, planBlock, type PlanBlockResult, type Teilung } from './floorplan.js';
 import { bbox, dist, insetPolygon, norm, perp, polylineLength, rotate, round, roundPt, signedArea, sub, type V } from './geometry.js';
 import { innerCoreRect } from './coreRect.js';
-import { officeSpec } from './office.js';
+import { CORE_LOBBY_UNIT, officeSpec } from './office.js';
 import type { SegBlock } from './segmentation.js';
 import { teilungInfeasibleFields } from './teilungCheck.js';
 import {
@@ -477,7 +477,8 @@ function centralCoreMeshes(c: V[], spec: BuildingSpec, floors: number, innerRing
   const e0 = sub(c[1]!, c[0]!), e1 = sub(c[2]!, c[1]!);
   const mid = (a: V, b: V): V => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
   // teilen über die kürzere Seite: jede Hälfte ist halb so tief und so lang wie die längere Seite
-  const halves: V[][] = Math.hypot(e0.x, e0.y) <= Math.hypot(e1.x, e1.y)
+  // kleiner Kern (Vieleck-Solitär, kürzere Seite unter 10 m): ein Kern, nicht geteilt – die Hälften trügen keinen Treppenraum
+  const halves: V[][] = Math.min(Math.hypot(e0.x, e0.y), Math.hypot(e1.x, e1.y)) < 10 ? [c] : Math.hypot(e0.x, e0.y) <= Math.hypot(e1.x, e1.y)
     ? [[c[0]!, mid(c[0]!, c[1]!), mid(c[3]!, c[2]!), c[3]!], [mid(c[0]!, c[1]!), c[1]!, c[2]!, mid(c[3]!, c[2]!)]]
     : [[c[0]!, c[1]!, mid(c[1]!, c[2]!), mid(c[0]!, c[3]!)], [mid(c[0]!, c[3]!), mid(c[1]!, c[2]!), c[2]!, c[3]!]];
   const top = spec.firstFloorHeight + Math.max(0, floors - 1) * spec.floorHeight;
@@ -510,10 +511,10 @@ function centralCoreMeshes(c: V[], spec: BuildingSpec, floors: number, innerRing
     for (let f = 0; f < floors; f++) {
       if (!officeSpec(spec.blocks[0]?.floorFunctionIds?.[f] ?? null)) continue;
       const z = f === 0 ? 0 : spec.firstFloorHeight + (f - 1) * spec.floorHeight;
-      gap.forEach((q, k) => {
+      gap.forEach((q) => {
         const a = area(q);
         if (a < 0.5) return;
-        out.push({ properties: { ...base, type: 'room', grossInternalArea: round(a, 2), netInternalArea: round(a, 2), floorIndex: f, unitIndex: 900 + k, unitTypeName: 'Corridor', useId: spec.blocks[0]?.floorFunctionIds?.[f], officeForm: '2B', centralCore: true }, mesh: box(q, z, z + spec.floorHeight) } as unknown as MeshData);
+        out.push({ properties: { ...base, type: 'room', grossInternalArea: round(a, 2), netInternalArea: round(a, 2), floorIndex: f, unitIndex: CORE_LOBBY_UNIT, unitTypeName: 'Corridor', useId: spec.blocks[0]?.floorFunctionIds?.[f], officeForm: '2B', centralCore: true }, mesh: box(q, z, z + spec.floorHeight) } as unknown as MeshData);
       });
     }
   }

@@ -25,6 +25,9 @@ export interface OfficeSpec {
 // Skelettbau (14.12.2026): Kerne nach dem Rettungsweg im Raster, Kombi mit Fassadenzone 4,05 m und Kombizone (Teamtische zählen anteilig)
 export const OFFICE_M2_PER_WORKPLACE: Record<OfficeForm, number> = { '2B': 10, '3B': 6.8, OS: 9.2 };
 
+/** Einheit der Flurstücke zwischen Vieleck-Ring und Zentralkern (building.ts centralCoreMeshes): Vorraum ohne Wände und Türen */
+export const CORE_LOBBY_UNIT = 900;
+
 /** Grenze Rettungsweg (m) */
 export const OFFICE_ROUTE_MAX = 35;
 
