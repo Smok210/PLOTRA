@@ -458,6 +458,7 @@ export function freiraumPlan(
     ideaText.push(`An der Ecke der beiden Straßen ein öffentlicher Platz von ${fmt0(area)} m² unter einem Baumdach (Raster 7 m): Adresse des Ensembles,`);
     ideaText.push('Vorplatz für Gewerbe im EG und Eingang in den Hof. Von hier verzweigt sich der Weg in die gemeinschaftliche Mitte.');
   }
+  const wegEingang: P[] = []; // Eingangsplätze des Quartierswegs (Müll/Rad halten Abstand)
   if (ideaKind === 'weg' && mSp) {
     // Quartiersweg zwischen den beiden am weitesten auseinanderliegenden Straßenzugängen, mit Platz in der Mitte
     let best: [P, P] | null = null, bd = 0;
@@ -497,6 +498,7 @@ export function freiraumPlan(
           for (let k = 0; k < N; k++) if (Math.hypot(at(k).x - e.x, at(k).y - e.y) < 16) noSwale[k] = 1; // keine Mulden am Eingang (Jury B)
           if (m * cell * cell < 60) continue;
           gatesN++;
+          wegEingang.push(e);
           const i2 = e === r[0] ? Math.min(3, r.length - 1) : Math.max(0, r.length - 4), q = r[i2], dl = Math.hypot(q.x - e.x, q.y - e.y) || 1, nx2 = -(q.y - e.y) / dl, ny2 = (q.x - e.x) / dl;
           for (const sg of [1, -1]) { const t = { x: e.x + sg * 4.5 * nx2, y: e.y + sg * 4.5 * ny2 }; const kk = cellOf(t); if (kk >= 0 && g[kk] === 1 && dB[kk] >= 2) ideaTrees.push(t); }
         }
@@ -886,7 +888,7 @@ export function freiraumPlan(
     const area = h.bars.reduce((t, q) => t + Math.abs(q.reduce((a, p, i) => a + p.x * q[(i + 1) % q.length].y - q[(i + 1) % q.length].x * p.y, 0) / 2), 0);
     const we = Math.max(1, Math.round((area * h.floors * 0.8) / 75));
     units += we;
-    const free1 = (k: number) => g[k] === 1 && dE[k] >= 1;
+    const free1 = (k: number) => g[k] === 1 && dE[k] >= 1 && !wegEingang.some((e) => Math.hypot(at(k).x - e.x, at(k).y - e.y) < 12);
     { const a = Math.max(6, Math.min(30, we)); const w = Math.sqrt(a * 1.5), hh = a / w; const km = near(h.bars, free1, w, hh); if (km >= 0) { svc.push({ c: at(km), w, h: hh, kind: 'muell' }); block(at(km), Math.max(w, hh) / 2 + 1.5); }
       else if (streets.length) {
         // Blockrand an der Straße: Müllraum im EG, an der straßennächsten Fassadenstelle
