@@ -20,11 +20,13 @@ export const MITRE_TRANSITION_M = 6;
 export const hasMitre = (m: Mitre | undefined): m is Mitre => !!m && (Math.abs(m.start ?? 0) > 1e-6 || Math.abs(m.end ?? 0) > 1e-6);
 
 /** Abbildung eines Punkts des rechteckig geplanten Abschnitts auf den geschrägten (gerade Mittellinie c0→c1) */
-export function mitreWarp(c0: V, c1: V, m: Mitre): (p: V) => V {
+export function mitreWarp(c0: V, c1: V, m: Mitre, opts: { spread?: boolean } = {}): (p: V) => V {
   const L = dist(c0, c1);
   const d = norm(sub(c1, c0));
   const n = { x: -d.y, y: d.x };
-  const T = Math.max(0.5, Math.min(MITRE_TRANSITION_M, L / 3));
+  // spread (Beherbergungs-Ringglied, Dok. 121 §17): Scherung über das ganze Glied verteilen – jede Zimmerbreite wird gleichmäßig mit
+  // (L − y·(tan ms + tan me)) / L skaliert; mit 4,6-m-Übergängen schrumpften die Endzimmer an der Fassade auf 2,5 m (Achteck Ø 44)
+  const T = opts.spread ? Math.max(0.5, L / 2) : Math.max(0.5, Math.min(MITRE_TRANSITION_M, L / 3));
   const ts = Math.tan(((m.start ?? 0) * Math.PI) / 180);
   const te = Math.tan(((m.end ?? 0) * Math.PI) / 180);
   return (p: V): V => {

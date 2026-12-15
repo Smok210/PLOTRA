@@ -1207,6 +1207,16 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
   for (const u of coreless) { const i = rooms.findIndex((r) => r.unit === u); findings.push({ kind: 'unitNoCore', at: centroid(rooms[i]!.ring), room: i }); }
   fitFurniture(rooms, furniture);
   addCabinets(rooms, furniture, doors);
+  // Restflächen ohne Möbel (Dok. 121 §17, tiefe Geschossplatten aus gezeichneten L/T/U): schmaler als 1,80 m → Verkehrsfläche; Besprechung
+  // unter 2,40 m → Lager; sonst Kommunikationsfläche mit Stehtisch bzw. Ablage an einer freien Wand
+  for (const r of rooms) {
+    if (r.workplaces || !['open', 'kombi', 'meeting'].includes(r.kind) || furniture.some((m) => pointInRing(m.at, r.ring))) continue;
+    const longest = Math.max(...r.ring.map((p, k) => Math.hypot(r.ring[(k + 1) % r.ring.length]!.x - p.x, r.ring[(k + 1) % r.ring.length]!.y - p.y)));
+    const narrow = r.area / Math.max(1e-6, longest);
+    if (narrow < 1.8) { r.kind = 'corridor'; delete r.name; continue; }
+    if (r.kind === 'meeting' && narrow < 2.4) { r.kind = 'storage'; r.name = 'Lager'; continue; }
+    if (!placeAlongWalls(r.ring, furniture, doors, windows, 'stehtisch', 0.8, 0.8, 0.8)) placeAlongWalls(r.ring, furniture, doors, windows, 'sideboard', 1.2, 0.45, 0.6);
+  }
   rooms.forEach((r, i) => {
     if (!r.workplaces) return;
     const c = centroid(r.ring);

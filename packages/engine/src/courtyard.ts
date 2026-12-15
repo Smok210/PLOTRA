@@ -37,9 +37,33 @@ function simplify(P: V[], n: number): V[] {
 
 /** Ring-Mittellinie (geschlossen, erster Punkt am Ende wiederholt) und Tiefe, oder null, wenn kein Hof von COURT_MIN entsteht */
 export function courtyardRing(poly: V[], o: { courtMin?: number } = {}): PolylineFootprint | null {
-  let P = ensureCCW(poly);
-  // kurze Kanten (Rundbau) zusammenfassen
-  if (P.length > MAX_VERTICES) P = simplify(P, MAX_VERTICES);
+  const P0 = ensureCCW(poly);
+  // kurze Kanten (Rundbau) zusammenfassen; Rundbau (Dok. 121 §17, 15.12.2026): Visvalingam lässt bei 24 Ecken ungleiche Schenkel
+  // (< MIN_LEG) stehen – zweite Fassung mit gleichmäßig über den Umfang verteilten Ecken (regelmäßiges Achteck/Sechseck)
+  const variants = P0.length > MAX_VERTICES ? [simplify(P0, MAX_VERTICES), ...[MAX_VERTICES, 6].map((n) => evenly(P0, n))] : [P0];
+  for (const P of variants) {
+    const r = ringOf(P, o);
+    if (r) return r;
+  }
+  return null;
+}
+
+/** n Ecken des Umrisses, gleichmäßig über den Umfang verteilt (je Abschnitt die Ecke, die dem Sollpunkt am nächsten liegt) */
+function evenly(P: V[], n: number): V[] {
+  const cum = [0];
+  for (let i = 0; i < P.length; i++) cum.push(cum[i]! + dist(P[i]!, P[(i + 1) % P.length]!));
+  const L = cum[P.length]!;
+  const out: number[] = [];
+  for (let k = 0; k < n; k++) {
+    const t = (k * L) / n;
+    let best = 0;
+    for (let i = 0; i < P.length; i++) if (Math.abs(cum[i]! - t) < Math.abs(cum[best]! - t)) best = i;
+    if (!out.includes(best)) out.push(best);
+  }
+  return out.sort((a, b) => a - b).map((i) => P[i]!);
+}
+
+function ringOf(P: V[], o: { courtMin?: number }): PolylineFootprint | null {
   // Büro (Dok. 121, Lichthof 12–24 m): breiterer Hof; Mindesttiefe 11 m bleibt
   const courtMin = o.courtMin ?? COURT_MIN;
   for (const d of DEPTHS) {
@@ -302,4 +326,47 @@ export function triangleCut(poly: V[]): { bar: { polygon: V[]; line: PolylineFoo
     return { bar: { polygon: bar, line: { ...l.footprint, covered: [{ a: on[0]!, b: on[1]! }] } }, tip };
   }
   return null;
+}
+
+/**
+ * Dicke Winkel-, T- und U-Formen (Dok. 121 §17, Büro/Hotel auf selbstgezeichneten Baukörpern): an einer einspringenden Ecke entlang
+ * einer anliegenden Kante quer durch den Umriss schneiden, bis jedes Teil ein Viereck ist – jedes Teil bekommt danach seine eigene
+ * Typologie (Geschossplatte, Ring mit Lichthof, Riegelpaar). Bevorzugt der Schnitt mit dem größten kleinsten Teil. null: konvex oder
+ * nicht in höchstens `maxParts` Vierecke teilbar.
+ */
+export function rectPieces(poly: V[], maxParts = 4): { pieces: V[][]; chords: { a: V; b: V }[] } | null {
+  const P = cleanPolygon(ensureCCW(poly));
+  const n = P.length;
+  if (n <= 4) return n === 4 ? { pieces: [P], chords: [] } : null;
+  if (maxParts < 2) return null;
+  const cross = (a: V, b: V, c: V) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  let best: { pieces: V[][]; chords: { a: V; b: V }[]; score: number } | null = null;
+  for (let i = 0; i < n; i++) {
+    const a = P[(i - 1 + n) % n]!, r = P[i]!, c = P[(i + 1) % n]!;
+    if (cross(a, r, c) >= -1e-6) continue; // nur einspringende Ecken
+    for (const d of [norm(sub(r, a)), norm(sub(r, c))]) {
+      // Halbebenen links/rechts der Schnittgeraden durch r in Richtung d (großes Viereck als konvexer Clip)
+      const BIG = 1e4;
+      const nrm = { x: -d.y, y: d.x };
+      const half = (sgn: number): V[] => {
+        const o = add(r, mul(nrm, sgn * 1e-9));
+        const q = [add(o, mul(d, -BIG)), add(o, mul(d, BIG)), add(add(o, mul(d, BIG)), mul(nrm, sgn * BIG)), add(add(o, mul(d, -BIG)), mul(nrm, sgn * BIG))];
+        return ensureCCW(q);
+      };
+      const parts = [half(1), half(-1)].map((h) => cleanPolygon(clipPolygon(P, h))).filter((q) => q.length >= 3 && polygonArea(q) > 1);
+      if (parts.length !== 2) continue;
+      const subs = parts.map((q) => rectPieces(q, maxParts - 1));
+      if (subs.some((x) => !x)) continue;
+      const pieces = subs.flatMap((x) => x!.pieces);
+      if (pieces.length > maxParts) continue;
+      // Sehne: Schnitt der Geraden mit dem Umriss (gemeinsame Kante beider Teile)
+      const on = parts[0]!.filter((p) => Math.abs(dot(sub(p, r), nrm)) < 0.01);
+      if (on.length < 2) continue;
+      const ts = on.map((p) => dot(sub(p, r), d));
+      const chord = { a: add(r, mul(d, Math.min(...ts))), b: add(r, mul(d, Math.max(...ts))) };
+      const score = Math.min(...pieces.map((q) => Math.min(...q.map((p, k) => dist(p, q[(k + 1) % q.length]!))))) - pieces.length;
+      if (!best || score > best.score) best = { pieces, chords: [chord, ...subs.flatMap((x) => x!.chords)], score };
+    }
+  }
+  return best ? { pieces: best.pieces, chords: best.chords } : null;
 }

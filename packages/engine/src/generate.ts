@@ -4,7 +4,7 @@
  */
 import { isBigPointBlock, isDeepPointBlock, isEckkernLgId, UNIT_SIZES, type UnitType } from './typologies.js';
 import { signedArea } from './geometry.js';
-import { courtyardBars, courtyardL, courtyardRing, courtyardU, mitreSplit, taperPieces, triangleCut } from './courtyard.js';
+import { rectPieces, courtyardBars, courtyardL, courtyardRing, courtyardU, mitreSplit, taperPieces, triangleCut } from './courtyard.js';
 import { polygonToLine } from './polygonLine.js';
 import { HOCHHAUS_ABOVE_M, HOCHHAUS_C_MAX_M } from './coreDepth.js';
 import { isPointBlock } from './floorplan.js';
@@ -23,6 +23,8 @@ const ACUTE_CORNER_MAX_DEV_DEG = 30.01;
 const FLAT_CORNER_MITRE_MAX_DEG = 39;
 /** Hotel, Wohnheim, Büro: Gehrung statt Stoß bis 40° (Innenwinkel ≥ 100°); rechte und spitze Winkel bleiben Stoß mit Querflur */
 const OPEN_USE_MITRE_MAX_DEG = 40;
+/** größter Knick eines Beherbergungs-Gliederrings (Fünfeck 72°; rechte Winkel plant der Spänner-Ring) */
+const LODGING_JOINT_MAX_DEG = 75;
 /** tiefster Riegel mit Wohnungsschnitt (Spänner und Mittelgang, typologies.usesGeneric) */
 const DEEP_LINE_MAX = 18.5;
 /** Punkthaus bis Länge ≤ 1,8 × Tiefe (wie floorplan.isPointBlock) */
@@ -2738,9 +2740,10 @@ function resegment(
     const fnsS = template?.floorFunctionIds ?? [];
     const skeleton = fnsS.length > 0 && fnsS.every((id) => id === 'commercial' || !!officeSpec(id)) && fnsS.some((id) => !!officeSpec(id));
     // Beherbergung (16.12.2026): ein Ring mit nur stumpfen Ecken (Sechseck, Achteck, Rundbau) wird wie das Büro ein Ring aus Gliedern mit
-    // Gehrung – die Spänner-Teilung kennt diese Ecken nicht und ließ das Gebäude ohne Teilung
-    const lodgingRing = !skeleton && closed && ring.length >= 7 && fnsS.length > 0 && fnsS.every((id) => id === 'commercial' || !!lodgingSpec(id)) && fnsS.some((id) => !!lodgingSpec(id)) &&
-      ring.every((p, v) => { const a = ring[(v - 1 + ring.length) % ring.length]!, c = ring[(v + 1) % ring.length]!; const d1 = sub(p, a), d2 = sub(c, p); return Math.abs((Math.atan2(d1.x * d2.y - d1.y * d2.x, d1.x * d2.x + d1.y * d2.y) * 180) / Math.PI) <= OFFICE_JOINT_MAX_DEG; });
+    // Gehrung – die Spänner-Teilung kennt diese Ecken nicht und ließ das Gebäude ohne Teilung. Fünf- und Sechseck (Dok. 121 §17,
+    // Lichthof aus dem gezeichneten Fünfeck: Knick 72°) ebenso – rechte Winkel bleiben beim Spänner-Ring
+    const lodgingRing = !skeleton && closed && ring.length >= 5 && fnsS.length > 0 && fnsS.every((id) => id === 'commercial' || !!lodgingSpec(id)) && fnsS.some((id) => !!lodgingSpec(id)) &&
+      ring.every((p, v) => { const a = ring[(v - 1 + ring.length) % ring.length]!, c = ring[(v + 1) % ring.length]!; const d1 = sub(p, a), d2 = sub(c, p); return Math.abs((Math.atan2(d1.x * d2.y - d1.y * d2.x, d1.x * d2.x + d1.y * d2.y) * 180) / Math.PI) <= LODGING_JOINT_MAX_DEG; });
     if ((skeleton || lodgingRing) && sides >= 1) {
       const segs = skeletonRun(pts, closed, width, gables, Array.from({ length: sides }, (_, k) => wOf(k)));
       if (segs) return segBlocksToSpecs(segs, floors, (p) => p, true).map((b) => ({ ...template, ...b, floorFunctionIds: template?.floorFunctionIds }));
@@ -3565,6 +3568,18 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
         };
         if (rc.plotraObjects.every(planable))
           return { ...rc, messages: [{ message: 'This outline is too large for a point house with four units and too small for a courtyard ring, so it was divided into a bar along one side and the part behind it.' }, ...(rc.messages ?? [])] };
+      }
+      // Büro/Beherbergung (Dok. 121 §17): dicker Winkel, T oder U ohne Hof – an den einspringenden Ecken in Vierecke teilen, jedes Teil
+      // mit eigener Typologie (Geschossplatte, Ring mit Lichthof, Riegelpaar)
+      if (noDwellings && !opts.attach?.length) {
+        const rp = rectPieces(fpIn.polygon);
+        if (rp && rp.pieces.length > 1) {
+          for (const chords of [rp.chords, []]) {
+            const rc = complexOf({ parts: rp.pieces.map((q) => ({ kind: 'fan' as const, polygon: q })), chords, jogs: [], runs: [] });
+            if (rc.plotraObjects.every((o) => o.type !== 'building' || (o as Building).detailing?.type === 'detailed'))
+              return { ...rc, messages: [{ message: `This outline is too deep for one wing, so it was divided at its inner corners into ${rp.pieces.length} parts, each with its own floor plan type.` }, ...(rc.messages ?? [])] };
+          }
+        }
       }
       if (fan) return fanResult(fan);
       return {

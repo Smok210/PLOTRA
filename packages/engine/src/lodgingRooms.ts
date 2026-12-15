@@ -630,6 +630,9 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
             const main = r.rooms.find((x) => x.kind === 'student' || x.kind === 'guest');
             if (!bath || bath.area < 1.8 || !test.some((x) => x.type.startsWith('bett')) || !main || main.area < (main.kind === 'student' ? STUDENT_ROOM_MIN : 9)) { t = 'service'; r = lodgingModule(f, t, false, m.unit, facade); clipMod(r); }
           }
+          // Fläche nach dem Beschnitt zählt (Dok. 121 §17, Achteck-Ring): der Befund aus dem Rechteck vor dem Beschnitt entfällt, wenn der
+          // beschnittene Raum die Mindestfläche hält (Keilzimmer an der Fassade: Rechteck 11,3 m², beschnitten 15,6 m²)
+          r.findings = r.findings.filter((x) => { if (x.kind !== 'roomArea') return true; const rm = r.rooms[x.room]; return !rm || rm.area < (rm.kind === 'student' ? STUDENT_ROOM_MIN : HOTEL_ROOM_MIN) - 1e-6; });
           // Wohnheimzimmer nach dem Beschnitt unter der Mindestfläche: Befund (BW VwV StuWo)
           r.rooms.forEach((rm, k) => { if (rm.kind === 'student' && rm.area < STUDENT_ROOM_MIN - 1e-6 && !r.findings.some((x) => x.room === k)) r.findings.push({ kind: 'roomArea', at: rp(centroid(rm.ring)), room: k }); });
           clipped = true;
@@ -952,11 +955,34 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
       if (g.kind !== 'guest' && g.kind !== 'student') continue;
       const unitRooms = rooms.filter((x) => x.unit === g.unit && x.kind !== 'bath');
       if (furniture.some((x) => x.type === 'kleiderschrank' && unitRooms.some((u) => pointInRing(x.at, u.ring)))) continue;
-      if (!placeAlongWalls(g.ring, furniture, doors, windows, 'kleiderschrank', 1.0, 0.6)) placeAlongWalls(g.ring, furniture, doors, windows, 'kleiderschrank', 0.8, 0.4, 0.5);
+      const put = () => placeAlongWalls(g.ring, furniture, doors, windows, 'kleiderschrank', 1.0, 0.6) || placeAlongWalls(g.ring, furniture, doors, windows, 'kleiderschrank', 0.8, 0.4, 0.5);
+      if (put()) continue;
+      // Keilzimmer an der Gehrung (Dok. 121 §17, Achteck-Ring): zweiter Schreibtisch mit Stuhl bzw. Sessel weichen dem Schrank
+      const inG = (t: string) => furniture.filter((x) => x.type === t && pointInRing(x.at, g.ring));
+      const drop = (m: OfficeFurniture | undefined) => { if (!m) return false; furniture.splice(furniture.indexOf(m), 1); return true; };
+      const desks = inG('schreibtisch');
+      if (desks.length > 1) {
+        const d2 = desks[desks.length - 1]!;
+        const chair = inG('stuhl').sort((x, y) => Math.hypot(x.at.x - d2.at.x, x.at.y - d2.at.y) - Math.hypot(y.at.x - d2.at.x, y.at.y - d2.at.y))[0];
+        drop(d2); drop(chair);
+        if (put()) continue;
+      }
+      if (drop(inG('sessel')[0]) && put()) continue;
+      // zuletzt der zweite Nachttisch, dann ein schmaler Schrank (0,6 m)
+      const nts = inG('nachttisch');
+      if (nts.length > 1 && drop(nts[1]) && put()) continue;
+      placeAlongWalls(g.ring, furniture, doors, windows, 'kleiderschrank', 0.6, 0.4, 0.5);
     }
     // Gemeinschaftsraum, in dem nach dem Beschnitt keine Küche und kein Tisch Platz fand (Keil am Vieleck, 6,4 m², Formvergleich
     // 15.12.2026): Lager statt eines leeren Aufenthaltsraums
     for (const rm of rooms) if (rm.kind === 'common' && !furniture.some((x) => pointInRing(x.at, rm.ring))) { rm.kind = 'service'; rm.name = 'Lager'; }
+    // Mindestfläche am fertigen Raum (Dok. 121 §17, Achteck-/Rundbau-Ring): Keilzimmer werden nach dem Modul bis zur Gehrung verlängert
+    // (Rechteck 11,3 m², fertig 14,8–15,6 m²) – der Befund aus dem Modulrechteck entfällt, wenn der fertige Raum die Fläche hält
+    for (let k = findings.length - 1; k >= 0; k--) {
+      const x = findings[k]!;
+      const rm = x.kind === 'roomArea' ? rooms[x.room] : undefined;
+      if (rm && (rm.kind === 'guest' || rm.kind === 'student') && Math.abs(areaOf(rm.ring)) >= (rm.kind === 'student' ? STUDENT_ROOM_MIN : HOTEL_ROOM_MIN) - 1e-6) findings.splice(k, 1);
+    }
     out.set(bi, { rooms, walls, doors, windows, furniture, findings, workplaces: 0, ...(coreFits.length ? { coreFits } : {}) });
   }
   return out;

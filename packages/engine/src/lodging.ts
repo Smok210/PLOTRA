@@ -65,7 +65,10 @@ const ROOM_MIN = 12.1;
 const BAND_LOSS: Record<string, number> = { hotel: 3.0, student: 1.3 };
 function minWidthFor(s: LodgingSegment, spec: LodgingSpec): number {
   if (!s.depth || s.depth <= 0) return 0;
-  return Math.min(spec.axis * 1.25, (ROOM_MIN + (BAND_LOSS[spec.use] ?? 3.0)) / s.depth);
+  // Hotel (Dok. 121 §17): Zimmer = Modul − Bad (1,90 × min(2,40, Tiefe − 2,80), LODGING_BATH) – der feste Abzug von 3,0 m² ließ im
+  // 5,1–5,35-m-Band Zimmer mit 3,06–3,1 m Breite und 11,3–11,7 m² zu
+  const loss = spec.use === 'hotel' ? 1.9 * Math.max(0, Math.min(2.4, s.depth - 2.8)) : (BAND_LOSS[spec.use] ?? 3.0);
+  return Math.min(spec.axis * 1.25, (ROOM_MIN + loss) / s.depth);
 }
 
 /** Zimmerzahl einer Strecke bei Regelachse: Breite bleibt zwischen 0,85 und 1,3 Achsen */
@@ -78,6 +81,8 @@ function roomsFor(len: number, axis: number, minW = 0): number {
   if (n > 1 && len / n < axis * 0.85 - 1e-6) n--;
   // Mindestbreite aus der Bandtiefe (minWidthFor): lieber ein Zimmer weniger als Zimmer unter der Mindestfläche
   while (minW && n > 1 && len / n < minW - 1e-6) n--;
+  // ein einzelnes Zimmer unter der Mindestbreite (Reststrecke 3,0 m im 5,1-m-Band → 11,7 m², Dok. 121 §17): Nebenfläche
+  if (minW && n === 1 && len < minW - 1e-6) return 0;
   return n;
 }
 
@@ -105,7 +110,8 @@ function divideAtAxis(segs: readonly LodgingSegment[], spec: LodgingSpec): { wid
     // ganze Strecke barrierefrei: bis 10 % schmaler als die BF-Achse (4,40 → 3,96 m, Bewegungsfläche 1,50 m neben dem Bett bleibt)
     if (rest === 0) return segs[i]!.len / k >= spec.bfAxis * 0.9 - 1e-6 && segs[i]!.len / k <= spec.bfAxis * 1.3;
     const w = left / rest;
-    return w >= spec.axis * 0.85 - 1e-6 && w <= spec.axis * 1.3 + 1e-6;
+    // die schmaleren Regelzimmer halten die Mindestbreite aus der Bandtiefe (Dok. 121 §17: 3,06 m im 5,35-m-Band → 11,3 m²)
+    return w >= Math.max(spec.axis * 0.85, minWidthFor(segs[i]!, spec)) - 1e-6 && w <= spec.axis * 1.3 + 1e-6;
   };
   const order = segs.map((_, i) => i).sort((a, b) => Number(!!segs[b]!.coreSide) - Number(!!segs[a]!.coreSide) || segs[b]!.len - segs[a]!.len);
   let placed = 0;

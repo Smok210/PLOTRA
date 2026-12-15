@@ -2677,7 +2677,11 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
 function planBlockWarped(input: PlanBlockInput): PlanBlockResult {
   const r = planBlockRect(input);
   if (!hasMitre(input.mitre) || input.centerline.length !== 2) return r;
-  const f = mitreWarp(input.centerline[0], input.centerline[1], input.mitre);
+  const floors = input.floorFunctionIds.length;
+  const fns = Array.from({ length: floors }, (_, k) => input.floorFunctionIds[k]);
+  // Beherbergungs-Ringglied (wie lodgingLink in planBlockRect): Scherung über das ganze Glied, Zimmer gleichmäßig in der Bandmitte bemessen
+  const spread = !input.startGable && !input.endGable && !!input.mitre?.start && !!input.mitre?.end && fns.every((fn) => fn === 'commercial' || !!lodgingSpec(fn)) && fns.some((fn) => !!lodgingSpec(fn));
+  const f = mitreWarp(input.centerline[0], input.centerline[1], input.mitre, { spread });
   // Kopien scheren: Positions-Arrays können zwischen Meshes geteilt sein
   const meshDatas = r.meshDatas.map((m) => (m.mesh?.positions ? { ...m, mesh: { ...m.mesh, positions: warpXYZ([...m.mesh.positions], f) } } : m));
   const lineDatas = r.lineDatas.map((l) => ({ ...l, polylines: l.polylines.map((pl) => warpXYZ([...pl], f)) }));
