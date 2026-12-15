@@ -913,12 +913,16 @@ export function freiraumPlan(
   const svc: { c: P; w: number; h: number; kind: 'muell' | 'rad' }[] = [];
   const fire: P[][] = [];
   const fireArea: P[] = [];
+  const fireAng: number[] = []; // Drehung der Aufstellfläche (0 = 12 m waagrecht)
+  const inFW = (q: P, ax: number, ay: number) => fireArea.some((f, i) => { const c = Math.cos(fireAng[i] || 0), sn = Math.sin(fireAng[i] || 0), dx = q.x - f.x, dy = q.y - f.y; return Math.abs(dx * c + dy * sn) < ax && Math.abs(-dx * sn + dy * c) < ay; });
   const indoorBins: P[] = [];
   const fireNo: P[] = [];
   let reachCache: Uint8Array | null = null;
   const fireParent = new Int32Array(N).fill(-2);
   const fireRoutes: P[][] = [];
   const rectFree = (k: number, w: number, h: number) => { const i0 = k % nx, j0 = (k / nx) | 0, rw = Math.ceil(w / 2 / cell), rh = Math.ceil(h / 2 / cell); for (let dj = -rh; dj <= rh; dj++) for (let di = -rw; di <= rw; di++) { const i = i0 + di, j = j0 + dj; if (i < 0 || j < 0 || i >= nx || j >= ny) return false; const m = j * nx + i; if (g[m] !== 1 || garden[m] || paved[m]) return false; if (play && Math.hypot(at(m).x - play.c.x, at(m).y - play.c.y) < play.r + 1.5) return false; } return true; };
+  // Aufstellfläche gedreht (nach der Fassade): Rechteck w × h um c, Winkel ang – alle Zellen frei wie rectFree
+  const rotFree = (c: P, w: number, h: number, ang: number) => { const ux = Math.cos(ang), uy = Math.sin(ang); for (let a = -w / 2; a <= w / 2 + 1e-6; a += cell) for (let b = -h / 2; b <= h / 2 + 1e-6; b += cell) { const p = { x: c.x + a * ux - b * uy, y: c.y + a * uy + b * ux }, m = cellOf(p); if (m < 0 || g[m] !== 1 || garden[m] || paved[m]) return false; if (play && Math.hypot(p.x - play.c.x, p.y - play.c.y) < play.r + 1.5) return false; } return true; };
   // befahrbar: freie Zellen ≥ 1,75 m von Haus und Grenze (3,5 m Breite) und Durchgangszellen; Start an der Straße
   const fireReach = () => {
     if (reachCache) return reachCache;
@@ -985,7 +989,10 @@ export function freiraumPlan(
         fire.push([far]);
         // Aufstellfläche 7 × 12 m vor der fernen Fassade (Bewegungsfläche), auf freier Fläche
         // nur Flächen, die über eine befahrbare Fläche (≥ 3,5 m breit, im Grundstück) oder einen Durchgang von der Straße erreichbar sind
-        { const reach = fireReach(); let best = -1, bd = Infinity; for (let k = 0; k < N; k++) { if (!reach[k] || dB[k] < 3.5 || dB[k] > 9 || dE[k] < 6.5 || !rectFree(k, 12, 7)) continue; const d = Math.hypot(at(k).x - far.x, at(k).y - far.y); if (d < bd) { bd = d; best = k; } } if (best >= 0 && bd < 25) { fireArea.push(at(best)); const route: P[] = []; for (let k = best; k >= 0; k = fireParent[k]) route.push(at(k)); if (route.length > 1) fireRoutes.push(route); } else fireNo.push(far); }
+        { const reach = fireReach(); let best = -1, bd = Infinity; for (let k = 0; k < N; k++) { if (!reach[k] || dB[k] < 3.5 || dB[k] > 9 || dE[k] < 6.5 || !rectFree(k, 12, 7)) continue; const d = Math.hypot(at(k).x - far.x, at(k).y - far.y); if (d < bd) { bd = d; best = k; } } let bAng = 0;
+          /* sonst gedreht, längs der nächsten Fassade (schräge Häuser, Gärten davor): Freiraumjury B R11 – baulicher Rettungsweg nur, wo wirklich kein Platz ist */
+          if (best < 0 || bd >= 25) for (let k = 0; k < N; k++) { if (!reach[k] || dB[k] < 3.5 || dB[k] > 9 || dE[k] < 6.5) continue; const pk = at(k), d = Math.hypot(pk.x - far.x, pk.y - far.y); if (d >= 25 || d >= bd) continue; let fa = 0, fdist = Infinity; for (const q of h.bars) q.forEach((a, i) => { const b = q[(i + 1) % q.length], dd = segD(pk, a, b); if (dd < fdist) { fdist = dd; fa = Math.atan2(b.y - a.y, b.x - a.x); } }); for (const ang of [fa, fa + Math.PI / 12, fa - Math.PI / 12]) if (rotFree(pk, 12, 7, ang)) { bd = d; best = k; bAng = ang; break; } }
+          if (best >= 0 && bd < 25) { fireArea.push(at(best)); fireAng.push(bAng); const route: P[] = []; for (let k = best; k >= 0; k = fireParent[k]) route.push(at(k)); if (route.length > 1) fireRoutes.push(route); } else { fireNo.push(far); } }
       }
     }
   }
@@ -1036,7 +1043,7 @@ export function freiraumPlan(
     if ((ideaKind === 'anger' || ideaKind === 'rund' || ideaKind === 'obst') && have < 0.55 * need) {
       let resA = 0; for (let k = 0; k < N; k++) if (reserve[k] && !paved[k] && g[k] === 1) resA += cell * cell;
       let A = Math.min(0.57 * need - have, 0.35 * resA);
-      const ok = (p: P, rx: number, ry: number) => { for (let t = 0; t < 12; t++) { const w = (t / 12) * 2 * Math.PI; const m = cellOf({ x: p.x + Math.cos(w) * rx, y: p.y + Math.sin(w) * ry }); if (m < 0 || !reserve[m] || paved[m] || g[m] !== 1 || label[m] !== mitteId) return false; } return !fireArea.some((f) => Math.abs(f.x - p.x) < 7 + rx && Math.abs(f.y - p.y) < 4.5 + ry) && !(play && Math.hypot(play.c.x - p.x, play.c.y - p.y) < play.r + Math.max(rx, ry) + 3) && !swales.some((w) => Math.hypot(w.c.x - p.x, w.c.y - p.y) < w.rx + rx + 2); };
+      const ok = (p: P, rx: number, ry: number) => { for (let t = 0; t < 12; t++) { const w = (t / 12) * 2 * Math.PI; const m = cellOf({ x: p.x + Math.cos(w) * rx, y: p.y + Math.sin(w) * ry }); if (m < 0 || !reserve[m] || paved[m] || g[m] !== 1 || label[m] !== mitteId) return false; } return !inFW(p, 7 + rx, 4.5 + ry) && !(play && Math.hypot(play.c.x - p.x, play.c.y - p.y) < play.r + Math.max(rx, ry) + 3) && !swales.some((w) => Math.hypot(w.c.x - p.x, w.c.y - p.y) < w.rx + rx + 2); };
       while (A >= 40) {
         const rx = Math.sqrt(A / Math.PI) * 1.3, ry = A / (Math.PI * rx);
         let best = -1, bs = -Infinity;
@@ -1115,7 +1122,7 @@ export function freiraumPlan(
     }
   }
   // Feuerwehr geht vor: Beete auf Aufstellflächen entfallen; bleiben im Gemeinschaftsgarten unter 4, entfällt er
-  for (let i = beds.length - 1; i >= 0; i--) if (fireArea.some((a) => Math.abs(a.x - beds[i].x) < 8 && Math.abs(a.y - beds[i].y) < 5.5)) beds.splice(i, 1);
+  for (let i = beds.length - 1; i >= 0; i--) if (inFW(beds[i], 8, 5.5)) beds.splice(i, 1);
   if (commGarden) {
     const cg = commGarden as { c: P; n: number; area: number };
     let left = beds.filter((b) => Math.hypot(b.x - cg.c.x, b.y - cg.c.y) < 16).length;
@@ -1149,7 +1156,7 @@ export function freiraumPlan(
   const treeClash = (t: P) => {
     const near = (pts: P[], d: number) => pts.some((q) => Math.hypot(q.x - t.x, q.y - t.y) < d);
     const k = cellOf(t);
-    return k < 0 || g[k] !== 1 || !!axisCore[k] || hofWege.some((pa) => near(pa, 2.5)) || fireRoutes.some((r) => near(r, 3)) || fireArea.some((a) => Math.abs(a.x - t.x) < 7.5 && Math.abs(a.y - t.y) < 5) || (terrace !== null && Math.abs(terrace.c.x - t.x) < 6.5 && Math.abs(terrace.c.y - t.y) < 4.5) || ideaPaths.some((ip) => near(ip.pts, ip.w / 2 + 1.5));
+    return k < 0 || g[k] !== 1 || !!axisCore[k] || hofWege.some((pa) => near(pa, 2.5)) || fireRoutes.some((r) => near(r, 3)) || inFW(t, 7.5, 5) || (terrace !== null && Math.abs(terrace.c.x - t.x) < 6.5 && Math.abs(terrace.c.y - t.y) < 4.5) || ideaPaths.some((ip) => near(ip.pts, ip.w / 2 + 1.5));
   };
   for (let i = trees.length - 1; i >= 0; i--) {
     const t = trees[i];
@@ -1185,7 +1192,7 @@ export function freiraumPlan(
         if (d < 2 || d > 6) continue;
         if (play && Math.hypot(play.c.x - p.x, play.c.y - p.y) < play.r + 2) continue;
         if (swales.some((w) => ((p.x - w.c.x) / (w.rx + 1)) ** 2 + ((p.y - w.c.y) / (w.ry + 1)) ** 2 <= 1)) continue;
-        if (beds.some((b) => Math.hypot(b.x - p.x, b.y - p.y) < 2.5) || trees.some((t) => Math.hypot(t.x - p.x, t.y - p.y) < 2) || fireArea.some((a) => Math.abs(a.x - p.x) < 7.5 && Math.abs(a.y - p.y) < 5)) continue;
+        if (beds.some((b) => Math.hypot(b.x - p.x, b.y - p.y) < 2.5) || trees.some((t) => Math.hypot(t.x - p.x, t.y - p.y) < 2) || inFW(p, 7.5, 5)) continue;
         if (address && Math.hypot(address.x - p.x, address.y - p.y) < 8) continue;
         if (terrace && Math.abs(terrace.c.x - p.x) < terrace.w / 2 + 1.5 && Math.abs(terrace.c.y - p.y) < terrace.h / 2 + 1.5) continue;
         cand.push({ k, d: sunH[k] });
@@ -1304,7 +1311,7 @@ export function freiraumPlan(
       const p = at(k);
       if (play && Math.hypot(p.x - play.c.x, p.y - play.c.y) < play.r + 3.5) continue;
       if (swales.some((w) => ((p.x - w.c.x) / (w.rx + 1.5)) ** 2 + ((p.y - w.c.y) / (w.ry + 1.5)) ** 2 <= 1)) continue;
-      if (beds.some((b) => Math.hypot(b.x - p.x, b.y - p.y) < 2.5) || fireArea.some((f) => Math.abs(f.x - p.x) < 8.5 && Math.abs(f.y - p.y) < 6)) continue;
+      if (beds.some((b) => Math.hypot(b.x - p.x, b.y - p.y) < 2.5) || inFW(p, 8.5, 6)) continue;
       if (!trees.every((t) => Math.hypot(t.x - p.x, t.y - p.y) >= 7)) continue;
       if (southOpen && Math.hypot(p.x - southOpen.c.x, p.y - southOpen.c.y) < southOpen.r + 3) continue;
       trees.push(p); n++; added++;
@@ -1322,7 +1329,7 @@ export function freiraumPlan(
       const t = geo(a); let L = 0; for (let k = 0; k < N; k++) if (t[k] !== Infinity) L = Math.max(L, t[k]);
       const nCh = Math.round(L / 27);
       if (nCh >= 2) {
-        const free = (p: P) => !swales.some((w) => ((p.x - w.c.x) / (w.rx + 2)) ** 2 + ((p.y - w.c.y) / (w.ry + 2)) ** 2 <= 1) && !(play && Math.hypot(p.x - play.c.x, p.y - play.c.y) < play.r + 3) && !fireArea.some((f) => Math.abs(f.x - p.x) < 8.5 && Math.abs(f.y - p.y) < 6) && !beds.some((b) => Math.hypot(b.x - p.x, b.y - p.y) < 3.5) && !(terrace && Math.abs(terrace.c.x - p.x) < terrace.w / 2 + 2.5 && Math.abs(terrace.c.y - p.y) < terrace.h / 2 + 2.5);
+        const free = (p: P) => !swales.some((w) => ((p.x - w.c.x) / (w.rx + 2)) ** 2 + ((p.y - w.c.y) / (w.ry + 2)) ** 2 <= 1) && !(play && Math.hypot(p.x - play.c.x, p.y - play.c.y) < play.r + 3) && !inFW(p, 8.5, 6) && !beds.some((b) => Math.hypot(b.x - p.x, b.y - p.y) < 3.5) && !(terrace && Math.abs(terrace.c.x - p.x) < terrace.w / 2 + 2.5 && Math.abs(terrace.c.y - p.y) < terrace.h / 2 + 2.5);
         let groups = 0, added = 0;
         for (let c = 1; c < nCh; c++) {
           const cut = (c * L) / nCh; let got = 0;
@@ -1347,7 +1354,7 @@ export function freiraumPlan(
       const i = k % nx, j = (k / nx) | 0;
       for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ii = i + di, jj = j + dj; const m = ii < 0 || jj < 0 || ii >= nx || jj >= ny ? -1 : jj * nx + ii; if (m < 0 || (label[m] !== mitteId && g[m] !== 2)) { openN++; break; } }
     }
-    const blocked = (p: P, pad: number) => swales.some((w) => ((p.x - w.c.x) / (w.rx + pad)) ** 2 + ((p.y - w.c.y) / (w.ry + pad)) ** 2 <= 1) || (play !== null && Math.hypot(p.x - play.c.x, p.y - play.c.y) < play.r + pad + 1) || fireArea.some((a) => Math.abs(a.x - p.x) < 7 + pad && Math.abs(a.y - p.y) < 4.5 + pad) || beds.some((b) => Math.hypot(b.x - p.x, b.y - p.y) < 2.5 + pad) || (terrace !== null && Math.abs(terrace.c.x - p.x) < terrace.w / 2 + pad && Math.abs(terrace.c.y - p.y) < terrace.h / 2 + pad);
+    const blocked = (p: P, pad: number) => swales.some((w) => ((p.x - w.c.x) / (w.rx + pad)) ** 2 + ((p.y - w.c.y) / (w.ry + pad)) ** 2 <= 1) || (play !== null && Math.hypot(p.x - play.c.x, p.y - play.c.y) < play.r + pad + 1) || inFW(p, 7 + pad, 4.5 + pad) || beds.some((b) => Math.hypot(b.x - p.x, b.y - p.y) < 2.5 + pad) || (terrace !== null && Math.abs(terrace.c.x - p.x) < terrace.w / 2 + pad && Math.abs(terrace.c.y - p.y) < terrace.h / 2 + pad);
     let covered = 0;
     for (let k = 0; k < N; k++) if (label[k] === mitteId && dE[k] >= 3 && dE[k] < 4 && dB[k] >= 4 && !onPath[k] && !paved[k] && !garden[k] && !inSouth(at(k), 2) && !blocked(at(k), 1)) { hedge.push(at(k)); covered++; }
     const ring: number[] = []; for (let k = 0; k < N; k++) if (label[k] === mitteId && dE[k] >= 5 && dE[k] < 6 && dB[k] >= 5 && !onPath[k] && !paved[k] && !garden[k] && !inSouth(at(k), 4)) ring.push(k);
@@ -1414,7 +1421,7 @@ export function freiraumPlan(
   for (const b of indoorBins) out.push(`<rect x="${X(b.x - 2)}" y="${Y(b.y + 1.5)}" width="4" height="3" fill="#8d8d8d" stroke="#fff" stroke-width="0.3"/><text x="${X(b.x)}" y="${Y(b.y)}" font-size="1.8" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" fill="#fff">M</text>`);
   for (const v of svc) out.push(`<rect x="${X(v.c.x - v.w / 2)}" y="${Y(v.c.y + v.h / 2)}" width="${v.w.toFixed(1)}" height="${v.h.toFixed(1)}" fill="${v.kind === 'muell' ? '#8d8d8d' : '#5b7fa6'}" stroke="#333" stroke-width="0.2"/><text x="${X(v.c.x)}" y="${Y(v.c.y)}" font-size="1.8" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" fill="#fff">${v.kind === 'muell' ? 'M' : 'R'}</text>`);
   for (const r of fireRoutes) out.push(`<polyline points="${r.filter((_, i) => i % 2 === 0 || i === r.length - 1).map((p) => `${X(p.x)},${Y(p.y)}`).join(' ')}" fill="none" stroke="#a9c48f" stroke-width="3.5" stroke-opacity="0.9" stroke-linejoin="round"/><polyline points="${r.filter((_, i) => i % 2 === 0 || i === r.length - 1).map((p) => `${X(p.x)},${Y(p.y)}`).join(' ')}" fill="none" stroke="#d6d0ba" stroke-width="3.3" stroke-dasharray="0.45 0.75" stroke-linejoin="round"/>`);
-  for (const a of fireArea) out.push(`<rect x="${X(a.x - 6)}" y="${Y(a.y + 3.5)}" width="12" height="7" fill="none" stroke="#d0302a" stroke-width="0.4" stroke-dasharray="1 0.6"/><text x="${X(a.x)}" y="${Y(a.y)}" font-size="1.8" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" fill="#a01010">FW-Aufstellfläche</text>`);
+  for (const [fi, a] of fireArea.entries()) out.push(`<rect transform="rotate(${(-(fireAng[fi] || 0) * 180 / Math.PI).toFixed(1)} ${X(a.x)} ${Y(a.y)})" x="${X(a.x - 6)}" y="${Y(a.y + 3.5)}" width="12" height="7" fill="none" stroke="#d0302a" stroke-width="0.4" stroke-dasharray="1 0.6"/><text x="${X(a.x)}" y="${Y(a.y)}" font-size="1.8" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" fill="#a01010">FW-Aufstellfläche</text>`);
   for (const ga of gates.filter((ga) => fireRoutes.some((r) => r.some((q) => ga.some((g0) => Math.hypot(g0.x - q.x, g0.y - q.y) < 2))))) { const c = ga[(ga.length / 2) | 0]; out.push(`<text x="${X(c.x)}" y="${Y(c.y - 3)}" font-size="1.8" text-anchor="middle" font-family="sans-serif" fill="#a01010" stroke="#fff" stroke-width="0.4" paint-order="stroke">FW-Durchfahrt 3,5 × 3,5</text>`); }
   for (const f of fireNo) out.push(`<text x="${X(f.x)}" y="${Y(f.y + 3)}" font-size="1.8" text-anchor="middle" font-family="sans-serif" fill="#a01010" stroke="#fff" stroke-width="0.4" paint-order="stroke">2. Rettungsweg baulich</text>`);
   for (const f of fire) out.push(`<circle cx="${X(f[0].x)}" cy="${Y(f[0].y)}" r="1.5" fill="none" stroke="#d0302a" stroke-width="0.5"/>`);
