@@ -269,7 +269,7 @@ export function freiraumPlan(
   // Leitidee je Ort (Jury 15.12.2026: „eigene Freiraumidee statt Stempel“). Aus den Ortsmerkmalen eine Idee, die Lage und Art
   // der Elemente bestimmt: Gartenband (gestreckt), Hain (Mitte schattig), Eckplatz (freie Straßenecke), Quartiersweg (zwei
   // Straßen erreichbar), Anger (große gefasste Mitte)
-  type IdeaKind = 'band' | 'hain' | 'eck' | 'weg' | 'anger' | 'gartenhof' | 'kette' | 'allee' | 'obst';
+  type IdeaKind = 'band' | 'hain' | 'eck' | 'weg' | 'anger' | 'gartenhof' | 'kette' | 'allee' | 'obst' | 'rund';
   const reserve = new Uint8Array(N); // keine Gärten, Bäume, Mulden, Spielplatz außer der Idee
   const paved = new Uint8Array(N); // Platzflächen
   const ideaTrees: P[] = [];
@@ -293,18 +293,30 @@ export function freiraumPlan(
   for (let i = 0; i < streets.length; i++) for (let j = 0; j < streets.length; j++) {
     if (i === j) continue;
     const a = streets[i], b = streets[j];
-    if (Math.hypot(a.b.x - b.a.x, a.b.y - b.a.y) > 0.5) continue;
-    const c = a.b;
+    // gemeinsame Ecke: Endpunkte bis 25 m auseinander → Schnittpunkt der Geraden
+    let c: P | null = null;
+    for (const e1 of [a.a, a.b]) for (const e2 of [b.a, b.b]) if (!c && Math.hypot(e1.x - e2.x, e1.y - e2.y) < 25) {
+      const d1 = { x: a.b.x - a.a.x, y: a.b.y - a.a.y }, d2 = { x: b.b.x - b.a.x, y: b.b.y - b.a.y };
+      const den = d1.x * d2.y - d1.y * d2.x;
+      if (Math.abs(den) < 1e-6) continue;
+      const t = ((b.a.x - a.a.x) * d2.y - (b.a.y - a.a.y) * d2.x) / den;
+      c = { x: a.a.x + t * d1.x, y: a.a.y + t * d1.y };
+    }
+    if (!c) continue;
     let n = 0;
     for (let k = 0; k < N; k++) if (g[k] === 1 && dB[k] >= 3 && Math.hypot(at(k).x - c.x, at(k).y - c.y) < 18) n++;
     if (n * cell * cell > cornerFree) { cornerFree = n * cell * cell; corner = c; }
   }
   const fmt0 = (x: number) => Math.round(x).toLocaleString('de-DE');
   let ideaKind: IdeaKind = 'anger';
-  if (stretch >= 2.3) ideaKind = 'band';
-  else if (mSp && mSp.sun2h < 0.55) ideaKind = 'hain';
+  // Vorrang nach Jury B (15.12.): Schatten → Hain vor Gartenband; ≥ 85 % Sonne → Obstwiese vor Quartiersweg
+  if (mSp && mSp.sun2h < 0.55) ideaKind = 'hain';
+  else if (stretch >= 2.3) ideaKind = 'band';
+  else if (mSp && mSp.sun2h >= 0.85 && mSp.area >= 2500) ideaKind = 'obst';
   else if (corner && cornerFree >= 250) ideaKind = 'eck';
-  else if (reached >= 2 && mSp) {
+  const perim = zone.reduce((t, p, i) => t + Math.hypot(zone[(i + 1) % zone.length].x - p.x, zone[(i + 1) % zone.length].y - p.y), 0);
+  const streetShare = streets.reduce((t, st) => t + Math.hypot(st.b.x - st.a.x, st.b.y - st.a.y), 0) / Math.max(1, perim);
+  if (ideaKind === 'anger' && reached >= 2 && mSp && streetShare < 0.75) {
     // nur, wenn der Weg abkürzt: Umweg über die Straßen ≥ 1,45 × direkt (rechter Winkel: höchstens 1,41) (Ecke zweier Straßen: kaum Gewinn)
     let gain = 0;
     for (let i = 0; i < streetPts.length; i++) for (let j = i + 1; j < streetPts.length; j++) {
@@ -334,7 +346,10 @@ export function freiraumPlan(
     const v = Math.abs(c) > 1e-9 ? { x: m1 - b, y: c } : a >= b ? { x: 1, y: 0 } : { x: 0, y: 1 };
     const vl = Math.hypot(v.x, v.y); mu = { x: v.x / vl, y: v.y / vl };
   }
-  if (ideaKind === 'anger' && mStretch >= 1.6) ideaKind = 'allee';
+  // Rundhof: Zone selbst rund oder vieleckig (≥ 6 Ecken) und kaum gestreckt
+  const roundZone = zone.length >= 6 && stretch < 1.35;
+  if ((ideaKind === 'anger' || ideaKind === 'obst') && roundZone && mSp && mSp.area >= 2500) ideaKind = 'rund';
+  else if (ideaKind === 'anger' && mStretch >= 1.6) ideaKind = 'allee';
   else if (ideaKind === 'anger' && mSp && mSp.sun2h >= 0.75) ideaKind = 'obst';
   const ideaText: string[] = [];
   let ideaTitle = '';
@@ -510,6 +525,30 @@ export function freiraumPlan(
     ideaText.push(`Die Häuser gliedern den Freiraum in ${courts.length} Höfe: ${names.join(', ')}. Jeder Hof hat eine eigene Rolle; ein Weg reiht sie`);
     ideaText.push('zu einer Folge – vom belebten Gemeinschaftshof zu ruhigeren Gärten. Die Gliederung durch die Bauten wird zum Thema des Freiraums.');
   }
+  if (ideaKind === 'rund' && mSp) {
+    // Rundhof: Ringweg um eine runde Wiese, Bäume auf dem Ring – die Figur der Bebauung wird im Freiraum nachgezeichnet
+    ideaTitle = 'Rundhof';
+    let dMax = 0, ck = -1;
+    for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] - 0.2 * Math.hypot(at(k).x - mSp.centre.x, at(k).y - mSp.centre.y) > dMax) { dMax = dB[k] - 0.2 * Math.hypot(at(k).x - mSp.centre.x, at(k).y - mSp.centre.y); ck = k; }
+    const c = ck >= 0 ? at(ck) : mSp.centre;
+    let R = Math.max(10, Math.min(dB[ck] - 7, 26));
+    let ring: P[] = [], okRing = 0;
+    for (; R >= 10; R -= 2) {
+      ring = [];
+      for (let i = 0; i <= 72; i++) { const a = (i / 72) * 2 * Math.PI; ring.push({ x: c.x + R * Math.cos(a), y: c.y + R * Math.sin(a) }); }
+      okRing = ring.filter((p) => { const k = cellOf(p); return k >= 0 && g[k] === 1 && dB[k] >= 3; }).length / ring.length;
+      if (okRing > 0.85) break;
+    }
+    if (okRing > 0.85) {
+      ideaPaths.push({ pts: ring, w: 3, main: true });
+      markBand(ring, 3, reserve);
+      for (let i = 0; i < 360; i += Math.max(15, Math.round((360 * 9) / (2 * Math.PI * (R + 4))))) { const a = (i * Math.PI) / 180; const t = { x: c.x + (R + 4) * Math.cos(a), y: c.y + (R + 4) * Math.sin(a) }; const k = cellOf(t); if (k >= 0 && g[k] === 1 && dB[k] >= 3 && dE[k] >= 2) ideaTrees.push(t); }
+      for (let k = 0; k < N; k++) if (g[k] === 1 && Math.hypot(at(k).x - c.x, at(k).y - c.y) < R - 2.5) reserve[k] = 1;
+      ideaLabels.push({ p: { x: c.x, y: c.y + R * 0.45 }, t: 'Rundwiese' });
+      ideaText.push(`Die Häuser bilden eine Rundform – der Freiraum antwortet mit einem Ring: ein Weg von ${fmt0(2 * Math.PI * R)} m unter Bäumen um eine runde Wiese`);
+      ideaText.push(`(Ø ${fmt0(2 * R)} m), die frei bleibt. Spiel, Gemeinschaft und Gärten liegen außen am Ring, alle Hauseingänge schließen an ihn an.`);
+    } else ideaKind = 'anger';
+  }
   if (ideaKind === 'allee' && mSp) {
     // Hofallee: Weg längs der gestreckten Mitte, beidseitig Bäume, Rasen dazwischen frei
     ideaTitle = 'Hofallee';
@@ -533,20 +572,22 @@ export function freiraumPlan(
     } else ideaKind = 'anger';
   }
   if (ideaKind === 'obst' && mSp) {
-    // Obstwiese: lockeres Raster 10 m aus Obstbäumen auf der sonnigen Mitte, Wiese statt Rasen
+    // Obstwiese: Raster 12 m aus Obstbäumen, in der Tiefe der Mitte eine freie Festwiese (ab ~60 % der größten Tiefe)
     ideaTitle = 'Obstwiese';
+    let dMax = 0; for (let k = 0; k < N; k++) if (label[k] === mitteId) dMax = Math.max(dMax, dB[k]);
+    const festR = Math.max(16, 0.6 * dMax);
     let n = 0;
     for (let k = 0; k < N; k++) {
-      if (label[k] !== mitteId || dB[k] < 7 || dB[k] > 20 || dE[k] < 3 || sunH[k] < 2) continue;
+      if (label[k] !== mitteId || dB[k] < 7 || dB[k] > festR || dE[k] < 3 || sunH[k] < 2) continue;
       const p = at(k);
       const gx = (p.x - mSp.centre.x) * mu.x + (p.y - mSp.centre.y) * mu.y, gy = -(p.x - mSp.centre.x) * mu.y + (p.y - mSp.centre.y) * mu.x;
       if (Math.abs(gx / 12 - Math.round(gx / 12)) > 0.05 || Math.abs(gy / 12 - Math.round(gy / 12)) > 0.05) continue;
       if (ideaTrees.every((q) => Math.hypot(q.x - p.x, q.y - p.y) >= 8)) { ideaTrees.push(p); n++; }
     }
     ideaLabels.push({ p: { x: mSp.centre.x, y: mSp.centre.y + 6 }, t: 'Obstwiese' });
-    for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] > 22) reserve[k] = 1;
-    ideaText.push(`Die Mitte ist zu ${Math.round(mSp.sun2h * 100)} % besonnt – genug für eine Obstwiese: ${n} Obstbäume im 12-m-Raster rings um eine freie Festwiese.`);
-    ideaText.push('Ernte, Blüte und Schatten im Sommer gehören allen; die Wiese bleibt begehbar, Spiel und Tisch stehen unter den Bäumen.');
+    for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] > festR + 2) reserve[k] = 1;
+    ideaText.push(`Die Mitte ist zu ${Math.round(mSp.sun2h * 100)} % besonnt – genug für eine Obstwiese: {BAEUME} Obstbäume im 12-m-Raster rings um eine freie Festwiese.`);
+    ideaText.push('Ernte, Blüte und Schatten im Sommer gehören allen; die Wiese bleibt begehbar, Spiel und Tisch stehen unter den Bäumen, die Festwiese bleibt frei.');
   }
   if (ideaKind === 'anger' && mSp) {
     ideaTitle = 'Anger';
@@ -629,7 +670,7 @@ export function freiraumPlan(
     const mc = { x: mx / Math.max(1, mn), y: my / Math.max(1, mn) };
     const ref = playHint ?? mc;
     let relax = false;
-    const okPlay = (k: number) => { if (ideaKind === 'obst' || relax) return true; const p = at(k); for (const [dx, dy] of [[r + 1.5, 0], [-r - 1.5, 0], [0, r + 1.5], [0, -r - 1.5], [0, 0], [0.7 * r, 0.7 * r], [-0.7 * r, 0.7 * r], [0.7 * r, -0.7 * r], [-0.7 * r, -0.7 * r]]) { const m = cellOf({ x: p.x + dx, y: p.y + dy }); if (m >= 0 && reserve[m]) return false; } return true; };
+    const okPlay = (k: number) => { if (relax) return true; const p = at(k); for (const [dx, dy] of [[r + 1.5, 0], [-r - 1.5, 0], [0, r + 1.5], [0, -r - 1.5], [0, 0], [0.7 * r, 0.7 * r], [-0.7 * r, 0.7 * r], [0.7 * r, -0.7 * r], [-0.7 * r, -0.7 * r]]) { const m = cellOf({ x: p.x + dx, y: p.y + dy }); if (m >= 0 && reserve[m]) return false; } return true; };
     for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 8 + r && dE[k] >= r + 6 && !onPath[k] && okPlay(k)) { const pk = at(k); const sc = sunH[k] + 0.02 * Math.min(dB[k], 20) - 0.04 * Math.hypot(pk.x - ref.x, pk.y - ref.y) * (playHint ? 3 : 1); if (sc > bs) { bs = sc; best = k; } }
     if (best < 0) for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 4 + r && dE[k] >= r + 3 && okPlay(k)) { const sc = sunH[k] + 0.02 * dB[k]; if (sc > bs) { bs = sc; best = k; } }
     // kleine Mitte: Kleinkinderspiel ≥ 1 m von der Grenze
@@ -637,6 +678,12 @@ export function freiraumPlan(
     // Idee lässt keinen Platz: am Rand der freigehaltenen Fläche, so nah am Rand wie möglich
     if (best < 0) { relax = true; for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 4 + r && dE[k] >= r + 3 && !paved[k]) { const sc = sunH[k] - 0.05 * dB[k]; if (sc > bs) { bs = sc; best = k; } } }
     if (best >= 0) play = { c: at(best), r };
+    // ohne Platz in der Mitte: Kleinkinderspiel (r 4 m) im besten besonnten Freiraum außerhalb der Vorzone
+    if (best < 0) {
+      const r2 = 4;
+      for (let k = 0; k < N; k++) { const kd = kindAt(k); if ((kd === 'mitte' || kd === 'rand' || kd === 'rest') && dB[k] >= 2 + r2 && dE[k] >= r2 + 1 && !paved[k] && !onPath[k]) { const sc = sunH[k] + 0.02 * dB[k]; if (sc > bs) { bs = sc; best = k; } } }
+      if (best >= 0) play = { c: at(best), r: r2 };
+    }
   }
   const trees: P[] = [];
   // Baumgruppen statt Raster (Jury): Felder von 16 m, jedes dritte bleibt Lichtung
@@ -736,7 +783,7 @@ export function freiraumPlan(
           if (play && Math.hypot(play.c.x - p.x, play.c.y - p.y) < play.r + rx + 6) continue;
           if (swales.some((w) => Math.hypot(w.c.x - p.x, w.c.y - p.y) < w.rx + rx + 3)) continue;
           { let hit = false; for (const [dx, dy] of [[0, 0], [rx, 0], [-rx, 0], [0, ry], [0, -ry]]) { const m = cellOf({ x: p.x + dx, y: p.y + dy }); if (m >= 0 && paved[m]) hit = true; } if (hit) continue; }
-          if ((ideaKind === 'anger' || ideaKind === 'gartenhof') && reserve[k]) continue;
+          if ((ideaKind === 'anger' || ideaKind === 'gartenhof' || ideaKind === 'rund' || ideaKind === 'obst') && reserve[k]) continue;
           if (ideaPaths.some((ip) => ip.pts.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < rx + 3))) continue;
           if (fireArea.some((a) => Math.hypot(a.x - p.x, a.y - p.y) < rx + 8) || fireRoutes.some((r) => r.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < rx + 2.5))) continue;
           // Abstand zu Wegen und Durchgängen (Jury: Mulde sperrte den Hauptweg)
@@ -824,7 +871,7 @@ export function freiraumPlan(
   }
   for (let k = 0; k < N; k++) if (garden[k]) { const p = at(k); out.push(`<rect x="${X(p.x - cell / 2)}" y="${Y(p.y + cell / 2)}" width="${cell}" height="${cell}" fill="#c9b87a" fill-opacity="0.55"/>`); }
   for (let k = 0; k < N; k++) if (paved[k]) { const p = at(k); out.push(`<rect x="${X(p.x - cell / 2)}" y="${Y(p.y + cell / 2)}" width="${cell}" height="${cell}" fill="#e3dccb"/>`); }
-  if (ideaKind === 'anger') for (let k = 0; k < N; k++) if (reserve[k] && !paved[k]) { const p = at(k); out.push(`<rect x="${X(p.x - cell / 2)}" y="${Y(p.y + cell / 2)}" width="${cell}" height="${cell}" fill="#8cc47c"/>`); }
+  if (ideaKind === 'anger' || ideaKind === 'rund' || ideaKind === 'obst') for (let k = 0; k < N; k++) if (reserve[k] && !paved[k]) { const p = at(k); out.push(`<rect x="${X(p.x - cell / 2)}" y="${Y(p.y + cell / 2)}" width="${cell}" height="${cell}" fill="#8cc47c"/>`); }
   if (ideaKind === 'hain') for (let k = 0; k < N; k++) if (reserve[k]) { const p = at(k); out.push(`<rect x="${X(p.x - cell / 2)}" y="${Y(p.y + cell / 2)}" width="${cell}" height="${cell}" fill="#5d8a55" fill-opacity="0.45"/>`); }
   for (const ip of ideaPaths) out.push(`<polyline points="${ip.pts.filter((_, i) => i % 2 === 0 || i === ip.pts.length - 1).map((p) => `${X(p.x)},${Y(p.y)}`).join(' ')}" fill="none" stroke="${ip.main ? '#c4ae84' : '#d9cfb6'}" stroke-width="${ip.w}" stroke-linejoin="round" stroke-linecap="round"/>`);
   for (const b of beds) out.push(`<rect x="${X(b.x - 1.5)}" y="${Y(b.y + 0.75)}" width="3" height="1.5" fill="#9b7b4e" stroke="#6d5533" stroke-width="0.15"/>`);
@@ -882,6 +929,8 @@ export function freiraumPlan(
   );
   out.push(`<rect x="0" y="0" width="${W.toFixed(1)}" height="${(pad - 2 + fs * 1.6 + ideaText.length * fs * 1.3).toFixed(1)}" fill="#fff" fill-opacity="0.92"/>`);
   out.push(`<text x="${pad}" y="${(pad - 2).toFixed(1)}" font-size="${(fs * 1.5).toFixed(2)}" font-family="serif" font-weight="bold" fill="#3a2a10">Leitidee: ${ideaTitle}</text>`);
+  const keptIdea = ideaTrees.filter((t) => trees.includes(t)).length;
+  for (let i = 0; i < ideaText.length; i++) ideaText[i] = ideaText[i].replace('{BAEUME}', String(keptIdea));
   ideaText.forEach((t, i) => out.push(`<text x="${pad}" y="${(pad - 2 + fs * 1.6 + i * fs * 1.3).toFixed(1)}" font-size="${(fs * 0.95).toFixed(2)}" font-family="serif" font-style="italic" fill="#3a2a10">${t}</text>`));
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${(W * 5).toFixed(0)}" height="${(Hh * 5).toFixed(0)}" viewBox="0 0 ${W.toFixed(1)} ${Hh.toFixed(1)}"><rect width="100%" height="100%" fill="#fff"/>${out.join('')}</svg>`;
   return { spaces, svg, free, zoneArea, access, uses, idea: { kind: ideaKind, title: ideaTitle, text: ideaText } };
