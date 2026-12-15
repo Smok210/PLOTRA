@@ -580,14 +580,23 @@ export function freiraumPlan(
     const festR = Math.max(16, 0.6 * dMax);
     let n = 0;
     // Gitterpunkte direkt setzen (12 m, bei kleiner Mitte 9 m), gedreht nach der Achse der Mitte
+    // Versatz des Gitters (halbe Maschen) frei wählen: das Raster sitzt sonst starr auf dem Mittelpunkt und verliert in
+    // schmalen Mitten die Hälfte der Bäume (Jury B, Runde 6, u-foermig: „ohne erkennbares Raster“)
     for (const step of [12, 9]) {
       if (n >= 8) break;
-      for (let a = -12; a <= 12; a++) for (let b = -12; b <= 12; b++) {
-        const p = { x: mSp.centre.x + a * step * mu.x - b * step * mu.y, y: mSp.centre.y + a * step * mu.y + b * step * mu.x };
-        const k = cellOf(p);
-        if (k < 0 || label[k] !== mitteId || dB[k] < 6 || dB[k] > festR || dE[k] < 3 || sunH[k] < 2) continue;
-        if (ideaTrees.every((q) => Math.hypot(q.x - p.x, q.y - p.y) >= step - 1)) { ideaTrees.push(p); obstTrees.push(p); n++; }
+      let bestPts: P[] = [];
+      for (const [oa, ob] of [[0, 0], [0.5, 0], [0, 0.5], [0.5, 0.5]]) {
+        const got: P[] = [];
+        for (let a = -12; a <= 12; a++) for (let b = -12; b <= 12; b++) {
+          const A = (a + oa) * step, B = (b + ob) * step;
+          const p = { x: mSp.centre.x + A * mu.x - B * mu.y, y: mSp.centre.y + A * mu.y + B * mu.x };
+          const k = cellOf(p);
+          if (k < 0 || label[k] !== mitteId || dB[k] < 6 || dB[k] > festR || dE[k] < 3 || sunH[k] < 2) continue;
+          if ([...ideaTrees, ...got].every((q) => Math.hypot(q.x - p.x, q.y - p.y) >= step - 1)) got.push(p);
+        }
+        if (got.length > bestPts.length) bestPts = got;
       }
+      for (const p of bestPts) { ideaTrees.push(p); obstTrees.push(p); n++; }
     }
     for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] > festR + 2) reserve[k] = 1;
     ideaText.push(`Die Mitte ist zu ${Math.round(mSp.sun2h * 100)} % besonnt – genug für eine Obstwiese: {BAEUME} Obstbäume im 12-m-Raster rings um eine freie Festwiese.`);
@@ -957,7 +966,7 @@ export function freiraumPlan(
   const keptObst = obstTrees.filter((t) => trees.includes(t)).length;
   let festA = 0; if (ideaKind === 'obst') for (let k = 0; k < N; k++) if (reserve[k] && label[k] === mitteId) festA += cell * cell;
   if (ideaKind === 'obst' && festA < 400) for (let i = 0; i < ideaText.length; i++) ideaText[i] = ideaText[i].replace(' rings um eine freie Festwiese', ' auf der Wiese').replace(', die Festwiese bleibt frei', '').replace(' am Rand einer freien Festwiese', '');
-  if (ideaKind === 'obst' && keptObst < 6 && mSp) {
+  if (ideaKind === 'obst' && keptObst < 8 && mSp) {
     ideaTitle = ideaTitle.replace('Obstwiese', 'Sonnenwiese');
     ideaText.splice(0, 2, `Die Mitte ist zu ${Math.round(mSp.sun2h * 100)} % besonnt und zu knapp für ein Baumraster: sie bleibt eine offene Sonnenwiese für Liegen, Spiel und Feste,`, `${keptObst ? `${keptObst} Obstbäume am Rand spenden Schatten` : 'Schatten spenden die Bäume am Rand'}.`);
   }
