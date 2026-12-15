@@ -7,6 +7,7 @@ import type { V } from '../src/geometry.js';
 import type { Building, Zone } from '../src/types.js';
 import { BUERO, KITA, VERWALTUNG } from './fixtures/raumprogramme.js';
 import { unreachableRooms } from './support/officeAccess.js';
+import { pointInRing } from '../src/officeRooms.js';
 
 /** Prüfstand Programm → Grundriss (Dok. 121 §15 N6): dieselben 3 Programme – Soll-Ist ≥ 90 % (Fläche ±10 % je Raum, muss-Kanten erfüllt) */
 const rect = (w: number, h: number): V[] => [{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }];
@@ -59,6 +60,16 @@ describe('Prüfstand Programm → Grundriss (Dok. 121 N6)', () => {
             expect(lay.findings.filter((f) => f.kind === 'noAccess')).toEqual([]);
             // streng: von den Treppenhaustüren aus (Nutzer 15.12.2026)
             expect(unreachableRooms(lay).map((i) => lay.rooms[i]!.name ?? lay.rooms[i]!.kind)).toEqual([]);
+            // Möblierung nach Raumart (Browserprüfung 16.12.2026): Besprechung mit Tisch, Lager/Archiv mit Regal, Möbel im eigenen Raum
+            for (const rm of lay.rooms) {
+              const inR = (t: string) => lay.furniture.filter((x) => x.type === t && pointInRing(x.at, rm.ring)).length;
+              const xs = rm.ring.map((q) => q.x), ys = rm.ring.map((q) => q.y);
+              const short = Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+              if (rm.raumart === 'BESPRECHUNG' && !/lager/i.test(rm.name ?? '') && rm.area >= 10 && short >= 3.2) expect(inR('konferenztisch'), `${rm.name} Tisch`).toBeGreaterThan(0);
+              if ((rm.raumart === 'LAGER' || rm.raumart === 'ARCHIV') && rm.area >= 6) expect(inR('regal'), `${rm.name} Regal`).toBeGreaterThan(0);
+            }
+            for (const x of lay.furniture.filter((y) => ['konferenztisch', 'regal', 'kopierer', 'bartresen', 'sitzgruppe', 'esstisch', 'stehtisch'].includes(y.type)))
+              expect(lay.rooms.find((rm) => pointInRing(x.at, rm.ring))?.kind, `${x.type} im Raum`).toBe('program');
           }
     });
   }

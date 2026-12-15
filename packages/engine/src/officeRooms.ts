@@ -59,7 +59,7 @@ export interface PlannedCell {
   name?: string;
   raumart?: string;
   /** Möblierung */
-  furnish?: 'desks' | 'meeting' | 'kitchen' | 'wc' | 'none';
+  furnish?: 'desks' | 'meeting' | 'kitchen' | 'wc' | 'storage' | 'copy' | 'foyer' | 'dining' | 'none';
   /** Teil eines Raums über mehrere Zonen: keine eigene Tür (Zugang über den Flurrest bzw. die anderen Teile) */
   joined?: boolean;
 }
@@ -556,13 +556,8 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
           }
           r.workplaces = wp;
           if (wp) r.kind = wp === 1 ? 'single' : wp === 2 ? 'double' : 'open';
-        } else if (c.furnish === 'meeting' && clearW >= 2.6 && clearD >= 2.6) {
-          const tw = Math.min(2.4, Math.max(1.2, Math.max(clearW, clearD) - 1.8));
-          const along = clearW >= clearD;
-          const mid = at(f, uc, (c.v0 + c.v1) / 2);
-          const dir = along ? f.ex : f.n;
-          const l = along ? f.n : mul(f.ex, -1);
-          furniture.push({ type: 'esstisch', back: rp(add(mid, mul(l, -0.5))), rotation: r4(degOf(dir)), w: tw, d: 1.0, at: rp(mid) });
+        } else if (c.furnish === 'meeting' || c.furnish === 'storage' || c.furnish === 'copy' || c.furnish === 'foyer' || c.furnish === 'dining') {
+          furnishProgramCell(c, clearW, clearD, f, furniture);
         } else if (c.furnish === 'kitchen' && clearW >= 1.2) {
           furniture.push({ type: 'kuechenzeile', back: rp(at(f, uc, c.v1 - INNER_WALL / 2)), rotation: r4(degOf(mul(f.ex, -1))), w: Math.min(2.1, clearW - 0.3), d: 0.6, at: rp(at(f, uc, c.v1 - 0.35)) });
         } else if (c.furnish === 'wc' && clearW >= 0.9 && clearD >= 1.2) {
@@ -1685,4 +1680,89 @@ function sharedLen(A: readonly V[], B: readonly V[]): number {
     }
   }
   return tot;
+}
+
+
+/**
+ * Möblierung eines Programmraums (N6, Browserprüfung 16.12.2026: Besprechungsräume waren leer) nach Raumart, im lichten Maß der Zelle:
+ * - Besprechung: Konferenztisch mit Stühlen ringsum nach Personenzahl (Name „… 8 P.“, sonst 2,5 m² je Person), Bewegungsfläche ≥ 0,60 m
+ *   um die Stühle; große Räume in mehreren Tischreihen; schmale Räume (< 2,90 m) Stehtisch
+ * - Lager, Archiv, Registratur, Garderobe: Regale an den Längswänden mit Gang ≥ 1,00 m
+ * - Kopierraum: Kopierer an der Rückwand, Regal daneben
+ * - Foyer: Empfangstresen an der Stirn, Sitzgruppe als Wartebereich
+ * - Kantine/Speiseraum: Tischgruppen (Tisch mit Stühlen) im Raster 2,4 × 2,6 m
+ */
+function furnishProgramCell(c: PlannedCell, clearW: number, clearD: number, f: { a: V; ex: V; n: V; L: number; D: number }, furniture: OfficeFurniture[]): void {
+  const deg = (v: V) => (Math.atan2(v.y, v.x) * 180) / Math.PI;
+  const pt = (u: number, v: number): V => add(add(f.a, mul(f.ex, u)), mul(f.n, v));
+  const IW = (c.u1 - c.u0 - clearW) / 2;
+  const u0 = c.u0 + IW, u1 = c.u1 - IW, v0 = c.v0 + IW, v1 = c.v1 - IW;
+  /** Möbel mit Mitte (u, v); Breite längs u (alongU) bzw. längs v */
+  const place = (type: string, u: number, v: number, alongU: boolean, w: number, d: number) => {
+    const dir = alongU ? f.ex : f.n;
+    const dep = alongU ? f.n : mul(f.ex, -1);
+    const mid = pt(u, v);
+    furniture.push({ type, back: rp(add(mid, mul(dep, -d / 2))), rotation: r4(deg(dir)), w: r4(w), d: r4(d), at: rp(mid) });
+  };
+  /** an einer Wand: Rückseite an der Wand, Tiefe in den Raum */
+  const atWallU = (type: string, u: number, side: 0 | 1, w: number, d: number) => place(type, u, side === 0 ? v0 + d / 2 : v1 - d / 2, true, w, d);
+  const atWallV = (type: string, v: number, side: 0 | 1, w: number, d: number) => place(type, side === 0 ? u0 + d / 2 : u1 - d / 2, v, false, w, d);
+  const alongU = clearW >= clearD;
+  const L = alongU ? clearW : clearD, S = alongU ? clearD : clearW;
+  const cu = (u0 + u1) / 2, cv = (v0 + v1) / 2;
+  const name = (c.name ?? '').toLowerCase();
+  const kind = /lager|archiv|registratur|garderobe/.test(name) ? 'storage' : c.furnish;
+  if (kind === 'meeting') {
+    const m = /(\d+)\s*(p\b|p\.|pers)/.exec(name);
+    const persons = Math.max(2, m ? Number(m[1]) : Math.round((clearW * clearD) / 2.5));
+    const TD = 2.3; // Tisch 0,90 m + Stühle beidseits
+    if (S < 2.9 || L < 2.6) {
+      if (S >= 1.8 && L >= 1.8) place('stehtisch', cu, cv, alongU, Math.min(1.2, L - 1.2), 0.8);
+      return;
+    }
+    const rows = Math.max(1, Math.min(Math.floor((S - 0.6) / (TD + 0.9)), Math.ceil(persons / 12)));
+    const perRow = Math.ceil(persons / rows);
+    const head = perRow > 6 ? 2 : 0;
+    const len = Math.max(1.4, Math.min(L - 1.6, Math.ceil((perRow - head) / 2) * 0.65 + (head ? 1.0 : 0)));
+    const pitch = (S - 0.6) / rows;
+    for (let r = 0; r < rows; r++) {
+      const off = -S / 2 + 0.3 + pitch * (r + 0.5);
+      if (alongU) place('konferenztisch', cu, cv + off, true, len, TD);
+      else place('konferenztisch', cu + off, cv, false, len, TD);
+    }
+    return;
+  }
+  if (kind === 'storage') {
+    if (S < 1.4) return;
+    const w = Math.min(L - 0.3, 6);
+    const two = S >= 2 * 0.45 + 1.0;
+    if (alongU) { atWallU('regal', cu, 1, w, 0.45); if (two) atWallU('regal', cu, 0, w, 0.45); }
+    else { atWallV('regal', cv, 1, w, 0.45); if (two) atWallV('regal', cv, 0, w, 0.45); }
+    return;
+  }
+  if (kind === 'copy') {
+    if (S < 1.8) return;
+    if (alongU) { atWallU('kopierer', u0 + 0.75, 1, 1.2, 0.7); if (L >= 3.2) atWallU('regal', u1 - Math.min(1.6, L - 1.8) / 2 - 0.05, 1, Math.min(1.6, L - 1.8), 0.4); }
+    else { atWallV('kopierer', v0 + 0.75, 1, 1.2, 0.7); if (L >= 3.2) atWallV('regal', v1 - Math.min(1.6, L - 1.8) / 2 - 0.05, 1, Math.min(1.6, L - 1.8), 0.4); }
+    return;
+  }
+  if (kind === 'foyer') {
+    if (S < 2.6) return;
+    const tl = Math.min(3.0, S - 1.5);
+    // Tresen an der Stirn (u1 bzw. v1), Sitzgruppe in der anderen Hälfte
+    if (alongU) place('bartresen', u1 - 0.55 - 0.6, cv, false, tl, 1.1);
+    else place('bartresen', cu, v1 - 0.55 - 0.6, true, tl, 1.1);
+    if (L >= 6 && S >= 3) {
+      if (alongU) place('sitzgruppe', u0 + 1.4, cv, true, 2.4, 2.4);
+      else place('sitzgruppe', cu, v0 + 1.4, false, 2.4, 2.4);
+    }
+    return;
+  }
+  if (kind === 'dining') {
+    const PU = 2.4, PV = 2.6;
+    const nu = Math.floor((clearW - 0.6) / PU), nv = Math.floor((clearD - 0.6) / PV);
+    if (nu < 1 || nv < 1) { if (S >= 2.9) place('esstisch', cu, cv, alongU, Math.min(1.6, L - 1.4), 1.8); return; }
+    const su = (clearW - nu * PU) / 2, sv = (clearD - nv * PV) / 2;
+    for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) place('esstisch', u0 + su + PU * (i + 0.5), v0 + sv + PV * (j + 0.5), true, 1.4, 1.8);
+  }
 }

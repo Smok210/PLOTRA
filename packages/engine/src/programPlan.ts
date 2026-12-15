@@ -145,9 +145,17 @@ function cellKind(raumart: string | undefined): { kind: OfficeRoomKind; furnish:
     case 'BUERO':
       return { kind: 'program', furnish: 'desks' };
     case 'BESPRECHUNG':
-    case 'SPEISEN':
     case 'PERSONAL':
       return { kind: 'program', furnish: 'meeting' };
+    case 'SPEISEN':
+      return { kind: 'program', furnish: 'dining' };
+    case 'LAGER':
+    case 'ARCHIV':
+      return { kind: 'program', furnish: 'storage' };
+    case 'COPY':
+      return { kind: 'program', furnish: 'copy' };
+    case 'FOYER':
+      return { kind: 'program', furnish: 'foyer' };
     case 'TEEKUECHE':
     case 'KUECHE':
       return { kind: 'program', furnish: 'kitchen' };
