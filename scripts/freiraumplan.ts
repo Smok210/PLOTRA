@@ -1364,6 +1364,18 @@ export function freiraumPlan(
     const ring: number[] = []; for (let k = 0; k < N; k++) if (label[k] === mitteId && dE[k] >= 5 && dE[k] < 6 && dB[k] >= 5 && !onPath[k] && !paved[k] && !garden[k] && !inSouth(at(k), 4)) ring.push(k);
     let added = 0;
     for (const k of ring) { const p = at(k); if (blocked(p, 2.5)) continue; if (trees.every((t) => Math.hypot(t.x - p.x, t.y - p.y) >= 8)) { trees.push(p); added++; } }
+    // Baumkante innen (Jury B R12): wo die Mitte an einen Randraum oder Restfreiraum grenzt, eine Baumreihe 1–2 m innerhalb der Kante (alle 8 m)
+    const intEdge: number[] = [];
+    for (let k = 0; k < N; k++) { if (label[k] !== mitteId) continue; const i = k % nx, j = (k / nx) | 0; for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= nx || jj >= ny) continue; const m = jj * nx + ii; if (g[m] === 1 && label[m] !== mitteId && dE[m] >= 3) { intEdge.push(k); break; } } }
+    let intTrees = 0;
+    if (intEdge.length * cell >= 24) {
+      const near2 = (k: number) => intEdge.some((e) => { const a = at(e), b = at(k); const d = Math.hypot(a.x - b.x, a.y - b.y); return d >= 1 && d <= 2.2; });
+      const cand: number[] = []; for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 4 && dE[k] >= 3 && !onPath[k] && !paved[k] && !garden[k] && !inSouth(at(k), 3) && near2(k)) cand.push(k);
+      for (const k of cand) { const p = at(k); if (blocked(p, 2.5)) continue; if (trees.every((t) => Math.hypot(t.x - p.x, t.y - p.y) >= 8)) { trees.push(p); added++; intTrees++; } }
+      // gedeckt: Kantenzellen mit einem Baum der Reihe in ≤ 5 m
+      const rowT = trees.slice(trees.length - intTrees);
+      for (const e of intEdge) { const a = at(e); if (rowT.some((t) => Math.hypot(t.x - a.x, t.y - a.y) <= 5)) covered++; }
+    }
     const share = openN ? Math.min(1, covered / openN) : 0;
     // Zählregel Jury B (R9): grüne Kante zählt nur mit Bäumen (1 je 8 m Kante), dann halb, höchstens +25 Punkte;
     // ausgewiesen wird die Hausfassung, die grüne Kante nur als Zusatz
@@ -1371,7 +1383,7 @@ export function freiraumPlan(
     const credit = Math.min(0.25, 0.5 * (1 - mSp.framed) * share * treeRate);
     if (share >= 0.35 && added >= 3) {
       greenFramed = mSp.framed + credit;
-      ideaText.push(`Wo keine Hauswand die Mitte fasst, säumt sie eine Hecke mit ${added} Bäumen in Reihe – eine grüne Kante, die den Blick nicht verstellt.`);
+      ideaText.push(intTrees >= added - 2 ? `Wo keine Hauswand die Mitte fasst, bildet eine Baumreihe (${added} Bäume) die Kante zu den Randräumen – der Raum bleibt durchlässig, aber lesbar.` : `Wo keine Hauswand die Mitte fasst, säumt sie eine Hecke mit ${added} Bäumen in Reihe – eine grüne Kante, die den Blick nicht verstellt.`);
     } else { for (let i = 0; i < added; i++) trees.pop(); hedge.length = 0; }
   }
   uses.trees = trees.length;
