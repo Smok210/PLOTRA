@@ -5958,5 +5958,15 @@ const dict: Record<string, string> = {
   "Bar counter": "Bar",
   "Office desk {w} cm": "Bureau {w} cm",
   "Conference table for {n}": "Vergadertafel voor {n}",
+  "Room type · office": "Type · Kantoor",
+  "Room type · meeting room": "Type · Vergaderruimte",
+  "Room type · tea kitchen": "Type · Pantry",
+  "Room type · copy room": "Type · Kopieerruimte",
+  "Room type · combi zone": "Type · Combizone",
+  "Room type · foyer": "Type · Foyer / Receptie",
+  "Room type · guest room": "Type · Hotelkamer",
+  "Room type · student room": "Type · Studio",
+  "Room type · common room": "Type · Gemeenschappelijke ruimte",
+  "Room type · breakfast room": "Type · Ontbijtruimte",
 };
 export default dict;

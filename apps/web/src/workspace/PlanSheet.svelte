@@ -578,7 +578,15 @@
   // UG (Tiefgarage): Nebenräume der Garage statt Wohnräume (Nutzer 13.12.2026: „bei Neuabtrennungen sollten keine Raumarten von
   // Wohnnutzungen erscheinen sondern Nebenräume der Tiefgarage“)
   const UG_TYPES: [string, string][] = [['NEBENRAUM', 'Room type · ancillary room'], ['KELLER', 'Room type · cellar'], ['KELLERABTEIL', 'Room type · cellar compartment'], ['FAHRRAD', 'Room type · bicycle room'], ['MUELL', 'Room type · waste room'], ['TECHNIK', 'Room type · technical room'], ['HEIZUNG', 'Room type · heating room'], ['HAUSANSCHLUSS', 'Room type · service connection'], ['FLUR', 'Room type · corridor'], ['GARAGE', 'Room type · parking garage'], ['SONSTIGES', 'Room type · other']];
-  const ROOM_TYPES = $derived(groundLv ? UG_TYPES : RES_TYPES);
+  // Büro und Beherbergung (Dok. 121, 15.12.2026): Raumarten der Nutzung statt Wohnräumen
+  const OFFICE_TYPES: [string, string][] = [['BUERO', 'Room type · office'], ['BESPRECHUNG', 'Room type · meeting room'], ['KOMBIZONE', 'Room type · combi zone'], ['TEEKUECHE', 'Room type · tea kitchen'], ['COPY', 'Room type · copy room'], ['FOYER', 'Room type · foyer'], ['WC', 'Room type · WC'], ['FLUR', 'Room type · corridor'], ['NEBENRAUM', 'Room type · ancillary room'], ['ABSTELL', 'Room type · storage']];
+  const LODGING_TYPES: [string, string][] = [['SCHLAFEN', 'Room type · guest room'], ['ZIMMER', 'Room type · student room'], ['BAD', 'Room type · bathroom'], ['WOHNKUECHE', 'Room type · common room'], ['ESSEN', 'Room type · breakfast room'], ['FOYER', 'Room type · foyer'], ['TEEKUECHE', 'Room type · tea kitchen'], ['WC', 'Room type · WC'], ['FLUR', 'Room type · corridor'], ['NEBENRAUM', 'Room type · ancillary room'], ['ABSTELL', 'Room type · storage']];
+  const floorUse = $derived.by(() => {
+    if (!shown.some((x) => isOfficeBlock(x.blockIndex))) return null;
+    const fn = (building?.detailing as { floors?: { functionId?: string }[] } | undefined)?.floors?.[plan.floor]?.functionId ?? '';
+    return /hotel|student|dorm|lodging/i.test(fn) ? 'lodging' : 'office';
+  });
+  const ROOM_TYPES = $derived(groundLv ? UG_TYPES : floorUse === 'lodging' ? LODGING_TYPES : floorUse === 'office' ? OFFICE_TYPES : RES_TYPES);
   const MOD_KEY = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl';
   const ISSUE_TEXT: Record<string, string> = { 'MOEBEL-AUSSERHALB': 'The furniture extends beyond its room.', 'TUER-PFEILER': 'No pier is left between the door and the next opening.', 'TUER-AUSSERHALB': 'The door is too close to the end of the wall.', 'RAUM-ZUGANG': 'The room cannot be reached from the apartment door.', 'RAUM-DURCHGANG': 'The room can only be reached through another room.', 'FENSTER-PFEILER': 'No pier is left between the window and the next opening.', 'FENSTER-AUSSERHALB': 'The window is too close to the end of the wall or to a wall.', 'RAUM-FENSTER': 'The habitable room has no window.', 'RAUM-BELICHTUNG': 'The window area is less than one eighth of the floor area.', 'FENSTER-GALERIE': 'A bedroom window faces the access gallery.', 'RAUM-RETTUNGSFENSTER': 'The apartment no longer has a rescue window of the required size.' };
   function startEditing() {

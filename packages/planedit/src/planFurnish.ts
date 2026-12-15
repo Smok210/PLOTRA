@@ -54,7 +54,9 @@ export const FURNISH_PROGRAMMES: Readonly<Record<string, readonly (readonly Item
   BESPRECHUNG: [[{ keys: ['konferenz-10', 'konferenz-8', 'konferenz-6', 'konferenz-4'], gaps: [0.3, 0.6] }, { keys: ['sideboard-160'], optional: true }]],
   TEEKUECHE: [[{ keys: KITCHEN }, { keys: ['stehtisch'], optional: true, gaps: [0.9, 1.2] }]],
   COPY: [[{ keys: ['kopierer'] }, { keys: ['regal-200', 'regal-100'], optional: true }]],
-  KOMBIZONE: [[{ keys: ['sitzgruppe'] }, { keys: ['fokusbox'], optional: true }, { keys: ['regal-200'], optional: true }]]
+  KOMBIZONE: [[{ keys: ['sitzgruppe'] }, { keys: ['fokusbox'], optional: true }, { keys: ['regal-200'], optional: true }]],
+  // Foyer mit Empfang (Büro-EG, Hotel-Lobby, 15.12.2026)
+  FOYER: [[{ keys: ['bartresen-240', 'bartresen-180'] }, { keys: ['sitzgruppe'], optional: true }, { keys: ['schrank-120', 'schrank-100'], optional: true }]]
 };
 
 const STEP_M = 0.125;
