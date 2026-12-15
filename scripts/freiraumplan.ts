@@ -930,7 +930,9 @@ export function freiraumPlan(
     const gateCell = new Uint8Array(N);
     for (const ga of gates) for (const p of ga) { const i = Math.floor((p.x - x0) / cell), j = Math.floor((p.y - y0) / cell); for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const m = (j + dj) * nx + i + di; if (m >= 0 && m < N) gateCell[m] = 1; } }
     // nicht durch Mietergärten (Jury)
-    const ok = (k: number) => (g[k] === 1 && !garden[k] && dB[k] >= 1.75 && dE[k] >= 1.75) || (gateCell[k] && g[k] !== 0);
+    // nie über den Spielplatz (eck-schief: Rasengitter quer durch den Spielring)
+    const onPlay = (k: number) => !!play && Math.hypot(at(k).x - play.c.x, at(k).y - play.c.y) < play.r + 0.5;
+    const ok = (k: number) => ((g[k] === 1 && !garden[k] && dB[k] >= 1.75 && dE[k] >= 1.75) || (gateCell[k] && g[k] !== 0)) && !onPlay(k);
     const q: number[] = [];
     for (let k = 0; k < N; k++) if (ok(k) && streets.some((st) => segD(at(k), st.a, st.b) <= 4)) { r[k] = 1; fireParent[k] = -1; q.push(k); }
     // freie Wiese der Idee (Anger, Rundwiese, Festwiese) erst zuletzt queren (Jury: Zufahrt zerschnitt die Festwiese)
