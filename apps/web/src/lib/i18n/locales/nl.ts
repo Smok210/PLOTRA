@@ -5980,5 +5980,11 @@ const dict: Record<string, string> = {
   "No barrier-free WC in this section (at least 2.15 m clear width, 1.50 × 1.50 m turning space).": "Geen toegankelijk toilet in deze sectie (vrije breedte minstens 2,15 m, draaicirkel 1,50 × 1,50 m).",
   "Suites": "Suites",
   "Double apartments": "Tweepersoonsappartementen",
+  "In the plans": "In de plattegronden",
+  "Standard rooms": "Standaardkamers",
+  "Suites / double apartments": "Suites / tweepersoonsappartementen",
+  "Accessible rooms": "Toegankelijke kamers",
+  "Guest room": "Gastenkamer",
+  "Apply room mix from programme ({n} %)": "Kamermix uit het programma overnemen ({n} %)",
 };
 export default dict;

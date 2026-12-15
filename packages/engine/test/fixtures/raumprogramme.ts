@@ -161,3 +161,38 @@ export function bigProgramTable(): Row[] {
     for (let i = 0; i < 25; i++) rows.push([`Bereich ${b + 1}`, `${kinds[i % kinds.length]} ${b + 1}.${i + 1}`, 1, 8 + ((i * 7 + b * 3) % 40)]);
   return rows;
 }
+
+/** Hotel (3 Sterne, 16.12.2026): Zimmer nach Art, Lobby, Frühstück, Tagung, Nebenräume – Spalten wie BUERO */
+export const HOTEL: Row[] = [
+  ['Raumprogramm Stadthotel'],
+  [],
+  ['Nr.', 'Raum', 'Anzahl', 'm² je Raum', 'm² gesamt', 'Bemerkung'],
+  ['1', 'Empfang'],
+  ['1.01', 'Lobby mit Rezeption', 1, '60', '60', 'EG'],
+  ['1.02', 'Gepäckraum', 1, '8', '8', ''],
+  ['1.03', 'WC Gäste D/H', 1, '12', '12', ''],
+  ['2', 'Gastronomie'],
+  ['2.01', 'Frühstücksraum', 1, '90', '90', 'EG, Tageslicht'],
+  ['2.02', 'Küche', 1, '25', '25', ''],
+  ['3', 'Zimmer'],
+  ['3.01', 'Hotelzimmer Standard (inkl. Bad)', 60, '20', '1200', ''],
+  ['3.02', 'Hotelzimmer barrierefrei', 6, '26', '156', 'DIN 18040-2 R'],
+  ['3.03', 'Junior Suite', 6, '38', '228', ''],
+  ['4', 'Betrieb'],
+  ['4.01', 'Etagenoffice', 4, '8', '32', 'je Geschoss'],
+];
+
+/** Studentenwohnheim (16.12.2026): Einzel- und Zweier-Apartments, Gemeinschaftsräume, Waschküche */
+export const WOHNHEIM: Row[] = [
+  ['Raumprogramm Studierendenwohnheim'],
+  [],
+  ['Nr.', 'Raum', 'Anzahl', 'm² je Raum', 'm² gesamt', 'Bemerkung'],
+  ['1', 'Wohnen'],
+  ['1.01', 'Einzelapartment Student (mit Bad)', 80, '19', '1520', ''],
+  ['1.02', 'Apartment barrierefrei', 8, '25', '200', ''],
+  ['1.03', 'Zweier-Apartment (WG)', 8, '34', '272', ''],
+  ['2', 'Gemeinschaft'],
+  ['2.01', 'Eingang mit Briefkästen', 1, '30', '30', ''],
+  ['2.02', 'Gemeinschaftsraum', 4, '25', '100', 'je Geschoss'],
+  ['2.03', 'Waschküche', 1, '20', '20', ''],
+];

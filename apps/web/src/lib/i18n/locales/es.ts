@@ -5980,5 +5980,11 @@ const dict: Record<string, string> = {
   "No barrier-free WC in this section (at least 2.15 m clear width, 1.50 × 1.50 m turning space).": "Ningún aseo accesible en esta sección (ancho libre mínimo 2,15 m, espacio de giro 1,50 × 1,50 m).",
   "Suites": "Suites",
   "Double apartments": "Apartamentos dobles",
+  "In the plans": "En los planos",
+  "Standard rooms": "Habitaciones estándar",
+  "Suites / double apartments": "Suites / apartamentos dobles",
+  "Accessible rooms": "Habitaciones accesibles",
+  "Guest room": "Habitación de huéspedes",
+  "Apply room mix from programme ({n} %)": "Aplicar la mezcla de habitaciones del programa ({n} %)",
 };
 export default dict;

@@ -286,6 +286,20 @@ export const lodgingMixOf = (b: BuildingObject): number => {
 /** Zimmergrundrisse mit Zimmermix (der vierte Parameter fehlt in älteren Engine-Ständen – dann ohne Mix) */
 const lodgingLayouts = (md: object[], floor: number, outline: ReadonlyMap<number, readonly V[]> | undefined, pairs: number): Map<number, OfficeLayout> =>
   (lodgingBlockLayouts as unknown as (m: never, f: number, o?: ReadonlyMap<number, readonly V[]>, mix?: { pairs?: number }) => Map<number, OfficeLayout>)(md as never, floor, outline, pairs ? { pairs } : undefined);
+/** Zimmergrundrisse eines Hotel-/Wohnheimhauses über alle Geschosse (Raumprogramm Beherbergung, 16.12.2026); leer ohne Zimmermodule */
+export function lodgingFloorLayouts(b: BuildingObject): { floor: number; block: number; layout: OfficeLayout }[] {
+  const md = b.detailing.type === 'detailed' ? (b.detailing.meshDatas as unknown as { properties: { floorIndex?: number } }[] | undefined) : undefined;
+  if (!md?.length) return [];
+  const pairs = lodgingMixOf(b);
+  const floors = [...new Set(md.map((m) => m.properties.floorIndex).filter((f): f is number => typeof f === 'number' && f >= 0))].sort((a, c) => a - c);
+  const out: { floor: number; block: number; layout: OfficeLayout }[] = [];
+  for (const floor of floors) {
+    const changed = stackChangedBlocks(b, floor);
+    const outline = changed.size ? new Map([...changed].map(([bi, r]) => [bi, r.map(([x, y]) => ({ x, y }))])) : undefined;
+    for (const [block, layout] of lodgingLayouts(md, floor, outline, pairs)) out.push({ floor, block, layout });
+  }
+  return out;
+}
 /** Ausbau der Bürogeschosse (`properties.officeFitOut`): je Mieteinheit oder `*` für alle Zellenbüros bzw. Open Space */
 export const officeFitOutOf = (b: BuildingObject): OfficeFitOut | undefined => {
   const v = b.properties.officeFitOut;

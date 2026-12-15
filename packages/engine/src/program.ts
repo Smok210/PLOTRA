@@ -78,13 +78,15 @@ export const PROGRAM_ROOM_TYPES: ProgramRoomType[] = [
   { id: 'COPY', name: 'Copy / print', keys: ['kopier', 'copy', 'druck', 'print', 'post', 'poststelle'], tageslicht: false },
   { id: 'ARCHIV', name: 'Archive', keys: ['archiv', 'registratur', 'akten', 'archive', 'bibliothek', 'library'], tageslicht: false },
   { id: 'FOYER', name: 'Foyer / reception', keys: ['foyer', 'empfang', 'eingang', 'windfang', 'lobby', 'reception', 'wartebereich', 'warte', 'info', 'pforte', 'buergerbuero', 'servicecenter', 'halle', 'entree'], tageslicht: true },
-  { id: 'GRUPPENRAUM', name: 'Group room', keys: ['gruppenraum', 'gruppe', 'krippe', 'kindergarten', 'hort', 'spielraum', 'spielflur', 'bewegung', 'turnraum', 'mehrzweck', 'atelier', 'werkraum', 'kreativ', 'nebenraum gruppe', 'intensiv', 'kleingruppe'], tageslicht: true },
+  { id: 'GRUPPENRAUM', name: 'Group room', keys: ['gruppenraum', 'gruppe', 'krippe', 'kindergarten', 'hort', 'spielraum', 'spielflur', 'bewegung', 'turnraum', 'mehrzweck', 'atelier', 'werkraum', 'kreativ', 'nebenraum gruppe', 'intensiv', 'kleingruppe', 'gemeinschaftsraum', 'gemeinschaftskueche', 'common room'], tageslicht: true },
   { id: 'SCHLAFRAUM', name: 'Sleeping room', keys: ['schlafraum', 'schlaf', 'ruheraum', 'ruhe', 'rueckzug'], tageslicht: true },
-  { id: 'SPEISEN', name: 'Dining', keys: ['speise', 'kantine', 'mensa', 'cafeteria', 'kinderrestaurant', 'essbereich', 'essraum', 'casino', 'bistro'], tageslicht: true },
+  { id: 'SPEISEN', name: 'Dining', keys: ['speise', 'kantine', 'mensa', 'cafeteria', 'kinderrestaurant', 'essbereich', 'essraum', 'casino', 'bistro', 'fruehstueck', 'restaurant', 'breakfast'], tageslicht: true },
+  // Beherbergung (16.12.2026): Gäste- und Wohnheimzimmer – Soll-Ist gegen die Zimmergrundrisse (lodgingProgram.ts), nicht in Büro-Zonen
+  { id: 'GASTZIMMER', name: 'Guest room', keys: ['hotelzimmer', 'gaestezimmer', 'gastzimmer', 'einzelzimmer', 'doppelzimmer', 'zweibettzimmer', 'familienzimmer', 'suite', 'apartment', 'appartement', 'studio', 'studentenzimmer', 'wohnheimzimmer', 'wohnheimplatz', 'bewohnerzimmer', 'guest room', 'hotel room'], tageslicht: true },
   { id: 'KUECHE', name: 'Kitchen', keys: ['kueche', 'verteilerkueche', 'ausgabe', 'spuel', 'kitchen'], tageslicht: false },
   { id: 'SANITAER', name: 'Sanitary', keys: ['wc', 'toilette', 'sanitaer', 'waschraum', 'dusche', 'wickel', 'kinderbad', 'bad', 'umkleide', 'garderobe', 'putz', 'reinigung', 'toilet', 'shower', 'locker'], tageslicht: false },
-  { id: 'PERSONAL', name: 'Staff room', keys: ['personal', 'aufenthalt', 'sozialraum', 'pausen', 'mitarbeiter', 'erzieher', 'team', 'elterngespraech', 'eltern', 'staff', 'break'], tageslicht: true },
-  { id: 'LAGER', name: 'Storage', keys: ['lager', 'abstell', 'waesche', 'wasch', 'material', 'geraete', 'depot', 'vorrat', 'storage', 'kinderwagen', 'buggy', 'muell', 'abfall', 'store'], tageslicht: false },
+  { id: 'PERSONAL', name: 'Staff room', keys: ['personal', 'aufenthalt', 'sozialraum', 'pausen', 'mitarbeiter', 'erzieher', 'team', 'elterngespraech', 'eltern', 'staff', 'break', 'etagenoffice', 'housekeeping'], tageslicht: true },
+  { id: 'LAGER', name: 'Storage', keys: ['lager', 'abstell', 'waesche', 'wasch', 'material', 'geraete', 'depot', 'vorrat', 'storage', 'kinderwagen', 'buggy', 'muell', 'abfall', 'store', 'gepaeck', 'waschkueche', 'luggage', 'laundry'], tageslicht: false },
   { id: 'TECHNIK', name: 'Technical room', keys: ['technik', 'server', 'edv', 'it-raum', 'hausanschluss', 'heizung', 'lueftung', 'elektro', 'sprinkler', 'hausmeister', 'werkstatt', 'technical', 'plant', 'unterverteil'], tageslicht: false },
   { id: 'VERKEHR', name: 'Circulation', keys: ['flur', 'verkehr', 'treppe', 'aufzug', 'gang', 'corridor', 'circulation'], tageslicht: false },
   { id: 'SONDER', name: 'Special room', keys: ['labor', 'sitzungssaal', 'ratssaal', 'saal', 'aula', 'trauzimmer', 'kasse', 'schalter', 'sicherheit', 'erste hilfe', 'sanitaetsraum', 'arzt', 'behandlung', 'therapie', 'lab'], tageslicht: true },
@@ -458,6 +460,12 @@ export function guessUse(rooms: ProgramRoom[]): string {
   const area = (ids: string[]) => rooms.filter((r) => r.raumart && ids.includes(r.raumart)).reduce((s, r) => s + r.anzahl * r.flaecheM2, 0);
   const total = rooms.reduce((s, r) => s + r.anzahl * r.flaecheM2, 0) || 1;
   if (area(['GRUPPENRAUM', 'SCHLAFRAUM']) / total > 0.15 && useOf('civic')) return 'civic';
+  // Hotel bzw. Wohnheim, wenn Zimmer den Großteil der Fläche ausmachen (Wohnheim an Studenten/Wohnheim/Azubi im Namen)
+  if (area(['GASTZIMMER']) / total > 0.35) {
+    const student = rooms.some((r) => r.raumart === 'GASTZIMMER' && /student|wohnheim|azubi|apartment|appartement/i.test(r.name));
+    if (student && useOf('student')) return 'student';
+    if (useOf('hotel')) return 'hotel';
+  }
   return useOf('office') ? 'office' : 'apartments';
 }
 

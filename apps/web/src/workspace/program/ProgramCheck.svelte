@@ -6,7 +6,8 @@
   import { t } from '../../lib/i18n/index.svelte';
   import { formatNumber } from '../../lib/util/math';
   import { programBereiche, type Program } from '@plotra/engine/program';
-  import { programPlanOf } from '../../lib/program/programPlan';
+  import { lodgingProgramOf, programBuildings, programPlanOf } from '../../lib/program/programPlan';
+  import type { BuildingObject } from '../../lib/types';
   import { programIstSheets } from '../../lib/program/programIst';
   import { xlsxWorkbook } from '../../lib/export/xlsx';
   import { downloadBlob } from '../../lib/scene/exporters';
@@ -16,7 +17,23 @@
 
   let { program: p }: { program: Program } = $props();
   const ws = getWorkspace();
-  const res = $derived(programPlanOf(ws.objects));
+  // Büro/Kita/Verwaltung: Programmräume in den Zonen; Hotel/Wohnheim: Soll-Ist gegen die Zimmergrundrisse (16.12.2026)
+  const lodging = $derived(programPlanOf(ws.objects) ? null : lodgingProgramOf(ws.objects));
+  const res = $derived(programPlanOf(ws.objects) ?? lodging);
+  const CATEGORY: Record<string, string> = { standard: 'Standard rooms', pair: 'Suites / double apartments', bf: 'Accessible rooms' };
+  const mixNow = $derived(programBuildings(ws.objects, p).map((b) => ((b.properties as { lodgingMix?: number }).lodgingMix ?? 0)));
+  /** Zimmermix aus dem Programm in alle Häuser der Programmnutzung übernehmen */
+  function applyMix() {
+    if (!lodging) return;
+    const v = lodging.pairShare;
+    for (const b of programBuildings(ws.objects, p))
+      ws.update(b.id, (o) => {
+        const x = o as BuildingObject;
+        const { lodgingMix: _, ...rest } = x.properties as BuildingObject['properties'] & { lodgingMix?: number };
+        x.properties = (v > 0 ? { ...rest, lodgingMix: v } : rest) as BuildingObject['properties'];
+        return x;
+      });
+  }
   const names = $derived(programBereiche(p).map((b) => b.name));
   const tooBig = $derived(new Set(res?.tooBig ?? []));
   const groups = $derived.by(() => {
@@ -82,6 +99,21 @@
       </dl>
       <Button size="small" variant="secondary" icon="download" onclick={exportXlsx}>{t('XLSX with actual values')}</Button>
     </header>
+    {#if lodging}
+      <div class="rooms" data-testid="lodging-counts">
+        <table>
+          <thead><tr><th>{t('Room type')}</th><th class="n">{t('Target')}</th><th class="n">{t('In the plans')}</th></tr></thead>
+          <tbody>
+            {#each lodging.counts.filter((c) => c.soll > 0 || c.ist > 0) as c (c.category)}
+              <tr class:bad={c.ist < c.soll}><td>{t(CATEGORY[c.category]!)}</td><td class="n hk-num">{c.soll}</td><td class="n hk-num" class:w={c.ist < c.soll}>{c.ist}</td></tr>
+            {/each}
+          </tbody>
+        </table>
+        {#if lodging.pairShare > 0 && mixNow.some((m) => Math.abs(m - lodging.pairShare) > 0.005)}
+          <Button size="small" variant="secondary" onclick={applyMix}>{t('Apply room mix from programme ({n} %)', { n: formatNumber(lodging.pairShare * 100, 0) })}</Button>
+        {/if}
+      </div>
+    {/if}
     {#if res.tooBig.length}
       <p class="note">{t('{n} {n:room is|rooms are} larger than any zone: a hall needs a deeper building or its own hall.', { n: res.tooBig.length })}</p>
     {/if}
@@ -135,6 +167,16 @@
   }
   .note {
     margin: 0 0 12px;
+  }
+  .rooms {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 16px;
+    margin: 0 0 16px;
+  }
+  .rooms table {
+    width: auto;
   }
   header {
     display: flex;

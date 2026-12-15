@@ -105,9 +105,11 @@
               onchange={(v) => setMix(Number(v))}
               options={[
                 { value: '0', label: t('None') },
+                // Wert aus dem Raumprogramm (Soll-Ist „Zimmermix übernehmen“) als eigene Stufe zwischen den festen
+                ...(mix > 0 && mix !== 0.2 && mix !== 0.4 ? [{ value: String(mix), label: `${Math.round(mix * 100)} %` }] : []),
                 { value: '0.2', label: '20 %' },
                 { value: '0.4', label: '40 %' }
-              ]}
+              ].sort((a, b) => Number(a.value) - Number(b.value))}
             />
           </div>
         {/if}

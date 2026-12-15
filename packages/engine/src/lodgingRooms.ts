@@ -116,7 +116,9 @@ export function lodgingModule(f: Frame, type: LodgingRoomType, mirror: boolean, 
   const bd = Math.min(bath.d, D - 2.8);
   rooms.push({ ring: ring([[0, 0], [bw, 0], [bw, bd], [0, bd]]), kind: 'bath', unit, workplaces: 0, area: r4(bw * bd), window: false });
   const main = ring([[bw, 0], [W, 0], [W, D], [0, D], [0, bd], [bw, bd]]);
-  rooms.push({ ring: main, kind: student ? 'student' : 'guest', unit, workplaces: 0, area: r4(areaOf(main)), window: facade });
+  // Name je Zimmerart (Plan-Beschriftung, Soll-Ist des Raumprogramms): Standardzimmer ohne Namen (Beschriftung aus der Art)
+  const roomName = type === 'hotel-suite' ? 'Suite' : type === 'student-double' ? 'Zweier-Apartment' : type === 'hotel-bf' ? 'Hotelzimmer barrierefrei' : type === 'student-bf' ? 'Apartment barrierefrei' : undefined;
+  rooms.push({ ring: main, kind: student ? 'student' : 'guest', unit, workplaces: 0, area: r4(areaOf(main)), window: facade, ...(roomName ? { name: roomName } : {}) });
   // Zimmertür in der Mitte des Vorraums, Badtür in der Badwand zum Vorraum
   const ue = (bw + W) / 2;
   doors.push({ at: P(ue, 0), dir: f.ex, width: bf ? DOOR_BF : DOOR, into: P(ue, 1), kind: 'innen' });
@@ -301,12 +303,15 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
     // zusammenlegen – vom Reihenende her, nie barrierefreie, schräge oder Nebenraum-Module. Anteil = Zimmer in Paaren / alle Zimmer
     const paired = new Set<Module>();
     const share = Math.max(0, Math.min(0.6, mix?.pairs ?? 0));
+    // Soll über alle Reihen des Abschnitts verteilt (Rest wandert in die nächste Reihe): kurze Reihen allein runden sonst auf 0
+    let pairAcc = 0, pairDone = 0;
     if (share > 0 && !lobby && floor0 !== 0)
       for (const [key, g] of groups) {
         g.sort((a, b) => dot(a.f.o, a.f.ex) - dot(b.f.o, b.f.ex));
         const rect = (x: { m: Module; f: Frame }) => Math.abs(areaOf(x.m.quad) - x.f.W * x.f.D) < 0.1;
         const rooms = g.filter((x) => x.m.kind === 'Room').length;
-        let want = Math.round((share * rooms) / 2);
+        pairAcc += (share * rooms) / 2;
+        let want = Math.max(0, Math.round(pairAcc) - pairDone);
         const out: typeof g = [];
         for (let i = g.length - 1; i >= 0; i--) {
           const b = g[i]!, a = g[i - 1];
@@ -318,6 +323,7 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
             paired.add(m);
             out.unshift({ m, f: { ...a.f, W } });
             want--;
+            pairDone++;
             i--;
           } else out.unshift(b);
         }

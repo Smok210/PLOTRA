@@ -86,6 +86,10 @@
       "types": "./dist/lodgingRooms.d.ts",
       "import": "./dist/lodgingRooms.js"
     },
+    "./lodgingProgram": {
+      "types": "./dist/lodgingProgram.d.ts",
+      "import": "./dist/lodgingProgram.js"
+    },
     "./programPlan": {
       "types": "./dist/programPlan.d.ts",
       "import": "./dist/programPlan.js"

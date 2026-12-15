@@ -5,6 +5,8 @@ import { programFloors, stackProgram } from '@plotra/engine/zoning';
 import type { Program } from '@plotra/engine/program';
 import type { BuildingObject, PlotraObject } from '../types';
 import { programObjectOf } from './programObject';
+import { lodgingProgramFit, type LodgingProgramResult } from '@plotra/engine/lodgingProgram';
+import { lodgingFloorLayouts } from '../workspace/officeFloorModel';
 
 /** Gebäude des Programms: die mit der Programmnutzung, sonst alle sichtbaren der Variante */
 export function programBuildings(objects: readonly PlotraObject[], p: Program): BuildingObject[] {
@@ -37,5 +39,29 @@ export function programPlanOf(objects: readonly PlotraObject[]): ProgramPlanResu
     res = null;
   }
   last = { key, res };
+  return res;
+}
+
+let lastLodging: { key: unknown[]; res: LodgingProgramResult | null } | null = null;
+/**
+ * Raumprogramm Hotel/Wohnheim (16.12.2026): Soll-Ist gegen die Zimmergrundrisse der Häuser mit der Programmnutzung;
+ * null ohne Programm, bei anderer Nutzung oder ohne Zimmergrundrisse
+ */
+export function lodgingProgramOf(objects: readonly PlotraObject[]): LodgingProgramResult | null {
+  const po = programObjectOf(objects);
+  if (!po) return null;
+  const p = po.properties.program;
+  if (p.nutzung !== 'hotel' && p.nutzung !== 'student') return null;
+  const bs = programBuildings(objects, p);
+  const key: unknown[] = [p, ...bs.flatMap((b) => [b.detailing.type === 'detailed' ? b.detailing.meshDatas : b.detailing, (b.properties as { lodgingMix?: unknown }).lodgingMix, (b.properties as { stack?: unknown }).stack])];
+  if (lastLodging && same(lastLodging.key, key)) return lastLodging.res;
+  let res: LodgingProgramResult | null = null;
+  try {
+    const lays = bs.flatMap((b) => lodgingFloorLayouts(b).map((x) => ({ buildingId: b.id, ...x })));
+    res = lays.length ? lodgingProgramFit(p, lays) : null;
+  } catch {
+    res = null;
+  }
+  lastLodging = { key, res };
   return res;
 }
