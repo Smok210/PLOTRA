@@ -434,7 +434,8 @@ function blockFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: numbe
     const n = a.length;
     const isCorner = a.map((p, i) => {
       const ang = interiorAngle(a[(i - 1 + n) % n], p, a[(i + 1) % n]);
-      return ang >= CORNER_MIN_DEG && ang <= 120 && Math.min(dist(a[(i - 1 + n) % n], p), dist(p, a[(i + 1) % n])) >= 2 * LEG_MIN;
+      // Dreieck (Jury 15.12.2026): auch spitzere Ecken, sonst bleibt nur eine lose Gruppe
+      return ang >= (n === 3 ? 45 : CORNER_MIN_DEG) && ang <= 120 && Math.min(dist(a[(i - 1 + n) % n], p), dist(p, a[(i + 1) % n])) >= 2 * LEG_MIN;
     });
     const cs = a.map((_, i) => i).filter((i) => isCorner[i]);
     const runs: number[][] = [];
