@@ -5,7 +5,8 @@
 //   – Räume aus den Flächen zwischen den Wänden (planGraph), Art aus dem Engine-Raum an derselben Stelle,
 //   – Mieteinheiten (≤ 400 m²) als „Wohnungen“ des Modells, Wände zwischen zwei Einheiten sind Trennwände,
 //   – Möbel (Tische, Stühle, Besprechungstisch, Teeküche, WC) mit Bezugswand und Symbolzeichnung.
-// Gespeichert wird die Bearbeitung unter OFFICE_BLOCK + Abschnitt; sie gilt für alle Bürogeschosse des Abschnitts.
+// Gespeichert wird die Bearbeitung unter OFFICE_BLOCK + Abschnitt; sie gilt für alle gleichen Bürogeschosse des Abschnitts. Erdgeschoss,
+// Staffelgeschoss und Geschosse des Raumprogramms haben eigene Nummern (groundBlock.ts officeBlockIndex).
 import { officeBlockLayouts, type OfficeFitOut, type OfficeLayout, type OfficeRoomKind } from '@plotra/engine/officeRooms';
 // Hotel und Wohnheim (Dok. 121, 15.12.2026): Zimmergrundrisse im selben Format, ohne Ausbau-Wahl
 import { lodgingBlockLayouts } from '@plotra/engine/lodgingRooms';
@@ -15,7 +16,7 @@ import type { FpDraw, FpModel, FpModelDoor, FpModelFurniture, FpModelRoom, FpMod
 import { faceSeed, graphAndFaces, type Face } from '../planGraph/faces';
 import { furnitureShapes } from './planFurniture';
 import type { BuildingObject } from '../types';
-import { OFFICE_BLOCK } from './groundBlock';
+import { officeBlockIndex } from './groundBlock';
 import { stackChangedBlocks } from './floorPlan';
 
 type Pt = [number, number];
@@ -250,7 +251,7 @@ export function officePlansOf(b: BuildingObject, floor: number, plan?: ProgramPl
     if (!pp) progCache.set(plan!, (pp = new Map()));
     const k = `${b.id}:${floor}`;
     if (!pp.has(k)) {
-      const vs = [...prog].flatMap(([bi, lay]) => { const v = officeVariant(lay, bi, b.id); return v ? [{ blockIndex: OFFICE_BLOCK + bi, variant: v }] : []; });
+      const vs = [...prog].flatMap(([bi, lay]) => { const v = officeVariant(lay, bi, b.id); return v ? [{ blockIndex: officeBlockIndex(bi, floor, true), variant: v }] : []; });
       pp.set(k, vs.length ? vs : null);
     }
     return pp.get(k)!;
@@ -268,7 +269,7 @@ export function officePlansOf(b: BuildingObject, floor: number, plan?: ProgramPl
   try {
     let lays = officeBlockLayouts(md as never, floor, fit, outline);
     if (!lays.size) lays = lodgingBlockLayouts(md as never, floor, outline);
-    const vs = [...lays].flatMap(([bi, lay]) => { const v = officeVariant(lay, bi, b.id); return v ? [{ blockIndex: OFFICE_BLOCK + bi, variant: v }] : []; });
+    const vs = [...lays].flatMap(([bi, lay]) => { const v = officeVariant(lay, bi, b.id); return v ? [{ blockIndex: officeBlockIndex(bi, floor, floor === 0 || !!outline?.has(bi)), variant: v }] : []; });
     out = vs.length ? vs : null;
   } catch {
     out = null;

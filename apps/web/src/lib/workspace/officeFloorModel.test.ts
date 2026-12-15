@@ -6,7 +6,7 @@ import { officePlansOf, officeWorkplaces, planCheckSummary } from './officeFloor
 import { parseFpModel } from './floorPlanDto';
 import { drawFromModel } from './planModelDraw';
 import { applyPlanOps } from './planEdit';
-import { OFFICE_BLOCK } from './groundBlock';
+import { OFFICE_BLOCK, isOfficeBlock, officeSourceBlock } from './groundBlock';
 
 const P = (a: number[][]) => a.map(([x, y]) => ({ x: x!, y: y! }));
 const regen = (poly: { x: number; y: number }[], use = 'office') => {
@@ -176,5 +176,20 @@ describe('Prüfung der Bürogrundrisse je Haus', () => {
     const one = officeWorkplaces(officePlansOf(b as never, 2)!);
     expect(c.workplaces).toBeGreaterThanOrEqual(one * 2);
     expect(Object.values(c.findings).every((n) => (n ?? 0) >= 1)).toBe(true);
+  });
+});
+
+// Bearbeitung je Geschoss (16.12.2026): gleiche Obergeschosse teilen eine Abschnittsnummer, das Erdgeschoss (Foyer) hat eine eigene –
+// sonst landeten Änderungen am Regelgeschoss auf einem anderen Grundriss
+describe('Abschnittsnummern der Büro-Bearbeitung', () => {
+  it('OG gleich, EG eigen, Abschnitt rückrechenbar', () => {
+    const b = regen(P([[0, 0], [60, 0], [60, 13.5], [0, 13.5]]) as never);
+    const og1 = officePlansOf(b, 1)!.map((x) => x.blockIndex);
+    const og2 = officePlansOf(b, 2)!.map((x) => x.blockIndex);
+    const eg = officePlansOf(b, 0)!.map((x) => x.blockIndex);
+    expect(og2).toEqual(og1);
+    for (const x of eg) expect(og1).not.toContain(x);
+    for (const x of [...eg, ...og1]) expect(isOfficeBlock(x)).toBe(true);
+    expect(eg.map(officeSourceBlock)).toEqual(og1.map(officeSourceBlock));
   });
 });
