@@ -56,6 +56,7 @@
   import { daylightLawOf, dimRoomKeys } from '../lib/workspace/daylightLaw';
   import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
   import { effectivePlans } from '../lib/workspace/effectivePlans.svelte';
+  import { officeFacadePlans } from '../lib/workspace/officeFacadePlans.svelte';
   import { planKey } from '../lib/workspace/adoptPlan';
   import { getWorkspace } from '../lib/workspace/context';
   import { createFromDraw } from '../lib/workspace/factory';
@@ -728,6 +729,8 @@
       // Bürobau (Dok. 121): ohne eigene Wahl Glasfassade im 1,35-m-Modul, Achsraster als Glasfelder
       const office = isOfficeBuilding(o);
       const lodging = office ? null : lodgingFacadeOf(o);
+      // Büro/Hotel/Wohnheim: Fenster aus dem Grundriss des Regelgeschosses (samt Bearbeitung), wie beim Wohnen
+      const fPlans = (office || lodging) && d.type === 'detailed' && !plans.length ? officeFacadePlans(o, ws.objects) : plans;
       const design = resolveDesign(o.properties?.facadeDesign as FacadeDesign | undefined, office ? OFFICE_DEFAULT_ORDER : null);
       // Färbung des Baukörpers (Wohnungen, Sonne …): ohne Wandschicht, damit die Farben sichtbar bleiben
       const skin = ws.sceneColorBy === 'none';
@@ -744,7 +747,7 @@
       if (d.type === 'detailed') {
         // Schlüssel: gewählte Pläne samt Bearbeitungsstand, die Geschosse der Abschnitte, das Volumen (auch Plastizität: Vor- und
         // Rücksprünge, sonst blieb die alte Wandschicht stehen – Nutzer 26.11.) und die Gestaltung
-        key = plans.map((p) => planKey(p.plan, p.variant, p.editKey)).join('|') + '#' +
+        key = fPlans.map((p) => planKey(p.plan, p.variant, p.editKey)).join('|') + '#' +
           d.blocks.map((bl) => [bl.numberOfFloors, bl.firstFloorHeight, bl.floorHeight, bl.zOffset ?? 0, (bl.floorFunctionIds ?? []).join(','), bl.floorplanKey ?? '', JSON.stringify(bl.roof ?? null), JSON.stringify(bl.centerline), JSON.stringify((bl as { widths?: unknown }).widths ?? null), JSON.stringify((bl as { relief?: unknown }).relief ?? null)].join('/')).join(';') +
           tail + '~' + (d.meshDatas?.length ?? 0);
       } else {
@@ -754,7 +757,7 @@
       if (meshes === undefined) {
         const st = stackParts(o as any);
         if (d.type === 'detailed') {
-          meshes = buildingFacade(d.blocks, plans, d.meshDatas, { seed: o.id, floorsOf: st ? (bi) => st.firstModified.get(bi) : undefined, parts: st?.parts, design, skin, office, ...(lodging ? { lodging } : {}), rotation: o.transformation.rotation ?? 0, context: { ...fc?.context, guard }, dimRooms: dim ? (bi) => dim.get(bi) : undefined, attic: (bi) => atticWindowsRoof(o, bi) });
+          meshes = buildingFacade(d.blocks, fPlans, d.meshDatas, { seed: o.id, floorsOf: st ? (bi) => st.firstModified.get(bi) : undefined, parts: st?.parts, design, skin, office, ...(lodging ? { lodging } : {}), rotation: o.transformation.rotation ?? 0, context: { ...fc?.context, guard }, dimRooms: dim ? (bi) => dim.get(bi) : undefined, attic: (bi) => atticWindowsRoof(o, bi) });
         } else {
           // einfaches Volumen: Wandschicht und Dach aus Umriss und Geschosshöhen (wie stackParts: Volumen in 3-m-Geschossen)
           const n = d.type === 'volume' ? Math.max(1, Math.round(d.height / 3)) : 0;

@@ -357,3 +357,21 @@ describe('Bewegungsflächen nach ASR im Editor (16.12.2026)', () => {
     expect(bad, `ASR-Befunde an ${bad} von ${desks} Plätzen (${src})`).toBeLessThanOrEqual(Math.ceil(desks / 10));
   }, 120_000);
 });
+
+describe('3D-Fassade aus dem Büro-/Hotelgrundriss (16.12.2026)', () => {
+  it('Fenster des Grundrisses werden Öffnungen der Fassade; ein entferntes Fenster fehlt', async () => {
+    const { facadeLayout } = await import('../scene/facade3d');
+    for (const use of ['office', 'hotel']) {
+      const b = regen(P([[0, 0], [60, 0], [60, use === 'hotel' ? 15.5 : 13.5], [0, use === 'hotel' ? 15.5 : 13.5]]), use);
+      const { variant } = officePlansOf(b, 1)![0]!;
+      const md = parseFpModel(variant)![0]!;
+      const l = facadeLayout(variant);
+      expect(l.openings.length, use).toBeGreaterThan(5);
+      expect(l.openings.length, use).toBeLessThanOrEqual(md.windows.length + md.doors.length);
+      const w = md.windows[0]!;
+      const ops = [{ op: 'window.remove' as const, id: w.id }];
+      const res = applyPlanOps(variant, ops as never);
+      expect(facadeLayout(res.variant).openings.length, use).toBe(l.openings.length - 1);
+    }
+  }, 120_000);
+});
