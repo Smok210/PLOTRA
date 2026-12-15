@@ -6,7 +6,7 @@
 type P = { x: number; y: number };
 export type PlanHouse = { bars: P[][]; floors: number };
 export type PlanSpace = { kind: 'mitte' | 'rand' | 'vorzone' | 'rest'; area: number; dia: number; sun2h: number; framed: number; centre: P };
-export type Plan = { spaces: PlanSpace[]; svg: string; free: number; zoneArea: number; access: { streets: number; reached: number; gates: number } };
+export type Plan = { spaces: PlanSpace[]; svg: string; free: number; zoneArea: number; access: { streets: number; reached: number; gates: number }; uses: { gardens: number; play: number; trees: number } };
 
 const pip = (p: P, q: P[]) => {
   let c = false;
@@ -261,6 +261,29 @@ export function freiraumPlan(
   }
   const access = { streets: longStreets.length, reached, gates: gates.length };
 
+  // Nutzungen (Jury 15.12.2026: „Freiraumkonzept“): Mietergärten vor den EG-Fassaden an der Mitte/Randräumen (bis 4 m, besonnt),
+  // Spielplatz an der sonnigsten Stelle der Mitte (≥ 8 m vor Fassaden), Bäume: Straßenreihe in der Vorzone, Haine im Schatten
+  const onPath = new Uint8Array(N);
+  for (const pa of paths) for (const p of pa) { const i = Math.floor((p.x - x0) / cell), j = Math.floor((p.y - y0) / cell); for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const m = (j + dj) * nx + i + di; if (m >= 0 && m < N) onPath[m] = 1; } }
+  const kindAt = (k: number) => (g[k] !== 1 ? null : nearStreet[k] ? 'vorzone' : label[k] >= 0 ? kindOf.get(label[k]) : 'rest');
+  const garden = new Uint8Array(N);
+  let gardens = 0;
+  for (let k = 0; k < N; k++) { const kd = kindAt(k); if ((kd === 'mitte' || kd === 'rand') && dB[k] <= 4 && sunH[k] >= 2 && !onPath[k]) { garden[k] = 1; gardens += cell * cell; } }
+  let play: { c: P; r: number } | null = null;
+  if (mitteId !== undefined) {
+    const mArea = [...label].filter((l) => l === mitteId).length * cell * cell;
+    const r = Math.sqrt(Math.min(400, Math.max(80, 0.06 * mArea)) / Math.PI);
+    let best = -1, bs = -Infinity;
+    for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 8 + r && dE[k] >= r + 1 && !onPath[k]) { const sc = sunH[k] + 0.02 * Math.min(dB[k], 20); if (sc > bs) { bs = sc; best = k; } }
+    if (best < 0) for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 4 + r && dE[k] >= r + 1) { const sc = sunH[k] + 0.02 * dB[k]; if (sc > bs) { bs = sc; best = k; } }
+    if (best >= 0) play = { c: at(best), r };
+  }
+  const trees: P[] = [];
+  const spaced = (p: P, d: number) => trees.every((t) => Math.hypot(t.x - p.x, t.y - p.y) >= d) && (!play || Math.hypot(play.c.x - p.x, play.c.y - p.y) >= play.r + 4);
+  for (let k = 0; k < N; k++) if (kindAt(k) === 'vorzone' && dB[k] >= 4 && !onPath[k]) { const p = at(k), ds = Math.min(...streets.map((st) => segD(p, st.a, st.b)), Infinity); if (ds >= 1.5 && ds <= 3 && spaced(p, 10)) trees.push(p); }
+  for (let k = 0; k < N; k++) { const kd = kindAt(k); if ((kd === 'mitte' || kd === 'rand' || kd === 'rest') && sunH[k] < 2 && dB[k] >= 5 && !onPath[k] && spaced(at(k), 8)) trees.push(at(k)); }
+  const uses = { gardens, play: play ? Math.PI * play.r * play.r : 0, trees: trees.length };
+
   // Zeichnung
   const pad = 14, W = nx * cell + 2 * pad, Hh = ny * cell + 2 * pad + 30;
   const X = (x: number) => (x - x0 + pad).toFixed(1), Y = (y: number) => (ny * cell - (y - y0) + pad).toFixed(1);
@@ -282,6 +305,9 @@ export function freiraumPlan(
     const p = at(k);
     out.push(`<line x1="${X(p.x - cell / 2)}" y1="${Y(p.y - cell / 2)}" x2="${X(p.x + cell / 2)}" y2="${Y(p.y + cell / 2)}" stroke="#556" stroke-width="0.12"/>`);
   }
+  for (let k = 0; k < N; k++) if (garden[k]) { const p = at(k); out.push(`<rect x="${X(p.x - cell / 2)}" y="${Y(p.y + cell / 2)}" width="${cell}" height="${cell}" fill="#c9b87a" fill-opacity="0.55"/>`); }
+  if (play) out.push(`<circle cx="${X(play.c.x)}" cy="${Y(play.c.y)}" r="${play.r.toFixed(1)}" fill="#f2d98a" stroke="#a88a2a" stroke-width="0.3"/><text x="${X(play.c.x)}" y="${Y(play.c.y - play.r - 2)}" font-size="2.2" text-anchor="middle" font-family="sans-serif" fill="#123" stroke="#fff" stroke-width="0.4" paint-order="stroke">Spielplatz</text>`);
+  for (const t of trees) out.push(`<circle cx="${X(t.x)}" cy="${Y(t.y)}" r="2.6" fill="#3f7a3a" fill-opacity="0.8" stroke="#2c5a28" stroke-width="0.2"/>`);
   out.push(`<polygon points="${pts(zone)}" fill="none" stroke="#666" stroke-width="0.4" stroke-dasharray="2 1"/>`);
   for (const s of streets) out.push(`<line x1="${X(s.a.x)}" y1="${Y(s.a.y)}" x2="${X(s.b.x)}" y2="${Y(s.b.y)}" stroke="#c00" stroke-width="1"/>`);
   for (const h of houses) for (const q of h.bars) out.push(`<polygon points="${pts(q)}" fill="#3b3b3b" stroke="#3b3b3b" stroke-width="0.2"/>`);
@@ -305,15 +331,17 @@ export function freiraumPlan(
   const m = spaces.find((s) => s.kind === 'mitte');
   const sunAll = spaces.filter((s) => s.kind !== 'vorzone').reduce((t, s) => t + s.sun2h * s.area, 0) / Math.max(1, spaces.filter((s) => s.kind !== 'vorzone').reduce((t, s) => t + s.area, 0));
   const foot1 = `${opts.title ?? ''} · Freifläche ${fmt(free)} m² (${Math.round((free / zoneArea) * 100)} %)`;
-  const foot2 = `Mitte ${m ? `${fmt(m.area)} m², Ø ${fmt(m.dia)} m, Fassung ${Math.round(m.framed * 100)} %` : '–'} · Sonne ≥ 2 h am 21.3.: ${Math.round(sunAll * 100)} % der Gartenflächen (BRE ≥ 50 %) · Mitte von ${access.reached}/${access.streets} Straßen erreichbar (Wege ≥ 5 m${access.gates ? `, ${access.gates} Durchgang EG` : ''})`;
-  const fs = Math.min(3, W / 85);
+  const foot2 = `Mitte ${m ? `${fmt(m.area)} m², Ø ${fmt(m.dia)} m, Fassung ${Math.round(m.framed * 100)} %` : '–'} · Sonne ≥ 2 h am 21.3.: ${Math.round(sunAll * 100)} % der Gartenflächen (BRE ≥ 50 %)`;
+  const foot3 = `Mietergärten ${fmt(uses.gardens)} m², Spielplatz ${fmt(uses.play)} m², ${uses.trees} Bäume · Mitte von ${access.reached}/${access.streets} Straßen erreichbar (Wege ≥ 5 m${access.gates ? `, ${access.gates} Durchgang EG` : ''})`;
+  const fs = Math.min(3, W / 70);
   out.push(`<text x="${pad}" y="${(ny * cell + 2 * pad + 6).toFixed(1)}" font-size="${fs.toFixed(2)}" font-family="sans-serif">${foot1}</text>`);
   out.push(`<text x="${pad}" y="${(ny * cell + 2 * pad + 6 + fs * 1.4).toFixed(1)}" font-size="${fs.toFixed(2)}" font-family="sans-serif">${foot2}</text>`);
+  out.push(`<text x="${pad}" y="${(ny * cell + 2 * pad + 6 + fs * 2.8).toFixed(1)}" font-size="${fs.toFixed(2)}" font-family="sans-serif">${foot3}</text>`);
   out.push(
-    `<g font-size="${(fs * 0.85).toFixed(2)}" font-family="sans-serif" transform="translate(${pad},${(ny * cell + 2 * pad + 8 + fs * 2.4).toFixed(1)}) scale(${(fs / 3).toFixed(3)})">` +
+    `<g font-size="${(fs * 0.85).toFixed(2)}" font-family="sans-serif" transform="translate(${pad},${(ny * cell + 2 * pad + 8 + fs * 3.8).toFixed(1)}) scale(${(fs / 3).toFixed(3)})">` +
       Object.entries(FILL).map(([k, c], i) => `<rect x="${i * 34}" y="0" width="4" height="3" fill="${c}"/><text x="${i * 34 + 5}" y="2.6" font-size="2.6">${NAME[k]}</text>`).join('') +
-      `<line x1="${4 * 34 + 8}" y1="3" x2="${4 * 34 + 12}" y2="0" stroke="#556" stroke-width="0.3"/><text x="${4 * 34 + 13}" y="2.6" font-size="2.6">unter 2 h Sonne (21.3.)</text></g>`,
+      `<line x1="${4 * 34 + 8}" y1="3" x2="${4 * 34 + 12}" y2="0" stroke="#556" stroke-width="0.3"/><text x="${4 * 34 + 13}" y="2.6" font-size="2.6">unter 2 h Sonne (21.3.)</text><rect x="${5 * 34 + 8}" y="0" width="4" height="3" fill="#c9b87a"/><text x="${5 * 34 + 13}" y="2.6" font-size="2.6">Mietergarten</text><circle cx="${6 * 34 + 10}" cy="1.5" r="1.5" fill="#3f7a3a"/><text x="${6 * 34 + 13}" y="2.6" font-size="2.6">Baum</text></g>`,
   );
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${(W * 5).toFixed(0)}" height="${(Hh * 5).toFixed(0)}" viewBox="0 0 ${W.toFixed(1)} ${Hh.toFixed(1)}"><rect width="100%" height="100%" fill="#fff"/>${out.join('')}</svg>`;
-  return { spaces, svg, free, zoneArea, access };
+  return { spaces, svg, free, zoneArea, access, uses };
 }
