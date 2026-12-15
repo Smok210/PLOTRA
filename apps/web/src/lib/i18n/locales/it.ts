@@ -6009,5 +6009,8 @@ const dict: Record<string, string> = {
   'Shared kitchens (groups of 6)': 'Cucine condivise (gruppi da 6)',
   'In each room': 'In camera',
   'Shared (per 6 rooms)': 'Ogni 6 camere',
+  'houses (count)': 'case',
+  'rooms (count)': 'camere',
+  'WP': 'PL',
 };
 export default dict;

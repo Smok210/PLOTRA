@@ -10,6 +10,7 @@
 import { officeBlockLayouts, type OfficeFitOut, type OfficeLayout, type OfficeRoomKind } from '@plotra/engine/officeRooms';
 // Hotel und Wohnheim (Dok. 121, 15.12.2026): Zimmergrundrisse im selben Format, ohne Ausbau-Wahl
 import { lodgingBlockLayouts, lodgingCorridorQuads } from '@plotra/engine/lodgingRooms';
+import { houseBlockLayouts } from '@plotra/engine/houseRooms';
 import type { ProgramPlanResult } from '@plotra/engine/programPlan';
 import { derivedKey } from './derivedKey';
 import type { FpDraw, FpFinding, FpModel, FpModelDoor, FpModelFurniture, FpModelRoom, FpModelWall, FpModelWindow, FpUnit, FpVariant, PtM } from './floorPlanDto';
@@ -330,6 +331,7 @@ export function officePlansOf(b: BuildingObject, floor: number, plan?: ProgramPl
   try {
     let lays = officeBlockLayouts(md as never, floor, fit, outline);
     if (!lays.size) lays = lodgingLayouts(md, floor, outline, pairs, adj, group);
+    if (!lays.size) lays = houseLayouts(b, md, floor);
     const vs = [...lays].flatMap(([bi, lay]) => { const v = officeVariant(lay, bi, b.id); return v ? [{ blockIndex: officeBlockIndex(bi, floor, floor === 0 || !!outline?.has(bi)), variant: withRouteFindings(v, md as never, bi) }] : []; });
     out = vs.length ? vs : null;
   } catch {
@@ -337,6 +339,38 @@ export function officePlansOf(b: BuildingObject, floor: number, plan?: ProgramPl
   }
   per.set(key, out);
   return out;
+}
+/** Kennzahl eines Nichtwohnhauses je Geschoss für die Häuserliste (Prüfung 15.12.2026: dort stand „0 WE“): Häuser, Zimmer oder Arbeitsplätze und Nutzfläche */
+const figuresCache = new WeakMap<object, Map<number, { n: number; kind: 'houses' | 'rooms' | 'workplaces'; nia: number } | null>>();
+export function planFloorFigures(b: BuildingObject, floor: number): { n: number; kind: 'houses' | 'rooms' | 'workplaces'; nia: number } | null {
+  const md = b.detailing.type === 'detailed' ? (b.detailing.meshDatas as unknown as object[] | undefined) : undefined;
+  if (!md?.length) return null;
+  let per = figuresCache.get(md);
+  if (!per) figuresCache.set(md, (per = new Map()));
+  if (per.has(floor)) return per.get(floor)!;
+  let out: { n: number; kind: 'houses' | 'rooms' | 'workplaces'; nia: number } | null = null;
+  try {
+    const area = (r: readonly V[]) => Math.abs(r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]!; return s + p.x * q.y - q.x * p.y; }, 0)) / 2;
+    let lays = officeBlockLayouts(md as never, floor, officeFitOutOf(b));
+    let kind: 'houses' | 'rooms' | 'workplaces' = 'workplaces';
+    if (!lays.size) { lays = lodgingLayouts(md, floor, undefined, lodgingMixOf(b), [], lodgingGroupOf(b)); kind = 'rooms'; }
+    if (!lays.size) { lays = houseLayouts(b, md, floor); kind = 'houses'; }
+    if (lays.size) {
+      const all = [...lays.values()];
+      const rooms = all.flatMap((L) => L.rooms);
+      const n = kind === 'workplaces' ? all.reduce((t, L) => t + L.workplaces, 0) : kind === 'rooms' ? rooms.filter((r) => r.kind === 'guest' || r.kind === 'student').length : new Set(rooms.map((r) => r.unit)).size;
+      out = { n, kind, nia: Math.round(rooms.filter((r) => r.kind !== 'corridor').reduce((t, r) => t + area(r.ring), 0)) };
+    }
+  } catch {
+    out = null;
+  }
+  per.set(floor, out);
+  return out;
+}
+/** Reihen-/Einfamilienhaus (Nutzung 'house', unabhängige Prüfung 15.12.2026): Hausgrundrisse je Abschnitt dieser Nutzung */
+function houseLayouts(b: BuildingObject, md: object[], floor: number): Map<number, OfficeLayout> {
+  const blocks = (b.detailing.type === 'detailed' ? b.detailing.blocks ?? [] : []).flatMap((bl, bi) => ((bl as { floorFunctionIds?: string[] }).floorFunctionIds?.[floor] === 'house' ? [bi] : []));
+  return blocks.length ? houseBlockLayouts(md as never, floor, blocks) : new Map();
 }
 /** Zimmermix Hotel/Wohnheim (`properties.lodgingMix`, 16.12.2026): Anteil der Zimmer, die paarweise Suiten bzw. Zweier-Apartments werden */
 export const lodgingMixOf = (b: BuildingObject): number => {

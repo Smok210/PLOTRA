@@ -4,6 +4,7 @@
   // Schritt „Grundrisse“ (Redesign 2026-11-09): Gebäude und Geschoss wählen, Wohnungsteilung lesen und neu aufteilen,
   // Raumzonierung (Stufe 1) prüfen. Vorbereitet, Technik folgt: Möblierung, WoFlV, Tageslicht, Fassade, PDF/DXF.
   import Icon from '../../components/ui/Icon.svelte';
+  import { planFloorFigures } from '../../lib/workspace/officeFloorModel';
   import Button from '../../components/ui/Button.svelte';
   import Toggle from '../../components/ui/Toggle.svelte';
   import Disclosure from '../../components/ui/Disclosure.svelte';
@@ -104,7 +105,10 @@
     buildings.length > 1
       ? buildings.map((b) => {
           const f = extractFloor(b, plan.floor);
-          return { b, n: f?.units.length ?? 0, nia: (f?.units ?? []).reduce((s, u) => s + u.nia, 0) };
+          const n = f?.units.length ?? 0;
+          // Büro, Hotel/Wohnheim, Reihenhaus: Arbeitsplätze, Zimmer bzw. Häuser statt „0 WE“
+          const g = (n && !(b.detailing.type === 'detailed' && b.detailing.blocks?.some((bl) => (bl as { floorFunctionIds?: string[] }).floorFunctionIds?.[plan.floor] === 'house'))) ? null : planFloorFigures(b, plan.floor);
+          return g ? { b, n: g.n, nia: g.nia, kind: g.kind } : { b, n, nia: (f?.units ?? []).reduce((s, u) => s + u.nia, 0), kind: 'units' as const };
         })
       : []
   );
@@ -216,7 +220,7 @@
             <Icon name="building" size={16} />
             <span class="house-name">{objectLabel(h.b)}</span>
             {#if hasEdits(h.b.id)}<span class="edited">{t('Edited')}</span>{/if}
-            <span class="house-n"><span class="hk-num">{h.n}</span> {t('units')}</span>
+            <span class="house-n"><span class="hk-num">{h.n}</span> {h.kind === 'houses' ? t('houses (count)') : h.kind === 'rooms' ? t('rooms (count)') : h.kind === 'workplaces' ? t('WP') : t('units')}</span>
             <span class="house-a"><span class="hk-num">{formatNumber(h.nia, 0)}</span> <span class="hk-unit">m²</span></span>
           </button>
         </li>
