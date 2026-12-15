@@ -453,9 +453,12 @@ function blockFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: numbe
     // Straßenblock (Jury 15.12.2026, lang-quer): beide Enden einer langen Straßenkante, nach hinten offen
     for (const i of cs) if (isCorner[(i + 1) % n] && dist(a[i], a[(i + 1) % n]) > 2 * SLAB_MAX && onStreet(a[i], a[(i + 1) % n])) runs.push([i, (i + 1) % n]);
     // kürzen: alle Schenkel gleich, oder nur die abseits der Straßen (Straßenecke bleibt fest, der Block öffnet sich nach hinten)
-    for (const run of runs) for (const open of [0.75, 1]) for (const keepStreet of [false, true]) for (const midGap of [Math.max(G, H(inp, f) + 1), 0]) {
+    for (const run of runs) for (const open of [0.75, 1]) for (const keepStreet of [false, true]) for (const mode of ['gap', 'closed', 'streets'] as const) {
+      // gap: Fugen zwischen den Winkeln; closed: geschlossen; streets: nur an Straßen geschlossen, zum Nachbarn mit Fuge
+      const gapW = Math.max(G, H(inp, f) + 1), midGap = mode === 'closed' ? 0 : gapW;
+      const shut = (street: boolean) => mode === 'closed' || (mode === 'streets' && street);
       // geschlossen nur ab 4 G. und an mindestens zwei Straßen (Straßenblock aus zwei Ecken: an seiner einen Straße) (Jury 15.12.2026: sonst vorstädtisch bzw. offene Winkel besser)
-      if (!midGap && run.length > 2 && (f < 4 || run.filter((i) => onStreet(a[i], a[(i + 1) % n])).length + (onStreet(a[(run[0] - 1 + n) % n], a[run[0]]) ? 1 : 0) < 2)) continue;
+      if (mode !== 'gap' && run.length > 2 && (f < 4 || run.filter((i) => onStreet(a[i], a[(i + 1) % n])).length + (onStreet(a[(run[0] - 1 + n) % n], a[run[0]]) ? 1 : 0) < 2)) continue;
       const build = (scale: number): { houses: EnsembleHouse[]; gfa: number } | null => {
         const houses: EnsembleHouse[] = [];
         for (const i of run) {
@@ -468,7 +471,7 @@ function blockFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: numbe
           const leg = (len: number, shared: boolean, wall: boolean, street: boolean) =>
             // geschlossen (midGap 0): an geteilten Kanten bis 2 × SLAB_MAX + SLAB_MIN stoßen die Winkel in der Mitte aneinander
             // (darüber passt ein Mittelriegel; dazwischen bliebe eine Lücke)
-            wall || (shared && (len - G) / 2 < LEG_MIN) || (!midGap && shared && len / 2 < SLAB_MAX + SLAB_MIN / 2) ? (shared ? len / 2 : len) : Math.max(Math.min(BLOCK_LEG, shared ? (len - G) / 2 : open * len - G / 2), Math.min(SLAB_MAX, shared ? (len - G) / 2 : open * len - G / 2) * (keepStreet && street ? 1 : scale));
+            wall || (shared && (len - G) / 2 < LEG_MIN) || (shut(street) && shared && len / 2 < SLAB_MAX + SLAB_MIN / 2) ? (shared ? len / 2 : len) : Math.max(Math.min(BLOCK_LEG, shared ? (len - G) / 2 : open * len - G / 2), Math.min(SLAB_MAX, shared ? (len - G) / 2 : open * len - G / 2) * (keepStreet && street ? 1 : scale));
           const h = cornerFigure(inp, P, nx, pv, leg(dist(P, nx), inRun(i + 1), fw(nx), onStreet(P, nx)), leg(dist(P, pv), inRun(i - 1), fw(pv), onStreet(P, pv)));
           if (!h) return null;
           const Z = inp.zone.reduce((m, z) => (dist(z, P) < dist(m, P) ? z : m));
@@ -479,7 +482,7 @@ function blockFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: numbe
             // Fuge zu den Winkeln bleibt mindestens midGap; der Riegel schrumpft mit den Schenkeln
             const lg = leg(len, true, false, onStreet(P, nx));
             // geschlossen (midGap 0): der Riegel füllt die Lücke ganz, sonst schrumpft er mit
-            const m = (len - 2 * lg - 2 * midGap) * (midGap ? scale : 1);
+            const m = shut(onStreet(P, nx)) ? len - 2 * lg : (len - 2 * lg - 2 * gapW) * scale;
             if (m >= SLAB_MIN) {
               const u = mul(sub(nx, P), 1 / len), inw = { x: -u.y, y: u.x };
               const deg = norm180((Math.atan2(u.y, u.x) * 180) / Math.PI), w = depthFor(inp, deg);
@@ -497,7 +500,7 @@ function blockFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: numbe
       const full = build(1);
       // geschlossener Block unter dem Ziel: die Häuser an der Straße ein Geschoss höher, wenn das näher ans Ziel führt
       // (Kante städtisch, Hof bleibt hell)
-      if (full && !midGap && full.gfa < inp.target && f < inp.hi) {
+      if (full && mode !== 'gap' && full.gfa < inp.target && f < inp.hi) {
         const atStreet = (h: EnsembleHouse) => h.bars.some((q) => q.some((p, k) => onStreet(p, q[(k + 1) % q.length])));
         // gierig: je Schritt das Straßenhaus, dessen Aufstockung dem Ziel am nächsten kommt
         const houses = full.houses.map((h) => ({ ...h }));
@@ -511,12 +514,12 @@ function blockFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: numbe
           gfa += houses[bi].area;
         }
         if (Math.abs(gfa - inp.target) <= inp.target * TARGET_SOFT && Math.abs(gfa - inp.target) < inp.target - full.gfa) {
-          out.push({ houses, gfa, open: open + 200 });
+          out.push({ houses, gfa, open: open + (mode === 'closed' ? 200 : 400) });
           continue;
         }
       }
       if (!full || full.gfa < inp.target * (1 - TARGET_SOFT)) continue;
-      if (full.gfa <= inp.target * 1.01) { if (!keepStreet) out.push({ ...full, open: open + (midGap ? 0 : 100) }); continue; }
+      if (full.gfa <= inp.target * 1.01) { if (!keepStreet) out.push({ ...full, open: open + (mode === 'gap' ? 0 : mode === 'closed' ? 100 : 300) }); continue; }
       // zu viel Fläche: Schenkel kürzen, bis das Ziel getroffen ist
       let lo = 0.3, hi = 1, got: { houses: EnsembleHouse[]; gfa: number } | null = null;
       for (let it = 0; it < 7; it++) {
@@ -527,7 +530,7 @@ function blockFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: numbe
         if (x.gfa > inp.target) hi = m;
         else lo = m;
       }
-      if (got && (midGap || Math.abs(got.gfa - inp.target) <= inp.target * TARGET_SOFT)) out.push({ ...got, open: open + (keepStreet ? 10 : 0) + (midGap ? 0 : 100) });
+      if (got && (mode === 'gap' || Math.abs(got.gfa - inp.target) <= inp.target * TARGET_SOFT)) out.push({ ...got, open: open + (keepStreet ? 10 : 0) + (mode === 'gap' ? 0 : mode === 'closed' ? 100 : 300) });
     }
   }
   // je Satz von Ecken nur die Geschosszahl, die dem Ziel am nächsten kommt
