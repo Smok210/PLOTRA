@@ -916,6 +916,8 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     const ring = box(u, f.L);
     const kri = push(ring, 'kombi', 0, false);
     rooms[kri]!.name = 'Kommunikation';
+    // Reststreifen unter 1,8 m Breite (neben dem Kern, 1,3 × 6,2 m, Tiefenvergleich 15.12.2026): Durchgang, keine Aufenthaltsfläche
+    if (Math.min(f.L - u, f.D) < 1.8) { rooms[kri]!.kind = 'corridor'; delete rooms[kri]!.name; }
     // Kombizone: zu beiden Längsseiten offen, wo dahinter etwas liegt (Durchgang zwischen den Arbeitszonen)
     if (f.L - u > DOOR_W + 0.4) {
       const uu = U(u + Math.min(1.0 + DOOR_W / 2, (f.L - u) / 2));

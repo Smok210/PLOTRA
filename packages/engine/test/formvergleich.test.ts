@@ -72,3 +72,19 @@ describe('Formvergleich Wohnen/Büro/Hotel/Wohnheim (Dok. 121 §15.Ω)', () => {
       }
     }, 600_000);
 });
+
+// Tiefenreihe (15.12.2026): einbündig bis tief, Zeile 48 m – Büro, Hotel, Wohnheim (Wohnen hat bei 10 m/21 m keine eigene Typologie)
+describe('Tiefenreihe Büro/Hotel/Wohnheim (Dok. 121 §15.Ω)', () => {
+  for (const t of [10, 12, 14, 16, 18, 21])
+    it(`Tiefe ${t} m`, () => {
+      const form = { poly: R([[0, 0], [48, 0], [48, t], [0, t]]), floors: 5 };
+      for (const u of ['office', 'hotel', 'student']) {
+        const m = measure(form, u);
+        expect(m.simple, `${u}: alle Teile mit Grundriss`).toBe(0);
+        expect(m.eff, `${u}: NUF/BGF`).toBeGreaterThanOrEqual(MIN_EFF[u]!);
+        expect(m.furnished, `${u}: jeder Aufenthaltsraum möbliert`).toBe(m.rooms);
+        expect(m.findings, `${u}: keine Befunde`).toEqual([]);
+        if (u !== 'office') expect(m.wardrobes, `${u}: Schrank in jedem Zimmer`).toBe(m.beds);
+      }
+    }, 600_000);
+});
