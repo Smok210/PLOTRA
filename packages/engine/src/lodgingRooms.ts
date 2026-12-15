@@ -12,7 +12,8 @@
  *   Einzelbett längs der Badwand, Schreibtisch am Fenster, Kleiderschrank.
  * - Reststücke: Hotel → Etagenoffice (Regal), Wohnheim → Gemeinschaftsraum mit Küche und Esstisch (≈ 1 m² je Bewohner).
  */
-import { boxQuads, clipToOutline, planarWalls, smokeSections, pointInRing, type MeshLike, type OfficeDoor, type OfficeFurniture, type OfficeLayout, type OfficeRoom, type OfficeRoomFinding, type OfficeWindow, type V } from './officeRooms.js';
+import { clipPolygon } from './geometry.js';
+import { boxQuads, clipToOutline, fitFurniture, planarWalls, smokeSections, pointInRing, type MeshLike, type OfficeDoor, type OfficeFurniture, type OfficeLayout, type OfficeRoom, type OfficeRoomFinding, type OfficeWindow, type V } from './officeRooms.js';
 
 const sub = (a: V, b: V): V => ({ x: a.x - b.x, y: a.y - b.y });
 const add = (a: V, b: V): V => ({ x: a.x + b.x, y: a.y + b.y });
@@ -268,6 +269,7 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
       windows.push(...r.windows);
       furniture.push(...r.furniture);
     }
+    let clipped = false;
     for (const g of lobby ? [] : groups.values()) {
       g.sort((a, b) => dot(a.f.o, a.f.ex) - dot(b.f.o, b.f.ex));
       g.forEach(({ m, f }, i) => {
@@ -275,11 +277,44 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
         const fac = facadeOf(q);
         zones.push({ quad: q, facade: fac });
         const facade = !inAny(add(at(f, f.W / 2, f.D), mul(f.n, 0.3)), m.quad);
-        const t = lodgingRoomType(m.kind, m.use);
+        let t = lodgingRoomType(m.kind, m.use);
         // Tür muss am Flur liegen (vor einem Kern endet der Flur): sonst gespiegelt, damit der Vorraum am Flur liegt
         const hallAt = (x: ReturnType<typeof lodgingModule>) => { const d = x.doors[0]; return !d || halls.some((h) => pointInRing(add(d.at, mul(f.n, -0.3)), h)); };
+        // schräges Modul (Fächer am Knick, Trapez): Rechteck über dem Flurrand, danach auf das Modul beschnitten; das Bad muss ganz
+        // im Modul liegen (sonst gespiegelt an die gerade Seite)
+        const sh = ccw([...m.quad]);
+        const skew = Math.abs(areaOf(sh)) < f.W * f.D - 0.1;
+        const bathIn = (x: ReturnType<typeof lodgingModule>) => !skew || x.rooms.filter((rm) => rm.kind === 'bath').every((rm) => rm.ring.every((p) => pointInRing(p, sh) || nearRing(p, sh)));
         let r = lodgingModule(f, t, i % 2 === 1, m.unit, facade);
-        if (!hallAt(r)) { const r2 = lodgingModule(f, t, i % 2 === 0, m.unit, facade); if (hallAt(r2)) r = r2; }
+        if (!hallAt(r) || !bathIn(r)) { const r2 = lodgingModule(f, t, i % 2 === 0, m.unit, facade); if (hallAt(r2) && (bathIn(r2) || !bathIn(r))) r = r2; }
+        /** Modul auf sein schräges Viereck beschneiden (Räume, Fenster; fehlt das Fenster, eines mittig auf der Fassadenkante) */
+        const clipMod = (r: ReturnType<typeof lodgingModule>) => {
+          for (const rm of r.rooms) {
+            if (rm.ring.every((p) => pointInRing(p, sh) || nearRing(p, sh))) continue;
+            const c = clipPolygon([...rm.ring], sh);
+            if (c.length < 3) continue;
+            rm.ring = c.map(rp);
+            rm.area = r4(Math.abs(areaOf(c)));
+          }
+          r.windows = r.windows.filter((w) => nearRing(w.at, sh, 0.3));
+          const room = r.rooms.find((rm) => rm.window && rm.kind !== 'bath');
+          if (room && facade && !r.windows.length) {
+            const k = sh.reduce((best, _, j) => { const a = sh[j]!, b = sh[(j + 1) % sh.length]!, d = sub(b, a), L = len(d); const s = L < 0.5 ? -9 : dot({ x: d.y / L, y: -d.x / L }, f.n); return s > best.s ? { j, s } : best; }, { j: -1, s: -9 }).j;
+            if (k >= 0) { const a = sh[k]!, b = sh[(k + 1) % sh.length]!, L = len(sub(b, a)); r.windows.push({ at: rp(mul(add(a, b), 0.5)), dir: mul(sub(b, a), 1 / L), width: Math.round(Math.min(1.5, L - 0.6) * 100) / 100 }); }
+          }
+        };
+        if (skew) {
+          clipMod(r);
+          // passt das Bett nach dem Beschnitt nicht mehr, wird das Modul ein Nebenraum (Wohnheim: Gemeinschaftsraum)
+          if (t !== 'service') {
+            const test = r.furniture.map((x) => ({ ...x }));
+            fitFurniture(r.rooms.map((x) => ({ ...x })), test);
+            if (!test.some((x) => x.type.startsWith('bett'))) { t = 'service'; r = lodgingModule(f, t, false, m.unit, facade); clipMod(r); }
+          }
+          // Wohnheimzimmer nach dem Beschnitt unter der Mindestfläche: Befund (BW VwV StuWo)
+          r.rooms.forEach((rm, k) => { if (rm.kind === 'student' && rm.area < STUDENT_ROOM_MIN - 1e-6 && !r.findings.some((x) => x.room === k)) r.findings.push({ kind: 'asrArea', at: rp(centroid(rm.ring)), room: k }); });
+          clipped = true;
+        }
         // Wohnheim: Reststücke ab 2,4 m Breite als Gemeinschaftsraum mit Küche und Esstisch
         if (t === 'service' && m.use === 'student' && f.W >= 2.4) {
           r.rooms[0]!.kind = 'common';
@@ -347,6 +382,7 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
         if (!other) continue;
         doors.push({ at: rp(mid), dir: e, width: Math.round(Math.min(2.0, L - 0.4) * 100) / 100, into: rp(o), kind: 'innen', smoke: true });
       }
+    if (clipped) fitFurniture(rooms, furniture);
     smokeSections(rooms, doors, findings);
     const walls = planarWalls(rooms, zones, coreQ, nb, doors);
     out.set(bi, { rooms, walls, doors, windows, furniture, findings, workplaces: 0 });
@@ -580,4 +616,15 @@ function lobbyFloor(groups: { m: Module; f: Frame }[][], coreQ: readonly V[][], 
     } else if (W >= 1.6) put(f, 'regal', T2, D / 2, f.ex, Math.min(2.0, D - 1.5), 0.4);
   }
   return { rooms, doors, windows, furniture, zones };
+}
+
+/** Punkt auf dem Rand eines Rings (Abstand ≤ tol) */
+function nearRing(p: V, r: readonly V[], tol = 0.03): boolean {
+  for (let k = 0; k < r.length; k++) {
+    const a = r[k]!, b = r[(k + 1) % r.length]!, d = sub(b, a), L2 = dot(d, d);
+    if (L2 < 1e-12) continue;
+    const t = Math.max(0, Math.min(1, dot(sub(p, a), d) / L2));
+    if (len(sub(p, add(a, mul(d, t)))) <= tol) return true;
+  }
+  return false;
 }

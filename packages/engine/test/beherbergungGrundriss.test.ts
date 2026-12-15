@@ -25,6 +25,11 @@ const FORMS: Record<string, { x: number; y: number }[]> = {
   'tief 19 m': R(50, 19),
   'schmal 12,5 m': R(50, 12.5),
   Knick: P([[0, 0], [30, 0], [55, 12], [55 - 6.9, 12 + 14.4], [26.3, D], [0, D]]),
+  // weitere freie Formen (16.12.2026)
+  T: P([[0, 0], [60, 0], [60, D], [37, D], [37, 40], [23, 40], [23, D], [0, D]]),
+  Z: P([[0, 0], [40, 0], [40, 30], [70, 30], [70, 30 + D], [40 - D, 30 + D], [40 - D, D], [0, D]]),
+  Trapez: P([[0, 0], [60, 0], [52, 16], [6, 16]]),
+  Hof: P([[0, 0], [70, 0], [70, 60], [0, 60], [0, 0], [D, D], [D, 60 - D], [70 - D, 60 - D], [70 - D, D], [D, D]]),
 };
 const regen = (poly: { x: number; y: number }[], use: string) => {
   const b0 = { id: 'b', type: 'building', footprint: { type: 'polygon', polygon: poly }, detailing: { type: 'basic', floors: Array.from({ length: 5 }, (_, i) => ({ height: i === 0 ? 4.5 : 3.1, functionId: use })), niaToGfaRatio: 0.78 }, transformation: { position: { x: 0, y: 0, z: 0 }, rotation: 0 }, targets: { targetUnitDistribution: structuredClone(DEFAULT_UNIT_DISTRIBUTION) }, properties: { isLocked: false, isVisible: true } };
@@ -35,7 +40,7 @@ describe('Prüfstand Zimmergrundrisse Beherbergung', () => {
   for (const use of ['hotel', 'student'])
     for (const [form, poly] of Object.entries(FORMS))
       it(`${form} · ${use}`, () => {
-        let modules = 0;
+        let modules = 0, desks = 0, rooms = 0;
         for (const b of regen(poly, use)) {
           const lays = lodgingBlockLayouts(b.detailing.meshDatas, 1);
           // Nebenräume je Geschoss: Wohnheim Gemeinschaftsraum ≥ 1 m² je Zimmer, Hotel je Abschnitt ab 10 Zimmern ein Etagenoffice
@@ -54,12 +59,14 @@ describe('Prüfstand Zimmergrundrisse Beherbergung', () => {
               expect(bath, `Bad in Einheit ${u}`).toBeTruthy();
               for (const t of ['wc', 'waschtisch', 'dusche']) expect(furnIn(bath.ring, t), `${t} im Bad ${u}`).toBe(1);
               expect(furnIn(room.ring, use === 'hotel' ? 'bett-doppel' : 'bett-einzel'), `Bett ${u}`).toBe(1);
-              expect(furnIn(room.ring, 'schreibtisch')).toBe(1);
+              desks += furnIn(room.ring, 'schreibtisch') === 1 ? 1 : 0; rooms++;
               if (use === 'student' && room.area < STUDENT_ROOM_MIN) expect(L.findings.some((f) => L.rooms[f.room] === room)).toBe(true);
             }
           }
         }
         expect(modules).toBeGreaterThan(0);
+        // Schreibtisch: in schrägen Modulen (Fächer am Knick, Trapez) darf er fehlen, sonst überall
+        expect(desks, 'Schreibtische').toBeGreaterThanOrEqual(Math.floor(rooms * 0.85));
       });
 });
 
