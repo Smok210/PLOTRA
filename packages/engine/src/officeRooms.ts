@@ -1413,17 +1413,35 @@ export function officeBlockLayouts(meshDatas: readonly MeshLike[], floor: number
   // Sanitärkerne irgendwo im Geschoss (Blockrand: Sanitärecken in der anderen Ringhälfte) – dann keine WC-Zellen zusätzlich
   const floorSanitary = [...per.values()].some((o) => o.sanitary.some(Boolean));
   const hh = isHochhausMeshes(meshDatas);
+  // Zentralkern K8 (Nutzer 15.12.2026: „Warum ist das Gebäude wie in der Hälfte zerschnitten?“): die Abschnittsfuge des Rings ist keine
+  // Wand durch die Büroflächen – nur der Flur bekommt dort Wand und Rauchschutztür (Rauchabschnitt)
+  const central = meshDatas.some((m) => m.properties.type === 'staircase' && (m.properties as { centralCore?: boolean }).centralCore);
   for (const bi of blocks) {
     const own = per.get(bi)!;
     const neighbours: OfficeNeighbour[] = [];
     for (const [bj, o] of per) {
       if (bj === bi) continue;
-      for (const z of o.zones) neighbours.push({ quad: z.quad, draw: bi < bj, kind: z.kind });
+      for (const z of o.zones) neighbours.push({ quad: z.quad, draw: bi < bj && !(central && z.kind !== 'Corridor'), kind: z.kind });
       for (const c of o.cores) neighbours.push({ quad: c, draw: false });
     }
     const axes = own.columns.map((c) => mul(c.reduce((q, p) => add(q, p), { x: 0, y: 0 }), 1 / c.length));
     const lay = officeFloorLayout(own.zones, own.cores, OFFICE_GRID, neighbours, undefined, axes, own.sanitary, fitOut, centre, floorSanitary, floor === 0 && bi === blocks[0], hh, own.lifts);
     if (own.columns.length) lay.columns = own.columns;
+    // Fuge zum Flur eines Abschnitts mit höherer Nummer (dieser Abschnitt zeichnet die Wand): Rauchschutztür über die Flurbreite,
+    // sonst endete der Flur an einer Wand (Zentralkern K8: Ringflur über die Abschnittsfuge)
+    if (central)
+      for (const r of lay.rooms.filter((x) => x.kind === 'corridor'))
+        for (let k = 0; k < r.ring.length; k++) {
+          const p0 = r.ring[k]!, p1 = r.ring[(k + 1) % r.ring.length]!;
+          const L = len(sub(p1, p0));
+          if (L < 1.2 || L > 3.5) continue;
+          const e = mul(sub(p1, p0), 1 / L), mid = mul(add(p0, p1), 0.5);
+          const o = [add(mid, { x: e.y * 0.2, y: -e.x * 0.2 }), add(mid, { x: -e.y * 0.2, y: e.x * 0.2 })].find((q) => !pointInRing(q, r.ring));
+          if (!o) continue;
+          const other = [...per.entries()].some(([bj, ob]) => bj > bi && ob.zones.some((z) => z.kind === 'Corridor' && pointInRing(o, z.quad)));
+          if (!other || lay.doors.some((d) => d.smoke && len(sub(d.at, mid)) < 0.3)) continue;
+          lay.doors.push({ at: mid, dir: e, width: Math.round(Math.min(2.0, L - 0.4) * 100) / 100, into: o, kind: 'innen', smoke: true });
+        }
     if (lay.rooms.length) out.set(bi, lay);
   }
   return out;

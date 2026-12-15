@@ -194,6 +194,16 @@ describe('Büro-Hochhaus mit Zentralkern K8', () => {
       // Büro: Flure zusammenhängend, ohne Kerben, an den Ecken offen bis zur Fassade (Eckeinheiten erreichbar)
       const ext = corridorsClean([...lays.values()].flatMap((L) => L.rooms).filter((r) => r.kind === 'corridor'));
       expect(Math.min(ext.w, ext.h)).toBeGreaterThan(Math.min(w, h) - 2);
+      // Abschnittsfuge (Nutzer 15.12.2026: „wie in der Hälfte zerschnitten“): keine Wand durch die Büroflächen, im Flur Rauchschutztüren
+      const smoke = [...lays.values()].flatMap((L) => L.doors).filter((d) => d.smoke);
+      expect(smoke.length).toBeGreaterThanOrEqual(2);
+      const drawn = [...lays.values()].flatMap((L) => L.walls).filter((x: any) => x.kind === 'innen');
+      const workQ = [...lays.values()].flatMap((L) => L.rooms).filter((r) => r.kind !== 'corridor' && r.kind !== 'wc');
+      const mid = (x: any) => ({ x: (x.a.x + x.b.x) / 2, y: (x.a.y + x.b.y) / 2 });
+      const inside = (p: { x: number; y: number }, ring: { x: number; y: number }[]) => { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const a = ring[i]!, b2 = ring[j]!; if ((a.y > p.y) !== (b2.y > p.y) && p.x < ((b2.x - a.x) * (p.y - a.y)) / (b2.y - a.y) + a.x) c = !c; } return c; };
+      // eine gezeichnete Innenwand, deren beide Seiten Büroflächen verschiedener Abschnitte sind, gibt es nicht (Fuge virtuell)
+      const across = drawn.filter((x: any) => { const m = mid(x); const d = { x: x.b.x - x.a.x, y: x.b.y - x.a.y }; const L = Math.hypot(d.x, d.y) || 1; const n = { x: -d.y / L * 0.3, y: d.x / L * 0.3 }; const A = workQ.filter((r) => inside({ x: m.x + n.x, y: m.y + n.y }, r.ring)), B = workQ.filter((r) => inside({ x: m.x - n.x, y: m.y - n.y }, r.ring)); return A.length && B.length && Math.floor(A[0]!.unit / 1000) !== Math.floor(B[0]!.unit / 1000); });
+      expect(across).toEqual([]);
       // Bruttofläche je Geschoss = ganze Platte (Kern eingeschlossen)
       const gfa = b.detailing.meshDatas.filter((m: any) => m.properties.type === 'GFA' && m.properties.floorIndex === 3).reduce((t: number, m: any) => t + m.properties.grossFloorArea, 0);
       expect(Math.abs(gfa - w * h) / (w * h)).toBeLessThan(0.03);
