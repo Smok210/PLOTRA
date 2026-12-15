@@ -961,7 +961,8 @@ function ringFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: number
     const quad = (k: number) => [a[k], a[(k + 1) % n], b[(k + 1) % n], b[k]];
     const forced = [...angs.map((g, i) => (g > 75 ? -1 : street((i - 1 + n) % n) ? i : (i - 1 + n) % n)).filter((k) => k >= 0), ...a.map((_, k) => (fase(k) ? k : -1)).filter((k) => k >= 0)];
     if (forced.some((k) => street(k) && !fase(k))) continue;
-    for (const gaps of forced.length === 1 && chamfer.size ? [1, 2, 3, 4] : [2, 3, 4]) {
+    // eine Fuge (Freiraumjury B, R10: rund nur 26 % gefasst): der Ring schließt sich bis auf die Fuge, der Zugang läuft durchs EG
+    for (const gaps of (forced.length === 1 && chamfer.size) || !forced.length ? [1, 2, 3, 4] : [2, 3, 4]) {
       if (n < gaps * 2 + 1 - (chamfer.size ? gaps : 0) || forced.length > gaps) continue;
       for (let off = 0; off < (forced.length ? 1 : n); off++) {
         const drop = new Set(forced.length ? forced : Array.from({ length: gaps }, (_, g) => (off + Math.round((g * n) / gaps)) % n));

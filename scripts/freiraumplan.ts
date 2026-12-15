@@ -282,6 +282,7 @@ export function freiraumPlan(
   let sunTerrace: P | null = null;
   let terraceText = '';
   let southOpen: { c: P; r: number } | null = null;
+  let ringAt: { c: P; R: number } | null = null;
   const mSp = spaces.find((x) => x.kind === 'mitte');
   // Hauptachse und Streckung der Zone
   let cx = 0, cy = 0, cn = 0;
@@ -616,6 +617,7 @@ export function freiraumPlan(
       markBand(ring, 3, reserve);
       for (let i = 0; i < 360; i += Math.max(6, Math.round((360 * 6) / (2 * Math.PI * (R + 3.5))))) { const a = (i * Math.PI) / 180; for (const rr of [R + 3.5, R - 3.5]) { const t = { x: c.x + rr * Math.cos(a), y: c.y + rr * Math.sin(a) }; const k = cellOf(t); if (k >= 0 && g[k] === 1 && dB[k] >= 3 && dE[k] >= 2) { ideaTrees.push(t); break; } } } // außen, sonst innen am Ring (Jury B: Ring schließt den Raum)
       for (let k = 0; k < N; k++) if (g[k] === 1 && Math.hypot(at(k).x - c.x, at(k).y - c.y) < R - 2.5) reserve[k] = 1;
+      ringAt = { c, R };
       ideaLabels.push({ p: { x: c.x, y: c.y + R * 0.45 }, t: 'Rundwiese' });
       ideaText.push(`Die Häuser bilden eine Rundform – der Freiraum antwortet mit einem Ring: ein Weg von ${fmt0(2 * Math.PI * R)} m mit Baumring ({BAEUME} Bäume) um eine runde Wiese`);
       ideaText.push(`(Ø ${fmt0(2 * R)} m), die frei bleibt. Spiel, Gemeinschaft und Gärten liegen außen am Ring, alle Hauseingänge schließen an ihn an.`);
@@ -881,6 +883,8 @@ export function freiraumPlan(
     const okPlay = (k: number) => { if (relax) return true; const p = at(k); for (const [dx, dy] of [[r + 1.5, 0], [-r - 1.5, 0], [0, r + 1.5], [0, -r - 1.5], [0, 0], [0.7 * r, 0.7 * r], [-0.7 * r, 0.7 * r], [0.7 * r, -0.7 * r], [-0.7 * r, -0.7 * r]]) { const m = cellOf({ x: p.x + dx, y: p.y + dy }); if (m >= 0 && (reserve[m] || (fuge && axis[m]))) return false; } return true; };
     for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 8 + r && dE[k] >= r + 6 && !onPath[k] && !paved[k] && okPlay(k)) { const pk = at(k); if (ideaKind === 'obst' && address && Math.hypot(pk.x - address.x, pk.y - address.y) < 15 + r) continue; const sc = (ideaKind === 'obst' ? -0.08 * dB[k] + (address ? 0.02 * Math.hypot(pk.x - address.x, pk.y - address.y) : 0) : 0.02 * Math.min(dB[k], 20)) + sunH[k] - (ideaKind === 'obst' ? 0 : 0.04) * Math.hypot(pk.x - ref.x, pk.y - ref.y) * (sunTerrace ? 8 : playHint ? 3 : 1); if (sc > bs) { bs = sc; best = k; } }
     if (best < 0) for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 4 + r && dE[k] >= r + 3 && !paved[k] && okPlay(k)) { const sc = sunH[k] + 0.02 * dB[k] - ((ideaKind === 'anger' || sunTerrace) && playHint ? 0.12 * Math.hypot(at(k).x - playHint.x, at(k).y - playHint.y) : 0); if (sc > bs) { bs = sc; best = k; } }
+    // Rundhof: außen am Ring, gern in der besonnten Südöffnung – nie auf der Rundwiese (Ring mit einer Fuge, Jury B R10)
+    if (best < 0 && ringAt) { const ra = ringAt; for (let k = 0; k < N; k++) { if (label[k] !== mitteId || dB[k] < 3 + r || dE[k] < r + 3 || paved[k] || onPath[k]) continue; const pk = at(k); if (Math.hypot(pk.x - ra.c.x, pk.y - ra.c.y) < ra.R + 3 + r) continue; const offAxis = address ? segD(pk, address, ra.c) : 99; if (offAxis < r + 2) continue; /* Sichtachse Adresse → Rundwiese frei (Jury A) */ const sc = sunH[k] + 0.02 * dB[k] - (address ? 0.02 * Math.max(0, 20 - Math.hypot(pk.x - address.x, pk.y - address.y)) : 0); if (sc > bs) { bs = sc; best = k; } } }
     // kleine Mitte: Kleinkinderspiel ≥ 1 m von der Grenze
     if (best < 0) for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 3 + r && dE[k] >= r + 1 && okPlay(k)) { const sc = sunH[k] + 0.02 * dB[k]; if (sc > bs) { bs = sc; best = k; } }
     // Idee lässt keinen Platz: am Rand der freigehaltenen Fläche, so nah am Rand wie möglich
@@ -1241,6 +1245,35 @@ export function freiraumPlan(
   }
   for (let i = 0; i < ideaText.length; i++) ideaText[i] = keptObst >= 10 ? ideaText[i].replace('{BAEUME}', String(ideaKind === 'obst' ? keptObst : keptIdea)) : ideaText[i].replace(/\{BAEUME\} Obstbäume im 12-m-Raster( rings um eine freie Festwiese| auf der Wiese)?/, `ein Obsthain aus ${keptObst} Bäumen`).replace('{BAEUME}', String(keptIdea));
   if (fuge) ideaText.push(`Zur Straße öffnet sich der Hof in einer ${fmt0(fuge.w)} m breiten Fuge: ein Platz von ${fmt0(fuge.d)} m Tiefe ist die Adresse, die Achse dahinter bleibt frei und führt den Blick bis auf die Wiese.`);
+  // Ringenden als Köpfe (Städtebaujury A, Ring mit einer Fuge): an beiden Enden der Öffnung ein öffentliches EG
+  if (ringAt && !heads.length) {
+    const ra = ringAt;
+    const builtAt = (rr: number, th: number) => { const k = cellOf({ x: ra.c.x + rr * Math.cos(th), y: ra.c.y + rr * Math.sin(th) }); return k >= 0 && g[k] === 2; };
+    let rb = 0, bf = 0;
+    for (let rr = ra.R + 4; rr <= ra.R + 30; rr += 1) { let n = 0; for (let i = 0; i < 360; i++) if (builtAt(rr, (i * Math.PI) / 180)) n++; if (n > bf) { bf = n; rb = rr; } }
+    if (bf >= 200 && bf < 355) {
+      // größter freier Bogen = Öffnung; ihre Enden tragen die Köpfe
+      const fr = Array.from({ length: 360 }, (_, i) => !builtAt(rb, (i * Math.PI) / 180));
+      let bs0 = -1, bl = 0;
+      for (let i = 0; i < 360; i++) { if (!fr[i] || fr[(i + 359) % 360]) continue; let l = 0; while (l < 360 && fr[(i + l) % 360]) l++; if (l > bl) { bl = l; bs0 = i; } }
+      if (bs0 >= 0) {
+        const d0 = 12;
+        for (const [name, deg, sg] of [['Café', bs0 - 1, -1], ['Kita', bs0 + bl, 1]] as const) {
+          const th = ((deg + sg * (4 / rb) * (180 / Math.PI)) * Math.PI) / 180;
+          const c0 = { x: ra.c.x + rb * Math.cos(th), y: ra.c.y + rb * Math.sin(th) };
+          // nach dem Haus ausrichten: Hauszellen um den Punkt, Hauptachse = Längsrichtung des Ringarms
+          let sx = 0, sy = 0, sn = 0; const pts: P[] = [];
+          for (let k = 0; k < N; k++) if (g[k] === 2) { const p = at(k); if (Math.hypot(p.x - c0.x, p.y - c0.y) < 9) { pts.push(p); sx += p.x; sy += p.y; sn++; } }
+          if (sn < 20) continue;
+          const cc = { x: sx / sn, y: sy / sn };
+          let xx = 0, yy = 0, xy = 0; for (const p of pts) { xx += (p.x - cc.x) ** 2; yy += (p.y - cc.y) ** 2; xy += (p.x - cc.x) * (p.y - cc.y); }
+          const ang = 0.5 * Math.atan2(2 * xy, xx - yy);
+          const t = { x: Math.cos(ang), y: Math.sin(ang) }, n = { x: -t.y, y: t.x };
+          heads.push({ c: cc, t, n, d: d0, name });
+        }
+      }
+    }
+  }
   if (heads.length) ideaText.push('Die beiden Köpfe an der Fuge haben ein öffentliches Erdgeschoss – Café und Kita öffnen sich auf den Platz und machen ihn zum Treffpunkt des Viertels; die Wohnungen beginnen erst darüber.');
   if (kitaG) ideaText.push(`Die Kita hat ihren eingezäunten Garten (${fmt0(kitaG.m2)} m²) im Hof gleich hinter dem Kopf – neben der Achse, nicht auf dem Platz.`);
   if (swales.length > 1 && rills.length) ideaText.push(`Regenwasser als Zug: ${rills.length} offene ${rills.length === 1 ? 'Rinne führt' : 'Rinnen führen'} das Dachwasser von den Fassaden durch ${swales.length - 1} ${swales.length === 2 ? 'Mulde' : 'Mulden'} in eine Senke, ohne Wege zu queren.`);
