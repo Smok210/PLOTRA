@@ -560,7 +560,7 @@ export function freiraumPlan(
     }
     if (bestId >= 0) {
       const ra = sizes.get(bestId)! * cell * cell;
-      const cap = Math.min(12, Math.max(4, Math.round((0.3 * ra) / 20)));
+      const cap = Math.min(16, Math.max(4, Math.round((0.3 * ra) / 20)));
       let n = 0, cx = 0, cy = 0;
       // als ein Garten: Beete um den Schwerpunkt der sonnigen Fläche, nicht über den Randraum verstreut
       const cand: number[] = [];
@@ -568,7 +568,8 @@ export function freiraumPlan(
       const mc = cand.reduce((t, k) => ({ x: t.x + at(k).x / cand.length, y: t.y + at(k).y / cand.length }), { x: 0, y: 0 });
       const seed = at(cand.reduce((b, k) => (Math.hypot(at(k).x - mc.x, at(k).y - mc.y) < Math.hypot(at(b).x - mc.x, at(b).y - mc.y) ? k : b)));
       cand.sort((a, b) => Math.hypot(at(a).x - seed.x, at(a).y - seed.y) - Math.hypot(at(b).x - seed.x, at(b).y - seed.y));
-      for (const k of cand) { if (n >= cap) break; const p = at(k); if (beds.every((b) => Math.hypot(b.x - p.x, b.y - p.y) >= 4.5)) { beds.push(p); n++; cx += p.x; cy += p.y; } }
+      /* dichter (Jury B R16, stumpf-eck: „4 Beete sind kein Garten“): 3,5 m Raster, Beete mit Gang dazwischen */
+      for (const k of cand) { if (n >= cap) break; const p = at(k); if (beds.every((b) => Math.hypot(b.x - p.x, b.y - p.y) >= 3.5)) { beds.push(p); n++; cx += p.x; cy += p.y; } }
       if (n >= 4) {
         const c = { x: cx / n, y: cy / n };
         for (let k = 0; k < N; k++) if (label[k] === bestId && Math.hypot(at(k).x - c.x, at(k).y - c.y) < 9) { reserve[k] = 1; noSwale[k] = 1; }
@@ -812,9 +813,32 @@ export function freiraumPlan(
   if (streetPts.length) {
     let bi = 0;
     streetOf.forEach((st, i) => { if (Math.hypot(st.b.x - st.a.x, st.b.y - st.a.y) > Math.hypot(streetOf[bi].b.x - streetOf[bi].a.x, streetOf[bi].b.y - streetOf[bi].a.y)) bi = i; });
-    const sp = streetPts[bi];
+    let sp = streetPts[bi];
+    /* Fahnengrundstück (Städtebaujury A, fahne): ist die Straße kurz (< 15 m) und führt ein schmaler Stiel nach innen, rückt der
+       Adressplatz an das innere Ende des Stiels vor die Öffnung; an der Straße bleibt ein Torzeichen (Baumpaar) */
+    let stem = 0;
+    {
+      const st0 = streetOf[bi], L0 = Math.hypot(st0.b.x - st0.a.x, st0.b.y - st0.a.y) || 1;
+      if (L0 < 15) {
+        const t0 = { x: (st0.b.x - st0.a.x) / L0, y: (st0.b.y - st0.a.y) / L0 };
+        let n0 = { x: -t0.y, y: t0.x };
+        const probeIn = (d: number) => cellOf({ x: sp.x + d * n0.x, y: sp.y + d * n0.y });
+        if (probeIn(5) < 0 || g[probeIn(5)] === 0) n0 = { x: -n0.x, y: -n0.y };
+        const widthAt = (d: number) => { const c = { x: sp.x + d * n0.x, y: sp.y + d * n0.y }; let w = 0; for (const sg of [-1, 1]) { let u = 0; while (u < 40) { const k = cellOf({ x: c.x + sg * (u + 0.5) * t0.x, y: c.y + sg * (u + 0.5) * t0.y }); if (k < 0 || g[k] !== 1) break; u += 0.5; } w += u; } return w; };
+        let d = 4;
+        while (d < 120 && widthAt(d) < 2 * L0 + 6) d += 1;
+        if (d >= 20 && d < 120) {
+          for (const sg of [-1, 1]) { const q = { x: sp.x + 3 * n0.x + sg * 3.5 * t0.x, y: sp.y + 3 * n0.y + sg * 3.5 * t0.y }; const k = cellOf(q); if (k >= 0 && g[k] === 1) ideaTrees.push(q); }
+          /* Gasse statt Rasenstreifen (Jury B R16): eine Baumreihe längs des Wohnwegs, auf der breiteren Seite */
+          for (let dd = 9; dd <= d - 8; dd += 8) for (const sg of [1, -1]) { const q = { x: sp.x + dd * n0.x + sg * (L0 / 2 - 2.5) * t0.x, y: sp.y + dd * n0.y + sg * (L0 / 2 - 2.5) * t0.y }; const k = cellOf(q); if (k >= 0 && g[k] === 1 && dB[k] >= 2) { ideaTrees.push(q); break; } }
+          sp = { x: sp.x + (d - 4) * n0.x, y: sp.y + (d - 4) * n0.y };
+          stem = d;
+        }
+      }
+    }
     let n = 0;
     for (let k = 0; k < N; k++) if (g[k] === 1 && !reserve[k] && Math.hypot(at(k).x - sp.x, at(k).y - sp.y) < 7 && dB[k] >= 0.8) { paved[k] = 1; n++; }
+    if (stem && n * cell * cell >= 20) ideaText.push(`Der ${fmt0(stem)} m lange Stiel ist der Wohnweg; eine Baumreihe macht ihn zur Gasse, der Adressplatz liegt an seinem inneren Ende vor der Öffnung, an der Straße markiert ein Baumpaar das Tor.`);
     if (n * cell * cell >= 20) {
       address = sp;
       for (let k = 0; k < N; k++) if (Math.hypot(at(k).x - sp.x, at(k).y - sp.y) < 10) noSwale[k] = 1;
@@ -1227,7 +1251,7 @@ export function freiraumPlan(
         const seed = at(cand.reduce((b, k) => (Math.hypot(at(k).x - mc.x, at(k).y - mc.y) < Math.hypot(at(b).x - mc.x, at(b).y - mc.y) ? k : b)));
         cand.sort((a, b) => Math.hypot(at(a).x - seed.x, at(a).y - seed.y) - Math.hypot(at(b).x - seed.x, at(b).y - seed.y));
         let n2 = 0; const placed: P[] = [];
-        for (const k of cand) { if (n2 >= cg.n) break; const p = at(k); if (Math.hypot(p.x - seed.x, p.y - seed.y) > 11) break; if ([...beds, ...placed].every((b) => Math.hypot(b.x - p.x, b.y - p.y) >= 4.5)) { placed.push(p); n2++; } }
+        for (const k of cand) { if (n2 >= cg.n) break; const p = at(k); if (Math.hypot(p.x - seed.x, p.y - seed.y) > 14) break; if ([...beds, ...placed].every((b) => Math.hypot(b.x - p.x, b.y - p.y) >= 3.5)) { placed.push(p); n2++; } }
         if (n2 >= 4) {
           beds.push(...placed);
           const c2 = placed.reduce((t, p) => ({ x: t.x + p.x / n2, y: t.y + p.y / n2 }), { x: 0, y: 0 });
