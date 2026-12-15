@@ -1029,7 +1029,7 @@ export function freiraumPlan(
     const need = 0.1 * roof, have = swales.reduce((t, w) => t + Math.PI * w.rx * w.ry, 0);
     if ((ideaKind === 'anger' || ideaKind === 'rund' || ideaKind === 'obst') && have < 0.5 * need) {
       let resA = 0; for (let k = 0; k < N; k++) if (reserve[k] && !paved[k] && g[k] === 1) resA += cell * cell;
-      let A = Math.min(0.5 * need - have, 0.35 * resA);
+      let A = Math.min(0.52 * need - have, 0.35 * resA);
       const ok = (p: P, rx: number, ry: number) => { for (let t = 0; t < 12; t++) { const w = (t / 12) * 2 * Math.PI; const m = cellOf({ x: p.x + Math.cos(w) * rx, y: p.y + Math.sin(w) * ry }); if (m < 0 || !reserve[m] || paved[m] || g[m] !== 1) return false; } return !(play && Math.hypot(play.c.x - p.x, play.c.y - p.y) < play.r + Math.max(rx, ry) + 3) && !swales.some((w) => Math.hypot(w.c.x - p.x, w.c.y - p.y) < w.rx + rx + 2); };
       while (A >= 40) {
         const rx = Math.sqrt(A / Math.PI) * 1.3, ry = A / (Math.PI * rx);
@@ -1142,7 +1142,47 @@ export function freiraumPlan(
       if (hit) rills.splice(i, 1);
     }
   }
-  const uses = { gardens, play: play ? Math.PI * play.r * play.r : 0, trees: trees.length, units, bins: svc.filter((x) => x.kind === 'muell').length, binsIn: indoorBins.length, bikes: 2 * units, fire: fire.length, fireOk: fireArea.length, hofWege: hofWege.length, terrace: terrace ? 60 : 0, swale: swales.reduce((t, w) => t + Math.PI * w.rx * w.ry, 0), swaleNeed: 0.1 * roof };
+  // Sickerstreifen (Jury B, R10: Rigole höchstens 50 % auch bei Hofweg, Quartiersweg, Gartenhof): ein flacher,
+  // bepflanzter Streifen 2,5–4,5 m neben den Hofwegen nimmt Dachwasser auf, bis Mulden + Streifen die Hälfte decken
+  const strip: number[] = [];
+  {
+    const need = 0.1 * roof, have = swales.reduce((t, w) => t + Math.PI * w.rx * w.ry, 0);
+    if (have < 0.5 * need) {
+      const wp: P[] = [...hofWege.flat(), ...ideaPaths.flatMap((ip) => ip.pts)];
+      const cand: { k: number; d: number }[] = [];
+      for (let k = 0; k < N; k++) {
+        const kd = kindAt(k);
+        if (g[k] !== 1 || !(kd === 'mitte' || kd === 'rand' || kd === 'rest') || onPath[k] || paved[k] || garden[k] || reserve[k] || noSwale[k] || dB[k] < 2.5 || dE[k] < 1.5) continue;
+        const p = at(k);
+        let d = Infinity; for (const q of wp) { const e = Math.hypot(q.x - p.x, q.y - p.y); if (e < d) d = e; }
+        if (d < 2 || d > 6) continue;
+        if (play && Math.hypot(play.c.x - p.x, play.c.y - p.y) < play.r + 2) continue;
+        if (swales.some((w) => ((p.x - w.c.x) / (w.rx + 1)) ** 2 + ((p.y - w.c.y) / (w.ry + 1)) ** 2 <= 1)) continue;
+        if (beds.some((b) => Math.hypot(b.x - p.x, b.y - p.y) < 2.5) || trees.some((t) => Math.hypot(t.x - p.x, t.y - p.y) < 2) || fireArea.some((a) => Math.abs(a.x - p.x) < 7.5 && Math.abs(a.y - p.y) < 5)) continue;
+        if (address && Math.hypot(address.x - p.x, address.y - p.y) < 8) continue;
+        if (terrace && Math.abs(terrace.c.x - p.x) < terrace.w / 2 + 1.5 && Math.abs(terrace.c.y - p.y) < terrace.h / 2 + 1.5) continue;
+        cand.push({ k, d: sunH[k] });
+      }
+      cand.sort((a, b) => a.d - b.d); // zuerst im Schatten – dort wächst ohnehin kein Rasen
+      // als zusammenhängendes Band wachsen lassen (nicht verstreute Zellen)
+      const inC = new Set(cand.map((c) => c.k)), taken = new Set<number>();
+      let a = have;
+      const done = () => a >= 0.5 * need && strip.length * cell * cell >= 20;
+      for (const seed of cand) {
+        if (done()) break;
+        if (taken.has(seed.k)) continue;
+        const q = [seed.k]; taken.add(seed.k);
+        for (let h = 0; h < q.length && !done(); h++) {
+          const k = q[h]; strip.push(k); a += cell * cell;
+          const i = k % nx, j = (k / nx) | 0;
+          for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) { const m = (j + dj) * nx + i + di; if (i + di >= 0 && i + di < nx && inC.has(m) && !taken.has(m)) { taken.add(m); q.push(m); } }
+        }
+      }
+      if (strip.length * cell * cell < 20) strip.length = 0;
+      else ideaText.push(`Ein bepflanzter Sickerstreifen (${fmt0(strip.length * cell * cell)} m²) neben den Hofwegen nimmt weiteres Dachwasser auf – Mulden und Streifen tragen zusammen mindestens die Hälfte, die Rigole den Rest.`);
+    }
+  }
+  const uses = { gardens, play: play ? Math.PI * play.r * play.r : 0, trees: trees.length, units, bins: svc.filter((x) => x.kind === 'muell').length, binsIn: indoorBins.length, bikes: 2 * units, fire: fire.length, fireOk: fireArea.length, hofWege: hofWege.length, terrace: terrace ? 60 : 0, swale: swales.reduce((t, w) => t + Math.PI * w.rx * w.ry, 0) + strip.length * cell * cell, swaleNeed: 0.1 * roof };
 
   // Zeichnung
   const keptIdea = ideaTrees.filter((t) => trees.includes(t)).length;
@@ -1309,6 +1349,7 @@ export function freiraumPlan(
   for (let k = 0; k < N; k++) if (paved[k]) { const p = at(k); out.push(`<rect x="${X(p.x - cell / 2)}" y="${Y(p.y + cell / 2)}" width="${cell}" height="${cell}" fill="#e3dccb"/>`); }
   if (terrace) out.push(`<rect x="${X(terrace.c.x - terrace.w / 2)}" y="${Y(terrace.c.y + terrace.h / 2)}" width="${terrace.w}" height="${terrace.h}" fill="#e8e2d2" stroke="#b9ae92" stroke-width="0.3"/><text x="${X(terrace.c.x)}" y="${Y(terrace.c.y)}" font-size="1.8" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" fill="#123">Gemeinschaft</text>`);
   for (const r of rills) out.push(`<polyline points="${r.map((p) => `${X(p.x)},${Y(p.y)}`).join(' ')}" fill="none" stroke="#4a8aa3" stroke-width="0.7" stroke-dasharray="1.6 0.6" stroke-linecap="round"/>`);
+  for (const k of strip) { const p = at(k); out.push(`<rect x="${X(p.x - cell / 2)}" y="${Y(p.y + cell / 2)}" width="${cell}" height="${cell}" fill="#a8cfdc"/>`); }
   for (const swale of swales.filter((w) => w.flat)) out.push(`<ellipse cx="${X(swale.c.x)}" cy="${Y(swale.c.y)}" rx="${swale.rx.toFixed(1)}" ry="${swale.ry.toFixed(1)}" fill="#9cc7d8" fill-opacity="0.35" stroke="#4a8aa3" stroke-width="0.3" stroke-dasharray="1.2 0.8"/><text x="${X(swale.c.x)}" y="${Y(swale.c.y - swale.ry + 2)}" font-size="2" text-anchor="middle" font-family="sans-serif" fill="#123">Flutwiese (20 cm)</text>`);
   for (const swale of swales.filter((w) => !w.flat)) out.push(`<ellipse cx="${X(swale.c.x)}" cy="${Y(swale.c.y)}" rx="${swale.rx.toFixed(1)}" ry="${swale.ry.toFixed(1)}" fill="#9cc7d8" stroke="#4a8aa3" stroke-width="0.3"/><text x="${X(swale.c.x)}" y="${Y(swale.c.y)}" font-size="2" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" fill="#123">${swale === swales.reduce((b, w) => (w.rx * w.ry > b.rx * b.ry ? w : b), swales[0]) && swales.length > 1 ? 'Senke' : 'Mulde'}</text>`);
   for (const h of hedge) out.push(`<rect x="${X(h.x - 0.8 * cell)}" y="${Y(h.y + 0.8 * cell)}" width="${1.6 * cell}" height="${1.6 * cell}" fill="#2f5a2a"/>`);
