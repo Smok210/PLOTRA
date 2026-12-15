@@ -1096,7 +1096,8 @@ export function freiraumPlan(
     const cg = commGarden as { c: P; n: number; area: number };
     const left = beds.filter((b) => Math.hypot(b.x - cg.c.x, b.y - cg.c.y) < 16).length;
     const ti = ideaText.findIndex((t) => t.includes('wird Gemeinschaftsgarten'));
-    if (left < 4) { for (let i = beds.length - 1; i >= 0; i--) if (Math.hypot(beds[i].x - cg.c.x, beds[i].y - cg.c.y) < 16) beds.splice(i, 1); if (ti >= 0) ideaText.splice(ti, 1); const li = ideaLabels.findIndex((l) => l.t === 'Gemeinschaftsgarten'); if (li >= 0) ideaLabels.splice(li, 1); }
+    const fwIn = fireArea.some((a) => Math.hypot(a.x - cg.c.x, a.y - cg.c.y) < 12); // Jury B R9: Aufstellfläche nie im Garten
+    if (left < 4 || fwIn) { for (let i = beds.length - 1; i >= 0; i--) if (Math.hypot(beds[i].x - cg.c.x, beds[i].y - cg.c.y) < 16) beds.splice(i, 1); if (ti >= 0) ideaText.splice(ti, 1); const li = ideaLabels.findIndex((l) => l.t === 'Gemeinschaftsgarten'); if (li >= 0) ideaLabels.splice(li, 1); }
     else if (ti >= 0) ideaText[ti] = ideaText[ti].replace(`${cg.n} Hochbeete`, `${left} Hochbeete`);
   }
   // Bäume nicht auf Wegen, Zufahrten, Aufstellflächen, Gemeinschaftsfläche
@@ -1206,7 +1207,13 @@ export function freiraumPlan(
   if (mSp && mitteId !== undefined && mSp.framed < 0.6) {
     const inSouth = (p: P, pad: number) => southOpen !== null && Math.hypot(p.x - southOpen.c.x, p.y - southOpen.c.y) < southOpen.r + pad;
     let openN = 0;
-    for (let k = 0; k < N; k++) if (label[k] === mitteId && dE[k] <= 1 && dB[k] >= 3 && !inSouth(at(k), 0)) openN++;
+    // ganze offene Kante der Mitte (wie mSp.framed: Nachbar weder Mitte noch Haus), nicht nur die Grundstücksgrenze –
+    // sonst zählt eine Lücke zum Randraum als gefasst (stumpf-eck: 100 %)
+    for (let k = 0; k < N; k++) {
+      if (label[k] !== mitteId) continue;
+      const i = k % nx, j = (k / nx) | 0;
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ii = i + di, jj = j + dj; const m = ii < 0 || jj < 0 || ii >= nx || jj >= ny ? -1 : jj * nx + ii; if (m < 0 || (label[m] !== mitteId && g[m] !== 2)) { openN++; break; } }
+    }
     const blocked = (p: P, pad: number) => swales.some((w) => ((p.x - w.c.x) / (w.rx + pad)) ** 2 + ((p.y - w.c.y) / (w.ry + pad)) ** 2 <= 1) || (play !== null && Math.hypot(p.x - play.c.x, p.y - play.c.y) < play.r + pad + 1) || fireArea.some((a) => Math.abs(a.x - p.x) < 7 + pad && Math.abs(a.y - p.y) < 4.5 + pad) || beds.some((b) => Math.hypot(b.x - p.x, b.y - p.y) < 2.5 + pad) || (terrace !== null && Math.abs(terrace.c.x - p.x) < terrace.w / 2 + pad && Math.abs(terrace.c.y - p.y) < terrace.h / 2 + pad);
     let covered = 0;
     for (let k = 0; k < N; k++) if (label[k] === mitteId && dE[k] >= 3 && dE[k] < 4 && dB[k] >= 4 && !onPath[k] && !paved[k] && !garden[k] && !inSouth(at(k), 2) && !blocked(at(k), 1)) { hedge.push(at(k)); covered++; }
@@ -1214,9 +1221,13 @@ export function freiraumPlan(
     let added = 0;
     for (const k of ring) { const p = at(k); if (blocked(p, 2.5)) continue; if (trees.every((t) => Math.hypot(t.x - p.x, t.y - p.y) >= 8)) { trees.push(p); added++; } }
     const share = openN ? Math.min(1, covered / openN) : 0;
-    if (share >= 0.35) {
-      greenFramed = mSp.framed + (1 - mSp.framed) * share;
-      ideaText.push(`Wo keine Hauswand die Mitte fasst, tut es eine Hecke mit ${added} Bäumen in Reihe – die Mitte ist damit zu ${Math.round(greenFramed * 100)} % gefasst (Häuser ${Math.round(mSp.framed * 100)} %), ohne den Blick zu verstellen.`);
+    // Zählregel Jury B (R9): grüne Kante zählt nur mit Bäumen (1 je 8 m Kante), dann halb, höchstens +25 Punkte;
+    // ausgewiesen wird die Hausfassung, die grüne Kante nur als Zusatz
+    const treeRate = covered ? Math.min(1, (added * 8) / covered) : 0;
+    const credit = Math.min(0.25, 0.5 * (1 - mSp.framed) * share * treeRate);
+    if (share >= 0.35 && added >= 3) {
+      greenFramed = mSp.framed + credit;
+      ideaText.push(`Wo keine Hauswand die Mitte fasst, säumt sie eine Hecke mit ${added} Bäumen in Reihe – eine grüne Kante, die den Blick nicht verstellt.`);
     } else { for (let i = 0; i < added; i++) trees.pop(); hedge.length = 0; }
   }
   uses.trees = trees.length;
@@ -1302,7 +1313,7 @@ export function freiraumPlan(
   const m = spaces.find((s) => s.kind === 'mitte');
   const sunAll = spaces.filter((s) => s.kind !== 'vorzone').reduce((t, s) => t + s.sun2h * s.area, 0) / Math.max(1, spaces.filter((s) => s.kind !== 'vorzone').reduce((t, s) => t + s.area, 0));
   const foot1 = `${opts.title ?? ''} · Freifläche ${fmt(free)} m² (${Math.round((free / zoneArea) * 100)} %)`;
-  const foot2 = `Mitte ${m ? `${fmt(m.area)} m², Ø ${fmt(m.dia)} m, Fassung ${Math.round(m.framed * 100)} %${greenFramed > m.framed + 0.01 ? ` (mit Hecke ${Math.round(greenFramed * 100)} %)` : ''}` : '–'} · Sonne ≥ 2 h am 21.3.: ${Math.round(sunAll * 100)} % der Gartenflächen (BRE ≥ 50 %)`;
+  const foot2 = `Mitte ${m ? `${fmt(m.area)} m², Ø ${fmt(m.dia)} m, Fassung ${Math.round(m.framed * 100)} %${greenFramed > m.framed + 0.01 ? ` + grüne Kante ${Math.round((greenFramed - m.framed) * 100)} Pkt.` : ''}` : '–'} · Sonne ≥ 2 h am 21.3.: ${Math.round(sunAll * 100)} % der Gartenflächen (BRE ≥ 50 %)`;
   const foot3 = `Mietergärten ${fmt(uses.gardens)} m², Spielplatz ${fmt(uses.play)} m², ${uses.trees} Bäume · Mitte von ${access.reached}/${access.streets} Straßen erreichbar (Wege ≥ 5 m${access.gates ? `, ${access.gates} Durchgang EG` : ''})`;
   const fs = Math.min(3, W / 70);
   out.push(`<text x="${pad}" y="${(ny * cell + 2 * pad + head + 6).toFixed(1)}" font-size="${fs.toFixed(2)}" font-family="sans-serif">${foot1}</text>`);
