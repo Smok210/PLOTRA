@@ -1220,20 +1220,28 @@ function generateZone(
     const r = withSite(site, inputs.volumePriority, fh, () => ensembleOf(polyLocal, inputs, site, alignPolys, trees));
     // höchstens ein Vieleck (Kopf, 15.12.2026): es entsteht wie im Kopfpfad als Solitär, der Rest des Ensembles dahinter
     const usable = r.ensembles.filter((e) => e.houses.filter((h) => h.kind === 'polygon').length <= 1 && e.houses.every((h) => h.kind === 'polygon' || h.kind === 'point' || h.points.length >= 2));
-    const pick = usable.length ? usable[(variantNo - 1) % usable.length] : null;
-    try {
-      if (pick?.houses.some((h) => h.kind === 'polygon')) {
-        const hr = withSite(site, inputs.volumePriority, fh, () => ensembleWithHead(pick, polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees));
-        if (hr) return hr;
-      } else if (pick) {
-        ensembleVariantPick = pick;
-        return withSite(site, inputs.volumePriority, fh, () => generateZoneCore(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees));
+    // die gewählte Variante, sonst die nächste, deren Übernahme die Abstandsflächen einhält (höchstens drei Versuche)
+    const violates = (z: ZoneResult) => z.messages.some((m) => /still violate the setback rules/.test(m.message));
+    let fallback: ZoneResult | null = null;
+    for (let j = 0; j < Math.min(3, usable.length); j++) {
+      const pick = usable[(variantNo - 1 + j) % usable.length];
+      let out: ZoneResult | null = null;
+      try {
+        if (pick.houses.some((h) => h.kind === 'polygon')) out = withSite(site, inputs.volumePriority, fh, () => ensembleWithHead(pick, polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees));
+        else {
+          ensembleVariantPick = pick;
+          out = withSite(site, inputs.volumePriority, fh, () => generateZoneCore(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees));
+        }
+      } finally {
+        ensembleVariantPick = null;
+        ensembleHead = null;
+        ensembleComplex.clear();
       }
-    } finally {
-      ensembleVariantPick = null;
-      ensembleHead = null;
-      ensembleComplex.clear();
+      if (!out) continue;
+      if (!violates(out)) return out;
+      fallback ??= out;
     }
+    if (fallback) return fallback;
   }
   const ens = ensembleSink ? withSite(site, inputs.volumePriority, fh, () => ensembleOf(polyLocal, inputs, site, alignPolys, trees)) : null;
   const res = withSite(site, inputs.volumePriority, fh, () => generateZoneSited(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees, site));
