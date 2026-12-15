@@ -439,13 +439,35 @@ export function freiraumPlan(
       n++;
       if (sunH[k] >= 2) { litN++; continue; }
       const p = at(k);
-      if (dB[k] >= 5 && dE[k] >= 3 && ideaTrees.every((q) => Math.hypot(q.x - p.x, q.y - p.y) >= 7)) ideaTrees.push(p);
+      // Hain (Jury B, Typregel Hain): nur im Schatten, ≥ 7 m vor den Fassaden, ein Baum je ~80 m²
+      if (dB[k] >= 7 && dE[k] >= 3 && ideaTrees.every((q) => Math.hypot(q.x - p.x, q.y - p.y) >= 8.5)) ideaTrees.push(p);
     }
+    // zu wenig Platz ≥ 7 m vor den Fassaden (schmale Mitte): dann 5 m, sonst gäbe es keinen Hain
+    if (ideaTrees.length < 8) for (let k = 0; k < N; k++) { if (label[k] !== mitteId || sunH[k] >= 2) continue; const p = at(k); if (dB[k] >= 5 && dE[k] >= 3 && ideaTrees.every((q) => Math.hypot(q.x - p.x, q.y - p.y) >= 8)) ideaTrees.push(p); }
     for (let k = 0; k < N; k++) if (label[k] === mitteId && sunH[k] < 2) reserve[k] = 1;
     // Lichtung: größte besonnte Fläche der Mitte, dort der Spielplatz
+    // als größte zusammenhängende Sonnenfläche (nicht Schwerpunkt aller Sonnenzellen – der kann im Schatten liegen)
     let bx = 0, by = 0, bn = 0;
-    for (let k = 0; k < N; k++) if (label[k] === mitteId && sunH[k] >= 2 && dB[k] >= 6) { const p = at(k); bx += p.x; by += p.y; bn++; }
-    if (bn) { playHint = { x: bx / bn, y: by / bn }; ideaLabels.push({ p: { x: bx / bn, y: by / bn - 6 }, t: 'Lichtung' }); }
+    {
+      const seen = new Uint8Array(N);
+      let best: number[] = [];
+      for (let k0 = 0; k0 < N; k0++) {
+        if (seen[k0] || label[k0] !== mitteId || sunH[k0] < 2 || dB[k0] < 4) continue;
+        const comp = [k0]; seen[k0] = 1;
+        for (let h = 0; h < comp.length; h++) { const k = comp[h], i = k % nx, j = (k / nx) | 0; for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= nx || jj >= ny) continue; const m = jj * nx + ii; if (!seen[m] && label[m] === mitteId && sunH[m] >= 2 && dB[m] >= 4) { seen[m] = 1; comp.push(m); } } }
+        if (comp.length > best.length) best = comp;
+      }
+      for (const k of best) { const p = at(k); bx += p.x; by += p.y; bn++; }
+      const litA = best.length * cell * cell;
+      if (bn) {
+        // Mittelpunkt auf die Lichtung ziehen (Schwerpunkt einer gebogenen Fläche kann außerhalb liegen)
+        const c0 = { x: bx / bn, y: by / bn };
+        const kc = best.reduce((b, k) => (dB[k] - 0.3 * Math.hypot(at(k).x - c0.x, at(k).y - c0.y) > dB[b] - 0.3 * Math.hypot(at(b).x - c0.x, at(b).y - c0.y) ? k : b), best[0]);
+        playHint = at(kc);
+        for (let i = ideaTrees.length - 1; i >= 0; i--) { const m = cellOf(ideaTrees[i]); if (m >= 0 && best.includes(m)) ideaTrees.splice(i, 1); }
+        ideaLabels.push({ p: { x: playHint.x, y: playHint.y - 6 }, t: litA >= 400 ? `Lichtung (${fmt0(litA)} m²)` : 'Lichtung' });
+      }
+    }
     ideaText.push(`Die Mitte liegt zu ${100 - Math.round((litN / Math.max(1, n)) * 100)} % im Schatten der Häuser. Statt Rasen, der dort nicht wächst, ein Hain aus Bäumen`);
     ideaText.push('mit Waldboden; die besonnte Lichtung trägt Spiel und Aufenthalt. Der Schatten wird zur Qualität: kühler Hof im Sommer.');
   }
@@ -1096,7 +1118,7 @@ export function freiraumPlan(
   // Zeichnung
   const keptIdea = ideaTrees.filter((t) => trees.includes(t)).length;
   // Mindestausstattung (Jury B, Runde 2): die Idee heißt nur so, wenn ihre Elemente gesetzt sind
-  if (ideaKind === 'hain' && keptIdea < 12) {
+  if (ideaKind === 'hain' && keptIdea < 8) { // Hain mit ~80 m² je Baum (Jury B): ab 8 Bäumen
     ideaTitle = ideaTitle.replace('Hain mit Lichtung', 'Schattenhof');
     ideaText.splice(0, 2, `Die Mitte liegt überwiegend im Schatten der Häuser und ist zu klein für einen Hain (${keptIdea} Baum/Bäume). Statt Rasen ein Schattengarten`, 'aus Farnen und Waldstauden mit Bänken; Spiel liegt auf der besonnten Stelle. Der kühle Hof ist im Sommer eine Qualität.');
   }
