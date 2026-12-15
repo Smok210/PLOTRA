@@ -1114,6 +1114,128 @@ function knickFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: numbe
   return out;
 }
 
+/**
+ * Liegendes U (Jury 15.12.2026, tiefes Trapez): Rückgebäude und zweite Zeile, an einer Seite durch einen rechtwinkligen Flügel
+ * verbunden – der Hof öffnet sich zur Seite in den Garten; wahlweise ein Haus an der Straße. Kapazität wie Zeilen, aber ein Raum
+ */
+function sideUFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: number }[] {
+  const any = inp.allowed.point || inp.allowed.slab || inp.allowed.L || !!inp.allowed.U;
+  if (any && !inp.allowed.U) return [];
+  const out: { houses: EnsembleHouse[]; gfa: number }[] = [];
+  const streets = inp.site.edges.filter((e) => e.kind === 'street');
+  if (streets.length !== 1) return out;
+  const mid = (p: V, q: V) => mul(add(p, q), 0.5);
+  const se = streets[0];
+  for (let f = inp.lo; f <= inp.hi; f++) {
+    const d = inp.setback(H(inp, f));
+    const raw = inp.areaFor(d, false);
+    if (!raw || raw.length < 4) continue;
+    const a = ensureCCW(raw);
+    const n = a.length;
+    let k = -1, far = 0;
+    for (let i = 0; i < n; i++) {
+      const p = a[i], q = a[(i + 1) % n];
+      if (dist(p, q) < 40) continue;
+      const x = distPointSegment(mid(p, q), se.a, se.b);
+      if (x > far) { far = x; k = i; }
+    }
+    if (k < 0 || far < 60) continue;
+    const P = a[k], Q = a[(k + 1) % n];
+    const u = norm(sub(Q, P)), nn = { x: -u.y, y: u.x };
+    const len = dist(P, Q);
+    // Tiefe nach Orientierung (Nutzer 14.12.2026): Zeilen längs der Rückkante, Flügel quer dazu
+    const deg = norm180(Math.atan2(u.y, u.x) / DEG), w = depthFor(inp, deg), wq = depthFor(inp, norm180(deg + 90));
+    const at = (s: number, t: number) => add(P, add(mul(u, s), mul(nn, t)));
+    const box = (s0: number, s1: number, t0: number, t1: number) => ensureCCW([at(s0, t0), at(s1, t0), at(s1, t1), at(s0, t1)]);
+    // Ausdehnung einer Zeile in der Tiefe t0..t1: die freie Strecke in der Fläche
+    const span = (t0: number, t1: number): [number, number] => {
+      let s0 = 0, s1 = len;
+      for (; s0 < len && !polygonInside(box(s0, s0 + 1, t0, t1), a, 0.2); s0 += 1);
+      for (; s1 > s0 && !polygonInside(box(s1 - 1, s1, t0, t1), a, 0.2); s1 -= 1);
+      return [s0, s1];
+    };
+    const gap = Math.max(12, 2 * d);
+    const gk = a.map((_, i) => i).filter((i) => distPointSegment(mid(a[i], a[(i + 1) % n]), se.a, se.b) < d + 3).sort((x, y) => dist(a[y], a[(y + 1) % n]) - dist(a[x], a[(x + 1) % n]))[0];
+    const [b0, b1] = span(0, w);
+    for (const T of [w + gap, w + gap + 6, w + gap + 12, w + gap + 18]) {
+      const [m0, m1] = span(T, T + w);
+      if (m1 - m0 < 24) continue;
+      // Hals (Straßenkante der Fläche) in Längsrichtung – der Flügel darf in dessen Flucht rücken (Weg vom Hals am Flügel entlang)
+      const nk = gk === undefined ? null : [dot(sub(a[gk], P), u), dot(sub(a[(gk + 1) % n], P), u)].sort((x, y) => x - y);
+      for (const [side, e] of [0, 1].flatMap((sd) => {
+        const e0 = sd === 0 ? Math.max(b0, m0) : Math.min(b1, m1);
+        const es = [e0];
+        if (nk) for (const x of sd === 0 ? [nk[0] + 0.5, nk[0] + 0.5 + wq] : [nk[1] - 0.5, nk[1] - 0.5 - wq]) if (sd === 0 ? x > e0 + 6 && x < m1 - 24 : x < e0 - 6 && x > m0 + 24) es.push(x);
+        return es.map((x) => [sd, x] as const);
+      })) {
+        // gemeinsames Ende an der Flügelseite, das andere Ende je Zeile frei
+        for (const full of [false, true]) {
+        // full: das Rückgebäude läuft über die ganze Breite, der Flügel stößt rechtwinklig an
+        const back = full ? box(b0, b1, 0, w) : side === 0 ? box(e, b1, 0, w) : box(b0, e, 0, w);
+        const row = side === 0 ? box(e, m1, T, T + w) : box(m0, e, T, T + w);
+        const wing = side === 0 ? box(e, e + wq, w, T) : box(e - wq, e, w, T);
+        if (![back, row, wing].every((q) => polygonInside(q, a, 0.2))) continue;
+        const areaU = polygonArea(back) + polygonArea(row) + polygonArea(wing);
+        // Haus an der Straße: 1 längs (Torhaus), 2/3 quer zur Straße in den Hals (Giebel zur Straße, 20/28 m tief)
+        for (const G of [0, 1, 2, 3, 4, 5]) {
+          let gate: V[] | null = null;
+          if (G) {
+            if (gk === undefined) continue;
+            const G0 = a[gk], G1 = a[(gk + 1) % n], gu = norm(sub(G1, G0)), gn = { x: -gu.y, y: gu.x };
+            const gl = dist(G0, G1) - 1;
+            if (G === 1) {
+              if (gl < 12) continue;
+              gate = ensureCCW([add(G0, mul(gu, 0.5)), add(G0, mul(gu, 0.5 + gl)), add(add(G0, mul(gu, 0.5 + gl)), mul(gn, w)), add(add(G0, mul(gu, 0.5)), mul(gn, w))]);
+            } else {
+              // quer: in der Flucht des Flügels (gemeinsame Kante, E5) oder mittig im Hals
+              const tS = Math.max(...a.map((p) => dot(sub(p, P), nn)));
+              // an eine Seite des Halses gerückt (die Zufahrt bleibt durchgehend), mindestens SMALL-Haus-Größe (≈ 25 m tief)
+              const Lg = [0, 0, 25, 30, 36, 42][G];
+              const g0 = Math.min(dot(sub(G0, P), u), dot(sub(G1, P), u)), g1 = Math.max(dot(sub(G0, P), u), dot(sub(G1, P), u));
+              // zuerst in der Flucht des Flügels (gemeinsame Kante), sonst an einer Seite des Halses
+              // so breit wie der Flügel, im engen Hals schmaler (mindestens 11 m)
+              const wg = Math.min(wq, Math.floor((g1 - g0 - 1) * 4) / 4);
+              if (wg < 11) continue;
+              const xsG = [side === 0 ? e : e - wg, side === 0 ? e + wq - wg : e - wq, e - wg, e, g0 + 0.5, g1 - 0.5 - wg].filter((x) => x >= g0 + 0.4 && x + wg <= g1 - 0.4);
+              gate = xsG.map((x) => box(x, x + wg, tS - Lg, tS)).find((q) => polygonInside(q, a, 0.2) && polygonDistance(q, row) >= gap) ?? null;
+              if (!gate) continue;
+            }
+            if (!polygonInside(gate, a, 0.2) || polygonDistance(gate, row) < gap) continue;
+          }
+          for (const fU of [f, f + 1]) {
+            if (fU > inp.hi) continue;
+            if (fU > f) {
+              const a2 = inp.areaFor(inp.setback(H(inp, fU)), false);
+              if (!a2 || ![back, row, wing].every((q) => polygonInside(q, ensureCCW(a2), 0.2))) continue;
+            }
+            for (const fG of gate ? [Math.max(inp.lo, fU - 2), Math.max(inp.lo, fU - 1), fU] : [0]) {
+              const gfa = areaU * fU + (gate ? polygonArea(gate) * fG : 0);
+              if (Math.abs(gfa - inp.target) > inp.target * TARGET_SOFT) continue;
+              if ([back, row, wing, ...(gate ? [gate] : [])].some((q) => inp.trees.some((tr) => pointInPolygon(tr, q)))) continue;
+              const role = { kind: 'fill' as const, id: `liegendesU${k}`, deg: Math.atan2(u.y, u.x) / DEG, at: mid(P, Q) };
+              const sB = side === 0 ? b1 : b0, sR = side === 0 ? m1 : m0, sw = side === 0 ? e + wq / 2 : e - wq / 2;
+              // Rückgebäude über die ganze Breite: der Teil hinter dem Flügel bis zum fernen Ende gehört zum U (Mittellinie), der Rest
+              // auf der anderen Seite steht als angebautes Haus daneben (der Generator vereint anstoßende Häuser zu einem Komplex)
+              const sF = side === 0 ? e : e - wq, sN = side === 0 ? e + wq : e;
+              const backU = full ? (side === 0 ? box(sF, b1, 0, w) : box(b0, sN, 0, w)) : back;
+              const stub = full ? (side === 0 ? box(b0, sF, 0, w) : box(sN, b1, 0, w)) : null;
+              const stubOk = stub && dist(stub[0], stub[1]) > 6 && dist(stub[1], stub[2]) > 6 ? stub : null;
+              const houses: EnsembleHouse[] = [
+                { kind: 'U', bars: [backU, wing, row], points: [at(sB, w / 2), at(sw, w / 2), at(sw, T + w / 2), at(sR, T + w / 2)], widths: [w, wq, w], area: areaU - (stubOk ? polygonArea(stubOk) : 0), role, floors: fU },
+              ];
+              if (stubOk) houses.push({ kind: 'slab', bars: [stubOk], points: [at(side === 0 ? b0 : b1, w / 2), at(side === 0 ? sF : sN, w / 2)], widths: [w], area: polygonArea(stubOk), role: { ...role, id: `liegendesU${k}a` }, floors: fU });
+              if (gate) houses.push({ kind: 'slab', bars: [gate], points: [mid(gate[0], gate[3]), mid(gate[1], gate[2])], widths: [G === 1 ? w : Math.min(dist(gate[0], gate[1]), dist(gate[1], gate[2]))], area: polygonArea(gate), role: { kind: 'street', id: 'tor', deg: se.dirDeg, at: mid(se.a, se.b), edge: { a: se.a, b: se.b, half: se.half, normal: se.normal } }, floors: fG });
+              out.push({ houses, gfa });
+            }
+          }
+        }
+        }
+      }
+    }
+  }
+  return out;
+}
+
 function rowFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: number }[] {
   const any = inp.allowed.point || inp.allowed.slab || inp.allowed.L || !!inp.allowed.U;
   if (any && !inp.allowed.slab) return [];
@@ -1831,7 +1953,7 @@ export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): 
     push(s.houses, s.gfa);
   }
   // offener Block aus Winkeln (§12.14) und Blockschluss zwischen Brandwänden (§12.17): geometrisch gesetzt
-  for (const v of [...blockFigures(inp), ...closureFigures(inp), ...rowFigures(inp), ...ringFigures(inp), ...headArmFigures(inp), ...knickFigures(inp)]) {
+  for (const v of [...blockFigures(inp), ...closureFigures(inp), ...rowFigures(inp), ...ringFigures(inp), ...headArmFigures(inp), ...knickFigures(inp), ...sideUFigures(inp)]) {
     const { score, detail } = scoreBuildings(inp, v.houses.map(asSiteBuilding), v.houses.map((h) => h.floors), v.gfa, false);
     finals.push({ houses: v.houses, gfa: v.gfa, score, detail });
   }

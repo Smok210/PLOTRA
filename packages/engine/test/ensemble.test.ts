@@ -83,7 +83,8 @@ describe('Ensemble-Suche', () => {
   it('U: Rücken an der Straße, zwei Schenkel nach innen, Hof mindestens so breit wie die Tiefe (Schärfung §11.15)', () => {
     const inp = input(zone, streets, [], { point: false, slab: false, L: false, U: true });
     const r = withSite(inp.site, 'targets', inp.fh, () => ensembleSearch(inp, { keep: 8 }));
-    const us = r.ensembles.flatMap((x) => x.houses).filter((h) => h.kind === 'U');
+    // liegendes U (tiefe Grundstücke, Rückgebäude an der hinteren Grenze) ist eine eigene Figur – geprüft wird das U an der Straße
+    const us = r.ensembles.flatMap((x) => x.houses).filter((h) => h.kind === 'U' && !h.role.id.startsWith('liegendesU'));
     expect(us.length).toBeGreaterThan(0);
     for (const h of us) {
       expect(h.bars).toHaveLength(3);
