@@ -6002,5 +6002,8 @@ const dict: Record<string, string> = {
   "standard floor": "normalplan",
   "Single rooms": "Enkelrum",
   "WP (abbr.)": "AP",
+  "High-rise of {m} m: above 60 m every floor needs two safety stairwells.": "Höghus på {m} m: över 60 m behöver varje våning två säkerhetstrapphus.",
+  "Solitaire as a cube with a light court, {f} storeys.": "Solitär som kub med ljusgård, {f} våningar.",
+  "High-rise of {m} m: above 60 m every floor needs two safety stairwells (MHHR 4.2.1).": "Höghus på {m} m: över 60 m behöver varje våning två säkerhetstrapphus (MHHR 4.2.1).",
 };
 export default dict;

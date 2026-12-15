@@ -4237,7 +4237,11 @@ export function lodgingMessages(buildings: Parameters<typeof lodgingFindings>[0]
   if (ro !== null) out.push({ message: `Lodging: escape route of ${Math.round(ro)} m to the next stair (at most 35 m).` });
   const be = worst('stairs', Math.max);
   if (be !== null) out.push({ message: `Lodging: ${Math.round(be)} guest beds with only one stair direction – above 60 beds a second structural escape route is needed.` });
+  const h60 = worst('hh60', Math.max);
+  if (h60 !== null) out.push({ message: `High-rise of ${Math.round(h60)} m: above 60 m every floor needs two safety stairwells (MHHR 4.2.1).` });
   const ofs = officeFindings(buildings);
+  const oh60 = ofs.filter((f) => f.kind === 'hh60').reduce<number | null>((m, f) => Math.max(m ?? 0, f.value), null);
+  if (oh60 !== null && h60 === null) out.push({ message: `High-rise of ${Math.round(oh60)} m: above 60 m every floor needs two safety stairwells (MHHR 4.2.1).` });
   const oro = ofs.filter((f) => f.kind === 'route').reduce<number | null>((m, f) => Math.max(m ?? 0, f.value), null);
   if (oro !== null) out.push({ message: `Office: escape route of ${Math.round(oro)} m to the next stair (at most 35 m).` });
   const nc = ofs.filter((f) => f.kind === 'corridor').reduce((s, f) => s + f.value, 0);

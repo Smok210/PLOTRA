@@ -6002,5 +6002,8 @@ const dict: Record<string, string> = {
   "standard floor": "kondygnacja typowa",
   "Single rooms": "Pokoje jednoosobowe",
   "WP (abbr.)": "SP",
+  "High-rise of {m} m: above 60 m every floor needs two safety stairwells.": "Budynek wysokościowy {m} m: powyżej 60 m każda kondygnacja wymaga dwóch klatek bezpieczeństwa.",
+  "Solitaire as a cube with a light court, {f} storeys.": "Budynek wolnostojący jako sześcian z dziedzińcem świetlnym, {f} kondygnacji.",
+  "High-rise of {m} m: above 60 m every floor needs two safety stairwells (MHHR 4.2.1).": "Budynek wysokościowy {m} m: powyżej 60 m każda kondygnacja wymaga dwóch klatek bezpieczeństwa (MHHR 4.2.1).",
 };
 export default dict;

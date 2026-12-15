@@ -6002,5 +6002,8 @@ const dict: Record<string, string> = {
   "standard floor": "piano tipo",
   "Single rooms": "Camere singole",
   "WP (abbr.)": "PL",
+  "High-rise of {m} m: above 60 m every floor needs two safety stairwells.": "Edificio alto {m} m: oltre 60 m ogni piano richiede due scale di sicurezza.",
+  "Solitaire as a cube with a light court, {f} storeys.": "Edificio isolato a cubo con cortile di luce, {f} piani.",
+  "High-rise of {m} m: above 60 m every floor needs two safety stairwells (MHHR 4.2.1).": "Edificio alto {m} m: oltre 60 m ogni piano richiede due scale di sicurezza (MHHR 4.2.1).",
 };
 export default dict;

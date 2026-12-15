@@ -198,6 +198,8 @@ const SERVER_PATTERNS: [RegExp, string, string[]][] = [
   [/^Solitaire as a polygon with (\d+) corners, (\d+) storeys, units around a central core\.$/, 'Solitaire as a polygon with {n} corners, {f} storeys, units around a central core.', ['n', 'f']],
   [/^Solitaire as a round building, (\d+) storeys, units around a central core\.$/, 'Solitaire as a round building, {f} storeys, units around a central core.', ['f']],
   [/^Solitaire as an obtuse corner of two wings at (\d+)°, (\d+) storeys, core in the wedge\.$/, 'Solitaire as an obtuse corner of two wings at {n}°, {f} storeys, core in the wedge.', ['n', 'f']],
+  [/^Solitaire as a cube with a light court, (\d+) storeys\.$/, 'Solitaire as a cube with a light court, {f} storeys.', ['f']],
+  [/^High-rise of (\d+) m: above 60 m every floor needs two safety stairwells \(MHHR 4\.2\.1\)\.$/, 'High-rise of {m} m: above 60 m every floor needs two safety stairwells (MHHR 4.2.1).', ['m']],
   // frei stehender Winkelbau der Bauform L-Winkel (Nutzer 30.11.2026, früher beim Solitär)
   [/^Corner building: high point with (\d+) storeys on one wing\.$/, 'Corner building: high point with {n} storeys on one wing.', ['n']],
   [/^Corner building: storeys rise from (\d+) to (\d+) across the wings\.$/, 'Corner building: storeys rise from {a} to {b} across the wings.', ['a', 'b']],

@@ -383,6 +383,31 @@ export interface UseRow {
  * Flächen und Leitgrößen je Nutzung: BGF/NUF eines Gebäudes werden nach dem Gewicht seiner Geschosse auf deren Nutzungen
  * verteilt (Summe = Gebäudewerte). Wohnungen (units) gehen an Wohnen.
  */
+/**
+ * Hochhaus über 60 m (MHHR 4.2.1): jedes Geschoss braucht zwei Sicherheitstreppenräume – bis 60 m genügt einer. Wert = Höhe der
+ * obersten Fußbodenoberkante über dem Erdgeschoss, wenn ein Geschoss mit Nutzflächen weniger als zwei Treppenräume hat; sonst null.
+ */
+export function hochhaus60Gap(b: BuildingLike): number | null {
+  const ms = (b.detailing as { meshDatas?: { properties?: { type?: string; floorIndex?: number }; mesh?: { positions: ArrayLike<number> } }[] }).meshDatas ?? [];
+  const lvl = new Map<number, number>();
+  for (const m of ms) {
+    if (m.properties?.type !== 'GFA' || (m.properties.floorIndex ?? -1) < 0 || !m.mesh) continue;
+    const p = m.mesh.positions;
+    let z = Infinity;
+    for (let i = 2; i < p.length; i += 3) z = Math.min(z, p[i]!);
+    if (Number.isFinite(z)) lvl.set(m.properties.floorIndex!, Math.min(lvl.get(m.properties.floorIndex!) ?? Infinity, z));
+  }
+  if (lvl.size < 2) return null;
+  const top = Math.max(...lvl.values()) - (lvl.get(0) ?? Math.min(...lvl.values()));
+  if (top <= 60 + 1e-6) return null;
+  const per = new Map<number, number>();
+  for (const m of ms) if (m.properties?.type === 'staircase') per.set(m.properties.floorIndex ?? -1, (per.get(m.properties.floorIndex ?? -1) ?? 0) + 1);
+  // Treppenräume als durchgehende Körper (floorIndex −1) gelten für alle Geschosse
+  const all = per.get(-1) ?? 0;
+  const upper = [...lvl.keys()].filter((f) => f > 0);
+  return upper.some((f) => all + (per.get(f) ?? 0) < 2) ? top : null;
+}
+
 /** Treppenräume je Zimmergeschoss (kleinste Zahl über die Geschosse mit Gastzimmern; Kern-Meshes 'staircase' je Geschoss) */
 function stairsPerRoomFloor(b: BuildingLike): number {
   const ms = (b.detailing as { meshDatas?: { properties?: { type?: string; unitTypeName?: string | null; floorIndex?: number } }[] }).meshDatas ?? [];
@@ -604,7 +629,7 @@ export function applyRoofVolume(b: Building, blockIndex: number | null, drawn: r
 export interface LodgingFinding {
   buildingId: string;
   use: string;
-  kind: 'bf' | 'stich' | 'route' | 'stairs';
+  kind: 'bf' | 'stich' | 'route' | 'stairs' | 'hh60';
   /** Ist-Wert (Anteil bzw. Meter bzw. Gastbetten) und Grenze */
   value: number;
   limit: number;
@@ -627,6 +652,8 @@ export function lodgingFindings(buildings: BuildingLike[]): LodgingFinding[] {
         // (Stichflure ≤ 15 m prüft 'stich'); bisher schlug schon jeder Stichflur an, auch bei Ring und Riegel mit mehreren Kernen
         if (beds > 60 && stairsPerRoomFloor(b) < 2) out.push({ buildingId: b.id, use, kind: 'stairs', value: beds, limit: 60 });
       }
+      const h60 = hochhaus60Gap(b);
+      if (h60 !== null) out.push({ buildingId: b.id, use, kind: 'hh60', value: h60, limit: 60 });
     }
   }
   return out;
@@ -637,7 +664,7 @@ const LODGING_BF_SHARE = 0.1;
 export interface OfficeFinding {
   buildingId: string;
   use: string;
-  kind: 'route' | 'corridor';
+  kind: 'route' | 'corridor' | 'hh60';
   value: number;
   limit: number;
 }
@@ -649,6 +676,8 @@ export function officeFindings(buildings: BuildingLike[]): OfficeFinding[] {
     for (const [use, r] of plannedOffice(b)) {
       if (r.routeMax > 35 + 1e-6) out.push({ buildingId: b.id, use, kind: 'route', value: r.routeMax, limit: 35 });
       if (r.noCore > 0) out.push({ buildingId: b.id, use, kind: 'corridor', value: r.noCore, limit: 0 });
+      const h60 = hochhaus60Gap(b);
+      if (h60 !== null) out.push({ buildingId: b.id, use, kind: 'hh60', value: h60, limit: 60 });
     }
   return out;
 }

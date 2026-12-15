@@ -30,6 +30,8 @@
         ? t('Dead-end corridor {m} m (at most 15 m).', { m: Math.round(f.value) })
         : f.kind === 'route'
           ? t('Escape route {m} m (at most 35 m).', { m: Math.round(f.value) })
+          : f.kind === 'hh60'
+          ? t('High-rise of {m} m: above 60 m every floor needs two safety stairwells.', { m: Math.round(f.value) })
           : t('{n} guest beds: a second stair in the other direction is needed.', { n: Math.round(f.value) });
   // Büro (N2): Zonenplan, Mieteinheiten ≤ 400 m², Rettungsweg
   const office = $derived(plannedOffice(building as never));
@@ -199,7 +201,7 @@
           {/if}
         {/if}
         {#each oFindings.filter((f) => f.use === r.use) as f (f.kind)}
-          <span class="warn">{f.kind === 'route' ? t('Escape route {m} m (at most 35 m).', { m: Math.round(f.value) }) : t('{n} tenant units without direct stair access need a protected corridor.', { n: f.value })}</span>
+          <span class="warn">{f.kind === 'route' ? t('Escape route {m} m (at most 35 m).', { m: Math.round(f.value) }) : f.kind === 'hh60' ? t('High-rise of {m} m: above 60 m every floor needs two safety stairwells.', { m: Math.round(f.value) }) : t('{n} tenant units without direct stair access need a protected corridor.', { n: f.value })}</span>
         {/each}
         {#each findings.filter((f) => f.use === r.use) as f (f.kind)}
           <span class="warn">{findingText(f)}</span>
