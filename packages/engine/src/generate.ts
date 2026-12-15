@@ -2773,7 +2773,7 @@ function resegment(
   // Büro/Beherbergung ohne Wohngeschosse: tiefe Läufe als lange Abschnitte mit eigenen Kernen (Dok. 121 N2)
   const fns = template?.floorFunctionIds ?? [];
   const openPlan = fns.length > 0 && fns.every((id) => id === 'commercial' || !!officeSpec(id) || !!lodgingSpec(id)) && fns.some((id) => id !== 'commercial');
-  let segs = segmentRun(ring, closed, width, global.blockPlanConfig, gables, { laubengang: lg, ...(widths?.length ? { widths } : {}), north: rotate({ x: 0, y: 1 }, -rotationDeg), ...(galleryCourt?.length ? { galleryCourt } : {}), knotCoreD, ...(keepEnds ? { keepEnds: true } : {}), ...(openPlan ? { openPlan: true } : {}) });
+  let segs = segmentRun(ring, closed, width, global.blockPlanConfig, gables, { laubengang: lg, ...(widths?.length ? { widths } : {}), north: rotate({ x: 0, y: 1 }, -rotationDeg), ...(galleryCourt?.length ? { galleryCourt } : {}), knotCoreD, ...(keepEnds ? { keepEnds: true } : {}), ...(openPlan ? { openPlan: true, noKnots: true } : {}) });
   if (!segs) return null;
   // Dok. 81 §18: gerader Laubengang im Hochhaus bis 30 m, wo das Land Weg C kennt – ab 40 m Abschnitte mit zwei Treppenräumen
   if (!closed && ring.length === 2 && hochhaus && !!global.blockPlanConfig.hochhausWegC && ffh + (floors - 2) * fh <= HOCHHAUS_C_MAX_M + 1e-9 && segs.length && segs.every((b) => b.laubengang && !b.corner)) {

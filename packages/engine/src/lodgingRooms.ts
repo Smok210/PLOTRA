@@ -407,7 +407,9 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
             fitFurniture(r.rooms.map((x) => ({ ...x })), test);
             // ebenso, wenn vom Bad nur ein Splitter bleibt (Keil an der Gehrung, Wohnheim-Ring 16.12.2026)
             const bath = r.rooms.find((x) => x.kind === 'bath');
-            if (!bath || bath.area < 1.8 || !test.some((x) => x.type.startsWith('bett'))) { t = 'service'; r = lodgingModule(f, t, false, m.unit, facade); clipMod(r); }
+            // … oder der Wohnraum unter 9 m² fällt (Keil an einer einseitigen Gehrung: 0,9 m an der Fassade, Winkel 120°, 16.12.2026)
+            const main = r.rooms.find((x) => x.kind === 'student' || x.kind === 'guest');
+            if (!bath || bath.area < 1.8 || !test.some((x) => x.type.startsWith('bett')) || !main || main.area < 9) { t = 'service'; r = lodgingModule(f, t, false, m.unit, facade); clipMod(r); }
           }
           // Wohnheimzimmer nach dem Beschnitt unter der Mindestfläche: Befund (BW VwV StuWo)
           r.rooms.forEach((rm, k) => { if (rm.kind === 'student' && rm.area < STUDENT_ROOM_MIN - 1e-6 && !r.findings.some((x) => x.room === k)) r.findings.push({ kind: 'asrArea', at: rp(centroid(rm.ring)), room: k }); });
