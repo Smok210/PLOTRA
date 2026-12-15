@@ -1432,6 +1432,23 @@ function rowFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: number 
           if (ok(hs)) out.push({ houses: hs, gfa: n * per });
         }
       }
+      // offene Zeile (Städtebaujury A, Schlussrunde 15.12.2026): wo kein Hof von 1,5 × Traufhöhe entsteht, ein Riegel über die
+      // Länge – an der Straße oder an der hinteren Kante –, die Gartenseite bleibt ganz offen
+      if (len >= SLAB_MIN && f === inp.lo) {
+        for (const back of [false, true]) {
+          const ta = back ? tE + inward * (depth - w - 0.05) : tE + inward * 0.05, tb = ta + inward * w;
+          // an gekrümmten Rändern von beiden Enden einkürzen, bis der Riegel in der Fläche liegt
+          let sa = s0, sb = s1;
+          while (sb - sa >= SLAB_MIN && !ok([house(rect(sa, sb, Math.min(ta, tb), Math.max(ta, tb)), 0)])) { sa += 1; sb -= 1; }
+          if (sb - sa < SLAB_MIN) continue;
+          // Geschosse nach dem Ziel (Abstandsfläche: eine Zeile allein steht frei)
+          const fz = Math.max(inp.lo, Math.min(inp.hi, Math.round(inp.target / ((sb - sa) * w))));
+          const g1 = (sb - sa) * w * fz;
+          if (Math.abs(g1 - inp.target) > inp.target * TARGET_SOFT * 2) continue;
+          const h1 = { ...house(rect(sa, sb, Math.min(ta, tb), Math.max(ta, tb)), back ? 1 : 0), floors: fz };
+          out.push({ houses: [h1], gfa: g1 });
+        }
+      }
       // Kamm: Straßenriegel über die ganze Länge in zwei bis vier Abschnitten, je Abschnitt ein Flügel nach hinten (Winkel);
       // die Abschnitte stoßen aneinander, die Höfe zwischen den Flügeln öffnen sich nach hinten
       if (len >= 2.5 * depth && depth >= w + LEG_MIN + 1) {
