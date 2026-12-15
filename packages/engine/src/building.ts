@@ -517,6 +517,8 @@ function centralCoreMeshes(c: V[], spec: BuildingSpec, floors: number, innerRing
       gap.forEach((q) => {
         const a = area(q);
         if (a < 0.5) return;
+        // Vorraum ist gebaute Geschossfläche (BGF) wie der Kern
+        out.push({ properties: { ...base, type: 'GFA', grossFloorArea: round(a, 2), floorIndex: f, centralCore: true }, mesh: box(q, z, z + 0.05) } as unknown as MeshData);
         out.push({ properties: { ...base, type: 'room', grossInternalArea: round(a, 2), netInternalArea: round(a, 2), floorIndex: f, unitIndex: CORE_LOBBY_UNIT, unitTypeName: 'Corridor', useId: fn, ...(of ? { officeForm: '2B' } : {}), centralCore: true }, mesh: box(q, z, z + spec.floorHeight) } as unknown as MeshData);
       });
     }
