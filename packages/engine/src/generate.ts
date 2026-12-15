@@ -5,7 +5,7 @@
 import { isBigPointBlock, isDeepPointBlock, isEckkernLgId, UNIT_SIZES, type UnitType } from './typologies.js';
 import { signedArea } from './geometry.js';
 import { compactBars, outerWing, pieceWings, rectPieces, courtyardBars, courtyardL, courtyardRing, courtyardU, mitreSplit, taperPieces, triangleCut } from './courtyard.js';
-import { polygonToLine } from './polygonLine.js';
+import { lineOutline, polygonToLine } from './polygonLine.js';
 import { HOCHHAUS_ABOVE_M, HOCHHAUS_C_MAX_M } from './coreDepth.js';
 import { isPointBlock } from './floorplan.js';
 import { fanDivision, type FanDivision } from './fan.js';
@@ -3213,6 +3213,9 @@ export function centralCoreFootprint(b: Building, fp: Footprint | undefined): Fo
   let w: number;
   if (office) {
     w = Math.min(12.15, (m - 16.2) / 2);
+    // schlanker Turm 30–32 m (unabhängige Prüfung 16.12.: 30 × 30 m, 24 G. lief als Geschossplatte mit 85 m² Kern und Wänden): Kern
+    // bis 13,8 m (zwei Sicherheitstreppen, Aufzugsgruppe, Schächte) bei 8,10 m Bürotiefe
+    if (w < 8.1 - 1e-6 && m >= 13.8 + 2 * 8.1 - 1e-6) w = 8.1;
     if (w < 8.1 - 1e-6 || M - 2 * w > 32.4 + 1e-6) return null;
   } else {
     const room = (lsp!.use === "hotel" ? 16.5 : 15.5) / 2 - lsp!.corridor / 2;
@@ -3273,6 +3276,18 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       return { plotraObjects: [nb], messages: [{ message }], success: true };
     };
     // Verbund aus den Teilen einer Zerlegung (Dok. 69 Schritt 1): jedes Teil ein Gebäude, mit derselben complexId
+    /** Teil mit Grundriss (oder Knoten/Fächer mit Plan) */
+    const planableObj = (o: PlotraObject): boolean => {
+      if (o.type !== 'building') return true;
+      const ob = o as Building;
+      return ob.detailing?.type === 'detailed' || !!(ob.detailing as { fan?: FanDivision }).fan?.layout || !!(ob.properties as { hub?: boolean } | undefined)?.hub;
+    };
+    /** Grundfläche der Teile mit Grundriss */
+    const plannedArea = (r: ComputeResult): number => r.plotraObjects.reduce((t, o) => {
+      if (o.type !== 'building' || (o as Building).detailing?.type !== 'detailed') return t;
+      const f = (o as Building).footprint;
+      return t + (f.type === 'polyline' ? polygonArea(lineOutline(f as PolylineFootprint)) : f.type === 'polygon' ? polygonArea(f.polygon) : 0);
+    }, 0);
     const complexOf = (dec: NonNullable<ReturnType<typeof decomposePolygon>>): ComputeResult => {
       const complexId = ((b.properties as { complexId?: string } | undefined)?.complexId ?? b.id) as string;
       const basicIn = b.detailing?.type === 'basic' ? b.detailing : null;
@@ -3531,7 +3546,20 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
     polygonFallback = (): ComputeResult | null => {
       // Linie aus dem Vieleck ließ sich nicht in Abschnitte teilen (z. B. kurzer Steg zwischen zwei versetzten Riegeln): zerlegen
       const dec = decomposePolygon(polyIn, { split: true });
-      return dec && dec.parts.length > 1 ? complexOf(dec) : null;
+      const rd = dec && dec.parts.length > 1 ? complexOf(dec) : null;
+      // Büro/Hotel/Wohnheim (unabhängige Prüfung 16.12.: schmales Siebeneck, ein Teil ohne Grundriss): auch ein Riegel quer durch den
+      // Umriss; es gilt die Lösung mit der größeren geplanten Fläche
+      if (!noDwellings || opts.attach?.length || (rd && rd.plotraObjects.every(planableObj))) return rd;
+      const { editedFootprint: _e2, ...barOpts2 } = opts;
+      void _e2;
+      let best = rd, bestA = rd ? plannedArea(rd) : 0;
+      for (const line of compactBars(polyIn, [17, 16.5, 15.5, 14, 13.5, 12.5, 12, 11]).slice(0, 4)) {
+        const r = regenerateBuilding({ ...req, building: { ...b, footprint: line }, blockPlanGenerationParamsList: [{ blockIndex: 0, isStartGable: true, isEndGable: true } as never], options: barOpts2 });
+        if (!r.success) continue;
+        const a = plannedArea(r);
+        if (a > bestA + 1) { best = { ...r, messages: [{ message: `This outline has no flats; a bar ${line.width} m deep across it gives more planned floor area than dividing it into parts.` }, ...(r.messages ?? [])] }; bestA = a; }
+      }
+      return best;
     };
     // Büro im Skelettbau (Dok. 121): ein rechteckiger Umriss bis 36 m Tiefe ist eine Geschossplatte (Mittelkern, je Seite 10–14 m
     // Bürotiefe bis zur Fassade) – kein Punkthaus-Fächer, kein Ring/U/Zeilenpaar aus der Wohnlogik
@@ -3554,7 +3582,13 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       if (fan?.layout) return fanResult(fan);
       // verzweigter Umriss (T, X, Y, Riegel mit Kopfbau): in Teile zerlegen, jedes Teil ein Gebäude des Verbunds (Dok. 69 Schritt 1)
       const dec = fan ? null : decomposePolygon(fpIn.polygon);
-      if (dec && dec.parts.length > 1) return complexOf(dec);
+      // Büro/Hotel/Wohnheim: eine Zerlegung mit Teilen ohne Grundriss nur, wenn weiter unten nichts Besseres entsteht (decLater)
+      let decLater: ComputeResult | null = null;
+      if (dec && dec.parts.length > 1) {
+        const rd = complexOf(dec);
+        if (!noDwellings || opts.attach?.length || rd.plotraObjects.every(planableObj)) return rd;
+        decLater = rd;
+      }
       // Keil: gestufte Abschnitte (courtyard.taperPieces)
       const tp = taperPieces(fpIn.polygon);
       if (tp) {
@@ -3624,13 +3658,17 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       if (noDwellings && !opts.attach?.length) {
         const { editedFootprint: _e1, ...barOpts } = opts;
         void _e1;
-        for (const line of compactBars(fpIn.polygon).slice(0, 4)) {
+        let bestBar: ComputeResult | null = null, bestBarA = decLater ? plannedArea(decLater) : 0;
+        for (const line of compactBars(fpIn.polygon, [17, 16.5, 15.5, 14, 13.5, 12.5, 12, 11]).slice(0, 6)) {
           const r = regenerateBuilding({ ...req, building: { ...b, footprint: line }, blockPlanGenerationParamsList: [{ blockIndex: 0, isStartGable: true, isEndGable: true } as never], options: barOpts });
-          if (r.success && r.plotraObjects.every((o) => o.type !== 'building' || (o as Building).detailing?.type === 'detailed'))
-            return { ...r, messages: [{ message: `This compact outline is too small for a courtyard and has no flats, so it was planned as one bar ${line.width} m deep across it with slanted gables.` }, ...(r.messages ?? [])] };
+          if (!r.success || !r.plotraObjects.every((o) => o.type !== 'building' || (o as Building).detailing?.type === 'detailed')) continue;
+          const a = plannedArea(r);
+          if (a > bestBarA + 1) { bestBarA = a; bestBar = { ...r, messages: [{ message: `This compact outline is too small for a courtyard and has no flats, so it was planned as one bar ${line.width} m deep across it with slanted gables.` }, ...(r.messages ?? [])] }; }
         }
+        if (bestBar) return bestBar;
       }
       if (fan) return fanResult(fan);
+      if (decLater) return decLater;
       return {
         plotraObjects: [b],
         messages: [{ message: 'This outline is not a line building (e.g. point house, polygon or very deep), so it cannot be divided yet. It stays a massing.' }],
