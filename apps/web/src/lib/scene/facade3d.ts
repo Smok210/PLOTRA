@@ -2346,6 +2346,8 @@ export interface FacadeOptions {
   seed?: string;
   /** Bürobau (Dok. 121): Achsraster als Glasfeld je 1,35-m-Modul statt Wohnfenstern und Balkonen */
   office?: boolean;
+  /** Hotel/Wohnheim (Dok. 121): Achsraster je Zimmerachse, Lochfenster ohne Balkone */
+  lodging?: { axis: number };
   /** genutztes Dachgeschoss je Abschnitt (null = Gebäude ohne Abschnitte): Dachdreiecke und Fensterart (attic.ts atticWindowsRoof) */
   attic?: (blockIndex: number | null) => FacadeBlockInput['attic'] | null | undefined;
 }
@@ -2473,7 +2475,7 @@ export function buildingFacade(blocks: readonly Block[], plans: readonly { block
     }
     // ohne Grundriss: Achsraster (Proxy-Fassade) statt geschlossener Wandschicht
     if (!layout && opt.proxy !== false && edges.length) {
-      layout = proxyLayout(edges, `${opt.seed ?? ''}#${bi}`, { office: opt.office });
+      layout = proxyLayout(edges, `${opt.seed ?? ''}#${bi}`, opt.lodging ? { bay: opt.lodging.axis, balconyShare: 0 } : { office: opt.office });
       if (layout) any = true;
     }
     const roof = (bl as { roof?: { type?: string } }).roof;

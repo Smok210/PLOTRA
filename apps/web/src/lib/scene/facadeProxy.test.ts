@@ -71,3 +71,17 @@ describe('proxyHash', () => {
     }
   });
 });
+
+describe('Hotel/Wohnheim-Fassade (Dok. 121)', () => {
+  it('Lochfenster je Zimmerachse, keine Balkone', async () => {
+    const l = proxyLayout(edges(ring(36, 16.5)), 'h1', { bay: 3.6, balconyShare: 0 })!;
+    expect(l.freisitze).toHaveLength(0);
+    const south = l.openings.filter((o) => Math.abs(o.a.y) < 1e-6);
+    expect(south.length).toBe(9); // 36 m / 3,6 m = 10 Achsen, eine davon Hauseingang
+    const { lodgingFacadeOf } = await import('./officeFacade');
+    const b = (fn: string, axis?: number) => ({ type: 'building', footprint: { type: 'polygon', polygon: ring(36, 16.5) }, detailing: { type: 'basic', floors: [0, 1, 2].map(() => ({ height: 3.2, functionId: fn })) }, transformation: { position: { x: 0, y: 0, z: 0 }, rotation: 0 }, properties: axis ? { lodgingAxis: axis } : {} });
+    expect(lodgingFacadeOf(b('hotel'))).toEqual({ axis: 3.6 });
+    expect(lodgingFacadeOf(b('student', 2.9))).toEqual({ axis: 2.9 });
+    expect(lodgingFacadeOf(b('apartments'))).toBeNull();
+  });
+});
