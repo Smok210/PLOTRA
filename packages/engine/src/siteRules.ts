@@ -77,6 +77,7 @@ export const SITE_RULES: readonly SiteRule[] = [
   { id: 'C11', group: 'C', tier: 'S2', weight: 0.03, needs: [], derived: true, title: 'Grundstück gleichmäßig nutzen: kein Bereich weiter als 25 m von Häusern, außer im gefassten Hof (Jury 15.12.2026)' },
   { id: 'C10', group: 'C', tier: 'S2', weight: 0.02, needs: [], derived: true, title: 'Güte der Mitte: je gefasster und kompakter der größte Raum, desto besser (stetig, entscheidet unter sonst gleichen Ensembles)' },
   { id: 'C12', group: 'C', tier: 'S2', weight: 0.04, ramp: { at: 0, width: 0.5, unit: 'Anteil des Mittagsschattens über der Mitte des Hauptfreiraums' }, needs: [], derived: true, title: 'Mitte besonnt: Bauten südlich des Hauptfreiraums nicht höher, als seine Tiefe trägt (Freiraumjury 15.12.2026, R1)' },
+  { id: 'C16', group: 'C', tier: 'S2', weight: 0.055, ramp: { at: 0.3, width: 0.2, unit: 'verschatteter Anteil der Mitte (21.3., 10–14 Uhr)' }, needs: [], derived: true, title: 'Mitte als Fläche besonnt: mindestens 70 % der Mitte ohne Schatten zwischen 10 und 14 Uhr am 21. März (Auswertung beider Jurys 15.12.2026, Dok. 121 §13 R2)' },
   { id: 'C14', group: 'C', tier: 'S2', weight: 0.05, needs: [], derived: true, title: 'Kein Schlauchhof: der gefasste Hauptfreiraum höchstens etwa 2,5-mal so lang wie breit, sonst durch einen Querbau in eine Raumfolge gliedern (Städtebaujury A, 15.12.2026)' },
   { id: 'E10', group: 'E', tier: 'S1', weight: 0.03, needs: [], derived: true, title: 'Bauteile an der Grenze parallel oder stirnseitig, keine Keile (Jury 15.12.2026)' },
   { id: 'E11', group: 'E', tier: 'S1', weight: 0.03, needs: [], derived: true, title: 'Fugen zwischen Häusern 0 (angebaut) oder ≥ 12 m, keine Schlitze (Jury 15.12.2026)' },
@@ -590,7 +591,7 @@ export function withSite<T>(ctx: SiteContext | null, priority: keyof typeof GROU
 export function spaceBound(): number {
   const c = ACTIVE;
   if (!c) return 0;
-  return ['C1', 'C2', 'C4', 'C5', 'C6', 'C8', 'C10', 'C11', 'C12', 'C14'].filter((id) => c.active.includes(id)).reduce((s, id) => s + RULE.get(id)!.weight * ACTIVE_FACTORS[RULE.get(id)!.group], 0);
+  return ['C1', 'C2', 'C4', 'C5', 'C6', 'C8', 'C10', 'C11', 'C12', 'C14', 'C16'].filter((id) => c.active.includes(id)).reduce((s, id) => s + RULE.get(id)!.weight * ACTIVE_FACTORS[RULE.get(id)!.group] * (id === 'C16' ? c16Share(c) : 1), 0);
 }
 
 /** obere Schranke aller S1-Glieder (für das Sparen in `scorePass`): ein Layout, das ohne sie schon um mehr schlechter ist, verliert */
@@ -602,7 +603,7 @@ export function siteBound(): number {
  * Regeln aus den Jury-Runden der Ensemble-Suche (15.12.2026): sie bewerten Kompositionen aus ganzen Häusern. Im Generator sind
  * Gebäude Abschnitte, deren Abstände und Höhen die Teilung bestimmt – dort verschoben sie die Wahl (Büro-Erschließung, UG-Rampe, D6)
  */
-const ENSEMBLE_ONLY = new Set(['A9', 'B7', 'C8', 'C9', 'C10', 'C11', 'C12', 'C14', 'D5', 'E6', 'E7', 'E8', 'E9', 'E10', 'E11', 'E12', 'E13']);
+const ENSEMBLE_ONLY = new Set(['A9', 'B7', 'C8', 'C9', 'C10', 'C11', 'C12', 'C14', 'C16', 'D5', 'E6', 'E7', 'E8', 'E9', 'E10', 'E11', 'E12', 'E13']);
 /** Gewichte/Rampen, die der Generator behält (Stand vor der Ensemble-Schärfung 5e7b8034; dort grün: Höhenverlauf, Höhenstaffelung, UG) */
 const GENERATOR_RULE = new Map<string, SiteRule>(
   [
@@ -1146,6 +1147,49 @@ interface SpaceGeom {
 
 const SPACE_CACHE = new WeakMap<object, SpaceGeom>();
 
+/** Anteil, mit dem C16 wirkt (Dok. 121 §13 R1): voll, wo nach zwei Haustiefen (2 × 13 m) kein Hof von 30 m bleibt, aus ab 34,5 m;
+ * auf weiten Orten entscheidet die Fassung (Jury A 15.12.2026: sonst zerfallen dort Winkel in Einzelriegel) */
+function c16Share(c: SiteContext): number {
+  return clamp01((34.5 - (2 * zoneRadius(c.raster) - 26)) / 4.5);
+}
+
+/** größter Inkreisradius der Zone (m), Chamfer-Abstand zu Zellen außerhalb; je Raster gemerkt (Dok. 121 §13 R1) */
+const ZONE_R = new WeakMap<object, number>();
+function zoneRadius(r: SiteRaster): number {
+  const hit = ZONE_R.get(r);
+  if (hit !== undefined) return hit;
+  const { nx, ny, cell, free } = r;
+  const D = new Float32Array(nx * ny);
+  const big = 1e9, d1 = cell, d2 = cell * Math.SQRT2;
+  for (let k = 0; k < D.length; k++) D[k] = free[k] === FREE || free[k] === BLOCKED ? big : 0;
+  for (let j = 0; j < ny; j++)
+    for (let i = 0; i < nx; i++) {
+      const k = j * nx + i;
+      if (!D[k]) continue;
+      let v = D[k];
+      if (i > 0) v = Math.min(v, D[k - 1] + d1); else v = Math.min(v, d1);
+      if (j > 0) v = Math.min(v, D[k - nx] + d1); else v = Math.min(v, d1);
+      if (i > 0 && j > 0) v = Math.min(v, D[k - nx - 1] + d2);
+      if (i < nx - 1 && j > 0) v = Math.min(v, D[k - nx + 1] + d2);
+      D[k] = v;
+    }
+  let m = 0;
+  for (let j = ny - 1; j >= 0; j--)
+    for (let i = nx - 1; i >= 0; i--) {
+      const k = j * nx + i;
+      if (!D[k]) continue;
+      let v = D[k];
+      if (i < nx - 1) v = Math.min(v, D[k + 1] + d1); else v = Math.min(v, d1);
+      if (j < ny - 1) v = Math.min(v, D[k + nx] + d1); else v = Math.min(v, d1);
+      if (i < nx - 1 && j < ny - 1) v = Math.min(v, D[k + nx + 1] + d2);
+      if (i > 0 && j < ny - 1) v = Math.min(v, D[k + nx - 1] + d2);
+      D[k] = v;
+      if (v > m) m = v;
+    }
+  ZONE_R.set(r, m);
+  return m;
+}
+
 /**
  * Freiraum- und Lichtglieder S2 (≥ 0, Malus) für ein Layout. Der Rasterteil hängt nur von der Lage ab und wird je Gebäudeliste
  * gemerkt; Hofabstände und Licht hängen von den Geschossen ab und sind billig.
@@ -1279,6 +1323,30 @@ export function siteSpace(buildings: readonly SiteBuilding[], floors: readonly n
       }
     }
     add('C12', ramp('C12', worst));
+  }
+  // C16 Mitte als Fläche besonnt (Dok. 121 §13 R2): neun Punkte im größten Kreis der Mitte, je drei Sonnenstände (≈ 10, 12, 14 Uhr
+  // am 21. März); ein Punkt ist verschattet, wenn ein Bau in Sonnenrichtung höher steht, als sein Abstand trägt
+  const c16w = c.active.includes('C16') ? c16Share(c) : 0;
+  if (g.centre && g.rooms.length && c16w > 0) {
+    const tanA = Math.tan((c.sun.altitude * Math.PI) / 180);
+    const west = { x: c.sun.south.y, y: -c.sun.south.x };
+    const rr = 0.65 * g.rooms[0].peak;
+    const pts: V[] = [g.centre];
+    for (let a = 0; a < 8; a++) pts.push(add2(g.centre, { x: rr * Math.cos((a * Math.PI) / 4), y: rr * Math.sin((a * Math.PI) / 4) }));
+    let n = 0, shade = 0;
+    for (const pt of pts) {
+      if (parts.some((p) => pointInPolygon(pt, p.q))) continue;
+      n++;
+      let sh = 0;
+      for (const sa of [-0.9, 0, 0.9]) {
+        const d = norm(add2(c.sun.south, mul(west, sa)));
+        // am Vor- und Nachmittag steht die Sonne tiefer (≈ 30° statt 38° am 21.3. in 50° N)
+        const tA = sa ? tanA * 0.75 : tanA;
+        if (parts.some((p) => { const t = rayHit(pt, d, p.q); return t > 0 && t < Infinity && p.H / tA > t; })) sh++;
+      }
+      shade += sh >= 2 ? 1 : sh / 3;
+    }
+    if (n) add('C16', c16w * ramp('C16', shade / n));
   }
   // C5 hoher Bau südlich des Freiraums
   if (g.centre && buildings.length > 1) {
