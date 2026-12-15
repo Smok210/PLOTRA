@@ -1220,6 +1220,30 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     if (r.kind === 'meeting' && narrow < 2.4) { r.kind = 'storage'; r.name = 'Lager'; continue; }
     if (!placeAlongWalls(r.ring, furniture, doors, windows, 'stehtisch', 0.8, 0.8, 0.8)) placeAlongWalls(r.ring, furniture, doors, windows, 'sideboard', 1.2, 0.45, 0.6);
   }
+  // ASR A1.2 vor dem Befund (unabhängige Prüfung 16.12.: beschnittene Zellen an Dreieck/Keil mit zwei Plätzen auf 11 m²): so viele
+  // Arbeitsplätze, wie die Fläche trägt (8 m² + 6 m² je weiterem); überzählige Schreibtische samt Stuhl entfallen
+  for (const r of rooms) {
+    if (r.kind === 'open' || !r.workplaces) continue;
+    // Zelle unter 8 m² (Spitze am Dreieck: 6,5 m²): kein Arbeitsplatz, Lager
+    if (r.area + 1e-6 < 8) {
+      for (const d of furniture.filter((m) => (m.type === 'schreibtisch' || m.type === 'stuhl' || m.type === 'sideboard') && pointInRing(m.at, r.ring))) furniture.splice(furniture.indexOf(d), 1);
+      r.workplaces = 0; r.kind = 'storage'; r.name = 'Lager';
+      placeAlongWalls(r.ring, furniture, doors, windows, 'regal', 1.2, 0.4, 0.8);
+      continue;
+    }
+    if (r.workplaces < 2) continue;
+    const allowed = Math.max(1, 1 + Math.floor((r.area + 1e-6 - 8) / 6));
+    if (r.workplaces <= allowed) continue;
+    const desks = furniture.filter((m) => m.type === 'schreibtisch' && pointInRing(m.at, r.ring));
+    for (const d of desks.slice(allowed)) {
+      const chair = furniture.findIndex((m) => m.type === 'stuhl' && Math.hypot(m.at.x - d.at.x, m.at.y - d.at.y) < 1.3);
+      if (chair >= 0) furniture.splice(chair, 1);
+      const k = furniture.indexOf(d);
+      if (k >= 0) furniture.splice(k, 1);
+    }
+    r.workplaces = allowed;
+    if (r.kind === 'double' && allowed === 1) r.kind = 'single';
+  }
   rooms.forEach((r, i) => {
     if (!r.workplaces) return;
     const c = centroid(r.ring);

@@ -40,6 +40,7 @@ describe('Staffelgeschoss Büro/Beherbergung', () => {
         // Grundfläche folgt dem Umriss: kleiner als im Regelgeschoss, ohne leere Streifen (≥ 85 % der Umrissfläche belegt)
         const ar = (ls: [number, OfficeLayout][]) => ls.reduce((s, [, L]) => s + L.rooms.reduce((a, x) => a + x.area, 0), 0);
         expect(ar(top)).toBeLessThan(ar(reg) - 40);
-        expect(count(top)).toBeGreaterThan(count(reg) * 0.3);
+        // Wohnheim (16.12.2026): Zimmer im flachen Staffelband jetzt mit 12 m² Mindestfläche inkl. Bad 1,65 × 2,2 m → breiter, weniger
+        expect(count(top)).toBeGreaterThan(count(reg) * 0.27);
       });
 });

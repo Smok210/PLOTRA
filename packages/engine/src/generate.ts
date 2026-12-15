@@ -3546,7 +3546,8 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
     // Grundriss – die Kreuzteilung (jede Wohnung um eine Ecke) plant sie
     if (conv && conv.footprint.points.length === 2 && conv.footprint.width <= SMALL_POINT_MAX + 1e-6) {
       const len = dist(conv.footprint.points[0]!, conv.footprint.points[1]!);
-      if (len <= SMALL_POINT_MAX + 1e-6 && Math.min(len, conv.footprint.width) >= 14.5 - 1e-6) {
+      // Büro/Hotel/Wohnheim (unabhängige Prüfung 16.12.: Punkthaus 15 m bekam die Kreuzteilung mit vier Wohnungen): nicht hier
+      if (!noDwellings && len <= SMALL_POINT_MAX + 1e-6 && Math.min(len, conv.footprint.width) >= 14.5 - 1e-6) {
         const fan = fanDivision(fpIn.polygon, mixIn, basicFl, { preferFour: true });
         if (fan?.layout === 'cross') return fanResult(fan);
       }
@@ -3667,7 +3668,9 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
         const { editedFootprint: _e1, ...barOpts } = opts;
         void _e1;
         let bestBar: ComputeResult | null = null, bestBarA = decLater ? plannedArea(decLater) : 0;
-        for (const line of compactBars(fpIn.polygon, [17, 16.5, 15.5, 14, 13.5, 12.5, 12, 11, 10, 9.5]).slice(0, 6)) {
+        // Büro: auch die tiefe Geschossplatte (bis 24 m, Mittelkern) – kompakte Vielecke Ø 24–34 m waren nur zu 60 % geplant
+        const officeOnlyB = fnIds.some((id) => !!officeSpec(id)) && fnIds.every((id) => id === 'commercial' || !!officeSpec(id));
+        for (const line of compactBars(fpIn.polygon, [...(officeOnlyB ? [24, 22, 20, 18.5] : []), 17, 16.5, 15.5, 14, 13.5, 12.5, 12, 11, 10, 9.5]).slice(0, 6)) {
           const r = regenerateBuilding({ ...req, building: { ...b, footprint: line }, blockPlanGenerationParamsList: [{ blockIndex: 0, isStartGable: true, isEndGable: true } as never], options: barOpts });
           if (!r.success || !r.plotraObjects.every((o) => o.type !== 'building' || (o as Building).detailing?.type === 'detailed')) continue;
           const a = plannedArea(r);

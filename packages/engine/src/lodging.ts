@@ -67,7 +67,9 @@ function minWidthFor(s: LodgingSegment, spec: LodgingSpec): number {
   if (!s.depth || s.depth <= 0) return 0;
   // Hotel (Dok. 121 §17): Zimmer = Modul − Bad (1,90 × min(2,40, Tiefe − 2,80), LODGING_BATH) – der feste Abzug von 3,0 m² ließ im
   // 5,1–5,35-m-Band Zimmer mit 3,06–3,1 m Breite und 11,3–11,7 m² zu
-  const loss = spec.use === 'hotel' ? 1.9 * Math.max(0, Math.min(2.4, s.depth - 2.8)) : (BAND_LOSS[spec.use] ?? 3.0);
+  // Wohnheim (unabhängige Prüfung 16.12.: Zeile 12 × 20 m, Zimmer 3,17 m breit im 4,9-m-Band mit 11,8 m²): ebenso das Bad
+  // 1,65 × min(2,20, Tiefe − 2,80) statt pauschal 1,3 m²
+  const loss = spec.use === 'hotel' ? 1.9 * Math.max(0, Math.min(2.4, s.depth - 2.8)) : spec.use === 'student' ? 1.65 * Math.max(0, Math.min(2.2, s.depth - 2.8)) : (BAND_LOSS[spec.use] ?? 3.0);
   return Math.min(spec.axis * 1.25, (ROOM_MIN + loss) / s.depth);
 }
 

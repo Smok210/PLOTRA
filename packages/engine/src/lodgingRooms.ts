@@ -628,7 +628,7 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
             // … oder der Wohnraum unter 9 m² fällt (Keil an einer einseitigen Gehrung: 0,9 m an der Fassade, Winkel 120°, 16.12.2026);
             // Wohnheimzimmer unter 12 m² sind unzulässig (BW VwV StuWo) – dann Gemeinschaftsraum statt Befund (Formvergleich 15.12.2026)
             const main = r.rooms.find((x) => x.kind === 'student' || x.kind === 'guest');
-            if (!bath || bath.area < 1.8 || !test.some((x) => x.type.startsWith('bett')) || !main || main.area < (main.kind === 'student' ? STUDENT_ROOM_MIN : 9)) { t = 'service'; r = lodgingModule(f, t, false, m.unit, facade); clipMod(r); }
+            if (!bath || bath.area < 1.8 || !test.some((x) => x.type.startsWith('bett')) || !test.some((x) => x.type === 'wc') || !test.some((x) => x.type === 'dusche') || !main || main.area < (main.kind === 'student' ? STUDENT_ROOM_MIN : 9)) { t = 'service'; r = lodgingModule(f, t, false, m.unit, facade); clipMod(r); }
           }
           // Fläche nach dem Beschnitt zählt (Dok. 121 §17, Achteck-Ring): der Befund aus dem Rechteck vor dem Beschnitt entfällt, wenn der
           // beschnittene Raum die Mindestfläche hält (Keilzimmer an der Fassade: Rechteck 11,3 m², beschnitten 15,6 m²)
