@@ -190,7 +190,7 @@ function regridMitre(mods: Module[], gfa: ReadonlyMap<number, V[][]>, blockers: 
   }
 }
 
-interface Module { quad: V[]; kind: 'Room' | 'Room-BF' | 'Service'; use: string; toward: V; unit: number; block: number; /** Eckzimmer an der Gehrung (regridMitre): Suite bzw. Zweier-Apartment */ corner?: boolean }
+interface Module { quad: V[]; kind: 'Room' | 'Room-BF' | 'Service'; use: string; toward: V; unit: number; block: number; /** Eckzimmer an der Gehrung (regridMitre): Suite bzw. Zweier-Apartment */ corner?: boolean; /** ohne Fenster (verdeckte Strecke am Querflur) */ dark?: boolean }
 
 /**
  * Grundriss eines Zimmermoduls: Räume (Ringe), Türen, Fenster, Möbel. `mirror` legt das Bad an das Ende u = W (Nachbarmodule gespiegelt,
@@ -359,7 +359,7 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
     const p = m.properties;
     if (p.type === 'room' && p.floorIndex === floor && (p.unitTypeName === 'Room' || p.unitTypeName === 'Room-BF' || p.unitTypeName === 'Service') && p.corridorDir !== undefined) {
       const a = (p.corridorDir * Math.PI) / 180;
-      for (const quad of boxQuads(m.mesh.positions)) mods.push({ quad, kind: p.unitTypeName, use: p.useId ?? 'hotel', toward: { x: Math.cos(a), y: Math.sin(a) }, unit: p.blockIndex * 1000 + (p.unitIndex ?? 0) + 1, block: p.blockIndex });
+      for (const quad of boxQuads(m.mesh.positions)) mods.push({ quad, kind: p.unitTypeName, use: p.useId ?? 'hotel', toward: { x: Math.cos(a), y: Math.sin(a) }, unit: p.blockIndex * 1000 + (p.unitIndex ?? 0) + 1, block: p.blockIndex, ...((p as { dark?: boolean }).dark ? { dark: true } : {}) });
     } else if ((p.type === 'room' && p.unitTypeName === 'Corridor' && !p.officeForm && p.floorIndex === floor) || (p.type === 'gallery' && p.floorIndex === floor)) {
       corr.set(p.blockIndex, [...(corr.get(p.blockIndex) ?? []), ...boxQuads(m.mesh.positions)]);
     } else if (p.type === 'staircase') {
@@ -425,6 +425,8 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
   const drawnCores = new Set<number>();
   // Zimmermix: Soll über alle Reihen und Abschnitte des Geschosses verteilt (Rest wandert weiter) – kurze Reihen runden sonst auf 0
   let pairAcc = 0, pairDone = 0;
+  /** Nebenräume ohne Fenster (Lager, Wäsche, Technik im Wechsel) */
+  let darkN = 0;
   /** Wohnheim-Erdgeschoss: Eingang und Waschküche schon gesetzt */
   let entryPlaced = false;
   for (const bi of blocks) {
@@ -519,7 +521,7 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
         const q = ccw([...m.quad]);
         const fac = facadeOf(q);
         zones.push({ quad: q, facade: fac });
-        const facade = !inAny(add(at(f, f.W / 2, f.D), mul(f.n, 0.3)), m.quad);
+        const facade = !m.dark && !inAny(add(at(f, f.W / 2, f.D), mul(f.n, 0.3)), m.quad);
         let t = lodgingRoomType(m.kind, m.use);
         if (paired.has(m) || m.corner) t = m.use === 'student' ? 'student-double' : 'hotel-suite';
         // Tür muss am Flur liegen (vor einem Kern endet der Flur): sonst gespiegelt, damit der Vorraum am Flur liegt
@@ -614,8 +616,12 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
           const main = r.rooms.find((x) => x.kind === 'student' || x.kind === 'guest');
           if (main && main.area < 9) { t = 'service'; r = lodgingModule(f, t, false, m.unit, facade); if (skew) clipMod(r); }
         }
+        // Nebenraum ohne Fenster (verdeckte Strecke am Querflur): Lager, Wäsche, Technik im Wechsel – kein Aufenthaltsraum
+        if (t === 'service' && !facade && r.rooms[0] && !sp) {
+          r.rooms[0].name = ['Lager', 'Wäsche', 'Technik'][darkN++ % 3]!;
+        }
         // Wohnheim: Reststücke ab 2,4 m Breite als Gemeinschaftsraum mit Küche und Esstisch
-        if (t === 'service' && m.use === 'student' && f.W >= 2.4) {
+        else if (t === 'service' && m.use === 'student' && f.W >= 2.4) {
           r.rooms[0]!.kind = 'common';
           r.furniture.length = 0;
           const kw = Math.min(f.D - 1.8, 3.0);
@@ -934,7 +940,7 @@ function lobbyFloor(groups: { m: Module; f: Frame }[][], coreQ: readonly V[][], 
   }
   for (const r of runs) {
     const D = r.mods[0]!.f.D;
-    r.facade = !inAny(add(at(r.f, (r.u0 + r.u1) / 2, D), mul(r.f.n, 0.3)), r.mods[0]!.m.quad);
+    r.facade = !r.mods.some((x) => x.m.dark) && !inAny(add(at(r.f, (r.u0 + r.u1) / 2, D), mul(r.f.n, 0.3)), r.mods[0]!.m.quad);
     r.core = Math.min(...coreC.map((c) => Math.min(len(sub(at(r.f, r.u0, 0), c)), len(sub(at(r.f, r.u1, 0), c)))));
   }
   const used = new Set<Run>();
@@ -955,6 +961,20 @@ function lobbyFloor(groups: { m: Module; f: Frame }[][], coreQ: readonly V[][], 
   let unit = 1;
   // 1. Frühstücksraum bzw. Tagungsraum: längste Fassadenreihe
   const big = runs.filter((r) => r.facade && r.u1 - r.u0 >= 7).sort((a, b) => b.u1 - b.u0 - (a.u1 - a.u0))[0];
+  // Frühstücksraum/Tagungsraum höchstens ≈ 14 m an der Fassade (≈ 100 m²); der Rest der Reihe wird eine eigene Reihe (Tagungsraum, Lager …)
+  if (big && big.u1 - big.u0 > 16) {
+    let u = big.u0, cut = -1;
+    for (let i = 0; i < big.mods.length - 1; i++) {
+      u += big.mods[i]!.f.W;
+      if (u - big.u0 >= 10 && u - big.u0 <= 15) cut = i + 1;
+    }
+    if (cut > 0) {
+      const w = big.mods.slice(0, cut).reduce((t, x) => t + x.f.W, 0);
+      runs.push({ ...big, u0: big.u0 + w, mods: big.mods.slice(cut) });
+      big.u1 = big.u0 + w;
+      big.mods = big.mods.slice(0, cut);
+    }
+  }
   if (big) {
     used.add(big);
     const { D } = room(big, big.u0, big.u1, first ? 'breakfast' : 'meeting', first ? 'Frühstück' : 'Tagungsraum', unit++);

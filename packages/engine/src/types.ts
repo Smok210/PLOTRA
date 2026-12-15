@@ -181,6 +181,8 @@ export interface MeshProperties {
   noCore?: boolean;
   /** Beherbergung (Zimmer, Etagenoffice): Richtung von der Zimmerfläche zum Flur bzw. Laubengang (Grad im Objektsystem) */
   corridorDir?: number;
+  /** Hotel/Wohnheim: Nebenraum ohne Fenster – die Außenkante liegt am angrenzenden Flügel (Querflur, 15.12.2026) */
+  dark?: boolean;
 }
 
 /** Uncompressed mesh. z is up, coordinates local to the building (relative to transformation.position). */

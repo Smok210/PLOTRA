@@ -686,6 +686,7 @@ function props(p: Partial<MeshProperties> & { type: MeshType; buildingId: string
     ...(p.officeAxis !== undefined ? { officeAxis: round(p.officeAxis, 1) } : {}),
     ...(p.noCore ? { noCore: true } : {}),
     ...(p.corridorDir !== undefined ? { corridorDir: round(p.corridorDir, 1) } : {}),
+    ...(p.dark ? { dark: true } : {}),
   };
 }
 
@@ -3348,7 +3349,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     };
   };
   // Beherbergung (Dok. 121 N1): Zimmermodule am Flur, je Nutzung einmal geplant (alle Geschosse gleich, Kerne wie die Wohngeschosse)
-  type LodgingPlan = { tiles: Piece[][]; apt: Piece[][]; kinds: ModuleKind[]; route: number[]; stich: number[]; walls: ReturnType<typeof unitWallEdges>; door: number[]; corr: Piece[] };
+  type LodgingPlan = { tiles: Piece[][]; apt: Piece[][]; kinds: ModuleKind[]; route: number[]; stich: number[]; walls: ReturnType<typeof unitWallEdges>; door: number[]; corr: Piece[]; dark: boolean[] };
   const lodgingPlans = new Map<string, LodgingPlan | null>();
   const lodgingPlan = (spec: LodgingSpec): LodgingPlan | null => {
     if (lodgingPlans.has(spec.use)) return lodgingPlans.get(spec.use)!;
@@ -3370,7 +3371,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     const kinds: ModuleKind[] = [];
     const route: number[] = [];
     const stich: number[] = [];
-    const segs: (LodgingSegment & { st: Strip; x0: number; y0: number; y1: number; realLen?: number; side: number })[] = [];
+    const segs: (LodgingSegment & { st: Strip; x0: number; y0: number; y1: number; realLen?: number; side: number; dark?: boolean })[] = [];
     /** Flur (Mittelflur) je Strip ohne Laubengang, ohne Kerne, die ihn überdecken – Grundrisse der Zimmer (lodgingRooms.ts) */
     const corr: Piece[] = [];
     for (const st of strips) {
@@ -3448,7 +3449,11 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
             let x = p0;
             for (const [k0, k1] of [...coreCuts.filter(([k0, k1]) => k1 > p0 && k0 < q0), [q0, q0] as const]) {
               const e = Math.min(k0, q0);
-              if (e - x > 0.8) segs.push({ len: 0, coreSide: null, st, x0: x, y0, y1, side, realLen: e - x });
+              // in Räume von höchstens ≈ 4 m Breite (Lager, Wäsche, Technik statt eines 50-m²-Raums ohne Fenster)
+              if (e - x > 0.8) {
+                const n = Math.max(1, Math.ceil((e - x) / 4.2));
+                for (let i = 0; i < n; i++) segs.push({ len: 0, coreSide: null, st, x0: x + ((e - x) * i) / n, y0, y1, side, realLen: (e - x) / n, dark: true });
+              }
               x = Math.max(x, k1);
             }
           }
@@ -3465,6 +3470,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     // Etagenoffice bzw. Gemeinschaftsraum je Geschoss (Reststücke zuerst, sonst Zimmer am Kern)
     assignService(div, segs, segs.map((g) => g.y1 - g.y0), spec);
     const door: number[] = [];
+    const dark: boolean[] = [];
     segs.forEach((sg, i) => {
       // Richtung Zimmer → Flur (Grad im Objektsystem): Querrichtung des Strips zur Flurseite
       const n = sub(stripPoint(sg.st, sg.x0, 1), stripPoint(sg.st, sg.x0, 0));
@@ -3476,6 +3482,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
         tiles.push([{ strip: sg.st, x0: x, x1: x + w, y0: sg.y0, y1: sg.y1 }]);
         kinds.push(kind);
         door.push(ang);
+        dark.push(!!sg.dark);
         const s = off[strips.indexOf(sg.st)]! + x + w / 2;
         if (!coreIv.length) {
           route.push(-1);
@@ -3491,7 +3498,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
       });
     });
     const plan = tiles.length
-      ? { tiles, apt: shrinkTiles(tiles, cfg.unitSeparatingWallThickness, layout.cores, cfg.shaftWallThickness), kinds, route, stich, walls: unitWallEdges(tiles), door, corr }
+      ? { tiles, apt: shrinkTiles(tiles, cfg.unitSeparatingWallThickness, layout.cores, cfg.shaftWallThickness), kinds, route, stich, walls: unitWallEdges(tiles), door, corr, dark }
       : null;
     lodgingPlans.set(spec.use, plan);
     return plan;
@@ -3734,6 +3741,8 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
             useId: fn,
             ...(r !== undefined && r >= 0 && type !== 'Service' ? { escapeRoute: r, deadEnd: s ?? 0 } : {}),
             ...(lplan && type !== 'Lobby' ? { corridorDir: lplan.door[ui]! } : {}),
+            // ohne Fenster: Außenkante liegt am angrenzenden Flügel (verdeckte Strecke am Querflur)
+            ...(lplan?.dark[ui] ? { dark: true } : {}),
           }),
           mesh,
         });

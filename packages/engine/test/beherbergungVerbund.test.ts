@@ -106,5 +106,12 @@ describe('Hotel im Winkel: Flügel verbunden', () => {
     expect(bs.length).toBe(2);
     expect(bs.some((b) => b.footprint.covered?.length)).toBe(true);
     check(bs, 1);
+    // verdeckte Strecke: Nebenräume ohne Fenster (Lager, Wäsche, Technik), keiner über 35 m², kein Zimmer mit Fenster zum Nachbarhaus
+    const dark = bs.flatMap((b) => [...lodgingBlockLayouts(b.detailing.meshDatas, 1).values()].flatMap((L) => L.rooms)).filter((r) => /^(Lager|Wäsche|Technik)$/.test(r.name ?? ''));
+    expect(dark.length).toBeGreaterThanOrEqual(2);
+    for (const r of dark) {
+      expect(r.window).toBe(false);
+      expect(r.area).toBeLessThanOrEqual(35);
+    }
   });
 });
