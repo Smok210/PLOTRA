@@ -742,7 +742,14 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
       if (c.length !== 4) continue;
       const onSpan = (p: V, [a, b]: [V, V]) => { const d = sub(b, a), L = len(d) || 1; const t = dot(sub(p, a), d) / (L * L); return t >= -0.02 && t <= 1.02 && Math.abs(cross(d, sub(p, a))) / L < 0.3; };
       // Hochhaus: Sicherheitstreppenraum + Vorraum + Feuerwehraufzug (Nutzer 15.12.2026)
-      let fit: OfficeCoreFit | null = hh ? hochhausCoreFit(c, pts[0]!) : null;
+      // Tür an einer Langseite (Zentralkern-Hälfte 7,9 × 15,7 m: an der Stirn läge der Treppenlauf über die ganze Länge)
+      const hhDoor = ((): V => {
+        const edges = [0, 1, 2, 3].map((k) => [c[k]!, c[(k + 1) % 4]!] as [V, V]);
+        const longL = Math.max(...edges.map(([p, q]) => len(sub(q, p))));
+        const longs = edges.filter(([p, q]) => len(sub(q, p)) > longL - 0.3);
+        return pts.find((p) => longs.some((e) => onSpan(p, e))) ?? pts[0]!;
+      })();
+      let fit: OfficeCoreFit | null = hh ? hochhausCoreFit(c, hhDoor, { service: true }) : null;
       for (const turn of [false, true])
         for (const front of [0, 1] as const) {
           if (fit) break;

@@ -3078,7 +3078,12 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
   const lodgingLink = generic && !input.startGable && !input.endGable && strips.length === 1 && !!input.mitre?.start && !!input.mitre?.end &&
     Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]).every((fn) => fn === 'commercial' || !!lodgingSpec(fn)) &&
     Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]).some((fn) => !!lodgingSpec(fn));
-  if (lodgingLink) layout.cores.length = 0;
+  // Hotel-/Wohnheimturm mit Zentralkern (K8, cfg.centralCore): Ring ohne eigene Kerne, Zimmer einbündig zur Fassade, Flur am Kern
+  const lodgingCentral = generic && !!input.cfg.centralCore &&
+    Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]).every((fn) => fn === 'commercial' || !!lodgingSpec(fn)) &&
+    Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]).some((fn) => !!lodgingSpec(fn));
+  const lodgingEinbund = lodgingCentral ? ((): number => { const tr = strips.map((_, k) => stripTurn(strips, k)).find((x) => !!x); return tr ? tr.sign : Math.sign(input.mitre?.end ?? input.mitre?.start ?? 1) || 1; })() : 0;
+  if (lodgingLink || lodgingCentral) layout.cores.length = 0;
   const synthCores =
     generic &&
     layout.cores.length === 0 &&
@@ -3120,7 +3125,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
   } else if (synthCores) {
     // Beherbergung: Treppe, Aufzug, WC in 5,40 × 8,10 m mittig in der Tiefe, Abstand ≤ 65 m (Weg ≤ 35 m)
     const step = lodgingLink ? Math.max(1, Math.floor((2 * OFFICE_CORE_REACH) / Math.max(1, strips[0]!.len))) : 1;
-    if (lodgingLink && input.blockIndex % step !== 0) ringLink = true;
+    if ((lodgingLink && input.blockIndex % step !== 0) || lodgingCentral) ringLink = true;
     for (const st of ringLink ? [] : strips) {
       const xa = st.startFace;
       const xb = st.len - st.endFace;
@@ -3481,6 +3486,8 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
         const c = fl(mgCorridor);
         return [c.y0, c.y1];
       }
+      // Zentralkern: Flur an der Kernseite
+      if (lodgingEinbund) { const [j0, j1] = yIn(st); return lodgingEinbund > 0 ? [j1 - spec.corridor, j1] : [j0, j0 + spec.corridor]; }
       return [-spec.corridor / 2, spec.corridor / 2];
     };
     // Lauflänge entlang der Flure: Strips hintereinander (an Ecken genähert)

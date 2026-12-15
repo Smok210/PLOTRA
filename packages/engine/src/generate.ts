@@ -3189,16 +3189,26 @@ export function centralCoreFootprint(b: Building, fp: Footprint | undefined): Fo
   if (fl.length < 2) return null;
   const top = fl.slice(0, -1).reduce((t, f) => t + f.height, 0);
   if (top <= 22 + 1e-6) return null;
-  if (!fl.slice(1).every((f) => !!officeSpec(f.functionId))) return null;
+  const office = fl.slice(1).every((f) => !!officeSpec(f.functionId));
+  const lsp = office ? null : lodgingSpec(fl[1]!.functionId);
+  if (!office && !(lsp && fl.slice(1).every((f) => f.functionId === fl[1]!.functionId))) return null;
   for (let i = 0; i < 4; i++) {
     const a = { x: q[(i + 1) % 4]!.x - q[i]!.x, y: q[(i + 1) % 4]!.y - q[i]!.y }, c = { x: q[(i + 3) % 4]!.x - q[i]!.x, y: q[(i + 3) % 4]!.y - q[i]!.y };
     if (Math.abs(a.x * c.x + a.y * c.y) > 0.02 * Math.hypot(a.x, a.y) * Math.hypot(c.x, c.y)) return null;
   }
   const s0 = Math.hypot(q[1]!.x - q[0]!.x, q[1]!.y - q[0]!.y), s1 = Math.hypot(q[2]!.x - q[1]!.x, q[2]!.y - q[1]!.y);
   const m = Math.min(s0, s1), M = Math.max(s0, s1);
-  // Lease Span 8,10–12,15 m; Kern mindestens 2 Felder (16,2 m) breit und höchstens 4 Felder lang
-  const w = Math.min(12.15, (m - 16.2) / 2);
-  if (w < 8.1 - 1e-6 || M - 2 * w > 32.4 + 1e-6) return null;
+  // Büro: Lease Span 8,10–12,15 m, Kern mindestens 2 Felder (16,2 m) breit und höchstens 4 Felder lang. Hotel/Wohnheim: Zimmer
+  // (halbe Tiefe des Mittelflurtyps) + Flur, Kern mindestens 12,1 m (zwei Hochhauskerne 6,05 m tief) und höchstens 26 m
+  let w: number;
+  if (office) {
+    w = Math.min(12.15, (m - 16.2) / 2);
+    if (w < 8.1 - 1e-6 || M - 2 * w > 32.4 + 1e-6) return null;
+  } else {
+    const room = (lsp!.use === "hotel" ? 16.5 : 15.5) / 2 - lsp!.corridor / 2;
+    w = Math.round((room + lsp!.corridor) * 100) / 100;
+    if (m - 2 * w < 12.1 - 1e-6 || M - 2 * w > 26 + 1e-6) return null;
+  }
   const h = w / 2;
   const unit = (p: { x: number; y: number }) => { const l = Math.hypot(p.x, p.y) || 1; return { x: p.x / l, y: p.y / l }; };
   const ring = q.map((p, i) => {

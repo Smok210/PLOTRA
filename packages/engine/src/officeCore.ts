@@ -435,7 +435,7 @@ const HH_VOR_D = 3.0;
  * `door`: Lage der Flurtür (bestimmt die Flurseite und die Stirn des Treppenraums: die ferne). null, wenn der Kern zu klein ist
  * (< 6,80 × 6,05 m) oder nicht rechtwinklig.
  */
-export function hochhausCoreFit(core: readonly V[], door: V, opts: { sanitary?: boolean } = {}): OfficeCoreFit | null {
+export function hochhausCoreFit(core: readonly V[], door: V, opts: { sanitary?: boolean; service?: boolean } = {}): OfficeCoreFit | null {
   if (core.length !== 4) return null;
   // Rahmen: v = 0 ist die Kante, an der die Flurtür liegt
   let best = -1, bd = Infinity;
@@ -520,7 +520,20 @@ export function hochhausCoreFit(core: readonly V[], door: V, opts: { sanitary?: 
     spans.push([P(w0 + 0.1, 0), P(w1 - 0.1, 0)]);
     rest0 = w1 - IW;
   }
-  if (u1 - rest0 > IW + 0.4) {
+  if (opts.service && !opts.sanitary && u1 - rest0 - IW >= 4.2) {
+    // Hotel/Wohnheim: Rest als Etagenoffice (Wäsche, Reinigung) mit Tür zum Flur, am Ende ein Installationsschacht 1,20 m
+    const sEnd = u1 - 1.2, r0 = rest0 + IW;
+    items.push({ kind: 'wand', ring: rect(rest0, r0, t, v1) });
+    items.push({ kind: 'putz', ring: rect(r0, sEnd - IW, t, v1), label: 'Etagenoffice' });
+    items.push({ kind: 'wand', ring: rect(sEnd - IW, sEnd, t, v1) });
+    items.push({ kind: 'schacht', ring: rect(sEnd, u1, t, v1), label: 'S' });
+    const h0 = r0 + 0.3, h1 = h0 + 0.9;
+    const arc: V[] = [];
+    for (let k = 0; k <= 8; k++) { const ph = (k / 8) * (Math.PI / 2); arc.push(P(h0 + 0.9 * Math.cos(ph), t + 0.9 * Math.sin(ph))); }
+    // wie die Treppenraumtür: erste Linie vom Band (offenes Blatt), zweite von der Gegenzarge als Bogen
+    items.push({ kind: 'tuer', ring: [], lines: [[P(h0, t), P(h0, t + 0.9)], arc] });
+    spans.push([P(r0 + 0.1, 0), P(sEnd - IW - 0.1, 0)]);
+  } else if (u1 - rest0 > IW + 0.4) {
     items.push({ kind: 'wand', ring: rect(rest0, rest0 + IW, t, v1) });
     items.push({ kind: 'schacht', ring: rect(rest0 + IW, u1, t, v1), label: 'S' });
   }

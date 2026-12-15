@@ -181,8 +181,21 @@ describe('Büro-Hochhaus mit Zentralkern K8', () => {
       const gfa = b.detailing.meshDatas.filter((m: any) => m.properties.type === 'GFA' && m.properties.floorIndex === 3).reduce((t: number, m: any) => t + m.properties.grossFloorArea, 0);
       expect(Math.abs(gfa - w * h) / (w * h)).toBeLessThan(0.03);
     });
-  it('unter der Hochhausgrenze und Hotel: kein Zentralkern', () => {
+  // Hotel-/Wohnheimturm: Zimmer einbündig zur Fassade, Flur am Kern, Etagenoffice im Kern
+  for (const use of ['hotel', 'student'] as const)
+    it(`${use} 34 × 34 m, 16 Geschosse`, () => {
+      const b = regen(R(34, 34), use, 16)[0];
+      expect(b.properties.centralCore).toBe(true);
+      const lays = lodgingBlockLayouts(b.detailing.meshDatas, 3);
+      const fits = [...lays.values()].flatMap((L) => (L as { coreFits?: OfficeCoreFit[] }).coreFits ?? []);
+      expect(fits.length).toBe(2);
+      for (const f of fits) expect(f.pattern).toBe('hochhaus');
+      for (const L of lays.values()) expect(L.findings).toEqual([]);
+      const rooms = [...lays.values()].flatMap((L) => L.rooms).filter((r) => r.kind === 'guest' || r.kind === 'student');
+      expect(rooms.length).toBeGreaterThan(20);
+    });
+  it('unter der Hochhausgrenze: kein Zentralkern', () => {
     expect(regen(R(40, 40), 'office', 5)[0].properties.centralCore).toBeUndefined();
-    expect(regen(R(40, 40), 'hotel', 12)[0].properties.centralCore).toBeUndefined();
+    expect(regen(R(40, 40), 'hotel', 5)[0].properties.centralCore).toBeUndefined();
   });
 });
