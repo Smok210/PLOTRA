@@ -1115,6 +1115,43 @@ function wrapSlabs(inp: EnsembleInput, e: Pick<Ensemble, 'houses' | 'gfa'>): { h
 }
 
 /**
+ * Ziel nachschärfen (Jury 15.12.2026, L-förmig GFZ 1,57): liegt ein Ensemble unter dem Ziel, wird der freie Schenkel eines
+ * Winkels um die fehlende Fläche verlängert – innerhalb der bebaubaren Fläche und mit Abstandsflächen zu den Nachbarhäusern.
+ */
+function stretchLegs(inp: EnsembleInput, e: Pick<Ensemble, 'houses' | 'gfa'>): { houses: EnsembleHouse[]; gfa: number }[] {
+  const miss = inp.target - e.gfa;
+  if (miss <= inp.target * 0.005) return [];
+  const out: { houses: EnsembleHouse[]; gfa: number }[] = [];
+  e.houses.forEach((c, ci) => {
+    if (c.kind !== 'L' || c.bars.length !== 2 || !c.widths) return;
+    const d = inp.setback(H(inp, c.floors));
+    const area = inp.areaFor(d, true);
+    if (!area) return;
+    const A = ensureCCW(area);
+    c.bars.forEach((q, qi) => {
+      const other = c.bars[1 - qi];
+      const ext = (v: V) => { const t = q.map((p) => dot(p, v)); return Math.max(...t) - Math.min(...t); };
+      const ua = q.map((p, k) => sub(q[(k + 1) % q.length], p)).filter((v) => Math.hypot(v.x, v.y) > 0.1).map((v) => mul(v, 1 / Math.hypot(v.x, v.y))).reduce((m, v) => (ext(v) > ext(m) ? v : m));
+      const ts = q.map((p) => dot(p, ua));
+      const t0 = Math.min(...ts), t1 = Math.max(...ts);
+      const oc = other.reduce((m, p) => add(m, mul(p, 1 / other.length)), { x: 0, y: 0 });
+      const freeHi = Math.abs(dot(oc, ua) - t1) > Math.abs(dot(oc, ua) - t0);
+      const r = miss / c.floors / c.widths![qi];
+      if (t1 - t0 + r > SLAB_MAX) return;
+      const end = freeHi ? t1 : t0, to = freeHi ? t1 + r : t0 - r;
+      const nq = q.map((p) => (Math.abs(dot(p, ua) - end) < 0.3 ? add(p, mul(ua, to - end)) : p));
+      if (!polygonInside(nq, A, 0.1) || inp.trees.some((t) => pointInPolygon(t, nq))) return;
+      const clear = e.houses.every((o, oi) => oi === ci || o.bars.every((b) => polygonDistance(nq, b) >= d + inp.setback(H(inp, o.floors)) - 0.05 || polygonDistance(q, b) < 0.05));
+      if (!clear) return;
+      const np = c.points.map((p) => (Math.abs(dot(p, ua) - end) < c.widths![qi] ? add(p, mul(ua, to - end)) : p));
+      const nc: EnsembleHouse = { ...c, bars: c.bars.map((b, x) => (x === qi ? nq : b)), points: np, area: c.area + r * c.widths![qi] };
+      out.push({ houses: e.houses.map((x, xi) => (xi === ci ? nc : x)), gfa: e.gfa + r * c.widths![qi] * c.floors });
+    });
+  });
+  return out;
+}
+
+/**
  * Teilungen einer großen Zone in Baufelder (§12.12): quer zur längsten Straße (sonst zur längsten Kante), gleich breite Felder
  * mit einer Grünfuge von zwei Abstandsflächen der höchsten Stufe dazwischen. Je Teilung die Felder mit ihrem Streifen (für das
  * Zuschneiden der bebaubaren Fläche).
@@ -1340,7 +1377,7 @@ export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): 
   finals.sort((a, b) => a.score - b.score);
   // Riegel → Winkel für die besten (§12.7): Varianten neben die Vorlagen, dann neu ordnen
   for (const e of finals.slice(0, WRAP_TOP)) {
-    for (const v of wrapSlabs(inp, e)) {
+    for (const v of [...wrapSlabs(inp, e), ...stretchLegs(inp, e)]) {
       const { score, detail } = scoreBuildings(inp, v.houses.map(asSiteBuilding), v.houses.map((h) => h.floors), v.gfa, false);
       finals.push({ houses: v.houses, gfa: v.gfa, score, detail });
     }
