@@ -16,6 +16,7 @@ import {
   officeFloorLayout,
   officeZoneFrames,
   officeZonesOf,
+  isHochhausMeshes,
   type OfficeLayout,
   type OfficeNeighbour,
   type OfficeRoomKind,
@@ -637,7 +638,7 @@ function planOnce(p: Program, buildings: readonly ProgramBuildingIn[], floorOf: 
       for (const { bi, zones, nb } of blocks) {
         const cells = new Map<number, PlannedCell[]>();
         for (const z of states) if (z.building === b.id && z.block === bi && z.cells.length) cells.set(z.frame.src, z.cells);
-        const lay = officeFloorLayout(zones.zones, zones.cores, grid, nb, cells, [], zones.sanitary);
+        const lay = officeFloorLayout(zones.zones, zones.cores, grid, nb, cells, [], zones.sanitary, undefined, undefined, false, false, isHochhausMeshes(b.meshDatas));
         if (zones.columns?.length) lay.columns = zones.columns;
         if (!lay.rooms.length) continue;
         if (!layouts.has(b.id)) layouts.set(b.id, new Map());
