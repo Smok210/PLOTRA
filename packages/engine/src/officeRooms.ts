@@ -1310,11 +1310,19 @@ export function officeZonesOf(meshDatas: readonly MeshLike[], floor: number, blo
  * Raumaufteilung je Abschnitt eines Bürogeschosses (Editor: je Abschnitt eine Variante). Zonen und Kerne der übrigen Abschnitte sind
  * Nachbarn; die Fugenwand zeichnet der Abschnitt mit der kleineren Nummer. Leer, wenn das Geschoss keinen Zonenplan hat.
  */
-export function officeBlockLayouts(meshDatas: readonly MeshLike[], floor: number, fitOut?: OfficeFitOut): Map<number, OfficeLayout> {
+export function officeBlockLayouts(meshDatas: readonly MeshLike[], floor: number, fitOut?: OfficeFitOut, outline?: ReadonlyMap<number, readonly V[]>): Map<number, OfficeLayout> {
   const blocks = [...new Set(meshDatas.filter((m) => m.properties.type === 'room' && m.properties.floorIndex === floor && m.properties.officeForm).map((m) => m.properties.blockIndex))].sort((a, b) => a - b);
   const out = new Map<number, OfficeLayout>();
   if (!blocks.length) return out;
   const per = new Map(blocks.map((bi) => [bi, officeZonesOf(meshDatas, floor, [bi])]));
+  // Staffelgeschoss bzw. Rücksprung (Geschossstapel, Dok. 68): Zonen auf den Umriss dieses Geschosses beschneiden – die Meshes tragen
+  // den Regelgrundriss; Kerne gehen durch
+  if (outline?.size)
+    for (const [bi, o] of per) {
+      const c = outline.get(bi);
+      if (!c || c.length < 3) continue;
+      o.zones = o.zones.flatMap((z) => { const q = clipToOutline(z.quad, c); return q ? [{ ...z, quad: q }] : []; });
+    }
   // Flügel nach Himmelsrichtung vom Mittelpunkt des ganzen Geschosses (nicht des Abschnitts – ein Ring besteht aus zwei Hälften)
   const centre = zonesCentre([...per.values()].flatMap((o) => o.zones.filter((z) => z.kind === 'Work')));
   // Sanitärkerne irgendwo im Geschoss (Blockrand: Sanitärecken in der anderen Ringhälfte) – dann keine WC-Zellen zusätzlich
@@ -1611,4 +1619,26 @@ function officeFoyer(rooms: OfficeRoom[], doors: OfficeDoor[], furniture: Office
   if (D >= 3.5) put('bartresen', far, D / 2, toIn, Math.min(3.0, D - 1.5), 1.1);
   if (L >= 6) put('sitzgruppe', doorU < L / 2 ? L / 2 - 0.5 : L / 2 + 0.5, 0.15, inN, 2.2, 2.2);
   put('kleiderschrank', doorU < L / 2 ? 1.0 : L - 1.0, D - 0.15, mul(inN, -1), 1.2, 0.4);
+}
+
+/**
+ * Zone (konvexes Viereck) auf einen Geschossumriss beschneiden: Schnitt des Umrisses mit der Zone. Ergebnis wieder ein Viereck (Rechteck-
+ * zone im Rechteckumriss) – sonst das kleinste Viereck aus den Ecken des Schnitts längs der Zonenrichtung; null, wenn kaum etwas bleibt.
+ */
+export function clipToOutline(quad: readonly V[], outline: readonly V[]): V[] | null {
+  const zq = ccw([...quad]);
+  const c = clipPolygon(ccw([...outline]), zq);
+  const a = Math.abs(area(c));
+  if (c.length < 3 || a < 2) return null;
+  if (a > Math.abs(area(zq)) - 0.05) return [...quad];
+  // gleiche Ecken entfernen
+  const pts = c.filter((p, i) => len(sub(p, c[(i + 1) % c.length]!)) > 0.02);
+  if (pts.length === 4) return pts.map(rp);
+  // Rahmen der Zone: längste Kante als u, Ausdehnung des Schnitts als Rechteck
+  const k = zq.reduce((best, _, i) => (len(sub(zq[(i + 1) % 4]!, zq[i]!)) > len(sub(zq[(best + 1) % 4]!, zq[best]!)) ? i : best), 0);
+  const o = zq[k]!, ex = unit(sub(zq[(k + 1) % 4]!, o)), ey = { x: -ex.y, y: ex.x };
+  const us = pts.map((p) => dot(sub(p, o), ex)), vs = pts.map((p) => dot(sub(p, o), ey));
+  const P = (u: number, v: number) => rp(add(o, add(mul(ex, u), mul(ey, v))));
+  const u0 = Math.min(...us), u1 = Math.max(...us), v0 = Math.min(...vs), v1 = Math.max(...vs);
+  return (u1 - u0) * (v1 - v0) < 2 ? null : [P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1)];
 }

@@ -12,7 +12,7 @@
  *   Einzelbett längs der Badwand, Schreibtisch am Fenster, Kleiderschrank.
  * - Reststücke: Hotel → Etagenoffice (Regal), Wohnheim → Gemeinschaftsraum mit Küche und Esstisch (≈ 1 m² je Bewohner).
  */
-import { boxQuads, planarWalls, smokeSections, pointInRing, type MeshLike, type OfficeDoor, type OfficeFurniture, type OfficeLayout, type OfficeRoom, type OfficeRoomFinding, type OfficeWindow, type V } from './officeRooms.js';
+import { boxQuads, clipToOutline, planarWalls, smokeSections, pointInRing, type MeshLike, type OfficeDoor, type OfficeFurniture, type OfficeLayout, type OfficeRoom, type OfficeRoomFinding, type OfficeWindow, type V } from './officeRooms.js';
 
 const sub = (a: V, b: V): V => ({ x: a.x - b.x, y: a.y - b.y });
 const add = (a: V, b: V): V => ({ x: a.x + b.x, y: a.y + b.y });
@@ -167,7 +167,7 @@ type LodgingMeshLike = MeshLike & { properties: MeshLike['properties'] & { corri
  * Grundrisse eines Beherbergungsgeschosses je Abschnitt (Editor: je Abschnitt eine Variante). Leer, wenn das Geschoss keine Zimmermodule
  * hat (Lobby, andere Nutzung).
  */
-export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor0: number): Map<number, OfficeLayout> {
+export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor0: number, outline?: ReadonlyMap<number, readonly V[]>): Map<number, OfficeLayout> {
   // Hotel-Erdgeschoss (Lobby-Fläche ohne Module): Raster des ersten Zimmergeschosses als Vorlage (Lobby, Frühstück, WC, Küche, Gepäck)
   const lobby = meshDatas.some((m) => m.properties.type === 'room' && m.properties.floorIndex === floor0 && m.properties.unitTypeName === 'Lobby');
   const tpl = lobby ? Math.min(...meshDatas.filter((m) => m.properties.type === 'room' && m.properties.corridorDir !== undefined).map((m) => m.properties.floorIndex)) : floor0;
@@ -188,6 +188,25 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
   }
   const out = new Map<number, OfficeLayout>();
   if (!mods.length) return out;
+  // Staffelgeschoss (Geschossstapel): Zimmer und Flure auf den Umriss beschneiden; ein Zimmer, das danach zu flach für Bad und
+  // Bett ist, entfällt (dort liegt die Dachterrasse)
+  if (outline?.size) {
+    for (let i = mods.length - 1; i >= 0; i--) {
+      const m = mods[i]!, c = outline.get(m.block);
+      if (!c) continue;
+      const q = clipToOutline(m.quad, c);
+      const f = q ? frameOf(q, m.toward) : null;
+      // Bad (Tiefe) + 2,4 m Zimmer davor; Nebenraum ab 2,4 m
+      const need = m.kind === 'Service' ? 2.4 : LODGING_BATH[m.use === 'student' ? 'student' : 'hotel'].d + 2.4;
+      if (!q || !f || f.D < need || f.W < 2.4) mods.splice(i, 1);
+      else m.quad = q;
+    }
+    for (const [bi, qs] of corr) {
+      const c = outline.get(bi);
+      if (c) corr.set(bi, qs.flatMap((q) => { const r = clipToOutline(q, c); return r ? [r] : []; }));
+    }
+    if (!mods.length) return out;
+  }
   linkCorridors(mods, corr);
   jointCorridors(corr);
   /** Gäste-WC Damen/Herren über alle Abschnitte des Erdgeschosses (reicht der erste nicht, folgt das zweite im nächsten) */

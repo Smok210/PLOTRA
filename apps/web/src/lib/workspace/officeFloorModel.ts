@@ -16,6 +16,7 @@ import { faceSeed, graphAndFaces, type Face } from '../planGraph/faces';
 import { furnitureShapes } from './planFurniture';
 import type { BuildingObject } from '../types';
 import { OFFICE_BLOCK } from './groundBlock';
+import { stackChangedBlocks } from './floorPlan';
 
 type Pt = [number, number];
 type V = { x: number; y: number };
@@ -256,14 +257,17 @@ export function officePlansOf(b: BuildingObject, floor: number, plan?: ProgramPl
   }
   // Ausbau Zellen/Open Space (Blockrand-Referenz Dok. 121): gleiche Struktur, andere Belegung
   const fit = officeFitOutOf(b);
-  const key = `${floor}:${fit ? JSON.stringify(fit) : ''}`;
+  // Staffelgeschoss/Rücksprung (Geschossstapel): Umriss je Abschnitt; die Meshes tragen den Regelgrundriss
+  const changed = stackChangedBlocks(b, floor);
+  const outline = changed.size ? new Map([...changed].map(([bi, r]) => [bi, r.map(([x, y]) => ({ x, y }))])) : undefined;
+  const key = `${floor}:${fit ? JSON.stringify(fit) : ''}:${outline ? JSON.stringify([...changed]) : ''}`;
   let per = cache.get(md);
   if (!per) cache.set(md, (per = new Map()));
   if (per.has(key)) return per.get(key)!;
   let out: { blockIndex: number; variant: FpVariant }[] | null = null;
   try {
-    let lays = officeBlockLayouts(md as never, floor, fit);
-    if (!lays.size) lays = lodgingBlockLayouts(md as never, floor);
+    let lays = officeBlockLayouts(md as never, floor, fit, outline);
+    if (!lays.size) lays = lodgingBlockLayouts(md as never, floor, outline);
     const vs = [...lays].flatMap(([bi, lay]) => { const v = officeVariant(lay, bi, b.id); return v ? [{ blockIndex: OFFICE_BLOCK + bi, variant: v }] : []; });
     out = vs.length ? vs : null;
   } catch {

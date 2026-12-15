@@ -152,3 +152,16 @@ describe('Hotel-Erdgeschoss als Grundriss', () => {
     for (const { variant } of vs!) expect(parseFpModel(variant), 'Modell lesbar').not.toBeNull();
   });
 });
+
+// Staffelgeschoss (15.12.2026): der Grundriss folgt dem zurückgesetzten Umriss, nicht dem Regelgeschoss
+describe('Büro-Staffelgeschoss als Grundriss', () => {
+  it('oberstes Geschoss 2,5 m zurückgesetzt', () => {
+    const b = regen(P([[0, 0], [60, 0], [60, 13.5], [0, 13.5]])) as { properties: Record<string, unknown> };
+    const area = (vs: ReturnType<typeof officePlansOf>) => vs!.reduce((s, { variant }) => s + parseFpModel(variant)![0]!.rooms.reduce((a, r) => a + r.areaM2, 0), 0);
+    const reg = area(officePlansOf(b as never, 2));
+    b.properties.stack = [{ type: 'staffel', floors: 1, depth: 2.5 }];
+    const top = area(officePlansOf(b as never, 2));
+    expect(top).toBeLessThan(reg - 60);
+    expect(top).toBeGreaterThan(reg * 0.5);
+  });
+});
