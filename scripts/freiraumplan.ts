@@ -825,7 +825,8 @@ export function freiraumPlan(
   const kitaCell = new Uint8Array(N);
   const heads: { c: P; t: P; n: P; d: number; name: string }[] = [];
   let kitaG: { q: P[]; m2: number } | null = null; // Außenspielfläche der Kita (Städtebaujury A: eingezäunt, hinter dem Kopf, nicht auf Platz und Achse) // Fugenköpfe mit öffentlichem EG (Städtebaujury A)
-  if (address && streetOf.length && mSp && mSp.framed >= 0.6) {
+  /* auch bei offeneren Figuren (Winkel, Vielecke), wenn der Hof groß genug ist (Städtebaujury A, Schluss: Adressplatz mit Köpfen übertragen) */
+  if (address && streetOf.length && mSp && (mSp.framed >= 0.6 || (mSp.framed >= 0.4 && mSp.dia >= 36))) {
     let bi = 0;
     streetOf.forEach((st, i) => { if (Math.hypot(st.b.x - st.a.x, st.b.y - st.a.y) > Math.hypot(streetOf[bi].b.x - streetOf[bi].a.x, streetOf[bi].b.y - streetOf[bi].a.y)) bi = i; });
     const st = streetOf[bi], Ls = Math.hypot(st.b.x - st.a.x, st.b.y - st.a.y) || 1;
@@ -846,10 +847,13 @@ export function freiraumPlan(
       // Tiefe der Häuser neben der Fuge
       let dd = 6;
       while (dd < 40 && (built({ x: base.x + dd * nn.x - (wF / 2 + 1) * t.x, y: base.y + dd * nn.y - (wF / 2 + 1) * t.y }) || built({ x: base.x + dd * nn.x + (wF / 2 + 1) * t.x, y: base.y + dd * nn.y + (wF / 2 + 1) * t.y }))) dd += 0.5;
+      /* die Köpfe müssen ganz im Haus liegen (schräge Fuge bei stumpf-eck: der Kopf ragte hinaus) */
+      const headIn = [-1, 1].every((sg) => [0.15, 0.5, 0.85].every((fa) => [-3, 0, 3].every((dt) => built({ x: base.x + fa * dd * nn.x + (sg * (wF / 2 + 4) + dt) * t.x, y: base.y + fa * dd * nn.y + (sg * (wF / 2 + 4) + dt) * t.y }))));
+      const fugeOk = mSp.framed >= 0.6 || headIn;
       // Platztiefe hinter der Flucht höchstens ein Drittel des Hofdurchmessers (Jury: 33 m teilten den 43-m-Hof)
       const D = dd + Math.max(8, Math.min(20, mSp.dia / 3));
       let n = 0;
-      for (let k = 0; k < N; k++) {
+      for (let k = 0; k < N && fugeOk; k++) {
         if (g[k] !== 1) continue;
         const p = at(k), a = (p.x - base.x) * nn.x + (p.y - base.y) * nn.y, b = (p.x - base.x) * t.x + (p.y - base.y) * t.y;
         if (a < 0) continue;
@@ -857,7 +861,7 @@ export function freiraumPlan(
         if (a <= 90 && Math.abs(b) <= wF / 2 + 2) { axis[k] = 1; noSwale[k] = 1; }
         if (a <= 90 && Math.abs(b) <= Math.max(4, wF / 2 - 4)) axisCore[k] = 1;
       }
-      if (n * cell * cell >= 100) {
+      if (n * cell * cell >= 100 && fugeOk) {
         fuge = { w: wF, d: D };
         // Köpfe an der Fuge: öffentliches EG auf ganzer Haustiefe zum Platz (Städtebaujury A: „Kopfbau mit Café, Kita, Gemeinschaftsraum fasst den Adressplatz“)
         (['Café', 'Kita'] as const).forEach((name, i) => { const sg = i ? 1 : -1; heads.push({ c: { x: base.x + (dd / 2) * nn.x + sg * (wF / 2 + 4) * t.x, y: base.y + (dd / 2) * nn.y + sg * (wF / 2 + 4) * t.y }, t, n: nn, d: dd, name }); });
@@ -869,7 +873,7 @@ export function freiraumPlan(
           for (let k = 0; k < N && !pathHit; k++) {
             if (g[k] !== 1) continue;
             const p = at(k), a = (p.x - base.x) * nn.x + (p.y - base.y) * nn.y, b = (p.x - base.x) * t.x + (p.y - base.y) * t.y;
-            if (a >= v0 && a <= v1 && b >= u0 && b <= u1 && !axis[k]) { reserve[k] = 1; noSwale[k] = 1; kitaCell[k] = 1; m2 += cell * cell; }
+            if (a >= v0 && a <= v1 && b >= u0 && b <= u1 && !axis[k] && !reserve[k]) { reserve[k] = 1; noSwale[k] = 1; kitaCell[k] = 1; m2 += cell * cell; }
           }
           if (m2 >= 200) {
             kitaG = { q: [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(([u, v]) => ({ x: base.x + v * nn.x + u * t.x, y: base.y + v * nn.y + u * t.y })), m2 };
