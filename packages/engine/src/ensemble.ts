@@ -2186,11 +2186,14 @@ function rimFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: number 
   const out: { houses: EnsembleHouse[]; gfa: number }[] = [];
   const z = ensureCCW(inp.zone), zn = z.length;
   /* genau eine echte Innenecke (über 240°): kein flacher Knick (Jury B, knick-streifen), keine Z-Form mit zwei Ecken (Jury A, z-form) */
-  if (zn < 5 || z.filter((p, i) => interiorAngle(z[(i - 1 + zn) % zn], p, z[(i + 1) % zn]) > 240).length !== 1) return out;
+  const oneReflex = z.filter((p, i) => interiorAngle(z[(i - 1 + zn) % zn], p, z[(i + 1) % zn]) > 240).length === 1;
+  /* spitze Drei-/Vierecke mit drei Straßen (Jury A, spitze): Kopf an der Spitze, Tor, Riegel; Süden offen */
+  const threeStreets = inp.site.edges.filter((e) => e.kind === 'street').length >= 3 && zn <= 4;
+  if (!(zn >= 5 && oneReflex) && !threeStreets) return out;
   const w = 12, S = inp.site.sun.south;
   for (let f = Math.max(inp.lo, 4); f <= Math.min(inp.hi, 6); f++) {
     const raw = inp.areaFor(inp.setback(H(inp, f)), false);
-    if (!raw || raw.length < 5) continue;
+    if (!raw || raw.length < 3) continue;
     const a = ensureCCW(raw), n = a.length;
     const isStreet = (i: number) => {
       const p = a[i], q = a[(i + 1) % n], m = mul(add(p, q), 0.5), d = sub(q, p), L = Math.hypot(d.x, d.y) || 1;
@@ -2201,11 +2204,34 @@ function rimFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: number 
     for (let i = 0; i < n; i++) {
       if (!isStreet(i)) continue;
       const { u, nrm, L } = inw(i);
-      if (L < 20) continue;
-      const p = a[i], q = a[(i + 1) % n];
+      if (L < 12) continue;
+      const trimAt = (vi: number, other: number) => {
+        const th = (interiorAngle(a[(vi - 1 + n) % n], a[vi], a[(vi + 1) % n]) * Math.PI) / 180;
+        if (!isStreet(other) || th >= Math.PI / 2 - 0.01) return th < Math.PI / 2 - 0.01 ? w / Math.tan(th) : 0;
+        if (inw(other).L < L) return w / Math.sin(th);
+        return th < Math.PI / 2 - 0.01 ? w / Math.tan(th) : 0;
+      };
+      const t0 = trimAt(i, (i - 1 + n) % n), t1 = trimAt((i + 1) % n, (i + 1) % n);
+      if (L - t0 - t1 < 12) continue;
+      const p = add(a[i], mul(u, t0)), q = sub(a[(i + 1) % n], mul(u, t1));
+      if (threeStreets && !oneReflex) {
+        // längste Straße geteilt: Kopf 14 m an der Straßenecke, Tor 26 m, Riegel bis zum Flächenziel
+        const longest = [...Array(n).keys()].filter(isStreet).every((k) => inw(k).L <= L);
+        const tipAtQ = isStreet((i + 1) % n), tipAtP = isStreet((i - 1 + n) % n);
+        if (longest && (tipAtQ || tipAtP) && L - t0 - t1 > 60) {
+          const s0 = tipAtQ ? q : p, dirIn = tipAtQ ? mul(u, -1) : u;
+          const k0 = s0, k1 = add(s0, mul(dirIn, 14)), r0 = add(s0, mul(dirIn, 40));
+          const rest = Math.max(20, L - t0 - t1 - 40);
+          const r1 = add(r0, mul(dirIn, rest));
+          const mk = (x: V, y: V) => ensureCCW([x, y, add(y, mul(nrm, w)), add(x, mul(nrm, w))]);
+          houses.push({ kind: 'slab', bars: [mk(k0, k1)], points: [k0, k1], widths: [w], area: 14 * w, floors: f, role: { kind: 'street', id: `rand-kopf${i}`, deg: 0, at: k0 } } as unknown as EnsembleHouse);
+          houses.push({ kind: 'slab', bars: [mk(r0, r1)], points: [r0, r1], widths: [w], area: rest * w, floors: f, role: { kind: 'street', id: `rand-riegel${i}`, deg: 0, at: r0 } } as unknown as EnsembleHouse);
+          continue;
+        }
+      }
       const bars: V[][] = [[p, q, add(q, mul(nrm, w)), add(p, mul(nrm, w))]];
       // Schenkel an beiden Enden: Nachbarkante j, nicht Straße, Außennormale nicht nach Süden
-      for (const [j, c, sgn] of [[(i + 1) % n, q, 1], [(i - 1 + n) % n, p, -1]] as [number, V, number][]) {
+      for (const [j, c, sgn] of [[(i + 1) % n, a[(i + 1) % n], 1], [(i - 1 + n) % n, a[i], -1]] as [number, V, number][]) {
         if (isStreet(j)) continue;
         const ej = inw(j);
         const out0 = mul(ej.nrm, -1);
@@ -2231,6 +2257,21 @@ function rimFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: number 
       if (bi < 0) break;
       gfa += (up ? 1 : -1) * houses[bi].area;
       houses[bi] = { ...houses[bi], floors: houses[bi].floors + (up ? 1 : -1) };
+    }
+    // zu viel Fläche: den Riegel bzw. die längste Zeile vom freien Ende her kürzen
+    if (gfa > inp.target * (1 + TARGET_SOFT / 2)) {
+      let bk = houses.findIndex((h) => h.role.id.startsWith('rand-riegel')), bl = 0;
+      if (bk < 0) houses.forEach((h, k) => { const l = dist(h.bars[0][0], h.bars[0][1]); if (l > bl) { bl = l; bk = k; } });
+      const h = houses[bk], pts = h.points;
+      const len = dist(pts[0], pts[1]);
+      const cut = Math.min(len - 14, (gfa - inp.target) / (h.floors * w));
+      if (cut > 0) {
+        const e = mul(sub(pts[1], pts[0]), (len - cut) / len), b0 = pts[0], b1 = add(pts[0], e);
+        const nb = h.bars[0].map((pt) => { const tt = dot(sub(pt, b0), norm(sub(pts[1], pts[0]))); return tt > len - cut + 0.01 ? sub(pt, mul(norm(sub(pts[1], pts[0])), cut)) : pt; });
+        const area = polygonArea(nb);
+        gfa += (area - h.area) * h.floors;
+        houses[bk] = { ...h, bars: [ensureCCW(nb)], points: [b0, b1], area };
+      }
     }
     // Feinabgleich: den längsten Schenkel auf das Ziel verlängern oder kürzen (± 8 m)
     {
@@ -2599,7 +2640,6 @@ export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): 
   }
   for (const v of rimFigures(inp)) {
     const { score, detail } = scoreBuildings(inp, v.houses.map(asSiteBuilding), v.houses.map((h) => h.floors), v.gfa, false);
-    if (process.env.DBG_RIM) console.error('RIM', score.toFixed(3), v.houses.map((h) => h.kind + h.floors).join('+'), v.gfa.toFixed(0));
     finals.push({ houses: v.houses, gfa: v.gfa, score, detail });
   }
   for (const e of closedPen) {
