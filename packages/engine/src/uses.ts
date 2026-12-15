@@ -383,6 +383,18 @@ export interface UseRow {
  * Flächen und Leitgrößen je Nutzung: BGF/NUF eines Gebäudes werden nach dem Gewicht seiner Geschosse auf deren Nutzungen
  * verteilt (Summe = Gebäudewerte). Wohnungen (units) gehen an Wohnen.
  */
+/** Treppenräume je Zimmergeschoss (kleinste Zahl über die Geschosse mit Gastzimmern; Kern-Meshes 'staircase' je Geschoss) */
+function stairsPerRoomFloor(b: BuildingLike): number {
+  const ms = (b.detailing as { meshDatas?: { properties?: { type?: string; unitTypeName?: string | null; floorIndex?: number } }[] }).meshDatas ?? [];
+  const roomFloors = new Set(ms.filter((m) => m.properties?.type === 'room' && (m.properties.unitTypeName === 'Room' || m.properties.unitTypeName === 'Room-BF')).map((m) => m.properties!.floorIndex ?? -1));
+  const per = new Map<number, number>();
+  for (const m of ms) if (m.properties?.type === 'staircase') per.set(m.properties.floorIndex ?? -1, (per.get(m.properties.floorIndex ?? -1) ?? 0) + 1);
+  if (!per.size) return 0;
+  if (per.size === 1 && per.has(-1)) return per.get(-1)!;
+  const counts = [...roomFloors].filter((f) => per.has(f)).map((f) => per.get(f)!);
+  return counts.length ? Math.min(...counts) : Math.max(...per.values());
+}
+
 /** geplante Zimmer je Beherbergungsnutzung aus den Flächen des Grundrissgenerators (type 'room', Dok. 121 N1) */
 export function plannedRooms(b: BuildingLike): Map<string, { rooms: number; bf: number; routeMax: number; stichMax: number }> {
   const out = new Map<string, { rooms: number; bf: number; routeMax: number; stichMax: number }>();
@@ -611,7 +623,9 @@ export function lodgingFindings(buildings: BuildingLike[]): LodgingFinding[] {
       if (r.routeMax > 35 + 1e-6) out.push({ buildingId: b.id, use, kind: 'route', value: r.routeMax, limit: 35 });
       if (use === 'hotel') {
         const beds = lodgingLeads(use, r.rooms)?.beds ?? 0;
-        if (beds > 60 && r.stichMax > 0) out.push({ buildingId: b.id, use, kind: 'stairs', value: beds, limit: 60 });
+        // über 60 Gastbetten zwei bauliche Rettungswege (MBeVO § 6 i. V. m. MBO § 33): je Zimmergeschoss mindestens zwei Treppenräume
+        // (Stichflure ≤ 15 m prüft 'stich'); bisher schlug schon jeder Stichflur an, auch bei Ring und Riegel mit mehreren Kernen
+        if (beds > 60 && stairsPerRoomFloor(b) < 2) out.push({ buildingId: b.id, use, kind: 'stairs', value: beds, limit: 60 });
       }
     }
   }

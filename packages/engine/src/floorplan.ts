@@ -613,7 +613,14 @@ function officeSkeletonOf(strips: readonly Strip[], yIn: (st: Strip) => [number,
       // auf das Konstruktionsraster (Achsfeld ab dem Strip-Anfang)
       let xc = xa + Math.round((x - xa - OFFICE_BAY / 2) / OFFICE_BAY) * OFFICE_BAY + OFFICE_BAY / 2;
       xc = Math.min(Math.max(xc, xa + OFFICE_BAY / 2), xb - OFFICE_BAY / 2);
-      if (mine.some((c) => xc > c.x0 - OFFICE_BAY / 2 && xc < c.x1 + OFFICE_BAY / 2)) continue;
+      const clash = (x: number) => mine.some((c) => x > c.x0 - OFFICE_BAY / 2 && x < c.x1 + OFFICE_BAY / 2);
+      if (clash(xc)) {
+        // Ringhälfte mit Sanitärecken: die Treppe trägt den Rettungsweg – ein Feld neben die Sanitärecke rücken statt entfallen
+        if (ringHalf !== 'sanitary') continue;
+        const alt = [xc - OFFICE_BAY, xc + OFFICE_BAY, xc - 2 * OFFICE_BAY, xc + 2 * OFFICE_BAY].find((x) => x >= xa + OFFICE_BAY / 2 - 1e-6 && x <= xb - OFFICE_BAY / 2 + 1e-6 && !clash(x));
+        if (alt === undefined) continue;
+        xc = alt;
+      }
       mine.push(coreAt(k, xc, bucht, bays));
     }
     cores.push(...mine);
@@ -3084,6 +3091,8 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
   const columns: { strip: Strip; x0: number; x1: number; y0: number; y1: number }[] = [];
   /** Ringglied ohne eigenen Kern (Büro-Vieleck): trägt trotzdem den Zonenplan */
   let ringLink = false;
+  /** Blockrand-Ringhälfte des Skelettbaus (Sanitär- bzw. Treppenhälfte) */
+  let officeRingHalf: 'stair' | 'sanitary' | null = null;
   if (officeSkeleton) {
     layout.cores.length = 0;
     // Blockrand (Dok. 121, Referenz 14.12.2026): Ringhälften ohne Giebel mit zwei Innenecken – jede zweite Hälfte trägt Sanitärecken
@@ -3094,6 +3103,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     const link = !input.startGable && !input.endGable && turns === 0 && !!input.mitre?.start && !!input.mitre?.end && strips.length === 1;
     const step = link ? Math.max(1, Math.floor((2 * OFFICE_CORE_REACH) / Math.max(1, strips[0]!.len))) : 1;
     ringLink = link && input.blockIndex % step !== 0;
+    officeRingHalf = ringHalf;
     const sk = officeSkeletonOf(strips, yIn, ringHalf, ringLink, hochhaus);
     layout.cores.push(...sk.cores);
     columns.push(...sk.columns);
@@ -3589,7 +3599,13 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     const off: number[] = [];
     strips.reduce((s, st, i) => ((off[i] = s), s + st.len), 0);
     // Rettungsweg nur zu Treppen (Sanitärkerne der Blockrand-Ecken zählen nicht)
-    const coreIv = layout.cores.filter((c) => !(c as { san?: boolean }).san).map((c) => [off[strips.indexOf(c.strip)]! + c.x0, off[strips.indexOf(c.strip)]! + c.x1] as const);
+    const coreIv: (readonly [number, number])[] = layout.cores.filter((c) => !(c as { san?: boolean }).san).map((c) => [off[strips.indexOf(c.strip)]! + c.x0, off[strips.indexOf(c.strip)]! + c.x1] as const);
+    // Ringhälfte mit Sanitärecken (Blockrand, Lichthof-Solitär): die Treppen der Nachbarhälfte stehen an deren Innenecken, je eine
+    // Schenkellänge hinter den Fugen (wie officeSkeletonOf/chainCores) – über die Fuge erreichbar
+    if (officeRingHalf === 'sanitary' && strips.length >= 2) {
+      const total = off[strips.length - 1]! + strips[strips.length - 1]!.len;
+      coreIv.push([-strips[0]!.len, -strips[0]!.len], [total + strips[strips.length - 1]!.len, total + strips[strips.length - 1]!.len]);
+    }
     const units: { st: Strip; x0: number; x1: number; form: string; zones: { y0: number; y1: number; kind: OfficeZoneKind }[] }[] = [];
     for (const st of strips) {
       const [i0, i1] = yIn(st);
