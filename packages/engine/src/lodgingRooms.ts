@@ -456,6 +456,11 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
             if (room && facade) clipped = true;
           }
         }
+        // Zimmer nach Beschnitt bzw. Gehrung unter 9 m² (spitze Ecken ≤ 66°, 16.12.2026): Nebenraum statt Kleinstzimmer
+        if (t !== 'service') {
+          const main = r.rooms.find((x) => x.kind === 'student' || x.kind === 'guest');
+          if (main && main.area < 9) { t = 'service'; r = lodgingModule(f, t, false, m.unit, facade); if (skew) clipMod(r); }
+        }
         // Wohnheim: Reststücke ab 2,4 m Breite als Gemeinschaftsraum mit Küche und Esstisch
         if (t === 'service' && m.use === 'student' && f.W >= 2.4) {
           r.rooms[0]!.kind = 'common';
