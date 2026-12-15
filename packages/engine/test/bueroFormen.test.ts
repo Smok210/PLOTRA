@@ -48,3 +48,20 @@ describe('Prüfstand Büro auf freien Formen', () => {
       }
     });
 });
+
+// Erdgeschoss (15.12.2026): Foyer mit Empfang am Haupttreppenhaus, erreichbar; Obergeschosse ohne Foyer
+describe('Büro-Erdgeschoss mit Foyer', () => {
+  for (const [name, poly] of [['Zeile 60 × 13,5', R(60, 13.5)], ['Zeile 48 × 16,2', R(48, 16.2)], ['Winkel', FORMS.U!]] as const)
+    it(name, () => {
+      const b0 = { id: 'b', type: 'building', footprint: { type: 'polygon', polygon: poly }, detailing: { type: 'basic', floors: Array.from({ length: 4 }, (_, i) => ({ height: i === 0 ? 4.5 : 3.5, functionId: 'office' })), niaToGfaRatio: 0.75 }, transformation: { position: { x: 0, y: 0, z: 0 }, rotation: 0 }, targets: { targetUnitDistribution: structuredClone(DEFAULT_UNIT_DISTRIBUTION) }, properties: { isLocked: false, isVisible: true } };
+      const r = regenerateBuilding({ building: b0, blockPlanGenerationParamsList: [], options: { changedParameter: 'reference_line', editedFootprint: { type: 'polygon', polygon: poly } } } as never) as { plotraObjects: { type: string; detailing: { meshDatas: unknown[] } }[] };
+      const b = r.plotraObjects.find((o) => o.type === 'building')!;
+      const eg = [...officeBlockLayouts(b.detailing.meshDatas as never, 0).values()];
+      const foyer = eg.flatMap((L) => L.rooms).filter((x) => x.kind === 'lobby');
+      expect(foyer.length, 'ein Foyer').toBe(1);
+      expect(foyer[0]!.area).toBeGreaterThanOrEqual(18);
+      expect(eg.flatMap((L) => L.furniture).some((f) => f.type === 'bartresen' && pointInRing(f.at, foyer[0]!.ring)), 'Empfangstresen').toBe(true);
+      for (const L of eg) expect(unreachableRooms(L)).toEqual([]);
+      expect([...officeBlockLayouts(b.detailing.meshDatas as never, 1).values()].flatMap((L) => L.rooms).some((x) => x.kind === 'lobby')).toBe(false);
+    });
+});

@@ -293,7 +293,7 @@ export function asrBasins(perSex: number): number {
 /** Herren: mindestens ein Drittel der Plätze als Toilette, der Rest Urinale (ASR A4.1 Nr. 5.2) */
 export const asrMenWc = (places: number): number => Math.max(1, Math.ceil(places / 3));
 
-export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: readonly V[][], grid = OFFICE_GRID, neighbours: readonly OfficeNeighbour[] = [], cells?: ReadonlyMap<number, readonly PlannedCell[]>, axes: readonly V[] = [], sanitary: readonly boolean[] = [], fitOut?: OfficeFitOut, centre?: V, floorSanitary = false): OfficeLayout {
+export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: readonly V[][], grid = OFFICE_GRID, neighbours: readonly OfficeNeighbour[] = [], cells?: ReadonlyMap<number, readonly PlannedCell[]>, axes: readonly V[] = [], sanitary: readonly boolean[] = [], fitOut?: OfficeFitOut, centre?: V, floorSanitary = false, foyer = false): OfficeLayout {
   const zonesIn = applyFitOut(zonesIn0, fitOut, centre);
   const { inset, coreQ, nbQ } = prepareZones(zonesIn, cores, neighbours);
   /** Sanitärkern (Blockrand-Ecke ohne Treppe) je Eintrag von coreQ */
@@ -1032,6 +1032,7 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     for (const x of best.values()) doors.push({ at: x.at, dir: x.dir, width: CORE_DOOR, into: x.into, kind: 'treppenhaus' });
   }
 
+  if (foyer) officeFoyer(rooms, doors, furniture, coreQ);
   smokeSections(rooms, doors);
   const walls = planarWalls(rooms, inset.map((z) => ({ quad: z.quad, facade: z.facade })), coreQ, nbQ, doors);
 
@@ -1327,7 +1328,7 @@ export function officeBlockLayouts(meshDatas: readonly MeshLike[], floor: number
       for (const c of o.cores) neighbours.push({ quad: c, draw: false });
     }
     const axes = own.columns.map((c) => mul(c.reduce((q, p) => add(q, p), { x: 0, y: 0 }), 1 / c.length));
-    const lay = officeFloorLayout(own.zones, own.cores, OFFICE_GRID, neighbours, undefined, axes, own.sanitary, fitOut, centre, floorSanitary);
+    const lay = officeFloorLayout(own.zones, own.cores, OFFICE_GRID, neighbours, undefined, axes, own.sanitary, fitOut, centre, floorSanitary, floor === 0 && bi === blocks[0]);
     if (own.columns.length) lay.columns = own.columns;
     if (lay.rooms.length) out.set(bi, lay);
   }
@@ -1530,4 +1531,84 @@ export function fitFurniture(rooms: OfficeRoom[], furniture: OfficeFurniture[]):
     const c = furniture.filter((o) => o.type === 'stuhl' && !chairs.has(o)).sort((a, b) => len(sub(a.at, x.at)) - len(sub(b.at, x.at)))[0];
     if (c && len(sub(c.at, x.at)) <= 1.2) chairs.add(c);
   }
+}
+
+/** konvexe Hülle (gegen den Uhrzeigersinn) */
+function hull(ps: V[]): V[] {
+  const p = [...ps].sort((a, b) => a.x - b.x || a.y - b.y);
+  const h: V[] = [];
+  for (const pass of [0, 1]) {
+    const start = h.length;
+    for (const q of pass ? [...p].reverse() : p) {
+      while (h.length >= start + 2 && cross(sub(h[h.length - 1]!, h[h.length - 2]!), sub(q, h[h.length - 2]!)) <= 1e-9) h.pop();
+      h.push(q);
+    }
+    h.pop();
+  }
+  return h;
+}
+
+/**
+ * Foyer mit Empfang im Erdgeschoss eines Bürohauses (Dok. 121, 15.12.2026; Wohnen hat Hauseingang, Hotel Lobby): die Arbeitsräume mit
+ * Fenster, die dem Haupttreppenhaus am nächsten liegen, werden zu einem Raum von 25–60 m² zusammengelegt (nebeneinander, gemeinsame
+ * Wand) – Empfangstresen an der Stirn, Wartebereich am Fenster, Garderobe; eine Tür zum Flur.
+ */
+function officeFoyer(rooms: OfficeRoom[], doors: OfficeDoor[], furniture: OfficeFurniture[], coreQ: readonly V[][]): void {
+  if (!coreQ.length) return;
+  const coreC = coreQ.map(centroid);
+  const dist = (r: OfficeRoom) => Math.min(...coreC.map((c) => len(sub(centroid(r.ring), c))));
+  const work = (r: OfficeRoom) => r.window && (r.kind === 'single' || r.kind === 'double' || r.kind === 'kombi' || r.kind === 'open');
+  const cands = rooms.filter(work).sort((a, b) => dist(a) - dist(b));
+  const r0 = cands[0];
+  if (!r0) return;
+  // gemeinsame Kante (kollinear, ≥ 2 m)
+  const share = (a: OfficeRoom, b: OfficeRoom) => a.ring.some((p, i) => {
+    const q = a.ring[(i + 1) % a.ring.length]!;
+    return b.ring.some((u, j) => { const w = b.ring[(j + 1) % b.ring.length]!; return ((len(sub(u, q)) < 0.05 && len(sub(w, p)) < 0.05) || (len(sub(u, p)) < 0.05 && len(sub(w, q)) < 0.05)) && len(sub(q, p)) >= 2; });
+  });
+  const set = [r0];
+  let areaSum = r0.area;
+  // Großraum: ein Raum genügt, das Foyer wird ein Teil davon? – nur Zellen werden zusammengelegt; ein Open Space bleibt, Empfang davor
+  if (r0.kind !== 'open')
+    while (areaSum < 25) {
+      const next = cands.filter((r) => !set.includes(r) && r.kind !== 'open' && set.some((x) => share(x, r))).sort((a, b) => dist(a) - dist(b))[0];
+      if (!next || areaSum + next.area > 60) break;
+      set.push(next);
+      areaSum += next.area;
+    }
+  if (areaSum < 18 || r0.kind === 'open') return;
+  const ring = hull(set.flatMap((r) => r.ring)).map(rp);
+  if (Math.abs(Math.abs(area(ring)) - areaSum) > 1.0) return; // nicht zusammenhängend
+  const inFoyer = (p: V) => pointInRing(p, ring);
+  // Möbel und innere Türen der zusammengelegten Räume weg
+  for (let i = furniture.length - 1; i >= 0; i--) if (inFoyer(furniture[i]!.at)) furniture.splice(i, 1);
+  const onEdge = (p: V) => ring.some((a, i) => { const b = ring[(i + 1) % ring.length]!; const d = sub(b, a), L = len(d); const t = dot(sub(p, a), d) / (L * L); return t > -0.01 && t < 1.01 && Math.abs(cross(d, sub(p, a))) / L < 0.1; });
+  const own = doors.map((d, i) => ({ d, i })).filter(({ d }) => inFoyer(d.at) || onEdge(d.at));
+  // Tür zum Flur: die dem Kern nächste auf dem Rand; übrige Türen der Zellen entfallen
+  const edgeDoors = own.filter(({ d }) => onEdge(d.at) && d.kind === 'innen').sort((a, b) => Math.min(...coreC.map((c) => len(sub(a.d.at, c)))) - Math.min(...coreC.map((c) => len(sub(b.d.at, c)))));
+  const keep = new Set(edgeDoors.slice(0, 1).map((x) => x.i));
+  for (const { i } of [...own].sort((a, b) => b.i - a.i)) if (!keep.has(i) && doors[i]!.kind === 'innen') doors.splice(i, 1);
+  const kept = edgeDoors[0]?.d;
+  if (kept) kept.width = Math.max(kept.width, 1.26);
+  const foyer: OfficeRoom = { ring, kind: 'lobby', unit: r0.unit, workplaces: 0, area: r4(Math.abs(area(ring))), window: true, name: 'Foyer / Empfang' };
+  const idx = rooms.indexOf(r0);
+  rooms[idx] = foyer;
+  for (const r of set.slice(1)) rooms.splice(rooms.indexOf(r), 1);
+  // Einrichtung im Rahmen der längsten Kante (Fassade oder Flur): Tresen an der Stirn gegenüber der Tür, Sitzgruppe am Fenster, Garderobe
+  const k = ring.reduce((best, _, i) => (len(sub(ring[(i + 1) % ring.length]!, ring[i]!)) > len(sub(ring[(best + 1) % ring.length]!, ring[best]!)) ? i : best), 0);
+  const a = ring[k]!, b = ring[(k + 1) % ring.length]!;
+  const ex = unit(sub(b, a)), inN = { x: -ex.y, y: ex.x };
+  const L = len(sub(b, a));
+  const D = Math.max(...ring.map((p) => dot(sub(p, a), inN)));
+  const P2 = (u: number, v: number) => add(a, add(mul(ex, u), mul(inN, v)));
+  const put = (type: string, u: number, v: number, dep: V, w: number, d: number) => {
+    const back = P2(u, v), dir = { x: dep.y, y: -dep.x };
+    furniture.push({ type, back: rp(back), rotation: r4(degOf(dir)), w, d, at: rp(add(back, mul(dep, d / 2))) });
+  };
+  const doorU = kept ? dot(sub(kept.at, a), ex) : L / 2;
+  const far = doorU < L / 2 ? L - 0.15 : 0.15;
+  const toIn = doorU < L / 2 ? mul(ex, -1) : ex;
+  if (D >= 3.5) put('bartresen', far, D / 2, toIn, Math.min(3.0, D - 1.5), 1.1);
+  if (L >= 6) put('sitzgruppe', doorU < L / 2 ? L / 2 - 0.5 : L / 2 + 0.5, 0.15, inN, 2.2, 2.2);
+  put('kleiderschrank', doorU < L / 2 ? 1.0 : L - 1.0, D - 0.15, mul(inN, -1), 1.2, 0.4);
 }
