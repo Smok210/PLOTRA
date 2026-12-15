@@ -2326,9 +2326,11 @@ export function tradeFitOut(lay: OfficeLayout, use: 'retail' | 'gastro'): void {
 function fillCells(out: Map<number, OfficeLayout>): void {
   for (const L of out.values())
     for (const r of L.rooms) {
-      if (r.kind !== 'double' || r.area < 14) continue;
+      if (r.kind !== 'double') continue;
       const have = L.furniture.filter((m) => m.type === 'schreibtisch' && pointInRing(m.at, r.ring)).length;
       if (have >= 2) continue;
+      // zu klein für zwei Plätze (schlanker Ring Ø 24: 13 m²): als Einzelbüro führen
+      if (r.area < 14) { if (have === 1) r.kind = 'single'; continue; }
       for (let k = have; k < 2; k++) {
         const n0 = L.furniture.length;
         if (!(placeAlongWalls(r.ring, L.furniture, L.doors, L.windows, 'schreibtisch', DESK_W, DESK_D, 1.1) || placeAlongWalls(r.ring, L.furniture, L.doors, L.windows, 'schreibtisch', 1.4, 0.7, 1.0))) break;
@@ -2338,6 +2340,7 @@ function fillCells(out: Map<number, OfficeLayout>): void {
         r.workplaces++;
         L.workplaces++;
       }
+      if (L.furniture.filter((m) => m.type === 'schreibtisch' && pointInRing(m.at, r.ring)).length === 1) r.kind = 'single';
     }
 }
 
