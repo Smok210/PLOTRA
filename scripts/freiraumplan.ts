@@ -177,14 +177,15 @@ export function freiraumPlan(
     }
     acc.set(key, a);
   }
-  const spaces: PlanSpace[] = [...acc.values()].map((a) => ({
+  const spaceKey = new Map<PlanSpace, string>();
+  const spaces: PlanSpace[] = [...acc.entries()].map(([key, a]) => { const sp: PlanSpace = {
     kind: a.kind,
     area: a.n * cell * cell,
     dia: 2 * a.peak,
     sun2h: a.n ? a.sun / a.n : 0,
     framed: a.edge ? a.framedEdge / a.edge : 0,
     centre: { x: a.sx / a.n, y: a.sy / a.n },
-  }));
+  }; spaceKey.set(sp, key); return sp; });
   spaces.sort((a, b) => ['mitte', 'rand', 'vorzone', 'rest'].indexOf(a.kind) - ['mitte', 'rand', 'vorzone', 'rest'].indexOf(b.kind) || b.area - a.area);
   const zoneArea = Math.abs(zone.reduce((s, p, i) => s + p.x * zone[(i + 1) % zone.length].y - zone[(i + 1) % zone.length].x * p.y, 0) / 2);
   const free = spaces.reduce((s, x) => s + x.area, 0);
@@ -802,7 +803,29 @@ export function freiraumPlan(
             for (let k = 0; k < N; k++) if (pip(at(k), q)) { g[k] = 2; reserve[k] = 1; noSwale[k] = 1; }
             /* Jury A (22:40, lang-quer): mindestens halb so hoch wie die Häuser an der Öffnung, sonst maßstäblich schwach */
             const near = houses.filter((h) => h.bars.some((bq) => bq.some((v) => q.some((w) => Math.hypot(v.x - w.x, v.y - w.y) < 25))));
-            const pf = Math.max(2, Math.ceil(0.5 * Math.max(0, ...near.map((h) => h.floors))));
+            let pf = Math.max(2, Math.ceil(0.5 * Math.max(0, ...near.map((h) => h.floors))));
+            /* Jury B (22:55): das Haus wirft Schatten (Sonne neu rechnen); kostet es die Mitte mehr als 8 Punkte Sonne ≥ 2 h, nur 2 G */
+            const pc = { x: (q[0].x + q[2].x) / 2, y: (q[0].y + q[2].y) / 2 };
+            const sunWith = (H: number) => {
+              const o2 = [...obst, { q, H }];
+              const out = new Map<number, number>();
+              for (let k = 0; k < N; k++) {
+                if (g[k] !== 1 || pip(at(k), q) || Math.hypot(at(k).x - pc.x, at(k).y - pc.y) > 60) continue;
+                const p0 = at(k);
+                let n0 = 0;
+                for (const sn of suns) { let lit = true; for (const o of o2) { const t0 = rayIn(p0, sn.d, o.q); if (t0 < Infinity && o.H > t0 * sn.tan) { lit = false; break; } } if (lit) n0++; }
+                out.set(k, n0 * 0.5);
+              }
+              return out;
+            };
+            const mKey = mitteId !== undefined ? `r${mitteId}` : '';
+            const mCells: number[] = []; for (let k = 0; k < N; k++) if (keyOf(k) === mKey) mCells.push(k);
+            const lossOf = (sh: Map<number, number>) => mCells.length ? mCells.filter((k) => sunH[k] >= 2 && (sh.get(k) ?? sunH[k]) < 2).length / mCells.length : 0;
+            let sh = sunWith(fh.first + (pf - 1) * fh.floor);
+            if (pf > 2 && lossOf(sh) > 0.08) { pf = 2; sh = sunWith(fh.first + (pf - 1) * fh.floor); }
+            for (const [k, v] of sh) sunH[k] = v;
+            /* Kennwerte der Räume mit dem Schatten des Hauses */
+            for (const sp of spaces) { const key = spaceKey.get(sp); let n0 = 0, s0 = 0; for (let k = 0; k < N; k++) if (keyOf(k) === key && !pip(at(k), q)) { n0++; if (sunH[k] >= 2) s0++; } if (n0) sp.sun2h = s0 / n0; }
             pavilion = { q, l: pl, f: pf };
             extras.push(`Die ${fmt0(openW)} m breite Öffnung zur Straße fasst ein Gemeinschaftshaus (${pf} G, ${fmt0(pl)} m: Waschcafé, Werkstatt, Gästewohnung) in der Flucht der Häuser – es bleibt ein Tor von ${fmt0(openW - pl)} m in den Hof.`);
           }
