@@ -45,3 +45,25 @@ describe('Solitär mit Lichthof (Büro, Hotel, Wohnheim)', () => {
     expect(bs[0].detailing.type).toBe('basic');
   });
 });
+
+// Hochhaus-Solitär (Dok. 121 K8): bei hoher Dichte und ≥ 9 Geschossen auch der massive Turm mit Zentralkern – Ring einbündig, zwei
+// Hochhauskern-Hälften, Flure an den Ecken offen
+const genTower = (use: string) =>
+  generateOnParcel({ generativeZone: makeZone([{ x: -32, y: -32 }, { x: 32, y: -32 }, { x: 32, y: 32 }, { x: -32, y: 32 }]), inputs: { targetFloorAreaRatio: 4.5, averageNumberOfFloorsMin: 12, averageNumberOfFloorsMax: 16, maxHeight: 100, use, ...Object.fromEntries(TY.map((t) => [t, false])), solitaireBuildings: true, autoTypology: false }, plotraObjects: [], seed: 3 } as never) as unknown as { plotraObjects: any[]; messages: { message: string }[] };
+describe('Hochhaus-Solitär mit Zentralkern', () => {
+  for (const use of ['office', 'hotel'])
+    it(use, () => {
+      const r = genTower(use);
+      const bs = r.plotraObjects.filter((o) => o.type === 'building');
+      expect(bs.length).toBe(1);
+      const b = bs[0];
+      expect(b.detailing.type).toBe('detailed');
+      if (process.env.K8LOG) console.log(use, r.messages.map((m) => m.message).join(' | '), b.properties.centralCore);
+      expect(b.properties.centralCore).toBe(true);
+      expect(r.messages.some((m) => /high-rise with a central core/.test(m.message))).toBe(true);
+      const lays = use === 'office' ? officeBlockLayouts(b.detailing.meshDatas, 3) : lodgingBlockLayouts(b.detailing.meshDatas, 3);
+      const fits = [...lays.values()].flatMap((L) => (L as { coreFits?: { pattern: string }[] }).coreFits ?? []);
+      expect(fits.filter((f) => f.pattern === 'hochhaus').length).toBe(2);
+      for (const L of lays.values()) expect(L.findings.filter((f) => f.kind !== 'asrMove')).toEqual([]);
+    });
+});

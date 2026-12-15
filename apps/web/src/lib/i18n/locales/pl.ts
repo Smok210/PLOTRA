@@ -6005,5 +6005,6 @@ const dict: Record<string, string> = {
   "High-rise of {m} m: above 60 m every floor needs two safety stairwells.": "Budynek wysokościowy {m} m: powyżej 60 m każda kondygnacja wymaga dwóch klatek bezpieczeństwa.",
   "Solitaire as a cube with a light court, {f} storeys.": "Budynek wolnostojący jako sześcian z dziedzińcem świetlnym, {f} kondygnacji.",
   "High-rise of {m} m: above 60 m every floor needs two safety stairwells (MHHR 4.2.1).": "Budynek wysokościowy {m} m: powyżej 60 m każda kondygnacja wymaga dwóch klatek bezpieczeństwa (MHHR 4.2.1).",
+  "Solitaire as a high-rise with a central core, {f} storeys.": "Budynek wolnostojący jako wieżowiec z rdzeniem centralnym, {f} kondygnacji.",
 };
 export default dict;

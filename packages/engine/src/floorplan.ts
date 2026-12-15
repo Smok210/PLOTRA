@@ -3743,8 +3743,6 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
         if (z.x1 - x > 0.05) out.push({ ...z, x0: x, x1: z.x1 });
         return out;
       });
-      // Einbund am Zentralkern (K8): der Strip besitzt die Ecke an seinem Ende – sein Flur endet am Flur des nächsten Arms, die Ecke
-      // wird Eckbüro (sonst liefe jeder Flur bis zur Fassade und zerschnitte das Eckfeld)
       // Zentralkern: Flur bis zur Fassade (Nutzer 15.12.2026: „Flurring nicht schließen, da sonst die Eckeinheiten nicht erreichbar sind“)
       const zoned = knotted;
       for (const z of zoned)

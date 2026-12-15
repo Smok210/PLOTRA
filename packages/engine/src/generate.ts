@@ -2287,7 +2287,10 @@ function solitaireZone(c: {
         minKnotDeg: rules.enabled ? rules.exemptAngleDeg : 75,
         forms: c.forms,
         // gegenüberliegende Hofwände: zweimal die Abstandsflächentiefe dieser Höhe, mindestens 12 m
-        ...(nonRes ? { lichthof: { courtMin: Math.max(12, rules.enabled ? 2 * setbackDepth(H(f), rules) : 0.8 * H(f)) } } : {}),
+        ...(nonRes ? { lichthof: { courtMin: Math.max(12, rules.enabled ? 2 * setbackDepth(H(f), rules) : 0.8 * H(f)),
+          // Hochhaus (oberster Fußboden > 22 m): auch der massive Turm mit Zentralkern K8 (Büro: Ring 8,10–12,15 m, Kern ≤ 32,4 m;
+          // Hotel/Wohnheim: Zimmer + Flur, Kern 12,1–26 m)
+          ...(f >= 2 && H(f - 1) > 22 ? { tower: lodgingS ? { min: 2 * (lodgingS.use === 'hotel' ? 9.15 : 8.75) + 12.1, max: 26, ring: lodgingS.use === 'hotel' ? 9.15 : 8.75 } : { min: 32.4, max: 32.4, ring: 12.15 } } : {}) } } : {}),
       }),
     );
   }
@@ -2327,8 +2330,8 @@ function solitaireZone(c: {
     } as unknown as Building;
     try {
       // Büro/Hotel/Wohnheim: Umriss wie gezeichnet zerlegen (Blockrand mit Hof, Skelettbau bzw. Zimmermodule)
-      const opts = comp.kind === 'hof' ? { changedParameter: 'reference_line', editedFootprint: basic.footprint } : { changedParameter: 'unit_mix', keepLength: false };
-      const r = regenerateBuilding({ building: basic, blockPlanGenerationParamsList: comp.kind === 'hof' ? [] : [{ buildingId: id, blockIndex: 0, isStartGable: true, isEndGable: true }], options: opts, globalInputs: c.global,
+      const opts = comp.kind === 'hof' || comp.kind === 'turm' ? { changedParameter: 'reference_line', editedFootprint: basic.footprint } : { changedParameter: 'unit_mix', keepLength: false };
+      const r = regenerateBuilding({ building: basic, blockPlanGenerationParamsList: comp.kind === 'hof' || comp.kind === 'turm' ? [] : [{ buildingId: id, blockIndex: 0, isStartGable: true, isEndGable: true }], options: opts, globalInputs: c.global,
         // Weg C (Dok. 81 Phase G): regenerateBuilding liest userProjectDefaults – nur den Schalter des Landes weitergeben (die übrigen Maße
         // bleiben wie bisher die Voreinstellung)
         ...(c.global.blockPlanConfig.hochhausWegC ? { userProjectDefaults: { blockPlanConfig: { hochhausWegC: true } } } : {}) } as RegenerateBuildingRequest);
@@ -2380,7 +2383,7 @@ function solitaireZone(c: {
   const messages: ComputeMessage[] = [];
   // Höhen je Flügel (Hochpunkt, Höhenverlauf) – wie bei den übrigen Bauformen, mit BGF-Ausgleich und ohne neue Abstandsflächen-Verstöße;
   // das Vieleck hat keine Flügel und behält eine Höhe
-  const heights = best.comp.kind === 'vieleck' || best.comp.kind === 'hof' ? null : solitaireHeights({ parts: best.bs, base: best.floors, inputs, T: c.T, rng: c.rng, gradRng: c.gradRng, variation: c.variation, lo, maxF: maxStories(inputs), violations, global: c.global });
+  const heights = best.comp.kind === 'vieleck' || best.comp.kind === 'hof' || best.comp.kind === 'turm' ? null : solitaireHeights({ parts: best.bs, base: best.floors, inputs, T: c.T, rng: c.rng, gradRng: c.gradRng, variation: c.variation, lo, maxF: maxStories(inputs), violations, global: c.global });
   if (heights) {
     best.bs = heights.parts;
     messages.push(...heights.messages);
@@ -2388,6 +2391,8 @@ function solitaireZone(c: {
   const deg = Math.round(Math.min(Math.abs(best.comp.dirs[0] - best.comp.dirs[1]), 180 - Math.abs(best.comp.dirs[0] - best.comp.dirs[1])));
   if (best.comp.kind === 'hof') {
     messages.push({ message: `Solitaire as a cube with a light court, ${best.floors} storeys.` });
+  } else if (best.comp.kind === 'turm') {
+    messages.push({ message: `Solitaire as a high-rise with a central core, ${best.floors} storeys.` });
   } else if (best.comp.kind === 'vieleck') {
     const n = best.comp.corners ?? 0;
     messages.push({ message: n >= 12 ? `Solitaire as a round building, ${best.floors} storeys, units around a central core.` : `Solitaire as a polygon with ${n} corners, ${best.floors} storeys, units around a central core.` });
@@ -2399,7 +2404,7 @@ function solitaireZone(c: {
     const kindName = { X: 'a cross', T: 'a T', L: 'an L', knick: 'a kinked block' }[best.comp.kind as 'X' | 'T' | 'L' | 'knick'];
     messages.push({ message: `Free-standing corner building as ${kindName} of two wings at ${deg}°, ${best.floors} storeys.` });
   }
-  if (best.comp.kind !== 'vieleck' && best.comp.kind !== 'hof' && best.comp.sources.includes('neighbour')) messages.push({ message: 'One wing follows the line of a neighbouring building.' });
+  if (best.comp.kind !== 'vieleck' && best.comp.kind !== 'hof' && best.comp.kind !== 'turm' && best.comp.sources.includes('neighbour')) messages.push({ message: 'One wing follows the line of a neighbouring building.' });
   if (c.trees.length) messages.push({ message: `Existing trees protected: ${c.trees.length} (crown + 1.5 m, DIN 18920).` });
   if (best.viol > 0) messages.push({ message: `Abstandsflächen: ${best.viol} wall(s) still violate the setback rules.` });
   if (best.err > 0.05 && gfaOf(best.bs) < c.T) messages.push({ message: `${c.forms === 'wings' ? 'The corner building' : 'The solitaire'} reaches a FAR of ${(gfaOf(best.bs) / Math.max(1, polygonArea(c.zone))).toFixed(2)}; the target is not reached.` });
