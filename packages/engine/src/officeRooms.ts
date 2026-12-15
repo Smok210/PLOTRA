@@ -89,7 +89,7 @@ export interface OfficeDoor { at: V; dir: V; width: number; into: V; kind: 'inne
 export interface OfficeWindow { at: V; dir: V; width: number }
 /** Möbel: Mitte der Rückseite, Drehung (Grad) der Längsrichtung; die Tiefe zeigt links der Längsrichtung (wie FpModelFurniture) */
 export interface OfficeFurniture { type: string; back: V; rotation: number; w: number; d: number; at: V }
-export interface OfficeRoomFinding { kind: 'noSight' | 'asrArea' | 'asrMove' | 'noAccess' | 'unitNoCore'; at: V; room: number }
+export interface OfficeRoomFinding { kind: 'noSight' | 'asrArea' | 'asrMove' | 'noAccess' | 'unitNoCore' | 'roomArea'; at: V; room: number }
 
 export interface OfficeLayout {
   rooms: OfficeRoom[];

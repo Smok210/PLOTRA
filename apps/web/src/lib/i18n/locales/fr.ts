@@ -5995,5 +5995,7 @@ const dict: Record<string, string> = {
   "{n} findings": "{n} constats",
   "no findings": "aucun constat",
   "most rooms": "le plus de chambres",
+  "{n} rooms below the minimum floor area (ASR A1.2)": "{n} pièces sous la surface minimale (ASR A1.2)",
+  "{n} guest rooms below the minimum floor area (12 m² without bathroom)": "{n} chambres sous la surface minimale (12 m² sans salle de bain)",
 };
 export default dict;

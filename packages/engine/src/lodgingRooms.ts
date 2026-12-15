@@ -49,6 +49,8 @@ export const LODGING_BATH: Record<Exclude<LodgingRoomType, 'service'>, { w: numb
 };
 /** Mindestfläche Wohnheimzimmer (BW VwV StuWo Nr. 6.3; Dok. 123) */
 export const STUDENT_ROOM_MIN = 12;
+/** Mindestfläche Hotelzimmer ohne Bad (Richtwert Deutsche Hotelklassifizierung, Doppelzimmer ab 3 Sterne ≈ 14 m² mit Bad; Dok. 123) */
+export const HOTEL_ROOM_MIN = 12;
 
 interface Frame { o: V; ex: V; n: V; W: number; D: number }
 const at = (f: Frame, u: number, v: number): V => add(f.o, add(mul(f.ex, u), mul(f.n, v)));
@@ -164,7 +166,7 @@ export function lodgingModule(f: Frame, type: LodgingRoomType, mirror: boolean, 
       put('stuhl', h - 0.7, vf - 0.95, inV, 0.45, 0.45);
       put('schreibtisch', h + 0.7, vf, outV, 1.2, 0.6);
       put('stuhl', h + 0.7, vf - 0.95, inV, 0.45, 0.45);
-      if (areaOf(main) < 2 * STUDENT_ROOM_MIN * 0.75 - 1e-6) findings.push({ kind: 'asrArea', at: P(W / 2, bd + Dr / 2), room: 1 });
+      if (areaOf(main) < 2 * STUDENT_ROOM_MIN * 0.75 - 1e-6) findings.push({ kind: 'roomArea', at: P(W / 2, bd + Dr / 2), room: 1 });
     }
   } else if (student) {
     // Einzelbett längs der Trennwand, Kopf an der Badwand; Schreibtisch am Fenster; Schrank gegenüber
@@ -174,7 +176,7 @@ export function lodgingModule(f: Frame, type: LodgingRoomType, mirror: boolean, 
     const kw = Math.min(1.0, Dr - 2.2);
     if (kw >= 0.8) put('kleiderschrank', W - T2, bd + 0.15 + kw / 2, outU, kw, 0.6);
     // Mindestfläche des Zimmers (ohne Bad)
-    if (areaOf(main) < STUDENT_ROOM_MIN - 1e-6) findings.push({ kind: 'asrArea', at: P(W / 2, bd + Dr / 2), room: 1 });
+    if (areaOf(main) < STUDENT_ROOM_MIN - 1e-6) findings.push({ kind: 'roomArea', at: P(W / 2, bd + Dr / 2), room: 1 });
   } else {
     // Doppelbett, Kopf an der Trennwand auf der Badseite; barrierefrei 1,50 m Bewegungsfläche zwischen Vorraum und Bett
     const vc = bf ? Math.min(bd + 1.5 + 0.8, vf - 1.0 - 0.8) : bd + Math.max(0.95, Dr * 0.45);
@@ -183,6 +185,8 @@ export function lodgingModule(f: Frame, type: LodgingRoomType, mirror: boolean, 
     put('stuhl', W - T2 - 0.65, vf - 0.95, inV, 0.45, 0.45);
     if (W - 0.2 - 2.0 >= 0.9 + 0.8 || vf - (vc + 0.8) >= 0.95) put('sessel', T2 + 0.45, vf, outV, 0.8, 0.8);
     if (bf) put('kleiderschrank', W - T2, bd + 0.75, outU, 1.2, 0.6);
+    // Mindestfläche des Hotelzimmers (ohne Bad)
+    if (areaOf(main) < HOTEL_ROOM_MIN - 1e-6) findings.push({ kind: 'roomArea', at: P(W / 2, bd + Dr / 2), room: 1 });
   }
   return { rooms, doors, windows, furniture, findings };
 }
@@ -412,7 +416,7 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
             if (!bath || bath.area < 1.8 || !test.some((x) => x.type.startsWith('bett')) || !main || main.area < 9) { t = 'service'; r = lodgingModule(f, t, false, m.unit, facade); clipMod(r); }
           }
           // Wohnheimzimmer nach dem Beschnitt unter der Mindestfläche: Befund (BW VwV StuWo)
-          r.rooms.forEach((rm, k) => { if (rm.kind === 'student' && rm.area < STUDENT_ROOM_MIN - 1e-6 && !r.findings.some((x) => x.room === k)) r.findings.push({ kind: 'asrArea', at: rp(centroid(rm.ring)), room: k }); });
+          r.rooms.forEach((rm, k) => { if (rm.kind === 'student' && rm.area < STUDENT_ROOM_MIN - 1e-6 && !r.findings.some((x) => x.room === k)) r.findings.push({ kind: 'roomArea', at: rp(centroid(rm.ring)), room: k }); });
           clipped = true;
         }
         // Modul, das über den Rahmen hinausragt (Außenseite einer Gehrung am Vieleck-Ring, 16.12.2026): im geraden Rahmen geplant,

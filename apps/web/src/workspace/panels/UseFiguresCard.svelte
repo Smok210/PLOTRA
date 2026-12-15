@@ -89,7 +89,8 @@
   });
   const applyVariant = (v: string | number) => (typeof v === 'string' ? setFit('*', v) : setMix(v));
   const CHECK_TEXT: Record<string, string> = {
-    asrArea: '{n} rooms below the minimum floor area (ASR A1.2 / room minimum)',
+    asrArea: '{n} rooms below the minimum floor area (ASR A1.2)',
+    roomArea: '{n} guest rooms below the minimum floor area (12 m² without bathroom)',
     asrMove: '{n} workplaces without the free movement area of 1.5 m² (ASR A1.2)',
     noSight: '{n} workplaces without a view to the outside (ASR A3.4)',
     noAccess: '{n} rooms without access from the corridor',

@@ -394,3 +394,33 @@ describe('Varianten je Abschnitt (Flügel) beim Büro', () => {
     }
   }, 300_000);
 });
+
+describe('Rettungsweg und Stichflur auf dem Planblatt (Büro/Hotel)', () => {
+  it('Generator: ohne Befund; zu langer Rettungsweg bzw. Stichflur im Abschnitt → Befund am Plan', () => {
+    for (const use of ['office', 'hotel']) {
+      const b = regen(P([[0, 0], [60, 0], [60, 15.5], [0, 15.5]]), use) as never as BuildingLike;
+      const base = officePlansOf(b as never, 1)!;
+      expect(base.flatMap((x) => x.variant.findings).filter((f) => /Rettungsweg|Stichflur/.test(f.title)), use).toEqual([]);
+      // Abschnitt 0 mit 40 m Rettungsweg und 18 m Stichflur (z. B. nach Entfernen eines Kerns)
+      const md = b.detailing.meshDatas.map((m) => (m.properties?.type === 'room' && (m.properties.blockIndex ?? 0) === 0 ? { ...m, properties: { ...m.properties, escapeRoute: 40, deadEnd: 18 } } : m));
+      const b2 = { ...b, detailing: { ...b.detailing, meshDatas: md } };
+      const fs = officePlansOf(b2 as never, 1)!.flatMap((x) => x.variant.findings);
+      expect(fs.find((f) => f.title === 'Rettungsweg zu lang')?.severity, use).toBe('hard');
+      expect(fs.some((f) => f.title === 'Stichflur zu lang'), use).toBe(true);
+    }
+  }, 120_000);
+});
+type BuildingLike = { detailing: { meshDatas: { properties?: { type?: string; blockIndex?: number } }[] } };
+
+describe('Mindestfläche Hotel- und Wohnheimzimmer (eigener Befund statt ASR)', () => {
+  it('Generator-Zimmer ohne Befund „Zimmer zu klein“; Befundtext benannt', async () => {
+    for (const use of ['hotel', 'student']) {
+      const s = planCheckSummary(regen(P([[0, 0], [60, 0], [60, 15.5], [0, 15.5]]), use))!;
+      expect(s.rooms, use).toBeGreaterThan(10);
+      expect(s.findings.roomArea ?? 0, use).toBe(0);
+      expect(s.findings.asrArea ?? 0, use).toBe(0);
+    }
+    const { HOTEL_ROOM_MIN, STUDENT_ROOM_MIN } = await import('@plotra/engine/lodgingRooms');
+    expect([HOTEL_ROOM_MIN, STUDENT_ROOM_MIN]).toEqual([12, 12]);
+  }, 120_000);
+});

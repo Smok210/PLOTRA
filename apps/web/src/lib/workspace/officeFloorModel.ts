@@ -244,10 +244,31 @@ export function officeVariant(lay: OfficeLayout, block: number, buildingKey: str
   };
 }
 
+/**
+ * Rettungsweg und Stichflur des Abschnitts (Generator, Meshes `escapeRoute`/`deadEnd`) als Befund auf dem Planblatt – wie die
+ * Wohnungen (Parität, 16.12.2026): Lauflänge bis zum Treppenraum ≤ 35 m (MBO § 35 Abs. 2), Stichflur ≤ 15 m (MBeVO § 6)
+ */
+function withRouteFindings(v: FpVariant, md: readonly { properties?: { blockIndex?: number; escapeRoute?: number; deadEnd?: number } }[], bi: number): FpVariant {
+  let route = 0, stich = 0;
+  for (const m of md) {
+    const p = m.properties;
+    if (!p || (p.blockIndex ?? -1) !== bi) continue;
+    route = Math.max(route, p.escapeRoute ?? 0);
+    stich = Math.max(stich, p.deadEnd ?? 0);
+  }
+  const add: FpFinding[] = [];
+  if (route > 35 + 1e-6) add.push({ severity: 'hard', category: 'law', title: 'Rettungsweg zu lang', message: `Rettungsweg ${Math.round(route)} m bis zum Treppenraum – höchstens 35 m (MBO § 35 Abs. 2).`, refs: [] });
+  if (stich > 15 + 1e-6) add.push({ severity: 'warning', category: 'law', title: 'Stichflur zu lang', message: `Stichflur ${Math.round(stich)} m – höchstens 15 m bis zu einer Richtung mit zwei Fluchtwegen (MBeVO § 6).`, refs: [] });
+  if (!add.length) return v;
+  const findings = [...v.findings, ...add];
+  return { ...v, findings, grade: findings.some((f) => f.severity === 'hard') ? 'C' : 'B', conform: !findings.some((f) => f.severity === 'hard') };
+}
+
 /** Befunde der Büroplanung (ASR A1.2, A3.4, MBO § 36): Titel, Text, harter Befund */
 const OFFICE_FINDING: Record<OfficeLayout['findings'][number]['kind'], [string, string, boolean]> = {
   noSight: ['Sichtverbindung fehlt', 'Arbeitsraum ohne Fenster nach außen (ASR A3.4).', false],
   asrArea: ['Grundfläche zu klein', 'Weniger als 8 m² für den ersten und 6 m² für jeden weiteren Arbeitsplatz (ASR A1.2).', false],
+  roomArea: ['Zimmer zu klein', 'Zimmer ohne Bad unter der Mindestfläche: Wohnheim 12 m² (VwV StuWo), Hotel 12 m² (Hotelklassifizierung).', false],
   asrMove: ['Bewegungsfläche zu klein', 'Am Arbeitsplatz fehlen 1,50 m² Bewegungsfläche mit 1,00 m Tiefe (ASR A1.2).', false],
   noAccess: ['Raum nicht erreichbar', 'Der Raum hat keinen Zugang vom Flur.', true],
   unitNoCore: ['Kein Treppenraum', 'Die Mieteinheit erreicht keinen Treppenraum über einen notwendigen Flur (MBO § 36).', true]
@@ -288,7 +309,7 @@ export function officePlansOf(b: BuildingObject, floor: number, plan?: ProgramPl
   try {
     let lays = officeBlockLayouts(md as never, floor, fit, outline);
     if (!lays.size) lays = lodgingLayouts(md, floor, outline, pairs);
-    const vs = [...lays].flatMap(([bi, lay]) => { const v = officeVariant(lay, bi, b.id); return v ? [{ blockIndex: officeBlockIndex(bi, floor, floor === 0 || !!outline?.has(bi)), variant: v }] : []; });
+    const vs = [...lays].flatMap(([bi, lay]) => { const v = officeVariant(lay, bi, b.id); return v ? [{ blockIndex: officeBlockIndex(bi, floor, floor === 0 || !!outline?.has(bi)), variant: withRouteFindings(v, md as never, bi) }] : []; });
     out = vs.length ? vs : null;
   } catch {
     out = null;
