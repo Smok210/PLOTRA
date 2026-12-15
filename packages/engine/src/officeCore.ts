@@ -534,9 +534,16 @@ export function hochhausCoreFit(core: readonly V[], door: V, opts: { sanitary?: 
   if (vbU - cur > 0.02) items.push({ kind: 'wand', ring: rect(cur, vbU, vD, ls) });
   for (let k = 1; k < nL; k++) items.push({ kind: 'wand', ring: rect(va + k * SHAFT_W + (k - 1) * IW, va + k * (SHAFT_W + IW), ls, le) });
   // hinter den Aufzügen bis zur Rückwand und an der Stirn der Flurtür: Installationsschacht
+  // Hotel/Wohnheim mit tiefem Kern (Turm 40 × 40, Kernhälfte ≈ 11 m tief): hinter den Aufzügen ein Lager, erreichbar vom Etagenoffice
+  // (unabhängige Prüfung 16.12.2026: dort lag eine 50-m²-Schachtfläche)
+  const backStore = !!opts.service && !opts.sanitary && v1 - le - IW >= 2.4 && u1 - vbU - IW >= 4.2;
   if (v1 - le > IW + 0.4) {
     items.push({ kind: 'wand', ring: rect(va, vbU, le, le + IW) });
-    items.push({ kind: 'schacht', ring: rect(va, vbU, le + IW, v1), label: 'S' });
+    if (backStore) {
+      items.push({ kind: 'schacht', ring: rect(va, va + 1.2, le + IW, v1), label: 'S' });
+      items.push({ kind: 'wand', ring: rect(va + 1.2, va + 1.2 + IW, le + IW, v1) });
+      items.push({ kind: 'putz', ring: rect(va + 1.2 + IW, vbU, le + IW, v1), label: 'Lager' });
+    } else items.push({ kind: 'schacht', ring: rect(va, vbU, le + IW, v1), label: 'S' });
   }
   const spans: [V, V][] = [[P(va, 0), P(vbU, 0)]];
   let rest0 = vbU;
@@ -558,8 +565,27 @@ export function hochhausCoreFit(core: readonly V[], door: V, opts: { sanitary?: 
   if (opts.service && !opts.sanitary && u1 - rest0 - IW >= 4.2) {
     // Hotel/Wohnheim: Rest als Etagenoffice (Wäsche, Reinigung) mit Tür zum Flur, am Ende ein Installationsschacht 1,20 m
     const sEnd = u1 - 1.2, r0 = rest0 + IW;
-    items.push({ kind: 'wand', ring: rect(rest0, r0, t, v1) });
-    items.push({ kind: 'putz', ring: rect(r0, sEnd - IW, t, v1), label: 'Etagenoffice' });
+    // tiefer Kern: Etagenoffice vorn (5 m), dahinter Wäsche; Türen Etagenoffice → Wäsche und → Lager hinter den Aufzügen
+    const deep = v1 - t > 7.6;
+    const ve = deep ? t + 5.0 : v1;
+    const door = (u0: number, v0: number, alongU: boolean) => {
+      const arc: V[] = [];
+      for (let k = 0; k <= 8; k++) { const ph = (k / 8) * (Math.PI / 2); arc.push(alongU ? P(u0 + 0.9 * Math.cos(ph), v0 + 0.9 * Math.sin(ph)) : P(u0 - 0.9 * Math.sin(ph), v0 + 0.9 * Math.cos(ph))); }
+      items.push({ kind: 'tuer', ring: [], lines: alongU ? [[P(u0, v0), P(u0, v0 + 0.9)], arc] : [[P(u0, v0), P(u0 - 0.9, v0)], arc] });
+    };
+    if (backStore) {
+      // Wand zum Lager mit Tür (am Etagenoffice-Ende des Lagers)
+      const dv0 = Math.max(le + IW + 0.15, ve - 1.1);
+      items.push({ kind: 'wand', ring: rect(rest0, r0, t, dv0) }, { kind: 'wand', ring: rect(rest0, r0, dv0 + 0.9, v1) });
+      door(r0, dv0, false);
+    } else items.push({ kind: 'wand', ring: rect(rest0, r0, t, v1) });
+    items.push({ kind: 'putz', ring: rect(r0, sEnd - IW, t, ve), label: 'Etagenoffice' });
+    if (deep) {
+      const du = r0 + 0.3;
+      items.push({ kind: 'wand', ring: rect(r0, du, ve, ve + IW) }, { kind: 'wand', ring: rect(du + 0.9, sEnd - IW, ve, ve + IW) });
+      door(du, ve + IW, true);
+      items.push({ kind: 'putz', ring: rect(r0, sEnd - IW, ve + IW, v1), label: 'Wäsche' });
+    }
     items.push({ kind: 'wand', ring: rect(sEnd - IW, sEnd, t, v1) });
     items.push({ kind: 'schacht', ring: rect(sEnd, u1, t, v1), label: 'S' });
     const h0 = r0 + 0.3, h1 = h0 + 0.9;
