@@ -5968,5 +5968,12 @@ const dict: Record<string, string> = {
   "Room type · student room": "Type · Studio",
   "Room type · common room": "Type · Gemeenschappelijke ruimte",
   "Room type · breakfast room": "Type · Ontbijtruimte",
+  "{n} workplaces in the floor plans": "{n} werkplekken in de plattegronden",
+  "{n} rooms in the floor plans": "{n} kamers in de plattegronden",
+  "{n} rooms below the minimum floor area (ASR A1.2 / room minimum)": "{n} ruimten onder de minimale oppervlakte (ASR A1.2 / minimum)",
+  "{n} workplaces without the free movement area of 1.5 m² (ASR A1.2)": "{n} werkplekken zonder vrije bewegingsruimte van 1,5 m² (ASR A1.2)",
+  "{n} workplaces without a view to the outside (ASR A3.4)": "{n} werkplekken zonder zicht naar buiten (ASR A3.4)",
+  "{n} rooms without access from the corridor": "{n} ruimten zonder toegang vanaf de gang",
+  "{n} tenant units without direct stair access": "{n} huureenheden zonder directe toegang tot het trappenhuis",
 };
 export default dict;

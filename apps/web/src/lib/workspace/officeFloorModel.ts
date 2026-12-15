@@ -283,3 +283,44 @@ export const officeFitOutOf = (b: BuildingObject): OfficeFitOut | undefined => {
 };
 /** Arbeitsplätze eines Bürogeschosses (Summe der Varianten) */
 export const officeWorkplaces = (vs: readonly { variant: FpVariant }[]): number => vs.reduce((s, v) => s + v.variant.units.reduce((t, u) => t + u.persons, 0), 0);
+
+/**
+ * Prüfung der Büro- bzw. Beherbergungsgrundrisse eines Hauses über alle Geschosse (Dok. 121, 16.12.2026; wie die Befunde der
+ * Wohngrundrisse): Arbeitsplätze bzw. Zimmer und je Befundart die Zahl (ASR A1.2 Grundfläche, A1.2 Bewegungsfläche, A3.4
+ * Sichtverbindung, Zugang, Einheit ohne Treppenhaus). null ohne Zonenplan/Zimmermodule.
+ */
+export interface PlanCheckSummary { workplaces: number; rooms: number; floors: number; findings: Partial<Record<OfficeLayout['findings'][number]['kind'], number>> }
+const checkCache = new WeakMap<object, Map<string, PlanCheckSummary | null>>();
+export function planCheckSummary(b: BuildingObject): PlanCheckSummary | null {
+  const md = b.detailing.type === 'detailed' ? (b.detailing.meshDatas as unknown as { properties: { floorIndex?: number } }[] | undefined) : undefined;
+  if (!md?.length) return null;
+  const fit = officeFitOutOf(b);
+  const stack = JSON.stringify((b.properties as { stack?: unknown }).stack ?? null);
+  const key = `${fit ? JSON.stringify(fit) : ''}:${stack}`;
+  let per = checkCache.get(md);
+  if (!per) checkCache.set(md, (per = new Map()));
+  if (per.has(key)) return per.get(key)!;
+  const floors = [...new Set(md.map((m) => m.properties.floorIndex).filter((f): f is number => typeof f === 'number' && f >= 0))].sort((a, c) => a - c);
+  const out: PlanCheckSummary = { workplaces: 0, rooms: 0, floors: 0, findings: {} };
+  try {
+    for (const floor of floors) {
+      const changed = stackChangedBlocks(b, floor);
+      const outline = changed.size ? new Map([...changed].map(([bi, r]) => [bi, r.map(([x, y]) => ({ x, y }))])) : undefined;
+      let lays = officeBlockLayouts(md as never, floor, fit, outline);
+      if (!lays.size) lays = lodgingBlockLayouts(md as never, floor, outline);
+      if (!lays.size) continue;
+      out.floors++;
+      for (const L of lays.values()) {
+        out.workplaces += L.workplaces;
+        out.rooms += L.rooms.filter((r) => r.kind === 'guest' || r.kind === 'student').length;
+        for (const f of L.findings) out.findings[f.kind] = (out.findings[f.kind] ?? 0) + 1;
+      }
+    }
+  } catch {
+    per.set(key, null);
+    return null;
+  }
+  const res = out.floors ? out : null;
+  per.set(key, res);
+  return res;
+}

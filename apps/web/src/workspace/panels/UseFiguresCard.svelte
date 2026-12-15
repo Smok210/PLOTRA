@@ -7,7 +7,7 @@
   import { lodgingFindings, officeFindings, plannedOffice, plannedRooms, useOf, useRows } from '@plotra/engine/uses';
   import type { BuildingObject } from '../../lib/types';
   import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
-  import { officeFitOutOf } from '../../lib/workspace/officeFloorModel';
+  import { officeFitOutOf, planCheckSummary } from '../../lib/workspace/officeFloorModel';
   import { programPlanOf } from '../../lib/program/programPlan';
   import { officeWings } from '@plotra/engine/officeRooms';
 
@@ -59,6 +59,15 @@
   const WING_LABEL = ['East wing', 'North-east wing', 'North wing', 'North-west wing', 'West wing', 'South-west wing', 'South wing', 'South-east wing'];
   const wingLabel = (angle: number) => t(WING_LABEL[Math.round((((angle + (building.transformation.rotation ?? 0)) % 360) + 360) % 360 / 45) % 8]!);
   let perWing = $state(false);
+  // Prüfung der Grundrisse (16.12.2026): Arbeitsplätze bzw. Zimmer und Befunde nach ASR über alle Geschosse
+  const check = $derived(planCheckSummary(building));
+  const CHECK_TEXT: Record<string, string> = {
+    asrArea: '{n} rooms below the minimum floor area (ASR A1.2 / room minimum)',
+    asrMove: '{n} workplaces without the free movement area of 1.5 m² (ASR A1.2)',
+    noSight: '{n} workplaces without a view to the outside (ASR A3.4)',
+    noAccess: '{n} rooms without access from the corridor',
+    unitNoCore: '{n} tenant units without direct stair access'
+  };
   const massingOnly = $derived(rows.some((r) => !planned.has(r.use) && !office.has(r.use)));
   const lead = (r: (typeof rows)[number]) =>
     (useOf(r.use)?.leads ?? [])
@@ -120,6 +129,12 @@
             {/if}
           </div>
           {/if}
+        {/if}
+        {#if check && (office.get(r.use) || planned.get(r.use))}
+          <span class="lead">{office.get(r.use) ? t('{n} workplaces in the floor plans', { n: check.workplaces }) : t('{n} rooms in the floor plans', { n: check.rooms })}</span>
+          {#each Object.entries(check.findings) as [k, n] (k)}
+            <span class="warn">{t(CHECK_TEXT[k] ?? k, { n: n ?? 0 })}</span>
+          {/each}
         {/if}
         {#each oFindings.filter((f) => f.use === r.use) as f (f.kind)}
           <span class="warn">{f.kind === 'route' ? t('Escape route {m} m (at most 35 m).', { m: Math.round(f.value) }) : t('{n} tenant units without direct stair access need a protected corridor.', { n: f.value })}</span>

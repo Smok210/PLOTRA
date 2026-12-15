@@ -2,7 +2,7 @@
 // verschiebt Innenwände wie bei Wohnungen
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_UNIT_DISTRIBUTION, regenerateBuilding } from '@plotra/engine';
-import { officePlansOf } from './officeFloorModel';
+import { officePlansOf, officeWorkplaces, planCheckSummary } from './officeFloorModel';
 import { parseFpModel } from './floorPlanDto';
 import { drawFromModel } from './planModelDraw';
 import { applyPlanOps } from './planEdit';
@@ -163,5 +163,18 @@ describe('Büro-Staffelgeschoss als Grundriss', () => {
     const top = area(officePlansOf(b as never, 2));
     expect(top).toBeLessThan(reg - 60);
     expect(top).toBeGreaterThan(reg * 0.5);
+  });
+});
+
+// Prüfung über alle Geschosse (16.12.2026): Arbeitsplätze und Befunde je Haus, wie die Befunde der Wohngrundrisse
+describe('Prüfung der Bürogrundrisse je Haus', () => {
+  it('Arbeitsplätze über alle Geschosse, Befunde gezählt', () => {
+    const b = regen(P([[0, 0], [60, 0], [60, 13.5], [0, 13.5]]));
+    const c = planCheckSummary(b as never)!;
+    expect(c).toBeTruthy();
+    expect(c.floors).toBeGreaterThanOrEqual(3);
+    const one = officeWorkplaces(officePlansOf(b as never, 2)!);
+    expect(c.workplaces).toBeGreaterThanOrEqual(one * 2);
+    expect(Object.values(c.findings).every((n) => (n ?? 0) >= 1)).toBe(true);
   });
 });
