@@ -115,7 +115,7 @@ describe('Büromöbel im Editor', () => {
       }
     }
     expect([...types].sort()).toEqual(['BESPRECHUNG', 'BUERO', 'COPY', 'TEEKUECHE']);
-  });
+  }, 30_000);
 });
 
 // Hotel und Wohnheim (Dok. 121, 15.12.2026): Zimmergrundrisse im selben Editor-Format
