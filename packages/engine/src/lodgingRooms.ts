@@ -679,7 +679,7 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
             // … oder der Wohnraum unter 9 m² fällt (Keil an einer einseitigen Gehrung: 0,9 m an der Fassade, Winkel 120°, 16.12.2026);
             // Wohnheimzimmer unter 12 m² sind unzulässig (BW VwV StuWo) – dann Gemeinschaftsraum statt Befund (Formvergleich 15.12.2026)
             const main = r.rooms.find((x) => x.kind === 'student' || x.kind === 'guest');
-            if (!bath || bath.area < 1.8 || !test.some((x) => x.type.startsWith('bett')) || !test.some((x) => x.type === 'wc') || !test.some((x) => x.type === 'dusche') || !main || main.area < (main.kind === 'student' ? STUDENT_ROOM_MIN : 9)) { t = 'service'; r = lodgingModule(f, t, false, m.unit, facade); clipMod(r); }
+            if (!bath || bath.area < 1.8 || !test.some((x) => x.type.startsWith('bett')) || !test.some((x) => x.type === 'wc') || !test.some((x) => x.type === 'dusche') || !main || main.area < (main.kind === 'student' ? STUDENT_ROOM_MIN : HOTEL_ROOM_MIN) - 1e-6) { t = 'service'; r = lodgingModule(f, t, false, m.unit, facade); clipMod(r); }
           }
           // Fläche nach dem Beschnitt zählt (Dok. 121 §17, Achteck-Ring): der Befund aus dem Rechteck vor dem Beschnitt entfällt, wenn der
           // beschnittene Raum die Mindestfläche hält (Keilzimmer an der Fassade: Rechteck 11,3 m², beschnitten 15,6 m²)
@@ -728,7 +728,8 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
         // Zimmer nach Beschnitt bzw. Gehrung unter 9 m² (spitze Ecken ≤ 66°, 16.12.2026): Nebenraum statt Kleinstzimmer
         if (t !== 'service') {
           const main = r.rooms.find((x) => x.kind === 'student' || x.kind === 'guest');
-          if (main && main.area < 9) { t = 'service'; r = lodgingModule(f, t, false, m.unit, facade); if (skew) clipMod(r); }
+          // Hotel/Wohnheim (Prüfung 6: 10-m²-Hotelzimmer in Freiformen): unter dem Mindestmaß 12 m² ebenfalls Nebenraum
+          if (main && main.area < (main.kind === 'guest' ? HOTEL_ROOM_MIN : 9) - 1e-6) { t = 'service'; r = lodgingModule(f, t, false, m.unit, facade); if (skew) clipMod(r); }
         }
         // Nebenraum ohne Fenster (verdeckte Strecke am Querflur): Lager, Wäsche, Technik im Wechsel – kein Aufenthaltsraum
         if (floorOffice.has(m) && r.rooms[0]) r.rooms[0].name = 'Etagenoffice';
@@ -1050,6 +1051,7 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
     }
     out.set(bi, { rooms, walls, doors, windows, furniture, findings, workplaces: 0, ...(coreFits.length ? { coreFits } : {}) });
   }
+  resolveOverlaps(out);
   return out;
 }
 
@@ -1368,3 +1370,114 @@ function nearRing(p: V, r: readonly V[], tol = 0.03): boolean {
   }
   return false;
 }
+
+/**
+ * Überlappungen zwischen Räumen verschiedener Einheiten (unabhängige Prüfung 16.12.2026: Keilzimmer im Vieleck werden bis zur Gehrung
+ * verlängert und decken den Nachbarn um ≈ 1 m² ab; Freiformen mit schrägen Modulen): der Raum mit dem geringeren Vorrang gibt die
+ * Schnittfläche ab – Flur vor Bad vor Zimmer vor Nebenraum, bei gleicher Art der größere. Möbel, die danach über den Raum ragen, rücken
+ * ein oder entfallen.
+ */
+function resolveOverlaps(out: Map<number, OfficeLayout>): void {
+  const rank: Record<string, number> = { corridor: 5, lobby: 4, bath: 3, wc: 3, guest: 2, student: 2 };
+  const all = [...out.values()].flatMap((L) => L.rooms.map((r) => ({ r, L })));
+  const pc = (r: readonly V[]): [number, number][][] => [[...r, r[0]!].map((p) => [p.x, p.y] as [number, number])];
+  const touched = new Set<OfficeLayout>();
+  for (let i = 0; i < all.length; i++)
+    for (let j = i + 1; j < all.length; j++) {
+      const a = all[i]!, b = all[j]!;
+      if (a.r.kind === 'corridor' && b.r.kind === 'corridor') continue;
+      let inter: MultiPolygon;
+      try { inter = polygonClipping.intersection(pc(a.r.ring), pc(b.r.ring)); } catch { continue; }
+      const A = inter.reduce((t, pl) => t + Math.abs(areaOf(pl[0]!.slice(0, -1).map(([x, y]) => ({ x, y })))), 0);
+      if (A < 0.05) continue;
+      const ra = rank[a.r.kind] ?? 1, rb = rank[b.r.kind] ?? 1;
+      const v = ra !== rb ? (ra < rb ? a : b) : a.r.area >= b.r.area ? a : b;
+      const keep = v === a ? b : a;
+      let diff: MultiPolygon;
+      try { diff = polygonClipping.difference(pc(v.r.ring), pc(keep.r.ring)); } catch { continue; }
+      const best = diff.map((pl) => pl[0]!.slice(0, -1).map(([x, y]) => rp({ x, y }))).sort((x, y) => Math.abs(areaOf(y)) - Math.abs(areaOf(x)))[0];
+      if (!best || Math.abs(areaOf(best)) < 0.5) continue;
+      v.r.ring = ccw(best);
+      v.r.area = r4(Math.abs(areaOf(best)));
+      touched.add(v.L);
+    }
+  for (const L of touched) {
+    // Betten, Schränke und Tische vor dem Einrücken merken: fiel eines weg, neu an einer Wand des beschnittenen Zimmers (Bett zuerst;
+    // Doppelbett notfalls 1,40 m, sonst einzeln; Schrank notfalls 0,6 m)
+    const KEEP = ['bett-doppel', 'bett-einzel', 'kleiderschrank', 'schreibtisch'];
+    // je Einheit (Schrank auch im Vorraum bzw. über der Grenze Zimmer/Vorraum)
+    const unitOf = (r: OfficeRoom) => L.rooms.filter((x) => x.unit === r.unit && x.kind !== 'corridor');
+    const own = (m: OfficeFurniture, r: OfficeRoom) => unitOf(r).some((x) => pointInRing(m.at, x.ring) || pointInRing(m.back, x.ring));
+    const kept = new Map(L.rooms.filter((r) => r.kind === 'guest' || r.kind === 'student').map((r) => [r, L.furniture.filter((m) => KEEP.includes(m.type) && own(m, r)).map((m) => ({ type: m.type, w: m.w, d: m.d }))]));
+    fitFurniture(L.rooms, L.furniture);
+    for (const [r, was] of kept) {
+      const lost = KEEP.flatMap((t) => { const n = L.furniture.filter((m) => m.type === t && unitOf(r).some((x) => pointInRing(m.at, x.ring))).length; return was.filter((x) => x.type === t).slice(n); });
+      if (!lost.length) continue;
+      // Nachttische des alten Betts stehen im Weg: weg, das Bett zuerst
+      if (lost.some((x) => x.type.startsWith('bett')))
+        for (let k = L.furniture.length - 1; k >= 0; k--) if (L.furniture[k]!.type === 'nachttisch' && pointInRing(L.furniture[k]!.at, r.ring)) L.furniture.splice(k, 1);
+      for (const x of lost) {
+        const P = (t: string, w: number, d: number, c: number) => placeAlongWalls(r.ring, L.furniture, L.doors, L.windows, t, w, d, c);
+        if (P(x.type, x.w, x.d, 0.6) || P(x.type, x.w, x.d, 0.4)) continue;
+        if (x.type === 'bett-doppel') { if (!P('bett-doppel', 1.4, 2.0, 0.5)) P('bett-einzel', 0.9, 2.0, 0.5); }
+        else if (x.type === 'kleiderschrank') P('kleiderschrank', 0.6, 0.6, 0.4) || P('kleiderschrank', 0.6, 0.4, 0.3);
+        else if (x.type === 'schreibtisch') P('schreibtisch', 1.0, 0.6, 0.5);
+      }
+    }
+  }
+  for (const L of out.values()) {
+    // Bad ohne WC (schräges Modul, Bad beschnitten): WC an einer freien Wand
+    for (const r of L.rooms)
+      if (r.kind === 'bath' && !L.furniture.some((m) => m.type === 'wc' && pointInRing(m.at, r.ring))) {
+        const pw = (clear: number) => placeAlongWalls(r.ring, L.furniture, L.doors, L.windows, 'wc', 0.4, 0.7, clear) || placeAlongWalls(r.ring, L.furniture, L.doors, L.windows, 'wc', 0.4, 0.6, clear);
+        if (pw(0.6) || pw(0.3)) continue;
+        // Waschtisch im Weg: zuerst das WC, dann der Waschtisch an die nächste freie Wand
+        // Bad zu klein für die bodengleiche 1,50-m-Dusche und ein WC (barrierefreies Modul zu schmal geschnitten): Regeldusche 0,90 m,
+        // das Zimmer gilt dann nicht mehr als barrierefrei
+        const du = L.furniture.findIndex((m) => m.type === 'dusche' && m.w >= 1.4 && pointInRing(m.at, r.ring));
+        if (du >= 0) {
+          const m = L.furniture[du]!, k = 0.9 / m.d;
+          L.furniture[du] = { ...m, w: 0.9, d: 0.9, at: rp(add(m.back, mul(sub(m.at, m.back), k))) };
+          if (pw(0.3)) {
+            for (const g of L.rooms) if (g.unit === r.unit && g.name && /barrierefrei/.test(g.name)) delete g.name;
+            continue;
+          }
+        }
+        const wt = L.furniture.findIndex((m) => m.type === 'waschtisch' && pointInRing(m.at, r.ring));
+        if (wt < 0) continue;
+        const old = L.furniture.splice(wt, 1)[0]!;
+        if (pw(0.3)) { if (!placeAlongWalls(r.ring, L.furniture, L.doors, L.windows, 'waschtisch', 0.6, 0.45, 0.3)) placeAlongWalls(r.ring, L.furniture, L.doors, L.windows, 'waschtisch', 0.45, 0.35, 0.2); }
+        else L.furniture.push(old);
+      }
+    // Zimmer ohne Schrank in seiner Einheit (Keilzimmer im Rundbau: der Schrank stand im überlappenden Nachbarzimmer): Kleiderschrank
+    // an einer freien Wand, notfalls schmal
+    for (const r of L.rooms) {
+      if (r.kind !== 'guest' && r.kind !== 'student') continue;
+      const unitRings = L.rooms.filter((x) => x.unit === r.unit && x.kind !== 'corridor').map((x) => x.ring);
+      if (L.furniture.some((m) => m.type === 'kleiderschrank' && unitRings.some((rg) => pointInRing(m.at, rg)))) continue;
+      const P = (w: number, d: number, c: number) => placeAlongWalls(r.ring, L.furniture, L.doors, L.windows, 'kleiderschrank', w, d, c);
+      if (!(P(1.0, 0.6, 0.6) || P(0.6, 0.6, 0.5) || P(0.6, 0.6, 0.3))) {
+        // kein Platz: der zweite Nachttisch bzw. der Sessel weicht
+        const k = L.furniture.findIndex((m) => (m.type === 'sessel' || m.type === 'nachttisch') && pointInRing(m.at, r.ring));
+        if (k >= 0) { const old = L.furniture.splice(k, 1)[0]!; if (!P(0.6, 0.6, 0.3)) L.furniture.push(old); }
+      }
+    }
+    // Zimmer, das kein Bett trägt oder unter dem Mindestmaß bleibt (Freiformen: Restkeil 6–10 m²): Lager samt seinem Bad – kein
+    // Gästezimmer, das keines ist
+    for (const r of L.rooms) {
+      if (r.kind !== 'guest' && r.kind !== 'student') continue;
+      const bed = L.furniture.some((m) => m.type.startsWith('bett') && pointInRing(m.at, r.ring));
+      if (bed && r.area >= (r.kind === 'guest' ? HOTEL_ROOM_MIN : STUDENT_ROOM_MIN) - 1e-6) continue;
+      if (r.kind === 'student' && bed && r.name === 'Zweier-Apartment') continue;
+      for (const x of L.rooms.filter((y) => y.unit === r.unit && (y === r || y.kind === 'bath'))) {
+        for (let k = L.furniture.length - 1; k >= 0; k--) if (pointInRing(L.furniture[k]!.at, x.ring)) L.furniture.splice(k, 1);
+        x.kind = 'service';
+        x.name = x === r ? 'Lager' : 'Abstellraum';
+        delete (x as { roomType?: unknown }).roomType;
+        placeAlongWalls(x.ring, L.furniture, L.doors, L.windows, 'regal', 1.2, 0.4, 0.8);
+      }
+      for (let k = L.findings.length - 1; k >= 0; k--) if (L.findings[k]!.room !== undefined && L.rooms[L.findings[k]!.room!]?.unit === r.unit) L.findings.splice(k, 1);
+    }
+  }
+}
+
