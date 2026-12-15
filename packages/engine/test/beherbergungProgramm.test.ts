@@ -69,6 +69,8 @@ describe('Raumprogramm Hotel/Wohnheim', () => {
       expect(mm.lodging).toBe(true);
       const r = generateOnParcel({ generativeZone: zoneOf(P([[0, 0], [90, 0], [90, 60], [0, 60]])), inputs: { use, groundFloorUse: 'apartments', targetNia: programSums(p).nuf, parkingSolution: [], plannedParking: false, ...mm.inputs } as never, seed: 5 });
       const bs = r.plotraObjects.filter((o): o is Building => o.type === 'building');
+      // Achse am Gebäude gespeichert (bleibt beim Neuberechnen)
+      for (const b of bs) expect((b.properties as { lodgingAxis?: number }).lodgingAxis).toBe(mm.inputs.lodgingAxis);
       expect(bs.length).toBeGreaterThan(0);
       // Stapelung: Hotelzimmer nie im EG (dort Lobby/Frühstück), Wohnheimzimmer dürfen
       const st = stackProgram({ ...p, nutzung: use }, programFloors(bs));
@@ -83,8 +85,14 @@ describe('Raumprogramm Hotel/Wohnheim', () => {
       const res = lodgingProgramFit(p, lays);
       const soll = res.counts.reduce((s, c) => s + c.soll, 0), ist = res.counts.reduce((s, c) => s + c.ist, 0);
       console.log(`${name} Baukörper: ${bs.length} Haus, ${mm.floors} G, Zimmer Soll ${soll} / Ist ${ist} (${res.counts.map((c) => `${c.category} ${c.soll}/${c.ist}`).join(', ')}), erfüllt ${(res.share * 100).toFixed(0)} %`);
+      // Zimmergröße nach Soll: Standardzimmer im Mittel höchstens 12 % über der Sollfläche (Raster 2,90 m als Untergrenze)
+      const std = res.places.filter((x) => x.raumart === 'GASTZIMMER' && lodgingCategoryOf(x.name) === 'standard' && x.ist !== null);
+      const meanIst = std.reduce((t, x) => t + x.ist!, 0) / std.length, sollStd = std[0]!.soll;
+      console.log(`  Achse ${mm.inputs.lodgingAxis} m: Standard Soll ${sollStd} m², Ist Ø ${meanIst.toFixed(1)} m², Fläche ±10 % ${(res.areaShare * 100).toFixed(0)} %`);
+      expect(meanIst).toBeLessThanOrEqual(sollStd * 1.12);
+      expect(meanIst).toBeGreaterThanOrEqual(sollStd * 0.9);
       expect(ist).toBeGreaterThanOrEqual(soll * 0.85);
-      expect(ist).toBeLessThanOrEqual(soll * 1.4);
+      expect(ist).toBeLessThanOrEqual(soll * 1.2);
       for (const c of res.counts) expect(c.ist, c.category).toBeGreaterThanOrEqual(Math.min(c.soll, 1));
     });
 });

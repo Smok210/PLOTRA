@@ -287,6 +287,8 @@ export interface PlanBlockInput {
   jointEnds?: { start?: boolean; end?: boolean };
   /** Achsmaß des Stützenrasters bei Gewerbe im EG (m, Dok. 96); Vorgabe AXIS_GRID_M = 7,50 m, NRW 8,00 m */
   axisGridM?: number;
+  /** Zimmerachse Hotel/Wohnheim aus dem Raumprogramm (m, Gebäudeeigenschaft `lodgingAxis`, 16.12.2026); fehlt = Richtwert der Nutzung */
+  lodgingAxis?: number;
   /** intern: in schiefen Ecken kein 4-Zi-Eckmuster (für die Ersatzteilung Teilung.alt) */
   noL4Skew?: boolean;
   /** intern: Punkthaus-Windrad mit höchstens 2 Zi in Feldern schmaler als 7,5 m (Ersatzteilung Teilung.alt) */
@@ -3541,7 +3543,9 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     const z1 = z0 + (f === 0 ? input.firstFloorHeight : input.floorHeight);
     const fn = input.floorFunctionIds[f] ?? (f === 0 ? 'commercial' : 'apartments');
     // Nutzungen ohne Wohnungen (Dok. 121): Geschoss als eine Fläche wie Gewerbe
-    const lspec = lodgingSpec(fn);
+    const lspec0 = lodgingSpec(fn);
+    // Zimmerachse aus dem Raumprogramm; das BF-Zimmer bleibt mindestens 0,8 m breiter (Bewegungsfläche 1,50 m neben dem Bett)
+    const lspec = lspec0 && input.lodgingAxis ? { ...lspec0, axis: input.lodgingAxis, bfAxis: Math.max(lspec0.bfAxis, input.lodgingAxis + 0.8) } : lspec0;
     const lobby = !!lspec && f === 0 && lspec.lobby;
     const lplan = lspec && !lobby && (!generic || layout.cores.length > 0 || ringLink) ? lodgingPlan(lspec) : null;
     const ospec = officeSpec(fn);

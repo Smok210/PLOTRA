@@ -35,6 +35,10 @@ import type { Block, BlockPlanConfig, Building, LineData, MeshData, Roof, Target
 import { blockNoisePlan, mergeSideNoise, type SideNoiseMap } from './noiseDivision.js';
 import { blockSunPlan, type SunSides } from './sunDivision.js';
 
+import { lodgingAxisOf } from './lodging.js';
+/** Zimmerachse des Gebäudes für die Grundrissblöcke (Hotel/Wohnheim, Raumprogramm) */
+const lodgingAxisIn = (spec: { properties?: unknown }): { lodgingAxis?: number } => { const a = lodgingAxisOf(spec.properties); return a ? { lodgingAxis: a } : {}; };
+
 export interface BlockSpec {
   /** world (evaluation-frame) centreline */
   centerline: V[];
@@ -480,7 +484,7 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
         const ffIds = adjustFloorFunctions(bs.floorFunctionIds, floors);
         const plan = planKnotBlock({
           role: bs.typologyId === KEIL_ID ? 'keil' : 'fuge', centerline, width: bw, keil: g, ...(nb ? { side: nb.side, keilIndex: nb.index } : {}),
-          numberOfFloors: floors, firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds: ffIds,
+          numberOfFloors: floors, firstFloorHeight: spec.firstFloorHeight, ...lodgingAxisIn(spec), floorHeight: spec.floorHeight, floorFunctionIds: ffIds,
           buildingId: spec.id, blockIndex: index, cfg: spec.cfg, zOffset: bs.zOffset ?? 0,
         });
         // Keil am stumpfen Knick (Nutzer 11.12.2026, Freiformen: Winkel 135°, „Eckwohnung im Keil: kein Grundriss hält nach dem Setzen
@@ -618,7 +622,7 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
           const tk = `${c.typologyId}|${c.variantId}|${noL4Skew ? 1 : 0}${flip === flipped0 ? '' : '|f'}${excludeCorner?.length ? '|' + excludeCorner.join('/') : ''}`;
           const trial = trials.get(tk) ?? planBlock({
             centerline, width: bw, widths, typologyId: c.typologyId, variantId: c.variantId, units: c.units, numberOfFloors: floors,
-            firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
+            firstFloorHeight: spec.firstFloorHeight, ...lodgingAxisIn(spec), floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
             blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped: flip, covered: bs.covered, noL4Skew, ...noiseIn,
             ...(excludeCorner?.length ? { excludeCorner } : {}),
           });
@@ -750,7 +754,7 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
     if ((sunRule || (sideNoise && blockNoisePlan(sideNoise))) && !bs.coreAt && !bs.corner && fam && !fam.laubengang && typologyId !== GENERIC_ID && units.length >= 3) {
       const trialOf = (flip: boolean) => {
         const t = planBlock({
-          centerline, width: bw, widths, typologyId, variantId, units, numberOfFloors: floors, firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight,
+          centerline, width: bw, widths, typologyId, variantId, units, numberOfFloors: floors, firstFloorHeight: spec.firstFloorHeight, ...lodgingAxisIn(spec), floorHeight: spec.floorHeight,
           floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable, blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0,
           flipped: flip, covered: bs.covered, ...noiseIn,
         });
@@ -774,7 +778,7 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
       variantId,
       units,
       numberOfFloors: floors,
-      firstFloorHeight: spec.firstFloorHeight,
+      firstFloorHeight: spec.firstFloorHeight, ...lodgingAxisIn(spec),
       floorHeight: spec.floorHeight,
       floorFunctionIds,
       startGable: bs.startGable,
@@ -795,7 +799,7 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
       const a = altPick ? altPick() : { typologyId, variantId, units };
       const alt = planBlock({
         centerline, width: bw, widths, typologyId: a.typologyId, variantId: a.variantId, units: a.units, numberOfFloors: floors,
-        firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
+        firstFloorHeight: spec.firstFloorHeight, ...lodgingAxisIn(spec), floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
         blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped, covered: bs.covered, noL4Skew: true, ...noiseIn,
       }).teilung;
       if (alt && JSON.stringify(alt.fields) !== JSON.stringify(plan.teilung.fields)) plan.teilung.alt = alt;
@@ -852,7 +856,7 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
         const alt = pick
           ? planBlock({
               centerline, width: bw, widths, typologyId: pick.typologyId, variantId: pick.variantId, units: pick.units, numberOfFloors: floors,
-              firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
+              firstFloorHeight: spec.firstFloorHeight, ...lodgingAxisIn(spec), floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
               blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped, covered: bs.covered, ...noiseIn,
             }).teilung
           : undefined;
@@ -876,7 +880,7 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
     if (plan.teilung?.fields.length && !bs.corner && bs.startGable && bs.endGable && centerline.length === 2 && plan.teilung.access !== 'laubengang' && isPointBlock(1, polylineLength(centerline), bw, true, true)) {
       const alt = planBlock({
         centerline, width: bw, widths, typologyId, variantId, units, numberOfFloors: floors,
-        firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: true, endGable: true,
+        firstFloorHeight: spec.firstFloorHeight, ...lodgingAxisIn(spec), floorHeight: spec.floorHeight, floorFunctionIds, startGable: true, endGable: true,
         blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped, covered: bs.covered, pointNarrowCap: true, ...noiseIn,
       }).teilung;
       if (alt?.fields.length && JSON.stringify(alt.fields) !== JSON.stringify(plan.teilung.fields)) {
@@ -929,7 +933,7 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
       for (const a of lgAltPick()) {
         const alt = planBlock({
           centerline, width: bw, widths, typologyId: a.typologyId, variantId: a.variantId, units: a.units, numberOfFloors: floors,
-          firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
+          firstFloorHeight: spec.firstFloorHeight, ...lodgingAxisIn(spec), floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
           blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped, covered: bs.covered, ...noiseIn,
         }).teilung;
         if (!alt || seenFields.has(JSON.stringify(alt.fields))) continue;
@@ -943,7 +947,7 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
     if (bs.corner && plan.teilung?.noise?.mixLeft) {
       const held = planBlock({
         centerline, width: bw, widths, typologyId, variantId, units, numberOfFloors: floors,
-        firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
+        firstFloorHeight: spec.firstFloorHeight, ...lodgingAxisIn(spec), floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
         blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped, covered: bs.covered, ...noiseIn, noiseReport: true, noiseHoldMix: true,
       }).teilung;
       if (held && JSON.stringify(held.fields) !== JSON.stringify(plan.teilung.fields)) {
@@ -959,7 +963,7 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
     if (bs.corner && (sideNoise || sunRule) && plan.teilung && ruled && ruled.stage !== 'none' && plan.teilung.access !== 'laubengang') {
       const blind = planBlock({
         centerline, width: bw, widths, typologyId, variantId, units, numberOfFloors: floors,
-        firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
+        firstFloorHeight: spec.firstFloorHeight, ...lodgingAxisIn(spec), floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
         blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped, covered: bs.covered,
         // Teilung ohne Lärm, Lärmregel nur gemessen (Befund bleibt, wenn der Grundriss-Dienst sie übernimmt: adoptTeilungAlternatives)
         ...(sideNoise ? { sideNoise } : {}), ...(sunSides ? { sunSides } : {}), noiseMeasureOnly: true,

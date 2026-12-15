@@ -1589,7 +1589,7 @@ function generateZoneCore(
     const counter = emptyCounter();
     return best.buildings.map((b, i) =>
       assembleBuilding({
-        ...((only ? only.has(i) : true) && level !== 'off' ? { properties: { isLocked: false, isVisible: true, plasticity: level } } : {}),
+        ...((only ? only.has(i) : true) && level !== 'off' ? { properties: { isLocked: false, isVisible: true, plasticity: level, ...(inputs.lodgingAxis ? { lodgingAxis: inputs.lodgingAxis } : {}) } } : inputs.lodgingAxis ? { properties: { isLocked: false, isVisible: true, lodgingAxis: inputs.lodgingAxis } as Building['properties'] } : {}),
         id: ids[i],
         points: b.points.map(toWorld),
         width: b.width,
@@ -2306,7 +2306,7 @@ function solitaireZone(c: {
       },
       transformation: { position: center, rotation: 0 },
       targets: { targetUnitDistribution: JSON.parse(JSON.stringify(inputs.targetUnitDistribution)) },
-      properties: { isLocked: false, isVisible: true, ...(!plain && inputs.plasticity && inputs.plasticity !== 'off' ? { plasticity: inputs.plasticity } : {}) },
+      properties: { isLocked: false, isVisible: true, ...(!plain && inputs.plasticity && inputs.plasticity !== 'off' ? { plasticity: inputs.plasticity } : {}), ...(inputs.lodgingAxis ? { lodgingAxis: inputs.lodgingAxis } : {}) },
     } as unknown as Building;
     try {
       const r = regenerateBuilding({ building: basic, blockPlanGenerationParamsList: [{ buildingId: id, blockIndex: 0, isStartGable: true, isEndGable: true }], options: { changedParameter: 'unit_mix', keepLength: false }, globalInputs: c.global,

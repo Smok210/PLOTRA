@@ -410,6 +410,9 @@ export interface ProgramMassing {
  * - M4 Figur nach Größe: Riegel/Winkel bis ~4.000 m² NUF, darüber auch U und Hof (Atrium), keine Punkthäuser
  * - M5 Rasterverschnitt: Ziel-NUF 5 % über dem Programm (Räume auf Achsen, Reste als Reserve)
  */
+/** Fläche je Meter Zimmerachse (Zimmer + Bad) im 16,5-m-Mittelflurgeschoss, gemessen an den Zimmergrundrissen (16.12.2026) */
+export const LODGING_MODULE_DEPTH = 6.9;
+
 export function programMassing(p: Program): ProgramMassing {
   const nuf = programSums(p).nuf;
   // Hotel/Wohnheim (16.12.2026): Mittelflur-Zimmergeschoss 16,5 m (Zimmer 6,5 m + Flur 1,8 m + Bad je Seite), Riegel/Winkel,
@@ -423,10 +426,18 @@ export function programMassing(p: Program): ProgramMassing {
       if (r.raumart === 'GASTZIMMER') modules += r.anzahl * (/suite|familien|zweier|wg|zweibett/i.test(r.name) ? 2 : 1);
       else common += r.anzahl * r.flaecheM2;
     }
-    const roomNia = modules * (hotel ? 25 : 23);
-    const roomFloors = Math.max(2, Math.min(hotel ? 5 : 6, Math.round(roomNia / 650)));
+    // Zimmerachse aus der Sollfläche der Standardzimmer (Zimmer + Bad ≈ Achse × 6,9 m bei 16,5 m Tiefe), 2,90–4,50 m
+    const std = p.rooms.filter((r) => r.raumart === 'GASTZIMMER' && !/suite|familien|zweier|wg|zweibett|barrierefrei|rollstuhl/i.test(r.name));
+    const stdN = std.reduce((t, r) => t + r.anzahl, 0);
+    const stdArea = stdN ? std.reduce((t, r) => t + r.anzahl * r.flaecheM2, 0) / stdN : 0;
+    const axis = stdArea ? Math.max(2.9, Math.min(4.5, Math.round((stdArea / LODGING_MODULE_DEPTH) * 20) / 20)) : hotel ? 3.6 : 3.45;
+    const roomNia = modules * axis * LODGING_MODULE_DEPTH;
+    // ≈ 520 m² Zimmerfläche je Geschoss (Riegel/Winkel bis ≈ 60 m Flurlänge, Kerne ≤ 35 m Rettungsweg)
+    const roomFloors = Math.max(2, Math.min(hotel ? 5 : 6, Math.round(roomNia / 520)));
     const floors = Math.min(6, roomFloors + (hotel ? 1 : 0));
-    const target = Math.round((roomNia + common) * 1.05);
+    // Ziel-NUF des Generators: Zimmer sind ≈ 85 % der Geschossfläche eines Zimmergeschosses (Rest Flur-Nischen, Nebenräume);
+    // das Hotel-EG zählt als volles Geschoss ohne Zimmer – Gemeinschaftsflächen liegen dort und sind darin enthalten
+    const target = Math.round(hotel ? (roomNia / 0.85) * (floors / (floors - 1)) : roomNia * 0.8 + common);
     const shapes: ProgramMassing['shapes'] = roomNia > 4500 ? ['slab', 'L', 'U'] : ['slab', 'L'];
     return {
       organisation: 'zellen',
@@ -448,6 +459,7 @@ export function programMassing(p: Program): ProgramMassing {
         averageNumberOfFloorsMax: floors,
         targetNia: target,
         keepFloors: true,
+        lodgingAxis: axis,
       },
     };
   }

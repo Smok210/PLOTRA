@@ -142,7 +142,7 @@ export function lodgingModule(f: Frame, type: LodgingRoomType, mirror: boolean, 
   }
   // Zimmer (v ∈ [bd, vf])
   const Dr = vf - bd;
-  if (pair && W >= 5.6) {
+  if (pair && W >= 5.2) {
     // Zimmermix (16.12.2026): zwei Achsen. Suite: Schlafbereich (Doppelbett 1,80, Schrank) auf der Badseite, Wohnbereich mit Sofa,
     // Couchtisch und Sessel am Fenster der anderen Hälfte, Schreibtisch. Zweier-Apartment (Wohnheim): zwei Einzelbetten und zwei
     // Schreibtische, gemeinsame Pantry – Bewegungsflächen wie im Regelzimmer
@@ -269,6 +269,8 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
   const allQuads = [...mods.map((m) => m.quad), ...[...corr.values()].flat(), ...[...cores.values()].flat().map((c) => trimCore(c, [...mods.map((m) => m.quad), ...[...corr.values()].flat()]))];
   const inAny = (p: V, skip?: readonly V[]) => allQuads.some((q) => q !== skip && pointInRing(p, q));
   const drawnCores = new Set<number>();
+  // Zimmermix: Soll über alle Reihen und Abschnitte des Geschosses verteilt (Rest wandert weiter) – kurze Reihen runden sonst auf 0
+  let pairAcc = 0, pairDone = 0;
   for (const bi of blocks) {
     const own = mods.filter((m) => m.block === bi);
     const halls = corr.get(bi) ?? [];
@@ -303,8 +305,6 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
     // zusammenlegen – vom Reihenende her, nie barrierefreie, schräge oder Nebenraum-Module. Anteil = Zimmer in Paaren / alle Zimmer
     const paired = new Set<Module>();
     const share = Math.max(0, Math.min(0.6, mix?.pairs ?? 0));
-    // Soll über alle Reihen des Abschnitts verteilt (Rest wandert in die nächste Reihe): kurze Reihen allein runden sonst auf 0
-    let pairAcc = 0, pairDone = 0;
     if (share > 0 && !lobby && floor0 !== 0)
       for (const [key, g] of groups) {
         g.sort((a, b) => dot(a.f.o, a.f.ex) - dot(b.f.o, b.f.ex));
@@ -316,7 +316,7 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
         for (let i = g.length - 1; i >= 0; i--) {
           const b = g[i]!, a = g[i - 1];
           if (want > 0 && a && a.m.kind === 'Room' && b.m.kind === 'Room' && rect(a) && rect(b) && Math.abs(a.f.D - b.f.D) < 0.05 && dot(sub(b.f.o, a.f.o), a.f.ex) > 0 &&
-            Math.abs(dot(sub(b.f.o, a.f.o), a.f.ex) - a.f.W) < 0.05 && Math.abs(dot(sub(b.f.o, a.f.o), a.f.n)) < 0.05 && a.f.W + b.f.W >= 5.6) {
+            Math.abs(dot(sub(b.f.o, a.f.o), a.f.ex) - a.f.W) < 0.05 && Math.abs(dot(sub(b.f.o, a.f.o), a.f.n)) < 0.05 && a.f.W + b.f.W >= 5.2) {
             const W = a.f.W + b.f.W;
             const q = [a.f.o, add(a.f.o, mul(a.f.ex, W)), add(add(a.f.o, mul(a.f.ex, W)), mul(a.f.n, a.f.D)), add(a.f.o, mul(a.f.n, a.f.D))];
             const m: Module = { ...a.m, quad: q };

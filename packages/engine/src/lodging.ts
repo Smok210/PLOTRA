@@ -154,3 +154,9 @@ export function assignService(div: { widths: number[]; kinds: ModuleKind[] }[], 
     div[i]!.kinds[j] = 'Service';
   }
 }
+
+/** Zimmerachse aus den Gebäudeeigenschaften (`lodgingAxis`, Raumprogramm Hotel/Wohnheim); nur plausible Werte 2,9–4,8 m */
+export function lodgingAxisOf(properties: unknown): number | undefined {
+  const v = (properties as { lodgingAxis?: unknown } | undefined)?.lodgingAxis;
+  return typeof v === 'number' && Number.isFinite(v) && v >= 2.9 && v <= 4.8 ? v : undefined;
+}
