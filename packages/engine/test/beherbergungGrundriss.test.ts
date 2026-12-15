@@ -168,3 +168,30 @@ describe('Zimmermix: Suiten und Zweier-Apartments', () => {
         }
       });
 });
+
+// Browserprüfung 16.12.2026: Treppenhaus mit Treppe und Aufzug gezeichnet, keine leeren Felder neben dem Kern (Punkthaus)
+describe('Treppenhaus und Restflächen', () => {
+  const area = (r: readonly { x: number; y: number }[]) => Math.abs(r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]!; return s + p.x * q.y - q.x * p.y; }, 0)) / 2;
+  for (const use of ['hotel', 'student'])
+    for (const [form, fp] of [
+      ['Zeile 40 × 16,5', { type: 'polyline', points: [{ x: 0, y: 0 }, { x: 40, y: 0 }], width: 16.5, alignment: 'center' }],
+      ['Punkthaus 19 × 18', { type: 'polyline', points: [{ x: -7.732, y: -5.52 }, { x: 7.732, y: 5.52 }], width: 18, alignment: 'center' }],
+      ['Punkthaus 22 × 20', { type: 'polyline', points: [{ x: 0, y: 0 }, { x: 22, y: 0 }], width: 20, alignment: 'center' }],
+    ] as const)
+      it(`${form} · ${use}`, () => {
+        const b0 = { id: 'b', type: 'building', footprint: fp, detailing: { type: 'basic', floors: Array.from({ length: 4 }, () => ({ height: 3.1, functionId: use })), niaToGfaRatio: 0.78 }, transformation: { position: { x: 0, y: 0, z: 0 }, rotation: 0 }, targets: { targetUnitDistribution: structuredClone(DEFAULT_UNIT_DISTRIBUTION) }, properties: { isLocked: false, isVisible: true } };
+        const r = regenerateBuilding({ building: b0, blockPlanGenerationParamsList: [], options: { changedParameter: 'reference_line', editedFootprint: fp } } as never) as unknown as { plotraObjects: { type: string; detailing: { meshDatas: never } }[] };
+        const b = r.plotraObjects.find((o) => o.type === 'building')!;
+        const lays = [...lodgingBlockLayouts(b.detailing.meshDatas, 1).values()];
+        const fits = lays.flatMap((L) => L.coreFits ?? []);
+        expect(fits.length, 'Kern gezeichnet').toBeGreaterThan(0);
+        for (const f of fits) {
+          expect(f.items.some((i) => i.kind === 'treppe'), 'Treppe').toBe(true);
+          expect(f.items.some((i) => i.kind === 'aufzug'), 'Aufzug').toBe(true);
+        }
+        expect(unreachableOnFloor(lays).flat(), 'erreichbar').toEqual([]);
+        const ext = Math.hypot(fp.points[1].x - fp.points[0].x, fp.points[1].y - fp.points[0].y) * fp.width;
+        const used = lays.flatMap((L) => L.rooms).reduce((s, x) => s + x.area, 0) + fits.reduce((s, f) => s + area(f.items[0]!.ring), 0);
+        expect(ext - used, 'Restfläche').toBeLessThan(0.03 * ext);
+      });
+});

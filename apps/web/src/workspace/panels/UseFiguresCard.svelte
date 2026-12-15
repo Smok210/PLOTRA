@@ -97,6 +97,7 @@
           {@const p = planned.get(r.use)!}
           <span class="lead">{t('{n} barrier-free', { n: p.bf })} · {t('escape route ≤ {m} m', { m: Math.round(p.routeMax) })}</span>
           <div class="fit">
+            <span class="wing-name">{t(r.use === 'student' ? 'Double apartments' : 'Suites')}</span>
             <SegmentedControl
               label={t(r.use === 'student' ? 'Double apartments' : 'Suites')}
               stretch

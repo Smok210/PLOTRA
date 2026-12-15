@@ -299,3 +299,100 @@ export function officeCoreFit(core: readonly V[], front: 0 | 1 = 0, turned = fal
   doorSpans.push([P(0, 0), P(L, 0)]);
   return { pattern: 'rand', items, doorSpans };
 }
+
+/**
+ * Kompakter Kern (Hotel/Wohnheim aus dem Wohnungsgenerator, 16.12.2026): Treppenraum zweiläufig längs, Aufzug am Ende fern der Tür,
+ * wenn die Länge reicht (Schacht licht 1,80 × 2,60 m, Wand 20 cm). Die Tür vom Flur führt auf das Podest. null bei zu kleinem Kern
+ * (licht < 2,40 m quer oder < 4,50 m längs) oder nicht rechtwinklig.
+ */
+export function compactCoreFit(core: readonly V[], door: V): OfficeCoreFit | null {
+  if (core.length !== 4) return null;
+  const [c0, c1, c2, c3] = core as [V, V, V, V];
+  const a = len(sub(c1, c0)), b = len(sub(c2, c1));
+  const long0 = a >= b;
+  const o = long0 ? c0 : c1, uEnd = long0 ? c1 : c2, vEnd = long0 ? c3 : c0;
+  const L = long0 ? a : b, W = long0 ? b : a;
+  const U = { x: (uEnd.x - o.x) / L, y: (uEnd.y - o.y) / L };
+  const Vv = { x: (vEnd.x - o.x) / W, y: (vEnd.y - o.y) / W };
+  if (Math.abs(U.x * Vv.x + U.y * Vv.y) > 0.02) return null;
+  const t = WALL, u1 = L - t, v1 = W - t;
+  const w = v1 - t, l = u1 - t;
+  if (w < 2.4 || l < 4.5) return null;
+  const P = (u: number, v: number): V => ({ x: r4(o.x + U.x * u + Vv.x * v), y: r4(o.y + U.y * u + Vv.y * v) });
+  const rect = (ua: number, ub: number, va: number, vb: number): V[] => [P(ua, va), P(ub, va), P(ub, vb), P(ua, vb)];
+  const du = (door.x - o.x) * U.x + (door.y - o.y) * U.y;
+  const dv = (door.x - o.x) * Vv.x + (door.y - o.y) * Vv.y;
+  const items: OfficeCoreItem[] = [{ kind: 'basis', ring: rect(t, u1, t, v1) }];
+  const rw0 = RUN_W, sw = STAIR_W;
+  if (w >= sw + IW + SHAFT_W && l >= 2 * LANDING + 6 * TREAD) {
+    // zwei Streifen: Treppenraum hinten (fern der Tür), vorn Vorraum mit Bewegungsfläche und Aufzug am Ende fern der Tür
+    const front = dv < W / 2 ? 0 : 1;
+    const V0 = (v: number) => (front === 0 ? v : W - v);
+    const R = (ua: number, ub: number, va: number, vb: number) => rect(ua, ub, Math.min(V0(va), V0(vb)), Math.max(V0(va), V0(vb)));
+    const PV = (u: number, v: number) => P(u, V0(v));
+    const vs0 = v1 - sw, vw0 = vs0 - IW; // Treppe [vs0, v1], Wand [vw0, vs0], Vorraum [t, vw0]
+    items.push({ kind: 'wand', ring: R(t, u1, vw0, vs0) });
+    const liftAtEnd = du < L / 2;
+    if (vw0 - t >= SHAFT_W && l - SHAFT_D - IW >= MOVE) {
+      const la = liftAtEnd ? u1 - SHAFT_D : t, lb = liftAtEnd ? u1 : t + SHAFT_D;
+      const vm = (t + vw0) / 2;
+      const cu = (la + lb) / 2;
+      const car = [PV(cu - CAR_D / 2, vm - CAR_W / 2), PV(cu + CAR_D / 2, vm - CAR_W / 2), PV(cu + CAR_D / 2, vm + CAR_W / 2), PV(cu - CAR_D / 2, vm + CAR_W / 2)];
+      items.push({ kind: 'aufzug', ring: R(la, lb, vm - SHAFT_W / 2, vm + SHAFT_W / 2), label: 'A', lines: [car.concat([car[0]!]), [car[0]!, car[2]!], [car[1]!, car[3]!]] });
+      items.push({ kind: 'wand', ring: liftAtEnd ? R(la - IW, la, t, vw0) : R(lb, lb + IW, t, vw0) });
+      const va = liftAtEnd ? t : lb + IW, vb = liftAtEnd ? la - IW : u1;
+      items.push({ kind: 'vorraum', ring: R(va, vb, t, vw0) });
+      const m0 = liftAtEnd ? vb - MOVE : va;
+      items.push({ kind: 'bewegung', ring: [], lines: [[PV(m0, t), PV(m0 + MOVE, t), PV(m0 + MOVE, t + Math.min(MOVE, vw0 - t)), PV(m0, t + Math.min(MOVE, vw0 - t)), PV(m0, t)]] });
+    } else items.push({ kind: 'vorraum', ring: R(t, u1, t, vw0) });
+    // Treppe längs im hinteren Streifen, T30-RS-Tür in der Wand zum Vorraum nahe der Flurtür
+    const n = Math.max(6, Math.min(TREADS, Math.floor((l - 2 * LANDING) / TREAD)));
+    const s0 = t + Math.max(LANDING, (l - n * TREAD) / 2), s1 = s0 + n * TREAD;
+    const mid = vs0 + sw / 2;
+    const lines: V[][] = [];
+    for (let k = 0; k <= n; k++) lines.push([PV(s0 + k * TREAD, vs0), PV(s0 + k * TREAD, mid - EYE / 2)], [PV(s0 + k * TREAD, mid + EYE / 2), PV(s0 + k * TREAD, v1)]);
+    const q0 = (vs0 + mid) / 2, q1 = (mid + v1) / 2;
+    lines.push([PV(s0 + 0.15, q0), PV(s1 + LANDING / 2, q0), PV(s1 + LANDING / 2, q1), PV(s0 + 0.3, q1)]);
+    items.push({ kind: 'treppe', ring: R(t, u1, vs0, v1), label: 'TR', lines });
+    items.push({ kind: 'podest', ring: R(s0, s1, mid - EYE / 2, mid + EYE / 2) });
+    const dd = Math.min(Math.max(du, t + 0.1 + STAIR_DOOR / 2), s0 - 0.05 - STAIR_DOOR / 2 > t + 0.1 + STAIR_DOOR / 2 ? s0 - 0.05 - STAIR_DOOR / 2 : u1 - 0.1 - STAIR_DOOR / 2);
+    const h = dd - STAIR_DOOR / 2;
+    const arc: V[] = [];
+    for (let k = 0; k <= 8; k++) { const ph = (k / 8) * (Math.PI / 2); arc.push(PV(h + STAIR_DOOR * Math.cos(ph), vs0 + STAIR_DOOR * Math.sin(ph))); }
+    items.push({ kind: 'tuer', ring: [], lines: [[PV(h, vs0), PV(h, vs0 + STAIR_DOOR)], arc] });
+    // Türen vom Flur nur am Vorraum: Vorderseite und die Stirnseiten auf Vorraumbreite
+    return { pattern: 'rand', items, doorSpans: [[PV(0, 0), PV(L, 0)], [PV(0, 0), PV(0, vw0)], [PV(L, 0), PV(L, vw0)]] };
+  }
+  void rw0;
+  // Aufzug am Ende fern der Tür, wenn danach noch ein Treppenraum von 4,50 m bleibt
+  const liftL = SHAFT_D + IW;
+  const lift = l - liftL >= 4.5 && w >= SHAFT_W;
+  const liftAtEnd = du < L / 2;
+  let sa = t, sb = u1;
+  if (lift) {
+    const la = liftAtEnd ? u1 - SHAFT_D : t, lb = liftAtEnd ? u1 : t + SHAFT_D;
+    const vm = (t + v1) / 2;
+    const r = rect(la, lb, vm - SHAFT_W / 2, vm + SHAFT_W / 2);
+    const cu = (la + lb) / 2, cw = CAR_D / 2, ch = CAR_W / 2;
+    const car = [P(cu - cw, vm - ch), P(cu + cw, vm - ch), P(cu + cw, vm + ch), P(cu - cw, vm + ch)];
+    items.push({ kind: 'aufzug', ring: r, label: 'A', lines: [car.concat([car[0]!]), [car[0]!, car[2]!], [car[1]!, car[3]!]] });
+    if (liftAtEnd) { items.push({ kind: 'wand', ring: rect(la - IW, la, t, v1) }); sb = la - IW; }
+    else { items.push({ kind: 'wand', ring: rect(lb, lb + IW, t, v1) }); sa = lb + IW; }
+  }
+  // Treppe: zwei Läufe längs, Antritt am Podest bei der Tür; Lauflänge nach dem verfügbaren Raum (≤ 10 Auftritte)
+  const len0 = sb - sa;
+  const n = Math.max(6, Math.min(TREADS, Math.floor((len0 - 2 * LANDING) / TREAD)));
+  const run = n * TREAD;
+  const nearDoor = Math.abs(du - sa) <= Math.abs(du - sb);
+  const s0 = nearDoor ? sa + Math.max(LANDING, (len0 - run) / 2) : sb - Math.max(LANDING, (len0 - run) / 2) - run, s1 = s0 + run;
+  const rw = Math.min(RUN_W, (w - EYE) / 2);
+  const mid = (t + v1) / 2;
+  const lines: V[][] = [];
+  for (let k = 0; k <= n; k++) lines.push([P(s0 + k * TREAD, mid - EYE / 2 - rw), P(s0 + k * TREAD, mid - EYE / 2)], [P(s0 + k * TREAD, mid + EYE / 2), P(s0 + k * TREAD, mid + EYE / 2 + rw)]);
+  const q0 = mid - EYE / 2 - rw / 2, q1 = mid + EYE / 2 + rw / 2;
+  const turnU = nearDoor ? s1 + LANDING / 2 : s0 - LANDING / 2, startU = nearDoor ? s0 + 0.15 : s1 - 0.15;
+  lines.push([P(startU, q0), P(turnU, q0), P(turnU, q1), P(nearDoor ? s0 + 0.3 : s1 - 0.3, q1)]);
+  items.push({ kind: 'treppe', ring: rect(sa, sb, t, v1), label: 'TR', lines });
+  items.push({ kind: 'podest', ring: rect(s0, s1, mid - EYE / 2, mid + EYE / 2) });
+  return { pattern: 'rand', items, doorSpans: [[P(0, 0), P(L, 0)], [P(0, W), P(L, W)], [P(0, 0), P(0, W)], [P(L, 0), P(L, W)]] };
+}

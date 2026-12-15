@@ -12,7 +12,9 @@
  *   Einzelbett längs der Badwand, Schreibtisch am Fenster, Kleiderschrank.
  * - Reststücke: Hotel → Etagenoffice (Regal), Wohnheim → Gemeinschaftsraum mit Küche und Esstisch (≈ 1 m² je Bewohner).
  */
+import polygonClipping, { type MultiPolygon } from 'polygon-clipping';
 import { clipPolygon } from './geometry.js';
+import { compactCoreFit, officeCoreFit, type OfficeCoreFit } from './officeCore.js';
 import { boxQuads, clipToOutline, fitFurniture, planarWalls, smokeSections, pointInRing, type MeshLike, type OfficeDoor, type OfficeFurniture, type OfficeLayout, type OfficeRoom, type OfficeRoomFinding, type OfficeWindow, type V } from './officeRooms.js';
 
 const sub = (a: V, b: V): V => ({ x: a.x - b.x, y: a.y - b.y });
@@ -207,6 +209,7 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
   const mods: Module[] = [];
   const corr = new Map<number, V[][]>();
   const cores = new Map<number, V[][]>();
+  const gfa = new Map<number, V[][]>();
   for (const m of meshDatas) {
     const p = m.properties;
     if (p.type === 'room' && p.floorIndex === floor && (p.unitTypeName === 'Room' || p.unitTypeName === 'Room-BF' || p.unitTypeName === 'Service') && p.corridorDir !== undefined) {
@@ -217,6 +220,7 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
     } else if (p.type === 'staircase') {
       cores.set(p.blockIndex, [...(cores.get(p.blockIndex) ?? []), ...boxQuads(m.mesh.positions)]);
     }
+    if (p.type === 'GFA' && p.floorIndex === floor) gfa.set(p.blockIndex, [...(gfa.get(p.blockIndex) ?? []), ...boxQuads(m.mesh.positions)]);
   }
   const out = new Map<number, OfficeLayout>();
   if (!mods.length) return out;
@@ -262,6 +266,7 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
   const blocks = [...new Set(mods.map((m) => m.block))].sort((a, b) => a - b);
   const allQuads = [...mods.map((m) => m.quad), ...[...corr.values()].flat(), ...[...cores.values()].flat().map((c) => trimCore(c, [...mods.map((m) => m.quad), ...[...corr.values()].flat()]))];
   const inAny = (p: V, skip?: readonly V[]) => allQuads.some((q) => q !== skip && pointInRing(p, q));
+  const drawnCores = new Set<number>();
   for (const bi of blocks) {
     const own = mods.filter((m) => m.block === bi);
     const halls = corr.get(bi) ?? [];
@@ -463,7 +468,8 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
     }
     // Treppenhaustüren: Kernkante gegenüber einer Flurkante (parallel, Abstand ≤ 2,6 m, Überdeckung ≥ 1,2 m); der Streifen dazwischen
     // (Podestzone vor dem Kern) wird Flur
-    for (const c of coreQ) {
+    const coreDoorAt = new Map<number, V[]>();
+    for (const [ci, c] of coreQ.entries()) {
       const cq = ccw([...c]);
       // je Flurstück die nächste Kernkante (ein Kern zwischen zwei Fluren bekommt zwei Türen)
       for (const h of halls) {
@@ -494,6 +500,42 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
         }
         const mid = add(a, mul(e, (t0 + t1) / 2));
         doors.push({ at: rp(mid), dir: e, width: CORE_DOOR, into: rp(add(mid, mul(out, Math.max(0.6, gap / 2)))), kind: 'treppenhaus' });
+        coreDoorAt.set(ci, [...(coreDoorAt.get(ci) ?? []), mid]);
+      }
+    }
+    // Kernzeichnung (16.12.2026, Browserprüfung: Treppenhaus war leer): Kern je Geschoss einmal, im ersten Abschnitt mit Tür dorthin –
+    // Bürokernmuster, wenn es passt und seine Türkanten die Flurtüren tragen, sonst kompakter Kern (Treppe längs, Aufzug wenn Platz)
+    const coreFits: OfficeCoreFit[] = [];
+    for (const [ci, pts] of coreDoorAt) {
+      if (drawnCores.has(ci)) continue;
+      drawnCores.add(ci);
+      const c = ccw([...coreQ[ci]!]);
+      if (c.length !== 4) continue;
+      const onSpan = (p: V, [a, b]: [V, V]) => { const d = sub(b, a), L = len(d) || 1; const t = dot(sub(p, a), d) / (L * L); return t >= -0.02 && t <= 1.02 && Math.abs(cross(d, sub(p, a))) / L < 0.3; };
+      let fit: OfficeCoreFit | null = null;
+      for (const turn of [false, true])
+        for (const front of [0, 1] as const) {
+          if (fit) break;
+          const f = officeCoreFit(turn ? [c[1]!, c[2]!, c[3]!, c[0]!] : c, front, turn);
+          if (f && pts.every((p) => f.doorSpans.some((sp) => onSpan(p, sp)))) fit = f;
+        }
+      fit ??= compactCoreFit(c, pts[0]!);
+      if (!fit) continue;
+      coreFits.push(fit);
+      // Flurtür auf eine Türkante des Kerns (Vorraum) schieben, wenn sie daneben liegt (Stirnseite: sonst auf der Treppenraumwand)
+      for (const p of pts) {
+        if (fit.doorSpans.some((sp) => onSpan(p, sp))) continue;
+        let best: { q: V; d: number } | null = null;
+        for (const [a, b] of fit.doorSpans) {
+          const d = sub(b, a), L = len(d);
+          if (L < CORE_DOOR + 0.3) continue;
+          const tt = Math.min(Math.max(dot(sub(p, a), d) / L, CORE_DOOR / 2 + 0.15), L - CORE_DOOR / 2 - 0.15);
+          const q = add(a, mul(d, tt / L));
+          if (!best || len(sub(q, p)) < best.d) best = { q, d: len(sub(q, p)) };
+        }
+        if (!best || best.d > 3) continue;
+        const k = doors.findIndex((x) => x.kind === 'treppenhaus' && len(sub(x.at, p)) < 0.01);
+        if (k >= 0) { const x = doors[k]!; const sh = sub(best.q, p); doors[k] = { ...x, at: rp(best.q), into: rp(add(x.into, sh)) }; }
       }
     }
     const nb = blocks.filter((bj) => bj !== bi).flatMap((bj) => [...mods.filter((m) => m.block === bj).map((m) => ({ quad: m.quad, draw: bi < bj })), ...(corr.get(bj) ?? []).map((q) => ({ quad: q, draw: bi < bj })), ]);
@@ -515,8 +557,55 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
       }
     if (clipped) fitFurniture(rooms, furniture);
     smokeSections(rooms, doors, findings);
+    // Restflächen (16.12.2026, Browserprüfung Punkthaus: neben dem Kern blieben zwei Felder leer): Geschossfläche des Abschnitts minus
+    // Zimmer, Flure und Kerne; Stücke ab 4 m² und 1,8 m Breite werden Nebenräume (Etagenoffice, Lager bzw. Gemeinschaftsraum) mit Tür
+    // zum Flur, sonst zum Kern
+    const env = gfa.get(bi);
+    if (env?.length && !lobby) {
+      const P = (r: readonly V[]): [number, number][][] => [r.map((q) => [Math.round(q.x * 1e4) / 1e4, Math.round(q.y * 1e4) / 1e4] as [number, number])];
+      const grow = (r: readonly V[]) => { const c = centroid([...r]); return r.map((q) => add(q, mul(sub(q, c), 0.004 / Math.max(len(sub(q, c)), 1e-6)))); };
+      let rest: MultiPolygon = [];
+      try {
+        let e: MultiPolygon = polygonClipping.union(P(env[0]!), ...env.slice(1).map((q) => P(q)));
+        const ol = outline?.get(bi);
+        if (ol) e = polygonClipping.intersection(e, P(ol));
+        const taken = [...allQuads, ...rooms.map((r) => r.ring), ...coreQ];
+        rest = polygonClipping.difference(e, ...taken.map((q) => P(grow(q))));
+      } catch { rest = []; }
+      for (const poly of rest) {
+        const ring = poly[0]!.slice(0, -1).map(([x, y]) => ({ x, y }));
+        if (ring.length < 3) continue;
+        const q = ccw(ring), A = areaOf(q);
+        if (A < 4) continue;
+        const perim = q.reduce((t, a, k) => t + len(sub(q[(k + 1) % q.length]!, a)), 0);
+        if ((2 * A) / perim < 0.9) continue; // schmaler Streifen (Breite < 1,8 m): bleibt Wandzone
+        // Tür: längste gemeinsame Kante mit einem Flur, sonst mit einem Kern
+        let best: { at: V; dir: V; into: V; L: number; core: boolean } | null = null;
+        for (let k = 0; k < q.length; k++) {
+          const a = q[k]!, b = q[(k + 1) % q.length]!;
+          const d = sub(b, a), L = len(d);
+          if (L < CORE_DOOR + 0.3) continue;
+          const e = mul(d, 1 / L), out = { x: e.y, y: -e.x };
+          const m = add(mul(add(a, b), 0.5), mul(out, 0.35));
+          const hall = rooms.find((r) => r.kind === 'corridor' && pointInRing(m, r.ring));
+          const core = !hall && coreQ.some((c) => pointInRing(m, c));
+          if (!hall && !core) continue;
+          const score = (hall ? 100 : 0) + L;
+          if (!best || score > (best.core ? 0 : 100) + best.L) best = { at: mul(add(a, b), 0.5), dir: e, into: add(mul(add(a, b), 0.5), mul(out, -0.6)), L, core };
+        }
+        // ohne Tür zu Flur oder Kern (Keil am Gelenk, Ecke hinter Zimmern) bleibt das Stück Wand-/Schachtzone wie bisher
+        if (!best) continue;
+        const fac = facadeOf(q);
+        const unit = bi * 1000 + 900 + rooms.filter((r) => r.unit >= bi * 1000 + 900).length;
+        rooms.push({ ring: q.map(rp), kind: 'service', unit, workplaces: 0, area: r4(A), window: fac.length > 0 });
+        zones.push({ quad: q, facade: fac });
+        allQuads.push(q);
+        doors.push({ at: rp(best.at), dir: best.dir, width: best.core ? CORE_DOOR : DOOR, into: rp(best.into), kind: best.core ? 'treppenhaus' : 'innen' });
+        for (const k of fac) { const a = q[k]!, b = q[(k + 1) % q.length]!; const L = len(sub(b, a)); if (L >= 1.5) windows.push({ at: rp(mul(add(a, b), 0.5)), dir: mul(sub(b, a), 1 / L), width: r4(Math.min(2.4, L - 0.9)) }); }
+      }
+    }
     const walls = planarWalls(rooms, zones, coreQ, nb, doors);
-    out.set(bi, { rooms, walls, doors, windows, furniture, findings, workplaces: 0 });
+    out.set(bi, { rooms, walls, doors, windows, furniture, findings, workplaces: 0, ...(coreFits.length ? { coreFits } : {}) });
   }
   return out;
 }

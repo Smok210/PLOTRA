@@ -144,7 +144,9 @@ export function unitFloors(b: BuildingObject): number[] {
   if (b.detailing.type !== 'detailed') return [];
   const s = new Set<number>();
   // Bürogeschosse mit Zonenplan (Dok. 121 N3) zeigt das Blatt als Grundriss (officeFloorModel.ts)
-  for (const m of (b.detailing.meshDatas ?? []) as MD[]) if (m.properties.type === 'apartment' || m.properties.type === 'commercial' || (m.properties.type === 'room' && (m.properties as { officeForm?: string }).officeForm)) s.add(m.properties.floorIndex);
+  // Hotel/Wohnheim (16.12.2026, Browserprüfung: Geschosswahl fehlte): Zimmergeschosse (Module mit Flurrichtung) und Lobby-Erdgeschoss
+  const lodging = (p: MD['properties']) => p.type === 'room' && ((p as { corridorDir?: number }).corridorDir !== undefined || (p as { unitTypeName?: string }).unitTypeName === 'Lobby');
+  for (const m of (b.detailing.meshDatas ?? []) as MD[]) if (m.properties.type === 'apartment' || m.properties.type === 'commercial' || (m.properties.type === 'room' && (m.properties as { officeForm?: string }).officeForm) || lodging(m.properties)) s.add(m.properties.floorIndex);
   return [...s].filter((f) => f >= 0).sort((a, b) => a - b);
 }
 
