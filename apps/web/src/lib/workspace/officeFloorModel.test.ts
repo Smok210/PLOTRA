@@ -9,10 +9,10 @@ import { applyPlanOps } from './planEdit';
 import { OFFICE_BLOCK } from './groundBlock';
 
 const P = (a: number[][]) => a.map(([x, y]) => ({ x: x!, y: y! }));
-const regen = (poly: { x: number; y: number }[]) => {
+const regen = (poly: { x: number; y: number }[], use = 'office') => {
   const b = {
     id: 'o', type: 'building', footprint: { type: 'polygon', polygon: poly },
-    detailing: { type: 'basic', floors: Array.from({ length: 3 }, (_, i) => ({ height: i === 0 ? 4.5 : 3.75, functionId: 'office' })), niaToGfaRatio: 0.75 },
+    detailing: { type: 'basic', floors: Array.from({ length: 3 }, (_, i) => ({ height: i === 0 ? 4.5 : 3.75, functionId: use })), niaToGfaRatio: 0.75 },
     transformation: { position: { x: 0, y: 0, z: 0 }, rotation: 0 }, targets: { targetUnitDistribution: structuredClone(DEFAULT_UNIT_DISTRIBUTION) }, properties: { isLocked: false, isVisible: true }
   };
   const r = regenerateBuilding({ building: b, blockPlanGenerationParamsList: [], options: { changedParameter: 'reference_line', editedFootprint: { type: 'polygon', polygon: poly } } } as never) as unknown as { plotraObjects: { type: string }[] };
@@ -116,4 +116,26 @@ describe('Büromöbel im Editor', () => {
     }
     expect([...types].sort()).toEqual(['BESPRECHUNG', 'BUERO', 'COPY', 'TEEKUECHE']);
   });
+});
+
+// Hotel und Wohnheim (Dok. 121, 15.12.2026): Zimmergrundrisse im selben Editor-Format
+describe('Beherbergungsgeschoss als Grundriss', () => {
+  for (const [use, roomType, bed] of [['hotel', 'SCHLAFEN', 'bett-doppel'], ['student', 'ZIMMER', 'bett-einzel']] as const)
+    it(use, () => {
+      const b = regen(P([[0, 0], [60, 0], [60, 16.5], [0, 16.5]]), use);
+      const vs = officePlansOf(b, 1);
+      expect(vs?.length).toBeGreaterThan(0);
+      for (const { variant } of vs!) {
+        const md = parseFpModel(variant)![0]!;
+        const rooms = md.rooms.filter((r) => r.type === roomType);
+        expect(rooms.length).toBeGreaterThan(4);
+        // jedes Zimmer: eigene Einheit, Bad derselben Einheit, Bett im Zimmer
+        for (const r of rooms) {
+          expect(md.rooms.some((x) => x.type === 'BAD' && x.unitId === r.unitId)).toBe(true);
+          expect(md.furniture.some((f) => f.roomId === r.id && f.type === bed)).toBe(true);
+        }
+        for (const d of md.doors) expect(d.rooms.every((r) => !!r), `Tür ${d.id}`).toBe(true);
+        expect(md.walls.some((w) => w.kind === 'trenn')).toBe(true);
+      }
+    });
 });

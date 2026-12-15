@@ -27,7 +27,9 @@ export interface OfficeZoneIn {
   axis?: number;
 }
 
-export type OfficeRoomKind = 'single' | 'double' | 'open' | 'meeting' | 'kitchen' | 'copy' | 'wc' | 'kombi' | 'corridor' | 'storage' | 'program' | 'reserve';
+export type OfficeRoomKind = 'single' | 'double' | 'open' | 'meeting' | 'kitchen' | 'copy' | 'wc' | 'kombi' | 'corridor' | 'storage' | 'program' | 'reserve'
+  // Beherbergung (lodgingRooms.ts): Hotelzimmer, Wohnheimzimmer, Bad/Sanitärzelle, Etagenoffice, Gemeinschaftsraum
+  | 'guest' | 'student' | 'bath' | 'service' | 'common';
 
 export interface OfficeRoom {
   ring: V[];
@@ -1158,7 +1160,7 @@ export function furnRect(x: OfficeFurniture): V[] {
  * Wände aus den Raumkanten: Fassadenkanten → Außenwand, Kernkanten → Kernwand, übrige → Innenwand. Gleiche Linien werden zu einer
  * Wand je Intervall vereinigt (teilweise überdeckende Stücke wären im Wandgraph doppelt).
  */
-function planarWalls(rooms: readonly OfficeRoom[], zones: readonly { quad: V[]; facade: number[] }[], cores: readonly V[][], nb: readonly { quad: V[]; draw: boolean }[]): OfficeWall[] {
+export function planarWalls(rooms: readonly OfficeRoom[], zones: readonly { quad: V[]; facade: number[] }[], cores: readonly V[][], nb: readonly { quad: V[]; draw: boolean }[]): OfficeWall[] {
   type S = { a: V; b: V; kind: OfficeWall['kind'] };
   const segs: S[] = [];
   const facadeSegs: [V, V][] = zones.flatMap((z) => z.facade.map((k) => [z.quad[k]!, z.quad[(k + 1) % 4]!] as [V, V]));
@@ -1243,7 +1245,7 @@ function planarWalls(rooms: readonly OfficeRoom[], zones: readonly { quad: V[]; 
 }
 
 /** Boden eines Quader-Meshes (8 Ecken) als Viereck */
-function boxQuads(positions: readonly number[]): V[][] {
+export function boxQuads(positions: readonly number[]): V[][] {
   const out: V[][] = [];
   for (let i = 0; i + 24 <= positions.length; i += 24) {
     const pts = Array.from({ length: 8 }, (_, k) => ({ x: positions[i + 3 * k]!, y: positions[i + 3 * k + 1]!, z: positions[i + 3 * k + 2]! }));
@@ -1257,7 +1259,7 @@ function boxQuads(positions: readonly number[]): V[][] {
   return out;
 }
 
-interface MeshLike { properties: { type: string; unitTypeName?: string; floorIndex: number; unitIndex?: number; blockIndex: number; officeForm?: string; officeAxis?: number; useId?: string }; mesh: { positions: number[] } }
+export interface MeshLike { properties: { type: string; unitTypeName?: string; floorIndex: number; unitIndex?: number; blockIndex: number; officeForm?: string; officeAxis?: number; useId?: string }; mesh: { positions: number[] } }
 
 /** Zonen und Kerne eines Bürogeschosses aus den Meshes des Gebäudes (Abschnitte `blocks`, sonst alle) */
 export function officeZonesOf(meshDatas: readonly MeshLike[], floor: number, blocks?: readonly number[]): { zones: OfficeZoneIn[]; cores: V[][]; columns: V[][]; sanitary: boolean[] } {

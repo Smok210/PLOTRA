@@ -179,6 +179,8 @@ export interface MeshProperties {
   officeAxis?: number;
   /** Büro: Mieteinheit erreicht keinen Treppenraum direkt (notwendiger Flur nötig) */
   noCore?: boolean;
+  /** Beherbergung (Zimmer, Etagenoffice): Richtung von der Zimmerfläche zum Flur bzw. Laubengang (Grad im Objektsystem) */
+  corridorDir?: number;
 }
 
 /** Uncompressed mesh. z is up, coordinates local to the building (relative to transformation.position). */

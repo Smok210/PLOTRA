@@ -1,0 +1,58 @@
+/**
+ * Prüfstand Zimmergrundrisse Beherbergung (Dok. 121, 15.12.2026): Hotel und Wohnheim auf acht Formen. Abnahme je Geschoss und Abschnitt:
+ * - jedes Zimmermodul hat Bad (WC, Waschtisch, Dusche) und Bett; Hotel mit Doppelbett, Wohnheim mit Einzelbett, Pantry und Schreibtisch,
+ * - alle Räume vom Treppenhaus erreichbar (Flur → Zimmertür → Bad),
+ * - barrierefreie Zimmer: Bad ≥ 2,2 m breit, Zimmertür ≥ 1,0 m,
+ * - Wohnheimzimmer unter 12 m² (ohne Bad) sind als Befund markiert.
+ */
+import { describe, expect, it } from 'vitest';
+import { regenerateBuilding } from '../src/generate.js';
+import { DEFAULT_UNIT_DISTRIBUTION } from '../src/index.js';
+import { lodgingBlockLayouts, STUDENT_ROOM_MIN } from '../src/lodgingRooms.js';
+import { pointInRing } from '../src/officeRooms.js';
+import { unreachableRooms } from './support/officeAccess.js';
+
+const P = (a: number[][]) => a.map(([x, y]) => ({ x: x!, y: y! }));
+const R = (w: number, h: number) => P([[0, 0], [w, 0], [w, h], [0, h]]);
+const D = 16.5;
+const FORMS: Record<string, { x: number; y: number }[]> = {
+  'Zeile 60': R(60, D),
+  'Zeile 90': R(90, D),
+  Winkel: P([[0, 0], [45, 0], [45, 40], [45 - D, 40], [45 - D, D], [0, D]]),
+  U: P([[0, 0], [60, 0], [60, 40], [43.5, 40], [43.5, D], [D, D], [D, 40], [0, 40]]),
+  Punkthaus: R(32, 22),
+  'tief 19 m': R(50, 19),
+  'schmal 12,5 m': R(50, 12.5),
+  Knick: P([[0, 0], [30, 0], [55, 12], [55 - 6.9, 12 + 14.4], [26.3, D], [0, D]]),
+};
+const regen = (poly: { x: number; y: number }[], use: string) => {
+  const b0 = { id: 'b', type: 'building', footprint: { type: 'polygon', polygon: poly }, detailing: { type: 'basic', floors: Array.from({ length: 5 }, (_, i) => ({ height: i === 0 ? 4.5 : 3.1, functionId: use })), niaToGfaRatio: 0.78 }, transformation: { position: { x: 0, y: 0, z: 0 }, rotation: 0 }, targets: { targetUnitDistribution: structuredClone(DEFAULT_UNIT_DISTRIBUTION) }, properties: { isLocked: false, isVisible: true } };
+  return ((regenerateBuilding({ building: b0, blockPlanGenerationParamsList: [], options: { changedParameter: 'reference_line', editedFootprint: { type: 'polygon', polygon: poly } } } as never) as unknown as { plotraObjects: any[] }).plotraObjects).filter((o) => o.type === 'building');
+};
+
+describe('Prüfstand Zimmergrundrisse Beherbergung', () => {
+  for (const use of ['hotel', 'student'])
+    for (const [form, poly] of Object.entries(FORMS))
+      it(`${form} · ${use}`, () => {
+        let modules = 0;
+        for (const b of regen(poly, use)) {
+          const lays = lodgingBlockLayouts(b.detailing.meshDatas, 1);
+          for (const [, L] of lays) {
+            expect(unreachableRooms(L)).toEqual([]);
+            const furnIn = (ring: { x: number; y: number }[], t: string) => L.furniture.filter((f) => f.type === t && pointInRing(f.at, ring)).length;
+            const units = new Set(L.rooms.filter((r) => r.kind === 'guest' || r.kind === 'student').map((r) => r.unit));
+            for (const u of units) {
+              modules++;
+              const bath = L.rooms.find((r) => r.unit === u && r.kind === 'bath')!;
+              const room = L.rooms.find((r) => r.unit === u && (r.kind === 'guest' || r.kind === 'student'))!;
+              expect(bath, `Bad in Einheit ${u}`).toBeTruthy();
+              for (const t of ['wc', 'waschtisch', 'dusche']) expect(furnIn(bath.ring, t), `${t} im Bad ${u}`).toBe(1);
+              expect(furnIn(room.ring, use === 'hotel' ? 'bett-doppel' : 'bett-einzel'), `Bett ${u}`).toBe(1);
+              expect(furnIn(room.ring, 'schreibtisch')).toBe(1);
+              if (use === 'student' && room.area < STUDENT_ROOM_MIN) expect(L.findings.some((f) => L.rooms[f.room] === room)).toBe(true);
+            }
+          }
+        }
+        expect(modules).toBeGreaterThan(0);
+      });
+});

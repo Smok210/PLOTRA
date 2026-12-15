@@ -7,6 +7,8 @@
 //   – Möbel (Tische, Stühle, Besprechungstisch, Teeküche, WC) mit Bezugswand und Symbolzeichnung.
 // Gespeichert wird die Bearbeitung unter OFFICE_BLOCK + Abschnitt; sie gilt für alle Bürogeschosse des Abschnitts.
 import { officeBlockLayouts, type OfficeFitOut, type OfficeLayout, type OfficeRoomKind } from '@plotra/engine/officeRooms';
+// Hotel und Wohnheim (Dok. 121, 15.12.2026): Zimmergrundrisse im selben Format, ohne Ausbau-Wahl
+import { lodgingBlockLayouts } from '@plotra/engine/lodgingRooms';
 import type { ProgramPlanResult } from '@plotra/engine/programPlan';
 import { derivedKey } from './derivedKey';
 import type { FpDraw, FpModel, FpModelDoor, FpModelFurniture, FpModelRoom, FpModelWall, FpModelWindow, FpUnit, FpVariant, PtM } from './floorPlanDto';
@@ -18,8 +20,8 @@ import { OFFICE_BLOCK } from './groundBlock';
 type Pt = [number, number];
 type V = { x: number; y: number };
 
-export const OFFICE_ROOM_TYPE: Record<OfficeRoomKind, string> = { single: 'BUERO', double: 'BUERO', open: 'BUERO', kombi: 'KOMBIZONE', meeting: 'BESPRECHUNG', kitchen: 'TEEKUECHE', copy: 'COPY', wc: 'WC', corridor: 'FLUR', storage: 'NEBENRAUM', program: 'NEBENRAUM', reserve: 'NEBENRAUM' };
-export const OFFICE_ROOM_LABEL: Record<OfficeRoomKind, string> = { single: 'Einzelbüro', double: 'Doppelbüro', open: 'Open Space', kombi: 'Kombizone', meeting: 'Besprechung', kitchen: 'Teeküche', copy: 'Kopie', wc: 'WC', corridor: 'Flur', storage: 'Lager', program: 'Raum', reserve: 'Reserve' };
+export const OFFICE_ROOM_TYPE: Record<OfficeRoomKind, string> = { single: 'BUERO', double: 'BUERO', open: 'BUERO', kombi: 'KOMBIZONE', meeting: 'BESPRECHUNG', kitchen: 'TEEKUECHE', copy: 'COPY', wc: 'WC', corridor: 'FLUR', storage: 'NEBENRAUM', program: 'NEBENRAUM', reserve: 'NEBENRAUM', guest: 'SCHLAFEN', student: 'ZIMMER', bath: 'BAD', service: 'NEBENRAUM', common: 'WOHNKUECHE' };
+export const OFFICE_ROOM_LABEL: Record<OfficeRoomKind, string> = { single: 'Einzelbüro', double: 'Doppelbüro', open: 'Open Space', kombi: 'Kombizone', meeting: 'Besprechung', kitchen: 'Teeküche', copy: 'Kopie', wc: 'WC', corridor: 'Flur', storage: 'Lager', program: 'Raum', reserve: 'Reserve', guest: 'Hotelzimmer', student: 'Apartment', bath: 'Bad', service: 'Etagenoffice', common: 'Gemeinschaftsraum' };
 /** Raumtyp und Name eines Raums; Programmräume (N6) tragen Raumart und Namen aus dem Raumprogramm */
 const roomType = (r: OfficeLayout['rooms'][number]) => (r.kind === 'program' ? (r.raumart === 'SANITAER' ? 'WC' : r.raumart ?? 'NEBENRAUM') : OFFICE_ROOM_TYPE[r.kind]);
 const roomLabel = (r: OfficeLayout['rooms'][number]) => r.name ?? OFFICE_ROOM_LABEL[r.kind];
@@ -260,7 +262,8 @@ export function officePlansOf(b: BuildingObject, floor: number, plan?: ProgramPl
   if (per.has(key)) return per.get(key)!;
   let out: { blockIndex: number; variant: FpVariant }[] | null = null;
   try {
-    const lays = officeBlockLayouts(md as never, floor, fit);
+    let lays = officeBlockLayouts(md as never, floor, fit);
+    if (!lays.size) lays = lodgingBlockLayouts(md as never, floor);
     const vs = [...lays].flatMap(([bi, lay]) => { const v = officeVariant(lay, bi, b.id); return v ? [{ blockIndex: OFFICE_BLOCK + bi, variant: v }] : []; });
     out = vs.length ? vs : null;
   } catch {

@@ -675,6 +675,7 @@ function props(p: Partial<MeshProperties> & { type: MeshType; buildingId: string
     ...(p.officeForm !== undefined ? { officeForm: p.officeForm } : {}),
     ...(p.officeAxis !== undefined ? { officeAxis: round(p.officeAxis, 1) } : {}),
     ...(p.noCore ? { noCore: true } : {}),
+    ...(p.corridorDir !== undefined ? { corridorDir: round(p.corridorDir, 1) } : {}),
   };
 }
 
@@ -3270,7 +3271,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     };
   };
   // Beherbergung (Dok. 121 N1): Zimmermodule am Flur, je Nutzung einmal geplant (alle Geschosse gleich, Kerne wie die Wohngeschosse)
-  type LodgingPlan = { tiles: Piece[][]; apt: Piece[][]; kinds: ModuleKind[]; route: number[]; stich: number[]; walls: ReturnType<typeof unitWallEdges> };
+  type LodgingPlan = { tiles: Piece[][]; apt: Piece[][]; kinds: ModuleKind[]; route: number[]; stich: number[]; walls: ReturnType<typeof unitWallEdges>; door: number[]; corr: Piece[] };
   const lodgingPlans = new Map<string, LodgingPlan | null>();
   const lodgingPlan = (spec: LodgingSpec): LodgingPlan | null => {
     if (lodgingPlans.has(spec.use)) return lodgingPlans.get(spec.use)!;
@@ -3292,19 +3293,47 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     const kinds: ModuleKind[] = [];
     const route: number[] = [];
     const stich: number[] = [];
-    const segs: (LodgingSegment & { st: Strip; x0: number; y0: number; y1: number; realLen?: number })[] = [];
+    const segs: (LodgingSegment & { st: Strip; x0: number; y0: number; y1: number; realLen?: number; side: number })[] = [];
+    /** Flur (Mittelflur) je Strip ohne Laubengang, ohne Kerne, die ihn überdecken – Grundrisse der Zimmer (lodgingRooms.ts) */
+    const corr: Piece[] = [];
     for (const st of strips) {
       const [i0, i1] = yIn(st);
       const [a0, a1] = access(st);
-      const bands: [number, number][] = [];
-      if (a0 - i0 > 0.5) bands.push([i0, Math.min(a0, i1)]);
-      if (i1 - a1 > 0.5) bands.push([Math.max(a1, i0), i1]);
-      for (const [y0, y1] of bands) {
+      /** Kerne, die den Flur sperren: der Flur weicht in das Zimmerband gegenüber aus (Zimmer dort flacher, Prüfstand Knick 15.12.2026) */
+      const blockers: { x0: number; x1: number; side: number }[] = [];
+      if (!galleryRects.some((r) => r.strip === st) && a1 - a0 > 0.5) {
+        const xa = st.startFace, xb = st.len - st.endFace;
+        // nur Kerne, die den Flur sperren (Restbreite < 1,0 m); ragt ein Kern nur hinein, läuft der Flur vorbei (Kern im Grundriss gekürzt)
+        const cuts = layout.cores.filter((c) => c.strip === st && c.y0 < a1 - 1e-3 && c.y1 > a0 + 1e-3 && Math.max(c.y0 - a0, a1 - c.y1) < 1.0).map((c) => [Math.max(xa, c.x0), Math.min(xb, c.x1)] as const).sort((p, q) => p[0] - q[0]);
+        let x = xa;
+        for (const [c0, c1] of [...cuts, [xb, xb] as const]) {
+          if (c0 - x > 0.3) corr.push({ strip: st, x0: x, x1: c0, y0: Math.max(a0, i0), y1: Math.min(a1, i1) });
+          x = Math.max(x, c1);
+        }
+        for (const c of layout.cores) {
+          if (c.strip !== st || !(c.y0 < a1 - 1e-3 && c.y1 > a0 + 1e-3 && Math.max(c.y0 - a0, a1 - c.y1) < 1.0)) continue;
+          // Band ohne Kern: unten (y < a0) frei → Umgehung dort (side +1), sonst oben
+          const freeLow = c.y0 > a0 - 0.1, freeHigh = c.y1 < a1 + 0.1;
+          const side = freeLow && a0 - i0 - (a1 - a0) >= spec.minDepth ? 1 : freeHigh && i1 - a1 - (a1 - a0) >= spec.minDepth ? -1 : 0;
+          if (!side) continue;
+          const x0 = Math.max(xa, c.x0), x1 = Math.min(xb, c.x1);
+          blockers.push({ x0, x1, side });
+          const cw = a1 - a0;
+          corr.push({ strip: st, x0, x1, y0: side > 0 ? a0 - cw : a1, y1: side > 0 ? a0 : a1 + cw });
+        }
+      }
+      const bands: [number, number, number][] = [];
+      // dritter Wert: Seite des Flurs (+1: Flur bei größerem y)
+      if (a0 - i0 > 0.5) bands.push([i0, Math.min(a0, i1), 1]);
+      if (i1 - a1 > 0.5) bands.push([Math.max(a1, i0), i1, -1]);
+      for (const [y0, y1, side] of bands) {
         const xa = st.startFace;
         const xb = st.len - st.endFace;
-        const cuts = layout.cores
-          .filter((c) => c.strip === st && c.y0 < y1 - 1e-3 && c.y1 > y0 + 1e-3)
-          .map((c) => [Math.max(xa, c.x0), Math.min(xb, c.x1)] as const)
+        const byp = blockers.filter((b) => b.side === side);
+        const cuts = [
+          ...layout.cores.filter((c) => c.strip === st && c.y0 < y1 - 1e-3 && c.y1 > y0 + 1e-3).map((c) => [Math.max(xa, c.x0), Math.min(xb, c.x1)] as const),
+          ...byp.map((b) => [b.x0, b.x1] as const),
+        ]
           .filter(([c0, c1]) => c1 > c0)
           .sort((p, q) => p[0] - q[0]);
         let x = xa;
@@ -3315,20 +3344,31 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
             const coreSide = atStart && atEnd ? 'both' : atStart ? 'start' : atEnd ? 'end' : null;
             // flaches Band (Flur nahe der Fassade): Nebenfläche statt Zimmer
             const shallow = y1 - y0 < spec.minDepth;
-            segs.push({ len: shallow ? 0 : c0 - x, coreSide, st, x0: x, y0, y1, ...(shallow ? { realLen: c0 - x } : {}) });
+            segs.push({ len: shallow ? 0 : c0 - x, coreSide, st, x0: x, y0, y1, side, ...(shallow ? { realLen: c0 - x } : {}) });
           }
           x = Math.max(x, c1);
+        }
+        // hinter der Umgehung: flacheres Zimmerband
+        for (const b of byp) {
+          const cw = a1 - a0;
+          const ny0 = side > 0 ? y0 : y0 + cw, ny1 = side > 0 ? y1 - cw : y1;
+          if (b.x1 - b.x0 > 0.5) segs.push({ len: b.x1 - b.x0, coreSide: null, st, x0: b.x0, y0: ny0, y1: ny1, side });
         }
       }
     }
     const div = divideLodging(segs, spec);
+    const door: number[] = [];
     segs.forEach((sg, i) => {
+      // Richtung Zimmer → Flur (Grad im Objektsystem): Querrichtung des Strips zur Flurseite
+      const n = sub(stripPoint(sg.st, sg.x0, 1), stripPoint(sg.st, sg.x0, 0));
+      const ang = (Math.atan2(n.y * sg.side, n.x * sg.side) * 180) / Math.PI;
       const d = sg.realLen !== undefined ? { widths: [sg.realLen], kinds: ['Service' as ModuleKind] } : div[i]!;
       let x = sg.x0;
       d.widths.forEach((w, j) => {
         const kind = d.kinds[j]!;
         tiles.push([{ strip: sg.st, x0: x, x1: x + w, y0: sg.y0, y1: sg.y1 }]);
         kinds.push(kind);
+        door.push(ang);
         const s = off[strips.indexOf(sg.st)]! + x + w / 2;
         if (!coreIv.length) {
           route.push(-1);
@@ -3344,7 +3384,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
       });
     });
     const plan = tiles.length
-      ? { tiles, apt: shrinkTiles(tiles, cfg.unitSeparatingWallThickness, layout.cores, cfg.shaftWallThickness), kinds, route, stich, walls: unitWallEdges(tiles) }
+      ? { tiles, apt: shrinkTiles(tiles, cfg.unitSeparatingWallThickness, layout.cores, cfg.shaftWallThickness), kinds, route, stich, walls: unitWallEdges(tiles), door, corr }
       : null;
     lodgingPlans.set(spec.use, plan);
     return plan;
@@ -3582,6 +3622,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
             unitTypeName: type,
             useId: fn,
             ...(r !== undefined && r >= 0 && type !== 'Service' ? { escapeRoute: r, deadEnd: s ?? 0 } : {}),
+            ...(lplan && type !== 'Lobby' ? { corridorDir: lplan.door[ui]! } : {}),
           }),
           mesh,
         });
@@ -3611,6 +3652,16 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
         }
       }
       floorMeshes.push({ properties: props({ ...base, type: 'gallery', grossInternalArea: gArea, floorIndex: f }), mesh: gMesh });
+    }
+    // Beherbergung: Mittelflur als eigene Fläche (Verkehrsfläche, nicht in der NUF) – Zimmergrundrisse und Erschließung (lodgingRooms.ts)
+    if (lplan?.corr.length) {
+      const cMesh: Mesh = { positions: [], indices: [] };
+      let cArea = 0;
+      for (const c of lplan.corr) {
+        pushBox(cMesh, c.strip, c.x0, c.x1, c.y0, c.y1, z0, z1 - 0.3);
+        cArea += (c.x1 - c.x0) * (c.y1 - c.y0);
+      }
+      floorMeshes.push({ properties: props({ ...base, type: 'room', grossInternalArea: cArea, floorIndex: f, unitTypeName: 'Corridor', useId: fn }), mesh: cMesh });
     }
     niaTotal += floorNia;
     if (f < floors - 1) for (const st of strips) slabLines.push(stripOutline(st, z1));

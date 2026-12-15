@@ -70,7 +70,8 @@ export function divideLodging(segs: readonly LodgingSegment[], spec: LodgingSpec
     if (k > m) return false;
     const rest = m - k;
     const left = segs[i]!.len - k * spec.bfAxis;
-    if (rest === 0) return left >= -1e-6 && segs[i]!.len / k <= spec.bfAxis * 1.3;
+    // ganze Strecke barrierefrei: bis 10 % schmaler als die BF-Achse (4,40 → 3,96 m, Bewegungsfläche 1,50 m neben dem Bett bleibt)
+    if (rest === 0) return segs[i]!.len / k >= spec.bfAxis * 0.9 - 1e-6 && segs[i]!.len / k <= spec.bfAxis * 1.3;
     const w = left / rest;
     return w >= spec.axis * 0.85 - 1e-6 && w <= spec.axis * 1.3 + 1e-6;
   };
