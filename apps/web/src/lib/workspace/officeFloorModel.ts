@@ -367,3 +367,45 @@ export function planCheckSummary(b: BuildingObject): PlanCheckSummary | null {
   per.set(key, res);
   return res;
 }
+
+/** Variante des ganzen Hauses (Parität Wohnen: gerankte Varianten): Ausbau (Büro) bzw. Zimmermix (Beherbergung) mit Kennzahlen */
+export interface PlanVariantRank {
+  /** Büro: 'auto' | 'cells' | 'open'; Beherbergung: Zimmermix 0 / 0,2 / 0,4 */
+  value: string | number;
+  workplaces: number;
+  rooms: number;
+  hard: number;
+  findings: number;
+  rank: number;
+}
+const HARD_KINDS = new Set(['noAccess', 'unitNoCore']);
+/**
+ * Varianten eines Büro- bzw. Hotel-/Wohnheimhauses gerankt (16.12.2026, wie die Wohnvarianten): zuerst ohne harte Befunde (Zugang,
+ * Treppenraum), dann wenige Befunde (ASR A1.2/A3.4), dann viele Arbeitsplätze bzw. Zimmer. null ohne Grundrisse.
+ */
+export function planVariantRanking(b: BuildingObject): PlanVariantRank[] | null {
+  const base = planCheckSummary(b);
+  if (!base) return null;
+  const office = base.workplaces > 0;
+  const cur = lodgingMixOf(b);
+  // Beherbergung: feste Stufen und der aktuelle Mix (z. B. aus dem Raumprogramm)
+  const values: (string | number)[] = office ? ['auto', 'cells', 'open'] : [...new Set([0, cur, 0.2, 0.4])].sort((x, y) => x - y);
+  const out: Omit<PlanVariantRank, 'rank'>[] = [];
+  for (const v of values) {
+    const props = { ...(b.properties as Record<string, unknown>) };
+    if (office) {
+      delete props.officeFitOut;
+      if (v !== 'auto') props.officeFitOut = { '*': v };
+    } else {
+      delete props.lodgingMix;
+      if (v) props.lodgingMix = v;
+    }
+    const s = planCheckSummary({ ...b, properties: props } as BuildingObject);
+    if (!s) continue;
+    const all = Object.entries(s.findings);
+    out.push({ value: v, workplaces: s.workplaces, rooms: s.rooms, hard: all.filter(([k]) => HARD_KINDS.has(k)).reduce((t, [, n]) => t + (n ?? 0), 0), findings: all.reduce((t, [, n]) => t + (n ?? 0), 0) });
+  }
+  const sorted = [...out].sort((a, c) => a.hard - c.hard || a.findings - c.findings || (office ? c.workplaces - a.workplaces : c.rooms - a.rooms));
+  return out.map((x) => ({ ...x, rank: sorted.indexOf(x) + 1 }));
+}
+

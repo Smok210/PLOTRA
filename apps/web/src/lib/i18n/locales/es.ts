@@ -5989,5 +5989,11 @@ const dict: Record<string, string> = {
   "Guest room floors with central corridor": "Plantas de habitaciones con pasillo central",
   "At least 10 % of guest rooms must be accessible; with identical floors this is rounded up per floor.": "Al menos el 10 % de las habitaciones deben ser accesibles; con plantas iguales se redondea al alza por planta.",
   "{a} m² for {n} workplaces – ASR A1.2 needs {need} m² (8 m² plus 6 m² for each further workplace).": "{a} m² para {n} puestos de trabajo: la ASR A1.2 exige {need} m² (8 m² más 6 m² por cada puesto adicional).",
+  "recommended": "recomendada",
+  "{n} workplaces": "{n} puestos de trabajo",
+  "{n} rooms": "{n} habitaciones",
+  "{n} findings": "{n} observaciones",
+  "no findings": "sin observaciones",
+  "most rooms": "más habitaciones",
 };
 export default dict;

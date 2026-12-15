@@ -5989,5 +5989,11 @@ const dict: Record<string, string> = {
   "Guest room floors with central corridor": "Rumsvåningar med mittkorridor",
   "At least 10 % of guest rooms must be accessible; with identical floors this is rounded up per floor.": "Minst 10 % av gästrummen måste vara tillgängliga; med likadana våningar avrundas uppåt per våning.",
   "{a} m² for {n} workplaces – ASR A1.2 needs {need} m² (8 m² plus 6 m² for each further workplace).": "{a} m² för {n} arbetsplatser – ASR A1.2 kräver {need} m² (8 m² plus 6 m² för varje ytterligare arbetsplats).",
+  "recommended": "rekommenderad",
+  "{n} workplaces": "{n} arbetsplatser",
+  "{n} rooms": "{n} rum",
+  "{n} findings": "{n} anmärkningar",
+  "no findings": "inga anmärkningar",
+  "most rooms": "flest rum",
 };
 export default dict;

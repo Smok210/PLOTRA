@@ -7,7 +7,7 @@
   import { lodgingFindings, officeFindings, plannedOffice, plannedRooms, useOf, useRows } from '@plotra/engine/uses';
   import type { BuildingObject } from '../../lib/types';
   import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
-  import { lodgingMixOf, officeFitOutOf, planCheckSummary } from '../../lib/workspace/officeFloorModel';
+  import { lodgingMixOf, officeFitOutOf, planCheckSummary, planVariantRanking } from '../../lib/workspace/officeFloorModel';
   import { programPlanOf } from '../../lib/program/programPlan';
   import { officeWings } from '@plotra/engine/officeRooms';
 
@@ -70,6 +70,13 @@
     });
   // Prüfung der Grundrisse (16.12.2026): Arbeitsplätze bzw. Zimmer und Befunde nach ASR über alle Geschosse
   const check = $derived(planCheckSummary(building));
+  // Varianten vergleichen (wie die Wohnvarianten): erst auf Wunsch gerechnet – je Variante alle Geschosse
+  let compare = $state(false);
+  const ranking = $derived(compare ? planVariantRanking(building) : null);
+  const FIT_LABEL: Record<string, string> = { auto: 'By depth', cells: 'Cellular', open: 'Open-plan' };
+  const variantLabel = (v: string | number) => (typeof v === 'string' ? t(FIT_LABEL[v] ?? v) : v ? `${Math.round(v * 100)} %` : t('None'));
+  const isCurrent = (v: string | number) => (typeof v === 'string' ? (fit['*'] ?? 'auto') === v && !Object.keys(fit).some((k) => k !== '*') : Math.abs(mix - v) < 0.005);
+  const applyVariant = (v: string | number) => (typeof v === 'string' ? setFit('*', v) : setMix(v));
   const CHECK_TEXT: Record<string, string> = {
     asrArea: '{n} rooms below the minimum floor area (ASR A1.2 / room minimum)',
     asrMove: '{n} workplaces without the free movement area of 1.5 m² (ASR A1.2)',
@@ -160,6 +167,24 @@
           {#each Object.entries(check.findings) as [k, n] (k)}
             <span class="warn">{t(CHECK_TEXT[k] ?? k, { n: n ?? 0 })}</span>
           {/each}
+          {#if !programmed}
+            <div class="fit">
+            <button type="button" class="wing-toggle" aria-expanded={compare} onclick={() => (compare = !compare)}>{t('Compare variants')} {compare ? '▴' : '▾'}</button>
+            {#if compare && ranking}
+              <ol class="ranking" data-testid="plan-variants">
+                {#each [...ranking].sort((a, c) => a.rank - c.rank) as v (String(v.value))}
+                  <li class:current={isCurrent(v.value)}>
+                    <button type="button" onclick={() => applyVariant(v.value)} disabled={ws.readOnly || isCurrent(v.value)}>
+                      <span class="hk-num">{v.rank}.</span>
+                      <span>{variantLabel(v.value)}</span>
+                      <span class="muted">{v.rank === 1 ? `${t(office.get(r.use) ? 'recommended' : 'most rooms')} · ` : ''}{office.get(r.use) ? t('{n} workplaces', { n: v.workplaces }) : t('{n} rooms', { n: v.rooms })} · {v.findings ? t('{n} findings', { n: v.findings }) : t('no findings')}</span>
+                    </button>
+                  </li>
+                {/each}
+              </ol>
+            {/if}
+            </div>
+          {/if}
         {/if}
         {#each oFindings.filter((f) => f.use === r.use) as f (f.kind)}
           <span class="warn">{f.kind === 'route' ? t('Escape route {m} m (at most 35 m).', { m: Math.round(f.value) }) : t('{n} tenant units without direct stair access need a protected corridor.', { n: f.value })}</span>
@@ -208,7 +233,38 @@
     flex-direction: column;
     gap: 6px;
   }
-  .wing-toggle {
+.ranking {
+    list-style: none;
+    margin: 4px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 2px;
+  }
+  .ranking button {
+    all: unset;
+    display: grid;
+    grid-template-columns: 1.5em auto 1fr;
+    align-items: baseline;
+    gap: 6px;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 4px 6px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: inherit;
+  }
+  .ranking button:hover:not(:disabled) {
+    background: var(--hk-fog-50, rgba(0, 0, 0, 0.04));
+  }
+  .ranking li.current button {
+    cursor: default;
+    font-weight: 600;
+  }
+  .ranking .muted {
+    opacity: 0.7;
+    text-align: right;
+  }
+    .wing-toggle {
     align-self: flex-start;
     padding: 0;
     border: 0;

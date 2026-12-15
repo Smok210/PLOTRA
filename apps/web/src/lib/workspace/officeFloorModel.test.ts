@@ -2,7 +2,7 @@
 // verschiebt Innenwände wie bei Wohnungen
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_UNIT_DISTRIBUTION, regenerateBuilding } from '@plotra/engine';
-import { officePlansOf, officeWorkplaces, planCheckSummary } from './officeFloorModel';
+import { officePlansOf, officeWorkplaces, planCheckSummary, planVariantRanking } from "./officeFloorModel";
 import { parseFpModel } from './floorPlanDto';
 import { drawFromModel } from './planModelDraw';
 import { applyPlanOps } from './planEdit';
@@ -314,3 +314,24 @@ describe('ASR A1.2 im Editor', () => {
   }, 120_000);
 });
 
+
+describe('Varianten gerankt wie Wohnen (16.12.2026)', () => {
+  it('Büro: Ausbau nach Tiefe / Zellen / Open Space mit Rang, Rang 1 ohne harte Befunde', () => {
+    const b = regen(P([[0, 0], [50, 0], [50, 45], [34, 45], [34, 16], [0, 16]]));
+    const r = planVariantRanking(b)!;
+    expect(r.map((x) => x.value).sort()).toEqual(['auto', 'cells', 'open']);
+    expect(new Set(r.map((x) => x.rank))).toEqual(new Set([1, 2, 3]));
+    const best = r.find((x) => x.rank === 1)!;
+    expect(best.hard).toBe(0);
+    expect(r.every((x) => x.workplaces > 20)).toBe(true);
+    // Open Space hat mehr Plätze als Zellenbüros
+    expect(r.find((x) => x.value === 'open')!.workplaces).toBeGreaterThan(r.find((x) => x.value === 'cells')!.workplaces);
+  }, 120_000);
+  it('Hotel: Zimmermix 0 / 20 / 40 % – mehr Suiten, weniger Zimmer', () => {
+    const b = regen(P([[0, 0], [60, 0], [60, 15.5], [0, 15.5]]), 'hotel');
+    const r = planVariantRanking(b)!;
+    expect(r.map((x) => x.value)).toEqual([0, 0.2, 0.4]);
+    expect(r[0]!.rooms).toBeGreaterThan(r[2]!.rooms);
+    expect(r.every((x) => x.hard === 0)).toBe(true);
+  }, 120_000);
+});
