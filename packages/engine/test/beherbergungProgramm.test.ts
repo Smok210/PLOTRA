@@ -109,7 +109,8 @@ describe('Raumprogramm Hotel/Wohnheim', () => {
       // Paarzimmer (Suiten / Zweier-Apartments) mindestens 3/4 des Solls
       const pc = res.counts.find((c) => c.category === 'pair');
       if (pc) expect(pc.ist).toBeGreaterThanOrEqual(Math.floor(pc.soll * 0.75));
-      expect(ist).toBeLessThanOrEqual(soll * 1.2);
+      // 1,25: im zweiten Haus bzw. bei vollem EG-Programm sind EG-Module Gästezimmer (16.12.2026), die Massenbildung rechnet das EG ohne Zimmer
+      expect(ist).toBeLessThanOrEqual(soll * 1.25);
       for (const c of res.counts) expect(c.ist, c.category).toBeGreaterThanOrEqual(Math.min(c.soll, 1));
     });
 });

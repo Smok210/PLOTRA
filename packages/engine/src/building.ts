@@ -39,7 +39,9 @@ import { blockSunPlan, type SunSides } from './sunDivision.js';
 
 import { lodgingAxisOf, lodgingBfAxisOf, lodgingSpec as lodgingSpecOf } from './lodging.js';
 /** Zimmerachse des Gebäudes für die Grundrissblöcke (Hotel/Wohnheim, Raumprogramm) */
-const lodgingAxisIn = (spec: { properties?: unknown }): { lodgingAxis?: number; lodgingBfAxis?: number } => { const a = lodgingAxisOf(spec.properties), b = lodgingBfAxisOf(spec.properties); return { ...(a ? { lodgingAxis: a } : {}), ...(b ? { lodgingBfAxis: b } : {}) }; };
+// Nebenteil eines zerlegten Hauses (id „…~k“, unabhängige Prüfung 16.12.2026): kein zweites Hotel-Erdgeschoss mit Lobby/Frühstück,
+// das EG hat dort Gästezimmer – Lobby und Frühstück liegen im ersten Teil
+const lodgingAxisIn = (spec: { properties?: unknown; id?: string }): { lodgingAxis?: number; lodgingBfAxis?: number; lodgingNoLobby?: boolean } => { const a = lodgingAxisOf(spec.properties), b = lodgingBfAxisOf(spec.properties); return { ...(a ? { lodgingAxis: a } : {}), ...(b ? { lodgingBfAxis: b } : {}), ...(String(spec.id ?? '').includes('~') ? { lodgingNoLobby: true } : {}) }; };
 
 export interface BlockSpec {
   /** world (evaluation-frame) centreline */

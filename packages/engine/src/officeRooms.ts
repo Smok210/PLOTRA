@@ -608,13 +608,16 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
       const win = onFacade && addWindows(f, 0, f.L);
       rooms[ri]!.window = !!win;
       // Vierergruppen quer zur Fassade: je 3 Achsen eine Gruppe, Tische 2 × 2 (Länge längs u)
-      const pitch = 3 * grid;
-      const groups: number[] = [];
-      for (let u = grid * 1.5; u + 1.6 / 2 + MOVE_D <= f.L - 0.05; u += pitch) groups.push(u);
       const rows0 = Math.max(0, Math.min(2, Math.floor((f.D - 0.6) / (2 * DESK_W + 0.2 + 0.6))));
       // flache Zone (schmale Bürotiefe, Trapez): Zweiergruppen statt Vierergruppen – eine Tischtiefe, dahinter 1,2 m Gang
       const pairOnly = rows0 === 0 && f.D >= 0.6 + DESK_W + 1.2;
       const rows = rows0 || (pairOnly ? 1 : 0);
+      // Gruppenabstand: mindestens 3 Achsen und ≥ 8 m² Raumfläche je Arbeitsplatz (ASR A1.2 Untergrenze; 10 m² hätte Open Space unter die Zellenbüros gedrückt; unabhängige Prüfung
+      // 16.12.2026: tiefe Ringzonen hatten 5,5–6 m² je Platz)
+      const perGroup = rows * (pairOnly ? 2 : 4);
+      const pitch = Math.max(3, Math.ceil((8 * perGroup) / Math.max(1e-6, grid * f.D) - 1e-9)) * grid;
+      const groups: number[] = [];
+      for (let u = grid * 1.5; u + 1.6 / 2 + MOVE_D <= f.L - 0.05; u += pitch) groups.push(u);
       let wp = 0;
       // Zonierung im Open Space (Hypar-Muster, Dok. 122; Nutzer 15.12.2026 „Kommunikations- und Ruhezonen“): ab 6 Gruppen ersetzt
       // jede 6. Gruppe ein Sonderfeld im Wechsel – Besprechungsinsel, Lounge, Fokusboxen (Ruhe)
@@ -1260,7 +1263,7 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     if (!r.workplaces) return;
     const c = centroid(r.ring);
     if (!r.window) findings.push({ kind: 'noSight', at: c, room: i });
-    if (r.kind !== 'open' && r.area + 1e-6 < 8 + 6 * (r.workplaces - 1)) findings.push({ kind: 'asrArea', at: c, room: i });
+    if (r.kind !== 'open' ? r.area + 1e-6 < 8 + 6 * (r.workplaces - 1) : r.area + 1e-6 < 8 * r.workplaces) findings.push({ kind: 'asrArea', at: c, room: i });
     if (!reached.has(i) && !coreless.has(r.unit)) findings.push({ kind: 'noAccess', at: c, room: i });
   });
   // Bewegungsfläche: vor jedem Tisch 1,0 m frei (keine Wand, kein anderer Tisch)
@@ -1601,7 +1604,120 @@ export function officeBlockLayouts(meshDatas: readonly MeshLike[], floor: number
         }
     if (lay.rooms.length) out.set(bi, lay);
   }
+  if (central && !hh) centralSanitary(out, meshDatas, floor);
   return out;
+}
+
+/**
+ * Zentralkern im Vieleck ohne Hochhaus (unabhängige Prüfung 16.12.2026: Achteck/Sechseck/Siebeneck hatten für bis zu 56 Plätze nur das
+ * eine WC im Kern, keine Teeküche): am Kern werden aus dem nächsten Arbeitsraum WC Damen, WC Herren und Teeküche abgeteilt – über die
+ * ganze Raumtiefe, Türen zum Flur am Kern, Ausstattung nach ASR A4.1.
+ */
+function centralSanitary(out: Map<number, OfficeLayout>, meshDatas: readonly MeshLike[], floor: number): void {
+  const all = [...out.values()];
+  const persons = all.reduce((t, L) => t + L.workplaces, 0);
+  if (persons < 1 || all.some((L) => L.rooms.filter((r) => r.kind === 'wc').length >= (persons > 9 ? 2 : 1))) return;
+  const cores = officeZonesOf(meshDatas, floor).cores;
+  if (!cores.length) return;
+  const core = centroid(cores.flat());
+  // ASR A4.1: bis 9 Beschäftigte ein gemeinsamer Toilettenraum, darüber getrennt
+  const queue: [OfficeRoomKind, string, number][] = persons > 9 ? [['wc', 'WC D', 2.4], ['wc', 'WC H', 2.4], ['kitchen', 'Teeküche', 2.6]] : [['wc', 'WC', 2.4], ['kitchen', 'Teeküche', 2.6]];
+  const dedupe = (r: readonly V[]) => r.filter((p, j) => len(sub(p, r[(j + 1) % r.length]!)) > 0.05);
+  type Cand = { L: OfficeLayout; r: OfficeRoom; ring: V[]; A: V; e: V; nrm: V; Lin: number; depth: number; d: number };
+  const cands: Cand[] = [];
+  for (const L of all)
+    for (const r of L.rooms) {
+      if (!['open', 'double', 'single', 'kombi', 'meeting'].includes(r.kind)) continue;
+      const ring = dedupe(r.ring);
+      if (ring.length < 3) continue;
+      const c = centroid(ring);
+      let bestK = -1, bd = Infinity;
+      ring.forEach((p, k) => { const q = ring[(k + 1) % ring.length]!; const d = len(sub(mul(add(p, q), 0.5), core)); if (d < bd && len(sub(q, p)) >= 2.3) { bd = d; bestK = k; } });
+      if (bestK < 0) continue;
+      const A = ring[bestK]!, B = ring[(bestK + 1) % ring.length]!;
+      const e = unit(sub(B, A));
+      let nrm = { x: -e.y, y: e.x };
+      if (dot(sub(c, A), nrm) < 0) nrm = mul(nrm, -1);
+      const depth = Math.max(...ring.map((p) => dot(sub(p, A), nrm)));
+      cands.push({ L, r, ring, A, e, nrm, Lin: len(sub(B, A)), depth, d: bd });
+    }
+  cands.sort((a, b) => a.d - b.d);
+  let unitNo = Math.max(...all.flatMap((x) => x.rooms.map((y) => y.unit))) + 1;
+  const furnish = (L: OfficeLayout, ring: V[], kind: OfficeRoomKind) => {
+    if (kind === 'wc') {
+      placeAlongWalls(ring, L.furniture, L.doors, L.windows, 'wc', 0.4, 0.7, 0.6);
+      placeAlongWalls(ring, L.furniture, L.doors, L.windows, 'wc', 0.4, 0.7, 0.6);
+      placeAlongWalls(ring, L.furniture, L.doors, L.windows, 'waschtisch', 0.6, 0.45, 0.6);
+    } else placeAlongWalls(ring, L.furniture, L.doors, L.windows, 'kuechenzeile', 2.4, 0.6, 1.2) || placeAlongWalls(ring, L.furniture, L.doors, L.windows, 'kuechenzeile', 1.8, 0.6, 1.0);
+  };
+  const clear = (L: OfficeLayout, r: OfficeRoom, region: readonly V[]) => {
+    for (let i = L.furniture.length - 1; i >= 0; i--) {
+      const m = L.furniture[i]!;
+      if (!pointInRing(m.at, region)) continue;
+      if (m.type === 'schreibtisch' && r.workplaces > 0) { r.workplaces--; L.workplaces--; }
+      L.furniture.splice(i, 1);
+    }
+  };
+  const biggest = (mp: ReturnType<typeof polygonClipping.intersection>): V[] | null => {
+    let best: V[] | null = null, ba = 0;
+    for (const poly of mp) { const ring = poly[0]!.slice(0, -1).map(([x, y]) => ({ x, y })); const a = area(ring); if (a > ba) { ba = a; best = ring; } }
+    return best && ba > 1 ? best.map(rp) : null;
+  };
+  const toPc = (r: readonly V[]): [number, number][][] => [[...r, r[0]!].map((p) => [p.x, p.y] as [number, number])];
+  for (const c of cands) {
+    if (!queue.length) break;
+    const { L, r } = c;
+    // kleine Zelle (≤ 30 m²): ganz umwidmen
+    if (r.area <= 30) {
+      const [kind, name] = queue.shift()!;
+      clear(L, r, r.ring);
+      L.workplaces -= r.workplaces;
+      r.workplaces = 0; r.kind = kind; r.name = name;
+      furnish(L, r.ring, kind);
+      continue;
+    }
+    // großer Raum: Streifen an der Kernseite abteilen (Tiefe ≤ 5,5 m), mindestens 1,8 m Kante bleibt dem Raum für die Tür
+    const D = Math.min(c.depth, 5.5);
+    const strip = (t0: number, t1: number): V[] => [add(c.A, mul(c.e, t0)), add(c.A, mul(c.e, t1)), add(add(c.A, mul(c.e, t1)), mul(c.nrm, D)), add(add(c.A, mul(c.e, t0)), mul(c.nrm, D))].map((p, j) => (j < 2 ? add(p, mul(c.nrm, -0.5)) : p));
+    let t = 0;
+    const made: [OfficeRoomKind, string, V[]][] = [];
+    while (queue.length && t + queue[0]![2] <= c.Lin - 1.8) {
+      const [kind, name, w] = queue.shift()!;
+      const piece = biggest(polygonClipping.intersection(toPc(c.ring), toPc(strip(t, t + w))));
+      if (!piece) break;
+      made.push([kind, name, piece]);
+      t += w;
+    }
+    if (!made.length) continue;
+    const cut = strip(0, t);
+    const rest = biggest(polygonClipping.difference(toPc(c.ring), toPc(cut)));
+    if (!rest) continue;
+    clear(L, r, cut);
+    for (let i = L.doors.length - 1; i >= 0; i--) if (pointInRing(L.doors[i]!.at, cut.map((p, j) => (j < 2 ? add(p, mul(c.nrm, -0.3)) : p))) && !pointInRing(L.doors[i]!.at, rest)) L.doors.splice(i, 1);
+    r.ring = rest; r.area = r4(area(rest));
+    // Tür des verbleibenden Raums auf der Kernkante hinter den neuen Räumen
+    const dAt = add(c.A, mul(c.e, t + 0.9));
+    if (!L.doors.some((d) => len(sub(d.at, dAt)) < 1.2)) L.doors.push({ at: rp(dAt), dir: c.e, width: DOOR_W, into: rp(add(dAt, mul(c.nrm, 0.6))), kind: 'innen' });
+    let t0 = 0;
+    for (const [kind, name, piece] of made) {
+      const w = kind === 'kitchen' ? 2.6 : 2.4;
+      L.rooms.push({ ring: piece, kind, unit: unitNo++, workplaces: 0, area: r4(area(piece)), window: D >= c.depth - 0.2 && r.window, name });
+      const dm = add(c.A, mul(c.e, t0 + w / 2));
+      L.doors.push({ at: rp(dm), dir: c.e, width: DOOR_W, into: rp(add(dm, mul(c.nrm, 0.6))), kind: 'innen' });
+      const s0 = add(c.A, mul(c.e, t0 + w));
+      L.walls.push({ a: rp(s0), b: rp(add(s0, mul(c.nrm, D))), t: INNER_WALL, kind: 'innen' });
+      furnish(L, piece, kind);
+      t0 += w;
+    }
+    if (D < c.depth - 0.2) L.walls.push({ a: rp(add(c.A, mul(c.nrm, D))), b: rp(add(add(c.A, mul(c.e, t)), mul(c.nrm, D))), t: INNER_WALL, kind: 'innen' });
+  }
+  // Rest ohne Arbeitsplatz (Tische lagen im abgeteilten Streifen): Lager bzw. Besprechung
+  for (const L of all)
+    for (const r of L.rooms) {
+      if (r.workplaces || !['single', 'double', 'open', 'kombi'].includes(r.kind) || L.furniture.some((m) => pointInRing(m.at, r.ring))) continue;
+      if (r.area < 12) { r.kind = 'storage'; r.name = 'Lager'; placeAlongWalls(r.ring, L.furniture, L.doors, L.windows, 'regal', 1.2, 0.4, 0.8); }
+      else { r.kind = 'meeting'; r.name = 'Besprechung'; placeAlongWalls(r.ring, L.furniture, L.doors, L.windows, 'konferenztisch', 2.4, 1.1, 1.0) || placeAlongWalls(r.ring, L.furniture, L.doors, L.windows, 'regal', 1.2, 0.4, 0.8); }
+    }
 }
 
 /**

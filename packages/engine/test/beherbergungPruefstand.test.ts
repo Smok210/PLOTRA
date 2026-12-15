@@ -49,7 +49,8 @@ describe('Prüfstand Beherbergung (Dok. 121 N1)', () => {
             for (let f = 0; f < bl.numberOfFloors; f++) {
               if (bl.floorFunctionIds[f] !== use) continue;
               const here = ms.filter((p) => p.type === 'room' && p.blockIndex === bi && p.floorIndex === f);
-              if (use === 'hotel' && f === 0) {
+              // Nebenteile eines zerlegten Hauses (id „…~k“) haben im EG Gästezimmer, Lobby/Frühstück liegen im ersten Teil
+              if (use === 'hotel' && f === 0 && !String(b.id).includes('~')) {
                 expect(here.map((p) => p.unitTypeName)).toEqual(['Lobby']);
                 continue;
               }

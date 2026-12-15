@@ -565,8 +565,10 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
       }
     }
     const asLobby = lobby && !egFull(wcLeft);
+    let rest: Set<Module> | null = null;
     if (asLobby) {
       const r = lobbyFloor([...groups.values()], coreQ, bi === blocks[0], inAny, facadeOf, wcLeft);
+      rest = r.rest;
       for (const x of r.zones) zones.push(x);
       rooms.push(...r.rooms);
       doors.push(...r.doors);
@@ -584,7 +586,7 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
       // im ersten Abschnitt mit genug Zimmern (der erste kann am Querflur eines anstoßenden Flügels nur Nebenräume haben)
       if (cc.length && cand.length >= 6) { special.set(cand[0]!.x.m, 'entry'); special.set(cand[1]!.x.m, 'laundry'); entryPlaced = true; }
     }
-    for (const g of asLobby ? [] : groups.values()) {
+    for (const g of asLobby ? [...groups.values()].map((g) => g.filter((x) => rest!.has(x.m))).filter((g) => g.length) : groups.values()) {
       g.sort((a, b) => dot(a.f.o, a.f.ex) - dot(b.f.o, b.f.ex));
       g.forEach(({ m, f }, i) => {
         const q = ccw([...m.quad]);
@@ -1164,7 +1166,9 @@ function jointCorridors(corr: Map<number, V[][]>): void {
 type EgState = { n: number; breakfast: boolean; meetings: number; k: number; lounges: number; kitchen: boolean };
 /** EG-Programm vollständig: weitere Abschnitte im Erdgeschoss bleiben Gästezimmer */
 const egFull = (s: EgState) => s.breakfast && s.n === 0 && s.k >= 4 && s.meetings + s.lounges >= 1;
-function lobbyFloor(groups: { m: Module; f: Frame }[][], coreQ: readonly V[][], first: boolean, inAny: (p: V, skip?: readonly V[]) => boolean, facadeOf: (q: V[]) => number[], wcLeft: EgState): { rooms: OfficeRoom[]; doors: OfficeDoor[]; windows: OfficeWindow[]; furniture: OfficeFurniture[]; zones: { quad: V[]; facade: number[] }[] } {
+function lobbyFloor(groups: { m: Module; f: Frame }[][], coreQ: readonly V[][], first: boolean, inAny: (p: V, skip?: readonly V[]) => boolean, facadeOf: (q: V[]) => number[], wcLeft: EgState): { rooms: OfficeRoom[]; doors: OfficeDoor[]; windows: OfficeWindow[]; furniture: OfficeFurniture[]; zones: { quad: V[]; facade: number[] }[]; rest: Set<Module> } {
+  // Module über das Programm hinaus bleiben Gästezimmer (unabhängige Prüfung 16.12.2026: Häuser mit einem Abschnitt füllten das EG mit Lounges)
+  const rest = new Set<Module>();
   const rooms: OfficeRoom[] = [], doors: OfficeDoor[] = [], windows: OfficeWindow[] = [], furniture: OfficeFurniture[] = [];
   const zones: { quad: V[]; facade: number[] }[] = [];
   // zusammenhängende Läufe je Flurseite
@@ -1226,6 +1230,8 @@ function lobbyFloor(groups: { m: Module; f: Frame }[][], coreQ: readonly V[][], 
   const bigKind: 'breakfast' | 'meeting' | 'common' = !wcLeft.breakfast ? 'breakfast' : wcLeft.meetings < 2 ? 'meeting' : 'common';
   // fehlen noch WC/Nebenräume, wird die Reihe in Einzelmodule geteilt statt Lounge
   if (big && bigKind === 'common' && (wcLeft.n > 0 || wcLeft.k < 4)) big = undefined;
+  // eine Lounge je Geschoss reicht: weitere lange Reihen bleiben Gästezimmer
+  if (big && bigKind === 'common' && wcLeft.lounges >= 1) { for (const x of big.mods) rest.add(x.m); used.add(big); big = undefined; }
   const breakfastHere = !!big && bigKind === 'breakfast';
   if (big) {
     used.add(big);
@@ -1278,6 +1284,7 @@ function lobbyFloor(groups: { m: Module; f: Frame }[][], coreQ: readonly V[][], 
   if (kitchenMod) wcLeft.kitchen = true;
   for (const s of singles) {
     const f = s.x.f, W = f.W, D = f.D;
+    if (s !== kitchenMod && wcLeft.n === 0 && wcLeft.k >= names.length && wcLeft.lounges >= 1 && W >= 2.4) { rest.add(s.x.m); continue; }
     const q = ccw(s.x.m.quad.map(rp));
     const facade = !inAny(add(at(f, W / 2, D), mul(f.n, 0.3)), s.x.m.quad);
     let kind: OfficeRoom['kind'], name: string;
@@ -1297,7 +1304,7 @@ function lobbyFloor(groups: { m: Module; f: Frame }[][], coreQ: readonly V[][], 
     } else if (kind === 'common') put(f, 'sitzgruppe', W / 2, D - TF - 0.1, mul(f.n, -1), Math.min(3.2, W - 0.6), 2.0);
     else if (W >= 1.6) put(f, 'regal', T2, D / 2, f.ex, Math.min(2.0, D - 1.5), 0.4);
   }
-  return { rooms, doors, windows, furniture, zones };
+  return { rooms, doors, windows, furniture, zones, rest };
 }
 
 /** Punkt auf dem Rand eines Rings (Abstand ≤ tol) */

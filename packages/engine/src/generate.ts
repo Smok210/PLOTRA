@@ -3265,8 +3265,8 @@ function compactCoreFootprint(q0: V[], fl: { height: number; functionId: string 
   if (!office && !(lsp && fl.slice(1).every((f) => f.functionId === fl[1]!.functionId))) return null;
   const coreMin = hh ? 12.1 : 7;
   const std = office ? 12.15 : Math.round(((lsp!.use === 'hotel' ? 16.5 : 15.5) / 2 + lsp!.corridor / 2) * 100) / 100;
-  // kleiner Umriss (Achteck Ø 24, vierte Paritätsprüfung 16.12.2026): schmalerer Ring, damit der Kern in die Mitte passt
-  const lo = Math.min(bw, bh) < 26 ? 6.5 : office ? 7.5 : std - 1.5;
+  // kleiner Umriss (Achteck/Fünfeck Ø 24, vierte/fünfte Paritätsprüfung 16.12.2026): schmalerer Ring, damit der Kern in die Mitte passt
+  const lo = Math.min(bw, bh) < 28 ? 6.5 : office ? 7.5 : std - 1.5;
   for (let w = std; w >= lo - 1e-6; w = Math.round((w - 0.25) * 100) / 100) {
     const inner = insetPolygon(q, w);
     const mid = insetPolygon(q, w / 2);

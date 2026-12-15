@@ -296,6 +296,8 @@ export interface PlanBlockInput {
   lodgingAxis?: number;
   /** Achse der barrierefreien Zimmer aus dem Raumprogramm (m, `lodgingBfAxis`); fehlt = max(Richtwert, Achse + 0,80 m) */
   lodgingBfAxis?: number;
+  /** Nebenteil eines zerlegten Hauses: Hotel-EG ohne Lobby (Gästezimmer) */
+  lodgingNoLobby?: boolean;
   /** intern: in schiefen Ecken kein 4-Zi-Eckmuster (für die Ersatzteilung Teilung.alt) */
   noL4Skew?: boolean;
   /** intern: Punkthaus-Windrad mit höchstens 2 Zi in Feldern schmaler als 7,5 m (Ersatzteilung Teilung.alt) */
@@ -3779,7 +3781,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     const lspec = lspec0 && (input.lodgingAxis || input.lodgingBfAxis)
       ? { ...lspec0, axis: input.lodgingAxis ?? lspec0.axis, bfAxis: Math.max(input.lodgingBfAxis ?? lspec0.bfAxis, (input.lodgingAxis ?? lspec0.axis) + 0.8) }
       : lspec0;
-    const lobby = !!lspec && f === 0 && lspec.lobby;
+    const lobby = !!lspec && f === 0 && lspec.lobby && !input.lodgingNoLobby;
     const lplan = lspec && !lobby && (!generic || layout.cores.length > 0 || ringLink) ? lodgingPlan(lspec) : null;
     const ospec = officeSpec(fn);
     const oplan = ospec && (!generic || layout.cores.length > 0 || ringLink) ? officePlan(ospec) : null;
