@@ -470,7 +470,28 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
   }
   // Vorraumstücke am Vieleck-Zentralkern (building.coreGapQuads) beschneiden den Kern nicht: sie überdecken seine Ecken, wo das
   // Innenvieleck sie kappt (sechste Prüfung 16.12.2026: 7-m-Kern auf 2,6 m gekürzt, kein Aufzug)
-  const allQuads = [...mods.map((m) => m.quad), ...[...corr.values()].flat(), ...[...cores.values()].flat().map((c) => trimCore(c, [...mods.map((m) => m.quad), ...[...corr.values()].flat().filter((q) => !inLobby(q))], lobbyQuads.length > 0))];
+  // Kern, den ein vorbeiführender Flur unter 5 m kappen würde (schräge Wohnheimzeile 12 × 60: 6,1 → 4,75 m, kein Aufzug): nur die
+  // Zimmer kürzen ihn, der Flur wird am Kern beschnitten (Rest mindestens 1,2 m breit)
+  const minSide = (x: readonly V[]) => (x.length === 4 ? Math.min(len(sub(x[1]!, x[0]!)), len(sub(x[3]!, x[0]!))) : 0);
+  const keptCores: V[][] = [];
+  const trimFor = (c: readonly V[]): V[] => {
+    const t = trimCore(c, [...mods.map((m) => m.quad), ...[...corr.values()].flat().filter((q) => !inLobby(q))], lobbyQuads.length > 0);
+    if (minSide(t) >= 5 || minSide(ccw([...c])) < 5) return t;
+    const a = trimCore(c, mods.map((m) => m.quad), lobbyQuads.length > 0);
+    if (minSide(a) < 5) return t;
+    // der Flur muss neben dem Kern 1,2 m breit bleiben
+    const PQ = (r: readonly V[]): [number, number][][] => [r.map((v) => [v.x, v.y] as [number, number])];
+    for (const h of [...corr.values()].flat()) {
+      let rest: MultiPolygon;
+      try { if (!polygonClipping.intersection(PQ(h), PQ(a)).length) continue; rest = polygonClipping.difference(PQ(h), PQ(a)); } catch { return t; }
+      if (!rest.length) continue;
+      const bb = rest.map((pl) => { const r = pl[0]!.slice(0, -1).map(([x, y]) => ({ x, y })); return Math.abs(areaOf(r)) / Math.max(1e-6, perimeterOf(r) / 2); });
+      if (Math.max(...bb) < 1.05) return t;
+    }
+    if (!keptCores.some((k) => k.every((p, i) => len(sub(p, a[i]!)) < 1e-6))) keptCores.push(a);
+    return a;
+  };
+  const allQuads = [...mods.map((m) => m.quad), ...[...corr.values()].flat(), ...[...cores.values()].flat().map((c) => trimFor(c))];
   const inAny = (p: V, skip?: readonly V[]) => allQuads.some((q) => q !== skip && pointInRing(p, q));
   /** Flure des Nachbarhauses, um die Fuge (bis 25 cm) vergrößert */
   const adj = (adjacent ?? []).filter((x) => x.quad.length >= 3).map((x) => ({ quad: growConvex(x.quad, 0.25), draw: x.draw }));
@@ -486,7 +507,7 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
     const halls = corr.get(bi) ?? [];
     // Kerne auf die Lücke zwischen Zimmern und Flur kürzen (Darstellungskern des Punkthauses ist breiter als der Schnitt der Module)
     // alle Kerne des Geschosses: ein Kern zwischen zwei Abschnitten (Punkthaus) erschließt beide Flure
-    const coreQ = [...cores.values()].flat().map((c) => trimCore(c, [...mods.map((m) => m.quad), ...[...corr.values()].flat().filter((q) => !inLobby(q))], lobbyQuads.length > 0));
+    const coreQ = [...cores.values()].flat().map((c) => trimFor(c));
     const coreLiftQ = [...cores.keys()].flatMap((k) => coreLiftsBy.get(k) ?? []);
     const rooms: OfficeRoom[] = [];
     const doors: OfficeDoor[] = [];
@@ -505,7 +526,8 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
     for (const h of halls) {
       let q = ccw([...h]);
       // Vorraum am Vieleck-Zentralkern: ohne die Kernecken, die über das Innenvieleck ragen (sechste Prüfung 16.12.2026)
-      if (inLobby(h) && coreQ.length) {
+      const hitKept = keptCores.some((k) => { try { return polygonClipping.intersection([h.map((v) => [v.x, v.y] as [number, number])], [k.map((v) => [v.x, v.y] as [number, number])]).length > 0; } catch { return false; } });
+      if ((inLobby(h) || hitKept) && coreQ.length) {
         const PQ = (r: readonly V[]): [number, number][][] => [r.map((v) => [Math.round(v.x * 1e4) / 1e4, Math.round(v.y * 1e4) / 1e4] as [number, number])];
         try {
           const d = polygonClipping.difference(PQ(q), ...coreQ.map((c) => PQ(c)));
@@ -1067,6 +1089,18 @@ function lodgingFurn(f: Frame, items: [string, number, number, 'u' | 'u-' | 'v' 
 
 /** Rechteck-Kern ohne Überdeckung mit anderen Flächen: je überdeckender Fläche die Kernkante mit der kleineren Überdeckung zurücknehmen */
 export function trimCore(core: readonly V[], others: readonly (readonly V[])[], exact = false): V[] {
+  const r = trimCoreOnce(core, others, exact);
+  if (exact || r.length !== 4) return r;
+  // Kern auf unter 5 m gekappt (schräge Zeile: der vorbeiführende Flur kappte den 30-m²-Kern über sein Rechteck auf 4,8 × 4,5 m, kein
+  // Aufzug): nur um die echte Schnittfläche zurücknehmen, wenn das mehr Kern lässt
+  const sides = (x: readonly V[]) => [len(sub(x[1]!, x[0]!)), len(sub(x[3]!, x[0]!))];
+  const s0 = sides(ccw([...core])), s1 = sides(r);
+  if (Math.min(...s1) >= 5 || Math.min(...s0) < 5) return r;
+  const e = trimCoreOnce(core, others, true);
+  return e.length === 4 && Math.abs(areaOf(e)) > Math.abs(areaOf(r)) + 1 && Math.min(...sides(e)) > Math.min(...s1) ? e : r;
+}
+
+function trimCoreOnce(core: readonly V[], others: readonly (readonly V[])[], exact: boolean): V[] {
   const q = ccw([...core]);
   if (q.length !== 4) return q;
   const o = q[0]!, ex0 = sub(q[1]!, o), L = len(ex0);
@@ -1385,6 +1419,7 @@ function resolveOverlaps(out: Map<number, OfficeLayout>): void {
   for (let i = 0; i < all.length; i++)
     for (let j = i + 1; j < all.length; j++) {
       const a = all[i]!, b = all[j]!;
+      if (a.r.ring.length < 3 || b.r.ring.length < 3) continue;
       if (a.r.kind === 'corridor' && b.r.kind === 'corridor') continue;
       let inter: MultiPolygon;
       try { inter = polygonClipping.intersection(pc(a.r.ring), pc(b.r.ring)); } catch { continue; }
@@ -1396,7 +1431,33 @@ function resolveOverlaps(out: Map<number, OfficeLayout>): void {
       let diff: MultiPolygon;
       try { diff = polygonClipping.difference(pc(v.r.ring), pc(keep.r.ring)); } catch { continue; }
       const best = diff.map((pl) => pl[0]!.slice(0, -1).map(([x, y]) => rp({ x, y }))).sort((x, y) => Math.abs(areaOf(y)) - Math.abs(areaOf(x)))[0];
-      if (!best || Math.abs(areaOf(best)) < 0.5) continue;
+      if (!best || Math.abs(areaOf(best)) < 0.5) {
+        // ganz verdeckt (Erdgeschoss: WC aus dem Raumprogramm in einem Raum, der als Flur bzw. Zimmer stehen blieb)
+        const big = keep.r.area > v.r.area + 0.5 ? keep : null;
+        if (big) {
+          // kleiner Raum ganz im großen (WC in der Lobby): der große gibt die Fläche ab
+          let d2: MultiPolygon;
+          try { d2 = polygonClipping.difference(pc(big.r.ring), pc(v.r.ring)); } catch { continue; }
+          const b2 = d2.map((pl) => pl[0]!.slice(0, -1).map(([x, y]) => rp({ x, y }))).sort((x, y) => Math.abs(areaOf(y)) - Math.abs(areaOf(x)))[0];
+          if (!b2 || Math.abs(areaOf(b2)) < 0.5) continue;
+          big.r.ring = ccw(b2);
+          big.r.area = r4(Math.abs(areaOf(b2)));
+          touched.add(big.L);
+        } else {
+          // Doppel: der Raum mit dem geringeren Vorrang entfällt – außer ein Flurstück, das ein Programmraum (WC, Lager) belegt hat:
+          // dann entfällt das Flurstück; Möbel eines entfallenden Gemeinschaftsraums gehen mit
+          const drop = v.r.kind !== 'corridor' && keep.r.kind === 'corridor' ? keep : keep.r.kind !== 'corridor' && v.r.kind === 'corridor' ? v : v.r.kind === 'wc' || v.r.kind === 'service' ? keep : v;
+          const k = drop.L.rooms.indexOf(drop.r);
+          if (k < 0) continue;
+          const own = ['kuechenzeile', 'esstisch', 'sofa', 'sitzgruppe'];
+          if (drop.r.kind === 'common') for (let f = drop.L.furniture.length - 1; f >= 0; f--) if (own.includes(drop.L.furniture[f]!.type) && pointInRing(drop.L.furniture[f]!.at, drop.r.ring)) drop.L.furniture.splice(f, 1);
+          const v2 = drop;
+          v2.L.findings = v2.L.findings.filter((x) => x.room !== k).map((x) => (x.room !== undefined && x.room > k ? { ...x, room: x.room - 1 } : x));
+          v2.L.rooms.splice(k, 1);
+          v2.r.ring = [];
+        }
+        continue;
+      }
       v.r.ring = ccw(best);
       v.r.area = r4(Math.abs(areaOf(best)));
       touched.add(v.L);
@@ -1481,3 +1542,6 @@ function resolveOverlaps(out: Map<number, OfficeLayout>): void {
   }
 }
 
+function perimeterOf(r: readonly V[]): number {
+  return r.reduce((t, p, i) => t + len(sub(r[(i + 1) % r.length]!, p)), 0);
+}

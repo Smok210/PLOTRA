@@ -1655,7 +1655,8 @@ function floorAmenities(out: Map<number, OfficeLayout>, meshDatas: readonly Mesh
       let bestK = -1, bd = Infinity;
       ring.forEach((p, k) => {
         const q = ring[(k + 1) % ring.length]!;
-        if (len(sub(q, p)) < 2.3) return;
+        // Zelle ganz umwidmen genügt eine Türbreite an der Flurkante (Vieleck: Trapezzellen mit 1,9-m-Flurkante)
+        if (len(sub(q, p)) < (r.area <= 30 ? 1.1 : 2.3)) return;
         const e0 = unit(sub(q, p)), m = mul(add(p, q), 0.5);
         const o = [add(m, { x: e0.y * 0.3, y: -e0.x * 0.3 }), add(m, { x: -e0.y * 0.3, y: e0.x * 0.3 })].find((x) => !pointInRing(x, ring));
         if (!o || !(inner ? coreRings.some((h) => pointInRing(o, h)) : halls.some((h) => pointInRing(o, h.ring)))) return;
