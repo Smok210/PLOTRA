@@ -19,12 +19,15 @@ export interface LodgingSpec {
   minDepth: number;
   /** Erdgeschoss als Lobby/Frühstück (Fläche, keine Zimmer) */
   lobby: boolean;
+  /** Gemeinschafts- bzw. Nebenfläche je Geschoss: m² je Zimmer (Wohnheim ≈ 1 m² je Bewohner, Dok. 123 §5) und Mindestzahl Räume */
+  servicePerRoom: number;
+  serviceMin: number;
 }
 
 /** Richtwerte nach Dok. 121 §2.1/§2.2 */
 const SPECS: Record<string, Omit<LodgingSpec, 'use'>> = {
-  hotel: { axis: 3.6, bfAxis: 4.4, bfShare: 0.1, corridor: 1.8, minDepth: 3.0, lobby: true },
-  student: { axis: 3.45, bfAxis: 4.2, bfShare: 0.1, corridor: 2.5, minDepth: 3.0, lobby: false },
+  hotel: { axis: 3.6, bfAxis: 4.4, bfShare: 0.1, corridor: 1.8, minDepth: 3.0, lobby: true, servicePerRoom: 0, serviceMin: 1 },
+  student: { axis: 3.45, bfAxis: 4.2, bfShare: 0.1, corridor: 2.5, minDepth: 3.0, lobby: false, servicePerRoom: 1, serviceMin: 1 },
 };
 
 /** Grenzwerte für Befunde (MBeVO § 6) */
@@ -111,4 +114,32 @@ export function divideLodging(segs: readonly LodgingSegment[], spec: LodgingSpec
     }
     return { widths: kinds.map((t) => (t === 'Room-BF' ? bfW : stdW)), kinds };
   });
+}
+
+/**
+ * Nebenräume je Geschoss (Dok. 121, Dok. 123 §5, 15.12.2026): Hotel ein Etagenoffice (Wäsche, Reinigung) je Abschnitt ab 10 Zimmern, Wohnheim
+ * Gemeinschaftsraum mit Küche ≈ 1 m² je Bewohner. Reicht die Fläche der Reststücke nicht, werden Regelzimmer am Kern zu Nebenräumen
+ * (kurze Wege, Schacht nah). `depth`: Tiefe je Strecke (m). Ändert `div` in place.
+ */
+export function assignService(div: { widths: number[]; kinds: ModuleKind[] }[], segs: readonly LodgingSegment[], depth: readonly number[], spec: LodgingSpec): void {
+  const rooms = div.reduce((s, d) => s + d.kinds.filter((k) => k !== 'Service').length, 0);
+  // Hotel: je Abschnitt (Treppenhaus) ab 10 Zimmern ein Etagenoffice
+  if (rooms < 10 && spec.servicePerRoom === 0) return;
+  const svc = () => div.reduce((s, d, i) => s + d.kinds.reduce((t, k, j) => t + (k === 'Service' && d.widths[j]! >= 2.4 ? d.widths[j]! * depth[i]! : 0), 0), 0);
+  const svcCount = () => div.reduce((s, d) => s + d.kinds.filter((k, j) => k === 'Service' && d.widths[j]! >= 2.4).length, 0);
+  const needArea = spec.servicePerRoom * rooms;
+  // Kandidaten: Regelzimmer an Kernenden zuerst (erste/letzte Stelle einer Strecke mit Kern), dann beliebige Regelzimmer
+  const cands: [number, number, number][] = [];
+  div.forEach((d, i) => d.kinds.forEach((k, j) => {
+    if (k !== 'Room') return;
+    const cs = segs[i]!.coreSide;
+    const atCore = (cs === 'start' || cs === 'both') && j === 0 ? 0 : (cs === 'end' || cs === 'both') && j === d.kinds.length - 1 ? 0 : 1;
+    cands.push([atCore, i, j]);
+  }));
+  cands.sort((a, b) => a[0] - b[0]);
+  for (const [, i, j] of cands) {
+    if (svcCount() >= spec.serviceMin && svc() >= needArea - 1e-6) break;
+    if (div.reduce((s, d) => s + d.kinds.filter((k) => k !== 'Service').length, 0) <= 1) break;
+    div[i]!.kinds[j] = 'Service';
+  }
 }

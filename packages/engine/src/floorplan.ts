@@ -19,7 +19,7 @@ import { fitWidths, lgMaxWidth, lgMinWidth, lgRange, type LgPos } from './lauben
 import { snapToAxes } from './axisSnap.js';
 import type { BlockPlanConfig, LineData, LineType, Mesh, MeshData, MeshProperties, MeshType } from './types.js';
 import { hasDwellings } from './uses.js';
-import { divideLodging, lodgingSpec, type LodgingSegment, type LodgingSpec, type ModuleKind } from './lodging.js';
+import { assignService, divideLodging, lodgingSpec, type LodgingSegment, type LodgingSpec, type ModuleKind } from './lodging.js';
 import { OFFICE_M2_PER_WORKPLACE, officeSpec, officeUnits, officeZones, type OfficeSpec, type OfficeZoneKind } from './office.js';
 import { CORE_THROUGH_MIN } from './officeCore.js';
 
@@ -3357,6 +3357,8 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
       }
     }
     const div = divideLodging(segs, spec);
+    // Etagenoffice bzw. Gemeinschaftsraum je Geschoss (Reststücke zuerst, sonst Zimmer am Kern)
+    assignService(div, segs, segs.map((g) => g.y1 - g.y0), spec);
     const door: number[] = [];
     segs.forEach((sg, i) => {
       // Richtung Zimmer → Flur (Grad im Objektsystem): Querrichtung des Strips zur Flurseite

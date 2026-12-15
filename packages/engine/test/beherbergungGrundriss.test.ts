@@ -3,7 +3,8 @@
  * - jedes Zimmermodul hat Bad (WC, Waschtisch, Dusche) und Bett; Hotel mit Doppelbett, Wohnheim mit Einzelbett, Pantry und Schreibtisch,
  * - alle Räume vom Treppenhaus erreichbar (Flur → Zimmertür → Bad),
  * - barrierefreie Zimmer: Bad ≥ 2,2 m breit, Zimmertür ≥ 1,0 m,
- * - Wohnheimzimmer unter 12 m² (ohne Bad) sind als Befund markiert.
+ * - Wohnheimzimmer unter 12 m² (ohne Bad) sind als Befund markiert,
+ * - je Geschoss: Wohnheim Gemeinschaftsraum ≥ 1 m² je Zimmer, Hotel je Abschnitt ab 10 Zimmern ein Etagenoffice.
  */
 import { describe, expect, it } from 'vitest';
 import { regenerateBuilding } from '../src/generate.js';
@@ -37,6 +38,11 @@ describe('Prüfstand Zimmergrundrisse Beherbergung', () => {
         let modules = 0;
         for (const b of regen(poly, use)) {
           const lays = lodgingBlockLayouts(b.detailing.meshDatas, 1);
+          // Nebenräume je Geschoss: Wohnheim Gemeinschaftsraum ≥ 1 m² je Zimmer, Hotel je Abschnitt ab 10 Zimmern ein Etagenoffice
+          const all = [...lays.values()].flatMap((L) => L.rooms);
+          const nRooms = all.filter((r) => r.kind === 'guest' || r.kind === 'student').length;
+          if (use === 'student') expect(all.filter((r) => r.kind === 'common').reduce((s, r) => s + r.area, 0), 'Gemeinschaftsraum').toBeGreaterThanOrEqual(nRooms * 1 * 0.9);
+          else for (const L of lays.values()) if (L.rooms.filter((r) => r.kind === 'guest').length + L.rooms.filter((r) => r.kind === 'service').length >= 10) expect(L.rooms.some((r) => r.kind === 'service'), 'Etagenoffice').toBe(true);
           for (const [, L] of lays) {
             expect(unreachableRooms(L)).toEqual([]);
             const furnIn = (ring: { x: number; y: number }[], t: string) => L.furniture.filter((f) => f.type === t && pointInRing(f.at, ring)).length;
