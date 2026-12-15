@@ -458,7 +458,7 @@ function blockFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: numbe
       const gapW = Math.max(G, H(inp, f) + 1), midGap = mode === 'closed' ? 0 : gapW;
       const shut = (street: boolean) => mode === 'closed' || (mode === 'streets' && street);
       // geschlossen nur ab 4 G. und an mindestens zwei Straßen (Straßenblock aus zwei Ecken: an seiner einen Straße) (Jury 15.12.2026: sonst vorstädtisch bzw. offene Winkel besser)
-      if (mode !== 'gap' && run.length > 2 && (f < 4 || run.filter((i) => onStreet(a[i], a[(i + 1) % n])).length + (onStreet(a[(run[0] - 1 + n) % n], a[run[0]]) ? 1 : 0) < 2)) continue;
+      if (mode !== 'gap' && run.length > 2 && (f < (mode === 'streets' ? 3 : 4) || run.filter((i) => onStreet(a[i], a[(i + 1) % n])).length + (onStreet(a[(run[0] - 1 + n) % n], a[run[0]]) ? 1 : 0) < 2)) continue;
       const build = (scale: number): { houses: EnsembleHouse[]; gfa: number } | null => {
         const houses: EnsembleHouse[] = [];
         for (const i of run) {
