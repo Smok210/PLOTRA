@@ -6,7 +6,7 @@
 type P = { x: number; y: number };
 export type PlanHouse = { bars: P[][]; floors: number };
 export type PlanSpace = { kind: 'mitte' | 'rand' | 'vorzone' | 'rest'; area: number; dia: number; sun2h: number; framed: number; centre: P };
-export type Plan = { spaces: PlanSpace[]; svg: string; free: number; zoneArea: number; access: { streets: number; reached: number; gates: number }; uses: { gardens: number; play: number; trees: number; units: number; bins: number; binsIn: number; bikes: number; fire: number; swale: number; swaleNeed: number } };
+export type Plan = { spaces: PlanSpace[]; svg: string; free: number; zoneArea: number; access: { streets: number; reached: number; gates: number }; uses: { gardens: number; play: number; trees: number; units: number; bins: number; binsIn: number; bikes: number; fire: number; fireOk: number; hofWege: number; terrace: number; swale: number; swaleNeed: number } };
 
 const pip = (p: P, q: P[]) => {
   let c = false;
@@ -298,6 +298,20 @@ export function freiraumPlan(
   const fire: P[][] = [];
   const fireArea: P[] = [];
   const indoorBins: P[] = [];
+  const fireNo: P[] = [];
+  let reachCache: Uint8Array | null = null;
+  // befahrbar: freie Zellen ≥ 1,75 m von Haus und Grenze (3,5 m Breite) und Durchgangszellen; Start an der Straße
+  const fireReach = () => {
+    if (reachCache) return reachCache;
+    const r = new Uint8Array(N);
+    const gateCell = new Uint8Array(N);
+    for (const ga of gates) for (const p of ga) { const i = Math.floor((p.x - x0) / cell), j = Math.floor((p.y - y0) / cell); for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const m = (j + dj) * nx + i + di; if (m >= 0 && m < N) gateCell[m] = 1; } }
+    const ok = (k: number) => (g[k] === 1 && dB[k] >= 1.75 && dE[k] >= 1.75) || (gateCell[k] && g[k] !== 0);
+    const q: number[] = [];
+    for (let k = 0; k < N; k++) if (ok(k) && streets.some((st) => segD(at(k), st.a, st.b) <= 4)) { r[k] = 1; q.push(k); }
+    for (let h = 0; h < q.length; h++) { const k = q[h], i = k % nx; for (const m of [i > 0 ? k - 1 : -1, i < nx - 1 ? k + 1 : -1, k - nx, k + nx]) if (m >= 0 && m < N && !r[m] && ok(m)) { r[m] = 1; q.push(m); } }
+    return (reachCache = r);
+  };
   let units = 0;
   const occ = new Uint8Array(N);
   const fits = (k: number, w: number, h: number) => { const i0 = k % nx, j0 = (k / nx) | 0, rw = Math.ceil(w / 2 / cell), rh = Math.ceil(h / 2 / cell); for (let dj = -rh; dj <= rh; dj++) for (let di = -rw; di <= rw; di++) { const i = i0 + di, j = j0 + dj; if (i < 0 || j < 0 || i >= nx || j >= ny) return false; const m = j * nx + i; if (g[m] !== 1 || occ[m] || garden[m] || dB[m] < 0.5) return false; } return true; };
@@ -339,7 +353,8 @@ export function freiraumPlan(
         // kürzeste Wegzelle zur Fassade: Zelle mit kleinstem Abstand zum fernen Punkt auf einem Weg, sonst Luftlinie zur nächsten Straße
         fire.push([far]);
         // Aufstellfläche 7 × 12 m vor der fernen Fassade (Bewegungsfläche), auf freier Fläche
-        { let best = -1, bd = Infinity; for (let k = 0; k < N; k++) { if (g[k] !== 1 || dB[k] < 3.5 || dB[k] > 9) continue; const d = Math.hypot(at(k).x - far.x, at(k).y - far.y); if (d < bd) { bd = d; best = k; } } if (best >= 0 && bd < 25) fireArea.push(at(best)); }
+        // nur Flächen, die über eine befahrbare Fläche (≥ 3,5 m breit, im Grundstück) oder einen Durchgang von der Straße erreichbar sind
+        { const reach = fireReach(); let best = -1, bd = Infinity; for (let k = 0; k < N; k++) { if (!reach[k] || dB[k] < 3.5 || dB[k] > 9 || dE[k] < 3.5) continue; const d = Math.hypot(at(k).x - far.x, at(k).y - far.y); if (d < bd) { bd = d; best = k; } } if (best >= 0 && bd < 25) fireArea.push(at(best)); else fireNo.push(far); }
       }
     }
   }
@@ -356,7 +371,7 @@ export function freiraumPlan(
         if (best >= 0) break;
         for (let k = 0; k < N; k++) {
           const kd = kindAt(k);
-          if (!(kd === 'mitte' || kd === 'rand' || kd === 'rest') || dB[k] < rx + 2 || (strict && dB[k] > rx + 8) || dE[k] < rx + 2) continue;
+          if (!(kd === 'mitte' || kd === 'rand' || kd === 'rest') || dB[k] < rx + 6 || (strict && (dB[k] > rx + 12 || sunH[k] >= 2)) || dE[k] < rx + 2) continue;
           const p = at(k);
           if (play && Math.hypot(play.c.x - p.x, play.c.y - p.y) < play.r + rx + 6) continue;
           if (swales.some((w) => Math.hypot(w.c.x - p.x, w.c.y - p.y) < w.rx + rx + 3)) continue;
@@ -365,7 +380,7 @@ export function freiraumPlan(
           for (const pa of paths) { for (const q of pa) if (Math.hypot(q.x - p.x, q.y - p.y) < rx + (strict ? 4 : 1.5)) { clash = true; break; } if (clash) break; }
           if (clash || gates.some((ga) => ga.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < rx + (strict ? 8 : 3)))) continue;
           // an der Fassade (Fallrohre), bevorzugt im Schatten
-          const sc = (sunH[k] < 2 ? 1 : 0) - 0.05 * (dB[k] - rx) + (kd === 'mitte' ? 0 : 0.3);
+          const sc = (sunH[k] < 2 ? 1 : 0) - 0.05 * (dB[k] - rx - 6) + (kd === 'mitte' ? 0 : 0.3);
           if (sc > bs) { bs = sc; best = k; }
         }
       }
@@ -375,7 +390,30 @@ export function freiraumPlan(
     }
   }
   for (const sw of swales) for (let i = trees.length - 1; i >= 0; i--) if (Math.hypot(trees[i].x - sw.c.x, trees[i].y - sw.c.y) < sw.rx + 1) trees.splice(i, 1);
-  const uses = { gardens, play: play ? Math.PI * play.r * play.r : 0, trees: trees.length, units, bins: svc.filter((x) => x.kind === 'muell').length, binsIn: indoorBins.length, bikes: 2 * units, fire: fire.length, swale: swales.reduce((t, w) => t + Math.PI * w.rx * w.ry, 0), swaleNeed: 0.1 * roof };
+  // Hofwege (Jury: Durchgänge enden im Rasen): vom Spielplatz bzw. der Mitte zu jedem Zugang und zu jedem Hofzugang an den
+  // Fassaden (= Hauseingang hofseitig); kürzeste Wege über freie Flächen, nicht durch Gärten, Mulden, Spielplatz
+  const hofWege: P[][] = [];
+  let terrace: { c: P; w: number; h: number } | null = null;
+  if (mitteId !== undefined) {
+    const blocked = (k: number) => g[k] !== 1 || garden[k] || swales.some((w) => Math.hypot(at(k).x - w.c.x, at(k).y - w.c.y) < w.rx + 0.5);
+    const hub = play ? play.c : (() => { let b = -1; for (let k = 0; k < N; k++) if (label[k] === mitteId && (b < 0 || dB[k] > dB[b])) b = k; return at(b); })();
+    // Gemeinschaftsfläche 10 × 6 m an der sonnigsten Seite des Spielplatzes
+    if (play) for (const [dx, dy] of [[0, -1], [1, 0], [-1, 0], [0, 1]]) { const c = { x: play.c.x + dx * (play.r + 7), y: play.c.y + dy * (play.r + 5) }; const i = Math.floor((c.x - x0) / cell), j = Math.floor((c.y - y0) / cell); const k = j * nx + i; if (k >= 0 && k < N && g[k] === 1 && dB[k] >= 6 && dE[k] >= 4 && sunH[k] >= 2) { terrace = { c, w: 10, h: 6 }; break; } }
+    const hi = Math.floor((hub.x - x0) / cell), hj = Math.floor((hub.y - y0) / cell);
+    const src = hj * nx + hi;
+    const par2 = new Int32Array(N).fill(-2);
+    if (src >= 0 && src < N) {
+      par2[src] = -1;
+      const q = [src];
+      for (let h = 0; h < q.length; h++) { const k = q[h], i = k % nx; for (const m of [i > 0 ? k - 1 : -1, i < nx - 1 ? k + 1 : -1, k - nx, k + nx]) if (m >= 0 && m < N && par2[m] === -2 && !blocked(m)) { par2[m] = k; q.push(m); } }
+      const targets: number[] = [];
+      for (const pa of paths) { const e = pa[pa.length - 1]; const i = Math.floor((e.x - x0) / cell), j = Math.floor((e.y - y0) / cell); targets.push(j * nx + i); }
+      const doors: P[] = [];
+      for (let k = 0; k < N; k++) if (g[k] === 1 && !garden[k] && dB[k] >= 1 && dB[k] <= 3 && (kindAt(k) === 'mitte' || kindAt(k) === 'rand') && doorCell(at(k))) { const p = at(k); if (doors.every((d) => Math.hypot(d.x - p.x, d.y - p.y) > 8)) { doors.push(p); targets.push(k); } }
+      for (const t of targets) { if (t < 0 || t >= N || par2[t] === -2) continue; const pa: P[] = []; for (let k = t; k >= 0; k = par2[k]) pa.push(at(k)); if (pa.length > 2) hofWege.push(pa); }
+    }
+  }
+  const uses = { gardens, play: play ? Math.PI * play.r * play.r : 0, trees: trees.length, units, bins: svc.filter((x) => x.kind === 'muell').length, binsIn: indoorBins.length, bikes: 2 * units, fire: fire.length, fireOk: fireArea.length, hofWege: hofWege.length, terrace: terrace ? 60 : 0, swale: swales.reduce((t, w) => t + Math.PI * w.rx * w.ry, 0), swaleNeed: 0.1 * roof };
 
   // Zeichnung
   const pad = 14, W = nx * cell + 2 * pad, Hh = ny * cell + 2 * pad + 40;
@@ -400,12 +438,15 @@ export function freiraumPlan(
   }
   for (let k = 0; k < N; k++) if (garden[k]) { const p = at(k); out.push(`<rect x="${X(p.x - cell / 2)}" y="${Y(p.y + cell / 2)}" width="${cell}" height="${cell}" fill="#c9b87a" fill-opacity="0.55"/>`); }
   if (play) out.push(`<circle cx="${X(play.c.x)}" cy="${Y(play.c.y)}" r="${play.r.toFixed(1)}" fill="#f2d98a" stroke="#a88a2a" stroke-width="0.3"/><text x="${X(play.c.x)}" y="${Y(play.c.y - play.r - 2)}" font-size="2.2" text-anchor="middle" font-family="sans-serif" fill="#123" stroke="#fff" stroke-width="0.4" paint-order="stroke">Spielplatz</text>`);
+  for (const pa of hofWege) out.push(`<polyline points="${pa.filter((_, i) => i % 2 === 0 || i === pa.length - 1).map((p) => `${X(p.x)},${Y(p.y)}`).join(' ')}" fill="none" stroke="#e8e2d2" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`);
+  if (terrace) out.push(`<rect x="${X(terrace.c.x - terrace.w / 2)}" y="${Y(terrace.c.y + terrace.h / 2)}" width="${terrace.w}" height="${terrace.h}" fill="#e8e2d2" stroke="#b9ae92" stroke-width="0.3"/><text x="${X(terrace.c.x)}" y="${Y(terrace.c.y)}" font-size="1.8" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" fill="#123">Gemeinschaft</text>`);
   for (const swale of swales) out.push(`<ellipse cx="${X(swale.c.x)}" cy="${Y(swale.c.y)}" rx="${swale.rx.toFixed(1)}" ry="${swale.ry.toFixed(1)}" fill="#9cc7d8" stroke="#4a8aa3" stroke-width="0.3"/><text x="${X(swale.c.x)}" y="${Y(swale.c.y)}" font-size="2" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" fill="#123">Mulde</text>`);
   for (const t of trees) out.push(`<circle cx="${X(t.x)}" cy="${Y(t.y)}" r="2.6" fill="#3f7a3a" fill-opacity="0.8" stroke="#2c5a28" stroke-width="0.2"/>`);
   for (const b of indoorBins) out.push(`<rect x="${X(b.x - 2)}" y="${Y(b.y + 1.5)}" width="4" height="3" fill="#8d8d8d" stroke="#fff" stroke-width="0.3"/><text x="${X(b.x)}" y="${Y(b.y)}" font-size="1.8" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" fill="#fff">M</text>`);
   for (const v of svc) out.push(`<rect x="${X(v.c.x - v.w / 2)}" y="${Y(v.c.y + v.h / 2)}" width="${v.w.toFixed(1)}" height="${v.h.toFixed(1)}" fill="${v.kind === 'muell' ? '#8d8d8d' : '#5b7fa6'}" stroke="#333" stroke-width="0.2"/><text x="${X(v.c.x)}" y="${Y(v.c.y)}" font-size="1.8" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" fill="#fff">${v.kind === 'muell' ? 'M' : 'R'}</text>`);
   for (const a of fireArea) out.push(`<rect x="${X(a.x - 6)}" y="${Y(a.y + 3.5)}" width="12" height="7" fill="none" stroke="#d0302a" stroke-width="0.4" stroke-dasharray="1 0.6"/><text x="${X(a.x)}" y="${Y(a.y)}" font-size="1.8" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" fill="#a01010">FW-Aufstellfläche</text>`);
   if (fire.length) for (const ga of gates) { const c = ga[(ga.length / 2) | 0]; out.push(`<text x="${X(c.x)}" y="${Y(c.y - 3)}" font-size="1.8" text-anchor="middle" font-family="sans-serif" fill="#a01010" stroke="#fff" stroke-width="0.4" paint-order="stroke">FW-Durchfahrt 3,5 × 3,5</text>`); }
+  for (const f of fireNo) out.push(`<text x="${X(f.x)}" y="${Y(f.y + 3)}" font-size="1.8" text-anchor="middle" font-family="sans-serif" fill="#a01010" stroke="#fff" stroke-width="0.4" paint-order="stroke">2. Rettungsweg baulich</text>`);
   for (const f of fire) out.push(`<circle cx="${X(f[0].x)}" cy="${Y(f[0].y)}" r="1.5" fill="none" stroke="#d0302a" stroke-width="0.5"/>`);
   out.push(`<polygon points="${pts(zone)}" fill="none" stroke="#666" stroke-width="0.4" stroke-dasharray="2 1"/>`);
   for (const s of streets) out.push(`<line x1="${X(s.a.x)}" y1="${Y(s.a.y)}" x2="${X(s.b.x)}" y2="${Y(s.b.y)}" stroke="#c00" stroke-width="1"/>`);
@@ -437,7 +478,7 @@ export function freiraumPlan(
   out.push(`<text x="${pad}" y="${(ny * cell + 2 * pad + 6).toFixed(1)}" font-size="${fs.toFixed(2)}" font-family="sans-serif">${foot1}</text>`);
   out.push(`<text x="${pad}" y="${(ny * cell + 2 * pad + 6 + fs * 1.4).toFixed(1)}" font-size="${fs.toFixed(2)}" font-family="sans-serif">${foot2}</text>`);
   out.push(`<text x="${pad}" y="${(ny * cell + 2 * pad + 6 + fs * 2.8).toFixed(1)}" font-size="${fs.toFixed(2)}" font-family="sans-serif">${foot3}</text>`);
-  const foot4 = `≈ ${uses.units} WE · Müll ${uses.bins}× außen${uses.binsIn ? ` + ${uses.binsIn}× Müllraum EG` : ''} (M) · ${uses.bikes} Rad, Besucher außen (R) · Mulden ${fmt(uses.swale)}/${fmt(uses.swaleNeed)} m²${uses.fire ? ` · FW: ${uses.fire}× > 50 m, Aufstellfläche` : ' · FW ≤ 50 m'}`;
+  const foot4 = `≈ ${uses.units} WE · Müll ${uses.bins}× außen${uses.binsIn ? ` + ${uses.binsIn}× Müllraum EG` : ''} (M) · ${uses.bikes} Rad, Besucher außen (R) · Mulden ${fmt(uses.swale)}/${fmt(uses.swaleNeed)} m²${uses.fire ? ` · FW: ${uses.fire}× > 50 m, ${uses.fireOk} Aufstellfl. erreichbar, ${uses.fire - uses.fireOk} baulich` : ' · FW ≤ 50 m'} · ${uses.hofWege} Hofwege${uses.terrace ? ', Gemeinschaftsfläche' : ''}`;
   out.push(`<text x="${pad}" y="${(ny * cell + 2 * pad + 6 + fs * 4.2).toFixed(1)}" font-size="${fs.toFixed(2)}" font-family="sans-serif">${foot4}</text>`);
   out.push(
     `<g font-size="${(fs * 0.85).toFixed(2)}" font-family="sans-serif" transform="translate(${pad},${(ny * cell + 2 * pad + 8 + fs * 5.2).toFixed(1)}) scale(${(fs / 3).toFixed(3)})">` +
