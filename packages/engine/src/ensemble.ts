@@ -646,7 +646,8 @@ function rowFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: number 
         if (nW > nMax && fr.length === 4) continue;
         if ((fr[1] - fr[0]) * (len - wB) < minPitch) continue;
         const LB = Math.min(depth - w - 0.2, (inp.target / f - len * w) / (nW * wB));
-        if (LB < LEG_MIN) continue;
+        // Flügel mindestens zwei Haustiefen (Jury 15.12.2026: sonst Stummel)
+        if (LB < Math.max(LEG_MIN, 2 * wB)) continue;
         const ta = tE + inward * 0.05, tb = ta + inward * w, ub = tb + inward * LB;
         const xs = fr.map((x) => s0 + x * (len - wB));
         const wingQ = (x: number) => rect(x, x + wB, Math.min(tb, ub), Math.max(tb, ub));
