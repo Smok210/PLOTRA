@@ -282,6 +282,7 @@ export function freiraumPlan(
   let sunTerrace: P | null = null;
   let terraceText = '';
   let southOpen: { c: P; r: number } | null = null;
+  let spitzC: P | null = null;
   let ringAt: { c: P; R: number } | null = null;
   const mSp = spaces.find((x) => x.kind === 'mitte');
   // Hauptachse und Streckung der Zone
@@ -723,6 +724,7 @@ export function freiraumPlan(
       for (let k = 0; k < N; k++) if (g[k] === 1 && dB[k] >= 3 && !reserve[k] && Math.hypot(at(k).x - v.x, at(k).y - v.y) < 24) { const p = at(k); cxT += p.x; cyT += p.y; nT++; reserve[k] = 1; noSwale[k] = 1; }
       const c = { x: cxT / nT, y: cyT / nT };
       for (let k = 0; k < N; k++) { if (!reserve[k] || Math.hypot(at(k).x - c.x, at(k).y - c.y) > 9) continue; const p = at(k); if (dB[k] >= 3 && dE[k] >= 2 && ideaTrees.every((q) => Math.hypot(q.x - p.x, q.y - p.y) >= 6)) ideaTrees.push(p); }
+      spitzC = c;
       ideaLabels.push({ p: { x: c.x, y: c.y - 4 }, t: 'Spitzgarten' });
       extras.push(`In der spitzen Ecke (${fmt0(bestA)} m²) ein Spitzgarten mit Baumgruppe und Bank – die Restfläche wird zum Aussichtsort.`);
       ideaTitle += ' + Spitzgarten';
@@ -745,10 +747,10 @@ export function freiraumPlan(
       // Rundhof: der Baumring bleibt geschlossen (Jury B, R9: Ring schloss nur ~45 % des Umfangs), die Öffnung liegt außerhalb des Rings
       if (ideaKind !== 'rund') for (let i = ideaTrees.length - 1; i >= 0; i--) if (Math.hypot(ideaTrees[i].x - c.x, ideaTrees[i].y - c.y) < Math.min(openLen / 2, 14)) ideaTrees.splice(i, 1);
       for (let k = 0; k < N; k++) if (label[k] === mitteId && Math.hypot(at(k).x - c.x, at(k).y - c.y) < Math.min(openLen / 2, 14)) reserve[k] = 1;
-      for (let k = 0; k < N; k++) if (Math.hypot(at(k).x - c.x, at(k).y - c.y) < 14) noSwale[k] = 1;
+      for (let k = 0; k < N; k++) if (Math.hypot(at(k).x - c.x, at(k).y - c.y) < Math.max(14, Math.min(openLen / 2 + 4, 24))) noSwale[k] = 1; /* ganze Öffnung frei (raute, Jury B R13) */
       ideaLabels.push({ p: { x: c.x, y: c.y + 3 }, t: 'Südöffnung' });
       southOpen = { c, r: Math.min(openLen / 2, 14) };
-      extras.push(`Die Mitte öffnet sich auf ${fmt0(openLen)} m nach Süden: dort keine Bäume, nur flache Mulden, damit Sonne und Blick tief in den Hof reichen.`);
+      extras.push(`Die Mitte öffnet sich auf ${fmt0(openLen)} m nach Süden: dort keine Bäume und keine Mulden, damit Sonne und Blick tief in den Hof reichen.`);
     }
   }
   if (extras.length) ideaText.push(...extras);
@@ -964,6 +966,7 @@ export function freiraumPlan(
     for (let k = 0; k < N; k++) {
       if (!need(k) || occ[k] || onPath[k] || garden[k] || !fits(k, w, h)) continue;
       const p = at(k);
+      if (spitzC && Math.hypot(p.x - spitzC.x, p.y - spitzC.y) < 16) continue; // Müll/Rad nicht in den Spitzgarten (raute, Jury B R13)
       const dh = Math.min(...hq.flatMap((q) => q.map((a, i) => segD(p, a, q[(i + 1) % q.length]))));
       if (dh > 30 || dh < 1.5) continue;
       const ds = Math.min(...streets.map((st) => segD(p, st.a, st.b)), 1e6);
