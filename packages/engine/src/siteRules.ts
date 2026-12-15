@@ -507,7 +507,7 @@ const FIREWALL_REACH = 1.5;
 /** E7: Mitten einer Punkthaus-Familie auf einer Linie bis so viel (m) Versatz */
 const FAMILY_TOL = 1.5;
 /** E8: Häuser mit weniger Grundfläche (m²) sind zu klein für ein Ensemble */
-const SMALL_HOUSE = 250;
+const SMALL_HOUSE = 320;
 /** C9: weiter als dies (m) von jeder Zonenkante steht ein Haus in der Mitte */
 const ISLAND_REACH = 15;
 /** C11: frei, aber weiter als so viel (m) vom nächsten Haus */
@@ -715,7 +715,7 @@ export function siteTerms(buildings: readonly SiteBuilding[], floors: readonly n
   if (buildings.length > 1) {
     const sorted = [...floors].sort((x, y) => x - y);
     // unterer Median: bei zwei Gebäuden zählt das niedrigere als Grundhöhe
-    const med = sorted[(sorted.length - 1) >> 1];
+    const med = sorted.length === 2 ? sorted[0] : sorted[sorted.length >> 1];
     let highs = 0;
     buildings.forEach((b, i) => {
       if (floors[i] < med + HIGH_POINT_EXTRA) return;
@@ -831,7 +831,8 @@ export function siteTerms(buildings: readonly SiteBuilding[], floors: readonly n
   if (buildings.length >= 2) {
     const areas = quads.map((qs) => qs.reduce((s0, q) => s0 + Math.abs(polygonArea(q)), 0));
     const sorted = [...areas].sort((a, b) => a - b);
-    const med = sorted[sorted.length >> 1];
+    // zwei Häuser (15.12.2026): Median wäre das größere – ein üblicher Riegel neben einem großen Winkel galt als zu klein
+    const med = sorted[(sorted.length - 1) >> 1];
     // Köpfe (Vielecke) sind Türme: kleine Grundfläche ist dort gewollt
     const small = areas.filter((a, i) => buildings[i].shape !== 'polygon' && a < Math.max(SMALL_HOUSE, 0.4 * med)).length;
     add('E8', small / Math.max(1, buildings.length - 1));
