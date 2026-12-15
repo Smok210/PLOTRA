@@ -1326,18 +1326,23 @@ export function freiraumPlan(
     if (have < 0.55 * need) {
       const wp: P[] = [...hofWege.flat(), ...ideaPaths.flatMap((ip) => ip.pts)];
       const cand: { k: number; d: number }[] = [];
+      /* zweiter, weiterer Durchgang für kleine Höfe (Jury B R16, baulücke: Mulden unter 18 %): näher an Haus und Weg */
+      for (const loose of [false, true]) {
+      if (loose && cand.length * cell * cell >= 40) break;
       for (let k = 0; k < N; k++) {
         const kd = kindAt(k);
-        if (g[k] !== 1 || !(kd === 'mitte' || kd === 'rand' || kd === 'rest') || onPath[k] || paved[k] || garden[k] || reserve[k] || noSwale[k] || dB[k] < 2.5 || dE[k] < 1.5) continue;
+        if (g[k] !== 1 || !(kd === 'mitte' || kd === 'rand' || kd === 'rest') || onPath[k] || paved[k] || garden[k] || reserve[k] || noSwale[k] || dB[k] < (loose ? 1.5 : 2.5) || dE[k] < (loose ? 1 : 1.5)) continue;
+        if (loose && cand.some((c) => c.k === k)) continue;
         const p = at(k);
         let d = Infinity; for (const q of wp) { const e = Math.hypot(q.x - p.x, q.y - p.y); if (e < d) d = e; }
-        if (d < 2 || d > 6) continue;
+        if (d < (loose ? 1.5 : 2) || d > (loose ? 9 : 6)) continue;
         if (play && Math.hypot(play.c.x - p.x, play.c.y - p.y) < play.r + 2) continue;
         if (swales.some((w) => ((p.x - w.c.x) / (w.rx + 1)) ** 2 + ((p.y - w.c.y) / (w.ry + 1)) ** 2 <= 1)) continue;
         if (beds.some((b) => Math.hypot(b.x - p.x, b.y - p.y) < 2.5) || trees.some((t) => Math.hypot(t.x - p.x, t.y - p.y) < 2) || inFW(p, 7.5, 5)) continue;
         if (address && Math.hypot(address.x - p.x, address.y - p.y) < 8) continue;
         if (terrace && Math.abs(terrace.c.x - p.x) < terrace.w / 2 + 1.5 && Math.abs(terrace.c.y - p.y) < terrace.h / 2 + 1.5) continue;
         cand.push({ k, d: sunH[k] });
+      }
       }
       cand.sort((a, b) => a.d - b.d); // zuerst im Schatten – dort wächst ohnehin kein Rasen
       // als zusammenhängendes Band wachsen lassen (nicht verstreute Zellen)
