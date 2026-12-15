@@ -15,8 +15,9 @@ export function withCoreMoves(v: FpVariant): FpVariant {
   const parts = parseFpModel(v) ?? [];
   const steps = parts.flatMap((p) => (p.coreMoves ?? []).map((m) => ({ frame: p.frame, ...m })));
   if (!steps.length) return v;
-  const move = (poly: PtM[], shaft: boolean): PtM[] => {
-    if (!poly.length) return poly;
+  /** Versatz einer Fläche nach den Schritten, deren Kasten ihr Schwerpunkt trifft */
+  const shiftOf = (poly: PtM[], shaft: boolean): [number, number] => {
+    if (!poly.length) return [0, 0];
     let c: PtM = { x: poly.reduce((s, q) => s + q.x, 0) / poly.length, y: poly.reduce((s, q) => s + q.y, 0) / poly.length };
     let dx = 0, dy = 0;
     for (const st of steps) {
@@ -27,7 +28,29 @@ export function withCoreMoves(v: FpVariant): FpVariant {
       dx += q.x - o.x; dy += q.y - o.y;
       c = { x: c.x + q.x - o.x, y: c.y + q.y - o.y };
     }
-    return dx || dy ? poly.map((q) => ({ x: Math.round((q.x + dx) * 10000) / 10000, y: Math.round((q.y + dy) * 10000) / 10000 })) : poly;
+    return [dx, dy];
+  };
+  const apply = (poly: PtM[], [dx, dy]: [number, number]): PtM[] =>
+    (dx || dy) && poly.length ? poly.map((q) => ({ x: Math.round((q.x + dx) * 10000) / 10000, y: Math.round((q.y + dy) * 10000) / 10000 })) : poly;
+  const move = (poly: PtM[], shaft: boolean): PtM[] => apply(poly, shiftOf(poly, shaft));
+  // ein Treppenhaus wandert als Ganzes (Treppe, Podest, Aufzug): einzeln geprüft blieb ein Teil, dessen Schwerpunkt knapp außerhalb
+  // des Kastens lag, stehen – der Kern riss in zwei Hälften (Nutzer 14.12.2026, Darmstadt)
+  const coreShift = (c: { stair: PtM[]; landing: PtM[]; lift?: PtM[] }): [number, number] => {
+    const all = [shiftOf(c.stair, false), shiftOf(c.landing, false), ...(c.lift ? [shiftOf(c.lift, false)] : [])];
+    return all.reduce((a, b) => (Math.hypot(b[0], b[1]) > Math.hypot(a[0], a[1]) ? b : a), [0, 0] as [number, number]);
+  };
+  const coreShifts = (v.cores ?? []).map(coreShift);
+  /** Podestfläche der Erschließung: mit dem Treppenhaus, an dem sie liegt */
+  const landingShift = (poly: PtM[]): [number, number] => {
+    const own = shiftOf(poly, false);
+    if (own[0] || own[1] || !poly.length) return own;
+    const c = { x: poly.reduce((s, q) => s + q.x, 0) / poly.length, y: poly.reduce((s, q) => s + q.y, 0) / poly.length };
+    let best: [number, number] = [0, 0], bd = 1.5;
+    (v.cores ?? []).forEach((k, i) => {
+      const d = Math.min(...[...k.stair, ...k.landing, ...(k.lift ?? [])].map((q) => Math.hypot(q.x - c.x, q.y - c.y)));
+      if (d < bd) { bd = d; best = coreShifts[i]!; }
+    });
+    return best;
   };
   // Kernwände aus dem Modell (an der neuen Lage); die übrigen Wände der Variante bleiben (Fassade, Trennwände – die EG-Ableitung
   // liest daraus nur Kern und Schacht)
@@ -38,9 +61,9 @@ export function withCoreMoves(v: FpVariant): FpVariant {
   const out: FpVariant = {
     ...v,
     walls,
-    cores: (v.cores ?? []).map((c) => ({ ...c, stair: move(c.stair, false), landing: move(c.landing, false), ...(c.lift ? { lift: move(c.lift, false) } : {}) })),
+    cores: (v.cores ?? []).map((c, i) => ({ ...c, stair: apply(c.stair, coreShifts[i]!), landing: apply(c.landing, coreShifts[i]!), ...(c.lift ? { lift: apply(c.lift, coreShifts[i]!) } : {}) })),
     shafts: (v.shafts ?? []).map((s) => move(s, true)),
-    circulation: (v.circulation ?? []).map((c) => (c.kind === 'LANDING' ? { ...c, polygon: move(c.polygon, false) } : c))
+    circulation: (v.circulation ?? []).map((c) => (c.kind === 'LANDING' ? { ...c, polygon: apply(c.polygon, landingShift(c.polygon)) } : c))
   };
   shifted.set(v, out);
   return out;

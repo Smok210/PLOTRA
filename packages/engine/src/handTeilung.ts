@@ -62,7 +62,8 @@ export function unitTypeForArea(nia: number): UnitType {
 }
 
 /** Felder als Vorgabe des Nutzers markieren: Machbarkeit (fit) der geänderten Felder und Ersatzteilungen (alt) entfallen */
-export function markUserFields(t: Teilung, ids: readonly string[]): Teilung {
+export function markUserFields(t0: Teilung, ids: readonly string[]): Teilung {
+  const t = tidyTeilungFields(t0);
   const changed = new Set(ids);
   const { alt: _alt, ...rest } = t as Teilung & { alt?: unknown };
   void _alt;
@@ -297,6 +298,217 @@ function clipSafe(op: 'intersection' | 'difference', subject: PcPoly, tool: PcPo
     }
   }
   throw last;
+}
+/** Splitter: Kachel unter dieser Fläche (m²) bzw. schmaler als SLIVER_WIDTH (m) */
+const SLIVER_AREA = 1;
+const SLIVER_WIDTH = 0.35;
+/** abgetrenntes Stück einer Wohnung unter dieser Fläche (m²) wandert zur Nachbarwohnung */
+const STRAY_AREA = 6;
+/** Länge des Rands von `r`, der höchstens `tol` von einer Kante von `q` entfernt liegt (Berührung längs einer Kante) */
+function contactLen(r: readonly TeilungPt[], q: readonly TeilungPt[], tol = 0.03): number {
+  let len = 0;
+  for (let i = 0; i < r.length; i++) {
+    const a = r[i]!, b = r[(i + 1) % r.length]!;
+    const l = Math.hypot(b.x - a.x, b.y - a.y);
+    if (l < EPS) continue;
+    const n = Math.max(2, Math.ceil(l / 0.1));
+    let hit = 0;
+    for (let k = 0; k < n; k++) {
+      const s = (k + 0.5) / n;
+      const p = { x: a.x + (b.x - a.x) * s, y: a.y + (b.y - a.y) * s };
+      for (let j = 0; j < q.length; j++) if (dSeg(p, q[j]!, q[(j + 1) % q.length]!) <= tol) { hit++; break; }
+    }
+    len += (l * hit) / n;
+  }
+  return len;
+}
+/** Punkte bis 1 cm zusammenlegen, Punkte auf einer Geraden weglassen */
+function tidyRing(r: readonly TeilungPt[]): TeilungPt[] {
+  let pts = r.filter((p, i) => { const q = r[(i + 1) % r.length]!; return Math.hypot(q.x - p.x, q.y - p.y) > 0.01; });
+  for (let pass = 0; pass < 3 && pts.length > 3; pass++) {
+    const cur = pts;
+    pts = cur.filter((p, i) => {
+      const a = cur[(i + cur.length - 1) % cur.length]!, c = cur[(i + 1) % cur.length]!;
+      const l = Math.hypot(c.x - a.x, c.y - a.y);
+      return l < EPS || Math.abs((c.x - a.x) * (p.y - a.y) - (c.y - a.y) * (p.x - a.x)) / l > 0.005;
+    });
+  }
+  return pts;
+}
+/**
+ * Splitter aufräumen (Nutzer 14.12.2026, Darmstadt Haus 3: „komische Ecken beim Verschieben, Löcher im Grundriss“): Flächenrechnungen
+ * (Grenze ziehen an der schiefen Ecke, Schnittlinie) ließen Reststücke ab 0,02 m² stehen – 10 cm breite Streifen, Dreiecke von
+ * Zentimetern, doppelte Punkte. Die Volumen nehmen je Wohnung nur ihr größtes Stück, der Rest fiel als Loch heraus. Jetzt geht jede
+ * Kachel unter SLIVER_AREA bzw. schmaler als SLIVER_WIDTH an die Kachel (welcher Wohnung auch immer) mit der längsten gemeinsamen
+ * Kante; berührt sie keine, bleibt sie. Die Fläche aller Wohnungen zusammen bleibt gleich.
+ */
+/** zusammengelegte Kachel hat die Fläche der Teile (sonst stimmt der Ring nicht: Zacke, Selbstschnitt) */
+function sameArea(ring: readonly TeilungPt[], u: PcPoly[]): boolean {
+  const a = u.reduce((s, pg) => s + pg.reduce((t, r, i) => t + (i ? -1 : 1) * Math.abs(signedArea(r.slice(0, -1).map(([x, y]) => ({ x, y })))), 0), 0);
+  return Math.abs(Math.abs(signedArea(ring)) - a) <= 0.05 + 0.002 * a;
+}
+/** Splitter mit einer Nachbarkachel zu einer Kachel vereinigen; null, wenn daraus nicht genau ein sauberer Ring wird */
+function mergeSliver(target: TeilungPt[], sl: TeilungPt[]): TeilungPt[] | null {
+  try {
+    // Ecken des Splitters bis 2 cm auf Ecken bzw. Kanten der Nachbarkachel rücken (sonst trennt eine Haarfuge beide Stücke)
+    const snapped = sl.map((p) => {
+      let bestP = p, bd = 0.02;
+      for (const q of target) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; bestP = q; } }
+      if (bestP !== p) return bestP;
+      for (let j = 0; j < target.length; j++) {
+        const a = target[j]!, c = target[(j + 1) % target.length]!;
+        const vx = c.x - a.x, vy = c.y - a.y, l2 = vx * vx + vy * vy;
+        if (l2 < EPS) continue;
+        const tt = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / l2));
+        const q = { x: a.x + tt * vx, y: a.y + tt * vy };
+        const d = Math.hypot(q.x - p.x, q.y - p.y);
+        if (d < bd) { bd = d; bestP = { x: round(q.x), y: round(q.y) }; }
+      }
+      return bestP;
+    });
+    const sl2 = validRings([snapped]).length ? snapped : sl;
+    // Ecken des Splitters, die auf einer Kante der Nachbarkachel liegen, dort als Punkt einfügen (T-Stoß ohne Haarfuge)
+    const tj: TeilungPt[] = [];
+    for (let j = 0; j < target.length; j++) {
+      const a = target[j]!, c = target[(j + 1) % target.length]!;
+      tj.push(a);
+      const vx = c.x - a.x, vy = c.y - a.y, l2 = vx * vx + vy * vy;
+      if (l2 < EPS) continue;
+      const on = sl2.map((p) => ({ p, t: ((p.x - a.x) * vx + (p.y - a.y) * vy) / l2 }))
+        .filter(({ p, t }) => t > 1e-6 && t < 1 - 1e-6 && Math.abs((p.x - a.x) * vy - (p.y - a.y) * vx) / Math.sqrt(l2) < 1e-3)
+        .sort((x, y) => x.t - y.t);
+      for (const { t } of on) tj.push({ x: round(a.x + t * vx), y: round(a.y + t * vy) });
+    }
+    const u = polygonClipping.union(pcOf(tj), pcOf(sl2));
+    if (u.length !== 1 || u[0]!.length !== 1) return null;
+    const ring = tidyRing(despike(ringsFrom(u, 0)[0] ?? []));
+    return ring.length >= 3 && sameArea(ring, u as unknown as PcPoly[]) ? ring : null;
+  } catch {
+    return null;
+  }
+}
+export function tidyTeilungFields(t: Teilung): Teilung {
+  const fields = t.fields.map((f) => ({ ...f, rects: validRings(f.rects.map(tidyRing)) }));
+  let changed = fields.some((f, i) => f.rects.length !== t.fields[i]!.rects.length || f.rects.some((r, k) => r.length !== t.fields[i]!.rects[k]!.length));
+  /** Splitter, die bleiben müssen (ohne Nachbarn bzw. nicht zu einer Kachel vereinbar) */
+  const stuck = new Set<TeilungPt[]>();
+  /** Kachel ohne Kante zum Hauptteil ihrer Wohnung (größte Kachel und was daran hängt) und kleiner als STRAY_AREA */
+  const strays = (rs: readonly TeilungPt[][]): Set<number> => {
+    const out = new Set<number>();
+    if (rs.length < 2) return out;
+    let main = 0;
+    rs.forEach((r, k) => { if (Math.abs(signedArea(r)) > Math.abs(signedArea(rs[main]!))) main = k; });
+    const seen = new Set([main]);
+    for (let grew = true; grew;) {
+      grew = false;
+      rs.forEach((r, k) => { if (!seen.has(k) && [...seen].some((j) => contactLen(r, rs[j]!) > 0.3)) { seen.add(k); grew = true; } });
+    }
+    // Kacheln jenseits der Fuge am Eckabschnitt (0,5 m) gehören dazu, wenn sie groß sind; nur kleine, abgetrennte Stücke wandern
+    // abgetrennte schmale Streifen ebenso, gleich welcher Größe (Streifen jenseits der Fuge nach dem Verschieben: Darmstadt Haus 1,
+    // 14.12.2026 – 6,6 m² fielen als Loch aus den Volumen)
+    rs.forEach((r, k) => { if (!seen.has(k) && (Math.abs(signedArea(r)) < STRAY_AREA || ringMinWidth(r) < 1.2)) out.add(k); });
+    return out;
+  };
+  for (let guard = 0; guard < 60; guard++) {
+    let fi = -1, ri = -1;
+    for (let i = 0; i < fields.length && fi < 0; i++) {
+      const away = strays(fields[i]!.rects);
+      for (let k = 0; k < fields[i]!.rects.length; k++) {
+        const r = fields[i]!.rects[k]!;
+        if (stuck.has(r)) continue;
+        if (Math.abs(signedArea(r)) < SLIVER_AREA || ringMinWidth(r) < SLIVER_WIDTH || away.has(k)) { fi = i; ri = k; break; }
+      }
+    }
+    if (fi < 0) break;
+    const sl = fields[fi]!.rects[ri]!;
+    // Nachbarkacheln nach Vorrang: dieselbe Wohnung zuerst (ein absichtlich verschobener schmaler Streifen bleibt bei ihr), dann die
+    // längste gemeinsame Kante; die erste, mit der sich der Splitter sauber zu einer Kachel vereinigt
+    const cands: { i: number; q: TeilungPt[]; score: number }[] = [];
+    for (let i = 0; i < fields.length; i++)
+      for (let k = 0; k < fields[i]!.rects.length; k++) {
+        const q = fields[i]!.rects[k]!;
+        if ((i === fi && k === ri) || Math.abs(signedArea(q)) < SLIVER_AREA || stuck.has(q)) continue;
+        const len = contactLen(sl, q);
+        if (len > 0.05) cands.push({ i, q, score: len + (i === fi && len > 0.3 ? 1000 : 0) });
+      }
+    cands.sort((x, y) => y.score - x.score);
+    stuck.add(sl);
+    if (!cands.length) continue; // ohne Nachbarn: bleibt bei ihrer Wohnung
+    let pick = cands[0]!, ring: TeilungPt[] | null = null;
+    for (const c of cands) {
+      ring = mergeSliver(c.q, sl);
+      if (ring) { pick = c; break; }
+    }
+    fields[fi] = { ...fields[fi]!, rects: fields[fi]!.rects.filter((_, k) => k !== ri) };
+    changed = true;
+    // Index erst nach dem Entfernen (dieselbe Wohnung: die Kacheln dahinter rücken auf)
+    const ti = pick.i, tk = fields[ti]!.rects.indexOf(pick.q);
+    const rects = [...fields[ti]!.rects];
+    rects.splice(tk, 1, ...(ring ? [ring] : [pick.q, sl]).filter((r) => r.length >= 3));
+    fields[ti] = { ...fields[ti]!, rects };
+  }
+  // Vieleck-Kacheln derselben Wohnung, die längs einer Kante aneinanderliegen, zu einer Kachel (Stücke aus Flächenrechnungen; nahezu
+  // deckungsgleiche Kanten brachten polygon-clipping beim Bauen der Volumen zum Abbruch – Darmstadt Haus 1, Eckabschnitt). Rechteckige
+  // Kacheln bleiben, wie sie sind (die Kachelrechnung braucht sie).
+  const isRect = (r: readonly TeilungPt[]): boolean => r.length === 4 && r.every((p, i) => {
+    const a = r[(i + 3) % 4]!, c = r[(i + 1) % 4]!;
+    const ux = a.x - p.x, uy = a.y - p.y, vx = c.x - p.x, vy = c.y - p.y;
+    return Math.abs(ux * vx + uy * vy) <= 1e-3 * Math.hypot(ux, uy) * Math.hypot(vx, vy);
+  });
+  for (let i = 0; i < fields.length; i++) {
+    let rs = fields[i]!.rects;
+    for (let again = true, guard = 0; again && guard < 20; guard++) {
+      again = false;
+      outer: for (let a = 0; a < rs.length; a++)
+        for (let c = a + 1; c < rs.length; c++) {
+          if (isRect(rs[a]!) && isRect(rs[c]!)) continue;
+          if (contactLen(rs[a]!, rs[c]!) < 0.3) continue;
+          try {
+            const u = polygonClipping.union(pcOf(rs[a]!), pcOf(rs[c]!));
+            if (u.length !== 1 || u[0]!.length !== 1) continue;
+            const ring = tidyRing(despike(ringsFrom(u, 0)[0] ?? []));
+            if (ring.length < 3 || !sameArea(ring, u as unknown as PcPoly[])) continue;
+            rs = [...rs.slice(0, a), ring, ...rs.slice(a + 1, c), ...rs.slice(c + 1)];
+            again = changed = true;
+            break outer;
+          } catch {
+            /* bleiben getrennt */
+          }
+        }
+    }
+    if (rs !== fields[i]!.rects) fields[i] = { ...fields[i]!, rects: rs };
+  }
+  return changed ? { ...t, fields } : t;
+}
+/**
+ * Teilung nach einer Bearbeitung noch stimmig (Nutzer 14.12.2026, Darmstadt: Wohnungen wuchsen ineinander, Fläche ging verloren –
+ * Löcher bis 37 m²): keine Fläche geht verloren, keine zwei Wohnungen überdecken sich, Kerne bleiben frei.
+ */
+export function teilungConsistent(before: Teilung, after: Teilung, tol = 0.1): boolean {
+  const pcs = (rs: readonly TeilungPt[][]): PcPoly[] => validRings(rs).map(pcOf);
+  const area = (mp: PcPoly[]): number => mp.reduce((s, pg) => s + pg.reduce((a, r, i) => a + (i ? -1 : 1) * Math.abs(signedArea(r.slice(0, -1).map(([x, y]) => ({ x, y })))), 0), 0);
+  try {
+    const covered = (t: Teilung) => {
+      const own = t.fields.map((f) => { const p = pcs(f.rects); return p.length ? polygonClipping.union(...(p as unknown as [PcPoly, ...PcPoly[]])) : []; });
+      const all = own.filter((m) => m.length);
+      return { own, all, ownA: own.reduce((s, m) => s + area(m), 0), unionA: all.length ? area(polygonClipping.union(...(all as unknown as [PcPoly, ...PcPoly[]]))) : 0 };
+    };
+    const { all, ownA, unionA } = covered(after);
+    // keine Überdeckung zwischen Wohnungen
+    if (ownA - unionA > tol) return false;
+    // keine Fläche verloren (Loch)
+    if (unionA < covered(before).unionA - tol) return false;
+    // Zuwachs ist erlaubt (Streifen und Fuge am Eckabschnitt werden mit aufgefüllt)
+    const cores = pcs([...after.cores.map((c) => c.rect), ...(after.galleries ?? []).map((g) => g.rect)]);
+    if (cores.length && all.length) {
+      const hit = area(polygonClipping.intersection(polygonClipping.union(...(all as unknown as [PcPoly, ...PcPoly[]])), polygonClipping.union(...(cores as [PcPoly, ...PcPoly[]]))));
+      const hit0 = (() => { const o = before.fields.map((f) => pcs(f.rects)).flat(); return o.length ? area(polygonClipping.intersection(polygonClipping.union(...(o as [PcPoly, ...PcPoly[]])), polygonClipping.union(...(cores as [PcPoly, ...PcPoly[]])))) : 0; })();
+      if (hit - hit0 > tol) return false;
+    }
+  } catch {
+    return false;
+  }
+  return true;
 }
 /** Zahl der getrennten Stücke einer Fläche (Kacheln, die sich nur in einem Punkt berühren, zählen getrennt) */
 const pointInRing = (q: TeilungPt, r: readonly TeilungPt[]): boolean => {
@@ -1152,6 +1364,33 @@ function cleanRing(r: TeilungPt[]): TeilungPt[] {
   }
   return pts;
 }
+/**
+ * Zacken ohne Breite aus einem Ring nehmen: der Rand läuft zu einer alten Volumenkante und auf demselben Weg zurück (Darmstadt Haus 3,
+ * 14.12.2026: die Wohnung zerfiel dort in der Grundrissansicht in drei Stücke, dazwischen 10 m² Loch)
+ */
+function despike(r0: TeilungPt[]): TeilungPt[] {
+  let r = r0;
+  for (let guard = 0; guard < 4 * r0.length + 8 && r.length > 3; guard++) {
+    // Punkte unter 1 cm zusammenlegen
+    const m: TeilungPt[] = [];
+    for (const p of r) if (!m.length || Math.hypot(p.x - m[m.length - 1]!.x, p.y - m[m.length - 1]!.y) >= 0.01) m.push(p);
+    while (m.length > 1 && Math.hypot(m[0]!.x - m[m.length - 1]!.x, m[0]!.y - m[m.length - 1]!.y) < 0.01) m.pop();
+    // Spitze: Vorgänger und Nachfolger fallen zusammen oder der Rand kehrt um (Richtungen fast entgegengesetzt, kaum Fläche)
+    let cut = -1;
+    for (let i = 0; i < m.length && cut < 0; i++) {
+      const a = m[(i + m.length - 1) % m.length]!, p = m[i]!, c = m[(i + 1) % m.length]!;
+      const ux = p.x - a.x, uy = p.y - a.y, vx = c.x - p.x, vy = c.y - p.y;
+      const lu = Math.hypot(ux, uy), lv = Math.hypot(vx, vy);
+      if (lu < 1e-9 || lv < 1e-9) { cut = i; break; }
+      const dot = (ux * vx + uy * vy) / (lu * lv);
+      const crossH = Math.abs(ux * vy - uy * vx) / Math.max(lu, lv);
+      if (dot < -0.99 && crossH < 0.01) cut = i;
+    }
+    if (cut < 0) return m.length >= 3 ? m : r0;
+    r = [...m.slice(0, cut), ...m.slice(cut + 1)];
+  }
+  return r.length >= 3 ? r : r0;
+}
 function keepUnitShapes(b: Building, blockIndex: number, tiles: readonly TeilungPt[][][], outline: [number, number][][]): Shaped[] | null {
   const det = b.detailing as DetailedDetailing;
   const apts = (det.meshDatas ?? []).filter((m) => m.properties.blockIndex === blockIndex && m.properties.type === 'apartment' && m.mesh?.positions?.length);
@@ -1183,19 +1422,18 @@ function keepUnitShapes(b: Building, blockIndex: number, tiles: readonly Teilung
     }
     const shell: MP = outline.flatMap((r) => mpOfRingXY(r));
     const all: MP = polygonClipping.union(...(old as [MP, ...MP[]]));
-    return tiles.map((_, i): Shaped => {
-      if (!own[i]!.length) return null;
-      try {
-      const others = own.filter((m, j) => j !== i && m.length);
+    /** Form einer Wohnung; `own0` sind die Kacheln (beim Wiederholen um Zehntelmillimeter versetzt) */
+    const shapeOne = (i: number, own0: MP[]): Shaped => {
+      const others = own0.filter((m, j) => j !== i && m.length);
       const mine: MP = base[i]!.length ? polygonClipping.union(...(base[i]! as [MP, ...MP[]])) : [];
       // neu = (eigene bisherige − Kacheln der übrigen) ∪ (eigene Kacheln ∩ übrige bisherige), gerechnet nur mit Differenzen:
       // alle bisherigen − Kacheln der übrigen − (übrige bisherige − eigene Kacheln); eine Vereinigung aneinanderstoßender Stücke
       // gerät polygon-clipping bei fast deckungsgleichen Kanten in zwei Teile
       const foreign = old.filter((_, oi) => !baseIdx[i]!.includes(oi));
       let m: MP;
-      if (!mine.length) m = own[i]!;
+      if (!mine.length) m = own0[i]!;
       else {
-        const rest: MP = foreign.length ? polygonClipping.difference(polygonClipping.union(...(foreign as [MP, ...MP[]])), own[i]!) : [];
+        const rest: MP = foreign.length ? polygonClipping.difference(polygonClipping.union(...(foreign as [MP, ...MP[]])), own0[i]!) : [];
         m = polygonClipping.difference(all, ...others, ...(rest.length ? [rest] : []));
       }
       m = polygonClipping.intersection(m, shell);
@@ -1205,14 +1443,37 @@ function keepUnitShapes(b: Building, blockIndex: number, tiles: readonly Teilung
         const pieces = m.map((pg) => [pg[0]!.map(([x, y]) => [cm(x), cm(y)] as [number, number])]).filter((pg) => Math.abs(signedArea(pg[0]!.slice(0, -1).map(([x, y]) => ({ x, y })))) > 0.01);
         if (pieces.length > 1) m = polygonClipping.union(...(pieces.map((pg) => [pg]) as [MP, ...MP[]]));
       }
+      // weiter in Stücken (Haarfuge zwischen alter Volumenkante und neuer Kachelkante): nur das größte zu nehmen ließ den Rest als Loch
+      // stehen (Nutzer 14.12.2026, Darmstadt Haus 3: 6 m² nach dem zweiten Verschieben) – dann gelten die Kacheln der Wohnung selbst
+      if (m.filter((pg) => mpArea([pg]) > 0.2).length > 1) {
+        const tilesM = polygonClipping.intersection(own0[i]!, shell);
+        const one = (x: MP): boolean => x.filter((pg) => mpArea([pg]) > 0.2).length === 1;
+        // die Kacheln verbinden die Stücke; ohne Flächenverlust (Kacheln reichen nicht überall bis an den Umriss)
+        const joined = polygonClipping.union(m, tilesM);
+        if (one(tilesM) && mpArea(tilesM) >= mpArea(m) - 0.2) m = tilesM;
+        else if (one(joined)) m = polygonClipping.difference(joined, ...others);
+      }
       // kaum verändert (Zentimeter zwischen Kachel- und Volumenkante): die bisherige Form bleibt
       const one0 = baseIdx[i]!.length === 1 ? baseIdx[i]![0]! : -1;
       if (one0 >= 0 && Math.abs(mpArea(m) - oldA[one0]!) < 0.5) {
-        let d = Infinity;
-        try { d = mpArea(polygonClipping.difference(m, mine)) + mpArea(polygonClipping.difference(mine, m)); } catch { /* Fläche gleich: gilt als unverändert */ d = 0; }
-        if (d < 0.5) m = mine;
+        // nur Haarbreite zählt als unverändert (unter 3 cm dick): ein verschobener Grenzknick mit 0,48 m² blieb sonst als Loch stehen
+        // (Darmstadt Haus 1, 14.12.2026)
+        let thin = false;
+        try {
+          const sym = [...polygonClipping.difference(m, mine), ...polygonClipping.difference(mine, m)];
+          thin = sym.every((pg) => {
+            const r = pg[0]!;
+            let per = 0;
+            for (let q = 0; q < r.length - 1; q++) per += Math.hypot(r[q + 1]![0] - r[q]![0], r[q + 1]![1] - r[q]![1]);
+            return (2 * mpArea([pg])) / Math.max(per, 1e-9) < 0.03;
+          });
+        } catch {
+          // Rechnung bricht ab: unverändert nur bei (fast) gleicher Fläche – sonst blieb ein übergebener Streifen als Loch stehen
+          thin = Math.abs(mpArea(m) - oldA[one0]!) < 0.05;
+        }
+        if (thin) m = mine;
       }
-      const best = m.map((pg) => pg[0]!.slice(0, -1).map(([x, y]) => ({ x: round(x), y: round(y) }))).sort((a, c) => Math.abs(signedArea(c)) - Math.abs(signedArea(a)))[0];
+      const best = m.map((pg) => despike(pg[0]!.slice(0, -1).map(([x, y]) => ({ x: round(x), y: round(y) })))).sort((a, c) => Math.abs(signedArea(c)) - Math.abs(signedArea(a)))[0];
       if (!best || best.length < 3) return null;
       const poly = cleanRing(signedArea(best) < 0 ? best.reverse() : best);
       if (poly.length < 3) return null;
@@ -1233,10 +1494,49 @@ function keepUnitShapes(b: Building, blockIndex: number, tiles: readonly Teilung
       nia += Math.max(0, a - covered) * rNia;
       gia += Math.max(0, a - covered) * rGia;
       return { poly, nia: round(nia), gia: round(gia) };
-      } catch {
-        return null;
+    };
+    // polygon-clipping bricht bei fast deckungsgleichen Kanten ab („Unable to complete output ring“, Darmstadt Haus 1 Eckabschnitt):
+    // mit versetzten Kacheln erneut rechnen statt auf die Notform (nur Kacheln, ohne Umriss) zu fallen – die ließ 24 m² als Loch stehen
+    const shift = (mp: MP, dx: number, dy: number): MP => mp.map((pg) => pg.map((r) => r.map(([x, y]) => [x + dx, y + dy] as [number, number])));
+    const shapes = tiles.map((_, i): Shaped => {
+      if (!own[i]!.length) return null;
+      for (const [dx, dy] of [[0, 0], [2e-4, 0], [0, 2e-4], [-2e-4, 2e-4], [3e-4, -2e-4]] as const) {
+        try {
+          return shapeOne(i, dx || dy ? own.map((m, j) => (j === i ? shift(m, dx, dy) : m)) : own);
+        } catch {
+          /* nächster Versatz */
+        }
       }
+      return null;
     });
+    // Nachlauf: bisherige Wohnfläche, die danach keiner Wohnung gehört (Inseln, die eine Wohnung als kleineres Stück verlor), geht an
+    // die angrenzende Wohnung mit der längsten gemeinsamen Kante – sonst stand sie als Loch im Grundriss (Darmstadt, 14.12.2026)
+    try {
+      const polys = shapes.map((sh) => (sh ? mpOfRing(sh.poly) : null));
+      const have = polys.filter((m): m is MP => !!m);
+      if (have.length) {
+        const left = polygonClipping.difference(polygonClipping.intersection(all, shell), ...have);
+        for (const pg of left) {
+          const a = mpArea([pg]);
+          if (a < 0.02) continue;
+          const ring = pg[0]!.slice(0, -1).map(([x, y]) => ({ x, y }));
+          let bi = -1, bl = 0.3;
+          shapes.forEach((sh, i) => { if (!sh) return; const l = contactLen(ring, sh.poly); if (l > bl) { bl = l; bi = i; } });
+          const sh = bi >= 0 ? shapes[bi] : null;
+          if (!sh) continue;
+          const u = polygonClipping.union(polys[bi]!, [pg]);
+          if (u.length !== 1 || u[0]!.length !== 1) continue;
+          const nr = despike(u[0]![0]!.slice(0, -1).map(([x, y]) => ({ x: round(x), y: round(y) })));
+          const poly = cleanRing(signedArea(nr) < 0 ? nr.reverse() : nr);
+          if (poly.length < 3) continue;
+          shapes[bi] = { poly, nia: round(sh.nia + a * rNia), gia: round(sh.gia + a * rGia) };
+          polys[bi] = mpOfRing(poly);
+        }
+      }
+    } catch {
+      /* Formen bleiben, wie sie sind */
+    }
+    return shapes;
   } catch {
     return null;
   }
@@ -1251,8 +1551,10 @@ export function applyTeilungVolumes(b: Building, blockIndex: number): Building {
   const det = b.detailing as DetailedDetailing | undefined;
   if (det?.type !== 'detailed') return b;
   const bl = det.blocks[blockIndex];
-  const t = bl?.teilung as Teilung | undefined;
-  if (!bl || !t?.fields?.length) return b;
+  const t0 = bl?.teilung as Teilung | undefined;
+  if (!bl || !t0?.fields?.length) return b;
+  // gespeicherte Teilungen mit Splittern aus älteren Bearbeitungen (vor 15.12.2026) ohne Loch bauen
+  const t = t0.user ? tidyTeilungFields(t0) : t0;
   const k = teilungAreaFactors(b, blockIndex);
   const outline = blockOutline(b, blockIndex);
   const giaOf: number[] = [];

@@ -1059,6 +1059,55 @@ function coreShift(parts: readonly FpModel[], edit: PlanModelEdit | undefined): 
 }
 
 /**
+ * Kernformen wandern als Gruppe: Formen, die sich berühren (Treppe, Podest, Aufzug, Schachtwände, Türen eines Treppenhauses), bekommen
+ * alle den Versatz des Teils, der sich am weitesten bewegt. Einzeln nach dem Schwerpunkt geprüft blieb ein Teil knapp außerhalb des
+ * Kastens stehen – der Kern riss in zwei Hälften (Nutzer 14.12.2026, Darmstadt). Übrige Formen (Wandflächen ohne Verweis), die ganz in
+ * einer bewegten Gruppe liegen, wandern mit.
+ */
+export function groupedCoreShift(items: readonly FpDraw[], single: (d: FpDraw) => FpDraw | null): (d: FpDraw) => FpDraw | null {
+  type Box = [number, number, number, number];
+  const boxOf = (d: FpDraw): Box | null => {
+    if (!d.p.length) return null;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const q of d.p) { x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y); }
+    return [x0, y0, x1, y1];
+  };
+  const off = items.map((d): [number, number] => {
+    const m = single(d);
+    return m && m.p.length ? [m.p[0]!.x - d.p[0]!.x, m.p[0]!.y - d.p[0]!.y] : [0, 0];
+  });
+  if (!off.some(([dx, dy]) => dx || dy)) return single;
+  const boxes = items.map(boxOf);
+  const parent = items.map((_, i) => i);
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i]!)));
+  const near = (a: Box, b: Box, e = 0.05) => a[0] <= b[2] + e && b[0] <= a[2] + e && a[1] <= b[3] + e && b[1] <= a[3] + e;
+  for (let i = 0; i < items.length; i++)
+    for (let j = i + 1; j < items.length; j++) if (boxes[i] && boxes[j] && near(boxes[i]!, boxes[j]!)) parent[find(i)] = find(j);
+  const grp = new Map<number, { d: [number, number]; box: Box }>();
+  items.forEach((_, i) => {
+    const r = find(i), b = boxes[i];
+    if (!b) return;
+    const g = grp.get(r) ?? { d: [0, 0] as [number, number], box: [...b] as Box };
+    if (Math.hypot(off[i]![0], off[i]![1]) > Math.hypot(g.d[0], g.d[1])) g.d = off[i]!;
+    g.box = [Math.min(g.box[0], b[0]), Math.min(g.box[1], b[1]), Math.max(g.box[2], b[2]), Math.max(g.box[3], b[3])];
+    grp.set(r, g);
+  });
+  const index = new Map(items.map((d, i) => [d, i] as const));
+  const moved = [...grp.values()].filter((g) => g.d[0] || g.d[1]);
+  const apply = (d: FpDraw, [dx, dy]: [number, number]): FpDraw => ({ ...d, p: d.p.map((q) => ({ x: q.x + dx, y: q.y + dy })) });
+  return (d) => {
+    const i = index.get(d);
+    if (i !== undefined) {
+      const g = grp.get(find(i));
+      return g && (g.d[0] || g.d[1]) ? apply(d, g.d) : null;
+    }
+    const b = boxOf(d);
+    const g = b && moved.find((m) => b[0] >= m.box[0] - 0.05 && b[1] >= m.box[1] - 0.05 && b[2] <= m.box[2] + 0.05 && b[3] <= m.box[3] + 0.05);
+    return g ? apply(d, g.d) : single(d);
+  };
+}
+
+/**
  * Nutzer 29.11.2026 (Hochhauskern: „die Tür des Aufzugs wird nicht dargestellt“): Türen ohne Bauteil im Modell – Fahrschacht-Schiebetüren,
  * Treppenraumtür im Kern, Rauchschutztüren im Flur. Sie tragen keinen Verweis `e`; Wohnungstüren tragen ihn, seit die Zeichnung Verweise
  * hat. Ältere Zeichnungen ohne jeden Türverweis geben keine Kerntüren her (sonst doppelt zu den Türen aus dem Modell).
@@ -1110,7 +1159,7 @@ function drawFromModelRaw(v: Pick<FpVariant, 'model' | 'drawing'>, edit?: PlanMo
   const openings: PtM[][] = [];
   parts.forEach((md0, i) => partDrawing(md0, edit?.parts[i] ?? md0, drawing, out, edit, sweeps, openings));
   // Treppenhaus verschoben (core.move): Treppe, Podest, Aufzug und Aufzugswände der Zeichnung wandern mit
-  const shift = coreShift(parts, edit);
+  const shift = groupedCoreShift(drawing.filter((d) => CORE_STYLES.has(d.s) || isCoreDoor(d, drawing)), coreShift(parts, edit));
   out.core = joinLandings(drawing.filter((d) => CORE_STYLES.has(d.s) || isCoreDoor(d, drawing)).map((d) => shift(d) ?? d));
   // Wandflächen und Möbel ohne Bauteilverweis (Aufzugsschacht, ältere Ergebnisse); nach einer Bearbeitung entfallen die, die im
   // überstrichenen Band einer geänderten Wand liegen

@@ -16,6 +16,8 @@ import {
   splitTeilungField,
   sweepTeilungBoundary,
   teilungNiaRatio,
+  teilungConsistent,
+  tidyTeilungFields,
   type BoundaryMove,
   type Teilung
 } from '@plotra/engine';
@@ -171,7 +173,9 @@ export function previewMoves(b: BuildingObject, blockIndex: number, moves: Bound
   const real = moves.filter((m) => Math.abs(m.offset) >= 0.005);
   if (!real.length) return { error: 'nothing' };
   const r = moveTeilungBoundaries(t, real, { minWidth: 1.5, tol: 0.35 });
-  if (!r.rejected.length && r.moved.length) return { teilung: retypeOutOfRange(r.teilung, r.moved, teilungNiaRatio(b as never, blockIndex)), moved: r.moved };
+  // jedes Ergebnis muss stimmig bleiben (Fläche gleich, keine Überdeckung – Nutzer 14.12.2026, Darmstadt: Wohnungen wuchsen ineinander,
+  // Löcher bis 37 m²); sonst rechnet der nächste Weg
+  if (!r.rejected.length && r.moved.length && teilungConsistent(t, r.teilung)) return { teilung: retypeOutOfRange(tidyTeilungFields(r.teilung), r.moved, teilungNiaRatio(b as never, blockIndex)), moved: r.moved };
   // Kachelkante lässt sich nicht verschieben (schmales Stück einer L-Wohnung am Kern, Nutzer 9.12.2026): die überstrichene Fläche
   // wechselt die Wohnung – die Grenze läuft über Kachelgrenzen hinweg bis an den Kern und darüber hinaus
   let cur = t;
@@ -179,9 +183,11 @@ export function previewMoves(b: BuildingObject, blockIndex: number, moves: Bound
   let idle = false;
   for (const m of real) {
     let s = sweepTeilungBoundary(cur, m, { tol: 0.35 });
+    if (!('error' in s) && !teilungConsistent(cur, s.teilung)) s = { error: 'no-boundary' };
     // Wohnungen, deren Kacheln schräg zur Grenze liegen (Eckabschnitt, Nutzer 12.12.2026): mit den Flächen selbst rechnen
     if ('error' in s && (s.error === 'no-boundary' || s.error === 'not-rectangular')) {
-      const p = sweepTeilungPolygon(cur, m);
+      let p = sweepTeilungPolygon(cur, m);
+      if (!('error' in p) && !teilungConsistent(cur, p.teilung)) p = { error: 'no-boundary' };
       // die Flächenrechnung kennt die Grenze: ihr Ergebnis bzw. ihr genauerer Grund gilt (nur „keine Grenze“ der Kachelrechnung bleibt,
       // wenn auch sie keine findet)
       if (!('error' in p) || s.error === 'not-rectangular' || p.error !== 'no-boundary') s = p;
@@ -196,7 +202,7 @@ export function previewMoves(b: BuildingObject, blockIndex: number, moves: Bound
     for (const id of s.moved) moved.add(id);
   }
   if (!moved.size) return { error: idle ? 'nothing' : (r.rejected[0]?.reason ?? 'nothing') };
-  return { teilung: retypeOutOfRange(cur, [...moved], teilungNiaRatio(b as never, blockIndex)), moved: [...moved] };
+  return { teilung: retypeOutOfRange(tidyTeilungFields(cur), [...moved], teilungNiaRatio(b as never, blockIndex)), moved: [...moved] };
 }
 
 /** Flächenspannen der Wohnungstypen (m² Wohnfläche, wie die Engine UNIT_SIZES) */
