@@ -757,7 +757,7 @@ export function freiraumPlan(
   }
   // Öffnung der Mitte zur Straße (Freiraumjury B, R15: lang-quer – Spiel und Rad besetzten die Öffnung): als Adressplatz frei halten
   let streetOpen: { c: P; r: number } | null = null;
-  let pavilion: { q: P[]; l: number; f: number } | null = null;
+  let pavilion: { q: P[]; l: number; f: number; set: (f: number) => void; text: number } | null = null;
   if (mSp) {
     let sl = 0, sx = 0, sy = 0;
     const feet: P[] = [];
@@ -825,10 +825,22 @@ export function freiraumPlan(
             /* Jury A (23:10): zusätzlich muss die Mitte danach mindestens 60 % Sonne ≥ 2 h behalten */
             const litOf = (sh0: Map<number, number>) => mCells.length ? mCells.filter((k) => (sh0.get(k) ?? sunH[k]) >= 2).length / mCells.length : 1;
             if (pf > 2 && (lossOf(sh) > 0.08 || litOf(sh) < 0.6)) { pf = 2; sh = sunWith(fh.first + (pf - 1) * fh.floor); }
-            for (const [k, v] of sh) sunH[k] = v;
-            /* Kennwerte der Räume mit dem Schatten des Hauses */
-            for (const sp of spaces) { const key = spaceKey.get(sp); let n0 = 0, s0 = 0; for (let k = 0; k < N; k++) if (keyOf(k) === key && !pip(at(k), q)) { n0++; if (sunH[k] >= 2) s0++; } if (n0) sp.sun2h = s0 / n0; }
-            pavilion = { q, l: pl, f: pf };
+            const sun0 = new Map<number, number>(); for (const k of sh.keys()) sun0.set(k, sunH[k]);
+            const apply = (sh0: Map<number, number>) => {
+              for (const [k, v] of sh0) sunH[k] = Math.min(sun0.get(k) ?? v, v);
+              /* Kennwerte der Räume mit dem Schatten des Hauses */
+              for (const sp of spaces) { const key = spaceKey.get(sp); let n0 = 0, s0 = 0; for (let k = 0; k < N; k++) if (keyOf(k) === key && !pip(at(k), q)) { n0++; if (sunH[k] >= 2) s0++; } if (n0) sp.sun2h = s0 / n0; }
+            };
+            apply(sh);
+            const ow = openW;
+            pavilion = { q, l: pl, f: pf, text: extras.length, set: (f: number) => {
+              /* niedriger: Sonne aus dem Stand ohne Haus neu (sun0) */
+              for (const [k, v] of sun0) sunH[k] = v;
+              apply(sunWith(fh.first + (f - 1) * fh.floor));
+              pavilion!.f = f;
+              const ti = ideaText.findIndex((t) => t.startsWith(`Die ${fmt0(ow)} m breite Öffnung zur Straße fasst ein Gemeinschaftshaus`));
+              if (ti >= 0) ideaText[ti] = `Die ${fmt0(ow)} m breite Öffnung zur Straße fasst ein Gemeinschaftshaus (${f} G, ${fmt0(pl)} m: Waschcafé, Werkstatt, Gästewohnung) in der Flucht der Häuser – es bleibt ein Tor von ${fmt0(ow - pl)} m in den Hof.`;
+            } };
             extras.push(`Die ${fmt0(openW)} m breite Öffnung zur Straße fasst ein Gemeinschaftshaus (${pf} G, ${fmt0(pl)} m: Waschcafé, Werkstatt, Gästewohnung) in der Flucht der Häuser – es bleibt ein Tor von ${fmt0(openW - pl)} m in den Hof.`);
           }
         }
@@ -1050,6 +1062,12 @@ export function freiraumPlan(
     // Idee lässt keinen Platz: am Rand der freigehaltenen Fläche, so nah am Rand wie möglich
     if (best < 0 && !(ideaKind === 'obst' || ideaKind === 'rund')) { relax = true; for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 4 + r && dE[k] >= r + 3 && !paved[k]) { const sc = sunH[k] - 0.05 * dB[k] - ((ideaKind === 'anger' || sunTerrace) && playHint ? 0.12 * Math.hypot(at(k).x - playHint.x, at(k).y - playHint.y) : 0); if (sc > bs) { bs = sc; best = k; } } }
     if (best >= 0) play = { c: at(best), r };
+    /* Jury B (23:15, streifen): der Spielplatz liegt nicht im Mittagsschatten des Lückenbaus (Abstand ≥ 1,25 × Höhe), sonst nur 2 G */
+    if (play && pavilion && pavilion.f > 2) {
+      const pq = pavilion.q, Hp = fh.first + (pavilion.f - 1) * fh.floor, pc0 = play.c;
+      const dp = Math.min(...pq.map((a, i) => segD(pc0, a, pq[(i + 1) % pq.length])));
+      if (dp < play.r + 1.25 * Hp) pavilion.set(2);
+    }
     if (play && ideaKind === 'anger' && playHint && Math.hypot(play.c.x - playHint.x, play.c.y - playHint.y) < 40) { ideaLabels.push({ p: { x: play.c.x, y: play.c.y - play.r - 3 }, t: 'Angerplatz' }); ideaText.push('Spiel und Gemeinschaft bilden am Hofzugang den Angerplatz – wer ankommt, ist gleich mittendrin; die Wiese dahinter bleibt ganz frei.'); }
     // ohne Platz in der Mitte: Kleinkinderspiel (r 4 m) im besten besonnten Freiraum außerhalb der Vorzone
     if (best < 0) {
