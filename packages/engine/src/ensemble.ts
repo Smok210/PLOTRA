@@ -2250,13 +2250,20 @@ export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): 
     sigs.add(signature(e));
     ensembles.push(e);
   }
-  for (const e of unique) {
-    if (ensembles.length >= keep) break;
-    if (ensembles.includes(e) || sigs.has(signature(e))) continue;
-    sigs.add(signature(e));
-    ensembles.push(e);
-  }
+  // auffüllen: zuerst Ensembles nah am Ziel (±5 %), dann die übrigen – eine zweite Variante mit GFZ 1,38 statt 1,60 (Halbrund)
+  // ist kein Angebot, auch wenn ihr Wert knapp besser ist
+  for (const near of [true, false])
+    for (const e of unique) {
+      if (ensembles.length >= keep) break;
+      if (near && Math.abs(e.gfa / inp.target - 1) > 0.05) continue;
+      if (ensembles.includes(e) || sigs.has(signature(e))) continue;
+      sigs.add(signature(e));
+      ensembles.push(e);
+    }
   ensembles.sort((a, b) => a.score - b.score);
+  const near = (e: Ensemble) => (Math.abs(e.gfa / inp.target - 1) <= 0.05 ? 0 : 1);
+  const rest = ensembles.slice(1).sort((a, b) => near(a) - near(b) || a.score - b.score);
+  ensembles.splice(1, rest.length, ...rest);
   return { roles, ensembles, stats: { states, candidates: cands, ms: performance.now() - t0, levels } };
 }
 
