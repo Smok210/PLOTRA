@@ -281,6 +281,7 @@ export function freiraumPlan(
   let playHint: P | null = null;
   let sunTerrace: P | null = null;
   let terraceText = '';
+  let southOpen: { c: P; r: number } | null = null;
   const mSp = spaces.find((x) => x.kind === 'mitte');
   // Hauptachse und Streckung der Zone
   let cx = 0, cy = 0, cn = 0;
@@ -716,6 +717,7 @@ export function freiraumPlan(
       for (let k = 0; k < N; k++) if (label[k] === mitteId && Math.hypot(at(k).x - c.x, at(k).y - c.y) < Math.min(openLen / 2, 14)) reserve[k] = 1;
       for (let k = 0; k < N; k++) if (Math.hypot(at(k).x - c.x, at(k).y - c.y) < 14) noSwale[k] = 1;
       ideaLabels.push({ p: { x: c.x, y: c.y + 3 }, t: 'Südöffnung' });
+      southOpen = { c, r: Math.min(openLen / 2, 14) };
       extras.push(`Die Mitte öffnet sich auf ${fmt0(openLen)} m nach Süden: dort keine Bäume, nur flache Mulden, damit Sonne und Blick tief in den Hof reichen.`);
     }
   }
@@ -1127,6 +1129,27 @@ export function freiraumPlan(
   if (swales.length > 1 && rills.length) ideaText.push(`Regenwasser als Zug: ${rills.length} offene ${rills.length === 1 ? 'Rinne führt' : 'Rinnen führen'} das Dachwasser von den Fassaden durch ${swales.length - 1} ${swales.length === 2 ? 'Mulde' : 'Mulden'} in eine Senke, ohne Wege zu queren.`);
   // Rigole statt Streugut (Jury B, Runde 8): was keine Mulde findet, nimmt eine Rigole unter dem Hauptweg auf – offen benannt
   if (uses.swaleNeed > 0 && uses.swale < 0.9 * uses.swaleNeed) ideaText.push(`Was nicht in Mulden passt (${fmt0(uses.swaleNeed - uses.swale)} m² Muldenfläche), nimmt eine Rigole unter dem Hauptweg auf – unsichtbar, ohne Freifläche zu kosten.`);
+  // Grüne Fassung (Jury B, Typregel Sonnenwiese): wo die Mitte keine Hauswand hat, fasst sie eine Hecke 3 m innen
+  // mit einer Baumreihe alle 8 m; Wege, Plätze, Mulden, Spiel und Feuerwehr bleiben frei. Zählt zur Fassung.
+  const hedge: P[] = [];
+  let greenFramed = mSp ? mSp.framed : 0;
+  if (mSp && mitteId !== undefined && mSp.framed < 0.6) {
+    const inSouth = (p: P, pad: number) => southOpen !== null && Math.hypot(p.x - southOpen.c.x, p.y - southOpen.c.y) < southOpen.r + pad;
+    let openN = 0;
+    for (let k = 0; k < N; k++) if (label[k] === mitteId && dE[k] <= 1 && dB[k] >= 3 && !inSouth(at(k), 0)) openN++;
+    const blocked = (p: P, pad: number) => swales.some((w) => ((p.x - w.c.x) / (w.rx + pad)) ** 2 + ((p.y - w.c.y) / (w.ry + pad)) ** 2 <= 1) || (play !== null && Math.hypot(p.x - play.c.x, p.y - play.c.y) < play.r + pad + 1) || fireArea.some((a) => Math.abs(a.x - p.x) < 7 + pad && Math.abs(a.y - p.y) < 4.5 + pad) || beds.some((b) => Math.hypot(b.x - p.x, b.y - p.y) < 2.5 + pad) || (terrace !== null && Math.abs(terrace.c.x - p.x) < terrace.w / 2 + pad && Math.abs(terrace.c.y - p.y) < terrace.h / 2 + pad);
+    let covered = 0;
+    for (let k = 0; k < N; k++) if (label[k] === mitteId && dE[k] >= 3 && dE[k] < 4 && dB[k] >= 4 && !onPath[k] && !paved[k] && !garden[k] && !inSouth(at(k), 2) && !blocked(at(k), 1)) { hedge.push(at(k)); covered++; }
+    const ring: number[] = []; for (let k = 0; k < N; k++) if (label[k] === mitteId && dE[k] >= 5 && dE[k] < 6 && dB[k] >= 5 && !onPath[k] && !paved[k] && !garden[k] && !inSouth(at(k), 4)) ring.push(k);
+    let added = 0;
+    for (const k of ring) { const p = at(k); if (blocked(p, 2.5)) continue; if (trees.every((t) => Math.hypot(t.x - p.x, t.y - p.y) >= 8)) { trees.push(p); added++; } }
+    const share = openN ? Math.min(1, covered / openN) : 0;
+    if (share >= 0.35) {
+      greenFramed = mSp.framed + (1 - mSp.framed) * share;
+      ideaText.push(`Wo keine Hauswand die Mitte fasst, tut es eine Hecke mit ${added} Bäumen in Reihe – die Mitte ist damit zu ${Math.round(greenFramed * 100)} % gefasst (Häuser ${Math.round(mSp.framed * 100)} %), ohne den Blick zu verstellen.`);
+    } else { for (let i = 0; i < added; i++) trees.pop(); hedge.length = 0; }
+  }
+  uses.trees = trees.length;
   // Leittext auf Planbreite umbrechen
   const pad = 14, W = nx * cell + 2 * pad, fsH = Math.min(3, W / 70), maxC = Math.max(30, Math.floor((W - 2 * pad) / (fsH * 0.95 * 0.47)));
   const headLines: string[] = [];
@@ -1169,6 +1192,7 @@ export function freiraumPlan(
   if (terrace) out.push(`<rect x="${X(terrace.c.x - terrace.w / 2)}" y="${Y(terrace.c.y + terrace.h / 2)}" width="${terrace.w}" height="${terrace.h}" fill="#e8e2d2" stroke="#b9ae92" stroke-width="0.3"/><text x="${X(terrace.c.x)}" y="${Y(terrace.c.y)}" font-size="1.8" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" fill="#123">Gemeinschaft</text>`);
   for (const r of rills) out.push(`<polyline points="${r.map((p) => `${X(p.x)},${Y(p.y)}`).join(' ')}" fill="none" stroke="#4a8aa3" stroke-width="0.7" stroke-dasharray="1.6 0.6" stroke-linecap="round"/>`);
   for (const swale of swales) out.push(`<ellipse cx="${X(swale.c.x)}" cy="${Y(swale.c.y)}" rx="${swale.rx.toFixed(1)}" ry="${swale.ry.toFixed(1)}" fill="#9cc7d8" stroke="#4a8aa3" stroke-width="0.3"/><text x="${X(swale.c.x)}" y="${Y(swale.c.y)}" font-size="2" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" fill="#123">${swale === swales.reduce((b, w) => (w.rx * w.ry > b.rx * b.ry ? w : b), swales[0]) && swales.length > 1 ? 'Senke' : 'Mulde'}</text>`);
+  for (const h of hedge) out.push(`<rect x="${X(h.x - 0.8 * cell)}" y="${Y(h.y + 0.8 * cell)}" width="${1.6 * cell}" height="${1.6 * cell}" fill="#2f5a2a"/>`);
   for (const t of trees) out.push(`<circle cx="${X(t.x)}" cy="${Y(t.y)}" r="2.6" fill="#3f7a3a" fill-opacity="0.8" stroke="#2c5a28" stroke-width="0.2"/>`);
   for (const b of indoorBins) out.push(`<rect x="${X(b.x - 2)}" y="${Y(b.y + 1.5)}" width="4" height="3" fill="#8d8d8d" stroke="#fff" stroke-width="0.3"/><text x="${X(b.x)}" y="${Y(b.y)}" font-size="1.8" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" fill="#fff">M</text>`);
   for (const v of svc) out.push(`<rect x="${X(v.c.x - v.w / 2)}" y="${Y(v.c.y + v.h / 2)}" width="${v.w.toFixed(1)}" height="${v.h.toFixed(1)}" fill="${v.kind === 'muell' ? '#8d8d8d' : '#5b7fa6'}" stroke="#333" stroke-width="0.2"/><text x="${X(v.c.x)}" y="${Y(v.c.y)}" font-size="1.8" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" fill="#fff">${v.kind === 'muell' ? 'M' : 'R'}</text>`);
@@ -1208,7 +1232,7 @@ export function freiraumPlan(
   const m = spaces.find((s) => s.kind === 'mitte');
   const sunAll = spaces.filter((s) => s.kind !== 'vorzone').reduce((t, s) => t + s.sun2h * s.area, 0) / Math.max(1, spaces.filter((s) => s.kind !== 'vorzone').reduce((t, s) => t + s.area, 0));
   const foot1 = `${opts.title ?? ''} · Freifläche ${fmt(free)} m² (${Math.round((free / zoneArea) * 100)} %)`;
-  const foot2 = `Mitte ${m ? `${fmt(m.area)} m², Ø ${fmt(m.dia)} m, Fassung ${Math.round(m.framed * 100)} %` : '–'} · Sonne ≥ 2 h am 21.3.: ${Math.round(sunAll * 100)} % der Gartenflächen (BRE ≥ 50 %)`;
+  const foot2 = `Mitte ${m ? `${fmt(m.area)} m², Ø ${fmt(m.dia)} m, Fassung ${Math.round(m.framed * 100)} %${greenFramed > m.framed + 0.01 ? ` (mit Hecke ${Math.round(greenFramed * 100)} %)` : ''}` : '–'} · Sonne ≥ 2 h am 21.3.: ${Math.round(sunAll * 100)} % der Gartenflächen (BRE ≥ 50 %)`;
   const foot3 = `Mietergärten ${fmt(uses.gardens)} m², Spielplatz ${fmt(uses.play)} m², ${uses.trees} Bäume · Mitte von ${access.reached}/${access.streets} Straßen erreichbar (Wege ≥ 5 m${access.gates ? `, ${access.gates} Durchgang EG` : ''})`;
   const fs = Math.min(3, W / 70);
   out.push(`<text x="${pad}" y="${(ny * cell + 2 * pad + head + 6).toFixed(1)}" font-size="${fs.toFixed(2)}" font-family="sans-serif">${foot1}</text>`);
