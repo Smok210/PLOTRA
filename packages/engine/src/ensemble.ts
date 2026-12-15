@@ -451,6 +451,8 @@ function blockFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: numbe
     };
     // kürzen: alle Schenkel gleich, oder nur die abseits der Straßen (Straßenecke bleibt fest, der Block öffnet sich nach hinten)
     for (const run of runs) for (const open of [0.75, 1]) for (const keepStreet of [false, true]) for (const midGap of [Math.max(G, H(inp, f) + 1), 0]) {
+      // geschlossen nur ab 4 G. und an mindestens zwei Straßen (Jury 15.12.2026: sonst vorstädtisch bzw. offene Winkel besser)
+      if (!midGap && (f < 4 || run.filter((i) => onStreet(a[i], a[(i + 1) % n])).length + (onStreet(a[(run[0] - 1 + n) % n], a[run[0]]) ? 1 : 0) < 2)) continue;
       const build = (scale: number): { houses: EnsembleHouse[]; gfa: number } | null => {
         const houses: EnsembleHouse[] = [];
         for (const i of run) {
