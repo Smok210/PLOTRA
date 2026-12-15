@@ -1052,6 +1052,8 @@ export function freiraumPlan(
   if (heads.length) ideaText.push('Die beiden Köpfe an der Fuge haben ein öffentliches Erdgeschoss – Café und Kita öffnen sich auf den Platz und machen ihn zum Treffpunkt des Viertels; die Wohnungen beginnen erst darüber.');
   if (kitaG) ideaText.push(`Die Kita hat ihren eingezäunten Garten (${fmt0(kitaG.m2)} m²) im Hof gleich hinter dem Kopf – neben der Achse, nicht auf dem Platz.`);
   if (swales.length > 1 && rills.length) ideaText.push(`Regenwasser als Zug: ${rills.length} offene ${rills.length === 1 ? 'Rinne führt' : 'Rinnen führen'} das Dachwasser von den Fassaden durch ${swales.length - 1} ${swales.length === 2 ? 'Mulde' : 'Mulden'} in eine Senke, ohne Wege zu queren.`);
+  // Rigole statt Streugut (Jury B, Runde 8): was keine Mulde findet, nimmt eine Rigole unter dem Hauptweg auf – offen benannt
+  if (uses.swaleNeed > 0 && uses.swale < 0.9 * uses.swaleNeed) ideaText.push(`Was nicht in Mulden passt (${fmt0(uses.swaleNeed - uses.swale)} m² Muldenfläche), nimmt eine Rigole unter dem Hauptweg auf – unsichtbar, ohne Freifläche zu kosten.`);
   // Leittext auf Planbreite umbrechen
   const pad = 14, W = nx * cell + 2 * pad, fsH = Math.min(3, W / 70), maxC = Math.max(30, Math.floor((W - 2 * pad) / (fsH * 0.95 * 0.47)));
   const headLines: string[] = [];
@@ -1139,7 +1141,7 @@ export function freiraumPlan(
   out.push(`<text x="${pad}" y="${(ny * cell + 2 * pad + head + 6).toFixed(1)}" font-size="${fs.toFixed(2)}" font-family="sans-serif">${foot1}</text>`);
   out.push(`<text x="${pad}" y="${(ny * cell + 2 * pad + head + 6 + fs * 1.4).toFixed(1)}" font-size="${fs.toFixed(2)}" font-family="sans-serif">${foot2}</text>`);
   out.push(`<text x="${pad}" y="${(ny * cell + 2 * pad + head + 6 + fs * 2.8).toFixed(1)}" font-size="${fs.toFixed(2)}" font-family="sans-serif">${foot3}</text>`);
-  const foot4 = `≈ ${uses.units} WE · Müll ${uses.bins}× außen${uses.binsIn ? ` + ${uses.binsIn}× Müllraum EG` : ''} (M) · ${uses.bikes} Rad, Besucher außen (R) · Mulden ${fmt(uses.swale)}/${fmt(uses.swaleNeed)} m²${uses.fire ? ` · FW: ${uses.fire}× > 50 m, ${uses.fireOk} Aufstellfl. mit Zufahrt 3,5 m, ${uses.fire - uses.fireOk} baulich` : ' · FW ≤ 50 m'} · ${uses.hofWege} Hofwege${uses.terrace ? ', Gemeinschaftsfläche' : ''}`;
+  const foot4 = `≈ ${uses.units} WE · Müll ${uses.bins}× außen${uses.binsIn ? ` + ${uses.binsIn}× Müllraum EG` : ''} (M) · ${uses.bikes} Rad, Besucher außen (R) · Mulden ${fmt(uses.swale)}/${fmt(uses.swaleNeed)} m²${uses.swaleNeed > 0 && uses.swale < 0.9 * uses.swaleNeed ? ' + Rigole' : ''}${uses.fire ? ` · FW: ${uses.fire}× > 50 m, ${uses.fireOk} Aufstellfl. mit Zufahrt 3,5 m, ${uses.fire - uses.fireOk} baulich` : ' · FW ≤ 50 m'} · ${uses.hofWege} Hofwege${uses.terrace ? ', Gemeinschaftsfläche' : ''}`;
   out.push(`<text x="${pad}" y="${(ny * cell + 2 * pad + head + 6 + fs * 4.2).toFixed(1)}" font-size="${fs.toFixed(2)}" font-family="sans-serif">${foot4}</text>`);
   out.push(
     `<g font-size="${(fs * 0.85).toFixed(2)}" font-family="sans-serif" transform="translate(${pad},${(ny * cell + 2 * pad + head + 8 + fs * 5.2).toFixed(1)}) scale(${(fs / 3).toFixed(3)})">` +
