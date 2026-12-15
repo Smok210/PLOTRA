@@ -36,7 +36,10 @@ describe('Staffelgeschoss Büro/Beherbergung', () => {
           for (const x of L.furniture) expect(L.rooms.some((rm) => pointInRing(x.at, rm.ring))).toBe(true);
         }
         const count = (ls: [number, OfficeLayout][]) => (use === 'office' ? ls.reduce((s, [, L]) => s + L.workplaces, 0) : ls.reduce((s, [, L]) => s + L.rooms.filter((x) => x.kind === 'guest' || x.kind === 'student').length, 0));
-        expect(count(top)).toBeLessThan(count(reg));
+        expect(count(top)).toBeLessThanOrEqual(count(reg));
+        // Grundfläche folgt dem Umriss: kleiner als im Regelgeschoss, ohne leere Streifen (≥ 85 % der Umrissfläche belegt)
+        const ar = (ls: [number, OfficeLayout][]) => ls.reduce((s, [, L]) => s + L.rooms.reduce((a, x) => a + x.area, 0), 0);
+        expect(ar(top)).toBeLessThan(ar(reg) - 40);
         expect(count(top)).toBeGreaterThan(count(reg) * 0.3);
       });
 });

@@ -191,6 +191,7 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
   // Staffelgeschoss (Geschossstapel): Zimmer und Flure auf den Umriss beschneiden; ein Zimmer, das danach zu flach für Bad und
   // Bett ist, entfällt (dort liegt die Dachterrasse)
   if (outline?.size) {
+    const shallow: Module[] = [], merged = new Set<Module>();
     for (let i = mods.length - 1; i >= 0; i--) {
       const m = mods[i]!, c = outline.get(m.block);
       if (!c) continue;
@@ -198,8 +199,23 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
       const f = q ? frameOf(q, m.toward) : null;
       // Bad (Tiefe) + 2,4 m Zimmer davor; Nebenraum ab 2,4 m
       const need = m.kind === 'Service' ? 2.4 : LODGING_BATH[m.use === 'student' ? 'student' : 'hotel'].d + 2.4;
-      if (!q || !f || f.D < need || f.W < 2.4) mods.splice(i, 1);
+      if (!q || !f || f.D < 2.0 || f.W < 1.2) mods.splice(i, 1);
+      else if (f.D < need) { mods.splice(i, 1); shallow.push({ ...m, quad: q, kind: 'Service' }); }
       else m.quad = q;
+    }
+    // zu flache Zimmer einer Reihe: zusammenhängend zu Nebenräumen (Lager, Wäsche) bis 8 m Breite – der Umriss bleibt gefüllt
+    shallow.sort((a, b) => a.block - b.block || a.toward.x - b.toward.x || a.toward.y - b.toward.y || centroid(a.quad).x - centroid(b.quad).x || centroid(a.quad).y - centroid(b.quad).y);
+    for (const m of shallow) {
+      const last = mods[mods.length - 1];
+      const f = frameOf(m.quad, m.toward);
+      const lf = last && last.kind === 'Service' && last.block === m.block && merged.has(last) ? frameOf(last.quad, last.toward) : null;
+      if (last && lf && f && dot(lf.n, f.n) > 0.99 && lf.W + f.W <= 8.0 && last.quad.some((p) => m.quad.some((q) => len(sub(p, q)) < 0.05))) {
+        const pts = [...last.quad, ...m.quad];
+        const us = pts.map((p) => dot(sub(p, lf.o), lf.ex)), vs = pts.map((p) => dot(sub(p, lf.o), lf.n));
+        const P = (u: number, v: number) => add(lf.o, add(mul(lf.ex, u), mul(lf.n, v)));
+        const u0 = Math.min(...us), u1 = Math.max(...us), v0 = Math.min(...vs), v1 = Math.max(...vs);
+        last.quad = [P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1)];
+      } else { mods.push(m); merged.add(m); }
     }
     for (const [bi, qs] of corr) {
       const c = outline.get(bi);
