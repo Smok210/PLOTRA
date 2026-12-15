@@ -6,7 +6,7 @@
 type P = { x: number; y: number };
 export type PlanHouse = { bars: P[][]; floors: number };
 export type PlanSpace = { kind: 'mitte' | 'rand' | 'vorzone' | 'rest'; area: number; dia: number; sun2h: number; framed: number; centre: P };
-export type Plan = { spaces: PlanSpace[]; svg: string; free: number; zoneArea: number; access: { streets: number; reached: number } };
+export type Plan = { spaces: PlanSpace[]; svg: string; free: number; zoneArea: number; access: { streets: number; reached: number; gates: number } };
 
 const pip = (p: P, q: P[]) => {
   let c = false;
@@ -196,6 +196,8 @@ export function freiraumPlan(
   const par = new Int32Array(N).fill(-2);
   const paths: P[][] = [];
   let reached = 0;
+  const unreached: { a: P; b: P }[] = [];
+  const gates: P[][] = [];
   const longStreets = streets.filter((st) => Math.hypot(st.b.x - st.a.x, st.b.y - st.a.y) >= 10);
   if (mitteId !== undefined) {
     const q: number[] = [];
@@ -209,14 +211,55 @@ export function freiraumPlan(
     for (const st of longStreets) {
       let best = -1;
       for (let k = 0; k < N; k++) if (order[k] >= 0 && segD(at(k), st.a, st.b) <= 4 && (best < 0 || order[k] < order[best])) best = k;
-      if (best < 0) continue;
+      if (best < 0) { unreached.push(st); continue; }
       reached++;
       const path: P[] = [];
       for (let k = best; k >= 0; k = par[k]) path.push(at(k));
       if (path.length > 1) paths.push(path);
     }
   }
-  const access = { streets: longStreets.length, reached };
+  // geschlossener Block: Durchgang im EG – günstigster Weg, der Hauszellen (Kosten 6, also kürzeste Hausquerung) kreuzen darf
+  if (mitteId !== undefined && unreached.length) {
+    const cost = new Float32Array(N).fill(Infinity);
+    const from = new Int32Array(N).fill(-1);
+    const heap: [number, number][] = [];
+    const push = (c: number, k: number) => {
+      heap.push([c, k]);
+      for (let i = heap.length - 1; i > 0; ) { const j = (i - 1) >> 1; if (heap[j][0] <= heap[i][0]) break; [heap[i], heap[j]] = [heap[j], heap[i]]; i = j; }
+    };
+    const pop = () => {
+      const top = heap[0], last = heap.pop()!;
+      if (heap.length) { heap[0] = last; for (let i = 0; ; ) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[i], heap[m]] = [heap[m], heap[i]]; i = m; } }
+      return top;
+    };
+    for (let k = 0; k < N; k++) if (label[k] === mitteId && walk(k)) { cost[k] = 0; push(0, k); }
+    while (heap.length) {
+      const [c, k] = pop();
+      if (c > cost[k]) continue;
+      const i = k % nx;
+      for (const m of [i > 0 ? k - 1 : -1, i < nx - 1 ? k + 1 : -1, k - nx, k + nx]) {
+        if (m < 0 || m >= N || !g[m]) continue;
+        const w = g[m] === 2 ? 6 : walk(m) ? 1 : 3;
+        if (c + w < cost[m]) { cost[m] = c + w; from[m] = k; push(c + w, m); }
+      }
+    }
+    for (const st of unreached) {
+      let best = -1;
+      for (let k = 0; k < N; k++) if (g[k] === 1 && cost[k] < Infinity && segD(at(k), st.a, st.b) <= 4 && (best < 0 || cost[k] < cost[best])) best = k;
+      if (best < 0) continue;
+      reached++;
+      const path: P[] = [];
+      let gate: P[] = [];
+      for (let k = best; k >= 0; k = from[k]) {
+        path.push(at(k));
+        if (g[k] === 2) gate.push(at(k));
+        else if (gate.length) { gates.push(gate); gate = []; }
+      }
+      if (gate.length) gates.push(gate);
+      if (path.length > 1) paths.push(path);
+    }
+  }
+  const access = { streets: longStreets.length, reached, gates: gates.length };
 
   // Zeichnung
   const pad = 14, W = nx * cell + 2 * pad, Hh = ny * cell + 2 * pad + 30;
@@ -244,6 +287,7 @@ export function freiraumPlan(
   for (const h of houses) for (const q of h.bars) out.push(`<polygon points="${pts(q)}" fill="#3b3b3b" stroke="#3b3b3b" stroke-width="0.2"/>`);
   // Wege (gestrichelt): je Straße der kürzeste öffentliche Weg in die Mitte, ausgedünnt
   for (const pa of paths) out.push(`<polyline points="${pa.filter((_, i) => i % 3 === 0 || i === pa.length - 1).map((p) => `${X(p.x)},${Y(p.y)}`).join(' ')}" fill="none" stroke="#8a5a2b" stroke-width="0.7" stroke-dasharray="1.5 1"/>`);
+  for (const ga of gates) { const a = ga[0], b = ga[ga.length - 1]; out.push(`<line x1="${X(a.x)}" y1="${Y(a.y)}" x2="${X(b.x)}" y2="${Y(b.y)}" stroke="#f2c14e" stroke-width="2.2"/>`); const c = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; out.push(`<text x="${X(c.x)}" y="${Y(c.y)}" font-size="2.2" text-anchor="middle" font-family="sans-serif" fill="#123" stroke="#fff" stroke-width="0.4" paint-order="stroke">Durchgang EG</text>`); }
   for (const h of houses) {
     const q = h.bars[0];
     const c = q.reduce((s, p) => ({ x: s.x + p.x / q.length, y: s.y + p.y / q.length }), { x: 0, y: 0 });
@@ -253,14 +297,16 @@ export function freiraumPlan(
   const NAME: Record<string, string> = { mitte: 'Mitte', rand: 'Randraum', vorzone: 'Vorzone', rest: 'Abstandsgrün/Wege' };
   for (const s of spaces) {
     if (s.kind === 'rest' || s.area < 60) continue;
+    // ringförmige Vorzone: Schwerpunkt liegt im Hof – Etikett dort weglassen
+    if (s.kind === 'vorzone') { const ci = Math.floor((s.centre.x - x0) / cell), cj = Math.floor((s.centre.y - y0) / cell); if (ci < 0 || cj < 0 || ci >= nx || cj >= ny || keyOf(cj * nx + ci) !== 'vorzone') continue; }
     const t = s.kind === 'vorzone' ? `${NAME[s.kind]} ${fmt(s.area)} m²` : `${NAME[s.kind]} ${fmt(s.area)} m² · Ø ${fmt(s.dia)} m · ${Math.round(s.sun2h * 100)} % ≥ 2 h`;
     out.push(`<text x="${X(s.centre.x)}" y="${Y(s.centre.y)}" font-size="2.6" text-anchor="middle" font-family="sans-serif" fill="#123" stroke="#fff" stroke-width="0.5" paint-order="stroke">${t}</text>`);
   }
   const m = spaces.find((s) => s.kind === 'mitte');
   const sunAll = spaces.filter((s) => s.kind !== 'vorzone').reduce((t, s) => t + s.sun2h * s.area, 0) / Math.max(1, spaces.filter((s) => s.kind !== 'vorzone').reduce((t, s) => t + s.area, 0));
   const foot1 = `${opts.title ?? ''} · Freifläche ${fmt(free)} m² (${Math.round((free / zoneArea) * 100)} %)`;
-  const foot2 = `Mitte ${m ? `${fmt(m.area)} m², Ø ${fmt(m.dia)} m, Fassung ${Math.round(m.framed * 100)} %` : '–'} · Sonne ≥ 2 h am 21.3.: ${Math.round(sunAll * 100)} % der Gartenflächen (BRE ≥ 50 %) · Mitte von ${access.reached}/${access.streets} Straßen erreichbar (Wege ≥ 5 m)`;
-  const fs = Math.min(3, W / 60);
+  const foot2 = `Mitte ${m ? `${fmt(m.area)} m², Ø ${fmt(m.dia)} m, Fassung ${Math.round(m.framed * 100)} %` : '–'} · Sonne ≥ 2 h am 21.3.: ${Math.round(sunAll * 100)} % der Gartenflächen (BRE ≥ 50 %) · Mitte von ${access.reached}/${access.streets} Straßen erreichbar (Wege ≥ 5 m${access.gates ? `, ${access.gates} Durchgang EG` : ''})`;
+  const fs = Math.min(3, W / 85);
   out.push(`<text x="${pad}" y="${(ny * cell + 2 * pad + 6).toFixed(1)}" font-size="${fs.toFixed(2)}" font-family="sans-serif">${foot1}</text>`);
   out.push(`<text x="${pad}" y="${(ny * cell + 2 * pad + 6 + fs * 1.4).toFixed(1)}" font-size="${fs.toFixed(2)}" font-family="sans-serif">${foot2}</text>`);
   out.push(

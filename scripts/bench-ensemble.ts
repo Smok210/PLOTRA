@@ -104,7 +104,7 @@ for (const c of runs) {
     const gard = pl.spaces.filter((x) => x.kind !== 'vorzone');
     const sun = gard.reduce((t, x) => t + x.sun2h * x.area, 0) / Math.max(1, gard.reduce((t, x) => t + x.area, 0));
     const rand = pl.spaces.filter((x) => x.kind === 'rand');
-    console.log(`  Freiraum: ${Math.round((pl.free / pl.zoneArea) * 100)} % frei · Mitte ${m ? `${Math.round(m.area)} m² Ø ${Math.round(m.dia)} m Fassung ${Math.round(m.framed * 100)} % Sonne ${Math.round(m.sun2h * 100)} %` : '–'} · Randräume ${rand.length} (${Math.round(rand.reduce((t, x) => t + x.area, 0))} m²) · Gärten ≥ 2 h Sonne ${Math.round(sun * 100)} % · Wege ${pl.access.reached}/${pl.access.streets}`);
+    console.log(`  Freiraum: ${Math.round((pl.free / pl.zoneArea) * 100)} % frei · Mitte ${m ? `${Math.round(m.area)} m² Ø ${Math.round(m.dia)} m Fassung ${Math.round(m.framed * 100)} % Sonne ${Math.round(m.sun2h * 100)} %` : '–'} · Randräume ${rand.length} (${Math.round(rand.reduce((t, x) => t + x.area, 0))} m²) · Gärten ≥ 2 h Sonne ${Math.round(sun * 100)} % · Wege ${pl.access.reached}/${pl.access.streets}${pl.access.gates ? ` (${pl.access.gates} Durchgang EG)` : ""}`);
     planRows.push({ name: c.name, free: pl.free / pl.zoneArea, mitte: m ?? null, rand: rand.length, randArea: rand.reduce((t, x) => t + x.area, 0), sun });
   }
   if (svgDir && got.length) {
