@@ -370,3 +370,45 @@ export function rectPieces(poly: V[], maxParts = 4): { pieces: V[][]; chords: { 
   }
   return best ? { pieces: best.pieces, chords: best.chords } : null;
 }
+
+/**
+ * Flügel entlang der Außenkanten (Dok. 121 §17, Hotel/Wohnheim auf dickem L/U): ist jede Kante, die nicht auf der konvexen Hülle liegt,
+ * eine Kante an einer einspringenden Ecke und bilden die Hüllkanten genau einen zusammenhängenden Lauf, wird der Baukörper ein
+ * durchgehender Flügel der Tiefe d längs dieses Laufs (Winkel bzw. U mit Garten im Innenwinkel) – statt getrennter Riegel je Teilstück.
+ * Liefert die Mittellinie (offen) oder null.
+ */
+export function outerWing(poly: V[], d: number): V[] | null {
+  const P = cleanPolygon(ensureCCW(poly));
+  const n = P.length;
+  if (n < 6) return null;
+  const cross = (a: V, b: V, c: V) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  const reflex = P.map((r, i) => cross(P[(i - 1 + n) % n]!, r, P[(i + 1) % n]!) < -1e-6);
+  if (!reflex.some(Boolean)) return null;
+  // Kante i (P[i] → P[i+1]) liegt auf der Hülle, wenn alle Punkte links davon liegen
+  const onHull = P.map((a, i) => { const b = P[(i + 1) % n]!; return P.every((q) => cross(a, b, q) >= -1e-6); });
+  for (let i = 0; i < n; i++) if (!onHull[i] && !reflex[i] && !reflex[(i + 1) % n]) return null;
+  // genau ein Lauf von Hüllkanten
+  const starts = P.map((_, i) => onHull[i] && !onHull[(i - 1 + n) % n]).map((x, i) => (x ? i : -1)).filter((i) => i >= 0);
+  if (starts.length !== 1) return null;
+  const s0 = starts[0]!;
+  const chain: number[] = [];
+  for (let k = 0; k < n && onHull[(s0 + k) % n]; k++) chain.push((s0 + k) % n);
+  if (chain.length < 2) return null;
+  const h = d / 2;
+  const inN = (i: number): V => { const a = P[i]!, b = P[(i + 1) % n]!; const t = norm(sub(b, a)); return { x: -t.y, y: t.x }; };
+  const pts: V[] = [add(P[chain[0]!]!, mul(inN(chain[0]!), h))];
+  for (let k = 0; k + 1 < chain.length; k++) {
+    const i = chain[k]!, j = chain[k + 1]!;
+    const a = add(P[i]!, mul(inN(i), h)), da = sub(P[(i + 1) % n]!, P[i]!);
+    const b = add(P[j]!, mul(inN(j), h)), db = sub(P[(j + 1) % n]!, P[j]!);
+    const den = da.x * db.y - da.y * db.x;
+    if (Math.abs(den) < 1e-9) return null;
+    const t = ((b.x - a.x) * db.y - (b.y - a.y) * db.x) / den;
+    pts.push(add(a, mul(da, t)));
+  }
+  const last = chain[chain.length - 1]!;
+  pts.push(add(P[(last + 1) % n]!, mul(inN(last), h)));
+  // jeder Schenkel braucht Länge für Zimmer
+  for (let k = 0; k + 1 < pts.length; k++) if (dist(pts[k]!, pts[k + 1]!) < 8) return null;
+  return pts.map((q) => ({ x: Math.round(q.x * 1000) / 1000, y: Math.round(q.y * 1000) / 1000 }));
+}

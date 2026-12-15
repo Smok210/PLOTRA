@@ -4,7 +4,7 @@
  */
 import { isBigPointBlock, isDeepPointBlock, isEckkernLgId, UNIT_SIZES, type UnitType } from './typologies.js';
 import { signedArea } from './geometry.js';
-import { rectPieces, courtyardBars, courtyardL, courtyardRing, courtyardU, mitreSplit, taperPieces, triangleCut } from './courtyard.js';
+import { outerWing, rectPieces, courtyardBars, courtyardL, courtyardRing, courtyardU, mitreSplit, taperPieces, triangleCut } from './courtyard.js';
 import { polygonToLine } from './polygonLine.js';
 import { HOCHHAUS_ABOVE_M, HOCHHAUS_C_MAX_M } from './coreDepth.js';
 import { isPointBlock } from './floorplan.js';
@@ -3571,6 +3571,19 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       }
       // Büro/Beherbergung (Dok. 121 §17): dicker Winkel, T oder U ohne Hof – an den einspringenden Ecken in Vierecke teilen, jedes Teil
       // mit eigener Typologie (Geschossplatte, Ring mit Lichthof, Riegelpaar)
+      // Hotel/Wohnheim (Dok. 121 §17, Browserprüfung 15.12.: am dicken L standen zwei getrennte 12-m-Riegel): ein durchgehender Flügel
+      // längs der Außenkanten (Winkel, U), der Innenwinkel bleibt Garten
+      const lodgingOnly = fnIds.length > 0 && fnIds.every((id) => id === 'commercial' || !!lodgingSpec(id)) && fnIds.some((id) => !!lodgingSpec(id));
+      if (lodgingOnly && !opts.attach?.length) {
+        for (const d of [13.5, 12.5, 12]) {
+          const pts = outerWing(fpIn.polygon, d);
+          if (!pts) continue;
+          const fp: PolylineFootprint = { type: 'polyline', points: pts, width: d, alignment: 'center' } as PolylineFootprint;
+          const r = regenerateBuilding({ ...req, building: { ...b, footprint: fp }, options: { ...opts, editedFootprint: fp } });
+          const ob = r.success ? (r.plotraObjects.find((o) => o.type === 'building') as Building | undefined) : undefined;
+          if (ob?.detailing?.type === 'detailed') return { ...r, messages: [{ message: 'This outline is too deep for rooms on both sides, so one continuous wing follows its outer edges; the inner corner stays a garden.' }, ...(r.messages ?? [])] };
+        }
+      }
       if (!opts.attach?.length) {
         const rp = rectPieces(fpIn.polygon);
         if (rp && rp.pieces.length > 1) {
