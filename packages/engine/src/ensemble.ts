@@ -1141,7 +1141,9 @@ function stretchLegs(inp: EnsembleInput, e: Pick<Ensemble, 'houses' | 'gfa'>): {
       const end = freeHi ? t1 : t0, to = freeHi ? t1 + r : t0 - r;
       const nq = q.map((p) => (Math.abs(dot(p, ua) - end) < 0.3 ? add(p, mul(ua, to - end)) : p));
       if (!polygonInside(nq, A, 0.1) || inp.trees.some((t) => pointInPolygon(t, nq))) return;
-      const clear = e.houses.every((o, oi) => oi === ci || o.bars.every((b) => polygonDistance(nq, b) >= d + inp.setback(H(inp, o.floors)) - 0.05 || polygonDistance(q, b) < 0.05));
+      // nur das neue Stück prüfen (der Schenkel darf an Nachbarn anstoßen, aber nicht in sie hineinwachsen)
+      const piece = [...q.filter((p) => Math.abs(dot(p, ua) - end) < 0.3), ...nq.filter((p) => Math.abs(dot(p, ua) - to) < 0.3).reverse()];
+      const clear = piece.length === 4 && e.houses.every((o, oi) => oi === ci || o.bars.every((b) => polygonDistance(piece, b) >= d + inp.setback(H(inp, o.floors)) - 0.05));
       if (!clear) return;
       const np = c.points.map((p) => (Math.abs(dot(p, ua) - end) < c.widths![qi] ? add(p, mul(ua, to - end)) : p));
       const nc: EnsembleHouse = { ...c, bars: c.bars.map((b, x) => (x === qi ? nq : b)), points: np, area: c.area + r * c.widths![qi] };
