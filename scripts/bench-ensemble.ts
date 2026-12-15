@@ -96,7 +96,11 @@ for (const c of runs) {
   // Freiraumplan (Dok. 121 §12.25): Platz 1 gemessen, unabhängig von der Bewertung
   if (planDir && got.length && got[0].r.ensembles.length) {
     const e = got[0].r.ensembles[0];
-    const streets = got[0].r.roles.filter((x: any) => x.edge && x.kind === 'street').map((x: any) => ({ a: x.edge.a, b: x.edge.b }));
+    let streets = got[0].r.roles.filter((x: any) => x.edge && x.kind === 'street').map((x: any) => ({ a: x.edge.a, b: x.edge.b }));
+    // ohne Straßenrolle (Fahnenstiel: Ecke statt Straße) zählen die Kanten mit Straßenbreite
+    const halves: number[] | undefined = c.zone?.properties?.streetHalfWidths;
+    const zp: P[] | undefined = c.zone?.footprint?.polygon;
+    if (!streets.length && halves && zp) streets = zp.flatMap((a, i) => (halves[i] > 0 ? [{ a, b: zp[(i + 1) % zp.length] }] : []));
     const ctx = c.req ? [] : c.ctx.map((n: any) => ({ polygon: n.polygon, height: n.height }));
     const pl = freiraumPlan(got[0].zone, streets, e.houses.map((h: any) => ({ bars: h.bars, floors: h.floors })), ctx, { title: `${c.name}, GFZ ${(e.gfa / area).toFixed(2)}`, ...(northLocal ? { north: northLocal } : {}) });
     writeFileSync(`${planDir}/${c.name}.svg`, pl.svg);

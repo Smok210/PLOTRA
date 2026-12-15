@@ -198,7 +198,7 @@ export function freiraumPlan(
   let reached = 0;
   const unreached: { a: P; b: P }[] = [];
   const gates: P[][] = [];
-  const longStreets = streets.filter((st) => Math.hypot(st.b.x - st.a.x, st.b.y - st.a.y) >= 10);
+  const longStreets = streets.filter((st) => Math.hypot(st.b.x - st.a.x, st.b.y - st.a.y) >= 4);
   if (mitteId !== undefined) {
     const q: number[] = [];
     for (let k = 0; k < N; k++) if (label[k] === mitteId && walk(k)) { par[k] = -1; q.push(k); }
@@ -268,20 +268,27 @@ export function freiraumPlan(
   const kindAt = (k: number) => (g[k] !== 1 ? null : nearStreet[k] ? 'vorzone' : label[k] >= 0 ? kindOf.get(label[k]) : 'rest');
   const garden = new Uint8Array(N);
   let gardens = 0;
-  for (let k = 0; k < N; k++) { const kd = kindAt(k); if ((kd === 'mitte' || kd === 'rand') && dB[k] <= 4 && sunH[k] >= 2 && !onPath[k]) { garden[k] = 1; gardens += cell * cell; } }
+  // Hofzugänge (Jury: Gartenring ohne Lücken): alle ~24 m entlang jeder Fassade eine 3-m-Lücke vom Haus in den Hof
+  const doorCell = (p: P) => parts.some((o) => o.q.some((a, i) => { const b = o.q[(i + 1) % o.q.length]; const L = Math.hypot(b.x - a.x, b.y - a.y); if (L < 12) return false; const t = ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / L; if (t < 0 || t > L) return false; const off = Math.abs(((p.x - a.x) * (b.y - a.y) - (p.y - a.y) * (b.x - a.x)) / L); if (off > 5) return false; const n = Math.max(1, Math.round(L / 24)); for (let j = 0; j < n; j++) if (Math.abs(t - ((j + 0.5) * L) / n) < 1.5) return true; return false; }));
+  for (let k = 0; k < N; k++) { const kd = kindAt(k); if ((kd === 'mitte' || kd === 'rand') && dB[k] <= 4 && sunH[k] >= 2 && !onPath[k] && !doorCell(at(k))) { garden[k] = 1; gardens += cell * cell; } }
   let play: { c: P; r: number } | null = null;
   if (mitteId !== undefined) {
     const mArea = [...label].filter((l) => l === mitteId).length * cell * cell;
     const r = Math.sqrt(Math.min(400, Math.max(80, 0.06 * mArea)) / Math.PI);
     let best = -1, bs = -Infinity;
-    for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 8 + r && dE[k] >= r + 1 && !onPath[k]) { const sc = sunH[k] + 0.02 * Math.min(dB[k], 20); if (sc > bs) { bs = sc; best = k; } }
-    if (best < 0) for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 4 + r && dE[k] >= r + 1) { const sc = sunH[k] + 0.02 * dB[k]; if (sc > bs) { bs = sc; best = k; } }
+    let mx = 0, my = 0, mn = 0;
+    for (let k = 0; k < N; k++) if (label[k] === mitteId) { const pk = at(k); mx += pk.x; my += pk.y; mn++; }
+    const mc = { x: mx / Math.max(1, mn), y: my / Math.max(1, mn) };
+    for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 8 + r && dE[k] >= r + 6 && !onPath[k]) { const pk = at(k); const sc = sunH[k] + 0.02 * Math.min(dB[k], 20) - 0.04 * Math.hypot(pk.x - mc.x, pk.y - mc.y); if (sc > bs) { bs = sc; best = k; } }
+    if (best < 0) for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 4 + r && dE[k] >= r + 3) { const sc = sunH[k] + 0.02 * dB[k]; if (sc > bs) { bs = sc; best = k; } }
     if (best >= 0) play = { c: at(best), r };
   }
   const trees: P[] = [];
+  // Baumgruppen statt Raster (Jury): Felder von 16 m, jedes dritte bleibt Lichtung
+  const clump = (p: P) => (Math.floor((p.x - x0) / 16) + 2 * Math.floor((p.y - y0) / 16)) % 3 !== 2;
   const spaced = (p: P, d: number) => trees.every((t) => Math.hypot(t.x - p.x, t.y - p.y) >= d) && (!play || Math.hypot(play.c.x - p.x, play.c.y - p.y) >= play.r + 4);
   for (let k = 0; k < N; k++) if (kindAt(k) === 'vorzone' && dB[k] >= 4 && !onPath[k]) { const p = at(k), ds = Math.min(...streets.map((st) => segD(p, st.a, st.b)), Infinity); if (ds >= 1.5 && ds <= 3 && spaced(p, 10)) trees.push(p); }
-  for (let k = 0; k < N; k++) { const kd = kindAt(k); if ((kd === 'mitte' || kd === 'rand' || kd === 'rest') && sunH[k] < 2 && dB[k] >= 5 && !onPath[k] && spaced(at(k), 8)) trees.push(at(k)); }
+  for (let k = 0; k < N; k++) { const kd = kindAt(k); if ((kd === 'mitte' || kd === 'rand' || kd === 'rest') && sunH[k] < 2 && dB[k] >= 7 && dE[k] >= 4 && !onPath[k] && clump(at(k)) && spaced(at(k), 9)) trees.push(at(k)); }
   const uses = { gardens, play: play ? Math.PI * play.r * play.r : 0, trees: trees.length };
 
   // Zeichnung
@@ -323,6 +330,7 @@ export function freiraumPlan(
   const NAME: Record<string, string> = { mitte: 'Mitte', rand: 'Randraum', vorzone: 'Vorzone', rest: 'Abstandsgrün/Wege' };
   for (const s of spaces) {
     if (s.kind === 'rest' || s.area < 60) continue;
+    if (play && Math.hypot(play.c.x - s.centre.x, play.c.y - s.centre.y) < play.r + 3) s.centre = { x: s.centre.x, y: play.c.y + play.r + 4 };
     // ringförmige Vorzone: Schwerpunkt liegt im Hof – Etikett dort weglassen
     if (s.kind === 'vorzone') { const ci = Math.floor((s.centre.x - x0) / cell), cj = Math.floor((s.centre.y - y0) / cell); if (ci < 0 || cj < 0 || ci >= nx || cj >= ny || keyOf(cj * nx + ci) !== 'vorzone') continue; }
     const t = s.kind === 'vorzone' ? `${NAME[s.kind]} ${fmt(s.area)} m²` : `${NAME[s.kind]} ${fmt(s.area)} m² · Ø ${fmt(s.dia)} m · ${Math.round(s.sun2h * 100)} % ≥ 2 h`;
