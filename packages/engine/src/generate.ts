@@ -3312,6 +3312,8 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
   const cp = opts.changedParameter;
   let fpIn = (opts.editedFootprint ?? b.footprint) as Footprint;
   let polygonFallback: (() => ComputeResult | null) | null = null;
+  // Büro/Hotel/Wohnheim aus einem gezeichneten Vieleck: Riegel quer durch den Umriss als Alternative zum Stoß an einer spitzen Ecke
+  let polygonBars: ((base: ComputeResult) => ComputeResult) | null = null;
   // Hochhaus-Zentralkern K8 (Dok. 121 Kernmuster): massives rechteckiges Büro-Hochhaus mit 32–52 m Seitenlänge → Ring in Bürotiefe
   // (8,10–12,15 m, einbündig) um einen Zentralkern; der Kern selbst entsteht in building.ts (properties.centralCore)
   {
@@ -3582,7 +3584,11 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
           break;
         }
       }
-      if (firstL && (!firstU || !tight(firstL.r))) return { ...firstL.r, messages: [{ message: `This outline is too large for a point house with four units and too narrow for two bars, so it was divided as an L-shaped building ${firstL.l.width} m deep around an open court.` }, ...(firstL.r.messages ?? [])] };
+      if (firstL && (!firstU || !tight(firstL.r))) {
+        const lr: ComputeResult = { ...firstL.r, messages: [{ message: `This outline is too large for a point house with four units and too narrow for two bars, so it was divided as an L-shaped building ${firstL.l.width} m deep around an open court.` }, ...(firstL.r.messages ?? [])] };
+        // Büro/Hotel/Wohnheim: am spitzen Winkel gestoßene Flügel lassen die Spitze leer – ein Riegel quer durch, wenn er deutlich mehr plant
+        return polygonBars && firstL.r.plotraObjects.filter((o) => o.type === 'building').length > 1 ? polygonBars(lr) : lr;
+      }
       return uResult();
     };
     // Nutzer 30.11.2026 (22 × 22 m Quadrat ohne Wohnungen): ein gerader Umriss tiefer als jeder Spänner/Mittelgang (18,5 m) wurde ein
@@ -3627,6 +3633,34 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
         const fan = fanDivision(fpIn.polygon, mixIn, basicFl, { preferFour: true });
         if (fan?.layout === 'cross') return fanResult(fan);
       }
+    }
+    // Zufallsprüfung 16.12.2026: Fünfeck 475 m² wurde an der spitzen Ecke in zwei kurze Büroriegel mit 6 AP und 65 % Planfläche gestoßen
+    if (noDwellings && !opts.attach?.length) {
+      const poly0 = polyIn.slice();
+      const PQ = (q: readonly V[]): [number, number][][] => [q.map((v) => [v.x, v.y] as [number, number])];
+      const areaIn = (r: ComputeResult): number => r.plotraObjects.reduce((t, o) => {
+        if (o.type !== 'building' || (o as Building).detailing?.type !== 'detailed') return t;
+        const f = (o as Building).footprint;
+        const ring = f.type === 'polyline' ? lineOutline(f as PolylineFootprint) : f.type === 'polygon' ? f.polygon : null;
+        if (!ring || ring.length < 3) return t;
+        const all = polygonArea(ring);
+        let inA = all;
+        try { inA = polygonClipping.intersection(PQ(ring), PQ(poly0)).reduce((u, pl) => u + pl.reduce((w, rg, k) => w + (k ? -1 : 1) * polygonArea(rg.map(([x, y]) => ({ x, y }))), 0), 0); } catch { inA = all; }
+        return t + inA - 2 * Math.max(0, all - inA);
+      }, 0);
+      polygonBars = (base: ComputeResult): ComputeResult => {
+        const { editedFootprint: _e3, ...barOpts3 } = opts;
+        void _e3;
+        let best = base, bestA = areaIn(base);
+        const officeW = fnIds.some((id) => !!officeSpec(id)?.workplaces);
+        for (const line of compactBars(poly0, [...(officeW ? [18.5] : []), 17, 16.5, 15.5, 14, 13.5, 12.5, 12]).slice(0, 4)) {
+          const r = regenerateBuilding({ ...req, building: { ...b, footprint: line }, blockPlanGenerationParamsList: [{ blockIndex: 0, isStartGable: true, isEndGable: true } as never], options: barOpts3 });
+          if (!r.success || !r.plotraObjects.every((o) => o.type !== 'building' || (o as Building).detailing?.type === 'detailed')) continue;
+          const a = areaIn(r);
+          if (a > bestA * 1.1) { best = { ...r, messages: [{ message: `This outline has no flats; a bar ${line.width} m deep across it gives more planned floor area than abutting two wings at its acute corner.` }, ...(r.messages ?? [])] }; bestA = a; }
+        }
+        return best;
+      };
     }
     polygonFallback = (): ComputeResult | null => {
       // Linie aus dem Vieleck ließ sich nicht in Abschnitte teilen (z. B. kurzer Steg zwischen zwei versetzten Riegeln): zerlegen
@@ -4074,7 +4108,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
     });
     if (acuteCorner) {
       const bs = buttSplit(90 + ACUTE_CORNER_MAX_DEV_DEG, 90 + FLAT_CORNER_MITRE_MAX_DEG);
-      if (bs) return bs;
+      if (bs) return polygonBars ? polygonBars(bs) : bs;
     }
     if (!specs) {
       const fb = polygonFallback?.();
@@ -4083,7 +4117,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       if (ms) return ms;
       // kein Eckabschnitt hat Platz (kurze Schenkel, Z): Stoß an einem Knick, rechtwinklig bis spitz
       const bs = buttSplit(180 - FLAT_CORNER_MAX_TURN_DEG - 24, 90 + FLAT_CORNER_MITRE_MAX_DEG);
-      if (bs) return bs;
+      if (bs) return polygonBars ? polygonBars(bs) : bs;
       return { plotraObjects: [b], messages: [{ message: 'The building is too short for a block plan.' }], success: false };
     }
     // schräge Fuge: Gehrung am ersten/letzten Abschnitt (Übergangsfeld, mitre.ts)
@@ -4224,7 +4258,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       if (bs && bs.plotraObjects.every((o) => o.type !== 'building' || !badCorners(o as Building).length)) {
         // Hotel, Wohnheim, Büro: statt des Stoßes Gehrung mit durchlaufendem Mittelflur, wo sie geht
         const ms = openUse ? mitreSplitAt?.(OPEN_USE_MITRE_MAX_DEG) : null;
-        return ms ?? bs;
+        return ms ?? (polygonBars ? polygonBars(bs) : bs);
       }
     }
   }
