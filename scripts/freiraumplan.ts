@@ -669,6 +669,29 @@ export function freiraumPlan(
       for (const sg of [-1, 1]) { const q = { x: sp.x + sg * 4.5 * t.x, y: sp.y + sg * 4.5 * t.y }; const k = cellOf(q); if (k >= 0 && g[k] === 1 && dB[k] >= 2.5) ideaTrees.push(q); }
     }
   }
+  // Blockrand an der Linie (Jury B, Runde 6, gross: „Straßenbezug fehlt“): ohne Vorplatz an der Straße liegt die Adresse auf der
+  // Hofseite des Durchgangs, der der längsten Straße am nächsten ist – Ankunft, Bank, zwei Bäume
+  if (!address && gates.length && streetOf.length) {
+    let bi = 0;
+    streetOf.forEach((st, i) => { if (Math.hypot(st.b.x - st.a.x, st.b.y - st.a.y) > Math.hypot(streetOf[bi].b.x - streetOf[bi].a.x, streetOf[bi].b.y - streetOf[bi].a.y)) bi = i; });
+    const st = streetOf[bi];
+    const dS = (p: P) => { const L2 = (st.b.x - st.a.x) ** 2 + (st.b.y - st.a.y) ** 2 || 1; const t = Math.max(0, Math.min(1, ((p.x - st.a.x) * (st.b.x - st.a.x) + (p.y - st.a.y) * (st.b.y - st.a.y)) / L2)); return Math.hypot(p.x - st.a.x - t * (st.b.x - st.a.x), p.y - st.a.y - t * (st.b.y - st.a.y)); };
+    const ga = gates.reduce((b, x) => (Math.min(dS(x[0]), dS(x[x.length - 1])) < Math.min(dS(b[0]), dS(b[b.length - 1])) ? x : b));
+    const inner = dS(ga[0]) > dS(ga[ga.length - 1]) ? ga[0] : ga[ga.length - 1];
+    const outer = inner === ga[0] ? ga[ga.length - 1] : ga[0];
+    const dl = Math.hypot(inner.x - outer.x, inner.y - outer.y) || 1, v = { x: (inner.x - outer.x) / dl, y: (inner.y - outer.y) / dl };
+    const c = { x: inner.x + 4 * v.x, y: inner.y + 4 * v.y };
+    let n = 0;
+    const cellsA: number[] = [];
+    for (let k = 0; k < N; k++) if (g[k] === 1 && !reserve[k] && Math.hypot(at(k).x - c.x, at(k).y - c.y) < 6 && dB[k] >= 0.5) cellsA.push(k);
+    if (cellsA.length * cell * cell >= 20) {
+      for (const k of cellsA) { paved[k] = 1; n++; }
+      address = c;
+      for (let k = 0; k < N; k++) if (Math.hypot(at(k).x - c.x, at(k).y - c.y) < 10) noSwale[k] = 1;
+      const t = { x: -v.y, y: v.x };
+      for (const sg of [-1, 1]) { const q = { x: c.x + sg * 4.5 * t.x, y: c.y + sg * 4.5 * t.y }; const k = cellOf(q); if (k >= 0 && g[k] === 1 && dB[k] >= 2.5) ideaTrees.push(q); }
+    }
+  }
   if (!ideaTitle) { ideaTitle = 'Gemeinschaftsgarten'; ideaText.push('Kleiner Hof: ein gemeinsamer Garten mit Spiel und Sitzplatz.'); }
 
   // Nutzungen (Jury 15.12.2026: „Freiraumkonzept“): Mietergärten vor den EG-Fassaden an der Mitte/Randräumen (bis 4 m, besonnt),
@@ -816,6 +839,7 @@ export function freiraumPlan(
           { let hit = false; for (const [dx, dy] of [[0, 0], [rx, 0], [-rx, 0], [0, ry], [0, -ry]]) { const m = cellOf({ x: p.x + dx, y: p.y + dy }); if (m >= 0 && paved[m]) hit = true; } if (hit) continue; }
           if ((ideaKind === 'anger' || ideaKind === 'gartenhof' || ideaKind === 'rund' || ideaKind === 'obst') && reserve[k]) continue;
           if (svc.some((v) => Math.abs(v.c.x - p.x) < v.w / 2 + rx + 1 && Math.abs(v.c.y - p.y) < v.h / 2 + ry + 1)) continue;
+          if (address && Math.hypot(address.x - p.x, address.y - p.y) < 10 + rx) continue; // ganze Mulde vom Adressplatz weg, nicht nur ihre Mitte
           if (noSwale[k] || (ideaKind === 'anger' && label[k] === mitteId && (sunH[k] >= 2 || dB[k] > rx + 8))) continue;
           if (ideaPaths.some((ip) => ip.pts.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < rx + 3))) continue;
           if (fireArea.some((a) => Math.hypot(a.x - p.x, a.y - p.y) < rx + 8) || fireRoutes.some((r) => r.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < rx + 2.5))) continue;
@@ -984,7 +1008,7 @@ export function freiraumPlan(
   for (const t of trees) out.push(`<circle cx="${X(t.x)}" cy="${Y(t.y)}" r="2.6" fill="#3f7a3a" fill-opacity="0.8" stroke="#2c5a28" stroke-width="0.2"/>`);
   for (const b of indoorBins) out.push(`<rect x="${X(b.x - 2)}" y="${Y(b.y + 1.5)}" width="4" height="3" fill="#8d8d8d" stroke="#fff" stroke-width="0.3"/><text x="${X(b.x)}" y="${Y(b.y)}" font-size="1.8" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" fill="#fff">M</text>`);
   for (const v of svc) out.push(`<rect x="${X(v.c.x - v.w / 2)}" y="${Y(v.c.y + v.h / 2)}" width="${v.w.toFixed(1)}" height="${v.h.toFixed(1)}" fill="${v.kind === 'muell' ? '#8d8d8d' : '#5b7fa6'}" stroke="#333" stroke-width="0.2"/><text x="${X(v.c.x)}" y="${Y(v.c.y)}" font-size="1.8" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" fill="#fff">${v.kind === 'muell' ? 'M' : 'R'}</text>`);
-  for (const r of fireRoutes) out.push(`<polyline points="${r.filter((_, i) => i % 2 === 0 || i === r.length - 1).map((p) => `${X(p.x)},${Y(p.y)}`).join(' ')}" fill="none" stroke="#c9c2a8" stroke-width="3.5" stroke-opacity="0.85" stroke-linejoin="round"/>`);
+  for (const r of fireRoutes) out.push(`<polyline points="${r.filter((_, i) => i % 2 === 0 || i === r.length - 1).map((p) => `${X(p.x)},${Y(p.y)}`).join(' ')}" fill="none" stroke="#a9c48f" stroke-width="3.5" stroke-opacity="0.9" stroke-linejoin="round"/><polyline points="${r.filter((_, i) => i % 2 === 0 || i === r.length - 1).map((p) => `${X(p.x)},${Y(p.y)}`).join(' ')}" fill="none" stroke="#d6d0ba" stroke-width="3.3" stroke-dasharray="0.45 0.75" stroke-linejoin="round"/>`);
   for (const a of fireArea) out.push(`<rect x="${X(a.x - 6)}" y="${Y(a.y + 3.5)}" width="12" height="7" fill="none" stroke="#d0302a" stroke-width="0.4" stroke-dasharray="1 0.6"/><text x="${X(a.x)}" y="${Y(a.y)}" font-size="1.8" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" fill="#a01010">FW-Aufstellfläche</text>`);
   for (const ga of gates.filter((ga) => fireRoutes.some((r) => r.some((q) => ga.some((g0) => Math.hypot(g0.x - q.x, g0.y - q.y) < 2))))) { const c = ga[(ga.length / 2) | 0]; out.push(`<text x="${X(c.x)}" y="${Y(c.y - 3)}" font-size="1.8" text-anchor="middle" font-family="sans-serif" fill="#a01010" stroke="#fff" stroke-width="0.4" paint-order="stroke">FW-Durchfahrt 3,5 × 3,5</text>`); }
   for (const f of fireNo) out.push(`<text x="${X(f.x)}" y="${Y(f.y + 3)}" font-size="1.8" text-anchor="middle" font-family="sans-serif" fill="#a01010" stroke="#fff" stroke-width="0.4" paint-order="stroke">2. Rettungsweg baulich</text>`);
