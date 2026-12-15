@@ -17,7 +17,7 @@ import { DEFAULT_BLOCK_PLAN_CONFIG } from './defaults.js';
 import { freeIntervals, type SolitaireTree } from './solitaer.js';
 import { FREE, siteSpace, siteTerms, spaceBound, type SiteBuilding, type SiteContext } from './siteRules.js';
 
-export type RoleKind = 'head' | 'street' | 'corner' | 'firewall' | 'fill';
+export type RoleKind = 'head' | 'street' | 'corner' | 'firewall' | 'fill' | 'rand';
 export interface Role {
   kind: RoleKind;
   /** Kennung (Kante bzw. Auslöser) – je Kennung höchstens ein Haus, außer Füllung */
@@ -175,6 +175,12 @@ export function ensembleRoles(inp: Pick<EnsembleInput, 'site' | 'allowed'> & { z
     if (e.kind === 'street' && e.length >= SLAB_MIN + 4 && (slab || L || U)) roles.push({ kind: 'street', id: `strasse${i}`, deg: e.dirDeg, at: mul(add(e.a, e.b), 0.5), edge: { a: e.a, b: e.b, half: e.half, normal: e.normal } });
     if (e.kind === 'firewall' && e.length >= 8 && (slab || L)) roles.push({ kind: 'firewall', id: `anbau${i}`, deg: e.dirDeg, at: mul(add(e.a, e.b), 0.5), edge: { a: e.a, b: e.b, half: 0, normal: e.normal }, height: e.neighbourHeight ?? undefined });
   });
+  // Randhaus (Jury A 15.12.2026, spitze/innen-eck): Riegel oder Winkel an einer langen Nachbargrenze schließt die Mitte dorthin
+  if (slab || L || U)
+    site.edges.forEach((e, i) => {
+      if (e.kind === 'street' || e.kind === 'firewall' || e.length < 40) return;
+      roles.push({ kind: 'rand', id: `rand${i}`, deg: e.dirDeg, at: mul(add(e.a, e.b), 0.5), edge: { a: e.a, b: e.b, half: 0, normal: e.normal } });
+    });
   if (L) for (const t of site.triggers) if (t.kind === 'streetCorner') roles.push({ kind: 'corner', id: `ecke@${t.at.x.toFixed(0)},${t.at.y.toFixed(0)}`, at: t.at });
   // Winkel an den übrigen Ecken (Nutzer 15.12.2026: „die L-Winkel sind fast immer eine gute Typologie“): Innenwinkel 75…120°,
   // beide Kanten lang genug für einen Schenkel; Schenkel entlang beliebiger Kanten (Kennung „gegenwinkel“)
@@ -1635,7 +1641,7 @@ function candidates(inp: EnsembleInput, role: Role, placed: Placed, f: number, n
       if (!q.every((p) => pointInPolygon(p, area) || distToPolygonBoundary(p, area) < 0.3)) continue;
       raw.unshift({ kind: 'polygon', bars: [q], points: [c], area: polygonArea(q) });
     }
-  } else if (role.kind === 'street' || role.kind === 'firewall') {
+  } else if (role.kind === 'street' || role.kind === 'firewall' || role.kind === 'rand') {
     const e = role.edge!;
     const deg = role.deg!;
     const w = dep(deg);
@@ -1645,7 +1651,7 @@ function candidates(inp: EnsembleInput, role: Role, placed: Placed, f: number, n
     const t = Math.abs(edgeT - t0) < Math.abs(edgeT - t1) ? t0 + w / 2 + 0.05 : t1 - w / 2 - 0.05;
     if (okSlab) raw.push(...slabs(area, soft, inp.trees, deg, [t], w, lenFor(w)));
     if (okU && role.kind === 'street') raw.push(...yous(area, soft, inp.trees, deg, t, dep, need / fl, inwardOf(area, e), touchesWall(e.a) && touchesWall(e.b) ? Infinity : SLAB_MAX));
-    if (okL && role.kind === 'street') raw.push(...ells(area, soft, inp.trees, deg, [t], [norm180(deg + 90), ...streetDegs(inp, deg)], dep, need / fl, inwardOf(area, e)));
+    if (okL && (role.kind === 'street' || role.kind === 'rand')) raw.push(...ells(area, soft, inp.trees, deg, [t], [norm180(deg + 90), ...streetDegs(inp, deg)], dep, need / fl, inwardOf(area, e)));
   } else if (role.kind === 'corner') {
     // Schenkel an den beiden Kanten der Ecke, Knie am Auslöser; Straßenecke nur an Straßen, Gegenwinkel an jeder Kante
     // Bugbau (Jury 15.12.2026): Winkel mit gekappter Spitze folgt beiden Kanten in die Spitze, statt freistehendem Vieleck
@@ -2277,7 +2283,7 @@ export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): 
           const need = inp.target - s.gfa;
           // Masse statt kleiner Häuser (Nutzer 14.12.2026, §12.7): Straßen- und Füllhäuser auch ein Geschoss höher
           const cs = candidates(inp, role, s, f, need);
-          if ((role.kind === 'street' || role.kind === 'fill' || role.kind === 'corner') && f + 1 <= inp.hi) cs.push(...candidates(inp, role, s, f + 1, need));
+          if ((role.kind === 'street' || role.kind === 'fill' || role.kind === 'corner' || role.kind === 'rand') && f + 1 <= inp.hi) cs.push(...candidates(inp, role, s, f + 1, need));
           cands += cs.length;
           const scored = cs
             .map((h) => {
