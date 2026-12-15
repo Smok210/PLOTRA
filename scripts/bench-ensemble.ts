@@ -3,7 +3,7 @@
 // Aufruf: npx tsx scripts/bench-ensemble.ts [--svg=<ordner>] [--only=<name>] [--project=<darmstadt.json>]
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { loadProject } from './projekt-laden.js';
-import { freiraumPlan, type PlanSpace } from './freiraumplan.js';
+import { freiraumPlan, freiraumNote, type PlanSpace } from './freiraumplan.js';
 const eng: any = await import(process.env.ENGINE || '../packages/engine/src/index.js');
 const arg = (k: string, d: string) => process.argv.find((x) => x.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d;
 const svgDir = arg('svg', '');
@@ -102,13 +102,17 @@ for (const c of runs) {
     const zp: P[] | undefined = c.zone?.footprint?.polygon;
     if (!streets.length && halves && zp) streets = zp.flatMap((a, i) => (halves[i] > 0 ? [{ a, b: zp[(i + 1) % zp.length] }] : []));
     const ctx = c.req ? [] : c.ctx.map((n: any) => ({ polygon: n.polygon, height: n.height }));
+    const tFp = performance.now();
     const pl = freiraumPlan(got[0].zone, streets, e.houses.map((h: any) => ({ bars: h.bars, floors: h.floors })), ctx, { title: `${c.name}, GFZ ${(e.gfa / area).toFixed(2)}`, ...(northLocal ? { north: northLocal } : {}) });
     writeFileSync(`${planDir}/${c.name}.svg`, pl.svg);
+    // Nachwahl-Probe: Freiraumnote der Plätze 1–3
+    const notes = got[0].r.ensembles.slice(0, 3).map((x: any, i: number) => { if (i === 0) return freiraumNote(pl); const alt = freiraumPlan(got[0].zone, streets, x.houses.map((h: any) => ({ bars: h.bars, floors: h.floors })), ctx, { title: `${c.name} Platz ${i + 1}, GFZ ${(x.gfa / area).toFixed(2)}`, ...(northLocal ? { north: northLocal } : {}) }); if (process.env.ALTPLAN) writeFileSync(`${planDir}/${c.name}-p${i + 1}.svg`, alt.svg); return freiraumNote(alt); });
+    console.log(`  Freiraumnote Platz 1–3: ${notes.join(' / ')} · Score ${got[0].r.ensembles.slice(0, 3).map((x: any) => x.score.toFixed(3)).join(' / ')}`);
     const m = pl.spaces.find((x) => x.kind === 'mitte');
     const gard = pl.spaces.filter((x) => x.kind !== 'vorzone');
     const sun = gard.reduce((t, x) => t + x.sun2h * x.area, 0) / Math.max(1, gard.reduce((t, x) => t + x.area, 0));
     const rand = pl.spaces.filter((x) => x.kind === 'rand');
-    console.log(`  Freiraum: ${Math.round((pl.free / pl.zoneArea) * 100)} % frei · Mitte ${m ? `${Math.round(m.area)} m² Ø ${Math.round(m.dia)} m Fassung ${Math.round(m.framed * 100)} % Sonne ${Math.round(m.sun2h * 100)} %` : '–'} · Randräume ${rand.length} (${Math.round(rand.reduce((t, x) => t + x.area, 0))} m²) · Gärten ≥ 2 h Sonne ${Math.round(sun * 100)} % · Wege ${pl.access.reached}/${pl.access.streets}${pl.access.gates ? ` (${pl.access.gates} Durchgang EG)` : ""} · Gärten ${Math.round(pl.uses.gardens)} m² Spiel ${Math.round(pl.uses.play)} m² Bäume ${pl.uses.trees} WE ${pl.uses.units} Müll ${pl.uses.bins}+${pl.uses.binsIn} Mulde ${Math.round(pl.uses.swale)}/${Math.round(pl.uses.swaleNeed)} FW ${pl.uses.fire}/${pl.uses.fireOk} Hofwege ${pl.uses.hofWege} Idee ${pl.idea.title}`);
+    console.log(`  Freiraum: ${Math.round((pl.free / pl.zoneArea) * 100)} % frei · Mitte ${m ? `${Math.round(m.area)} m² Ø ${Math.round(m.dia)} m Fassung ${Math.round(m.framed * 100)} % Sonne ${Math.round(m.sun2h * 100)} %` : '–'} · Randräume ${rand.length} (${Math.round(rand.reduce((t, x) => t + x.area, 0))} m²) · Gärten ≥ 2 h Sonne ${Math.round(sun * 100)} % · Wege ${pl.access.reached}/${pl.access.streets}${pl.access.gates ? ` (${pl.access.gates} Durchgang EG)` : ""} · Gärten ${Math.round(pl.uses.gardens)} m² Spiel ${Math.round(pl.uses.play)} m² Bäume ${pl.uses.trees} WE ${pl.uses.units} Müll ${pl.uses.bins}+${pl.uses.binsIn} Mulde ${Math.round(pl.uses.swale)}/${Math.round(pl.uses.swaleNeed)} FW ${pl.uses.fire}/${pl.uses.fireOk} Hofwege ${pl.uses.hofWege} Idee ${pl.idea.title} (${Math.round(performance.now() - tFp)} ms)`);
     planRows.push({ name: c.name, free: pl.free / pl.zoneArea, mitte: m ?? null, rand: rand.length, randArea: rand.reduce((t, x) => t + x.area, 0), sun });
   }
   if (svgDir && got.length) {

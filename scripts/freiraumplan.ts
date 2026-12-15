@@ -964,3 +964,21 @@ export function freiraumPlan(
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${(W * 5).toFixed(0)}" height="${(Hh * 5).toFixed(0)}" viewBox="0 0 ${W.toFixed(1)} ${Hh.toFixed(1)}"><rect width="100%" height="100%" fill="#fff"/>${out.join('')}</svg>`;
   return { spaces, svg, free, zoneArea, access, uses, idea: { kind: ideaKind, title: ideaTitle, text: ideaText } };
 }
+
+// Freiraumnote 0–100 (Dok. 121 §12.26): Prüfgröße für die Nachwahl unter den besten Ensembles – Sonne und Größe der Mitte je
+// Wohnung, Gärten, Spiel, Bäume, Regenwasser, Feuerwehr und ob die Leitidee mit ihren Elementen steht
+export function freiraumNote(pl: Plan): number {
+  const m = pl.spaces.find((x) => x.kind === 'mitte');
+  const u = pl.uses, we = Math.max(1, u.units);
+  const weak = /Hofweg|Schattenhof|^Anger/.test(pl.idea.title);
+  return Math.round(
+    25 * (m ? m.sun2h : 0) +
+      15 * Math.min(1, (m ? m.area : 0) / (we * 12)) +
+      10 * Math.min(1, u.gardens / (we * 3)) +
+      10 * (u.play > 0 ? 1 : 0) +
+      10 * Math.min(1, u.trees / (we / 5)) +
+      10 * (u.swaleNeed > 0 ? Math.min(1, u.swale / u.swaleNeed) : 1) +
+      10 * (u.fire ? u.fireOk / u.fire : 1) +
+      10 * (weak ? 0.4 : 1),
+  );
+}
