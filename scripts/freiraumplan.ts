@@ -488,12 +488,24 @@ export function freiraumPlan(
         // Platzbäume: vier im Quadrat
         for (const [dx, dy] of [[5, 5], [-5, 5], [5, -5], [-5, -5], [7.5, 0], [-7.5, 0], [0, 7.5], [0, -7.5]]) { const t = { x: pc.x + dx, y: pc.y + dy }; const kk = cellOf(t); if (kk >= 0 && paved[kk] && dB[kk] >= 3) ideaTrees.push(t); }
         ideaLabels.push({ p: pc, t: 'Quartiersplatz' });
+        // Eingänge des Wegs an der Straße (Jury B, Runde 8: „Quartiersweg ohne Ziel“): kleine Plätze mit Baumpaar, lesbar als öffentlicher Weg
+        let gatesN = 0;
+        for (const e of [r[0], r[r.length - 1]]) {
+          if (Math.hypot(e.x - pc.x, e.y - pc.y) < 25) continue;
+          let m = 0;
+          for (let k = 0; k < N; k++) if (g[k] === 1 && Math.hypot(at(k).x - e.x, at(k).y - e.y) < 5.5) { paved[k] = 1; reserve[k] = 1; m++; }
+          if (m * cell * cell < 30) continue;
+          gatesN++;
+          const i2 = e === r[0] ? Math.min(3, r.length - 1) : Math.max(0, r.length - 4), q = r[i2], dl = Math.hypot(q.x - e.x, q.y - e.y) || 1, nx2 = -(q.y - e.y) / dl, ny2 = (q.x - e.x) / dl;
+          for (const sg of [1, -1]) { const t = { x: e.x + sg * 4.5 * nx2, y: e.y + sg * 4.5 * ny2 }; const kk = cellOf(t); if (kk >= 0 && g[kk] === 1 && dB[kk] >= 2) ideaTrees.push(t); }
+        }
         let L = 0;
         for (let i = 1; i < r.length; i++) L += Math.hypot(r[i].x - r[i - 1].x, r[i].y - r[i - 1].y);
         playHint = null;
         ideaTitle = 'Quartiersweg';
         ideaText.push(`Ein öffentlicher Weg von ${fmt0(L)} m verbindet die Straßen durch das Grundstück – eine neue Abkürzung im Quartier, als Allee`);
         ideaText.push(`gefasst. Wo er die Mitte kreuzt, ein Platz (${fmt0(area)} m²) als Treffpunkt; die Gärten liegen geschützt seitlich davon.`);
+        if (gatesN) ideaText.push(`${gatesN === 2 ? 'An beiden Enden markiert' : 'An der Straße markiert'} ein kleiner Platz mit Baumpaar den Eingang – der Weg ist von der Straße aus als öffentlicher Weg zu lesen.`);
       } else ideaKind = 'anger';
     } else ideaKind = 'anger';
   }
