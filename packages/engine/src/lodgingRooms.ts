@@ -457,7 +457,9 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
   // kein Frühstück, wenn das erste Glied keine lange Fassadenreihe hat)
   const wcLeft: EgState = { n: 2, breakfast: false, meetings: 0, k: 0, lounges: 0, kitchen: false };
   const blocks = [...new Set(mods.map((m) => m.block))].sort((a, b) => a - b);
-  const allQuads = [...mods.map((m) => m.quad), ...[...corr.values()].flat(), ...[...cores.values()].flat().map((c) => trimCore(c, [...mods.map((m) => m.quad), ...[...corr.values()].flat()]))];
+  // Vorraumstücke am Vieleck-Zentralkern (building.coreGapQuads) beschneiden den Kern nicht: sie überdecken seine Ecken, wo das
+  // Innenvieleck sie kappt (sechste Prüfung 16.12.2026: 7-m-Kern auf 2,6 m gekürzt, kein Aufzug)
+  const allQuads = [...mods.map((m) => m.quad), ...[...corr.values()].flat(), ...[...cores.values()].flat().map((c) => trimCore(c, [...mods.map((m) => m.quad), ...[...corr.values()].flat().filter((q) => !inLobby(q))], lobbyQuads.length > 0))];
   const inAny = (p: V, skip?: readonly V[]) => allQuads.some((q) => q !== skip && pointInRing(p, q));
   /** Flure des Nachbarhauses, um die Fuge (bis 25 cm) vergrößert */
   const adj = (adjacent ?? []).filter((x) => x.quad.length >= 3).map((x) => ({ quad: growConvex(x.quad, 0.25), draw: x.draw }));
@@ -473,7 +475,7 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
     const halls = corr.get(bi) ?? [];
     // Kerne auf die Lücke zwischen Zimmern und Flur kürzen (Darstellungskern des Punkthauses ist breiter als der Schnitt der Module)
     // alle Kerne des Geschosses: ein Kern zwischen zwei Abschnitten (Punkthaus) erschließt beide Flure
-    const coreQ = [...cores.values()].flat().map((c) => trimCore(c, [...mods.map((m) => m.quad), ...[...corr.values()].flat()]));
+    const coreQ = [...cores.values()].flat().map((c) => trimCore(c, [...mods.map((m) => m.quad), ...[...corr.values()].flat().filter((q) => !inLobby(q))], lobbyQuads.length > 0));
     const coreLiftQ = [...cores.keys()].flatMap((k) => coreLiftsBy.get(k) ?? []);
     const rooms: OfficeRoom[] = [];
     const doors: OfficeDoor[] = [];
@@ -490,7 +492,17 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
       return inAny(o, q) || adj.some((x) => pointInRing(o, x.quad)) ? [] : [k];
     });
     for (const h of halls) {
-      const q = ccw([...h]);
+      let q = ccw([...h]);
+      // Vorraum am Vieleck-Zentralkern: ohne die Kernecken, die über das Innenvieleck ragen (sechste Prüfung 16.12.2026)
+      if (inLobby(h) && coreQ.length) {
+        const PQ = (r: readonly V[]): [number, number][][] => [r.map((v) => [Math.round(v.x * 1e4) / 1e4, Math.round(v.y * 1e4) / 1e4] as [number, number])];
+        try {
+          const d = polygonClipping.difference(PQ(q), ...coreQ.map((c) => PQ(c)));
+          const best = d.map((pl) => pl[0]!.slice(0, -1).map(([x, y]) => ({ x, y }))).sort((x, y) => areaOf(y) - areaOf(x))[0];
+          if (!best || areaOf(best) < 0.3) continue;
+          if (areaOf(best) < areaOf(q) - 0.05) q = ccw(best);
+        } catch { /* Ring bleibt */ }
+      }
       rooms.push({ ring: q.map(rp), kind: 'corridor', unit: bi * 1000 + (inLobby(h) ? CORE_LOBBY_UNIT : 0), workplaces: 0, area: r4(areaOf(q)), window: false });
       zones.push({ quad: q, facade: facadeOf(q) });
     }
@@ -772,7 +784,8 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
             const g0 = dot(sub(p0, a), out), g1 = dot(sub(p1, a), out);
             if (Math.abs(g0 - g1) > 0.05 || g0 < -0.05 || g0 > 2.6) continue;
             const t0 = Math.max(0, Math.min(dot(sub(p0, a), e), dot(sub(p1, a), e))), t1 = Math.min(L, Math.max(dot(sub(p0, a), e), dot(sub(p1, a), e)));
-            if (t1 - t0 < 1.2) continue;
+            // Flurende am Kern (der Kern unterbricht den Flur, Zeile 12 m: Überdeckung nur 1,0 m): Türbreite genügt
+            if (t1 - t0 < (Math.abs(g0) < 0.05 ? 0.95 : 1.2)) continue;
             if (!best || g0 < best.gap) best = { gap: Math.max(0, g0), a, e, t0, t1, out };
           }
         }
@@ -1024,7 +1037,7 @@ function lodgingFurn(f: Frame, items: [string, number, number, 'u' | 'u-' | 'v' 
 }
 
 /** Rechteck-Kern ohne Überdeckung mit anderen Flächen: je überdeckender Fläche die Kernkante mit der kleineren Überdeckung zurücknehmen */
-export function trimCore(core: readonly V[], others: readonly (readonly V[])[]): V[] {
+export function trimCore(core: readonly V[], others: readonly (readonly V[])[], exact = false): V[] {
   const q = ccw([...core]);
   if (q.length !== 4) return q;
   const o = q[0]!, ex0 = sub(q[1]!, o), L = len(ex0);
@@ -1034,15 +1047,26 @@ export function trimCore(core: readonly V[], others: readonly (readonly V[])[]):
   const side = (a: V, b: V) => { const d = sub(b, a); return Math.abs(dot(d, ex)) / Math.max(len(d), 1e-9); };
   if (side(o, q[3]!) > 0.02 || side(q[1]!, q[2]!) > 0.02) return q;
   let u0 = 0, u1 = L, v0 = 0, v1 = dot(sub(q[2]!, o), ny);
-  for (const r of others) {
-    const us = r.map((p) => dot(sub(p, o), ex)), vs = r.map((p) => dot(sub(p, o), ny));
-    const a0 = Math.min(...us), a1 = Math.max(...us), b0 = Math.min(...vs), b1 = Math.max(...vs);
-    const ou = Math.min(u1, a1) - Math.max(u0, a0), ov = Math.min(v1, b1) - Math.max(v0, b0);
-    if (ou <= 0.05 || ov <= 0.05) continue;
-    // in der Richtung mit der kleineren Überdeckung zurücknehmen
-    if (ou <= ov) { if (a0 <= u0 + 1e-3) u0 = a1; else u1 = a0; }
-    else { if (b0 <= v0 + 1e-3) v0 = b1; else v1 = b0; }
-    if (u1 - u0 < 1 || v1 - v0 < 1) return q;
+  // exact (Vieleck-Zentralkern, sechste Prüfung 16.12.2026): nur um die echte Schnittfläche zurücknehmen – schräge Ringglieder kappten
+  // den 7-m-Kern sonst über ihr umschließendes Rechteck auf 2,6 m (kein Aufzug)
+  const PQ = (r: readonly V[]): [number, number][][] => [r.map((v) => [v.x, v.y] as [number, number])];
+  for (const r0 of others) {
+    let parts: V[][] = [r0 as V[]];
+    if (exact) {
+      try {
+        parts = polygonClipping.intersection(PQ(q), PQ(r0)).map((pl) => pl[0]!.slice(0, -1).map(([x, y]) => ({ x, y }))).filter((r) => areaOf(r) >= 0.05);
+      } catch { /* ganzes Stück */ }
+    }
+    for (const r of parts) {
+      const us = r.map((p) => dot(sub(p, o), ex)), vs = r.map((p) => dot(sub(p, o), ny));
+      const a0 = Math.min(...us), a1 = Math.max(...us), b0 = Math.min(...vs), b1 = Math.max(...vs);
+      const ou = Math.min(u1, a1) - Math.max(u0, a0), ov = Math.min(v1, b1) - Math.max(v0, b0);
+      if (ou <= 0.05 || ov <= 0.05) continue;
+      // in der Richtung mit der kleineren Überdeckung zurücknehmen
+      if (ou <= ov) { if (a0 <= u0 + 1e-3) u0 = a1; else u1 = a0; }
+      else { if (b0 <= v0 + 1e-3) v0 = b1; else v1 = b0; }
+      if (u1 - u0 < 1 || v1 - v0 < 1) return q;
+    }
   }
   const P = (u: number, v: number) => add(o, add(mul(ex, u), mul(ny, v)));
   return [P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1)];
