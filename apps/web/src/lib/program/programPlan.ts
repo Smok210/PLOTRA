@@ -8,11 +8,22 @@ import { programObjectOf } from './programObject';
 import { lodgingProgramFit, type LodgingProgramResult } from '@plotra/engine/lodgingProgram';
 import { lodgingFloorLayouts } from '../workspace/officeFloorModel';
 
-/** Gebäude des Programms: die mit der Programmnutzung, sonst alle sichtbaren der Variante */
+/** Nutzungen der Geschosse eines Hauses (Baukörper: Geschosse, gerechnet: Geschossnutzungen der Abschnitte) */
+const usesOf = (b: BuildingObject): string[] => {
+  const d = b.detailing as { type?: string; floors?: { functionId?: string }[]; blocks?: { floorFunctionIds?: (string | null)[] }[] };
+  const ids = d?.type === 'basic' ? (d.floors ?? []).map((f) => f.functionId) : (d?.blocks ?? []).flatMap((k) => k.floorFunctionIds ?? []);
+  return ids.filter((x): x is string => typeof x === 'string');
+};
+/**
+ * Gebäude des Programms: die mit der Programmnutzung (Baukörper und gerechnete Häuser); ohne solche die sichtbaren Häuser ohne
+ * eigene andere Nutzung (Wohnen, Gewerbe im EG) – ein Hotelprogramm landet nie in Bürohäusern (15.12.2026: Hotelzimmer im Büro-Solitär)
+ */
 export function programBuildings(objects: readonly PlotraObject[], p: Program): BuildingObject[] {
   const all = objects.filter((o): o is BuildingObject => o.type === 'building' && o.properties.isVisible !== false);
-  const own = all.filter((b) => b.detailing?.type === 'basic' && b.detailing.floors.some((f) => f.functionId === p.nutzung));
-  return own.length ? own : all;
+  const own = all.filter((b) => usesOf(b).includes(p.nutzung));
+  if (own.length) return own;
+  const neutral = new Set(['apartments', 'retail', 'commercial', 'gastro', 'parking', 'technical']);
+  return all.filter((b) => usesOf(b).every((u) => neutral.has(u)));
 }
 
 let last: { key: unknown[]; res: ProgramPlanResult | null } | null = null;
