@@ -489,6 +489,8 @@ const FAMILY_TOL = 1.5;
 const SMALL_HOUSE = 250;
 /** C9: weiter als dies (m) von jeder Zonenkante steht ein Haus in der Mitte */
 const ISLAND_REACH = 15;
+/** C9: Spielraum über der Abstandsfläche, der noch als „am Rand“ gilt (m) */
+const ISLAND_SLACK = 4;
 /** B1: so lang (m) darf ein Straßenende an einem Nachbargrundstück offen bleiben */
 const OPEN_CORNER = 12;
 /** E5: Fassaden ab dieser Länge (m) bilden Fluchten; auf einer Linie bis FLUCHT_TOL (m) Versatz und FLUCHT_SIN Winkel */
@@ -869,7 +871,10 @@ export function siteTerms(buildings: readonly SiteBuilding[], floors: readonly n
     let isl = 0;
     quads.forEach((qs, i) => {
       const pts = qs.flat();
-      if (Math.min(...pts.map((p) => distToPolygonBoundary(p, ring))) < ISLAND_REACH) return;
+      // am Rand: höchstens Abstandsfläche + ISLAND_SLACK von der Grenze (Jury 15.12.2026), höchstens ISLAND_REACH
+      const h = ACTIVE_FH.first + (Math.max(1, floors[i]) - 1) * ACTIVE_FH.floor;
+      const reach = Math.min(ISLAND_REACH, Math.max(3, 0.4 * h) + ISLAND_SLACK);
+      if (Math.min(...pts.map((p) => distToPolygonBoundary(p, ring))) < reach) return;
       for (let j = 0; j < quads.length; j++) {
         if (j === i) continue;
         for (const q of quads[j]) if (pts.some((p) => pointInPolygon(p, q) || distToPolygonBoundary(p, q) <= 1)) return;

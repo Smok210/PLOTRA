@@ -1176,6 +1176,18 @@ export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): 
           seeds.push(...bs.map((h) => grow(s1, h)).sort((a, b) => a.score - b.score).slice(0, C));
         }
       }
+    // Bugbau an der Spitze als Startfigur (Jury 15.12.2026): Bug mit halbem Bedarf, dann ein Winkel an einer Straßenecke oder
+    // ein Haus an einer Straße – sonst verliert der Bug im Strahl gegen Zustände, die die Straßen früher fassen
+    for (const rb of roles.filter((r) => r.id.startsWith('bug'))) {
+      const as = candidates(inp, rb, root, f, inp.target / 2);
+      cands += as.length;
+      for (const s1 of as.map((h) => grow(root, h)).sort((a, b) => a.score - b.score).slice(0, C))
+        for (const r2 of roles.filter((r) => r.id.startsWith('ecke') || r.kind === 'street')) {
+          const bs = candidates(inp, r2, s1, f, inp.target - s1.gfa);
+          cands += bs.length;
+          seeds.push(...bs.map((h) => grow(s1, h)).sort((a, b) => a.score - b.score).slice(0, 1));
+        }
+    }
     for (const s of seeds) if (s.done) finish(s);
     let beam: State[] = [root, ...seeds.filter((s) => !s.done).sort((a, b) => a.score - b.score).slice(0, C)];
     for (let step = 0; step < maxHouses && beam.length; step++) {
