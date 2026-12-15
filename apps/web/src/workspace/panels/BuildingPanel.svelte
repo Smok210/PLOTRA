@@ -47,6 +47,8 @@
   import { ATTIC_MIN_CLEAR, atticOn, atticWinOf, buildingAttic } from '../../lib/scene/attic';
   import { t } from '../../lib/i18n/index.svelte';
   import { pinwheelFan } from '../../lib/workspace/floorPlan';
+  import { lodgingMixOf, officeFitOutOf, planCheckSummary, planVariantSketch, type PlanSketch } from '../../lib/workspace/officeFloorModel';
+  import { roomFill, CORE_FILL } from '../../lib/workspace/roomColors';
 
   let { building }: { building: BuildingObject } = $props();
   /** Nutzungen des Gebäudes für die Kopfzeile „Nutzung je Geschoss“ (Dok. 121) */
@@ -58,6 +60,57 @@
   const ws = getWorkspace();
 
   const det = $derived(building.detailing.type === 'detailed' ? building.detailing : null);
+  // Büro, Hotel, Wohnheim (Dok. 121, Nutzer 15.12.2026 „exakt so wie Wohnen“): statt Wohnungs-Teilungsvorschlägen und Erschließung nach
+  // Spännern die Varianten der Nutzung als schematische Grundrisse – Ausbau (nach Tiefe, Zellen, Open Space) bzw. Zimmermix
+  const usePlan = $derived(det ? planCheckSummary(building) : null);
+  const useOffice = $derived(!!usePlan && usePlan.workplaces > 0);
+  const useVariants = $derived.by((): { value: string | number; label: string; sketch: PlanSketch | null; current: boolean }[] => {
+    if (!usePlan) return [];
+    if (useOffice) {
+      const fit = officeFitOutOf(building) ?? {};
+      const cur = Object.keys(fit).some((k) => k !== '*') ? null : (fit['*'] ?? 'auto');
+      return (['auto', 'cells', 'open'] as const).map((v) => ({ value: v, label: t(({ auto: 'By depth', cells: 'Cellular', open: 'Open-plan' } as const)[v]), sketch: planVariantSketch(building, v), current: cur === v }));
+    }
+    const cur = lodgingMixOf(building);
+    const student = ((det?.blocks ?? []) as { floorFunctionIds?: string[] }[]).some((bl) => bl.floorFunctionIds?.includes('student'));
+    return [...new Set([0, 0.2, 0.4, cur])].sort((a, b) => a - b).map((v) => ({
+      value: v,
+      label: v ? `${Math.round(v * 100)} % ${t(student ? 'Double apartments' : 'Suites')}` : t('Single rooms'),
+      sketch: planVariantSketch(building, v),
+      current: Math.abs(cur - v) < 0.005
+    }));
+  });
+  function applyUseVariant(v: string | number) {
+    ws.update(building.id, (o) => {
+      const b = o as BuildingObject;
+      const props = { ...(b.properties as Record<string, unknown>) };
+      if (typeof v === 'string') {
+        delete props.officeFitOut;
+        if (v !== 'auto') props.officeFitOut = { '*': v };
+      } else {
+        delete props.lodgingMix;
+        if (v > 0) props.lodgingMix = v;
+      }
+      b.properties = props as BuildingObject['properties'];
+      return b;
+    });
+  }
+  /** Skizze in Kartenkoordinaten (viewBox 100 × 62,5, Rand 4), y nach oben; längs der Hauptachse (längster Flur) waagerecht wie die Wohnvarianten */
+  const sketchView = (sk: PlanSketch) => {
+    const halls = sk.rooms.filter((r) => r.code === 'FLUR').map((r) => r.ring);
+    const ang = mainAxisAngle(halls.length ? halls : sk.rooms.map((r) => r.ring));
+    const c = Math.cos(-ang), sn = Math.sin(-ang);
+    const rot = (r: readonly (readonly [number, number])[]) => r.map(([x, y]) => [x * c - y * sn, x * sn + y * c] as const);
+    const rooms = sk.rooms.map((r) => ({ ring: rot(r.ring), fill: roomFill(r.code) }));
+    const cores = sk.cores.map(rot);
+    const all = [...rooms.flatMap((r) => r.ring), ...cores.flat()];
+    const x0 = Math.min(...all.map((p) => p[0])), x1 = Math.max(...all.map((p) => p[0]));
+    const y0 = Math.min(...all.map((p) => p[1])), y1 = Math.max(...all.map((p) => p[1]));
+    const k = Math.min(92 / Math.max(x1 - x0, 1e-6), 54.5 / Math.max(y1 - y0, 1e-6));
+    const ox = (100 - (x1 - x0) * k) / 2, oy = (62.5 - (y1 - y0) * k) / 2;
+    const pts = (r: readonly (readonly [number, number])[]) => r.map(([x, y]) => `${(ox + (x - x0) * k).toFixed(2)},${(62.5 - oy - (y - y0) * k).toFixed(2)}`).join(' ');
+    return { rooms: rooms.map((r) => ({ pts: pts(r.ring), fill: r.fill })), cores: cores.map(pts) };
+  };
   /** Darstellung (Nutzer 01.12.2026); Gebäude ohne Angabe (generiert, ältere Projekte) folgen dem Fassadenschalter = „detailliert“ */
   const detail = $derived<BuildingDetail>(buildingDetailOf(building) ?? 'detailliert');
   const blocks = $derived(det?.blocks ?? []);
@@ -587,7 +640,7 @@
 </script>
 
 <div class="building-panel" aria-busy={busy}>
-  {#if building.footprint.type === 'polyline'}
+  {#if building.footprint.type === 'polyline' && !usePlan}
     <!-- Erschließung als Bildsymbole (Dok. 74 Stufe 3); „je Seite“ in der Gruppe „Maße“ -->
     <div class="field access">
       <div class="pick-head"><span class="lbl" use:tooltip={{ text: t('Access'), description: t('How the units are reached: automatic by depth, stair cores (Spänner), a gallery (Laubengang, 9.5–12 m depth) or, for straight buildings, a central corridor (Mittelgang, 15–18.5 m depth). The building is divided again.') }}>{t('Access')}</span>{#if buildingAccess === 'mixed'}<span class="pick-val">{t('Set per side')}</span>{/if}</div>
@@ -621,7 +674,28 @@
     <p class="section-hint"><Icon name="info" size={13} />{t('Click a section of the selected building (or choose it above) to see and change its type plans.')}</p>
   {/if}
 
-  {#if targetIndex !== null && variants.length > 1}
+  {#if useVariants.length}
+    <div class="field">
+      <span class="lbl ic">{t(useOffice ? 'Fit-out variants' : 'Room mix variants')}<span class="muted">· {t('standard floor')}</span></span>
+      <div class="variants" role="radiogroup" aria-label={t(useOffice ? 'Fit-out variants' : 'Room mix variants')}>
+        {#each useVariants as v (String(v.value))}
+          <button type="button" role="radio" aria-checked={v.current} class="variant-card" class:checked={v.current} disabled={locked || busy} aria-label={v.label} onclick={() => applyUseVariant(v.value)}>
+            <span class="thumb">
+              {#if v.sketch}
+                {@const sv = sketchView(v.sketch)}
+                <svg class="strip" viewBox="0 0 100 62.5" role="img" aria-label={v.label}>
+                  {#each sv.rooms as r, i (i)}<polygon points={r.pts} fill={r.fill} stroke={PAL.graphite100} stroke-width="0.35" />{/each}
+                  {#each sv.cores as c, i (i)}<polygon points={c} fill={CORE_FILL} stroke={PAL.graphite100} stroke-width="0.6" />{/each}
+                </svg>
+              {/if}
+            </span>
+            <span class="mix">{v.label}</span>
+            <span class="area"><span class="wert">{#if v.sketch}{useOffice ? t('{n} workplaces', { n: v.sketch.workplaces }) : t('{n} rooms', { n: v.sketch.units })}{/if}</span>{#if v.current} · {t('Current')}{/if}</span>
+          </button>
+        {/each}
+      </div>
+    </div>
+  {:else if targetIndex !== null && variants.length > 1}
     <div class="field">
       <span class="lbl ic">{t('Division variants')}<span class="muted">· {t('Section {n}', { n: targetIndex + 1 })}</span></span>
       <div class="variants" role="radiogroup" aria-label={t('Division variants')}>
@@ -902,16 +976,23 @@
     <Disclosure id="bp-stack" icon="stagger" title={t('Floor stacking')} summary={t('Set-back, projection, twist')}>
       <StackCard {building} floors={buildingFloors(building)} {locked} />
     </Disclosure>
-    <Disclosure id="bp-mix" icon="units" title={t('Unit mix')} summary={`${target.filter((d) => d.percentage > 0).length} ${t('types')}`}>
-      <UnitDistributionTable spans={ws.unitAreaSpans} {target} {current} onchange={setTarget} />
-    </Disclosure>
+    {#if !usePlan}
+      <Disclosure id="bp-mix" icon="units" title={t('Unit mix')} summary={`${target.filter((d) => d.percentage > 0).length} ${t('types')}`}>
+        <UnitDistributionTable spans={ws.unitAreaSpans} {target} {current} onchange={setTarget} />
+      </Disclosure>
+    {/if}
   </div>
 
   <!-- Kennzahlen beschriftet (02.12.2026): BGF · NUF · WE statt nur Symbol; voller Name im Tooltip -->
   <div class="stats" title={totals.approximate ? t('(est.)') : undefined}>
     <span use:tooltip={{ text: t('Gross floor area') }}><span class="stat-lbl">{t('GFA')}</span><b class="hk-num">{formatNumber(totals.gfa, -1)}</b> <span class="hk-unit">m²</span></span>
     <span use:tooltip={{ text: t('Net internal area') }}><span class="stat-lbl">{t('NIA')}</span><b class="hk-num">{formatNumber(totals.nia, -1)}</b> <span class="hk-unit">m²</span></span>
-    <span use:tooltip={{ text: t('Units') }}><span class="stat-lbl">{t('Units (abbr.)')}</span><b class="hk-num">{totals.units}</b>{#if totals.approximate}<span class="hk-unit">≈</span>{/if}</span>
+    {#if usePlan}
+      <!-- Büro: Arbeitsplätze, Beherbergung: Zimmer – über alle Geschosse aus den Grundrissen -->
+      <span use:tooltip={{ text: t(useOffice ? 'Workplaces' : 'Rooms') }}><span class="stat-lbl">{t(useOffice ? 'WP (abbr.)' : 'Rooms')}</span><b class="hk-num">{useOffice ? Math.round(usePlan.workplaces) : usePlan.rooms}</b></span>
+    {:else}
+      <span use:tooltip={{ text: t('Units') }}><span class="stat-lbl">{t('Units (abbr.)')}</span><b class="hk-num">{totals.units}</b>{#if totals.approximate}<span class="hk-unit">≈</span>{/if}</span>
+    {/if}
   </div>
 
   <div class="footer">

@@ -5997,5 +5997,10 @@ const dict: Record<string, string> = {
   "most rooms": "najwięcej pokoi",
   "{n} rooms below the minimum floor area (ASR A1.2)": "{n} pomieszczeń poniżej minimalnej powierzchni (ASR A1.2)",
   "{n} guest rooms below the minimum floor area (12 m² without bathroom)": "{n} pokoi poniżej minimalnej powierzchni (12 m² bez łazienki)",
+  "Fit-out variants": "Warianty aranżacji",
+  "Room mix variants": "Warianty mixu pokoi",
+  "standard floor": "kondygnacja typowa",
+  "Single rooms": "Pokoje jednoosobowe",
+  "WP (abbr.)": "SP",
 };
 export default dict;

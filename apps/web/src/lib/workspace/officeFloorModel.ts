@@ -425,6 +425,69 @@ const HARD_KINDS = new Set(['noAccess', 'unitNoCore']);
  * Varianten eines Büro- bzw. Hotel-/Wohnheimhauses gerankt (16.12.2026, wie die Wohnvarianten): zuerst ohne harte Befunde (Zugang,
  * Treppenraum), dann wenige Befunde (ASR A1.2/A3.4), dann viele Arbeitsplätze bzw. Zimmer. null ohne Grundrisse.
  */
+/** Eigenschaften des Hauses mit einer Variante (Ausbau bzw. Zimmermix), wahlweise nur für einen Flügel */
+function withVariant(b: BuildingObject, v: string | number, office: boolean, wing?: string): BuildingObject {
+  const props = { ...(b.properties as Record<string, unknown>) };
+  if (office && wing) {
+    const fit: Record<string, string> = { ...(officeFitOutOf(b) ?? {}) };
+    if (v === 'auto') delete fit[`w:${wing}`];
+    else fit[`w:${wing}`] = v as string;
+    delete props.officeFitOut;
+    if (Object.keys(fit).length) props.officeFitOut = fit;
+  } else if (office) {
+    delete props.officeFitOut;
+    if (v !== 'auto') props.officeFitOut = { '*': v };
+  } else {
+    delete props.lodgingMix;
+    if (v) props.lodgingMix = v;
+  }
+  return { ...b, properties: props } as BuildingObject;
+}
+
+/**
+ * Schematischer Grundriss einer Variante (Baukörper-Panel, Parität zu den Teilungsvorschlägen der Wohnungen, 15.12.2026): Räume und
+ * Kerne eines Regelgeschosses (erstes Obergeschoss, sonst Erdgeschoss) in Gebäudekoordinaten, Raumart als Code für die Raumfarben.
+ */
+export interface PlanSketch { rooms: { ring: Pt[]; code: string }[]; cores: Pt[][]; bbox: [number, number, number, number]; /** Arbeitsplätze bzw. Zimmer im gezeigten Geschoss */ workplaces: number; units: number }
+const sketchCache = new WeakMap<object, Map<string, PlanSketch | null>>();
+export function planVariantSketch(b: BuildingObject, v: string | number): PlanSketch | null {
+  const md = b.detailing.type === 'detailed' ? (b.detailing.meshDatas as unknown as { properties: { floorIndex?: number } }[] | undefined) : undefined;
+  if (!md?.length) return null;
+  const office = typeof v === 'string';
+  const key = `${v}:${JSON.stringify((b.properties as { stack?: unknown }).stack ?? null)}`;
+  let per = sketchCache.get(md);
+  if (!per) sketchCache.set(md, (per = new Map()));
+  if (per.has(key)) return per.get(key)!;
+  const vb = withVariant(b, v, office);
+  const floors = [...new Set(md.map((m) => m.properties.floorIndex).filter((f): f is number => typeof f === 'number' && f >= 0))].sort((a, c) => a - c);
+  let res: PlanSketch | null = null;
+  try {
+    for (const floor of [...floors.filter((f) => f === 1), ...floors.filter((f) => f !== 1)]) {
+      const lays = office ? officeBlockLayouts(md as never, floor, officeFitOutOf(vb)) : lodgingLayouts(md, floor, undefined, lodgingMixOf(vb));
+      if (!lays.size) continue;
+      const rooms: PlanSketch['rooms'] = [];
+      const cores: Pt[][] = [];
+      for (const L of lays.values()) {
+        for (const r of L.rooms) rooms.push({ ring: r.ring.map((p) => [p.x, p.y] as Pt), code: OFFICE_ROOM_TYPE[r.kind] ?? 'NEBENRAUM' });
+        for (const c of L.coreFits ?? []) {
+          const base = c.items.find((i) => i.kind === 'basis');
+          for (const it of base ? [base] : c.items) if (it.ring.length > 2) cores.push(it.ring.map((p) => [p.x, p.y] as Pt));
+        }
+      }
+      const xs = [...rooms.flatMap((r) => r.ring), ...cores.flat()].map((p) => p[0]);
+      const ys = [...rooms.flatMap((r) => r.ring), ...cores.flat()].map((p) => p[1]);
+      if (!xs.length) continue;
+      const all = [...lays.values()];
+      res = { rooms, cores, bbox: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], workplaces: all.reduce((t, L) => t + L.workplaces, 0), units: all.reduce((t, L) => t + L.rooms.filter((r) => r.kind === 'guest' || r.kind === 'student').length, 0) };
+      break;
+    }
+  } catch {
+    res = null;
+  }
+  per.set(key, res);
+  return res;
+}
+
 export function planVariantRanking(b: BuildingObject, wing?: string): PlanVariantRank[] | null {
   const base = planCheckSummary(b);
   if (!base) return null;
@@ -434,22 +497,7 @@ export function planVariantRanking(b: BuildingObject, wing?: string): PlanVarian
   const values: (string | number)[] = office ? ['auto', 'cells', 'open'] : [...new Set([0, cur, 0.2, 0.4])].sort((x, y) => x - y);
   const out: Omit<PlanVariantRank, 'rank'>[] = [];
   for (const v of values) {
-    const props = { ...(b.properties as Record<string, unknown>) };
-    if (office && wing) {
-      // ein Flügel (Abschnitt): übrige Flügel wie gewählt, dieser mit der Variante – Kennzahlen des ganzen Hauses
-      const fit: Record<string, string> = { ...(officeFitOutOf(b) ?? {}) };
-      if (v === 'auto') delete fit[`w:${wing}`];
-      else fit[`w:${wing}`] = v as string;
-      delete props.officeFitOut;
-      if (Object.keys(fit).length) props.officeFitOut = fit;
-    } else if (office) {
-      delete props.officeFitOut;
-      if (v !== 'auto') props.officeFitOut = { '*': v };
-    } else {
-      delete props.lodgingMix;
-      if (v) props.lodgingMix = v;
-    }
-    const s = planCheckSummary({ ...b, properties: props } as BuildingObject);
+    const s = planCheckSummary(withVariant(b, v, office, wing));
     if (!s) continue;
     const all = Object.entries(s.findings);
     out.push({ value: v, workplaces: s.workplaces, rooms: s.rooms, hard: all.filter(([k]) => HARD_KINDS.has(k)).reduce((t, [, n]) => t + (n ?? 0), 0), findings: all.reduce((t, [, n]) => t + (n ?? 0), 0) });
