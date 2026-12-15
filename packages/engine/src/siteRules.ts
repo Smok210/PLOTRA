@@ -822,7 +822,14 @@ export function siteTerms(buildings: readonly SiteBuilding[], floors: readonly n
         return deg;
       });
     };
-    const inner = buildings.map((b, i) => (atEdge[i] ? null : axesOf(b))).filter((x): x is number[] => x !== null);
+    // aneinanderstoßende Häuser im Innern (Gelenk, gegliederter Ring) zählen als ein Körper: ihre Achsen zusammen
+    const grp = buildings.map((_, i) => i);
+    const root = (i: number): number => (grp[i] === i ? i : (grp[i] = root(grp[i])));
+    const touch = (i: number, j: number) => buildings[i].parts.some((p) => p.quad.some((v) => buildings[j].parts.some((r) => r.quad.some((w) => dist(v, w) < 0.5))));
+    for (let i = 0; i < buildings.length; i++) for (let j = i + 1; j < buildings.length; j++) if (!atEdge[i] && !atEdge[j] && root(i) !== root(j) && touch(i, j)) grp[root(i)] = root(j);
+    const merged = new Map<number, number[]>();
+    buildings.forEach((b, i) => { const ax = atEdge[i] ? null : axesOf(b); if (ax) merged.set(root(i), [...(merged.get(root(i)) ?? []), ...ax]); });
+    const inner = [...merged.values()];
     if (inner.length) {
       const diff = (a: number, b: number) => { const x = Math.abs(a - b) % 180; return Math.min(x, 180 - x); };
       // Bezug: die Richtung, die die meisten Häuser im Innern teilen
