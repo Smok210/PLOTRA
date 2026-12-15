@@ -335,3 +335,25 @@ describe('Varianten gerankt wie Wohnen (16.12.2026)', () => {
     expect(r.every((x) => x.hard === 0)).toBe(true);
   }, 120_000);
 });
+
+describe('Bewegungsflächen nach ASR im Editor (16.12.2026)', () => {
+  it('Schreibtisch im Büro: 1,0 m davor (ASR A1.2), Generator-Plätze frei; Büromöbel haben eigene Regeln', async () => {
+    const { checkClearances, clearanceDefIn } = await import('@plotra/engine/clearances');
+    expect(clearanceDefIn('schreibtisch', 'BUERO')!.zones[0]!.rule.standard.min).toBe(1.0);
+    expect(clearanceDefIn('schreibtisch', 'ZIMMER')!.zones[0]!.rule.standard.min).toBe(0.7);
+    for (const t of ['konferenztisch', 'urinal', 'stehtisch']) expect(clearanceDefIn(t, 'BESPRECHUNG'), t).not.toBeNull();
+    const b = regen(P([[0, 0], [60, 0], [60, 13.5], [0, 13.5]]));
+    let desks = 0, bad = 0, src = '';
+    for (const { variant } of officePlansOf(b, 1)!) {
+      const md = parseFpModel(variant)![0]!;
+      const ids = new Set(md.furniture.filter((f) => f.type === 'schreibtisch' && md.rooms.find((r) => r.id === f.roomId)?.type === 'BUERO').map((f) => f.id));
+      desks += ids.size;
+      const fs = checkClearances(md as never, { subjects: ids }).filter((f) => f.severity === 'error' && f.code !== 'MOEBEL-STELLFLAECHE');
+      bad += new Set(fs.map((f) => f.id)).size;
+      for (const f of fs) src ||= f.src;
+    }
+    expect(desks).toBeGreaterThan(10);
+    // höchstens jeder zehnte Generator-Platz mit Befund (Ecken/Stützen)
+    expect(bad, `ASR-Befunde an ${bad} von ${desks} Plätzen (${src})`).toBeLessThanOrEqual(Math.ceil(desks / 10));
+  }, 120_000);
+});

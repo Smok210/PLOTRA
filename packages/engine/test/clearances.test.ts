@@ -358,3 +358,24 @@ describe('Bewegungsfläche längs der Kante verschiebbar (Nutzer 13.12.2026)', (
     expect(of(checkClearances(half), 'm', 'MOEBEL-BEWEGUNG').length).toBe(1);
   });
 });
+
+describe('Arbeitsplatz im Büro nach ASR A1.2 (Dok. 123, 16.12.2026)', () => {
+  const sideboard = (y: number): CFurniture => facingSouth('s', 'sideboard', 1.6, 0.45, 2.5, y);
+  it('Schreibtisch im Büro braucht 1,0 m davor, im Wohnraum 0,7 m; der Bürostuhl steht in der Fläche', () => {
+    // Schrank 0,85 m vor dem Tisch: im Wohnen frei, im Büro fehlen 15 cm
+    const y = T / 2 + 0.8 + 0.85 + 0.45;
+    const desk = at('m', 'schreibtisch', 1.6, 0.8, 2.5);
+    expect(of(checkClearances(room([desk, sideboard(y)], 'ARBEITEN')), 'm', 'MOEBEL-BEWEGUNG')).toEqual([]);
+    const e = of(checkClearances(room([desk, sideboard(y)], 'BUERO')), 'm', 'MOEBEL-BEWEGUNG');
+    expect(e).toHaveLength(1);
+    expect(e[0]!.params.missing).toBe(15);
+    expect(e[0]!.src).toMatch(/ASR A1\.2/);
+    // Bürostuhl 0,1 m vor dem Tisch, Schrank 1,2 m: frei
+    const chair = { id: 'c', type: 'stuhl', roomId: 'r1', refWallId: 'w1', t: 2.5, offset: T / 2 + 0.9, rotation: 0, w: 0.5, d: 0.5 } as CFurniture;
+    expect(of(checkClearances(room([desk, chair, sideboard(T / 2 + 0.8 + 1.2 + 0.45)], 'BUERO')), 'm', 'MOEBEL-BEWEGUNG')).toEqual([]);
+  });
+  it('Büromöbel ohne Wohn-Gegenstück haben Regeln (Besprechungstisch, Urinal, Empfang)', async () => {
+    const { clearanceDefIn } = await import('../src/clearances.js');
+    for (const t of ['konferenztisch', 'urinal', 'empfang', 'stehtisch']) expect(clearanceDefIn(t, 'BESPRECHUNG'), t).not.toBeNull();
+  });
+});
