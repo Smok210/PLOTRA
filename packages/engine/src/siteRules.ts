@@ -77,6 +77,7 @@ export const SITE_RULES: readonly SiteRule[] = [
   { id: 'C10', group: 'C', tier: 'S2', weight: 0.02, needs: [], derived: true, title: 'Güte der Mitte: je gefasster und kompakter der größte Raum, desto besser (stetig, entscheidet unter sonst gleichen Ensembles)' },
   { id: 'E10', group: 'E', tier: 'S1', weight: 0.03, needs: [], derived: true, title: 'Bauteile an der Grenze parallel oder stirnseitig, keine Keile (Jury 15.12.2026)' },
   { id: 'E11', group: 'E', tier: 'S1', weight: 0.03, needs: [], derived: true, title: 'Fugen zwischen Häusern 0 (angebaut) oder ≥ 12 m, keine Schlitze (Jury 15.12.2026)' },
+  { id: 'E12', group: 'E', tier: 'S1', weight: 0.03, needs: [], derived: true, title: 'keine Schlucht: parallele Längsseiten zweier Häuser mindestens Traufhöhe auseinander (Jury 15.12.2026)' },
   { id: 'E9', group: 'E', tier: 'S1', weight: 0.04, needs: [], derived: true, title: 'Winkel ohne Stummel: kurzer Schenkel ≥ 35 % des langen und ≥ 18 m bis zum Knie (Jury 15.12.2026)' },
   { id: 'C9', group: 'C', tier: 'S1', weight: 0.04, needs: [], derived: true, title: 'keine Häuser als Inseln in der Mitte: Häuser stehen am Rand oder an anderen Häusern (Nutzer 14.12.2026)' },
   { id: 'E8', group: 'E', tier: 'S1', weight: 0.04, needs: [], derived: true, title: 'kein zu kleines Haus im Ensemble (Masse, Nutzer 14.12.2026)' },
@@ -904,6 +905,42 @@ export function siteTerms(buildings: readonly SiteBuilding[], floors: readonly n
         if (g > 1 && g < GAP_MIN) bad += clamp01((GAP_MIN - g) / 4);
       }
     add('E11', bad / buildings.length);
+  }
+  // E12 Schlucht (Jury 15.12.2026, langer Keil): zwei Häuser, deren Längsseiten sich parallel gegenüberstehen, brauchen
+  // mindestens die größere Traufhöhe Abstand – sonst ein Schacht zwischen den Fassaden, weder Hof noch Weg
+  if (buildings.length >= 2) {
+    let bad = 0;
+    const axis = (q: V[]) => {
+      const e0 = sub(q[1], q[0]), e1 = sub(q[2], q[1]);
+      const long = Math.hypot(e0.x, e0.y) >= Math.hypot(e1.x, e1.y) ? e0 : e1;
+      const L = Math.hypot(long.x, long.y);
+      return { u: mul(long, 1 / L), L, short: Math.min(Math.hypot(e0.x, e0.y), Math.hypot(e1.x, e1.y)) };
+    };
+    for (let i = 0; i < quads.length; i++)
+      for (let j = i + 1; j < quads.length; j++) {
+        const H = ACTIVE_FH.first + (Math.max(1, Math.max(floors[i], floors[j])) - 1) * ACTIVE_FH.floor;
+        let worst = 0;
+        for (const qa of quads[i])
+          for (const qb of quads[j]) {
+            if (qa.length !== 4 || qb.length !== 4) continue;
+            // billige Vorprüfung: umschließende Rechtecke weiter als die Traufhöhe auseinander
+            const xa = qa.map((p) => p.x), ya = qa.map((p) => p.y), xb = qb.map((p) => p.x), yb = qb.map((p) => p.y);
+            if (Math.max(Math.min(...xa) - Math.max(...xb), Math.min(...xb) - Math.max(...xa), Math.min(...ya) - Math.max(...yb), Math.min(...yb) - Math.max(...ya)) >= H) continue;
+            const A = axis(qa), B = axis(qb);
+            if (A.L < 1.5 * A.short || B.L < 1.5 * B.short) continue;
+            if (Math.abs(dot(A.u, B.u)) < Math.cos((15 * Math.PI) / 180)) continue;
+            const g = polygonDistance(qa, qb);
+            if (g <= 1 || g >= H) continue;
+            // Überdeckung längs der Achse: die Längsseiten müssen sich gegenüberstehen, nicht nur die Stirnseiten
+            const pa = qa.map((p) => dot(p, A.u)), pb = qb.map((p) => dot(p, A.u));
+            const ov = Math.min(Math.max(...pa), Math.max(...pb)) - Math.max(Math.min(...pa), Math.min(...pb));
+            const share = ov / Math.min(A.L, B.L);
+            if (share < 0.5) continue;
+            worst = Math.max(worst, clamp01((H - g) / H) * share);
+          }
+        bad += worst;
+      }
+    add('E12', bad / (buildings.length - 1));
   }
   // E9 Winkel ohne Stummel (Jury 15.12.2026): kurzer Schenkel (Achse bis Knie) mindestens 35 % des langen und LEG_SHORT m
   {
