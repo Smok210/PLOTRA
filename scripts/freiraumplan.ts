@@ -747,7 +747,7 @@ export function freiraumPlan(
       // Rundhof: der Baumring bleibt geschlossen (Jury B, R9: Ring schloss nur ~45 % des Umfangs), die Öffnung liegt außerhalb des Rings
       if (ideaKind !== 'rund') for (let i = ideaTrees.length - 1; i >= 0; i--) if (Math.hypot(ideaTrees[i].x - c.x, ideaTrees[i].y - c.y) < Math.min(openLen / 2, 14)) ideaTrees.splice(i, 1);
       for (let k = 0; k < N; k++) if (label[k] === mitteId && Math.hypot(at(k).x - c.x, at(k).y - c.y) < Math.min(openLen / 2, 14)) reserve[k] = 1;
-      for (let k = 0; k < N; k++) if (Math.hypot(at(k).x - c.x, at(k).y - c.y) < Math.max(14, Math.min(openLen / 2 + 4, 24))) noSwale[k] = 1; /* ganze Öffnung frei (raute, Jury B R13) */
+      for (let k = 0; k < N; k++) if (Math.hypot(at(k).x - c.x, at(k).y - c.y) < Math.max(14, Math.min(openLen / 2 + 8, 32))) noSwale[k] = 1; /* ganze Öffnung frei (raute, Jury B R13) */
       ideaLabels.push({ p: { x: c.x, y: c.y + 3 }, t: 'Südöffnung' });
       southOpen = { c, r: Math.min(openLen / 2, 14) };
       extras.push(`Die Mitte öffnet sich auf ${fmt0(openLen)} m nach Süden: dort keine Bäume und keine Mulden, damit Sonne und Blick tief in den Hof reichen.`);
@@ -1007,7 +1007,8 @@ export function freiraumPlan(
           if (best < 0 || bd >= 25) for (let k = 0; k < N; k++) { if (!reach[k] || dB[k] < 3.5 || dB[k] > 9 || dE[k] < 6.5) continue; const pk = at(k), d = Math.hypot(pk.x - far.x, pk.y - far.y); if (d >= 25 || d >= bd) continue; let fa = 0, fdist = Infinity; for (const q of h.bars) q.forEach((a, i) => { const b = q[(i + 1) % q.length], dd = segD(pk, a, b); if (dd < fdist) { fdist = dd; fa = Math.atan2(b.y - a.y, b.x - a.x); } }); for (const ang of [fa, fa + Math.PI / 12, fa - Math.PI / 12]) if (rotFree(pk, 12, 7, ang)) { bd = d; best = k; bAng = ang; break; } }
           /* sonst von der Hofseite (durchgesteckte Wohnungen, Haustiefe ≤ 14 m): Aufstellfläche vor derselben Hauswand, ≤ 25 m + Haustiefe vom fernen Eck */
           let viaHof = false;
-          if ((best < 0 || bd >= 25) && (h.widths ?? []).every((w) => w <= 14)) { const hd = Math.max(...(h.widths ?? [12])); for (let k = 0; k < N; k++) { if (!reach[k] || dB[k] < 3.5 || dB[k] > 9 || dE[k] < 6.5) continue; const pk = at(k), d = Math.hypot(pk.x - far.x, pk.y - far.y); if (d >= 25 + hd || d >= (viaHof ? bd : Infinity)) continue; let fa = 0, fdist = Infinity; for (const q of h.bars) q.forEach((a, i) => { const b = q[(i + 1) % q.length], dd = segD(pk, a, b); if (dd < fdist) { fdist = dd; fa = Math.atan2(b.y - a.y, b.x - a.x); } }); if (fdist > 9.5) continue; for (const ang of [fa, fa + Math.PI / 12, fa - Math.PI / 12]) if (rotFree(pk, 12, 7, ang)) { bd = d; best = k; bAng = ang; viaHof = true; break; } } if (viaHof) { fireHof++; bd = 0; } }
+          /* nur an einem Hausende (Stirn): dort ist die Eckwohnung durchgesteckt; an Winkel- und Gehrungsecken nicht (Jury B R14) */ const endCorner = h.bars.filter((q) => q.some((v) => Math.hypot(v.x - far.x, v.y - far.y) < 0.5)).length === 1 && !h.bars.some((q) => q.some((v) => Math.hypot(v.x - far.x, v.y - far.y) >= 0.5 && Math.hypot(v.x - far.x, v.y - far.y) < 3));
+          if ((best < 0 || bd >= 25) && endCorner && (h.widths ?? []).every((w) => w <= 14)) { const hd = Math.max(...(h.widths ?? [12])); for (let k = 0; k < N; k++) { if (!reach[k] || dB[k] < 3.5 || dB[k] > 9 || dE[k] < 6.5) continue; const pk = at(k), d = Math.hypot(pk.x - far.x, pk.y - far.y); if (d >= 25 + hd || d >= (viaHof ? bd : Infinity)) continue; let fa = 0, fdist = Infinity; for (const q of h.bars) q.forEach((a, i) => { const b = q[(i + 1) % q.length], dd = segD(pk, a, b); if (dd < fdist) { fdist = dd; fa = Math.atan2(b.y - a.y, b.x - a.x); } }); if (fdist > 9.5) continue; for (const ang of [fa, fa + Math.PI / 12, fa - Math.PI / 12]) if (rotFree(pk, 12, 7, ang)) { bd = d; best = k; bAng = ang; viaHof = true; break; } } if (viaHof) { fireHof++; bd = 0; } }
           if (best >= 0 && bd < 25) { fireArea.push(at(best)); fireAng.push(bAng); const route: P[] = []; for (let k = best; k >= 0; k = fireParent[k]) route.push(at(k)); if (route.length > 1) fireRoutes.push(route); } else { fireNo.push(far); } }
       }
     }
@@ -1400,6 +1401,15 @@ export function freiraumPlan(
       ideaText.push(intTrees >= added - 2 ? `Wo keine Hauswand die Mitte fasst, bildet eine Baumreihe (${added} Bäume) die Kante zu den Randräumen – der Raum bleibt durchlässig, aber lesbar.` : `Wo keine Hauswand die Mitte fasst, säumt sie eine Hecke mit ${added} Bäumen in Reihe – eine grüne Kante, die den Blick nicht verstellt.`);
     } else { for (let i = 0; i < added; i++) trees.pop(); hedge.length = 0; }
   }
+  // Anleiterbereich frei (Jury B R14): zwischen Aufstellfläche und Fassade keine Bäume – Streifen 14 m breit bis zur Wand
+  let ladderCut = 0;
+  fireArea.forEach((f) => {
+    let wp: P | null = null, wd = Infinity;
+    for (const o of parts) o.q.forEach((a, i) => { const b = o.q[(i + 1) % o.q.length]; const L2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2 || 1; const t = Math.max(0, Math.min(1, ((f.x - a.x) * (b.x - a.x) + (f.y - a.y) * (b.y - a.y)) / L2)); const q = { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) }; const d = Math.hypot(q.x - f.x, q.y - f.y); if (d < wd) { wd = d; wp = q; } });
+    if (!wp) return;
+    const w0 = wp as P, ux = (w0.x - f.x) / (wd || 1), uy = (w0.y - f.y) / (wd || 1);
+    for (let i = trees.length - 1; i >= 0; i--) { const dx = trees[i].x - f.x, dy = trees[i].y - f.y, a = dx * ux + dy * uy, b = -dx * uy + dy * ux; if (a > -4 && a < wd + 1 && Math.abs(b) < 7 + 2.5) { trees.splice(i, 1); ladderCut++; } }
+  });
   uses.trees = trees.length;
   // Leittext auf Planbreite umbrechen
   const pad = 14, W = nx * cell + 2 * pad, fsH = Math.min(3, W / 70), maxC = Math.max(30, Math.floor((W - 2 * pad) / (fsH * 0.95 * 0.47)));
@@ -1407,7 +1417,8 @@ export function freiraumPlan(
   // Halbsätze aus mehreren Einträgen zu Absätzen fügen (Satzende = neuer Absatz)
   const paras: string[] = [];
   if (ringGap > 0) { const w = ringGap; ideaText.forEach((t, i) => { ideaText[i] = t.replace(/Die Mitte öffnet sich auf \d+ m nach Süden/, `Die Mitte öffnet sich zwischen den Ringenden auf ${fmt0(w)} m nach Süden`); }); }
-  if (fireHof) ideaText.push(`${fireHof === 1 ? 'Eine Aufstellfläche' : `${fireHof} Aufstellflächen`} im Hof: die Wohnungen am fernen Hauseck sind durchgesteckt und werden von der Hofseite angeleitert – kein Sicherheitstreppenhaus nötig.`);
+  if (fireHof) ideaText.push(`${fireHof === 1 ? 'Eine Aufstellfläche' : `${fireHof} Aufstellflächen`} im Hof: die Wohnungen am fernen Hauseck sind durchgesteckt und werden von der Hofseite angeleitert – kein Sicherheitstreppenhaus nötig, vorbehaltlich Abstimmung mit der Brandschutzdienststelle.`);
+  if (fireArea.length) ideaText.push(`Feuerwehrzufahrt und Aufstellfläche${fireArea.length > 1 ? 'n' : ''} als Schotterrasen, befahrbar für 16 t (3,5 m breit); der Anleiterbereich vor den Fenstern bleibt baumfrei${ladderCut ? ` (${ladderCut} Bäume entfallen)` : ''}.`);
   if (play && ringAt) { const ra = ringAt, pl = play; if (Math.hypot(pl.c.x - ra.c.x, pl.c.y - ra.c.y) < ra.R) ideaText.forEach((t, i) => { ideaText[i] = t.replace('Spiel, Gemeinschaft und Gärten liegen außen am Ring', 'Der Spielplatz liegt am sonnigen Rand der Wiese gegenüber der Öffnung, Gemeinschaft und Gärten außen am Ring'); }); }
   for (const t of ideaText) { if (paras.length && !/[.!?]$/.test(paras[paras.length - 1])) paras[paras.length - 1] += ' ' + t; else paras.push(t); }
   for (const t of paras) { let line = ''; for (const w of t.split(' ')) { if (line && (line + ' ' + w).length > maxC) { headLines.push(line); line = w; } else line = line ? line + ' ' + w : w; } if (line) headLines.push(line); }
