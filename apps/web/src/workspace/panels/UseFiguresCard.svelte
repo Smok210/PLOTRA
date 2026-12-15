@@ -7,7 +7,7 @@
   import { lodgingFindings, officeFindings, plannedOffice, plannedRooms, useOf, useRows } from '@plotra/engine/uses';
   import type { BuildingObject } from '../../lib/types';
   import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
-  import { lodgingMixOf, officeFitOutOf, planCheckSummary, planVariantRanking } from '../../lib/workspace/officeFloorModel';
+  import { lodgingGroupOf, lodgingMixOf, officeFitOutOf, planCheckSummary, planVariantRanking } from '../../lib/workspace/officeFloorModel';
   import { programPlanOf } from '../../lib/program/programPlan';
   import { officeWings } from '@plotra/engine/officeRooms';
 
@@ -63,11 +63,13 @@
   let perWing = $state(false);
   // Zimmermix (16.12.2026): Anteil der Zimmer, die paarweise zu Suiten bzw. Zweier-Apartments werden (Grundrisse im Plan)
   const mix = $derived(lodgingMixOf(building));
-  const setMix = (v: number) =>
+  const grouped = $derived(lodgingGroupOf(building) > 0);
+  const setMix = (v: number | 'group') =>
     ws.update(building.id, (o) => {
       const b = o as BuildingObject;
-      const { lodgingMix: _, ...rest } = b.properties as BuildingObject['properties'] & { lodgingMix?: number };
-      b.properties = (v > 0 ? { ...rest, lodgingMix: v } : rest) as BuildingObject['properties'];
+      const { lodgingMix: _, lodgingGroup: _g, ...rest } = b.properties as BuildingObject['properties'] & { lodgingMix?: number; lodgingGroup?: number };
+      // Flurgemeinschaft (Wohnheim): Gruppenküche je 6 Zimmer statt Pantry
+      b.properties = (v === 'group' ? { ...rest, lodgingGroup: 6 } : v > 0 ? { ...rest, lodgingMix: v } : rest) as BuildingObject['properties'];
       return b;
     });
   // Prüfung der Grundrisse (16.12.2026): Arbeitsplätze bzw. Zimmer und Befunde nach ASR über alle Geschosse
@@ -76,8 +78,8 @@
   let compare = $state(false);
   const ranking = $derived(compare ? planVariantRanking(building) : null);
   const FIT_LABEL: Record<string, string> = { auto: 'By depth', cells: 'Cellular', open: 'Open-plan' };
-  const variantLabel = (v: string | number) => (typeof v === 'string' ? t(FIT_LABEL[v] ?? v) : v ? `${Math.round(v * 100)} %` : t('None'));
-  const isCurrent = (v: string | number) => (typeof v === 'string' ? (fit['*'] ?? 'auto') === v && !Object.keys(fit).some((k) => k !== '*') : Math.abs(mix - v) < 0.005);
+  const variantLabel = (v: string | number) => (v === 'group' ? t('Shared kitchens (groups of 6)') : typeof v === 'string' ? t(FIT_LABEL[v] ?? v) : v ? `${Math.round(v * 100)} %` : t('None'));
+  const isCurrent = (v: string | number) => (v === 'group' ? grouped : typeof v === 'string' ? (fit['*'] ?? 'auto') === v && !Object.keys(fit).some((k) => k !== '*') : !grouped && Math.abs(mix - v) < 0.005);
   // Empfehlung je Flügel (Varianten je Abschnitt wie beim Wohnen): erst auf Wunsch, je Flügel drei Rechnungen über alle Geschosse
   const wingBest = $derived.by(() => {
     const m = new Map<string, string | number>();
@@ -89,7 +91,7 @@
     }
     return m;
   });
-  const applyVariant = (v: string | number) => (typeof v === 'string' ? setFit('*', v) : setMix(v));
+  const applyVariant = (v: string | number) => (v === 'group' ? setMix('group') : typeof v === 'string' ? setFit('*', v) : setMix(v));
   const CHECK_TEXT: Record<string, string> = {
     asrArea: '{n} rooms below the minimum floor area (ASR A1.2)',
     roomArea: '{n} guest rooms below the minimum floor area (12 m² without bathroom)',

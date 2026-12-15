@@ -47,7 +47,7 @@
   import { ATTIC_MIN_CLEAR, atticOn, atticWinOf, buildingAttic } from '../../lib/scene/attic';
   import { t } from '../../lib/i18n/index.svelte';
   import { pinwheelFan } from '../../lib/workspace/floorPlan';
-  import { lodgingMixOf, officeFitOutOf, planCheckSummary, planVariantSketch, type PlanSketch } from '../../lib/workspace/officeFloorModel';
+  import { lodgingGroupOf, lodgingMixOf, officeFitOutOf, planCheckSummary, planVariantSketch, type PlanSketch } from '../../lib/workspace/officeFloorModel';
   import { roomFill, CORE_FILL } from '../../lib/workspace/roomColors';
 
   let { building }: { building: BuildingObject } = $props();
@@ -72,23 +72,30 @@
       return (['auto', 'cells', 'open'] as const).map((v) => ({ value: v, label: t(({ auto: 'By depth', cells: 'Cellular', open: 'Open-plan' } as const)[v]), sketch: planVariantSketch(building, v), current: cur === v }));
     }
     const cur = lodgingMixOf(building);
+    const grouped = lodgingGroupOf(building) > 0;
     const student = ((det?.blocks ?? []) as { floorFunctionIds?: string[] }[]).some((bl) => bl.floorFunctionIds?.includes('student'));
-    return [...new Set([0, 0.2, 0.4, cur])].sort((a, b) => a - b).map((v) => ({
-      value: v,
+    const mixes = [...new Set([0, 0.2, 0.4, cur])].sort((a, b) => a - b).map((v) => ({
+      value: v as string | number,
       label: v ? `${Math.round(v * 100)} % ${t(student ? 'Double apartments' : 'Suites')}` : t('Single rooms'),
       sketch: planVariantSketch(building, v),
-      current: Math.abs(cur - v) < 0.005
+      current: !grouped && Math.abs(cur - v) < 0.005
     }));
+    // Wohnheim: Flurgemeinschaft (Gruppenküche je 6 Zimmer) als zweiter Grundtyp neben den Apartments mit Pantry
+    return student ? [...mixes, { value: 'group', label: t('Shared kitchens (groups of 6)'), sketch: planVariantSketch(building, 'group'), current: grouped }] : mixes;
   });
   function applyUseVariant(v: string | number) {
     ws.update(building.id, (o) => {
       const b = o as BuildingObject;
       const props = { ...(b.properties as Record<string, unknown>) };
-      if (typeof v === 'string') {
+      if (v === 'group') {
+        delete props.lodgingMix;
+        props.lodgingGroup = 6;
+      } else if (typeof v === 'string') {
         delete props.officeFitOut;
         if (v !== 'auto') props.officeFitOut = { '*': v };
       } else {
         delete props.lodgingMix;
+        delete props.lodgingGroup;
         if (v > 0) props.lodgingMix = v;
       }
       b.properties = props as BuildingObject['properties'];

@@ -320,16 +320,16 @@ export function officePlansOf(b: BuildingObject, floor: number, plan?: ProgramPl
   // Staffelgeschoss/Rücksprung (Geschossstapel): Umriss je Abschnitt; die Meshes tragen den Regelgrundriss
   const changed = stackChangedBlocks(b, floor);
   const outline = changed.size ? new Map([...changed].map(([bi, r]) => [bi, r.map(([x, y]) => ({ x, y }))])) : undefined;
-  const pairs = lodgingMixOf(b);
+  const pairs = lodgingMixOf(b), group = lodgingGroupOf(b);
   const adj = lodgingAdjacent(b, floor, objects);
-  const key = `${floor}:${fit ? JSON.stringify(fit) : ''}:${outline ? JSON.stringify([...changed]) : ''}:${pairs}:${adjKey(adj)}`;
+  const key = `${floor}:${fit ? JSON.stringify(fit) : ''}:${outline ? JSON.stringify([...changed]) : ''}:${pairs}:${group}:${adjKey(adj)}`;
   let per = cache.get(md);
   if (!per) cache.set(md, (per = new Map()));
   if (per.has(key)) return per.get(key)!;
   let out: { blockIndex: number; variant: FpVariant }[] | null = null;
   try {
     let lays = officeBlockLayouts(md as never, floor, fit, outline);
-    if (!lays.size) lays = lodgingLayouts(md, floor, outline, pairs, adj);
+    if (!lays.size) lays = lodgingLayouts(md, floor, outline, pairs, adj, group);
     const vs = [...lays].flatMap(([bi, lay]) => { const v = officeVariant(lay, bi, b.id); return v ? [{ blockIndex: officeBlockIndex(bi, floor, floor === 0 || !!outline?.has(bi)), variant: withRouteFindings(v, md as never, bi) }] : []; });
     out = vs.length ? vs : null;
   } catch {
@@ -343,20 +343,25 @@ export const lodgingMixOf = (b: BuildingObject): number => {
   const v = (b.properties as { lodgingMix?: unknown }).lodgingMix;
   return typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(0.6, v)) : 0;
 };
+/** Wohnheim als Flurgemeinschaft (`properties.lodgingGroup`, 15.12.2026): Zimmer je Gruppenküche (3–12), 0 = Apartments mit Pantry */
+export const lodgingGroupOf = (b: BuildingObject): number => {
+  const v = (b.properties as { lodgingGroup?: unknown }).lodgingGroup;
+  return typeof v === 'number' && Number.isFinite(v) && v >= 3 ? Math.min(12, Math.round(v)) : 0;
+};
 /** Zimmergrundrisse mit Zimmermix (der vierte Parameter fehlt in älteren Engine-Ständen – dann ohne Mix) */
-const lodgingLayouts = (md: object[], floor: number, outline: ReadonlyMap<number, readonly V[]> | undefined, pairs: number, adj: readonly { quad: V[]; draw: boolean }[] = []): Map<number, OfficeLayout> =>
-  (lodgingBlockLayouts as unknown as (m: never, f: number, o?: ReadonlyMap<number, readonly V[]>, mix?: { pairs?: number }, a?: readonly { quad: V[]; draw: boolean }[]) => Map<number, OfficeLayout>)(md as never, floor, outline, pairs ? { pairs } : undefined, adj.length ? adj : undefined);
+const lodgingLayouts = (md: object[], floor: number, outline: ReadonlyMap<number, readonly V[]> | undefined, pairs: number, adj: readonly { quad: V[]; draw: boolean }[] = [], group = 0): Map<number, OfficeLayout> =>
+  (lodgingBlockLayouts as unknown as (m: never, f: number, o?: ReadonlyMap<number, readonly V[]>, mix?: { pairs?: number; group?: number }, a?: readonly { quad: V[]; draw: boolean }[]) => Map<number, OfficeLayout>)(md as never, floor, outline, pairs || group ? { ...(pairs ? { pairs } : {}), ...(group ? { group } : {}) } : undefined, adj.length ? adj : undefined);
 /** Zimmergrundrisse eines Hotel-/Wohnheimhauses über alle Geschosse (Raumprogramm Beherbergung, 16.12.2026); leer ohne Zimmermodule */
 export function lodgingFloorLayouts(b: BuildingObject, objects?: readonly unknown[]): { floor: number; block: number; layout: OfficeLayout }[] {
   const md = b.detailing.type === 'detailed' ? (b.detailing.meshDatas as unknown as { properties: { floorIndex?: number } }[] | undefined) : undefined;
   if (!md?.length) return [];
-  const pairs = lodgingMixOf(b);
+  const pairs = lodgingMixOf(b), group = lodgingGroupOf(b);
   const floors = [...new Set(md.map((m) => m.properties.floorIndex).filter((f): f is number => typeof f === 'number' && f >= 0))].sort((a, c) => a - c);
   const out: { floor: number; block: number; layout: OfficeLayout }[] = [];
   for (const floor of floors) {
     const changed = stackChangedBlocks(b, floor);
     const outline = changed.size ? new Map([...changed].map(([bi, r]) => [bi, r.map(([x, y]) => ({ x, y }))])) : undefined;
-    for (const [block, layout] of lodgingLayouts(md, floor, outline, pairs, lodgingAdjacent(b, floor, objects))) out.push({ floor, block, layout });
+    for (const [block, layout] of lodgingLayouts(md, floor, outline, pairs, lodgingAdjacent(b, floor, objects), group)) out.push({ floor, block, layout });
   }
   return out;
 }
@@ -437,8 +442,13 @@ function withVariant(b: BuildingObject, v: string | number, office: boolean, win
   } else if (office) {
     delete props.officeFitOut;
     if (v !== 'auto') props.officeFitOut = { '*': v };
+  } else if (v === 'group') {
+    // Flurgemeinschaft: Einzelzimmer, je 6 Zimmer eine Gruppenküche
+    delete props.lodgingMix;
+    props.lodgingGroup = 6;
   } else {
     delete props.lodgingMix;
+    delete props.lodgingGroup;
     if (v) props.lodgingMix = v;
   }
   return { ...b, properties: props } as BuildingObject;
@@ -453,7 +463,7 @@ const sketchCache = new WeakMap<object, Map<string, PlanSketch | null>>();
 export function planVariantSketch(b: BuildingObject, v: string | number): PlanSketch | null {
   const md = b.detailing.type === 'detailed' ? (b.detailing.meshDatas as unknown as { properties: { floorIndex?: number } }[] | undefined) : undefined;
   if (!md?.length) return null;
-  const office = typeof v === 'string';
+  const office = typeof v === 'string' && v !== 'group';
   const key = `${v}:${JSON.stringify((b.properties as { stack?: unknown }).stack ?? null)}`;
   let per = sketchCache.get(md);
   if (!per) sketchCache.set(md, (per = new Map()));
@@ -463,7 +473,7 @@ export function planVariantSketch(b: BuildingObject, v: string | number): PlanSk
   let res: PlanSketch | null = null;
   try {
     for (const floor of [...floors.filter((f) => f === 1), ...floors.filter((f) => f !== 1)]) {
-      const lays = office ? officeBlockLayouts(md as never, floor, officeFitOutOf(vb)) : lodgingLayouts(md, floor, undefined, lodgingMixOf(vb));
+      const lays = office ? officeBlockLayouts(md as never, floor, officeFitOutOf(vb)) : lodgingLayouts(md, floor, undefined, lodgingMixOf(vb), [], lodgingGroupOf(vb));
       if (!lays.size) continue;
       const rooms: PlanSketch['rooms'] = [];
       const cores: Pt[][] = [];
@@ -495,6 +505,8 @@ export function planVariantRanking(b: BuildingObject, wing?: string): PlanVarian
   const cur = lodgingMixOf(b);
   // Beherbergung: feste Stufen und der aktuelle Mix (z. B. aus dem Raumprogramm)
   const values: (string | number)[] = office ? ['auto', 'cells', 'open'] : [...new Set([0, cur, 0.2, 0.4])].sort((x, y) => x - y);
+  // Wohnheim: Flurgemeinschaft als weitere Variante
+  if (!office && b.detailing.type === 'detailed' && ((b.detailing.blocks ?? []) as { floorFunctionIds?: string[] }[]).some((bl) => bl.floorFunctionIds?.includes('student'))) values.push('group');
   const out: Omit<PlanVariantRank, 'rank'>[] = [];
   for (const v of values) {
     const s = planCheckSummary(withVariant(b, v, office, wing));

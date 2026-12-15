@@ -6006,5 +6006,6 @@ const dict: Record<string, string> = {
   "Solitaire as a cube with a light court, {f} storeys.": "Solitair als kubus met lichthof, {f} verdiepingen.",
   "High-rise of {m} m: above 60 m every floor needs two safety stairwells (MHHR 4.2.1).": "Hoogbouw van {m} m: boven 60 m heeft elke verdieping twee veiligheidstrappenhuizen nodig (MHHR 4.2.1).",
   "Solitaire as a high-rise with a central core, {f} storeys.": "Solitair als hoogbouw met centrale kern, {f} verdiepingen.",
+  'Shared kitchens (groups of 6)': 'Gedeelde keukens (groepen van 6)',
 };
 export default dict;

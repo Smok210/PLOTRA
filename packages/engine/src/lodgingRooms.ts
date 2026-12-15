@@ -197,7 +197,7 @@ interface Module { quad: V[]; kind: 'Room' | 'Room-BF' | 'Service'; use: string;
  * Grundriss eines Zimmermoduls: Räume (Ringe), Türen, Fenster, Möbel. `mirror` legt das Bad an das Ende u = W (Nachbarmodule gespiegelt,
  * Bäder Rücken an Rücken). `facade`: die Kante v = D ist Fassade (Fenster).
  */
-export function lodgingModule(f: Frame, type: LodgingRoomType, mirror: boolean, unit: number, facade: boolean): { rooms: OfficeRoom[]; doors: OfficeDoor[]; windows: OfficeWindow[]; furniture: OfficeFurniture[]; findings: OfficeRoomFinding[] } {
+export function lodgingModule(f: Frame, type: LodgingRoomType, mirror: boolean, unit: number, facade: boolean, noPantry = false): { rooms: OfficeRoom[]; doors: OfficeDoor[]; windows: OfficeWindow[]; furniture: OfficeFurniture[]; findings: OfficeRoomFinding[] } {
   const { W, D } = f;
   const U = (u: number) => (mirror ? W - u : u);
   const P = (u: number, v: number) => rp(at(f, U(u), v));
@@ -250,7 +250,11 @@ export function lodgingModule(f: Frame, type: LodgingRoomType, mirror: boolean, 
   else put('waschtisch', bw - 0.05, bi - 0.35, outU, 0.6, 0.45);
   // Vorraum: Garderobe (Hotel) bzw. Pantryküche (Wohnheim) an der Trennwand gegenüber dem Bad – nicht im barrierefreien Vorraum
   const entryW = W - T2 - bw - 0.05;
-  if (student && entryW - 0.6 >= (bf ? 1.5 : 0.9)) {
+  if (student && noPantry && !bf && entryW - 0.6 >= 0.9) {
+    // Flurgemeinschaft: Garderobe statt Pantry (gekocht wird in der Gruppenküche)
+    const sw = Math.min(1.2, bd - 0.6);
+    put('kleiderschrank', W - T2, bd - 0.05 - sw / 2, outU, sw, 0.6);
+  } else if (student && !noPantry && entryW - 0.6 >= (bf ? 1.5 : 0.9)) {
     const kw = Math.min(1.5, bd - 0.3);
     put('kuechenzeile', W - T2, bd - 0.05 - kw / 2, outU, kw, 0.6);
   } else if (!student && !bf && entryW - 0.6 >= 0.9) {
@@ -332,7 +336,14 @@ type LodgingMeshLike = MeshLike & { properties: MeshLike['properties'] & { corri
  * hat (Lobby, andere Nutzung).
  */
 /** Zimmermix eines Hauses (Gebäudeeigenschaft lodgingMix): Anteil der Zimmer, die paarweise zu Suiten bzw. Zweier-Apartments werden */
-export interface LodgingMix { pairs?: number }
+export interface LodgingMix {
+  pairs?: number;
+  /**
+   * Wohnheim als Flurgemeinschaft (Gebäudeeigenschaft lodgingGroup, 15.12.2026): je `group` Zimmer (3–12) eine Gruppenküche mit Essplatz
+   * in der Mitte der Gruppe; die Zimmer der Reihe haben dafür keine eigene Pantry (Garderobe im Vorraum)
+   */
+  group?: number;
+}
 
 /**
  * Flure eines angrenzenden Gebäudes desselben Verbunds (Winkel aus zwei Häusern, Nutzer 15.12.2026): dort endet der Flur nicht an
@@ -515,6 +526,34 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
           groups.set(key, out);
         }
     }
+    // Flurgemeinschaft (Wohnheim): je Reihe in jeder Gruppe aus `group` Regelzimmern das mittlere Modul als Gruppenküche
+    const groupKitchen = new Set<Module>();
+    const noPantry = new Set<Module>();
+    const gsize = Math.round(mix?.group ?? 0);
+    if (gsize >= 3 && !lobby && floor0 !== 0) {
+      const rect = (x: { m: Module; f: Frame }) => Math.abs(areaOf(x.m.quad) - x.f.W * x.f.D) < 0.1;
+      // Bedarf je Abschnitt: ⌈Zimmer / group⌉ Küchen, vorhandene Gemeinschaftsräume (Nebenraum-Module ab 2,4 m an der Fassade)
+      // angerechnet; die Küchen gehen an die längsten Reihen (je Reihe gleichmäßig verteilt), kurze Reihen nutzen die Küche nebenan
+      const rows = [...groups.values()].map((g) => ({
+        regs: [...g].sort((a, b) => dot(a.f.o, a.f.ex) - dot(b.f.o, b.f.ex)).filter((x) => x.m.use === 'student' && x.m.kind === 'Room' && !paired.has(x.m) && rect(x) && x.f.W >= 2.8),
+        have: g.filter((x) => x.m.use === 'student' && x.m.kind === 'Service' && !x.m.dark && x.f.W >= 2.4).length,
+        n: 0,
+      }));
+      const total = rows.reduce((t, r) => t + r.regs.length, 0);
+      let need = Math.ceil(total / gsize) - rows.reduce((t, r) => t + r.have, 0);
+      while (need > 0) {
+        // Reihe mit den meisten Zimmern je (vorhandener + neuer) Küche, mindestens 3 Zimmer
+        const best = rows.filter((r) => r.regs.length - r.n >= 3).sort((a, b) => b.regs.length / (a.have + a.n + 1) - a.regs.length / (b.have + b.n + 1) || b.regs.length - a.regs.length)[0];
+        if (!best) break;
+        best.n++;
+        need--;
+      }
+      for (const r of rows) {
+        const per = r.regs.length / Math.max(1, r.n);
+        for (let k = 0; k < r.n; k++) groupKitchen.add(r.regs[Math.min(r.regs.length - 1, Math.floor(per * k + per / 2))]!.m);
+        for (const x of r.regs) if (!groupKitchen.has(x.m)) noPantry.add(x.m);
+      }
+    }
     if (lobby) {
       const r = lobbyFloor([...groups.values()], coreQ, bi === blocks[0], inAny, facadeOf, wcLeft);
       for (const x of r.zones) zones.push(x);
@@ -551,9 +590,10 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
         const skew = Math.abs(areaOf(sh)) < f.W * f.D - 0.1;
         const bathIn = (x: ReturnType<typeof lodgingModule>) => !skew || x.rooms.filter((rm) => rm.kind === 'bath').every((rm) => rm.ring.every((p) => pointInRing(p, sh) || nearRing(p, sh)));
         const sp = special.get(m);
-        if (sp) t = 'service';
-        let r = lodgingModule(f, t, i % 2 === 1, m.unit, facade);
-        if (!hallAt(r) || !bathIn(r)) { const r2 = lodgingModule(f, t, i % 2 === 0, m.unit, facade); if (hallAt(r2) && (bathIn(r2) || !bathIn(r))) r = r2; }
+        if (sp || groupKitchen.has(m)) t = 'service';
+        const np = noPantry.has(m);
+        let r = lodgingModule(f, t, i % 2 === 1, m.unit, facade, np);
+        if (!hallAt(r) || !bathIn(r)) { const r2 = lodgingModule(f, t, i % 2 === 0, m.unit, facade, np); if (hallAt(r2) && (bathIn(r2) || !bathIn(r))) r = r2; }
         /** Modul auf sein schräges Viereck beschneiden (Räume, Fenster; fehlt das Fenster, eines mittig auf der Fassadenkante) */
         const clipMod = (r: ReturnType<typeof lodgingModule>) => {
           const gone = new Set<number>();
@@ -645,7 +685,10 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
           r.rooms[0]!.kind = 'common';
           r.furniture.length = 0;
           const kw = Math.min(f.D - 1.8, 3.0);
-          r.furniture.push(...lodgingFurn(f, [['kuechenzeile', T2, 1.2 + kw / 2, 'u', kw, 0.6], ['esstisch', f.W / 2 + 0.3, f.D - TF - 0.9 - 0.6, 'v-', 1.2, 0.8]]));
+          // Gruppenküche: Esstisch für die ganze Gruppe (1,8 m, 6 Plätze), sonst 1,2 m
+          const big = groupKitchen.has(m) && f.W >= 3.2 && f.D >= 5.5;
+          r.furniture.push(...lodgingFurn(f, [['kuechenzeile', T2, 1.2 + kw / 2, 'u', kw, 0.6], ['esstisch', f.W / 2 + 0.3, f.D - TF - 0.9 - (big ? 0.9 : 0.6), 'v-', big ? 1.8 : 1.2, big ? 0.9 : 0.8]]));
+          if (groupKitchen.has(m)) r.rooms[0]!.name = 'Gruppenküche';
         }
         if (sp && r.rooms[0]) {
           const rm = r.rooms[0];
