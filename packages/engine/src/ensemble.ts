@@ -252,7 +252,9 @@ function joinLegal(bodies: { q: V[]; d: number }[]): boolean {
   for (let a = 0; a < walls.length; a++)
     for (let b = a + 1; b < walls.length; b++) {
       const A = walls[a], B = walls[b];
-      if (A.i === B.i || Math.abs(dot(A.u, B.u)) < cos75) continue;
+      // Öffnungswinkel zwischen den Wänden = 180° − Winkel der Außennormalen; unzulässig nur bis 75° (die Wände stehen sich
+      // gegenüber), eine stumpfe Hofecke (z. B. 144° im Ring) darf sich überdecken
+      if (A.i === B.i || dot(A.u, B.u) > -cos75) continue;
       if (!boxesMeet(A.r, B.r)) continue;
       if (polygonArea(clipPolygon(ensureCCW(A.r), ensureCCW(B.r))) > 0.5) return false;
     }
@@ -1869,6 +1871,12 @@ export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): 
   let bestFull = Infinity;
   for (const e of finals) {
     if (e.score > bestFull + PICK_SLACK) {
+      e.score += W;
+      continue;
+    }
+    // Abstandsflächen (HBO § 6 Abs. 3, Jury 15.12.2026): Wände, die höchstens 75° zueinander stehen, dürfen sich mit ihren
+    // Abstandsflächen nicht treffen – auch nicht innerhalb eines Hauses (spitze Innenecke eines Rings oder Winkels)
+    if (!joinLegal(e.houses.flatMap((h) => h.bars.map((q) => ({ q, d: inp.setback(H(inp, h.floors)) }))))) {
       e.score += W;
       continue;
     }
