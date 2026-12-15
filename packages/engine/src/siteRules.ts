@@ -48,6 +48,7 @@ export const SITE_RULES: readonly SiteRule[] = [
   { id: 'A6', group: 'A', tier: 'S1', weight: 0.01, needs: [], title: 'mehrere Hochpunkte an den Rand, Binnenraum frei' },
   { id: 'A7', group: 'A', tier: 'S3', weight: 0, needs: [], title: 'kein Dauerschatten auf Spielflächen und Plätze' },
   { id: 'A8', group: 'A', tier: 'S1', weight: 0.02, needs: [], title: 'keine radiale Ausrichtung auf einen Hochpunkt' },
+  { id: 'A9', group: 'A', tier: 'S1', weight: 0.03, needs: [], derived: true, title: 'Hochpunkt als Gelenk: im Ensemble an die Raumkanten angebunden, nicht frei daneben (Jury 15.12.2026)' },
   { id: 'B1', group: 'B', tier: 'S1', weight: 0.08, ramp: { at: 0.1, width: 0.3, unit: 'ungefasster Anteil der Straßenlänge' }, needs: ['street'], title: 'Haupt-/Lärmstraße als klare Kante fassen' },
   { id: 'B2', group: 'B', tier: 'S1', weight: 0.01, needs: ['green'], title: 'zum Grün öffnen, aber nicht ausfransen' },
   { id: 'B3', group: 'B', tier: 'S1', weight: 0, needs: ['street'], title: 'offener Block: eigenständige Häuser an der Flucht, Fugen ≥ Abstandsfläche' },
@@ -828,6 +829,21 @@ export function siteTerms(buildings: readonly SiteBuilding[], floors: readonly n
       }
       add('E7', loose / pts.length);
     }
+  }
+
+  // A9 Hochpunkt als Gelenk (Jury 15.12.2026, Darmstadt): ein Turm (Vieleck über den übrigen Häusern) neben mindestens zwei
+  // Häusern bindet die Kanten an – frei daneben voller Abzug, an einem Haus 40 %, an zweien keiner
+  if (buildings.length >= 3) {
+    const fs = [...floors].sort((a, b) => a - b), med = fs[fs.length >> 1];
+    let pen = 0, n = 0;
+    buildings.forEach((b, i) => {
+      if (b.shape !== 'polygon' || floors[i] <= med) return;
+      n++;
+      let k = 0;
+      for (let j = 0; j < buildings.length; j++) if (j !== i && quads[i].some((qa) => quads[j].some((qb) => polygonDistance(qa, qb) < 1))) k++;
+      pen += k === 0 ? 1 : k === 1 ? 0.4 : 0;
+    });
+    if (n) add('A9', pen / n);
   }
 
   // E8 kein zu kleines Haus: Grundfläche unter SMALL_HOUSE m² bzw. unter 40 % des Medians der Häuser (ab zwei Häusern)

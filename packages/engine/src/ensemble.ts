@@ -647,6 +647,108 @@ function closureFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: num
  * Geschosse und Anzahl bzw. Flügellänge nach dem Ziel; die Teile sind eigene Häuser (Riegel), am Kamm stoßen sie an.
  */
 /**
+ * Kopf mit Armen (15.12.2026, Darmstadt): der Hochpunkt an der Spitze ist das Gelenk, an beiden Straßen der Spitze schließt
+ * ein Arm an seine Stirn an (Brandwand) und läuft die Flucht entlang; Armlängen nach dem Ziel, der Rest bleibt Freiraum.
+ */
+function headArmFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: number }[] {
+  const out: { houses: EnsembleHouse[]; gfa: number }[] = [];
+  const head = ensembleRoles({ ...inp, zone: inp.zone }).find((r) => r.kind === 'head');
+  if (!head || !inp.headShapes?.length) return out;
+  const fH = inp.hi;
+  for (const q of inp.headShapes) {
+    const hArea = polygonArea(q);
+    for (let f = inp.lo; f <= Math.max(inp.lo, inp.hi - 1); f++) {
+      const raw = inp.areaFor(inp.setback(H(inp, f)), true);
+      if (!raw || raw.length < 3) continue;
+      const a = ensureCCW(raw);
+      if (!q.every((p) => pointInPolygon(p, a) || distToPolygonBoundary(p, a) < 0.3)) continue;
+      // Arme: je Straße an der Spitze ein Riegel in der Flucht, vom Kopf weg
+      const arms: { deg: number; t: number; w: number; s0: number; dir: number; max: number; id: number; ea: number; eb: number }[] = [];
+      for (const [ei, e] of inp.site.edges.entries()) {
+        if (e.kind !== 'street' || dist(e.a, head.at!) + dist(e.b, head.at!) > e.length + 60) continue;
+        const deg = e.dirDeg, w = depthFor(inp, deg), dA = dirOf(deg), nA = nrmOf(deg);
+        const [t0, t1] = lateralRange(a, deg);
+        const eT = dot(e.a, nA);
+        const t = Math.abs(eT - t0) < Math.abs(eT - t1) ? t0 + w / 2 + 0.05 : t1 - w / 2 - 0.05;
+        // Stirn des Kopfs im Band des Arms
+        const band = barRect(deg, t, w, -1e4, 1e4);
+        const cut = clipPolygon(ensureCCW(q), ensureCCW(band));
+        if (cut.length < 3) continue;
+        const ss = a.map((p) => dot(p, dA)), cs = cut.map((p) => dot(p, dA));
+        const sTip = dot(head.at!, dA), mid = (Math.min(...ss) + Math.max(...ss)) / 2;
+        const dir = sTip > mid ? -1 : 1;
+        // Stirn bündig an der Kopfkante (kein Schlitz): die Kante des Kopfs, auf die die Mittellinie des Arms trifft, als Gerade
+        // verlängert; beide Längsseiten enden auf ihr
+        const fb = dir < 0 ? Math.min(...cs) : Math.max(...cs);
+        let ea = fb, eb = fb;
+        {
+          let bestS = dir < 0 ? Infinity : -Infinity, edge: [V, V] | null = null;
+          for (let k = 0; k < q.length; k++) {
+            const u = q[k], v = q[(k + 1) % q.length];
+            const tu = dot(u, nA) - t, tv = dot(v, nA) - t;
+            if ((tu > 0) === (tv > 0) || tu === tv) continue;
+            const x = tu / (tu - tv);
+            const sv = dot(u, dA) + x * (dot(v, dA) - dot(u, dA));
+            if (dir < 0 ? sv < bestS : sv > bestS) { bestS = sv; edge = [u, v]; }
+          }
+          if (edge) {
+            const [u, v] = edge;
+            const at = (tl: number) => {
+              const tu = dot(u, nA), tv = dot(v, nA);
+              if (Math.abs(tv - tu) < 1e-6) return null;
+              const x = (tl - tu) / (tv - tu);
+              return dot(u, dA) + x * (dot(v, dA) - dot(u, dA));
+            };
+            const xa = at(t - w / 2), xb = at(t + w / 2);
+            // nur mäßig schräge Kanten (Versatz der Ecken ≤ Haustiefe)
+            if (xa !== null && xb !== null && Math.abs(xa - xb) <= w) { ea = xa; eb = xb; }
+          }
+        }
+        const s0 = dir < 0 ? Math.min(ea, eb) : Math.max(ea, eb);
+        const max = dir < 0 ? s0 - Math.min(...ss) - 0.1 : Math.max(...ss) - s0 - 0.1;
+        if (max >= SLAB_MIN) arms.push({ deg, t, w, s0, dir, max, id: ei, ea, eb });
+      }
+      // die kurze Straße zwischen zwei Armen fasst der Kopf selbst: die zwei längsten Arme
+      arms.sort((m, n) => n.max - m.max).splice(2);
+      if (arms.length !== 2) continue;
+      const need = (inp.target - hArea * fH) / f;
+      for (const r of [0.5, 0.35, 0.65]) {
+        const needA = need;
+        let L = [needA * r / arms[0].w, needA * (1 - r) / arms[1].w];
+        if (L.some((l, k) => l < SLAB_MIN || l > arms[k].max)) continue;
+        const mk = (L: number[]) =>
+          arms.map((m, k) => {
+            const dA = dirOf(m.deg), nA = nrmOf(m.deg);
+            const P = (sv: number, tv: number) => add(mul(dA, sv), mul(nA, tv));
+            const far = m.s0 + m.dir * L[k];
+            const ta = m.t - m.w / 2, tb = m.t + m.w / 2;
+            // Stirn am Kopf (ea, eb), gerades Ende draußen; gegen den Uhrzeigersinn geordnet wie barRect
+            return m.dir < 0 ? [P(far, ta), P(m.ea, ta), P(m.eb, tb), P(far, tb)] : [P(m.ea, ta), P(far, ta), P(far, tb), P(m.eb, tb)];
+          });
+        // schräge Stirn: Fläche weicht vom Rechteck ab – Längen einmal nachführen
+        let bars = mk(L);
+        const over = (bars.reduce((t, b) => t + polygonArea(b), 0) - needA) / (arms[0].w * r + arms[1].w * (1 - r));
+        L = [L[0] - over * r, L[1] - over * (1 - r)];
+        if (L.some((l) => l < SLAB_MIN)) continue;
+        bars = mk(L);
+        if (!bars.every((b) => polygonInside(b, a, 0.2)) || polygonDistance(bars[0], bars[1]) < 1 || bars.some((b) => polygonArea(clipPolygon(ensureCCW(b), ensureCCW(q))) > 1)) continue;
+        if (bars.some((b) => inp.trees.some((tr) => pointInPolygon(tr, b)))) continue;
+        const c = q.reduce((s0, p) => add(s0, mul(p, 1 / q.length)), { x: 0, y: 0 });
+        const houses: EnsembleHouse[] = [{ kind: 'polygon', bars: [q], points: [c], area: hArea, role: head, floors: fH }];
+        bars.forEach((b, k) => {
+          const m = arms[k];
+          const e = inp.site.edges[m.id];
+          houses.push({ kind: 'slab', bars: [b], points: [mul(add(b[0], b[3]), 0.5), mul(add(b[1], b[2]), 0.5)], widths: [m.w], area: polygonArea(b), role: { kind: 'street', id: `strasse${m.id}`, deg: m.deg, at: mul(add(e.a, e.b), 0.5), edge: { a: e.a, b: e.b, half: e.half, normal: e.normal } }, floors: f });
+        });
+        const gfa = houses.reduce((t, h) => t + h.area * h.floors, 0);
+        if (Math.abs(gfa - inp.target) <= inp.target * TARGET_SOFT) out.push({ houses, gfa });
+      }
+    }
+  }
+  return out;
+}
+
+/**
  * Rundling (15.12.2026, Rundgrundstück): eine Fläche ohne Ecken (alle Innenwinkel über 120°) trägt keinen Winkel. Der Ring
  * folgt ihrer Kontur – je Kante ein auf Gehrung geschnittenes Trapez –, zwei bis vier Fugen (weggelassene Kanten) teilen ihn
  * in gebogene Häuser um einen runden Hof. Die Fugen liegen abseits der Straße.
@@ -1440,7 +1542,7 @@ export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): 
     push(s.houses, s.gfa);
   }
   // offener Block aus Winkeln (§12.14) und Blockschluss zwischen Brandwänden (§12.17): geometrisch gesetzt
-  for (const v of [...blockFigures(inp), ...closureFigures(inp), ...rowFigures(inp), ...ringFigures(inp)]) {
+  for (const v of [...blockFigures(inp), ...closureFigures(inp), ...rowFigures(inp), ...ringFigures(inp), ...headArmFigures(inp)]) {
     const { score, detail } = scoreBuildings(inp, v.houses.map(asSiteBuilding), v.houses.map((h) => h.floors), v.gfa, false);
     finals.push({ houses: v.houses, gfa: v.gfa, score, detail });
   }

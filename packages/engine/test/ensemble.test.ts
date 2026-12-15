@@ -102,7 +102,8 @@ describe('Ensemble-Suche', () => {
     // Fünfeck an der Spitze (0,0): zwei Kanten in den Straßenfluchten
     const head = [{ x: 10, y: 5 }, { x: 26, y: 5 }, { x: 28, y: 15 }, { x: 22, y: 22 }, { x: 14, y: 13 }];
     inp.headShapes = [head];
-    const r = withSite(inp.site, 'targets', inp.fh, () => ensembleSearch(inp, { keep: 8 }));
+    // seit A9 (Kopf als Gelenk, 15.12.2026) steht der freie Kopf hinter den Winkeln – geprüft wird, dass er Kandidat ist
+    const r = withSite(inp.site, 'targets', inp.fh, () => ensembleSearch(inp, { keep: 40 }));
     const heads = r.ensembles.flatMap((x) => x.houses).filter((h) => h.role.kind === 'head');
     expect(heads.some((h) => h.bars[0] === head || h.bars[0].every((p, i) => p.x === head[i].x && p.y === head[i].y))).toBe(true);
   });
