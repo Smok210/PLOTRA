@@ -146,10 +146,10 @@ function rowIn(q: readonly V[], floor: number, bi: number): OfficeLayout | null 
     KUECHE: [['kuechenzeile', [[2.8, 0.6], [2.4, 0.6], [1.8, 0.6], [1.2, 0.6]]], ['kuehlschrank', [[0.6, 0.6]]]],
     WOHNEN: [['sofa', [[2.0, 0.9], [1.6, 0.85]]], ['sideboard', [[1.6, 0.45], [1.2, 0.45]]]],
     BAD: [['dusche', [[0.9, 0.9], [0.8, 0.8]]], ['wc', [[0.4, 0.6]]], ['waschtisch', [[0.6, 0.45], [0.5, 0.4]]]],
-    SCHLAFEN: [['bett', [[1.8, 2.0], [1.6, 2.0], [1.4, 2.0]]], ['kleiderschrank', [[1.6, 0.6], [1.2, 0.6], [1.0, 0.6]]]],
-    ZIMMER: [['bett', [[0.9, 2.0]]], ['schreibtisch', [[1.2, 0.7], [1.0, 0.6]]], ['kleiderschrank', [[1.0, 0.6], [0.8, 0.6]]]],
+    SCHLAFEN: [['bett-doppel', [[1.8, 2.0], [1.6, 2.0], [1.4, 2.0]]], ['kleiderschrank', [[1.6, 0.6], [1.2, 0.6], [1.0, 0.6]]]],
+    ZIMMER: [['bett-einzel', [[0.9, 2.0]]], ['schreibtisch', [[1.2, 0.7], [1.0, 0.6]]], ['kleiderschrank', [[1.0, 0.6], [0.8, 0.6]]]],
   };
-  for (const r of rooms) for (const [type, sizes] of FURNISH[r.raumart ?? ''] ?? []) for (const [w, d] of sizes) if (placeAlongWalls(r.ring, furniture, doors, windows, type, w, d, type === 'bett' ? 0.7 : 0.6)) break;
+  for (const r of rooms) for (const [type, sizes] of FURNISH[r.raumart ?? ''] ?? []) for (const [w, d] of sizes) if (placeAlongWalls(r.ring, furniture, doors, windows, type, w, d, type.startsWith('bett') ? 0.7 : 0.6)) break;
   const walls = planarWalls(rooms, zones, [], [], doors);
   return { rooms, walls, doors, windows, furniture, findings: [], workplaces: 0 };
 }

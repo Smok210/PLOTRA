@@ -11,6 +11,7 @@ import { officeBlockLayouts, type OfficeFitOut, type OfficeLayout, type OfficeRo
 // Hotel und Wohnheim (Dok. 121, 15.12.2026): Zimmergrundrisse im selben Format, ohne Ausbau-Wahl
 import { lodgingBlockLayouts, lodgingCorridorQuads } from '@plotra/engine/lodgingRooms';
 import { houseBlockLayouts } from '@plotra/engine/houseRooms';
+import { volumeLayout, type VolumeKind } from '@plotra/engine/volumeRooms';
 import type { ProgramPlanResult } from '@plotra/engine/programPlan';
 import { derivedKey } from './derivedKey';
 import type { FpDraw, FpFinding, FpModel, FpModelDoor, FpModelFurniture, FpModelRoom, FpModelWall, FpModelWindow, FpUnit, FpVariant, PtM } from './floorPlanDto';
@@ -18,7 +19,7 @@ import { faceSeed, graphAndFaces, type Face } from '../planGraph/faces';
 import { furnitureShapes } from './planFurniture';
 import type { BuildingObject } from '../types';
 import { officeBlockIndex } from './groundBlock';
-import { stackChangedBlocks } from './floorPlan';
+import { stackChangedBlocks, volumeBuilding } from './floorPlan';
 
 type Pt = [number, number];
 type V = { x: number; y: number };
@@ -302,6 +303,11 @@ const adjKey = (adj: readonly { quad: V[]; draw: boolean }[]) => (adj.length ? J
  * `objects`: alle Objekte der Variante – für Hotel/Wohnheim im Verbund (Flur läuft über die Fuge zum Nachbarhaus)
  */
 export function officePlansOf(b: BuildingObject, floor: number, plan?: ProgramPlanResult | null, objects?: readonly unknown[]): { blockIndex: number; variant: FpVariant }[] | null {
+  if (volumeBuilding(b)) {
+    const lays = volumeLayoutsOf(b, floor);
+    const vs = [...lays].flatMap(([bi, lay]) => { const v = officeVariant(lay, bi, b.id); return v ? [{ blockIndex: officeBlockIndex(bi, floor, true), variant: v }] : []; });
+    return vs.length ? vs : null;
+  }
   const md = b.detailing.type === 'detailed' ? (b.detailing.meshDatas as unknown as object[] | undefined) : undefined;
   if (!md?.length) return null;
   // Raumprogramm (N6): dessen Grundrisse, wo es dieses Geschoss belegt
@@ -340,9 +346,32 @@ export function officePlansOf(b: BuildingObject, floor: number, plan?: ProgramPl
   per.set(key, out);
   return out;
 }
+/** Parkhaus, Technik, Halle (volumeRooms.ts): ein Plan je Geschoss aus dem Umriss, gemerkt je Umriss und Nutzung */
+const volumeCache = new Map<string, OfficeLayout | null>();
+function volumeLayoutsOf(b: BuildingObject, floor: number): Map<number, OfficeLayout> {
+  if (b.footprint.type !== 'polygon' || b.detailing.type !== 'basic') return new Map();
+  const fl = b.detailing.floors;
+  const kind = fl[floor]?.functionId as VolumeKind | undefined;
+  if (!kind) return new Map();
+  const key = `${JSON.stringify(b.footprint.polygon)}:${kind}:${floor}:${fl.length}`;
+  if (!volumeCache.has(key)) {
+    if (volumeCache.size > 200) volumeCache.delete(volumeCache.keys().next().value!);
+    let lay: OfficeLayout | null = null;
+    try { lay = volumeLayout(b.footprint.polygon, kind, floor, fl.length); } catch { lay = null; }
+    volumeCache.set(key, lay);
+  }
+  const lay = volumeCache.get(key);
+  return lay ? new Map([[0, lay]]) : new Map();
+}
 /** Kennzahl eines Nichtwohnhauses je Geschoss für die Häuserliste (Prüfung 15.12.2026: dort stand „0 WE“): Häuser, Zimmer oder Arbeitsplätze und Nutzfläche */
 const figuresCache = new WeakMap<object, Map<number, { n: number; kind: 'houses' | 'rooms' | 'workplaces'; nia: number } | null>>();
-export function planFloorFigures(b: BuildingObject, floor: number): { n: number; kind: 'houses' | 'rooms' | 'workplaces'; nia: number } | null {
+export function planFloorFigures(b: BuildingObject, floor: number): { n: number; kind: 'houses' | 'rooms' | 'workplaces' | 'spaces' | 'areas'; nia: number } | null {
+  if (volumeBuilding(b)) {
+    const lay = volumeLayoutsOf(b, floor).get(0);
+    if (!lay) return { n: 0, kind: 'areas', nia: 0 };
+    const spaces = lay.furniture.filter((m) => m.type === 'stellplatz').length;
+    return { n: spaces || lay.rooms.length, kind: spaces ? 'spaces' : 'areas', nia: Math.round(lay.rooms.filter((r) => r.raumart !== 'LANDING' && r.raumart !== 'RAMPE').reduce((t, r) => t + r.area, 0)) };
+  }
   const md = b.detailing.type === 'detailed' ? (b.detailing.meshDatas as unknown as object[] | undefined) : undefined;
   if (!md?.length) return null;
   let per = figuresCache.get(md);

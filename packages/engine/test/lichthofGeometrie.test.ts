@@ -28,7 +28,8 @@ function measure(form: { poly: P[]; floors: number }, use: string) {
   let gfa = 0, nia = 0, units = 0, unitArea = 0, rooms = 0, furnished = 0, simple = 0, cellDesks = 0, cabinets = 0, beds = 0, wardrobes = 0;
   const findings: string[] = [];
   for (const b of r.plotraObjects.filter((o) => o.type === 'building')) {
-    if (b.detailing.type !== 'detailed') { simple++; continue; }
+    // Knoten der Y-Form/Dreieckspitze (generate.ts, part.kind 'hub'): Eingangshalle ohne Einheiten, wie beim Wohnen gewollt
+    if (b.detailing.type !== 'detailed') { if (!b.properties?.hub) simple++; continue; }
     const md = b.detailing.meshDatas, fl = 2;
     for (const m of md) if (m.properties.floorIndex === fl) { if (m.properties.type === 'GFA') gfa += m.properties.grossFloorArea ?? 0; if (m.properties.type === 'NIA') nia += m.properties.netInternalArea ?? 0; }
     if (use === 'apartments') { for (const m of md) if (m.properties.floorIndex === fl && m.properties.type === 'apartment') { units++; unitArea += m.properties.netInternalArea; } continue; }
@@ -76,6 +77,8 @@ const SHAPES: Record<string, P[]> = {
   'Rund36': Array.from({ length: 24 }, (_, i) => ({ x: 18 * Math.cos((i * Math.PI) / 12), y: 18 * Math.sin((i * Math.PI) / 12) })),
   'T-dick': R([[0, 0], [70, 0], [70, 28], [49, 28], [49, 60], [21, 60], [21, 28], [0, 28]]),
   'U-dick': R([[0, 0], [72, 0], [72, 56], [46, 56], [46, 26], [26, 26], [26, 56], [0, 56]]),
+  // Y-Form / Dreistern (Prüfauftrag „alle Gebäudeformen“, 16.12.2026): drei Flügel 14 m tief unter 120°
+  'Y': (() => { const pts: number[][] = []; for (let k = 0; k < 3; k++) { const a = (k * 2 * Math.PI) / 3, c = Math.cos(a), s = Math.sin(a), w = 7, L = 30, r0 = w / Math.tan(Math.PI / 3); pts.push([c * r0 - s * -w, s * r0 + c * -w], [c * L - s * -w, s * L + c * -w], [c * L - s * w, s * L + c * w]); } return R(pts); })(),
   'L-dick': R([[0, 0], [60, 0], [60, 30], [30, 30], [30, 60], [0, 60]]),
 };
 /** Hoffläche (m²) der Ringe eines Ergebnisses; 0 ohne Hof */

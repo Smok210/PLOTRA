@@ -34,7 +34,7 @@ describe('Reihenhaus', () => {
           expect(lay.furniture.some((m) => inside(m.at, r.ring)), `${r.name} eingerichtet`).toBe(true);
         }
         // Kernausstattung je Raumart
-        const need: Record<string, string[]> = { WC: ['wc'], KUECHE: ['kuechenzeile'], WOHNEN: ['esstisch', 'sofa'], BAD: ['dusche', 'wc', 'waschtisch'], SCHLAFEN: ['bett', 'kleiderschrank'], ZIMMER: ['bett', 'schreibtisch'] };
+        const need: Record<string, string[]> = { WC: ['wc'], KUECHE: ['kuechenzeile'], WOHNEN: ['esstisch', 'sofa'], BAD: ['dusche', 'wc', 'waschtisch'], SCHLAFEN: ['bett-doppel', 'kleiderschrank'], ZIMMER: ['bett-einzel', 'schreibtisch'] };
         for (const r of lay.rooms) for (const ty of need[r.raumart ?? ''] ?? []) expect(lay.furniture.some((m) => m.type === ty && inside(m.at, r.ring)), `${r.name}: ${ty}`).toBe(true);
         // jedes Möbel steht in einem Raum
         for (const m of lay.furniture) expect(lay.rooms.some((r) => inside(m.at, r.ring)), m.type).toBe(true);

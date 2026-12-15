@@ -6012,5 +6012,8 @@ const dict: Record<string, string> = {
   'houses (count)': 'hus',
   'rooms (count)': 'rum',
   'WP': 'AP',
+  'Halls, car parks and plant buildings keep their drawn outline as one volume.': 'Hallar, parkeringshus och teknikbyggnader behåller sin ritade kontur som en volym.',
+  'spaces (count)': 'platser',
+  'areas (count)': 'rum',
 };
 export default dict;

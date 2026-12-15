@@ -1130,6 +1130,8 @@ function traceOf(sink: NonNullable<typeof traceSink>, chosen: ScoredLayout, fram
  * Geschossnutzungen [EG, Obergeschosse] mit der Hauptnutzung des Szenarios (Dok. 121): Wohnen wird zur Hauptnutzung, Gewerbe im EG
  * bleibt. Ohne Hauptnutzung (oder Wohnen) wie bisher nur das EG – adjustFloorFunctions ergänzt Wohnen darüber.
  */
+/** Nutzung als ein Baukörper ohne Teilung: Hallen, Parkhaus, Technik */
+const VOLUME_USE = (id: string | undefined): boolean => { const p = useOf(id ?? ''); return !!p && (p.family === 'halle' || p.id === 'parking' || p.id === 'technical'); };
 export function mainUseFloors(eg: string, use: string | undefined): string[] {
   if (!use || use === 'apartments') return [eg];
   // Hallen, Parkhaus, Einfamilienhaus, Technik: kein Laden im Erdgeschoss
@@ -3245,6 +3247,12 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       void _c;
       b = { ...b, properties: rest as Building['properties'] };
     }
+  }
+  // Hallen, Parkhaus und Technik (Prüfung „alle Typologien“, 16.12.2026): der gezeichnete Umriss bleibt ein Baukörper – bisher wurde ein
+  // Parkhaus 60 × 32 m wie Wohnen in zwei 12,5-m-Riegel mit Gasse zerlegt. Grundrisse dieser Nutzungen entstehen aus dem ganzen Umriss.
+  if (fpIn?.type === 'polygon' && b.detailing?.type === 'basic' && b.detailing.floors?.length && b.detailing.floors.every((f) => VOLUME_USE(f.functionId))) {
+    const nb: Building = { ...b, footprint: fpIn };
+    return { plotraObjects: [nb], messages: [{ message: 'Halls, car parks and plant buildings keep their drawn outline as one volume.' }], success: true };
   }
   if (fpIn?.type === 'polygon') {
     const polyIn = fpIn.polygon;

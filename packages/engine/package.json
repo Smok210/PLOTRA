@@ -90,6 +90,10 @@
       "types": "./dist/houseRooms.d.ts",
       "import": "./dist/houseRooms.js"
     },
+    "./volumeRooms": {
+      "types": "./dist/volumeRooms.d.ts",
+      "import": "./dist/volumeRooms.js"
+    },
     "./lodgingProgram": {
       "types": "./dist/lodgingProgram.d.ts",
       "import": "./dist/lodgingProgram.js"

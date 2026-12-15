@@ -11,6 +11,7 @@ import { stackParts } from '@plotra/engine/stack';
 import { fanMatches } from '@plotra/engine/fan';
 import { staffelBlocks, staffelFanBuilding } from '@plotra/engine/staffel';
 import { STAFFEL_BLOCK } from './groundBlock';
+import { isVolumeKind } from '@plotra/engine/volumeRooms';
 
 // Umrisse aus den meshDatas: dieselben Funktionen wie die Nebenraumzone der Engine (basement.ts)
 export { bottomTriangles, boundaryRings, pointInRing, ringArea, type P, type Ring };
@@ -129,7 +130,13 @@ export function pinwheelFan(b: BuildingObject): NonNullable<Extract<BuildingObje
 
 /** Gebäude mit Wohnungsteilung, für das es Grundrisse gibt: detailliert oder Windmühlen-Punkthaus */
 export function hasPlanDivision(b: BuildingObject): boolean {
-  return b.detailing.type === 'detailed' || !!pinwheelFan(b);
+  return b.detailing.type === 'detailed' || !!pinwheelFan(b) || volumeBuilding(b);
+}
+
+/** Parkhaus, Technik, Halle als ein Baukörper (Prüfauftrag „alle Typologien“, 16.12.2026): Grundriss aus dem Umriss (volumeRooms.ts) */
+export function volumeBuilding(b: BuildingObject): boolean {
+  const d = b.detailing;
+  return d.type === 'basic' && b.footprint.type === 'polygon' && !!d.floors?.length && d.floors.every((f) => isVolumeKind(f.functionId));
 }
 
 /** Zahl der Grundriss-Blöcke (Abschnitte bzw. bei der Windmühle Wohnungen) */
@@ -141,6 +148,7 @@ export function planBlockCount(b: BuildingObject): number {
 /** number of apartment floors of a detailed building (0 when it has no unit division) */
 export function unitFloors(b: BuildingObject): number[] {
   if (pinwheelFan(b) && b.detailing.type === 'basic') return b.detailing.floors.flatMap((f, i) => (f.functionId === 'apartments' ? [i] : []));
+  if (volumeBuilding(b) && b.detailing.type === 'basic') return b.detailing.floors.map((_, i) => i);
   if (b.detailing.type !== 'detailed') return [];
   const s = new Set<number>();
   // Bürogeschosse mit Zonenplan (Dok. 121 N3) zeigt das Blatt als Grundriss (officeFloorModel.ts)
@@ -215,6 +223,13 @@ export const DIVISION_MESH_TYPES = new Set(['apartment', 'commercial', 'staircas
  * Außen- und Trennwände, und der Kern der Teilung passte nicht zu ihnen (Nutzer 23.11.2026).
  */
 export function extractFloor(b: BuildingObject, floor: number, division?: ReadonlyMap<number, readonly unknown[]> | null): FloorPlan | null {
+  // Parkhaus, Technik, Halle (volumeRooms.ts): Umriss ohne Wohnungen; den Grundriss liefert officePlansOf
+  if (volumeBuilding(b) && b.footprint.type === 'polygon' && b.detailing.type === 'basic') {
+    if (floor < 0 || floor >= b.detailing.floors.length) return null;
+    const ring = b.footprint.polygon.map((p) => [p.x, p.y] as [number, number]) as Ring;
+    const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]);
+    return { floors: b.detailing.floors.length, floor, units: [], cores: [], outline: [ring], bounds: { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) } };
+  }
   if (pinwheelFan(b)) return pinwheelFloor(b, floor);
   if (b.detailing.type !== 'detailed' || !b.detailing.meshDatas?.length) return null;
   const blocks = b.detailing.blocks;

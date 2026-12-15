@@ -220,7 +220,7 @@
             <Icon name="building" size={16} />
             <span class="house-name">{objectLabel(h.b)}</span>
             {#if hasEdits(h.b.id)}<span class="edited">{t('Edited')}</span>{/if}
-            <span class="house-n"><span class="hk-num">{h.n}</span> {h.kind === 'houses' ? t('houses (count)') : h.kind === 'rooms' ? t('rooms (count)') : h.kind === 'workplaces' ? t('WP') : t('units')}</span>
+            <span class="house-n"><span class="hk-num">{h.n}</span> {h.kind === 'houses' ? t('houses (count)') : h.kind === 'rooms' ? t('rooms (count)') : h.kind === 'workplaces' ? t('WP') : h.kind === 'spaces' ? t('spaces (count)') : h.kind === 'areas' ? t('areas (count)') : t('units')}</span>
             <span class="house-a"><span class="hk-num">{formatNumber(h.nia, 0)}</span> <span class="hk-unit">m²</span></span>
           </button>
         </li>
