@@ -82,6 +82,7 @@ export const SITE_RULES: readonly SiteRule[] = [
   { id: 'E10', group: 'E', tier: 'S1', weight: 0.03, needs: [], derived: true, title: 'Bauteile an der Grenze parallel oder stirnseitig, keine Keile (Jury 15.12.2026)' },
   { id: 'E11', group: 'E', tier: 'S1', weight: 0.03, needs: [], derived: true, title: 'Fugen zwischen Häusern 0 (angebaut) oder ≥ 12 m, keine Schlitze (Jury 15.12.2026)' },
   { id: 'E12', group: 'E', tier: 'S1', weight: 0.03, needs: [], derived: true, title: 'keine Schlucht: parallele Längsseiten zweier Häuser mindestens Traufhöhe auseinander (Jury 15.12.2026)' },
+  { id: 'E14', group: 'E', tier: 'S1', weight: 0.04, needs: ['street'], derived: true, title: 'Hinterland niedrig: auf Hinterliegergrundstücken (Straße < 20 m) Häuser ohne Straßenfront höchstens 5 G (Jury A 15.12.2026, fahne)' },
   { id: 'E13', group: 'E', tier: 'S1', weight: 0.02, needs: [], derived: true, title: 'kein Restsolitär: kleines Einzelhaus abseits der Straße ohne Anschluss (Jury 15.12.2026)' },
   { id: 'E9', group: 'E', tier: 'S1', weight: 0.04, needs: [], derived: true, title: 'Winkel ohne Stummel: kurzer Schenkel ≥ 35 % des langen und ≥ 18 m bis zum Knie (Jury 15.12.2026)' },
   { id: 'C9', group: 'C', tier: 'S1', weight: 0.04, needs: [], derived: true, title: 'keine Häuser als Inseln in der Mitte: Häuser stehen am Rand oder an anderen Häusern (Nutzer 14.12.2026)' },
@@ -603,7 +604,7 @@ export function siteBound(): number {
  * Regeln aus den Jury-Runden der Ensemble-Suche (15.12.2026): sie bewerten Kompositionen aus ganzen Häusern. Im Generator sind
  * Gebäude Abschnitte, deren Abstände und Höhen die Teilung bestimmt – dort verschoben sie die Wahl (Büro-Erschließung, UG-Rampe, D6)
  */
-const ENSEMBLE_ONLY = new Set(['A9', 'B7', 'C8', 'C9', 'C10', 'C11', 'C12', 'C14', 'C16', 'D5', 'E6', 'E7', 'E8', 'E9', 'E10', 'E11', 'E12', 'E13']);
+const ENSEMBLE_ONLY = new Set(['A9', 'B7', 'C8', 'C9', 'C10', 'C11', 'C12', 'C14', 'C16', 'D5', 'E6', 'E7', 'E8', 'E9', 'E10', 'E11', 'E12', 'E13', 'E14']);
 /** Gewichte/Rampen, die der Generator behält (Stand vor der Ensemble-Schärfung 5e7b8034; dort grün: Höhenverlauf, Höhenstaffelung, UG) */
 const GENERATOR_RULE = new Map<string, SiteRule>(
   [
@@ -972,24 +973,26 @@ export function siteTerms(buildings: readonly SiteBuilding[], floors: readonly n
     for (let i = 0; i < quads.length; i++)
       for (let j = i + 1; j < quads.length; j++) {
         const H = ACTIVE_FH.first + (Math.max(1, Math.max(floors[i], floors[j])) - 1) * ACTIVE_FH.floor;
+        /* Jury A 15.12.2026 (tief-schmal): Freiraum zwischen parallelen Fassaden braucht 1,5 × Traufhöhe */
+        const Hn = 1.5 * H;
         let worst = 0;
         for (const qa of quads[i])
           for (const qb of quads[j]) {
             if (qa.length !== 4 || qb.length !== 4) continue;
             // billige Vorprüfung: umschließende Rechtecke weiter als die Traufhöhe auseinander
             const xa = qa.map((p) => p.x), ya = qa.map((p) => p.y), xb = qb.map((p) => p.x), yb = qb.map((p) => p.y);
-            if (Math.max(Math.min(...xa) - Math.max(...xb), Math.min(...xb) - Math.max(...xa), Math.min(...ya) - Math.max(...yb), Math.min(...yb) - Math.max(...ya)) >= H) continue;
+            if (Math.max(Math.min(...xa) - Math.max(...xb), Math.min(...xb) - Math.max(...xa), Math.min(...ya) - Math.max(...yb), Math.min(...yb) - Math.max(...ya)) >= Hn) continue;
             const A = axis(qa), B = axis(qb);
             if (A.L < 1.5 * A.short || B.L < 1.5 * B.short) continue;
             if (Math.abs(dot(A.u, B.u)) < Math.cos((15 * Math.PI) / 180)) continue;
             const g = polygonDistance(qa, qb);
-            if (g <= 1 || g >= H) continue;
+            if (g <= 1 || g >= Hn) continue;
             // Überdeckung längs der Achse: die Längsseiten müssen sich gegenüberstehen, nicht nur die Stirnseiten
             const pa = qa.map((p) => dot(p, A.u)), pb = qb.map((p) => dot(p, A.u));
             const ov = Math.min(Math.max(...pa), Math.max(...pb)) - Math.max(Math.min(...pa), Math.min(...pb));
             const share = ov / Math.min(A.L, B.L);
             if (share < 0.5) continue;
-            worst = Math.max(worst, clamp01((H - g) / H) * share);
+            worst = Math.max(worst, clamp01((Hn - g) / (Hn - H)) * share);
           }
         bad += worst;
       }
@@ -1010,6 +1013,28 @@ export function siteTerms(buildings: readonly SiteBuilding[], floors: readonly n
       if (!attached) bad += 1;
     });
     add('E13', bad / buildings.length);
+  }
+  // E14 Hinterland niedrig (Jury A 15.12.2026, fahne): ein Haus ohne Fassade an einer Straße (nur über Stiel oder Hof erschlossen)
+  // überragt mit mehr als 5 G das Hinterland
+  const streetsE14 = c.edges.filter((e) => e.kind === 'street');
+  /* nur Hinterlieger (Fahne): Straßenkanten zusammen kürzer als 20 m */
+  if (buildings.length && c.active.includes('E14') && streetsE14.reduce((t, e) => t + e.length, 0) < 20) {
+    const streets = streetsE14;
+    let bad = 0;
+    buildings.forEach((b, i) => {
+      if ((floors[i] ?? 0) <= 5) return;
+      // Straßenfront: eine Fassade parallel zur Straße (± 15°), beide Enden höchstens 6 m vor der Straßengrenze (Jury A)
+      const front = b.parts.some((p) => p.quad.some((v, k) => {
+        const w = p.quad[(k + 1) % p.quad.length];
+        const L = dist(v, w);
+        return L >= 8 && streets.some((e) => Math.abs(dot(mul(sub(w, v), 1 / L), mul(sub(e.b, e.a), 1 / e.length))) > Math.cos((15 * Math.PI) / 180) && distPointSegment(v, e.a, e.b) <= 6 && distPointSegment(w, e.a, e.b) <= 6);
+      }));
+      if (front) return;
+      /* zweite Reihe: nur Häuser, die ganz mehr als 15 m hinter jeder Straße stehen */
+      if (b.parts.some((p) => streets.some((e) => p.quad.some((v) => distPointSegment(v, e.a, e.b) <= 15)))) return;
+      bad += clamp01((floors[i] - 5) / 2);
+    });
+    add('E14', bad / buildings.length);
   }
   // E9 Winkel ohne Stummel (Jury 15.12.2026): kurzer Schenkel (Achse bis Knie) mindestens 35 % des langen und LEG_SHORT m
   {
