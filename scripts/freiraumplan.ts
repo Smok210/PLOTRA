@@ -1120,7 +1120,7 @@ export function freiraumPlan(
   // Mindestausstattung (Jury B, Runde 2): die Idee heißt nur so, wenn ihre Elemente gesetzt sind
   if (ideaKind === 'hain' && keptIdea < 8) { // Hain mit ~80 m² je Baum (Jury B): ab 8 Bäumen
     ideaTitle = ideaTitle.replace('Hain mit Lichtung', 'Schattenhof');
-    ideaText.splice(0, 2, `Die Mitte liegt überwiegend im Schatten der Häuser und ist zu klein für einen Hain (${keptIdea} Baum/Bäume). Statt Rasen ein Schattengarten`, 'aus Farnen und Waldstauden mit Bänken; Spiel liegt auf der besonnten Stelle. Der kühle Hof ist im Sommer eine Qualität.');
+    ideaText.splice(0, 2, `Die Mitte liegt überwiegend im Schatten der Häuser und ist zu schmal für einen Hain. Statt Rasen ein Schattengarten`, 'aus Farnen und Waldstauden mit Bänken; Spiel liegt auf der besonnten Stelle. Der kühle Hof ist im Sommer eine Qualität.');
   }
   if (ideaKind === 'allee') {
     const L = ideaPaths[0] ? ideaPaths[0].pts.reduce((t, p, i, a) => (i ? t + Math.hypot(p.x - a[i - 1].x, p.y - a[i - 1].y) : 0), 0) : 0;
@@ -1151,6 +1151,27 @@ export function freiraumPlan(
   if (swales.length > 1 && rills.length) ideaText.push(`Regenwasser als Zug: ${rills.length} offene ${rills.length === 1 ? 'Rinne führt' : 'Rinnen führen'} das Dachwasser von den Fassaden durch ${swales.length - 1} ${swales.length === 2 ? 'Mulde' : 'Mulden'} in eine Senke, ohne Wege zu queren.`);
   // Rigole statt Streugut (Jury B, Runde 8): was keine Mulde findet, nimmt eine Rigole unter dem Hauptweg auf – offen benannt
   if (uses.swaleNeed > 0 && uses.swale < 0.9 * uses.swaleNeed) ideaText.push(`Was nicht in Mulden passt (${fmt0(uses.swaleNeed - uses.swale)} m² Muldenfläche), nimmt eine Rigole unter dem Hauptweg auf – unsichtbar, ohne Freifläche zu kosten.`);
+  // Schattenhof in Kammern (Jury B, Typregel Schattenhof): eine lange Mitte gliedern Baumgruppen quer alle 25–30 m
+  if (ideaTitle.startsWith('Schattenhof') && mSp && mitteId !== undefined) {
+    for (const l of ideaLabels) if (l.t.startsWith('Lichtung')) l.t = l.t.replace('Lichtung', 'Sonnenplatz');
+    const geo = (src: number) => { const d = new Float32Array(N).fill(Infinity); const q = [src]; d[src] = 0; for (let h = 0; h < q.length; h++) { const k = q[h], i = k % nx, j = (k / nx) | 0; for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= nx || jj >= ny) continue; const m = jj * nx + ii; if (label[m] === mitteId && d[m] === Infinity) { d[m] = d[k] + cell; q.push(m); } } } return d; };
+    let k0 = -1; for (let k = 0; k < N; k++) if (label[k] === mitteId) { k0 = k; break; }
+    if (k0 >= 0) {
+      const d0 = geo(k0); let a = k0; for (let k = 0; k < N; k++) if (d0[k] !== Infinity && d0[k] > d0[a]) a = k;
+      const t = geo(a); let L = 0; for (let k = 0; k < N; k++) if (t[k] !== Infinity) L = Math.max(L, t[k]);
+      const nCh = Math.round(L / 27);
+      if (nCh >= 2) {
+        const free = (p: P) => !swales.some((w) => ((p.x - w.c.x) / (w.rx + 2)) ** 2 + ((p.y - w.c.y) / (w.ry + 2)) ** 2 <= 1) && !(play && Math.hypot(p.x - play.c.x, p.y - play.c.y) < play.r + 3) && !fireArea.some((f) => Math.abs(f.x - p.x) < 8.5 && Math.abs(f.y - p.y) < 6) && !beds.some((b) => Math.hypot(b.x - p.x, b.y - p.y) < 3.5) && !(terrace && Math.abs(terrace.c.x - p.x) < terrace.w / 2 + 2.5 && Math.abs(terrace.c.y - p.y) < terrace.h / 2 + 2.5);
+        let groups = 0, added = 0;
+        for (let c = 1; c < nCh; c++) {
+          const cut = (c * L) / nCh; let got = 0;
+          for (let k = 0; k < N; k++) { if (t[k] === Infinity || Math.abs(t[k] - cut) >= 1 || dB[k] < 3 || onPath[k] || paved[k] || garden[k]) continue; const p = at(k); if (!free(p) || !trees.every((q) => Math.hypot(q.x - p.x, q.y - p.y) >= 5.5)) continue; trees.push(p); got++; added++; }
+          if (got >= 2) groups++;
+        }
+        if (groups >= 1) ideaText.push(`Die ${fmt0(L)} m lange Mitte gliedern ${groups === 1 ? 'eine Baumgruppe' : `${groups} Baumgruppen`} quer in ${groups + 1} Kammern (${added} Bäume) – jede mit einem Zweck: Spiel in der sonnigsten, Gemeinschaft, Regenwasser, Ruhe.`);
+      }
+    }
+  }
   // Grüne Fassung (Jury B, Typregel Sonnenwiese): wo die Mitte keine Hauswand hat, fasst sie eine Hecke 3 m innen
   // mit einer Baumreihe alle 8 m; Wege, Plätze, Mulden, Spiel und Feuerwehr bleiben frei. Zählt zur Fassung.
   const hedge: P[] = [];
