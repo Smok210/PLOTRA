@@ -12,7 +12,7 @@
  *   Einzelbett längs der Badwand, Schreibtisch am Fenster, Kleiderschrank.
  * - Reststücke: Hotel → Etagenoffice (Regal), Wohnheim → Gemeinschaftsraum mit Küche und Esstisch (≈ 1 m² je Bewohner).
  */
-import { boxQuads, planarWalls, pointInRing, type MeshLike, type OfficeDoor, type OfficeFurniture, type OfficeLayout, type OfficeRoom, type OfficeRoomFinding, type OfficeWindow, type V } from './officeRooms.js';
+import { boxQuads, planarWalls, smokeSections, pointInRing, type MeshLike, type OfficeDoor, type OfficeFurniture, type OfficeLayout, type OfficeRoom, type OfficeRoomFinding, type OfficeWindow, type V } from './officeRooms.js';
 
 const sub = (a: V, b: V): V => ({ x: a.x - b.x, y: a.y - b.y });
 const add = (a: V, b: V): V => ({ x: a.x + b.x, y: a.y + b.y });
@@ -296,7 +296,24 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
       }
     }
     const nb = blocks.filter((bj) => bj !== bi).flatMap((bj) => [...mods.filter((m) => m.block === bj).map((m) => ({ quad: m.quad, draw: bi < bj })), ...(corr.get(bj) ?? []).map((q) => ({ quad: q, draw: bi < bj })), ]);
-    const walls = planarWalls(rooms, zones, coreQ, nb);
+    // Fuge zum Flur des nächsten Abschnitts: dort steht die Wand dieses Abschnitts (draw) – sie bekommt eine Rauchschutztür über die Flurbreite
+    // (sonst endete der Flur an einer Wand; Abschnitte sind zugleich Rauchabschnitte, MBO §36 Abs. 4)
+    for (const r of rooms.filter((x) => x.kind === 'corridor'))
+      for (let k = 0; k < r.ring.length; k++) {
+        const p0 = r.ring[k]!, p1 = r.ring[(k + 1) % r.ring.length]!;
+        const L = len(sub(p1, p0));
+        if (L < 1.2) continue;
+        const e = mul(sub(p1, p0), 1 / L);
+        const mid = mul(add(p0, p1), 0.5);
+        const outN = { x: e.y, y: -e.x };
+        const o = [add(mid, mul(outN, 0.2)), add(mid, mul(outN, -0.2))].find((p) => !pointInRing(p, r.ring));
+        if (!o) continue;
+        const other = blocks.filter((bj) => bj > bi).flatMap((bj) => corr.get(bj) ?? []).find((q) => pointInRing(o, q));
+        if (!other) continue;
+        doors.push({ at: rp(mid), dir: e, width: Math.round(Math.min(2.0, L - 0.4) * 100) / 100, into: rp(o), kind: 'innen', smoke: true });
+      }
+    smokeSections(rooms, doors, findings);
+    const walls = planarWalls(rooms, zones, coreQ, nb, doors);
     out.set(bi, { rooms, walls, doors, windows, furniture, findings, workplaces: 0 });
   }
   return out;

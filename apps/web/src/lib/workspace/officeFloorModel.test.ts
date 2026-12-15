@@ -134,7 +134,9 @@ describe('Beherbergungsgeschoss als Grundriss', () => {
           expect(md.rooms.some((x) => x.type === 'BAD' && x.unitId === r.unitId)).toBe(true);
           expect(md.furniture.some((f) => f.roomId === r.id && f.type === bed)).toBe(true);
         }
-        for (const d of md.doors) expect(d.rooms.every((r) => !!r), `Tür ${d.id}`).toBe(true);
+        // Rauchschutztür an der Abschnittsfuge: die Gegenseite ist der Flur des Nachbarabschnitts (eigenes Modell) – höchstens zwei je Abschnitt
+        for (const d of md.doors) expect(d.rooms.some((r) => !!r), `Tür ${d.id}`).toBe(true);
+        expect(md.doors.filter((d) => !d.rooms.every((r) => !!r)).length).toBeLessThanOrEqual(2);
         expect(md.walls.some((w) => w.kind === 'trenn')).toBe(true);
       }
     });

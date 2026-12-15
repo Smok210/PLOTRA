@@ -84,7 +84,7 @@ export interface OfficeZoneFrame {
 export interface OfficeWall { a: V; b: V; t: number; kind: 'aussen' | 'kern' | 'innen' | 'virtuell' }
 /** Flächen anderer Abschnitte (Zonen, Kerne): keine Fassade dort; `draw` – die Fugenwand gehört diesem Abschnitt (sonst offene Kante) */
 export interface OfficeNeighbour { quad: V[]; draw: boolean }
-export interface OfficeDoor { at: V; dir: V; width: number; into: V; kind: 'innen' | 'treppenhaus' }
+export interface OfficeDoor { at: V; dir: V; width: number; into: V; kind: 'innen' | 'treppenhaus'; /** Rauchschutztür im Flur (MBO §36 Abs. 4, Rauchabschnitte ≤ 30 m) */ smoke?: boolean }
 export interface OfficeWindow { at: V; dir: V; width: number }
 /** Möbel: Mitte der Rückseite, Drehung (Grad) der Längsrichtung; die Tiefe zeigt links der Längsrichtung (wie FpModelFurniture) */
 export interface OfficeFurniture { type: string; back: V; rotation: number; w: number; d: number; at: V }
@@ -1016,7 +1016,8 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     for (const x of best.values()) doors.push({ at: x.at, dir: x.dir, width: CORE_DOOR, into: x.into, kind: 'treppenhaus' });
   }
 
-  const walls = planarWalls(rooms, inset.map((z) => ({ quad: z.quad, facade: z.facade })), coreQ, nbQ);
+  smokeSections(rooms, doors);
+  const walls = planarWalls(rooms, inset.map((z) => ({ quad: z.quad, facade: z.facade })), coreQ, nbQ, doors);
 
   // Arbeitsräume ohne Fenster (Innenecken, Zonen zwischen Kern und Nachbarzone) werden Nebenflächen ohne Arbeitsplätze:
   // Besprechung (offen) bzw. Lager (Zelle); ihre Tische entfallen
@@ -1160,7 +1161,7 @@ export function furnRect(x: OfficeFurniture): V[] {
  * Wände aus den Raumkanten: Fassadenkanten → Außenwand, Kernkanten → Kernwand, übrige → Innenwand. Gleiche Linien werden zu einer
  * Wand je Intervall vereinigt (teilweise überdeckende Stücke wären im Wandgraph doppelt).
  */
-export function planarWalls(rooms: readonly OfficeRoom[], zones: readonly { quad: V[]; facade: number[] }[], cores: readonly V[][], nb: readonly { quad: V[]; draw: boolean }[]): OfficeWall[] {
+export function planarWalls(rooms: readonly OfficeRoom[], zones: readonly { quad: V[]; facade: number[] }[], cores: readonly V[][], nb: readonly { quad: V[]; draw: boolean }[], doors: readonly OfficeDoor[] = []): OfficeWall[] {
   type S = { a: V; b: V; kind: OfficeWall['kind'] };
   const segs: S[] = [];
   const facadeSegs: [V, V][] = zones.flatMap((z) => z.facade.map((k) => [z.quad[k]!, z.quad[(k + 1) % 4]!] as [V, V]));
@@ -1180,6 +1181,11 @@ export function planarWalls(rooms: readonly OfficeRoom[], zones: readonly { quad
       // Teile eines Programmraums über mehrere Zonen (Saal über die Gebäudetiefe): keine Wand dazwischen
       if (r.ref && rooms.some((o) => o !== r && o.ref === r.ref && pointInRing(out, o.ring))) continue;
       const joint = nb.find((n) => pointInRing(out, n.quad));
+      // Flur an Flur (Filler, Zwickel, Abschnitte): keine Wand – außer dort sitzt eine Rauchschutztür
+      if (r.kind === 'corridor' && rooms.some((o) => o !== r && o.kind === 'corridor' && pointInRing(out, o.ring)) && !doors.some((x) => x.smoke && onSeg(x.at, a, b, 0.1))) {
+        segs.push({ a, b, kind: 'virtuell' });
+        continue;
+      }
       const kind: S['kind'] = facadeSegs.some(([p, q]) => onSeg(a, p, q) && onSeg(b, p, q)) ? 'aussen' : coreEdges.some(([p, q]) => onSeg(a, p, q, 0.06) && onSeg(b, p, q, 0.06)) ? 'kern' : joint && !joint.draw ? 'virtuell' : 'innen';
       segs.push({ a, b, kind });
     }
@@ -1330,4 +1336,130 @@ export function officeWings(meshDatas: readonly MeshLike[]): { wing: string; ang
     out.set(w, r);
   }
   return [...out.values()].sort((a, b) => ((90 - a.angle + 360) % 360) - ((90 - b.angle + 360) % 360));
+}
+
+/** längste zulässige Länge eines Rauchabschnitts im notwendigen Flur (MBO §36 Abs. 4 Satz 2: „sollen nicht länger als 30 m sein“) */
+export const SMOKE_SECTION_MAX = 30;
+
+/**
+ * Rauchabschnitte (Dok. 123 §2, 15.12.2026): rechteckige Flurflächen über 30 m werden in gleich lange Abschnitte geteilt; an jeder
+ * Teilung sitzt eine zweiflügelige Rauchschutztür über die Flurbreite (abzüglich 20 cm Zarge je Seite). Die Teilung weicht Zimmertüren
+ * an den Flurwänden aus. Vorher werden Flurstücke in einer Flucht (gleiche Breite, gemeinsame Stirnkante) zu einer Fläche vereinigt – sonst
+ * stünden an den Zonengrenzen Wände ohne Tür quer im Flur. Indizes in `findings` werden nachgeführt.
+ */
+export function smokeSections(rooms: OfficeRoom[], doors: OfficeDoor[], findings?: OfficeRoomFinding[]): void {
+  mergeCorridors(rooms, findings);
+  // Flurstücke verschiedener Nutzungseinheiten in einer Flucht: die Wand an der Stirnkante bekommt eine Rauchschutztür (Abschnittsgrenze)
+  joinCorridors(rooms, doors);
+  const n0 = rooms.length;
+  for (let i = 0; i < n0; i++) {
+    const r = rooms[i]!;
+    if (r.kind !== 'corridor' || r.ring.length !== 4) continue;
+    const q = r.ring;
+    const e0 = sub(q[1]!, q[0]!), e1 = sub(q[2]!, q[1]!);
+    // Rechteck?
+    if (Math.abs(dot(e0, e1)) > 0.05 * len(e0) * len(e1)) continue;
+    const [a, ex, L, ey, W] = len(e0) >= len(e1) ? [q[0]!, unit(e0), len(e0), e1, len(e1)] as const : [q[1]!, unit(e1), len(e1), mul(e0, -1), len(e0)] as const;
+    const eyU = unit(ey);
+    if (L <= SMOKE_SECTION_MAX + 1e-6 || W < 1.2) continue;
+    const n = Math.ceil(L / SMOKE_SECTION_MAX);
+    // Türen an den Längswänden (Lage längs des Flurs)
+    const busy = doors.flatMap((d) => {
+      const rel = sub(d.at, a);
+      const u = dot(rel, ex), v = dot(rel, eyU);
+      return u > -0.5 && u < L + 0.5 && v > -0.3 && v < W + 0.3 ? [[u - d.width / 2 - 0.3, u + d.width / 2 + 0.3] as const] : [];
+    });
+    const cuts: number[] = [];
+    for (let k = 1; k < n; k++) {
+      const ideal = (L * k) / n;
+      let best = ideal;
+      for (let s = 0; s <= 4; s += 0.1) {
+        const c = [ideal - s, ideal + s].find((u) => !busy.some(([x0, x1]) => u > x0 && u < x1));
+        if (c !== undefined) { best = c; break; }
+      }
+      cuts.push(best);
+    }
+    // Abschnitt darf durch das Ausweichen höchstens 2 m über 30 m kommen
+    const parts = [0, ...cuts, L];
+    if (parts.some((u, k) => k > 0 && u - parts[k - 1]! > SMOKE_SECTION_MAX + 2)) continue;
+    const ring = (u0: number, u1: number) => [add(a, mul(ex, u0)), add(a, mul(ex, u1)), add(add(a, mul(ex, u1)), ey), add(add(a, mul(ex, u0)), ey)];
+    const pieces = parts.slice(1).map((u1, k) => ring(parts[k]!, u1));
+    const area = (pq: V[]) => Math.round(Math.abs(pq.reduce((s2, p, j) => s2 + cross(p, pq[(j + 1) % 4]!), 0) / 2) * 1e4) / 1e4;
+    rooms[i] = { ...r, ring: pieces[0]!, area: area(pieces[0]!) };
+    for (const pq of pieces.slice(1)) rooms.push({ ...r, ring: pq, area: area(pq) });
+    for (const u of cuts) {
+      const at = add(add(a, mul(ex, u)), mul(eyU, W / 2));
+      doors.push({ at, dir: eyU, width: Math.round(Math.min(2.0, W - 0.4) * 100) / 100, into: add(at, mul(ex, 0.6)), kind: 'innen', smoke: true });
+    }
+  }
+}
+
+/** Flurrechtecke in einer Flucht vereinigen (Zonengrenzen quer zum Flur); `findings[].room` wird auf die neuen Indizes umgeschrieben */
+function mergeCorridors(rooms: OfficeRoom[], findings?: OfficeRoomFinding[]): void {
+  const rect = (r: OfficeRoom) => {
+    if (r.kind !== 'corridor' || r.ring.length !== 4) return null;
+    const q = r.ring, e0 = sub(q[1]!, q[0]!), e1 = sub(q[2]!, q[1]!);
+    if (Math.abs(dot(e0, e1)) > 0.02 * len(e0) * len(e1)) return null;
+    const ex = len(e0) >= len(e1) ? unit(e0) : unit(e1);
+    const ey = { x: -ex.y, y: ex.x };
+    const us = q.map((p) => dot(p, ex)), vs = q.map((p) => dot(p, ey));
+    return { ex, ey, u0: Math.min(...us), u1: Math.max(...us), v0: Math.min(...vs), v1: Math.max(...vs) };
+  };
+  let map = rooms.map((_, i) => i);
+  for (let changed = true; changed; ) {
+    changed = false;
+    outer: for (let i = 0; i < rooms.length; i++) {
+      const a = rect(rooms[i]!);
+      if (!a) continue;
+      for (let j = i + 1; j < rooms.length; j++) {
+        if (rooms[j]!.unit !== rooms[i]!.unit) continue;
+        const b0 = rect(rooms[j]!);
+        if (!b0) continue;
+        // in a's Rahmen ausdrücken
+        const us = rooms[j]!.ring.map((p) => dot(p, a.ex)), vs = rooms[j]!.ring.map((p) => dot(p, a.ey));
+        const b = { u0: Math.min(...us), u1: Math.max(...us), v0: Math.min(...vs), v1: Math.max(...vs) };
+        if (Math.abs(b.v0 - a.v0) > 0.05 || Math.abs(b.v1 - a.v1) > 0.05) continue;
+        if (Math.abs(b.u0 - a.u1) > 0.05 && Math.abs(a.u0 - b.u1) > 0.05) continue;
+        // nur gleich gerichtete Flure (b längs in a's Richtung)
+        if (Math.abs(dot(b0.ex, a.ex)) < 0.99) continue;
+        const u0 = Math.min(a.u0, b.u0), u1 = Math.max(a.u1, b.u1), v0 = Math.min(a.v0, b.v0), v1 = Math.max(a.v1, b.v1);
+        const P2 = (u: number, v: number) => add(mul(a.ex, u), mul(a.ey, v));
+        const ring = [P2(u0, v0), P2(u1, v0), P2(u1, v1), P2(u0, v1)];
+        const area = Math.round((u1 - u0) * (v1 - v0) * 1e4) / 1e4;
+        rooms[i] = { ...rooms[i]!, ring, area };
+        rooms.splice(j, 1);
+        map = map.map((k) => (k === j ? i : k > j ? k - 1 : k));
+        changed = true;
+        break outer;
+      }
+    }
+  }
+  if (findings) for (const f of findings) f.room = map[f.room] ?? f.room;
+}
+
+/** Stirnkanten zwischen zwei Flurrechtecken in einer Flucht: Tür über die Flurbreite, falls dort noch keine sitzt */
+function joinCorridors(rooms: readonly OfficeRoom[], doors: OfficeDoor[]): void {
+  const cs = rooms.filter((r) => r.kind === 'corridor' && r.ring.length === 4);
+  for (let i = 0; i < cs.length; i++)
+    for (let j = i + 1; j < cs.length; j++) {
+      const A = cs[i]!.ring, B = cs[j]!.ring;
+      for (let k = 0; k < 4; k++) {
+        const p0 = A[k]!, p1 = A[(k + 1) % 4]!;
+        const L = len(sub(p1, p0));
+        if (L < 1.2) continue;
+        // kurze Kante von A (Stirn): die Nachbarkanten sind länger
+        const side = len(sub(A[(k + 2) % 4]!, p1));
+        if (side < L) continue;
+        const hit = B.some((q0, m) => {
+          const q1 = B[(m + 1) % 4]!;
+          return (len(sub(q0, p0)) < 0.05 && len(sub(q1, p1)) < 0.05) || (len(sub(q0, p1)) < 0.05 && len(sub(q1, p0)) < 0.05);
+        });
+        if (!hit) continue;
+        const mid = mul(add(p0, p1), 0.5);
+        if (doors.some((d) => len(sub(d.at, mid)) < 0.5)) continue;
+        const e = mul(sub(p1, p0), 1 / L);
+        const inA = mul(add(add(A[0]!, A[1]!), add(A[2]!, A[3]!)), 0.25);
+        doors.push({ at: mid, dir: e, width: Math.round(Math.min(2.0, L - 0.4) * 100) / 100, into: add(mid, mul(unit(sub(inA, mid)), 0.6)), kind: 'innen', smoke: true });
+      }
+    }
 }
