@@ -1697,6 +1697,66 @@ function inwardOf(area: V[], e: { a: V; b: V }): V {
 // ---------------------------------------------------------------------------------------------------------------------------
 // E3: Strahlsuche
 
+/**
+ * Exedra (Freiraumjury 15.12.2026, halbrund): an einem gekrümmten Rand (≥ 4 Kanten der bebaubaren Fläche ohne Straße, Drehung
+ * ≥ 100°) eine geknickte Kette aus drei Riegeln mit Gehrung, die dem Rand folgt – die Mitte öffnet sich zur Straße und bleibt
+ * besonnt, statt dass ein Riegel an der Straße sie verschattet. Länge nach Bedarf, mittig im Bogen.
+ */
+function exedras(inp: EnsembleInput, area: V[], soft: { q: V[]; g: number }[], needFoot: number): Omit<EnsembleHouse, 'role' | 'floors'>[] {
+  const streets = inp.site.edges.filter((e) => e.kind === 'street');
+  if (!streets.length) return [];
+  // nur gegenüber einer langen Straßenkante (halbrund: Durchmesser an der Straße); am kurzen Straßenstück (rund) stößt der
+  // Rest sonst als Riegel in die Öffnung
+  const zd = Math.max(...inp.zone.flatMap((p) => inp.zone.map((q) => dist(p, q))));
+  if (Math.max(...streets.map((e) => e.length)) < 0.6 * zd) return [];
+  const a = ensureCCW(area);
+  const n = a.length;
+  if (n < 6) return [];
+  const far = (p: V) => Math.min(...streets.map((e) => distPointSegment(p, e.a, e.b))) > 8;
+  // längster zusammenhängender Lauf von Ecken fern der Straße
+  let best: V[] = [];
+  for (let i = 0; i < n; i++) {
+    if (!far(a[i]) || far(a[(i - 1 + n) % n])) continue;
+    const run: V[] = [];
+    for (let j = 0; j < n && far(a[(i + j) % n]); j++) run.push(a[(i + j) % n]);
+    if (run.length > best.length) best = run;
+  }
+  if (best.length < 5) return [];
+  let turn = 0;
+  for (let i = 1; i + 1 < best.length; i++) {
+    const u = sub(best[i], best[i - 1]), v = sub(best[i + 1], best[i]);
+    turn += Math.abs(Math.atan2(u.x * v.y - u.y * v.x, dot(u, v)));
+  }
+  if ((turn * 180) / Math.PI < 100) return [];
+  const c = a.reduce((s2, p) => add(s2, mul(p, 1 / n)), { x: 0, y: 0 });
+  const out: Omit<EnsembleHouse, 'role' | 'floors'>[] = [];
+  const seg = best.slice(1).map((p, i) => dist(p, best[i]));
+  const L = seg.reduce((t, x) => t + x, 0);
+  const at = (s0: number) => { let r = s0; for (let i = 0; i < seg.length; i++) { if (r <= seg[i] || i === seg.length - 1) return add(best[i], mul(sub(best[i + 1], best[i]), Math.min(1, r / (seg[i] || 1)))); r -= seg[i]; } return best[best.length - 1]; };
+  for (const w of [...new Set([depthFor(inp, 0), 12, 14])]) {
+    for (const nb of [3, 4, 5]) for (const share of [1, 0.85, 0.7]) {
+      const want = Math.min(L, Math.max(40, (needFoot / w) * share));
+      const s0 = (L - want) / 2;
+      const raw = Array.from({ length: nb + 1 }, (_, k) => at(s0 + (k * want) / nb));
+      // nach innen um die halbe Tiefe (Richtung Schwerpunkt; am Bogen ≈ senkrecht zum Rand), an den Enden notfalls weiter
+      for (const extra of [0.2, 1.2, 2.5, 4, 6]) {
+        const pts = raw.map((p) => add(p, mul(norm(sub(c, p)), w / 2 + extra)));
+        const bars = mitredParts(pts, false, w).map((q) => ensureCCW(q.quad));
+        if (bars.length !== nb) continue;
+        if (!bars.every((q) => polygonInside(q, a, 0.3) && soft.every((o) => polygonDistance(q, o.q) >= o.g - 0.05) && !inp.trees.some((t) => pointInPolygon(t, q)))) continue;
+        // wie im Generator teilbar (ensembleLayout), sonst baut er still seine eigene Lösung statt der Variante
+        const plen = pts.slice(1).reduce((t, p, i) => t + dist(p, pts[i]), 0);
+        const segs = segmentRun(pts, false, w, DEFAULT_BLOCK_PLAN_CONFIG, undefined, { keepEnds: true }) ?? segmentRun(pts, false, w, DEFAULT_BLOCK_PLAN_CONFIG, undefined, {});
+        if (!segs?.length || segs.reduce((t, bl) => t + bl.centerline.slice(1).reduce((u, p, i) => u + dist(p, bl.centerline[i]), 0), 0) < 0.92 * plen) continue;
+        const foot = bars.reduce((t, q) => t + polygonArea(q), 0);
+        out.push({ kind: 'knick', bars, points: pts, widths: bars.map(() => w), area: foot });
+        break;
+      }
+    }
+  }
+  return out;
+}
+
 /** Gebäude in der Form der Lageregeln */
 export function asSiteBuilding(h: EnsembleHouse): SiteBuilding {
   const parts = h.bars.map((q) => {
@@ -2116,6 +2176,15 @@ export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): 
           cands += bs.length;
           seeds.push(...bs.map((h) => grow(s1, h)).sort((a, b) => a.score - b.score).slice(0, 1));
         }
+    }
+    // Exedra als Startfigur (Freiraumjury 15.12.2026, halbrund): die Kette am Bogen, den Rest füllt der Strahl (Torhäuser, Riegel)
+    if (!inp.allowed.point && !inp.allowed.slab && !inp.allowed.L && !inp.allowed.U ? true : inp.allowed.L) {
+      const area = inp.areaFor(inp.setback(H(inp, f)), false);
+      if (area && area.length >= 6) {
+        const ex = exedras(inp, area, [], inp.target / f).sort((x, y) => y.area - x.area).slice(0, 2);
+        cands += ex.length;
+        for (const h of ex) seeds.push(grow(root, { ...h, role: { kind: 'fill', id: 'exedra' }, floors: f }));
+      }
     }
     for (const s of seeds) if (s.done) finish(s);
     let beam: State[] = [root, ...seeds.filter((s) => !s.done).sort((a, b) => a.score - b.score).slice(0, C)];
