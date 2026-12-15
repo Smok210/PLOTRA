@@ -705,6 +705,7 @@ export function freiraumPlan(
   // (10–30 m breit), wird die Fuge in voller Breite bis 20 m hinter die Bauflucht gepflastert; dahinter bleibt eine Blickachse
   // zur Mitte frei von Mulden, Rinnen und Bäumen, die freie Wiese reicht bis an den Platz
   const axis = new Uint8Array(N);
+  const axisCore = new Uint8Array(N); // Mittelstreifen der Achse: hier keine Bäume (die Fugenkanten tragen die Baumgruppe)
   let fuge: { w: number; d: number } | null = null;
   if (address && streetOf.length && mSp && mSp.framed >= 0.6) {
     let bi = 0;
@@ -727,7 +728,8 @@ export function freiraumPlan(
       // Tiefe der Häuser neben der Fuge
       let dd = 6;
       while (dd < 40 && (built({ x: base.x + dd * nn.x - (wF / 2 + 1) * t.x, y: base.y + dd * nn.y - (wF / 2 + 1) * t.y }) || built({ x: base.x + dd * nn.x + (wF / 2 + 1) * t.x, y: base.y + dd * nn.y + (wF / 2 + 1) * t.y }))) dd += 0.5;
-      const D = dd + 20;
+      // Platztiefe hinter der Flucht höchstens ein Drittel des Hofdurchmessers (Jury: 33 m teilten den 43-m-Hof)
+      const D = dd + Math.max(8, Math.min(20, mSp.dia / 3));
       let n = 0;
       for (let k = 0; k < N; k++) {
         if (g[k] !== 1) continue;
@@ -735,11 +737,14 @@ export function freiraumPlan(
         if (a < 0) continue;
         if (a <= D && Math.abs(b) <= wF / 2 && !reserve[k]) { paved[k] = 1; n++; }
         if (a <= 90 && Math.abs(b) <= wF / 2 + 2) { axis[k] = 1; noSwale[k] = 1; }
+        if (a <= 90 && Math.abs(b) <= Math.max(4, wF / 2 - 4)) axisCore[k] = 1;
       }
       if (n * cell * cell >= 100) {
         fuge = { w: wF, d: D };
         address = { x: base.x + (D / 2) * nn.x, y: base.y + (D / 2) * nn.y };
-        for (const arr of [ideaTrees, obstTrees]) for (let i = arr.length - 1; i >= 0; i--) { const k = cellOf(arr[i]); if (k >= 0 && axis[k]) arr.splice(i, 1); }
+        for (const arr of [ideaTrees, obstTrees]) for (let i = arr.length - 1; i >= 0; i--) { const k = cellOf(arr[i]); if (k >= 0 && axisCore[k]) arr.splice(i, 1); }
+        // Baumgruppe an beiden Fugenkanten des Platzes (Jury: „leeres Pflasterrechteck“), Achse bleibt frei
+        for (const sg of [-1, 1]) for (let a = dd + 2; a <= D - 2; a += 6) { const q = { x: base.x + a * nn.x + sg * (wF / 2 - 2) * t.x, y: base.y + a * nn.y + sg * (wF / 2 - 2) * t.y }; const k = cellOf(q); if (k >= 0 && g[k] === 1 && !axisCore[k]) ideaTrees.push(q); }
         // zwei Bäume an den hinteren Ecken des Platzes, außerhalb der Achse
         for (const sg of [-1, 1]) { const q = { x: base.x + (D - 3) * nn.x + sg * (wF / 2 + 3) * t.x, y: base.y + (D - 3) * nn.y + sg * (wF / 2 + 3) * t.y }; const k = cellOf(q); if (k >= 0 && g[k] === 1 && !axis[k]) ideaTrees.push(q); }
       }
@@ -980,7 +985,7 @@ export function freiraumPlan(
   for (let i = trees.length - 1; i >= 0; i--) {
     const t = trees[i];
     const near = (pts: P[], d: number) => pts.some((q) => Math.hypot(q.x - t.x, q.y - t.y) < d);
-    if ((() => { const k = cellOf(t); return k >= 0 && !!axis[k]; })() || hofWege.some((pa) => near(pa, 2.5)) || fireRoutes.some((r) => near(r, 3)) || fireArea.some((a) => Math.abs(a.x - t.x) < 7.5 && Math.abs(a.y - t.y) < 5) || (terrace && Math.abs(terrace.c.x - t.x) < 6.5 && Math.abs(terrace.c.y - t.y) < 4.5) || ideaPaths.some((ip) => near(ip.pts, ip.w / 2 + 1.5))) trees.splice(i, 1);
+    if ((() => { const k = cellOf(t); return k >= 0 && !!axisCore[k]; })() || hofWege.some((pa) => near(pa, 2.5)) || fireRoutes.some((r) => near(r, 3)) || fireArea.some((a) => Math.abs(a.x - t.x) < 7.5 && Math.abs(a.y - t.y) < 5) || (terrace && Math.abs(terrace.c.x - t.x) < 6.5 && Math.abs(terrace.c.y - t.y) < 4.5) || ideaPaths.some((ip) => near(ip.pts, ip.w / 2 + 1.5))) trees.splice(i, 1);
   }
   // Rinnen queren keine Wege, Plätze und Durchgänge (Jury B, Runde 4): eine Rinne, die das täte, entfällt
   {
@@ -1005,6 +1010,7 @@ export function freiraumPlan(
     const L = ideaPaths[0] ? ideaPaths[0].pts.reduce((t, p, i, a) => (i ? t + Math.hypot(p.x - a[i - 1].x, p.y - a[i - 1].y) : 0), 0) : 0;
     if (keptIdea < 0.7 * 2 * Math.floor(L / 10)) {
       ideaTitle = ideaTitle.replace('Hofallee', 'Hofweg');
+      for (const l of ideaLabels) if (l.t === 'Hofallee') l.t = 'Hofweg';
       ideaText.splice(0, 2, `Ein Hofweg von ${fmt0(L)} m folgt der Richtung der Bebauung durch die Mitte; ${keptIdea} Bäume begleiten ihn, Wiese zu beiden Seiten.`, 'Spiel und Gemeinschaft liegen als Inseln am Weg.');
     }
   }
