@@ -127,6 +127,13 @@ import type {
   BlockPlanConfig,
 } from './types.js';
 
+/** Raumprogramm Hotel/Wohnheim: Zimmerachsen und Zimmermix als Gebäudeeigenschaften (bleiben beim Neuberechnen) */
+const lodgingProps = (inputs: { lodgingAxis?: number; lodgingBfAxis?: number; lodgingMix?: number }): Record<string, number> => ({
+  ...(inputs.lodgingAxis ? { lodgingAxis: inputs.lodgingAxis } : {}),
+  ...(inputs.lodgingBfAxis ? { lodgingBfAxis: inputs.lodgingBfAxis } : {}),
+  ...(inputs.lodgingMix ? { lodgingMix: inputs.lodgingMix } : {}),
+});
+
 export const TOO_SMALL_MESSAGE = 'This zone is too small for automatic generation.';
 
 interface ZoneFrame {
@@ -1589,7 +1596,7 @@ function generateZoneCore(
     const counter = emptyCounter();
     return best.buildings.map((b, i) =>
       assembleBuilding({
-        ...((only ? only.has(i) : true) && level !== 'off' ? { properties: { isLocked: false, isVisible: true, plasticity: level, ...(inputs.lodgingAxis ? { lodgingAxis: inputs.lodgingAxis } : {}) } } : inputs.lodgingAxis ? { properties: { isLocked: false, isVisible: true, lodgingAxis: inputs.lodgingAxis } as Building['properties'] } : {}),
+        ...((only ? only.has(i) : true) && level !== 'off' ? { properties: { isLocked: false, isVisible: true, plasticity: level, ...lodgingProps(inputs) } } : Object.keys(lodgingProps(inputs)).length ? { properties: { isLocked: false, isVisible: true, ...lodgingProps(inputs) } as Building['properties'] } : {}),
         id: ids[i],
         points: b.points.map(toWorld),
         width: b.width,
@@ -2306,7 +2313,7 @@ function solitaireZone(c: {
       },
       transformation: { position: center, rotation: 0 },
       targets: { targetUnitDistribution: JSON.parse(JSON.stringify(inputs.targetUnitDistribution)) },
-      properties: { isLocked: false, isVisible: true, ...(!plain && inputs.plasticity && inputs.plasticity !== 'off' ? { plasticity: inputs.plasticity } : {}), ...(inputs.lodgingAxis ? { lodgingAxis: inputs.lodgingAxis } : {}) },
+      properties: { isLocked: false, isVisible: true, ...(!plain && inputs.plasticity && inputs.plasticity !== 'off' ? { plasticity: inputs.plasticity } : {}), ...lodgingProps(inputs) },
     } as unknown as Building;
     try {
       const r = regenerateBuilding({ building: basic, blockPlanGenerationParamsList: [{ buildingId: id, blockIndex: 0, isStartGable: true, isEndGable: true }], options: { changedParameter: 'unit_mix', keepLength: false }, globalInputs: c.global,

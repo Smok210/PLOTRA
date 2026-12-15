@@ -432,12 +432,19 @@ export function programMassing(p: Program): ProgramMassing {
     const stdArea = stdN ? std.reduce((t, r) => t + r.anzahl * r.flaecheM2, 0) / stdN : 0;
     const axis = stdArea ? Math.max(2.9, Math.min(4.5, Math.round((stdArea / LODGING_MODULE_DEPTH) * 20) / 20)) : hotel ? 3.6 : 3.45;
     const roomNia = modules * axis * LODGING_MODULE_DEPTH;
+    // barrierefreie Zimmer: Achse aus ihrer Sollfläche (mind. Regelachse + 0,80 m, 3,90–5,20 m); Zimmermix = Anteil Paarzimmer
+    const bfRooms = p.rooms.filter((r) => r.raumart === 'GASTZIMMER' && /barrierefrei|rollstuhl/i.test(r.name));
+    const bfN = bfRooms.reduce((t, r) => t + r.anzahl, 0);
+    const bfAxis = bfN ? Math.max(3.9, axis + 0.8, Math.min(5.2, Math.round((bfRooms.reduce((t, r) => t + r.anzahl * r.flaecheM2, 0) / bfN / LODGING_MODULE_DEPTH) * 20) / 20)) : undefined;
+    const pairN = p.rooms.filter((r) => r.raumart === 'GASTZIMMER' && /suite|familien|zweier|wg|zweibett/i.test(r.name)).reduce((t, r) => t + r.anzahl, 0);
+    const allN = p.rooms.filter((r) => r.raumart === 'GASTZIMMER').reduce((t, r) => t + r.anzahl, 0);
+    const mix = allN ? Math.min(0.6, Math.round(((2 * pairN) / (allN + pairN)) * 100) / 100) : 0;
     // ≈ 520 m² Zimmerfläche je Geschoss (Riegel/Winkel bis ≈ 60 m Flurlänge, Kerne ≤ 35 m Rettungsweg)
     const roomFloors = Math.max(2, Math.min(hotel ? 5 : 6, Math.round(roomNia / 520)));
     const floors = Math.min(6, roomFloors + (hotel ? 1 : 0));
     // Ziel-NUF des Generators: Zimmer sind ≈ 85 % der Geschossfläche eines Zimmergeschosses (Rest Flur-Nischen, Nebenräume);
     // das Hotel-EG zählt als volles Geschoss ohne Zimmer – Gemeinschaftsflächen liegen dort und sind darin enthalten
-    const target = Math.round(hotel ? (roomNia / 0.85) * (floors / (floors - 1)) : roomNia * 0.8 + common);
+    const target = Math.round(hotel ? (roomNia / 0.85) * (floors / (floors - 1)) : roomNia * 0.85 + common);
     const shapes: ProgramMassing['shapes'] = roomNia > 4500 ? ['slab', 'L', 'U'] : ['slab', 'L'];
     return {
       organisation: 'zellen',
@@ -460,6 +467,8 @@ export function programMassing(p: Program): ProgramMassing {
         targetNia: target,
         keepFloors: true,
         lodgingAxis: axis,
+        ...(bfAxis ? { lodgingBfAxis: bfAxis } : {}),
+        ...(mix > 0 ? { lodgingMix: mix } : {}),
       },
     };
   }

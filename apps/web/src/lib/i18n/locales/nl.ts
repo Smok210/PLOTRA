@@ -5987,5 +5987,6 @@ const dict: Record<string, string> = {
   "Guest room": "Gastenkamer",
   "Apply room mix from programme ({n} %)": "Kamermix uit het programma overnemen ({n} %)",
   "Guest room floors with central corridor": "Kamerverdiepingen met middengang",
+  "At least 10 % of guest rooms must be accessible; with identical floors this is rounded up per floor.": "Minstens 10 % van de gastenkamers moet toegankelijk zijn; bij gelijke verdiepingen wordt per verdieping naar boven afgerond.",
 };
 export default dict;

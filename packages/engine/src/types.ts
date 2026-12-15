@@ -430,6 +430,10 @@ export interface GenerateOnParcelInputs {
   keepFloors?: boolean;
   /** Zimmerachse Hotel/Wohnheim aus dem Raumprogramm (m); wird als Gebäudeeigenschaft `lodgingAxis` gespeichert */
   lodgingAxis?: number;
+  /** Achse der barrierefreien Zimmer aus dem Raumprogramm (m); Gebäudeeigenschaft `lodgingBfAxis` */
+  lodgingBfAxis?: number;
+  /** Zimmermix aus dem Raumprogramm (Anteil Paarzimmer 0–0,6); Gebäudeeigenschaft `lodgingMix` */
+  lodgingMix?: number;
   maxHeight: number;
   targetParkingRatio: number;
   siteDivisionActive: boolean;

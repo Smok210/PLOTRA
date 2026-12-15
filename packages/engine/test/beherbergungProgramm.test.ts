@@ -70,7 +70,10 @@ describe('Raumprogramm Hotel/Wohnheim', () => {
       const r = generateOnParcel({ generativeZone: zoneOf(P([[0, 0], [90, 0], [90, 60], [0, 60]])), inputs: { use, groundFloorUse: 'apartments', targetNia: programSums(p).nuf, parkingSolution: [], plannedParking: false, ...mm.inputs } as never, seed: 5 });
       const bs = r.plotraObjects.filter((o): o is Building => o.type === 'building');
       // Achse am Gebäude gespeichert (bleibt beim Neuberechnen)
-      for (const b of bs) expect((b.properties as { lodgingAxis?: number }).lodgingAxis).toBe(mm.inputs.lodgingAxis);
+      for (const b of bs) {
+        expect((b.properties as { lodgingAxis?: number }).lodgingAxis).toBe(mm.inputs.lodgingAxis);
+        expect((b.properties as { lodgingMix?: number }).lodgingMix).toBe(mm.inputs.lodgingMix);
+      }
       expect(bs.length).toBeGreaterThan(0);
       // Stapelung: Hotelzimmer nie im EG (dort Lobby/Frühstück), Wohnheimzimmer dürfen
       const st = stackProgram({ ...p, nutzung: use }, programFloors(bs));
@@ -80,7 +83,7 @@ describe('Raumprogramm Hotel/Wohnheim', () => {
       const lays: LodgingLayoutIn[] = [];
       for (const b of bs) {
         const md = (b.detailing as { meshDatas?: never[] }).meshDatas ?? [];
-        for (let floor = 0; floor < 8; floor++) for (const [block, layout] of lodgingBlockLayouts(md, floor, undefined, { pairs: first.pairShare })) lays.push({ buildingId: b.id, floor, block, layout });
+        for (let floor = 0; floor < 8; floor++) for (const [block, layout] of lodgingBlockLayouts(md, floor, undefined, { pairs: (b.properties as { lodgingMix?: number }).lodgingMix ?? 0 })) lays.push({ buildingId: b.id, floor, block, layout });
       }
       const res = lodgingProgramFit(p, lays);
       const soll = res.counts.reduce((s, c) => s + c.soll, 0), ist = res.counts.reduce((s, c) => s + c.ist, 0);
@@ -89,8 +92,15 @@ describe('Raumprogramm Hotel/Wohnheim', () => {
       const std = res.places.filter((x) => x.raumart === 'GASTZIMMER' && lodgingCategoryOf(x.name) === 'standard' && x.ist !== null);
       const meanIst = std.reduce((t, x) => t + x.ist!, 0) / std.length, sollStd = std[0]!.soll;
       console.log(`  Achse ${mm.inputs.lodgingAxis} m: Standard Soll ${sollStd} m², Ist Ø ${meanIst.toFixed(1)} m², Fläche ±10 % ${(res.areaShare * 100).toFixed(0)} %`);
-      expect(meanIst).toBeLessThanOrEqual(sollStd * 1.12);
+      // Untergrenze Mindestachse 2,90 m (Bett, Bewegungsfläche, Bad nebeneinander): Zimmer + Bad nie unter ≈ 21 m²
+      const floorArea = 2.9 * 7.3;
+      expect(meanIst).toBeLessThanOrEqual(Math.max(sollStd, floorArea) * 1.1);
       expect(meanIst).toBeGreaterThanOrEqual(sollStd * 0.9);
+      // barrierefreie Zimmer nach ihrer Sollfläche (Achse ≥ Regelachse + 0,80 m)
+      const bf = res.places.filter((x) => x.raumart === 'GASTZIMMER' && lodgingCategoryOf(x.name) === 'bf' && x.ist !== null);
+      const bfMean = bf.reduce((t, x) => t + x.ist!, 0) / bf.length;
+      console.log(`  BF Achse ${mm.inputs.lodgingBfAxis} m: Soll ${bf[0]!.soll} m², Ist Ø ${bfMean.toFixed(1)} m²`);
+      expect(bfMean).toBeLessThanOrEqual(bf[0]!.soll * 1.15);
       expect(ist).toBeGreaterThanOrEqual(soll * 0.85);
       expect(ist).toBeLessThanOrEqual(soll * 1.2);
       for (const c of res.counts) expect(c.ist, c.category).toBeGreaterThanOrEqual(Math.min(c.soll, 1));

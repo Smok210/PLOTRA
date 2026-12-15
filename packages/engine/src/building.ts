@@ -35,9 +35,9 @@ import type { Block, BlockPlanConfig, Building, LineData, MeshData, Roof, Target
 import { blockNoisePlan, mergeSideNoise, type SideNoiseMap } from './noiseDivision.js';
 import { blockSunPlan, type SunSides } from './sunDivision.js';
 
-import { lodgingAxisOf } from './lodging.js';
+import { lodgingAxisOf, lodgingBfAxisOf } from './lodging.js';
 /** Zimmerachse des Gebäudes für die Grundrissblöcke (Hotel/Wohnheim, Raumprogramm) */
-const lodgingAxisIn = (spec: { properties?: unknown }): { lodgingAxis?: number } => { const a = lodgingAxisOf(spec.properties); return a ? { lodgingAxis: a } : {}; };
+const lodgingAxisIn = (spec: { properties?: unknown }): { lodgingAxis?: number; lodgingBfAxis?: number } => { const a = lodgingAxisOf(spec.properties), b = lodgingBfAxisOf(spec.properties); return { ...(a ? { lodgingAxis: a } : {}), ...(b ? { lodgingBfAxis: b } : {}) }; };
 
 export interface BlockSpec {
   /** world (evaluation-frame) centreline */

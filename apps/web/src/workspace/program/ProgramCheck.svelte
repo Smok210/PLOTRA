@@ -20,6 +20,11 @@
   // Büro/Kita/Verwaltung: Programmräume in den Zonen; Hotel/Wohnheim: Soll-Ist gegen die Zimmergrundrisse (16.12.2026)
   const lodging = $derived(programPlanOf(ws.objects) ? null : lodgingProgramOf(ws.objects));
   const res = $derived(programPlanOf(ws.objects) ?? lodging);
+  // BF-Ist über Soll, weil die Landesbauordnung ≥ 10 % je Gebäude verlangt und gleiche Geschosse je Geschoss aufrunden
+  const bfOver = $derived.by(() => {
+    const c = lodging?.counts.find((x) => x.category === 'bf');
+    return !!c && c.ist > c.soll;
+  });
   const CATEGORY: Record<string, string> = { standard: 'Standard rooms', pair: 'Suites / double apartments', bf: 'Accessible rooms' };
   const mixNow = $derived(programBuildings(ws.objects, p).map((b) => ((b.properties as { lodgingMix?: number }).lodgingMix ?? 0)));
   /** Zimmermix aus dem Programm in alle Häuser der Programmnutzung übernehmen */
@@ -109,6 +114,9 @@
             {/each}
           </tbody>
         </table>
+        {#if bfOver}
+          <p class="note">{t('At least 10 % of guest rooms must be accessible; with identical floors this is rounded up per floor.')}</p>
+        {/if}
         {#if lodging.pairShare > 0 && mixNow.some((m) => Math.abs(m - lodging.pairShare) > 0.005)}
           <Button size="small" variant="secondary" onclick={applyMix}>{t('Apply room mix from programme ({n} %)', { n: formatNumber(lodging.pairShare * 100, 0) })}</Button>
         {/if}

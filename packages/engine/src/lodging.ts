@@ -160,3 +160,9 @@ export function lodgingAxisOf(properties: unknown): number | undefined {
   const v = (properties as { lodgingAxis?: unknown } | undefined)?.lodgingAxis;
   return typeof v === 'number' && Number.isFinite(v) && v >= 2.9 && v <= 4.8 ? v : undefined;
 }
+
+/** Achse der barrierefreien Zimmer aus den Gebäudeeigenschaften (`lodgingBfAxis`); 3,9–5,2 m (Bewegungsflächen DIN 18040-2 R) */
+export function lodgingBfAxisOf(properties: unknown): number | undefined {
+  const v = (properties as { lodgingBfAxis?: unknown } | undefined)?.lodgingBfAxis;
+  return typeof v === 'number' && Number.isFinite(v) && v >= 3.9 && v <= 5.2 ? v : undefined;
+}
