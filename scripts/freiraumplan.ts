@@ -6,7 +6,7 @@
 type P = { x: number; y: number };
 export type PlanHouse = { bars: P[][]; floors: number };
 export type PlanSpace = { kind: 'mitte' | 'rand' | 'vorzone' | 'rest'; area: number; dia: number; sun2h: number; framed: number; centre: P };
-export type Plan = { spaces: PlanSpace[]; svg: string; free: number; zoneArea: number };
+export type Plan = { spaces: PlanSpace[]; svg: string; free: number; zoneArea: number; access: { streets: number; reached: number } };
 
 const pip = (p: P, q: P[]) => {
   let c = false;
@@ -189,6 +189,35 @@ export function freiraumPlan(
   const zoneArea = Math.abs(zone.reduce((s, p, i) => s + p.x * zone[(i + 1) % zone.length].y - zone[(i + 1) % zone.length].x * p.y, 0) / 2);
   const free = spaces.reduce((s, x) => s + x.area, 0);
 
+  // Durchwegung (Jury 15.12.2026: „Adresse, Durchwegung“): öffentliche Wege von jeder Straße in die Mitte – begehbar sind freie
+  // Zellen mit ≥ 2,5 m zu Häusern (Durchgang ≥ 5 m); je Straße der kürzeste Weg aus der Mitte zu ihrer Vorzone
+  const mitteId = [...kindOf.entries()].find(([, k]) => k === 'mitte')?.[0];
+  const walk = (k: number) => g[k] === 1 && dB[k] >= 2.5;
+  const par = new Int32Array(N).fill(-2);
+  const paths: P[][] = [];
+  let reached = 0;
+  const longStreets = streets.filter((st) => Math.hypot(st.b.x - st.a.x, st.b.y - st.a.y) >= 10);
+  if (mitteId !== undefined) {
+    const q: number[] = [];
+    for (let k = 0; k < N; k++) if (label[k] === mitteId && walk(k)) { par[k] = -1; q.push(k); }
+    for (let h = 0; h < q.length; h++) {
+      const k = q[h], i = k % nx;
+      for (const m of [i > 0 ? k - 1 : -1, i < nx - 1 ? k + 1 : -1, k - nx, k + nx]) if (m >= 0 && m < N && par[m] === -2 && walk(m)) { par[m] = k; q.push(m); }
+    }
+    const order = new Int32Array(N).fill(-1);
+    q.forEach((k, idx) => (order[k] = idx));
+    for (const st of longStreets) {
+      let best = -1;
+      for (let k = 0; k < N; k++) if (order[k] >= 0 && segD(at(k), st.a, st.b) <= 4 && (best < 0 || order[k] < order[best])) best = k;
+      if (best < 0) continue;
+      reached++;
+      const path: P[] = [];
+      for (let k = best; k >= 0; k = par[k]) path.push(at(k));
+      if (path.length > 1) paths.push(path);
+    }
+  }
+  const access = { streets: longStreets.length, reached };
+
   // Zeichnung
   const pad = 14, W = nx * cell + 2 * pad, Hh = ny * cell + 2 * pad + 30;
   const X = (x: number) => (x - x0 + pad).toFixed(1), Y = (y: number) => (ny * cell - (y - y0) + pad).toFixed(1);
@@ -213,6 +242,8 @@ export function freiraumPlan(
   out.push(`<polygon points="${pts(zone)}" fill="none" stroke="#666" stroke-width="0.4" stroke-dasharray="2 1"/>`);
   for (const s of streets) out.push(`<line x1="${X(s.a.x)}" y1="${Y(s.a.y)}" x2="${X(s.b.x)}" y2="${Y(s.b.y)}" stroke="#c00" stroke-width="1"/>`);
   for (const h of houses) for (const q of h.bars) out.push(`<polygon points="${pts(q)}" fill="#3b3b3b" stroke="#3b3b3b" stroke-width="0.2"/>`);
+  // Wege (gestrichelt): je Straße der kürzeste öffentliche Weg in die Mitte, ausgedünnt
+  for (const pa of paths) out.push(`<polyline points="${pa.filter((_, i) => i % 3 === 0 || i === pa.length - 1).map((p) => `${X(p.x)},${Y(p.y)}`).join(' ')}" fill="none" stroke="#8a5a2b" stroke-width="0.7" stroke-dasharray="1.5 1"/>`);
   for (const h of houses) {
     const q = h.bars[0];
     const c = q.reduce((s, p) => ({ x: s.x + p.x / q.length, y: s.y + p.y / q.length }), { x: 0, y: 0 });
@@ -228,7 +259,7 @@ export function freiraumPlan(
   const m = spaces.find((s) => s.kind === 'mitte');
   const sunAll = spaces.filter((s) => s.kind !== 'vorzone').reduce((t, s) => t + s.sun2h * s.area, 0) / Math.max(1, spaces.filter((s) => s.kind !== 'vorzone').reduce((t, s) => t + s.area, 0));
   const foot1 = `${opts.title ?? ''} · Freifläche ${fmt(free)} m² (${Math.round((free / zoneArea) * 100)} %)`;
-  const foot2 = `Mitte ${m ? `${fmt(m.area)} m², Ø ${fmt(m.dia)} m, Fassung ${Math.round(m.framed * 100)} %` : '–'} · Sonne ≥ 2 h am 21.3.: ${Math.round(sunAll * 100)} % der Gartenflächen (BRE ≥ 50 %)`;
+  const foot2 = `Mitte ${m ? `${fmt(m.area)} m², Ø ${fmt(m.dia)} m, Fassung ${Math.round(m.framed * 100)} %` : '–'} · Sonne ≥ 2 h am 21.3.: ${Math.round(sunAll * 100)} % der Gartenflächen (BRE ≥ 50 %) · Mitte von ${access.reached}/${access.streets} Straßen erreichbar (Wege ≥ 5 m)`;
   const fs = Math.min(3, W / 60);
   out.push(`<text x="${pad}" y="${(ny * cell + 2 * pad + 6).toFixed(1)}" font-size="${fs.toFixed(2)}" font-family="sans-serif">${foot1}</text>`);
   out.push(`<text x="${pad}" y="${(ny * cell + 2 * pad + 6 + fs * 1.4).toFixed(1)}" font-size="${fs.toFixed(2)}" font-family="sans-serif">${foot2}</text>`);
@@ -238,5 +269,5 @@ export function freiraumPlan(
       `<line x1="${4 * 34 + 8}" y1="3" x2="${4 * 34 + 12}" y2="0" stroke="#556" stroke-width="0.3"/><text x="${4 * 34 + 13}" y="2.6" font-size="2.6">unter 2 h Sonne (21.3.)</text></g>`,
   );
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${(W * 5).toFixed(0)}" height="${(Hh * 5).toFixed(0)}" viewBox="0 0 ${W.toFixed(1)} ${Hh.toFixed(1)}"><rect width="100%" height="100%" fill="#fff"/>${out.join('')}</svg>`;
-  return { spaces, svg, free, zoneArea };
+  return { spaces, svg, free, zoneArea, access };
 }
