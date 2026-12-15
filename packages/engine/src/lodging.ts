@@ -47,6 +47,11 @@ export interface LodgingSegment {
   len: number;
   /** Seite, an der ein Kern anschließt (BF-Zimmer dorthin, kurze Wege zum Aufzug) */
   coreSide: 'start' | 'end' | 'both' | null;
+  /**
+   * Verhältnis der Zimmerbreite in der Bandmitte zur Länge längs der Mittellinie (Ringglied mit Gehrung, Vieleck-Ring 16.12.2026):
+   * Zimmerzahl und Achsen werden in der Bandmitte bemessen, die Breiten danach auf die Mittellinie umgerechnet. Fehlt = 1.
+   */
+  scale?: number;
 }
 
 /** Zimmerzahl einer Strecke bei Regelachse: Breite bleibt zwischen 0,85 und 1,3 Achsen */
@@ -64,6 +69,12 @@ function roomsFor(len: number, axis: number): number {
  * der Strecke werden schmaler (höchstens bis 0,85 Achsen). Zu kurze Strecken werden Nebenfläche (Etagenoffice).
  */
 export function divideLodging(segs: readonly LodgingSegment[], spec: LodgingSpec): { widths: number[]; kinds: ModuleKind[] }[] {
+  if (!segs.some((s) => s.scale !== undefined && Math.abs(s.scale - 1) > 1e-6)) return divideAtAxis(segs, spec);
+  const eff = segs.map((s) => ({ ...s, len: s.len * (s.scale ?? 1) }));
+  return divideAtAxis(eff, spec).map((d, i) => ({ ...d, widths: d.widths.map((w) => w / (segs[i]!.scale ?? 1)) }));
+}
+
+function divideAtAxis(segs: readonly LodgingSegment[], spec: LodgingSpec): { widths: number[]; kinds: ModuleKind[] }[] {
   const n = segs.map((s) => roomsFor(s.len, spec.axis));
   const need = () => Math.ceil(n.reduce((a, b) => a + b, 0) * spec.bfShare - 1e-9);
   const bf = segs.map(() => 0);

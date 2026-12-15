@@ -11,7 +11,7 @@ import { regenerateBuilding } from '../src/generate.js';
 import { DEFAULT_UNIT_DISTRIBUTION } from '../src/index.js';
 import { lodgingBlockLayouts, STUDENT_ROOM_MIN } from '../src/lodgingRooms.js';
 import { pointInRing, type OfficeLayout } from '../src/officeRooms.js';
-import { unreachableRooms } from './support/officeAccess.js';
+import { unreachableOnFloor, unreachableRooms } from './support/officeAccess.js';
 
 const P = (a: number[][]) => a.map(([x, y]) => ({ x: x!, y: y! }));
 const R = (w: number, h: number) => P([[0, 0], [w, 0], [w, h], [0, h]]);
@@ -107,4 +107,34 @@ describe('Wohnheim-Erdgeschoss', () => {
       expect(laundry).toBe(bs.length);
       expect(wm).toBeGreaterThanOrEqual(3 * bs.length);
     });
+});
+
+// Hotel und Wohnheim auf Vielecken (16.12.2026): Ring aus Gliedern mit Gehrung wie beim Büro – zwei Kerne am Hof, Ringflur geschlossen,
+// Außenkeile an den Gehrungen gehören zu den Zimmern
+describe('Hotel und Wohnheim auf Vielecken', () => {
+  const ngon = (n: number, r: number) => Array.from({ length: n }, (_, k) => ({ x: r * Math.cos((2 * Math.PI * k) / n), y: r * Math.sin((2 * Math.PI * k) / n) }));
+  const ar = (r: readonly { x: number; y: number }[]) => r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]!; return s + p.x * q.y - q.x * p.y; }, 0) / 2;
+  for (const use of ['hotel', 'student'])
+    for (const [name, poly, min] of [['Achteck Ø 44', ngon(8, 22), 24], ['Rundbau Ø 50', ngon(32, 25), 30], ['Achteck Ø 60', ngon(8, 30), 45]] as const)
+      it(`${name} · ${use}`, () => {
+        let rooms = 0;
+        for (const b of regen(poly, use)) {
+          const lays = [...lodgingBlockLayouts(b.detailing.meshDatas, 1).values()];
+          expect(unreachableOnFloor(lays).flat(), 'erreichbar').toEqual([]);
+          for (const L of lays) {
+            for (const u of new Set(L.rooms.filter((r) => r.kind === 'guest' || r.kind === 'student').map((r) => r.unit))) {
+              const bath = L.rooms.find((r) => r.unit === u && r.kind === 'bath');
+              expect(bath, `Bad in Einheit ${u}`).toBeTruthy();
+              for (const t of ['wc', 'waschtisch', 'dusche']) expect(L.furniture.filter((f) => f.type === t && pointInRing(f.at, bath!.ring)).length, `${t} im Bad ${u}`).toBe(1);
+              rooms++;
+            }
+          }
+          // Gehrungskeile: die Zimmer füllen den Umriss (außer Hof, Kernen und Fluren) weitgehend
+          const roomArea = lays.flatMap((L) => L.rooms).reduce((s, r) => s + Math.abs(ar(r.ring)), 0);
+          const cores = (b.detailing.meshDatas as { properties: { type: string; floorIndex?: number } }[]).filter((m) => m.properties.type === 'staircase' && m.properties.floorIndex === 1).length;
+          expect(cores, 'Kerne').toBeLessThanOrEqual(3);
+          expect(roomArea, 'Fläche belegt').toBeGreaterThan(0.6 * Math.abs(ar(poly)) * 0.75);
+        }
+        expect(rooms, 'Zimmer').toBeGreaterThanOrEqual(min);
+      });
 });

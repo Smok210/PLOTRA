@@ -300,12 +300,19 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
         if (!hallAt(r) || !bathIn(r)) { const r2 = lodgingModule(f, t, i % 2 === 0, m.unit, facade); if (hallAt(r2) && (bathIn(r2) || !bathIn(r))) r = r2; }
         /** Modul auf sein schräges Viereck beschneiden (Räume, Fenster; fehlt das Fenster, eines mittig auf der Fassadenkante) */
         const clipMod = (r: ReturnType<typeof lodgingModule>) => {
-          for (const rm of r.rooms) {
-            if (rm.ring.every((p) => pointInRing(p, sh) || nearRing(p, sh))) continue;
+          const gone = new Set<number>();
+          r.rooms.forEach((rm, i) => {
+            if (rm.ring.every((p) => pointInRing(p, sh) || nearRing(p, sh))) return;
             const c = clipPolygon([...rm.ring], sh);
-            if (c.length < 3) continue;
+            if (c.length < 3 || Math.abs(areaOf(c)) < 0.3) { gone.add(i); return; }
             rm.ring = c.map(rp);
             rm.area = r4(Math.abs(areaOf(c)));
+          });
+          // Räume ganz außerhalb des Moduls (Gehrung) entfallen samt ihren Befunden
+          if (gone.size) {
+            const map = r.rooms.map((_, i) => i - [...gone].filter((g) => g < i).length);
+            r.rooms = r.rooms.filter((_, i) => !gone.has(i));
+            r.findings = r.findings.filter((x) => !gone.has(x.room)).map((x) => ({ ...x, room: map[x.room]! }));
           }
           r.windows = r.windows.filter((w) => nearRing(w.at, sh, 0.3));
           const room = r.rooms.find((rm) => rm.window && rm.kind !== 'bath');
@@ -320,11 +327,50 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
           if (t !== 'service') {
             const test = r.furniture.map((x) => ({ ...x }));
             fitFurniture(r.rooms.map((x) => ({ ...x })), test);
-            if (!test.some((x) => x.type.startsWith('bett'))) { t = 'service'; r = lodgingModule(f, t, false, m.unit, facade); clipMod(r); }
+            // ebenso, wenn vom Bad nur ein Splitter bleibt (Keil an der Gehrung, Wohnheim-Ring 16.12.2026)
+            const bath = r.rooms.find((x) => x.kind === 'bath');
+            if (!bath || bath.area < 1.8 || !test.some((x) => x.type.startsWith('bett'))) { t = 'service'; r = lodgingModule(f, t, false, m.unit, facade); clipMod(r); }
           }
           // Wohnheimzimmer nach dem Beschnitt unter der Mindestfläche: Befund (BW VwV StuWo)
           r.rooms.forEach((rm, k) => { if (rm.kind === 'student' && rm.area < STUDENT_ROOM_MIN - 1e-6 && !r.findings.some((x) => x.room === k)) r.findings.push({ kind: 'asrArea', at: rp(centroid(rm.ring)), room: k }); });
           clipped = true;
+        }
+        // Modul, das über den Rahmen hinausragt (Außenseite einer Gehrung am Vieleck-Ring, 16.12.2026): im geraden Rahmen geplant,
+        // die Räume am überstehenden Ende reichen bis an die Gehrungslinie (je Raum sein Tiefenband, keine Lücke)
+        {
+          const us = sh.map((p) => dot(sub(p, f.o), f.ex));
+          const e0 = Math.min(...us), e1 = Math.max(...us);
+          if (e0 < -0.1 || e1 > f.W + 0.1) {
+            /** Strahl von p längs ±ex bis zur Modulkante (weiteste Kreuzung) */
+            const reach = (p: V, dir: number): V => {
+              let best = 0;
+              const d = mul(f.ex, dir);
+              for (let j = 0; j < sh.length; j++) {
+                const a = sh[j]!, b = sh[(j + 1) % sh.length]!, e = sub(b, a);
+                const den = d.x * e.y - d.y * e.x;
+                if (Math.abs(den) < 1e-9) continue;
+                const w = sub(a, p);
+                const t = (w.x * e.y - w.y * e.x) / den, s2 = (w.x * d.y - w.y * d.x) / den;
+                if (s2 >= -0.02 && s2 <= 1.02 && t > best) best = t; // Fassadenecke: Rundung zulassen
+              }
+              return add(p, mul(d, best));
+            };
+            for (const rm of r.rooms) {
+              let moved = false;
+              const ring = rm.ring.map((p) => {
+                const u = dot(sub(p, f.o), f.ex);
+                // Raumecken sitzen um die halbe Wand eingerückt: der Einzug bleibt an der Gehrungslinie erhalten
+                if (u <= 0.3 && e0 < -0.1) { moved = true; return add(reach(p, -1), mul(f.ex, Math.max(0, u))); }
+                if (u >= f.W - 0.3 && e1 > f.W + 0.1) { moved = true; return sub(reach(p, 1), mul(f.ex, Math.max(0, f.W - u))); }
+                return p;
+              });
+              if (!moved) continue;
+              rm.ring = ring.map(rp);
+              rm.area = r4(Math.abs(areaOf(ring)));
+            }
+            const room = r.rooms.find((rm) => rm.window && rm.kind !== 'bath');
+            if (room && facade) clipped = true;
+          }
         }
         // Wohnheim: Reststücke ab 2,4 m Breite als Gemeinschaftsraum mit Küche und Esstisch
         if (t === 'service' && m.use === 'student' && f.W >= 2.4) {
@@ -434,6 +480,9 @@ export function trimCore(core: readonly V[], others: readonly (readonly V[])[]):
   const o = q[0]!, ex0 = sub(q[1]!, o), L = len(ex0);
   if (L < 1e-6) return q;
   const ex = mul(ex0, 1 / L), ny = { x: -ex.y, y: ex.x };
+  // geschert (Gelenk mit Gehrung, Vieleck-Ring 16.12.2026): kein Rechteck – unverändert lassen, sonst entstünde ein falscher Rahmen
+  const side = (a: V, b: V) => { const d = sub(b, a); return Math.abs(dot(d, ex)) / Math.max(len(d), 1e-9); };
+  if (side(o, q[3]!) > 0.02 || side(q[1]!, q[2]!) > 0.02) return q;
   let u0 = 0, u1 = L, v0 = 0, v1 = dot(sub(q[2]!, o), ny);
   for (const r of others) {
     const us = r.map((p) => dot(sub(p, o), ex)), vs = r.map((p) => dot(sub(p, o), ny));

@@ -81,7 +81,7 @@ import { coverageTerm, dropStraightCorners, floorBounds, formKey, generateCandid
 import { buildingSolid, contextSolids, mergeComplexes, roofAdditionParts } from './abstandScenario.js';
 import { checkSetbacks, insetPolygonVar, partRoof, setbackAreas, resolveSetbackRules, setbackDepth, storeyHeight, streetHalfFor, type SetbackBuilding, type SetbackRules } from './abstand.js';
 import { createRng, hashString, type Rng } from './random.js';
-import { segmentRun, skeletonRun, type SegBlock } from './segmentation.js';
+import { OFFICE_JOINT_MAX_DEG, segmentRun, skeletonRun, type SegBlock } from './segmentation.js';
 import { carryUserTeilung } from './userTeilung.js';
 import { applyTeilungVolumes } from './handTeilung.js';
 import { LG_CORNER_ARM_SIDE_REVISION } from './floorplan.js';
@@ -2711,7 +2711,11 @@ function resegment(
   {
     const fnsS = template?.floorFunctionIds ?? [];
     const skeleton = fnsS.length > 0 && fnsS.every((id) => id === 'commercial' || !!officeSpec(id)) && fnsS.some((id) => !!officeSpec(id));
-    if (skeleton && sides >= 1) {
+    // Beherbergung (16.12.2026): ein Ring mit nur stumpfen Ecken (Sechseck, Achteck, Rundbau) wird wie das Büro ein Ring aus Gliedern mit
+    // Gehrung – die Spänner-Teilung kennt diese Ecken nicht und ließ das Gebäude ohne Teilung
+    const lodgingRing = !skeleton && closed && ring.length >= 7 && fnsS.length > 0 && fnsS.every((id) => id === 'commercial' || !!lodgingSpec(id)) && fnsS.some((id) => !!lodgingSpec(id)) &&
+      ring.every((p, v) => { const a = ring[(v - 1 + ring.length) % ring.length]!, c = ring[(v + 1) % ring.length]!; const d1 = sub(p, a), d2 = sub(c, p); return Math.abs((Math.atan2(d1.x * d2.y - d1.y * d2.x, d1.x * d2.x + d1.y * d2.y) * 180) / Math.PI) <= OFFICE_JOINT_MAX_DEG; });
+    if ((skeleton || lodgingRing) && sides >= 1) {
       const segs = skeletonRun(pts, closed, width, gables, Array.from({ length: sides }, (_, k) => wOf(k)));
       if (segs) return segBlocksToSpecs(segs, floors, (p) => p, true).map((b) => ({ ...template, ...b, floorFunctionIds: template?.floorFunctionIds }));
     }

@@ -3053,6 +3053,12 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
   const fl = <T extends { y0: number; y1: number; strip?: Strip }>(r: T): T => (mirrorOf(r.strip) ? { ...r, y0: -r.y1, y1: -r.y0 } : r);
   const layout: BlockLayout = { cores: raw.cores.map(fl), tiles: raw.tiles.map((ts) => ts.map(fl)) };
   // Büro/Beherbergung in Abschnitten ohne Wohnungsteilung (generisch, Dok. 121 N2): eigene Kerne nach dem Rettungsweg
+  // Beherbergungs-Ring aus Gliedern mit Gehrung (Vieleck, 16.12.2026): keine Wohnkerne der generischen Teilung, Kerne unten nach dem
+  // Rettungsweg nur in jedem n-ten Glied
+  const lodgingLink = generic && !input.startGable && !input.endGable && strips.length === 1 && !!input.mitre?.start && !!input.mitre?.end &&
+    Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]).every((fn) => fn === 'commercial' || !!lodgingSpec(fn)) &&
+    Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]).some((fn) => !!lodgingSpec(fn));
+  if (lodgingLink) layout.cores.length = 0;
   const synthCores =
     generic &&
     layout.cores.length === 0 &&
@@ -3081,14 +3087,28 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     columns.push(...sk.columns);
   } else if (synthCores) {
     // Beherbergung: Treppe, Aufzug, WC in 5,40 × 8,10 m mittig in der Tiefe, Abstand ≤ 65 m (Weg ≤ 35 m)
-    for (const st of strips) {
+    const step = lodgingLink ? Math.max(1, Math.floor((2 * OFFICE_CORE_REACH) / Math.max(1, strips[0]!.len))) : 1;
+    if (lodgingLink && input.blockIndex % step !== 0) ringLink = true;
+    for (const st of ringLink ? [] : strips) {
       const xa = st.startFace;
       const xb = st.len - st.endFace;
       const L = xb - xa;
-      if (L < 12) continue;
+      if (L < (lodgingLink ? 6 : 12)) continue;
       const n = Math.max(1, Math.ceil(L / 65));
       const cw = 5.4;
       const cd = Math.min(8.1, st.w - 2 * t - 4);
+      if (lodgingLink) {
+        // Ringglied: Kern längs im hofseitigen Zimmerband (Innenseite der Drehung), der Ringflur läuft an ihm vorbei
+        const fnL = Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]).find((fn) => !!lodgingSpec(fn));
+        const corr = (fnL && lodgingSpec(fnL)?.corridor) || 1.8;
+        const inner = Math.sign(input.mitre?.end ?? 1) || 1;
+        const dep = Math.min(cw, st.w / 2 - t - corr / 2);
+        const len = Math.min(8.1, L);
+        const xm = xa + L / 2;
+        const ya = corr / 2, yb = corr / 2 + dep;
+        layout.cores.push({ strip: st, x0: xm - len / 2, x1: xm + len / 2, y0: inner > 0 ? ya : -yb, y1: inner > 0 ? yb : -ya });
+        continue;
+      }
       for (let k = 0; k < n; k++) {
         const xm = xa + ((k + 0.5) * L) / n;
         layout.cores.push({ strip: st, x0: xm - cw / 2, x1: xm + cw / 2, y0: -cd / 2, y1: cd / 2 });
@@ -3352,7 +3372,11 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
             const coreSide = atStart && atEnd ? 'both' : atStart ? 'start' : atEnd ? 'end' : null;
             // flaches Band (Flur nahe der Fassade): Nebenfläche statt Zimmer
             const shallow = y1 - y0 < spec.minDepth;
-            segs.push({ len: shallow ? 0 : c0 - x, coreSide, st, x0: x, y0, y1, side, ...(shallow ? { realLen: c0 - x } : {}) });
+            // Ringglied mit Gehrung: das Band ist zur Innenseite kürzer (mitreWarp: Länge bei y = L − y·(tan ms + tan me)) – Zimmer in der
+            // Bandmitte bemessen, sonst lägen innen zu schmale Zimmer (Wohnheim < 12 m², Vieleck-Ring 16.12.2026)
+            const tq = lodgingLink ? Math.tan(((input.mitre?.start ?? 0) * Math.PI) / 180) + Math.tan(((input.mitre?.end ?? 0) * Math.PI) / 180) : 0;
+            const scale = tq && st.len > 1 ? Math.max(0.5, Math.min(1.5, (st.len - ((y0 + y1) / 2) * tq) / st.len)) : undefined;
+            segs.push({ len: shallow ? 0 : c0 - x, coreSide, st, x0: x, y0, y1, side, ...(shallow ? { realLen: c0 - x } : {}), ...(scale !== undefined ? { scale } : {}) });
           }
           x = Math.max(x, c1);
         }
@@ -3519,7 +3543,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     // Nutzungen ohne Wohnungen (Dok. 121): Geschoss als eine Fläche wie Gewerbe
     const lspec = lodgingSpec(fn);
     const lobby = !!lspec && f === 0 && lspec.lobby;
-    const lplan = lspec && !lobby && (!generic || layout.cores.length > 0) ? lodgingPlan(lspec) : null;
+    const lplan = lspec && !lobby && (!generic || layout.cores.length > 0 || ringLink) ? lodgingPlan(lspec) : null;
     const ospec = officeSpec(fn);
     const oplan = ospec && (!generic || layout.cores.length > 0 || ringLink) ? officePlan(ospec) : null;
     const commercial = !hasDwellings(fn) && !lplan && !oplan;
