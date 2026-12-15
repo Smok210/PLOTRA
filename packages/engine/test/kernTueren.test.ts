@@ -144,3 +144,20 @@ describe('Prüfstand Kerntüren (Nutzer 15.12.2026)', () => {
       for (const b of regen(poly, 'office', 4)) for (const [bi, L] of officeBlockLayouts(b.detailing.meshDatas, 1)) checkLayout(L, `${form} Büro ${b.id}:${bi}`);
     });
 });
+
+// über 60 m (MHHR 4.2.1): Punkthaus mit zwei Hochhauskernen je Geschoss, beide mit Vorraum und Flurtür
+describe('Hochhaus über 60 m: zwei Kerne', () => {
+  for (const use of ['hotel', 'student'])
+    it(`Punkthaus 22 Geschosse · ${use}`, () => {
+      const bs = regen(FORMS.Punkthaus!, use, 22);
+      for (const b of bs)
+        for (const [bi, L] of lodgingBlockLayouts(b.detailing.meshDatas, 5)) {
+          const tag = `HH60 ${use} ${b.id}:${bi}`;
+          checkLayout(L, tag);
+          const fits = (L as OfficeLayout & { coreFits?: OfficeCoreFit[] }).coreFits ?? [];
+          expect(fits.length, `${tag}: zwei Kerne`).toBe(2);
+          for (const f of fits) expect(f.pattern, tag).toBe('hochhaus');
+          expect(L.rooms.filter((r) => r.kind === 'guest' || r.kind === 'student').length, `${tag}: Zimmer`).toBeGreaterThan(8);
+        }
+    });
+});

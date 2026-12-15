@@ -486,7 +486,7 @@ function officeKnotLanes(strips: readonly Strip[], st: Strip, y0: number, y1: nu
  * - Stützen 30 × 30 cm im Achsabstand 8,10 m längs; quer in der Fassadenebene und an den Grenzen der Arbeitszonen zu Flur bzw.
  *   Mittelzone (Spannweiten 4–8 m, Flachdecke); keine Stützen in Kernen.
  */
-function officeSkeletonOf(strips: readonly Strip[], yIn: (st: Strip) => [number, number], ringHalf: 'stair' | 'sanitary' | null = null, coreless = false, hochhaus = false): { cores: { strip: Strip; x0: number; x1: number; y0: number; y1: number; san?: boolean }[]; columns: { strip: Strip; x0: number; x1: number; y0: number; y1: number }[] } {
+function officeSkeletonOf(strips: readonly Strip[], yIn: (st: Strip) => [number, number], ringHalf: 'stair' | 'sanitary' | null = null, coreless = false, hochhaus = false, minCores = 1): { cores: { strip: Strip; x0: number; x1: number; y0: number; y1: number; san?: boolean }[]; columns: { strip: Strip; x0: number; x1: number; y0: number; y1: number }[] } {
   type R = { strip: Strip; x0: number; x1: number; y0: number; y1: number; san?: boolean };
   const cores: R[] = [];
   const columns: R[] = [];
@@ -592,7 +592,8 @@ function officeSkeletonOf(strips: readonly Strip[], yIn: (st: Strip) => [number,
     if (coreless) { /* Ringglied ohne eigenen Kern */ }
     else if (ringHalf === 'sanitary') add.push(...(chainCores.get(k) ?? []));
     else if (startCore === null && endCore === null) {
-      const n = Math.max(1, Math.ceil(d / (2 * OFFICE_CORE_REACH) - 1e-9));
+      // über 60 m (MHHR 4.2.1) mindestens zwei Sicherheitstreppenräume je Geschoss
+      const n = Math.max(strips.length === 1 ? minCores : 1, Math.ceil(d / (2 * OFFICE_CORE_REACH) - 1e-9));
       for (let j = 0; j < n; j++) add.push(a + ((j + 0.5) * d) / n);
     } else if (startCore === null || endCore === null) {
       const n = d > OFFICE_CORE_REACH + 1e-6 ? Math.ceil(d / (2 * OFFICE_CORE_REACH) - 0.5 - 1e-9) : 0;
@@ -3104,7 +3105,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     const step = link ? Math.max(1, Math.floor((2 * OFFICE_CORE_REACH) / Math.max(1, strips[0]!.len))) : 1;
     ringLink = link && input.blockIndex % step !== 0;
     officeRingHalf = ringHalf;
-    const sk = officeSkeletonOf(strips, yIn, ringHalf, ringLink, hochhaus);
+    const sk = officeSkeletonOf(strips, yIn, ringHalf, ringLink, hochhaus, hochhaus && topFloorFFL > 60 + 1e-9 ? 2 : 1);
     layout.cores.push(...sk.cores);
     columns.push(...sk.columns);
   } else if (synthCores) {
@@ -3248,6 +3249,30 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
         const dl = Math.min(roomL, Math.max(need / 2, need - roomR));
         c.x0 -= dl;
         c.x1 += need - dl;
+      }
+      // über 60 m (MHHR 4.2.1, Dok. 121 §16): jedes Geschoss braucht zwei Sicherheitstreppenräume – ein Abschnitt mit nur einem Kern
+      // (Punkthaus, kurzer Riegel) bekommt einen zweiten: beide Kerne je ein Viertel vom Ende, gegenüber am Flur, sonst auf derselben Seite
+      if (hochhaus && topFloorFFL > 60 + 1e-9 && strips.length === 1 && layout.cores.length === 1) {
+        const c = layout.cores[0]!;
+        const st = c.strip;
+        const acc = mgCorridor && mgCorridor.strip === st ? fl(mgCorridor) : { y0: -cw / 2, y1: cw / 2 };
+        const [i0, i1] = yIn(st);
+        const xa = st.startFace, xb = st.len - st.endFace;
+        const wx = c.x1 - c.x0, d = c.y1 - c.y0;
+        const high = c.y0 >= (acc.y0 + acc.y1) / 2;
+        const other = high ? acc.y0 - i0 : i1 - acc.y1;
+        const L = xb - xa;
+        const q = (k: number) => xa + k * L - wx / 2;
+        if (L >= 2 * wx + 4 && Math.min(c.y0 - i0, i1 - c.y1) >= -1e-6) {
+          const x0a = Math.max(xa, q(0.25)), x0b = Math.min(xb - wx, q(0.75));
+          const opp = other >= Math.min(d, HH_CORE_D) - 1e-6;
+          const y = opp ? (high ? { y0: Math.max(i0, acc.y0 - d), y1: acc.y0 } : { y0: acc.y1, y1: Math.min(i1, acc.y1 + d) }) : { y0: c.y0, y1: c.y1 };
+          if (y.y0 > i0 && y.y0 - i0 < 1.2) y.y0 = i0;
+          if (y.y1 < i1 && i1 - y.y1 < 1.2) y.y1 = i1;
+          c.x0 = x0a;
+          c.x1 = x0a + wx;
+          layout.cores.push({ ...c, x0: x0b, x1: x0b + wx, y0: y.y0, y1: y.y1 });
+        }
       }
     }
   }
