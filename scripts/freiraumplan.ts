@@ -1033,9 +1033,9 @@ export function freiraumPlan(
   // nimmt eine flache Rasenmulde (≈ 20 cm) in der Wiese den Rest bis zur Hälfte des Bedarfs auf – sie bleibt bespielbar
   {
     const need = 0.1 * roof, have = swales.reduce((t, w) => t + Math.PI * w.rx * w.ry, 0);
-    if ((ideaKind === 'anger' || ideaKind === 'rund' || ideaKind === 'obst') && have < 0.5 * need) {
+    if ((ideaKind === 'anger' || ideaKind === 'rund' || ideaKind === 'obst') && have < 0.55 * need) {
       let resA = 0; for (let k = 0; k < N; k++) if (reserve[k] && !paved[k] && g[k] === 1) resA += cell * cell;
-      let A = Math.min(0.52 * need - have, 0.35 * resA);
+      let A = Math.min(0.57 * need - have, 0.35 * resA);
       const ok = (p: P, rx: number, ry: number) => { for (let t = 0; t < 12; t++) { const w = (t / 12) * 2 * Math.PI; const m = cellOf({ x: p.x + Math.cos(w) * rx, y: p.y + Math.sin(w) * ry }); if (m < 0 || !reserve[m] || paved[m] || g[m] !== 1 || label[m] !== mitteId) return false; } return !fireArea.some((f) => Math.abs(f.x - p.x) < 7 + rx && Math.abs(f.y - p.y) < 4.5 + ry) && !(play && Math.hypot(play.c.x - p.x, play.c.y - p.y) < play.r + Math.max(rx, ry) + 3) && !swales.some((w) => Math.hypot(w.c.x - p.x, w.c.y - p.y) < w.rx + rx + 2); };
       while (A >= 40) {
         const rx = Math.sqrt(A / Math.PI) * 1.3, ry = A / (Math.PI * rx);
@@ -1174,7 +1174,7 @@ export function freiraumPlan(
   const strip: number[] = [];
   {
     const need = 0.1 * roof, have = swales.reduce((t, w) => t + Math.PI * w.rx * w.ry, 0);
-    if (have < 0.5 * need) {
+    if (have < 0.55 * need) {
       const wp: P[] = [...hofWege.flat(), ...ideaPaths.flatMap((ip) => ip.pts)];
       const cand: { k: number; d: number }[] = [];
       for (let k = 0; k < N; k++) {
@@ -1194,7 +1194,7 @@ export function freiraumPlan(
       // als zusammenhängendes Band wachsen lassen (nicht verstreute Zellen)
       const inC = new Set(cand.map((c) => c.k)), taken = new Set<number>();
       let a = have;
-      const done = () => a >= 0.5 * need && strip.length * cell * cell >= 20;
+      const done = () => a >= 0.55 * need && strip.length * cell * cell >= 20;
       for (const seed of cand) {
         if (done()) break;
         if (taken.has(seed.k)) continue;
