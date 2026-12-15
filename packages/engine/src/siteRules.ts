@@ -73,6 +73,7 @@ export const SITE_RULES: readonly SiteRule[] = [
   { id: 'E4', group: 'E', tier: 'S1', weight: 0.01, needs: ['street'], title: 'Auftakt am Gebietszugang' },
   { id: 'E5', group: 'E', tier: 'S1', weight: 0.03, ramp: { at: 0, width: 0.5, unit: 'Anteil Häuser ohne gemeinsame Flucht' }, needs: [], derived: true, title: 'Häuser teilen Fluchten untereinander oder mit der Straße (kein Streuen)' },
   { id: 'C10', group: 'C', tier: 'S2', weight: 0.02, needs: [], derived: true, title: 'Güte der Mitte: je gefasster und kompakter der größte Raum, desto besser (stetig, entscheidet unter sonst gleichen Ensembles)' },
+  { id: 'E9', group: 'E', tier: 'S1', weight: 0.03, needs: [], derived: true, title: 'Winkel ohne Stummel: kurzer Schenkel ≥ 35 % des langen und ≥ 18 m bis zum Knie (Jury 15.12.2026)' },
   { id: 'C9', group: 'C', tier: 'S1', weight: 0.04, needs: [], derived: true, title: 'keine Häuser als Inseln in der Mitte: Häuser stehen am Rand oder an anderen Häusern (Nutzer 14.12.2026)' },
   { id: 'E8', group: 'E', tier: 'S1', weight: 0.04, needs: [], derived: true, title: 'kein zu kleines Haus im Ensemble (Masse, Nutzer 14.12.2026)' },
   { id: 'E6', group: 'E', tier: 'S1', weight: 0.03, needs: [], derived: true, title: 'Häuser im Innern als Schar: eine Richtung' },
@@ -525,7 +526,9 @@ let ACTIVE_FACTORS: Record<RuleGroup, number> = GROUP_FACTORS.targets;
 let ACTIVE_BOUND = 0;
 let ACTIVE_FH = { first: 3, floor: 3 };
 /** Regeln, die `siteTerms` rechnet */
-const S1_RULES = ['A1', 'A2', 'A3', 'A5', 'B1', 'B5', 'B7', 'C7', 'D2', 'D4', 'E1', 'E3', 'E5', 'E6', 'E7', 'E8', 'C9'];
+const S1_RULES = ['A1', 'A2', 'A3', 'A5', 'B1', 'B5', 'B7', 'C7', 'D2', 'D4', 'E1', 'E3', 'E5', 'E6', 'E7', 'E8', 'E9', 'C9'];
+/** E9: kürzester Winkelschenkel, Achse bis Knie (m) */
+const LEG_SHORT = 18;
 const RULE = new Map(SITE_RULES.map((r) => [r.id, r]));
 
 /**
@@ -787,6 +790,18 @@ export function siteTerms(buildings: readonly SiteBuilding[], floors: readonly n
     // Köpfe (Vielecke) sind Türme: kleine Grundfläche ist dort gewollt
     const small = areas.filter((a, i) => buildings[i].shape !== 'polygon' && a < Math.max(SMALL_HOUSE, 0.4 * med)).length;
     add('E8', small / Math.max(1, buildings.length - 1));
+  }
+  // E9 Winkel ohne Stummel (Jury 15.12.2026): kurzer Schenkel (Achse bis Knie) mindestens 35 % des langen und LEG_SHORT m
+  {
+    let bad = 0, nL = 0;
+    for (const b of buildings) {
+      if (b.shape !== 'L' || b.points.length !== 3) continue;
+      nL++;
+      const la = dist(b.points[0], b.points[1]), lb = dist(b.points[1], b.points[2]);
+      const lo = Math.min(la, lb), hi = Math.max(la, lb);
+      bad += Math.max(clamp01((0.35 * hi - lo) / (0.2 * hi)), clamp01((LEG_SHORT - lo) / 6));
+    }
+    if (nL) add('E9', bad / nL);
   }
 
   // C9 Inseln: Haus weiter als ISLAND_REACH von jeder Zonenkante und nicht an ein anderes Haus angebaut (≤ 1 m)

@@ -180,6 +180,17 @@ export function ensembleRoles(inp: Pick<EnsembleInput, 'site' | 'allowed'> & { z
       roles.push({ kind: 'corner', id: `gegenwinkel@${at.x.toFixed(0)},${at.y.toFixed(0)}`, at });
     }
   }
+  // Bugbau an spitzen Ecken (30…60°), wenn eine der Kanten Straße ist
+  if (L && inp.zone) {
+    const z = ensureCCW(inp.zone);
+    const n = z.length;
+    z.forEach((p, i) => {
+      const a = interiorAngle(z[(i - 1 + n) % n], p, z[(i + 1) % n]);
+      if (a < 30 || a >= CORNER_MIN_DEG) return;
+      const street = site.edges.some((e) => e.kind === 'street' && Math.min(dist(e.a, p), dist(e.b, p)) < 1);
+      if (street) roles.push({ kind: 'corner', id: `bug@${p.x.toFixed(0)},${p.y.toFixed(0)}`, at: p });
+    });
+  }
   roles.push({ kind: 'fill', id: 'fuellung' });
   return roles;
 }
@@ -476,6 +487,79 @@ function blockFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: numbe
   return [...best.values()];
 }
 
+/** Bugbau an der Spitze `at`: Gehrungswinkel an der nächsten Ecke der bebaubaren Fläche, Schenkel nach Bedarf */
+function bowFigures(inp: EnsembleInput, at: V, area: V[], soft: { q: V[]; g: number }[], needFoot: number): Omit<EnsembleHouse, 'role' | 'floors'>[] {
+  const a = ensureCCW(area);
+  const n = a.length;
+  let k = 0;
+  for (let i = 1; i < n; i++) if (dist(a[i], at) < dist(a[k], at)) k = i;
+  const P = a[k], nx = a[(k + 1) % n], pv = a[(k - 1 + n) % n];
+  const ang = interiorAngle(pv, P, nx);
+  if (ang < 30 || ang > 84) return [];
+  const out: Omit<EnsembleHouse, 'role' | 'floors'>[] = [];
+  const ok = (q: V[]) => polygonInside(q, a, 0.1) && soft.every((o) => polygonDistance(q, o.q) >= o.g - 0.05) && !inp.trees.some((t) => pointInPolygon(t, q));
+  for (const [fa, fb] of [[1, 1], [1.4, 0.7], [0.7, 1.4]]) {
+    // Schenkellänge so, dass die Grundfläche etwa dem Bedarf entspricht (Tiefe ≈ depth)
+    let L = Math.max(2 * LEG_MIN, needFoot / (2 * inp.depth));
+    for (let step = 0; step < 6; step++) {
+      const LA = Math.min(dist(P, nx), L * fa), LB = Math.min(dist(P, pv), L * fb);
+      const h = cornerFigure(inp, P, nx, pv, LA, LB);
+      if (h && h.bars.every(ok)) { out.push(h); break; }
+      L *= 0.85;
+    }
+  }
+  return out;
+}
+
+/**
+ * Blockschluss (Jury 15.12.2026, §12.17): Straße zwischen zwei Brandwänden – Rücken an der Straße von Wand zu Wand, Flügel an
+ * beiden Brandwänden nach hinten; Flügellänge und Geschosse nach dem Ziel.
+ */
+function closureFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: number }[] {
+  const any = inp.allowed.point || inp.allowed.slab || inp.allowed.L || !!inp.allowed.U;
+  if (any && !inp.allowed.U) return [];
+  const wall = (p: V) => inp.site.edges.some((e) => e.kind === 'firewall' && Math.min(dist(e.a, p), dist(e.b, p)) < 1);
+  const out: { houses: EnsembleHouse[]; gfa: number }[] = [];
+  for (const e of inp.site.edges) {
+    if (e.kind !== 'street' || !wall(e.a) || !wall(e.b)) continue;
+    for (let f = inp.lo; f <= inp.hi; f++) {
+      const raw = inp.areaFor(inp.setback(H(inp, f)), true);
+      if (!raw || raw.length < 3) continue;
+      const a = ensureCCW(raw);
+      const deg = e.dirDeg;
+      const dA = dirOf(deg), nA = nrmOf(deg);
+      const [t0, t1] = lateralRange(a, deg);
+      const eT = dot(e.a, nA);
+      const inward = Math.abs(eT - t0) < Math.abs(eT - t1) ? 1 : -1;
+      const tEdge = inward > 0 ? t0 : t1;
+      const wA = depthFor(inp, deg), wB = depthFor(inp, norm180(deg + 90));
+      const ss = a.map((p) => dot(p, dA));
+      const s0 = Math.min(...ss) + 0.05, s1 = Math.max(...ss) - 0.05;
+      const back = barRect(deg, tEdge + (inward * wA) / 2 + inward * 0.05, wA, s0, s1);
+      const wing = (LB: number, left: boolean) => {
+        const sa = left ? s0 : s1 - wB;
+        const P = (sv: number, tv: number) => add(mul(dA, sv), mul(nA, tv));
+        const ta = tEdge + inward * (wA + 0.05), tb = ta + inward * LB;
+        return [P(sa, ta), P(sa + wB, ta), P(sa + wB, tb), P(sa, tb)];
+      };
+      const gfaOf = (LB: number) => ((s1 - s0) * wA + 2 * LB * wB) * f;
+      let LB = (inp.target / f - (s1 - s0) * wA) / (2 * wB);
+      const maxLB = t1 - t0 - wA - 0.2;
+      LB = Math.min(LB, maxLB);
+      if (LB < LEG_MIN) continue;
+      const bars = [back, wing(LB, true), wing(LB, false)];
+      if (!bars.every((q) => polygonInside(q, a, 0.2))) continue;
+      const gfa = gfaOf(LB);
+      if (Math.abs(gfa - inp.target) > inp.target * TARGET_SOFT) continue;
+      const mid = (p: V, q: V) => mul(add(p, q), 0.5);
+      const pts = [mid(bars[1][2], bars[1][3]), mid(back[0], back[3]), mid(back[1], back[2]), mid(bars[2][2], bars[2][3])];
+      const h: EnsembleHouse = { kind: 'U', bars, points: pts, widths: [wA, wB, wB], area: gfa / f, role: { kind: 'street', id: `blockschluss${inp.site.edges.indexOf(e)}`, deg, at: mid(e.a, e.b), edge: { a: e.a, b: e.b, half: e.half, normal: e.normal } }, floors: f };
+      out.push({ houses: [h], gfa });
+    }
+  }
+  return out;
+}
+
 /** Winkel an der Ecke P der bebaubaren Fläche, Schenkel entlang P→nx (Länge LA) und P→pv (LB); null, wenn zu kurz */
 function cornerFigure(inp: EnsembleInput, P: V, nx: V, pv: V, LA: number, LB: number): Omit<EnsembleHouse, 'role' | 'floors'> | null {
   const dA = mul(sub(nx, P), 1 / dist(P, nx)), dB = mul(sub(pv, P), 1 / dist(P, pv));
@@ -594,7 +678,9 @@ function candidates(inp: EnsembleInput, role: Role, placed: Placed, f: number, n
   const fl = floorsOf(role);
   const d = inp.setback(H(inp, fl));
   // Winkel an einer Ecke mit Brandwand: bündig an die Brandwand (Anbau, §12.15)
-  const atFirewall = role.kind === 'corner' && !!role.at && inp.site.edges.some((e) => e.kind === 'firewall' && Math.min(dist(e.a, role.at!), dist(e.b, role.at!)) < 1);
+  const touchesWall = (p: V) => inp.site.edges.some((e) => e.kind === 'firewall' && Math.min(dist(e.a, p), dist(e.b, p)) < 1);
+  // Straßenhaus zwischen Brandwänden: bündig (Blockschluss, Jury 15.12.2026)
+  const atFirewall = (role.kind === 'corner' && !!role.at && touchesWall(role.at)) || (role.kind === 'street' && !!role.edge && (touchesWall(role.edge.a) || touchesWall(role.edge.b)));
   const area = inp.areaFor(d, role.kind === 'firewall' || atFirewall);
   if (!area || area.length < 3) return [];
   const soft = placed.solids.map((q) => ({ q, g: d + MARGIN }));
@@ -623,11 +709,13 @@ function candidates(inp: EnsembleInput, role: Role, placed: Placed, f: number, n
     const edgeT = dot(e.a, nrmOf(deg));
     const t = Math.abs(edgeT - t0) < Math.abs(edgeT - t1) ? t0 + w / 2 + 0.05 : t1 - w / 2 - 0.05;
     if (okSlab) raw.push(...slabs(area, soft, inp.trees, deg, [t], w, lenFor(w)));
-    if (okU && role.kind === 'street') raw.push(...yous(area, soft, inp.trees, deg, t, dep, need / fl, inwardOf(area, e)));
+    if (okU && role.kind === 'street') raw.push(...yous(area, soft, inp.trees, deg, t, dep, need / fl, inwardOf(area, e), touchesWall(e.a) && touchesWall(e.b) ? Infinity : SLAB_MAX));
     if (okL && role.kind === 'street') raw.push(...ells(area, soft, inp.trees, deg, [t], [norm180(deg + 90), ...streetDegs(inp, deg)], dep, need / fl, inwardOf(area, e)));
   } else if (role.kind === 'corner') {
     // Schenkel an den beiden Kanten der Ecke, Knie am Auslöser; Straßenecke nur an Straßen, Gegenwinkel an jeder Kante
-    raw.push(...cornerElls(inp, role.at!, area, soft, d, need / fl, !role.id.startsWith('gegen')));
+    // Bugbau (Jury 15.12.2026): Winkel mit gekappter Spitze folgt beiden Kanten in die Spitze, statt freistehendem Vieleck
+    if (role.id.startsWith('bug')) raw.push(...bowFigures(inp, role.at!, area, soft, need / fl));
+    else raw.push(...cornerElls(inp, role.at!, area, soft, d, need / fl, !role.id.startsWith('gegen')));
   } else {
     // Füllung: Riegel in den Ordnungssystemen, Punkthäuser, Winkel
     const degs = inp.site.systems.flatMap((s) => [norm180(s), norm180(s + 90)]).slice(0, 4);
@@ -642,7 +730,7 @@ function candidates(inp: EnsembleInput, role: Role, placed: Placed, f: number, n
  * U aus drei Riegeln: Rücken A an der Flucht (ganze freie Strecke bis SLAB_MAX), zwei Schenkel in Richtung degB an beiden Enden
  * nach innen (Blockrandabschnitt, offener Hof). Schenkellänge nach Bedarf, je ≥ LEG_MIN.
  */
-function yous(area: V[], soft: { q: V[]; g: number }[], trees: SolitaireTree[], degA: number, t: number, dep: (deg: number) => number, need: number, inward: V): Omit<EnsembleHouse, 'role' | 'floors'>[] {
+function yous(area: V[], soft: { q: V[]; g: number }[], trees: SolitaireTree[], degA: number, t: number, dep: (deg: number) => number, need: number, inward: V, maxSpan = SLAB_MAX): Omit<EnsembleHouse, 'role' | 'floors'>[] {
   const out: Omit<EnsembleHouse, 'role' | 'floors'>[] = [];
   const dA = dirOf(degA), nA = nrmOf(degA);
   const degB = norm180(degA + 90);
@@ -652,7 +740,8 @@ function yous(area: V[], soft: { q: V[]; g: number }[], trees: SolitaireTree[], 
   const inp = { area, soft, trees };
   const sg = dot(inward, dB) >= 0 ? 1 : -1;
   for (const [s0, s1] of joined(freeIntervals(inp, degA, t, wA))) {
-    const span = Math.min(s1 - s0, SLAB_MAX);
+    // zwischen zwei Brandwänden läuft der Rücken von Wand zu Wand (Blockschluss)
+    const span = Math.min(s1 - s0, maxSpan);
     // der Hof zwischen den Schenkeln: mindestens so breit wie tief (C4), sonst kein U
     if (span < 2 * wB + 2 * LEG_MIN) continue;
     for (const a0 of s1 - s0 - span < 2 ? [s0] : [s0, s1 - span]) {
@@ -828,7 +917,8 @@ function scoreState(inp: EnsembleInput, s: Pick<State, 'houses' | 'gfa'>, f: num
   detail.ziel = target;
   let lage = siteTerms(sb, fl, detail);
   // Straßen und Ecken fassen die folgenden Häuser noch – nicht vorzeitig bestrafen (der Kopf ginge sonst im Strahl verloren)
-  for (const k of ['B1', 'B5']) if (detail[k]) { lage -= detail[k]; delete detail[k]; }
+  // E9 (Stummel) erst am fertigen Ensemble: im Strahl verdrängte es sonst ganze Zweige ohne Winkel
+  for (const k of ['B1', 'B5', 'E9']) if (detail[k]) { lage -= detail[k]; delete detail[k]; }
   const many = Math.max(0, s.houses.length - 4) * HOUSE_MALUS;
   return { score: target + lage + many, detail };
 }
@@ -996,8 +1086,16 @@ export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): 
               const { score, detail } = scoreState(inp, { houses, gfa }, f, false, s.cover.free - coverDelta(inp.site, s.cover, h.bars, gap));
               return { h, houses, gfa, score, detail };
             })
-            .sort((a, b) => a.score - b.score)
-            .slice(0, C);
+            .sort((a, b) => a.score - b.score);
+          // je Typologie zuerst die beste (Kopf: Vieleck und Bugbau gleichauf), dann nach Bewertung auffüllen
+          if (role.kind === 'head') {
+            const first = new Map<string, (typeof scored)[number]>();
+            for (const y of scored) if (!first.has(y.h.kind)) first.set(y.h.kind, y);
+            const pick = [...first.values()].slice(0, C);
+            for (const y of scored) if (pick.length < C && !pick.includes(y)) pick.push(y);
+            pick.sort((a, b) => a.score - b.score);
+            scored.splice(0, scored.length, ...pick);
+          } else scored.splice(C);
           for (const x of scored) {
             grown = true;
             states++;
@@ -1044,8 +1142,8 @@ export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): 
     };
     push(s.houses, s.gfa);
   }
-  // offener Block aus Winkeln (§12.14): geometrisch gesetzt, Geschosse nach dem Ziel
-  for (const v of blockFigures(inp)) {
+  // offener Block aus Winkeln (§12.14) und Blockschluss zwischen Brandwänden (§12.17): geometrisch gesetzt
+  for (const v of [...blockFigures(inp), ...closureFigures(inp)]) {
     const { score, detail } = scoreBuildings(inp, v.houses.map(asSiteBuilding), v.houses.map((h) => h.floors), v.gfa, false);
     finals.push({ houses: v.houses, gfa: v.gfa, score, detail });
   }
@@ -1089,6 +1187,18 @@ export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): 
       const { score, detail } = scoreBuildings(inp, v.houses.map(asSiteBuilding), v.houses.map((h) => h.floors), v.gfa, false);
       finals.push({ houses: v.houses, gfa: v.gfa, score, detail });
     }
+  }
+  // Höhen staffeln (§12.16): Häuser an Straße, Ecke und Brandwand ein Geschoss höher, Häuser im Innern eines niedriger –
+  // die Kante wird städtisch, die Höfe heller; nur wenn das Ziel gehalten wird
+  for (const e of finals.slice(0, WRAP_TOP)) {
+    const edge = (h: EnsembleHouse) => h.role.kind === 'street' || h.role.kind === 'corner' || h.role.kind === 'firewall';
+    if (!e.houses.some(edge) || !e.houses.some((h) => h.role.kind === 'fill')) continue;
+    const houses = e.houses.map((h) => (h.role.kind === 'head' ? h : { ...h, floors: Math.max(inp.lo, Math.min(inp.hi, h.floors + (edge(h) ? 1 : -1))) }));
+    if (houses.every((h, i) => h.floors === e.houses[i].floors)) continue;
+    const gfa = houses.reduce((t, h) => t + h.area * h.floors, 0);
+    if (Math.abs(gfa - inp.target) > inp.target * TARGET_SOFT) continue;
+    const { score, detail } = scoreBuildings(inp, houses.map(asSiteBuilding), houses.map((h) => h.floors), gfa, false);
+    finals.push({ houses, gfa, score, detail });
   }
   finals.sort((a, b) => a.score - b.score);
   // der Reihe nach (Wert ohne S2 ist Untergrenze): sobald die Untergrenze über dem besten vollen Wert plus Spielraum der
