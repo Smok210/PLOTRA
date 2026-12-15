@@ -77,6 +77,7 @@ export const SITE_RULES: readonly SiteRule[] = [
   { id: 'C11', group: 'C', tier: 'S2', weight: 0.03, needs: [], derived: true, title: 'Grundstück gleichmäßig nutzen: kein Bereich weiter als 25 m von Häusern, außer im gefassten Hof (Jury 15.12.2026)' },
   { id: 'C10', group: 'C', tier: 'S2', weight: 0.02, needs: [], derived: true, title: 'Güte der Mitte: je gefasster und kompakter der größte Raum, desto besser (stetig, entscheidet unter sonst gleichen Ensembles)' },
   { id: 'C12', group: 'C', tier: 'S2', weight: 0.04, ramp: { at: 0, width: 0.5, unit: 'Anteil des Mittagsschattens über der Mitte des Hauptfreiraums' }, needs: [], derived: true, title: 'Mitte besonnt: Bauten südlich des Hauptfreiraums nicht höher, als seine Tiefe trägt (Freiraumjury 15.12.2026, R1)' },
+  { id: 'C14', group: 'C', tier: 'S2', weight: 0.05, needs: [], derived: true, title: 'Kein Schlauchhof: der gefasste Hauptfreiraum höchstens etwa 2,5-mal so lang wie breit, sonst durch einen Querbau in eine Raumfolge gliedern (Städtebaujury A, 15.12.2026)' },
   { id: 'E10', group: 'E', tier: 'S1', weight: 0.03, needs: [], derived: true, title: 'Bauteile an der Grenze parallel oder stirnseitig, keine Keile (Jury 15.12.2026)' },
   { id: 'E11', group: 'E', tier: 'S1', weight: 0.03, needs: [], derived: true, title: 'Fugen zwischen Häusern 0 (angebaut) oder ≥ 12 m, keine Schlitze (Jury 15.12.2026)' },
   { id: 'E12', group: 'E', tier: 'S1', weight: 0.03, needs: [], derived: true, title: 'keine Schlucht: parallele Längsseiten zweier Häuser mindestens Traufhöhe auseinander (Jury 15.12.2026)' },
@@ -589,7 +590,7 @@ export function withSite<T>(ctx: SiteContext | null, priority: keyof typeof GROU
 export function spaceBound(): number {
   const c = ACTIVE;
   if (!c) return 0;
-  return ['C1', 'C2', 'C4', 'C5', 'C6', 'C8', 'C10', 'C11', 'C12'].filter((id) => c.active.includes(id)).reduce((s, id) => s + RULE.get(id)!.weight * ACTIVE_FACTORS[RULE.get(id)!.group], 0);
+  return ['C1', 'C2', 'C4', 'C5', 'C6', 'C8', 'C10', 'C11', 'C12', 'C14'].filter((id) => c.active.includes(id)).reduce((s, id) => s + RULE.get(id)!.weight * ACTIVE_FACTORS[RULE.get(id)!.group], 0);
 }
 
 /** obere Schranke aller S1-Glieder (für das Sparen in `scorePass`): ein Layout, das ohne sie schon um mehr schlechter ist, verliert */
@@ -601,7 +602,7 @@ export function siteBound(): number {
  * Regeln aus den Jury-Runden der Ensemble-Suche (15.12.2026): sie bewerten Kompositionen aus ganzen Häusern. Im Generator sind
  * Gebäude Abschnitte, deren Abstände und Höhen die Teilung bestimmt – dort verschoben sie die Wahl (Büro-Erschließung, UG-Rampe, D6)
  */
-const ENSEMBLE_ONLY = new Set(['A9', 'B7', 'C8', 'C9', 'C10', 'C11', 'C12', 'D5', 'E6', 'E7', 'E8', 'E9', 'E10', 'E11', 'E12', 'E13']);
+const ENSEMBLE_ONLY = new Set(['A9', 'B7', 'C8', 'C9', 'C10', 'C11', 'C12', 'C14', 'D5', 'E6', 'E7', 'E8', 'E9', 'E10', 'E11', 'E12', 'E13']);
 /** Gewichte/Rampen, die der Generator behält (Stand vor der Ensemble-Schärfung 5e7b8034; dort grün: Höhenverlauf, Höhenstaffelung, UG) */
 const GENERATOR_RULE = new Map<string, SiteRule>(
   [
@@ -1195,6 +1196,9 @@ export function siteSpace(buildings: readonly SiteBuilding[], floors: readonly n
       // C11 Fläche nutzen (Jury 15.12.2026): weit von allen Häusern nur in einem gefassten Hof
       add('C11', clamp01((g.far - 0.03) / 0.12) * (1 - main.enclosed));
       add('C10', 1 - main.enclosed * convex);
+      // C14 Schlauchhof: Länge zu Breite aus Fläche und Radius des größten Kreises (Quadrat = 1), nur für einen gefassten Raum
+      const stretch = main.area / (4 * main.peak * main.peak);
+      add('C14', clamp01((stretch - 2.5) / 2) * clamp01((main.enclosed - 0.35) / 0.3));
     }
   }
   if (detail && process.env.DBG_SP) (detail as Record<string, unknown>).spaces = g.rooms.map((x) => `${x.area.toFixed(0)}/r${x.peak.toFixed(0)}/k${x.convex.toFixed(2)}/g${x.enclosed.toFixed(2)}`).join(' ') as unknown as number;
