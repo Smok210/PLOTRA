@@ -459,17 +459,21 @@ function stripTurn(strips: readonly Strip[], k: number): { sign: number; next: S
  * Seite der Drehung bis zu dessen Flur bzw. Mittelzone (sonst endete der Flur des zweiten Arms an einer Bürozone). Bereiche längs (x im
  * Strip) mit der Zonenart des Arms; null, wenn y0…y1 nicht die Arbeitszone auf der Drehseite ist.
  */
+/** Handel/Gastronomie (OfficeSpec.open): offene Zonen im gerade geplanten Abschnitt – gesetzt je Aufruf der Abschnittsplanung */
+let OFFICE_OPEN = false;
+const officeZonesFp = (y0: number, y1: number, eb = 0) => officeZones(y0, y1, eb, OFFICE_OPEN);
+
 function officeKnotLanes(strips: readonly Strip[], st: Strip, y0: number, y1: number, yIn: (st: Strip) => [number, number], eb = 0): { x0: number; x1: number; kind: OfficeZoneKind }[] | null {
   const k = strips.indexOf(st);
   const turn = stripTurn(strips, k);
   if (!turn) return null;
   const [j0, j1] = yIn(st);
-  const zs = officeZones(j0, j1, eb).zones;
+  const zs = officeZonesFp(j0, j1, eb).zones;
   const tz = turn.sign > 0 ? zs[zs.length - 1]! : zs[0]!;
   if (Math.abs(tz.y0 - y0) > 1e-6 || Math.abs(tz.y1 - y1) > 1e-6) return null;
   const cx = st.len - turn.next.w / 2;
   const [n0, n1] = yIn(turn.next);
-  return officeZones(n0, n1, eb).zones
+  return officeZonesFp(n0, n1, eb).zones
     .filter((q) => q.kind !== 'Work')
     .map((q) => {
       const a = cx - turn.sign * q.y0, b = cx - turn.sign * q.y1;
@@ -490,7 +494,7 @@ function officeSkeletonOf(strips: readonly Strip[], yIn: (st: Strip) => [number,
   type R = { strip: Strip; x0: number; x1: number; y0: number; y1: number; san?: boolean };
   const cores: R[] = [];
   const columns: R[] = [];
-  const Z = strips.map((st) => { const [i0, i1] = yIn(st); return { i0, i1, ...officeZones(i0, i1, eb) }; });
+  const Z = strips.map((st) => { const [i0, i1] = yIn(st); return { i0, i1, ...officeZonesFp(i0, i1, eb) }; });
   const midOf = (k: number) => {
     const m = Z[k]!.zones.find((z) => z.kind === 'Middle');
     return m && m.y1 - m.y0 >= 3 * OFFICE_AXIS - 1e-6 ? m : null;
@@ -3097,6 +3101,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
   // Arbeitszone, seine Tür lag mitten im Raum, kein Büro war erreichbar (Nutzer 15.12.2026)
   const officeAll = floors > 1 && Array.from({ length: floors - 1 }, (_, f) => input.floorFunctionIds[f + 1]).every((fn) => !!officeSpec(fn));
   const officeSkeleton = (generic || officeAll) && Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]).some((fn) => !!officeSpec(fn));
+  OFFICE_OPEN = officeSkeleton && Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]).filter((fn) => !!officeSpec(fn)).every((fn) => !!officeSpec(fn)!.open);
   /** Stützen des Skelettbaus (Dok. 121 „Skelettbau“): Rechtecke je Strip */
   const columns: { strip: Strip; x0: number; x1: number; y0: number; y1: number }[] = [];
   /** Ringglied ohne eigenen Kern (Büro-Vieleck): trägt trotzdem den Zonenplan */
@@ -3660,7 +3665,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     const units: { st: Strip; x0: number; x1: number; form: string; zones: { y0: number; y1: number; kind: OfficeZoneKind }[] }[] = [];
     for (const st of strips) {
       const [i0, i1] = yIn(st);
-      const oz = officeZones(i0, i1, officeEinbund);
+      const oz = officeZonesFp(i0, i1, officeEinbund);
       // Einbund am Zentralkern: über 7,5 m tiefe Fassadenzone als Open Space (Zellen wären 9–10 m tief)
       const form = officeEinbund && i1 - i0 - 1.8 > 7.5 ? 'OS' : oz.form;
       const zones = oz.zones;

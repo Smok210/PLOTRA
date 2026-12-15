@@ -1543,7 +1543,10 @@ export function officeBlockLayouts(meshDatas: readonly MeshLike[], floor: number
       for (const c of o.cores) neighbours.push({ quad: c, draw: false });
     }
     const axes = own.columns.map((c) => mul(c.reduce((q, p) => add(q, p), { x: 0, y: 0 }), 1 / c.length));
-    const lay = officeFloorLayout(own.zones, own.cores, OFFICE_GRID, neighbours, undefined, axes, own.sanitary, fitOut, centre, floorSanitary, floor === 0 && bi === blocks[0], hh, own.lifts);
+    // Handel/Gastronomie (unabhängige Prüfung 15.12.2026): ein offener Raum je Zone, danach Verkaufs- bzw. Gastraum (tradeFitOut)
+    const trade = tradeUseOf(meshDatas, floor, bi);
+    const lay = officeFloorLayout(own.zones, own.cores, OFFICE_GRID, neighbours, undefined, axes, own.sanitary, trade ? { '*': 'open' } : fitOut, centre, floorSanitary, floor === 0 && bi === blocks[0], hh, own.lifts);
+    if (trade) tradeFitOut(lay, trade);
     if (own.columns.length) lay.columns = own.columns;
     // Fuge zum Flur eines Abschnitts mit höherer Nummer (dieser Abschnitt zeichnet die Wand): Rauchschutztür über die Flurbreite,
     // sonst endete der Flur an einer Wand (Zentralkern K8: Ringflur über die Abschnittsfuge)
@@ -1967,4 +1970,123 @@ function furnishProgramCell(c: PlannedCell, clearW: number, clearD: number, f: {
     const su = (clearW - nu * PU) / 2, sv = (clearD - nv * PV) / 2;
     for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) place('esstisch', u0 + su + PU * (i + 0.5), v0 + sv + PV * (j + 0.5), true, 1.4, 1.8);
   }
+}
+
+/** Handel bzw. Gastronomie dieses Abschnittsgeschosses (useId der Zonen) */
+function tradeUseOf(meshDatas: readonly MeshLike[], floor: number, bi: number): 'retail' | 'gastro' | null {
+  const m = meshDatas.find((x) => x.properties.type === 'room' && x.properties.floorIndex === floor && x.properties.blockIndex === bi && x.properties.useId);
+  const u = m?.properties.useId;
+  return u === 'retail' || u === 'gastro' ? u : null;
+}
+
+/** Möbel auf einem Raster im Raum: Längsrichtung der längsten Kante, Abstand zu den Wänden `clear`, Teilung `pitch` × `row` */
+function gridFurnish(ring: readonly V[], furniture: OfficeFurniture[], doors: readonly OfficeDoor[], items: (at: V, e: V, l: V) => OfficeFurniture[], pitch: number, row: number, clear: number): number {
+  let k0 = 0, best = 0;
+  for (let k = 0; k < ring.length; k++) { const L = len(sub(ring[(k + 1) % ring.length]!, ring[k]!)); if (L > best) { best = L; k0 = k; } }
+  const e = unit(sub(ring[(k0 + 1) % ring.length]!, ring[k0]!));
+  const l = { x: -e.y, y: e.x };
+  const us = ring.map((p) => dot(p, e)), vs = ring.map((p) => dot(p, l));
+  const u0 = Math.min(...us), u1 = Math.max(...us), v0 = Math.min(...vs), v1 = Math.max(...vs);
+  const nu = Math.floor((u1 - u0 - 2 * clear) / pitch), nv = Math.floor((v1 - v0 - 2 * clear) / row);
+  if (nu < 1 || nv < 1) return 0;
+  const su = u0 + (u1 - u0 - nu * pitch) / 2 + pitch / 2, sv = v0 + (v1 - v0 - nv * row) / 2 + row / 2;
+  // Abstand zur Wand und zu Türen (Gang 1,20 m vor jeder Tür)
+  const edgeDist = (q: V) => Math.min(...ring.map((p, k) => { const b = ring[(k + 1) % ring.length]!, d = sub(b, p), L2 = dot(d, d) || 1, t = Math.max(0, Math.min(1, dot(sub(q, p), d) / L2)); return len(sub(q, add(p, mul(d, t)))); }));
+  let n = 0;
+  for (let i = 0; i < nu; i++)
+    for (let j = 0; j < nv; j++) {
+      const c = add(mul(e, su + i * pitch), mul(l, sv + j * row));
+      const set = items(c, e, l);
+      const rects = set.map((x) => furnRect(x));
+      const pts = rects.flat();
+      if (!pts.every((q) => pointInRing(q, ring) && edgeDist(q) >= clear - 0.05)) continue;
+      if (doors.some((d) => pts.some((q) => len(sub(q, d.at)) < 1.2 + d.width / 2))) continue;
+      if (furniture.some((f) => pts.some((q) => pointInRing(q, furnRect(f))))) continue;
+      furniture.push(...set);
+      n++;
+    }
+  return n;
+}
+
+const furn = (type: string, at: V, e: V, l: V, w: number, d: number, flip = false): OfficeFurniture => {
+  const ee = flip ? mul(e, -1) : e, ll = flip ? mul(l, -1) : l;
+  return { type, back: sub(at, mul(ll, d / 2)), rotation: Math.round((Math.atan2(ee.y, ee.x) * 180) / Math.PI), w, d, at };
+};
+
+/**
+ * Handel und Gastronomie (unabhängige Prüfung 15.12.2026) auf dem Büro-Zonenschema: Arbeitsräume → Verkaufsraum mit Regalreihen bzw.
+ * Gastraum mit Vierertischen; Besprechung → Lager bzw. Küche (größter Raum), Teeküche → Personalraum bzw. Küche, Kopierraum → Lager.
+ * Keine Arbeitsplätze, Schreibtische entfallen.
+ */
+export function tradeFitOut(lay: OfficeLayout, use: 'retail' | 'gastro'): void {
+  const work = new Set<OfficeRoomKind>(['open', 'kombi', 'single', 'double']);
+  const drop = new Set(['schreibtisch', 'stuhl', 'sideboard', 'stehtisch', 'besprechungstisch', 'aktenschrank']);
+  const inRoom = (r: OfficeRoom) => (f: OfficeFurniture) => pointInRing(f.at, r.ring);
+  const meetings = lay.rooms.filter((r) => r.kind === 'meeting').sort((a, b) => b.area - a.area);
+  let kitchen = false;
+  for (const r of lay.rooms) {
+    if (!work.has(r.kind) && !['meeting', 'kitchen', 'copy'].includes(r.kind)) continue;
+    for (let k = lay.furniture.length - 1; k >= 0; k--) if (inRoom(r)(lay.furniture[k]!) && (work.has(r.kind) || r.kind === 'meeting' ? true : drop.has(lay.furniture[k]!.type))) lay.furniture.splice(k, 1);
+    r.workplaces = 0;
+    if (work.has(r.kind)) {
+      if (r.area < 12) { r.kind = 'storage'; r.name = use === 'retail' ? 'Lager' : 'Vorrat'; continue; }
+      r.kind = 'open';
+      if (use === 'retail') {
+        r.name = 'Verkauf';
+        // Regalreihen: 1,80 × 0,60 m Rücken an Rücken (Gondel 1,20 m), Gang 1,80 m
+        // schmale Fläche (Mittelzone, 3 m): Wandregale
+        if (!gridFurnish(r.ring, lay.furniture, lay.doors, (c, e, l) => [furn('regal', add(c, mul(l, -0.3)), e, l, 1.8, 0.6, true), furn('regal', add(c, mul(l, 0.3)), e, l, 1.8, 0.6)], 2.0, 3.0, 1.2))
+          for (let n = 0; n < Math.max(1, Math.floor(r.area / 8)); n++) if (!placeAlongWalls(r.ring, lay.furniture, lay.doors, lay.windows, 'regal', 1.8, 0.5, 1.2)) break;
+        if (!lay.furniture.some((f) => pointInRing(f.at, r.ring))) placeAlongWalls(r.ring, lay.furniture, lay.doors, lay.windows, 'regal', 1.2, 0.4, 0.9);
+      } else {
+        r.name = 'Gastraum';
+        // Vierertisch 1,20 × 0,80 m mit vier Stühlen, Raster 2,40 × 2,60 m
+        if (gridFurnish(r.ring, lay.furniture, lay.doors, (c, e, l) => [
+          furn('esstisch', c, e, l, 1.2, 0.8),
+          ...[-0.3, 0.3].flatMap((t) => [furn('stuhl', add(add(c, mul(e, t)), mul(l, -0.65)), e, l, 0.45, 0.45), furn('stuhl', add(add(c, mul(e, t)), mul(l, 0.65)), e, l, 0.45, 0.45, true)]),
+        ], 2.4, 2.6, 0.9) === 0 &&
+          // schmaler Raum: Zweiertische 0,70 × 0,80 m, Stühle an den Stirnseiten, Raster 2,00 × 1,60 m
+          gridFurnish(r.ring, lay.furniture, lay.doors, (c, e, l) => [
+            furn('esstisch', c, e, l, 0.7, 0.8),
+            furn('stuhl', add(c, mul(e, -0.6)), l, mul(e, -1), 0.45, 0.45),
+            furn('stuhl', add(c, mul(e, 0.6)), l, mul(e, -1), 0.45, 0.45, true),
+          ], 2.0, 1.6, 0.5) === 0)
+          // sehr schmale Fläche: Stehtische an der Wand
+          for (let n = 0; n < Math.max(1, Math.floor(r.area / 6)); n++) if (!placeAlongWalls(r.ring, lay.furniture, lay.doors, lay.windows, 'stehtisch', 0.8, 0.8, 0.9)) break;
+        if (!lay.furniture.some((f) => pointInRing(f.at, r.ring))) placeAlongWalls(r.ring, lay.furniture, lay.doors, lay.windows, 'stehtisch', 0.6, 0.6, 0.8);
+      }
+      continue;
+    }
+    if (r.kind === 'meeting') {
+      r.kind = 'storage';
+      r.name = 'Lager';
+      placeAlongWalls(r.ring, lay.furniture, lay.doors, lay.windows, 'regal', 1.8, 0.5, 1.0);
+      continue;
+    }
+    if (r.kind === 'kitchen') r.name = 'Personal';
+    if (r.kind === 'copy') { r.kind = 'storage'; r.name = 'Lager'; }
+  }
+  // Gastronomie: Küche etwa ein Viertel des Gastraums – der offene Raum (nicht der größte), dessen Fläche dem am nächsten kommt
+  if (use === 'gastro') {
+    const open = lay.rooms.filter((r) => r.kind === 'open').sort((a, b) => b.area - a.area);
+    const total = open.reduce((t, r) => t + r.area, 0);
+    const k = open.slice(1).filter((r) => r.area >= 20).sort((a, b) => Math.abs(a.area - total / 4) - Math.abs(b.area - total / 4))[0];
+    if (k) {
+      for (let i = lay.furniture.length - 1; i >= 0; i--) if (pointInRing(lay.furniture[i]!.at, k.ring)) lay.furniture.splice(i, 1);
+      k.kind = 'kitchen';
+      k.name = 'Küche';
+      let placed = 0;
+      for (const w of [3.6, 3.6, 3.6, 2.4, 1.8]) if (placed < 3 && placeAlongWalls(k.ring, lay.furniture, lay.doors, lay.windows, 'kuechenzeile', w, 0.65, 1.2)) placed++;
+      if (!placed) placeAlongWalls(k.ring, lay.furniture, lay.doors, lay.windows, 'kuechenzeile', 1.2, 0.6, 0.9);
+      kitchen = true;
+    }
+  }
+  void meetings;
+  // Kopierer entfallen (Kopierraum ist Lager)
+  for (let i = lay.furniture.length - 1; i >= 0; i--) if (lay.furniture[i]!.type === 'kopierer') lay.furniture.splice(i, 1);
+  // Kasse bzw. Theke am Eingang zum Kern (Tür aus dem Flur/Kern in den größten Raum)
+  const main = lay.rooms.filter((r) => r.kind === 'open').sort((a, b) => b.area - a.area)[0];
+  if (main) placeAlongWalls(main.ring, lay.furniture, lay.doors, lay.windows, use === 'retail' ? 'kasse' : 'bar', use === 'retail' ? 1.6 : 2.4, 0.7, 1.2);
+  lay.workplaces = 0;
+  lay.findings = lay.findings.filter((f) => f.kind !== 'asrArea' && f.kind !== 'asrMove' && f.kind !== 'noSight');
 }

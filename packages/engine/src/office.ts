@@ -16,6 +16,8 @@ export interface OfficeSpec {
   unitMax: number;
   /** Arbeitsplätze zählen (Büro); Gemeinbedarf nutzt nur das Schema für das Raumprogramm (N6) */
   workplaces: boolean;
+  /** Handel/Gastronomie: immer offene Flächen (Zonen wie Open Space), keine Zellen und Flure */
+  open?: boolean;
 }
 
 /** Fläche je Arbeitsplatz in der Arbeitszone je Büroform (m²): Zellen 10,5, Kombi 7,5 (Zweierzellen, ASR 8 + 6 m²), Open Space 9,5 – zusammen mit Flur und
@@ -33,6 +35,9 @@ export function officeSpec(use: string | null | undefined): OfficeSpec | null {
   // Gemeinbedarf (Kita, Schule, Verwaltung): gleiches Zonenschema als Grundlage für das Raumprogramm (Dok. 121 §8.4, N6),
   // ein Nutzer je Geschossabschnitt, keine Arbeitsplätze
   if (p.id === 'civic') return { use: p.id, grid: 1.35, unitMax: Number.POSITIVE_INFINITY, workplaces: false };
+  // Handel und Gastronomie (unabhängige Prüfung 15.12.2026): dieselbe Struktur aus Kern, Flur und Stützenraster trägt Verkaufsraum bzw.
+  // Gastraum (officeRooms.tradeFitOut), keine Arbeitsplätze
+  if (p.id === 'retail' || p.id === 'gastro') return { use: p.id, grid: 1.35, unitMax: Number.POSITIVE_INFINITY, workplaces: false, open: true };
   return null;
 }
 
@@ -44,9 +49,10 @@ export function officeForm(innerDepth: number): OfficeForm {
 }
 
 /** Zonen quer zur Achse (y0 < y1, von y0 nach y1) */
-export function officeZones(y0: number, y1: number, einbund = 0): { form: OfficeForm; zones: { y0: number; y1: number; kind: OfficeZoneKind }[] } {
+export function officeZones(y0: number, y1: number, einbund = 0, open = false): { form: OfficeForm; zones: { y0: number; y1: number; kind: OfficeZoneKind }[] } {
   const D = y1 - y0;
-  const form = officeForm(D);
+  // Handel/Gastronomie: offene Flächen wie Open Space, ab 9 m Tiefe
+  const form = open && !einbund && D >= 9 ? 'OS' : officeForm(D);
   const z = (a: number, b: number, kind: OfficeZoneKind) => ({ y0: a, y1: b, kind });
   // Einbund am Zentralkern (Hochhaus K8, Dok. 121): Büros zur Fassade, Flur 1,80 m an der Kernseite (einbund > 0: Kern bei y1)
   if (einbund) {
