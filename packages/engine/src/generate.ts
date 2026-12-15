@@ -699,7 +699,15 @@ const withGroup = <T extends { id: string }>(inputs: GenerateOnParcelInputs, x: 
 };
 
 /** floor area of one section (block) per storey */
-const sectionAreaOf = (b: LayoutBuilding, k: number) => polylineLength(b.blocks[k].centerline) * b.width;
+// Tiefe je Seite des Abschnitts (Schenkel verschiedener Tiefe, 15.12.2026), sonst die Gebäudetiefe
+const sectionAreaOf = (b: LayoutBuilding, k: number) => {
+  const bl = b.blocks[k];
+  const cl = bl.centerline;
+  if (!bl.widths?.length || bl.widths.every((x) => x === b.width)) return polylineLength(cl) * b.width;
+  let a = 0;
+  for (let j = 1; j < cl.length; j++) a += dist(cl[j - 1], cl[j]) * (bl.widths[Math.min(j - 1, bl.widths.length - 1)] ?? b.width);
+  return a;
+};
 
 /**
  * The layout as solids, one part per section piece with the section's own height. Exact outline pieces (mitred at the
@@ -1409,7 +1417,6 @@ function ensembleWithHead(
             }
         }
       // (1) konvexer Kopf, Arme gekürzt: Kopfende jedes Arms so weit vor, dass er die Hülle nicht mehr überdeckt
-      if (process.env.DBG_K) console.log('wedge', wedge.length, arms.length);
       if (wedge.length) {
         const s0 = arms.map(() => 0);
         let H: V[] = [];
@@ -1425,7 +1432,6 @@ function ensembleWithHead(
           if (!moved) break;
         }
         const ok = arms.every((m, j) => m.L - s0[j] >= 6 && polygonArea(clipPolygon(ensureCCW(m.rect(s0[j])), ensureCCW(H))) <= 0.3);
-        if (process.env.DBG_K) console.log('H', ok, s0, arms.map((m) => m.L.toFixed(1)), (polygonArea(H) / A0).toFixed(2), inZone(H), dSet);
         if (ok && polygonArea(H) <= 1.8 * A0 && inZone(H)) {
           const houses = rest.houses.map((h, i) => {
             const j = arms.findIndex((m) => m.i === i);
@@ -1452,7 +1458,6 @@ function ensembleWithHead(
   let restPick = rest;
   for (const o of options) {
     headRes = solitaireZone({ zone, genZone: zone, inputs: headInputs, global, frame, rng: hrng, variation: 0, rules, existing, alignPolys, obstacles: [], trees, T: polygonArea(o.poly) * headH.floors, gradRng, forms: 'polygon', maxBuilds: 1, bare: true, polygons: [o.poly] });
-    if (process.env.DBG_K) console.log('opt', o.poly.length, polygonArea(o.poly).toFixed(0), !!headRes);
     if (headRes) {
       restPick = o.rest;
       break;
@@ -1522,8 +1527,48 @@ function scoreZoneResult(r: ZoneResult, frame: ZoneFrame, inputs: GenerateOnParc
  * Ensemble als gewählte Anordnung des Generators (Mittellinien → Abschnitte); null, wenn ein Haus nicht segmentierbar ist.
  * Häuser, die im Ensemble aneinanderstoßen (Anbau, Blockrand), bilden einen Gebäudekomplex (`groups`, sonst -1).
  */
+/**
+ * Mittellinie eines offenen Laufs aus seinen Körpern (Schenkel verschiedener Tiefe): je Körper die Achse (Mitte zwischen der
+ * längsten Kante und der Gegenkante), Knie = Schnitt benachbarter Achsen, Enden = äußerste Projektion des ersten/letzten Körpers.
+ * Die Punkte des Ensembles taugen dafür nicht – ihr Knie liegt in der Mitte der Gehrung, bei verschiedenen Tiefen schief.
+ */
+function barAxes(bars: V[][]): V[] | null {
+  const ax = bars.map((q) => {
+    let a = q[0], b = q[1];
+    for (let k = 0; k < q.length; k++) if (dist(q[k], q[(k + 1) % q.length]) > dist(a, b)) { a = q[k]; b = q[(k + 1) % q.length]; }
+    const u = norm(sub(b, a));
+    const n = { x: -u.y, y: u.x };
+    const offs = q.map((v) => dot(sub(v, a), n));
+    const lo = Math.min(...offs), hi = Math.max(...offs);
+    const o = add(a, mul(n, (lo + hi) / 2));
+    const ts = q.map((v) => dot(sub(v, o), u));
+    return { o, u, t0: Math.min(...ts), t1: Math.max(...ts) };
+  });
+  const cut = (A: (typeof ax)[number], B: (typeof ax)[number]): V | null => {
+    const den = A.u.x * B.u.y - A.u.y * B.u.x;
+    if (Math.abs(den) < 0.05) return null;
+    const w = sub(B.o, A.o);
+    const t = (w.x * B.u.y - w.y * B.u.x) / den;
+    return add(A.o, mul(A.u, t));
+  };
+  const knees: V[] = [];
+  for (let i = 0; i + 1 < ax.length; i++) {
+    const c = cut(ax[i], ax[i + 1]);
+    if (!c) return null;
+    knees.push(c);
+  }
+  if (!knees.length) return null;
+  // Enden: das von der Nachbarecke abgewandte Ende des ersten und letzten Körpers
+  const end = (A: (typeof ax)[number], knee: V) => {
+    const tk = dot(sub(knee, A.o), A.u);
+    return add(A.o, mul(A.u, Math.abs(A.t0 - tk) > Math.abs(A.t1 - tk) ? A.t0 : A.t1));
+  };
+  const pts = [end(ax[0], knees[0]), ...knees, end(ax[ax.length - 1], knees[knees.length - 1])];
+  return pts.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y)) && pts.slice(1).every((p, i) => dist(p, pts[i]) > 2) ? pts : null;
+}
+
 function ensembleLayout(e: Ensemble, cfg: GlobalInputs['blockPlanConfig'], inputs: GenerateOnParcelInputs, north: V, depth: number): { layout: ScoredLayout; groups: number[] } | null {
-  type Run = { pts: V[]; width: number; floors: number; point: boolean };
+  type Run = { pts: V[]; width: number; floors: number; point: boolean; widths?: number[] };
   const runs: Run[] = [];
   const TOL = 0.6;
   for (const h of e.houses) {
@@ -1535,7 +1580,13 @@ function ensembleLayout(e: Ensemble, cfg: GlobalInputs['blockPlanConfig'], input
       const m0 = a ? mul(add(q[0], q[3]), 0.5) : mul(add(q[0], q[1]), 0.5);
       const m1 = a ? mul(add(q[1], q[2]), 0.5) : mul(add(q[3], q[2]), 0.5);
       runs.push({ pts: [m0, m1], width: Math.min(dist(q[0], q[1]), dist(q[1], q[2])), floors: h.floors, point: true });
-    } else runs.push({ pts: [...h.points], width: h.widths?.[0] ?? depth, floors: h.floors, point: false });
+    } else {
+      // Schenkel verschiedener Tiefe (Fahne, 15.12.2026): Tiefen je Seite an die Teilung, sonst baut der Generator alle Schenkel mit
+      // der ersten Tiefe, der breitere ragt über die Abstandsfläche und verliert Geschosse
+      const ws = h.widths && h.widths.length === h.points.length - 1 && h.bars.length === h.widths.length && h.widths.some((x) => Math.abs(x - h.widths![0]) > 0.05) ? [...h.widths] : undefined;
+      const axes = ws ? barAxes(h.bars) : null;
+      runs.push(axes ? { pts: axes, width: ws![0], floors: h.floors, point: false, widths: ws } : { pts: [...h.points], width: h.widths?.[0] ?? depth, floors: h.floors, point: false });
+    }
   }
   // aneinanderstoßende Häuser (Anbau, Blockrand) bilden einen Gebäudekomplex: bei den Abstandsflächen ein Baukörper
   const root = e.houses.map((_, i) => i);
@@ -1551,14 +1602,24 @@ function ensembleLayout(e: Ensemble, cfg: GlobalInputs['blockPlanConfig'], input
   for (const r of runs) {
     const closed = r.pts.length > 3 && dist(r.pts[0], r.pts[r.pts.length - 1]) < TOL;
     const pts = closed ? [...r.pts.slice(0, -1), r.pts[0]] : r.pts;
-    const opts = { laubengang: laubengangFor(r.width, inputs.laubengang), north };
+    const opts = { laubengang: laubengangFor(r.width, inputs.laubengang), north, ...(r.widths && !closed ? { widths: r.widths } : {}) };
     // Länge des Ensembles behalten (Schenkel nicht aufs Abschnittsraster kürzen) – nur ohne gedehnte Abschnitte: die gehaltene
     // Länge darf Abschnitte höchstens um 40 % dehnen (ein Eckabschnitt über den ganzen 41-m-Winkel gab Wohnungen von 180 m²)
     const run = closed ? pts.slice(0, -1) : pts;
-    const plain = segmentRun(run, closed, r.width, cfg, undefined, opts);
-    const kept = segmentRun(run, closed, r.width, cfg, undefined, { ...opts, keepEnds: true });
     const longest = (bs: SegBlock[]) => Math.max(...bs.map((bl) => polylineLength(bl.centerline)));
-    const blocks = kept && (!plain || (kept.length >= plain.length && longest(kept) <= longest(plain) * 1.4 + 0.5)) ? kept : plain;
+    const total = (bs: SegBlock[] | null | undefined) => (bs ?? []).reduce((t, bl) => t + polylineLength(bl.centerline), 0);
+    const split = (o: typeof opts) => {
+      const plain = segmentRun(run, closed, r.width, cfg, undefined, o);
+      const kept = segmentRun(run, closed, r.width, cfg, undefined, { ...o, keepEnds: true });
+      return kept && (!plain || (kept.length >= plain.length && longest(kept) <= longest(plain) * 1.4 + 0.5)) ? kept : plain;
+    };
+    let blocks = split(opts);
+    // mit Tiefen je Seite kürzer geteilt (Baulücke: 47 → 40 m): dann wie bisher mit einer Tiefe
+    if ('widths' in opts && (!blocks?.length || total(blocks) < 0.92 * polylineLength(run))) {
+      const { widths: _w, ...one } = opts as typeof opts & { widths?: number[] };
+      const b1 = split(one as typeof opts);
+      if (b1?.length && total(b1) > total(blocks)) blocks = b1;
+    }
     if (!blocks?.length) return null;
     // kürzt die Teilung das Haus um mehr als 8 % (Schenkel an freien Enden, Winkel 21 + 18 m → Eckabschnitt 14 + 12,5 m), baut der
     // Generator die Variante nicht verstümmelt, sondern fällt auf die eigene Suche zurück (Ensemble: segmentable, 15.12.2026)
