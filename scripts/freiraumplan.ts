@@ -660,8 +660,12 @@ export function freiraumPlan(
   if (ideaKind === 'obst' && mSp) {
     // Obstwiese: Raster 12 m aus Obstbäumen, in der Tiefe der Mitte eine freie Festwiese (ab ~60 % der größten Tiefe)
     ideaTitle = 'Obstwiese';
-    let dMax = 0; for (let k = 0; k < N; k++) if (label[k] === mitteId) dMax = Math.max(dMax, dB[k]);
-    const festR = Math.max(16, 0.6 * dMax);
+    /* Tiefe in der Mitte: Abstand zu Häusern und zur Grenze (sonst liegt die Festwiese in einer Grundstücksecke, siebeneck) */
+    const dI = (k: number) => (mSp.dia >= 45 ? Math.min(dB[k], dE[k] + 4) : dB[k]); /* schmale Mitte (u-foermig Ø 35): Festwiese und Spiel teilen sich sonst die Mitte */
+    let dMax = 0; for (let k = 0; k < N; k++) if (label[k] === mitteId) dMax = Math.max(dMax, dI(k));
+    let festR = Math.max(12, Math.min(0.6 * dMax, dMax - 8)); /* knappe Mitte: Festwiese ≥ 8 m Radius statt Raster bis in die Mitte (siebeneck, Jury B R12) */
+    /* höchstens 30 % der Mitte: daneben brauchen Raster und Spiel Platz (u-foermig) */
+    { let mA = 0; for (let k = 0; k < N; k++) if (label[k] === mitteId) mA++; for (let guard = 0; guard < 30; guard++) { let fa = 0; for (let k = 0; k < N; k++) if (label[k] === mitteId && dI(k) > festR + 2) fa++; if (fa <= 0.3 * mA) break; festR += 1; } }
     let n = 0;
     // Gitterpunkte direkt setzen (12 m, bei kleiner Mitte 9 m), gedreht nach der Achse der Mitte
     // Versatz des Gitters (halbe Maschen) frei wählen: das Raster sitzt sonst starr auf dem Mittelpunkt und verliert in
@@ -675,14 +679,14 @@ export function freiraumPlan(
           const A = (a + oa) * step, B = (b + ob) * step;
           const p = { x: mSp.centre.x + A * mu.x - B * mu.y, y: mSp.centre.y + A * mu.y + B * mu.x };
           const k = cellOf(p);
-          if (k < 0 || label[k] !== mitteId || dB[k] < 6 || dB[k] > festR || dE[k] < 3 || sunH[k] < 2) continue;
+          if (k < 0 || label[k] !== mitteId || dB[k] < 6 || dI(k) > festR || dE[k] < 3 || sunH[k] < 2) continue;
           if ([...ideaTrees, ...got].every((q) => Math.hypot(q.x - p.x, q.y - p.y) >= step - 1)) got.push(p);
         }
         if (got.length > bestPts.length) bestPts = got;
       }
       for (const p of bestPts) { ideaTrees.push(p); obstTrees.push(p); n++; }
     }
-    for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] > festR + 2) reserve[k] = 1;
+    for (let k = 0; k < N; k++) if (label[k] === mitteId && dI(k) > festR + 2) reserve[k] = 1;
     ideaText.push(`Die Mitte ist zu ${Math.round(mSp.sun2h * 100)} % besonnt – genug für eine Obstwiese: {BAEUME} Obstbäume im 12-m-Raster rings um eine freie Festwiese.`);
     ideaText.push('Ernte, Blüte und Schatten im Sommer gehören allen; die Wiese bleibt begehbar, Spiel und Tisch stehen unter den Bäumen, die Festwiese bleibt frei.');
   }
@@ -884,7 +888,7 @@ export function freiraumPlan(
     // Fassadenpunkte > 50 m von der Straße brauchen eine FW-Aufstellfläche davor: dort kein Spielplatz (raute: Spielplatz verstellte die Zufahrt)
     const farPts: P[] = streets.length ? houses.flatMap((h) => h.bars.flatMap((q) => q.filter((p) => Math.min(...streets.map((st) => segD(p, st.a, st.b))) > 50))) : [];
     const okPlay = (k: number) => { if (relax) return true; const p = at(k); if (farPts.some((f) => Math.hypot(f.x - p.x, f.y - p.y) < 16 + r)) return false; /* nicht im Durchgang (u-foermig, Jury B R12) */ if (gates.some((ga) => ga.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < r + 10))) return false; for (const [dx, dy] of [[r + 1.5, 0], [-r - 1.5, 0], [0, r + 1.5], [0, -r - 1.5], [0, 0], [0.7 * r, 0.7 * r], [-0.7 * r, 0.7 * r], [0.7 * r, -0.7 * r], [-0.7 * r, -0.7 * r]]) { const m = cellOf({ x: p.x + dx, y: p.y + dy }); if (m >= 0 && (reserve[m] || (fuge && axis[m]))) return false; } return true; };
-    for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 8 + r && dE[k] >= r + 6 && !onPath[k] && !paved[k] && okPlay(k)) { const pk = at(k); if (ideaKind === 'obst' && address && Math.hypot(pk.x - address.x, pk.y - address.y) < 24 + r) continue; const sc = (ideaKind === 'obst' ? -0.08 * dB[k] + (address ? 0.02 * Math.hypot(pk.x - address.x, pk.y - address.y) : 0) : 0.02 * Math.min(dB[k], 20)) + sunH[k] - (ideaKind === 'obst' ? 0 : 0.04) * Math.hypot(pk.x - ref.x, pk.y - ref.y) * (sunTerrace ? 8 : playHint ? 3 : 1); if (sc > bs) { bs = sc; best = k; } }
+    for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= (ideaKind === 'obst' ? 5 : 8) + r && dE[k] >= r + 6 && !onPath[k] && !paved[k] && okPlay(k)) { /* Obstwiese: Spiel an den Rand der Wiese, nicht in die Mitte (siebeneck, Jury B R12) */ const pk = at(k); if (ideaKind === 'obst' && address && Math.hypot(pk.x - address.x, pk.y - address.y) < 24 + r) continue; const sc = (ideaKind === 'obst' ? -0.08 * dB[k] + (address ? 0.02 * Math.hypot(pk.x - address.x, pk.y - address.y) : 0) : 0.02 * Math.min(dB[k], 20)) + sunH[k] - (ideaKind === 'obst' ? 0 : 0.04) * Math.hypot(pk.x - ref.x, pk.y - ref.y) * (sunTerrace ? 8 : playHint ? 3 : 1); if (sc > bs) { bs = sc; best = k; } }
     if (best < 0) for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 4 + r && dE[k] >= r + 3 && !paved[k] && okPlay(k)) { const sc = sunH[k] + 0.02 * dB[k] - ((ideaKind === 'anger' || sunTerrace) && playHint ? 0.12 * Math.hypot(at(k).x - playHint.x, at(k).y - playHint.y) : 0); if (sc > bs) { bs = sc; best = k; } }
     // Rundhof: außen am Ring, abseits von Öffnung und Adresse – nie auf der Rundwiese (Ring mit einer Fuge, Jury B R10)
     if (best < 0 && ringAt) { const ra = ringAt; for (let k = 0; k < N; k++) { if (label[k] !== mitteId || dB[k] < 3 + r || dE[k] < r + 3 || paved[k] || onPath[k]) continue; const pk = at(k); if (Math.hypot(pk.x - ra.c.x, pk.y - ra.c.y) < ra.R + 3 + r) continue; const offAxis = address ? segD(pk, address, ra.c) : 99; if (offAxis < r + 2) continue; /* Fugenplatz frei (Jury B R11): nicht in der Öffnung */ if (southOpen && Math.hypot(pk.x - southOpen.c.x, pk.y - southOpen.c.y) < southOpen.r + r + 4) continue; if (address && Math.hypot(pk.x - address.x, pk.y - address.y) < 25 + r) continue; /* Sichtachse Adresse → Rundwiese frei (Jury A) */ const sc = sunH[k] + 0.02 * dB[k] - (address ? 0.02 * Math.max(0, 20 - Math.hypot(pk.x - address.x, pk.y - address.y)) : 0); if (sc > bs) { bs = sc; best = k; } } }
