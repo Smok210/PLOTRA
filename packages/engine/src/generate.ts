@@ -3230,10 +3230,6 @@ export function centralCoreFootprint(b: Building, fp: Footprint | undefined): Fo
     w = Math.round((room + lsp!.corridor) * 100) / 100;
     // schlanker Turm 28–30,4 m (unabhängige Prüfung 16.12.): Zimmer flacher (bis 6,3 m + Flur), der Kern behält seine 12,1 m
     if (m - 2 * w < 12.1 - 1e-6) w = Math.max(w - 1.5, Math.floor(((m - 12.1) / 2) * 100) / 100);
-    // breiter Turm (unabhängige Prüfung 16.12.2026: 40 × 40 m mit 22 × 22 m Kern, 30 % der Geschossfläche): Mittelflur-Ring mit
-    // Nebenräumen zum Kern, der Kern schrumpft auf das Nötige (≥ 12,1 m)
-    const full = lsp!.use === 'hotel' ? 16.5 : 15.5;
-    if (m - 2 * w > 16 + 1e-6) w = Math.min(full, Math.floor(((m - 12.1) / 2) * 100) / 100);
     if (m - 2 * w < 12.1 - 1e-6 || M - 2 * w > 26 + 1e-6) return null;
   }
   const h = w / 2;
