@@ -5702,5 +5702,7 @@ const dict: Record<string, string> = {
   "Head building: a polygonal point house with {f} storeys marks the {a}° tip of the plot.": 'Budynek narożny: wielokątny punktowiec o {f} kondygnacjach wyznacza ostry narożnik działki ({a}°).',
   "With the head building the zone reaches a FAR of {g} (target {t}).": 'Z budynkiem narożnym strefa osiąga wskaźnik {g} (cel {t}).',
   "Behind it, free-standing corner buildings follow the street lines.": 'Za nim wolnostojące budynki narożne podążają za liniami ulic.',
+  "Urban design variant": 'Wariant urbanistyczny',
+  "Lays out the zone as an urban composition: perimeter block, corner buildings and courtyards along the streets. Each click shows the next composition.": 'Układa strefę jako kompozycję urbanistyczną: zabudowa obrzeżna, budynki narożne i dziedzińce wzdłuż ulic. Każde kliknięcie pokazuje kolejną kompozycję.',
 };
 export default dict;

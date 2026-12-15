@@ -5702,5 +5702,7 @@ const dict: Record<string, string> = {
   "Head building: a polygonal point house with {f} storeys marks the {a}° tip of the plot.": 'Kopfbau: ein Vieleck-Punkthaus mit {f} Geschossen markiert die {a}°-Spitze des Grundstücks.',
   "With the head building the zone reaches a FAR of {g} (target {t}).": 'Mit dem Kopfbau erreicht die Zone eine GFZ von {g} (Ziel {t}).',
   "Behind it, free-standing corner buildings follow the street lines.": 'Dahinter folgen frei stehende Winkelbauten den Straßenfluchten.',
+  "Urban design variant": 'Städtebauliche Variante',
+  "Lays out the zone as an urban composition: perimeter block, corner buildings and courtyards along the streets. Each click shows the next composition.": 'Legt die Zone als städtebauliche Komposition an: Blockrand, Winkelbauten und Höfe entlang der Straßen. Jeder Klick zeigt die nächste Komposition.',
 };
 export default dict;

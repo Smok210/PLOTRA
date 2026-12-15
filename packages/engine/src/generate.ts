@@ -27,7 +27,7 @@ const DEEP_LINE_MAX = 18.5;
 const POINT_MAX_RATIO = 1.8;
 import { decomposePolygon } from './decompose.js';
 import { type SiteBuilding, DOMINANT_RADIUS, siteContext, siteSpace, siteTerms, spaceBound, withSite, type SiteContext } from './siteRules.js';
-import { ensembleSearch, scoreBuildings, type EnsembleResult } from './ensemble.js';
+import { ensembleSearch, scoreBuildings, type Ensemble, type EnsembleResult } from './ensemble.js';
 import { protectedRadius, solitaireCompositions, type SolitaireComposition, type SolitaireTree } from './solitaer.js';
 import { buildingTotals } from './statistics.js';
 import { DEFAULT_INPUTS, DEFAULT_UNIT_DISTRIBUTION } from './defaults.js';
@@ -73,7 +73,7 @@ import {
 import { planGarageNet, NET_ARRANGEMENT, planGarageSized, garageSizeProps, planSurfaceParking, RAMP_SLOPE, type GaragePlan } from './garage.js';
 import { garageLevels } from './basement.js';
 import { sectionToTower } from './tower.js';
-import { clipHalfPlane, coverageTerm, dropStraightCorners, floorBounds, formKey, generateCandidates, mitredParts, maxStories, pickDiverse, pickVariant, pointHouseSpec, rankLayouts, scoreLayouts, type Gaps, type Layout, type LayoutBuilding, type ScoredLayout, type Shape } from './layout.js';
+import { clipHalfPlane, coverageTerm, dropStraightCorners, floorBounds, formKey, generateCandidates, makeBuilding, mitredParts, maxStories, pickDiverse, pickVariant, pointHouseSpec, rankLayouts, scoreLayouts, type Gaps, type Layout, type LayoutBuilding, type ScoredLayout, type Shape } from './layout.js';
 import { buildingSolid, contextSolids, mergeComplexes, roofAdditionParts } from './abstandScenario.js';
 import { areaOfBoundaryWall, checkSetbacks, edgeListed, firewallEdges, insetPolygonVar, partRoof, setbackAreas, resolveSetbackRules, setbackDepth, storeyHeight, streetHalfFor, type SetbackArea, type SetbackBuilding, type SetbackRules } from './abstand.js';
 import { createRng, hashString, type Rng } from './random.js';
@@ -688,6 +688,15 @@ const heightOf = (floors: number, inputs: GenerateOnParcelInputs) => storeyHeigh
 const joinedByGarage = (inputs: GenerateOnParcelInputs) =>
   !!inputs.setbackRules?.overlapSameBuilding && (inputs.parkingSolution ?? []).some((p) => p === 'undergroundParking' || p === 'underCourtyardParking');
 
+/** Gebäudekomplexe der gewählten Ensemble-Variante (Kennung bzw. Index → Komplex), nur während einer Zone gesetzt */
+const ensembleComplex = new Map<string, string>();
+/** Gruppe für die Abstandsflächen (Tiefgarage verbindet alle) und Komplex eines Ensembles (aneinanderstoßende Häuser) */
+const withGroup = <T extends { id: string }>(inputs: GenerateOnParcelInputs, x: T): T & { group?: string; complex?: string } => {
+  const c = ensembleComplex.get(x.id);
+  const y = c ? { ...x, complex: c } : x;
+  return joinedByGarage(inputs) ? { ...y, group: 'garage' } : y;
+};
+
 /** floor area of one section (block) per storey */
 const sectionAreaOf = (b: LayoutBuilding, k: number) => polylineLength(b.blocks[k].centerline) * b.width;
 
@@ -710,7 +719,8 @@ function setbackSolids(l: ScoredLayout, inputs: GenerateOnParcelInputs, sections
       }
     });
     owner.push(own);
-    return { id: String(i), ...(group ? { group } : {}), parts };
+    const c = ensembleComplex.get(String(i));
+    return { id: String(i), ...(group ? { group } : {}), ...(c ? { complex: c } : {}), parts };
   });
   return { solids, owner };
 }
@@ -1203,6 +1213,19 @@ function generateZone(
   });
   siteContextSink?.(site);
   const fh = { first: inputs.firstFloorHeight, floor: inputs.floorHeight };
+  // Variante (Dok. 121 E4): Ensemble-Suche nur auf Anfrage, die gewählte Komposition ersetzt die Anordnung der Zone
+  const variantNo = Math.max(0, Math.floor(inputs.ensembleVariant ?? 0));
+  if (variantNo > 0) {
+    const r = withSite(site, inputs.volumePriority, fh, () => ensembleOf(polyLocal, inputs, site, alignPolys, trees));
+    const usable = r.ensembles.filter((e) => e.houses.every((h) => h.kind !== 'polygon' && (h.kind === 'point' || h.points.length >= 2)));
+    ensembleVariantPick = usable.length ? usable[(variantNo - 1) % usable.length] : null;
+    try {
+      if (ensembleVariantPick) return withSite(site, inputs.volumePriority, fh, () => generateZoneCore(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees));
+    } finally {
+      ensembleVariantPick = null;
+      ensembleComplex.clear();
+    }
+  }
   const ens = ensembleSink ? withSite(site, inputs.volumePriority, fh, () => ensembleOf(polyLocal, inputs, site, alignPolys, trees)) : null;
   const res = withSite(site, inputs.volumePriority, fh, () => generateZoneSited(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees, site));
   // Prüflauf: die Wahl der bisherigen Suche mit derselben Bewertung wie die Ensembles (Eichung, Dok. 121 §11.15)
@@ -1258,6 +1281,9 @@ function generateZoneSited(
 const zoneGfa = (r: ZoneResult) => r.objects.reduce((s, o) => s + (o.type === 'building' ? (buildingTotals(o as Building).gfa ?? 0) : 0), 0);
 const zoneViolations = (r: ZoneResult) => (r.messages.some((m) => /still violate the setback rules/.test(m.message)) ? 1 : 0);
 
+/** gewählte Komposition der laufenden Zone (inputs.ensembleVariant), nur während generateZone gesetzt */
+let ensembleVariantPick: Ensemble | null = null;
+
 /** Prüflauf der Ensemble-Suche (Dok. 121 §9 E1–E3, R4): erhält je Zone die Rollen und die besten Ensembles als Umrisse */
 type EnsembleSink = (zone: V[], r: EnsembleResult, generator: { score: number; detail: Record<string, number>; buildings: SiteBuilding[] }) => void;
 let ensembleSink: EnsembleSink | null = null;
@@ -1289,6 +1315,55 @@ function scoreZoneResult(r: ZoneResult, frame: ZoneFrame, inputs: GenerateOnParc
     sb.push({ shape, points: pts, closed, parts: quads.map((q) => ({ quad: q, dir: norm(sub(q[1], q[0])) })) });
   }
   return { ...scoreBuildings({ target }, sb, fl, gfa), buildings: sb };
+}
+
+/**
+ * Ensemble als gewählte Anordnung des Generators (Mittellinien → Abschnitte); null, wenn ein Haus nicht segmentierbar ist.
+ * Häuser, die im Ensemble aneinanderstoßen (Anbau, Blockrand), bilden einen Gebäudekomplex (`groups`, sonst -1).
+ */
+function ensembleLayout(e: Ensemble, cfg: GlobalInputs['blockPlanConfig'], inputs: GenerateOnParcelInputs, north: V, depth: number): { layout: ScoredLayout; groups: number[] } | null {
+  type Run = { pts: V[]; width: number; floors: number; point: boolean };
+  const runs: Run[] = [];
+  const TOL = 0.6;
+  for (const h of e.houses) {
+    if (h.kind === 'point') {
+      // Punkthaus: Mittellinie längs der längeren Seite des Körpers
+      const q = h.bars[0];
+      if (!q || q.length < 4) return null;
+      const a = dist(q[0], q[1]) >= dist(q[1], q[2]);
+      const m0 = a ? mul(add(q[0], q[3]), 0.5) : mul(add(q[0], q[1]), 0.5);
+      const m1 = a ? mul(add(q[1], q[2]), 0.5) : mul(add(q[3], q[2]), 0.5);
+      runs.push({ pts: [m0, m1], width: Math.min(dist(q[0], q[1]), dist(q[1], q[2])), floors: h.floors, point: true });
+    } else runs.push({ pts: [...h.points], width: h.widths?.[0] ?? depth, floors: h.floors, point: false });
+  }
+  // aneinanderstoßende Häuser (Anbau, Blockrand) bilden einen Gebäudekomplex: bei den Abstandsflächen ein Baukörper
+  const root = e.houses.map((_, i) => i);
+  const find = (i: number): number => (root[i] === i ? i : (root[i] = find(root[i])));
+  for (let i = 0; i < e.houses.length; i++)
+    for (let j = i + 1; j < e.houses.length; j++)
+      if (e.houses[i].bars.some((p) => e.houses[j].bars.some((q) => polygonDistance(p, q) < 0.3))) root[find(i)] = find(j);
+  const size = new Map<number, number>();
+  e.houses.forEach((_, i) => size.set(find(i), (size.get(find(i)) ?? 0) + 1));
+  const groups = e.houses.map((_, i) => ((size.get(find(i)) ?? 0) > 1 ? find(i) : -1));
+  const buildings: LayoutBuilding[] = [];
+  const floors: number[] = [];
+  for (const r of runs) {
+    const closed = r.pts.length > 3 && dist(r.pts[0], r.pts[r.pts.length - 1]) < TOL;
+    const pts = closed ? [...r.pts.slice(0, -1), r.pts[0]] : r.pts;
+    const opts = { laubengang: laubengangFor(r.width, inputs.laubengang), north };
+    // Länge des Ensembles behalten (Schenkel nicht aufs Abschnittsraster kürzen) – nur ohne gedehnte Abschnitte: die gehaltene
+    // Länge darf Abschnitte höchstens um 40 % dehnen (ein Eckabschnitt über den ganzen 41-m-Winkel gab Wohnungen von 180 m²)
+    const run = closed ? pts.slice(0, -1) : pts;
+    const plain = segmentRun(run, closed, r.width, cfg, undefined, opts);
+    const kept = segmentRun(run, closed, r.width, cfg, undefined, { ...opts, keepEnds: true });
+    const longest = (bs: SegBlock[]) => Math.max(...bs.map((bl) => polylineLength(bl.centerline)));
+    const blocks = kept && (!plain || (kept.length >= plain.length && longest(kept) <= longest(plain) * 1.4 + 0.5)) ? kept : plain;
+    if (!blocks?.length) return null;
+    const shape: Shape = r.point ? 'point' : closed ? 'O' : pts.length === 2 ? 'slab' : pts.length === 3 ? 'L' : 'U';
+    buildings.push(makeBuilding(shape, pts, closed, r.width, blocks));
+    floors.push(r.floors);
+  }
+  return { layout: { buildings, floors, gfa: e.gfa, score: e.score }, groups };
 }
 
 /** Ensemble-Suche für eine Zone mit den Eingaben des Generators (noch ohne Grundrisse, E4) */
@@ -1856,7 +1931,10 @@ function generateZoneCore(
   };
   let chosenTwin: ScoredLayout | null = null;
   let none = noneSelected;
-  let picked = choose(allowed, noneSelected);
+  const fromEnsemble = ensembleVariantPick ? ensembleLayout(ensembleVariantPick, cfg, inputs, north, depth.slab) : null;
+  ensembleComplex.clear();
+  fromEnsemble?.groups.forEach((g, i) => g >= 0 && ensembleComplex.set(String(i), `ensemble-${g}`));
+  let picked = fromEnsemble ? fromEnsemble.layout : choose(allowed, noneSelected);
   if (picked === 'empty' && !noneSelected) {
     const all = new Set<Shape>(['point', 'slab', 'L', 'U', 'O']);
     picked = choose(all, true);
@@ -1952,6 +2030,13 @@ function generateZoneCore(
   const toWorld = toWorldFn(frame);
   const courtyardHint = toWorld(centroid(genZone));
   const ids = best.buildings.map(() => rng.uuid());
+  if (fromEnsemble) {
+    // Komplex = Kennung des ersten Hauses der Gruppe (wie die Teile einer Zerlegung, complexId)
+    const firstOf = new Map<number, string>();
+    fromEnsemble.groups.forEach((g, i) => { if (g >= 0 && !firstOf.has(g)) firstOf.set(g, ids[i]); });
+    fromEnsemble.groups.forEach((g, i) => g >= 0 && ensembleComplex.set(ids[i], firstOf.get(g)!));
+    fromEnsemble.groups.forEach((g, i) => g >= 0 && ensembleComplex.set(String(i), firstOf.get(g)!));
+  }
   // height accent (Hochpunkt): per click with probability = strength; without variation only from strength 0.5 on
   const strength = Math.max(0, Math.min(1, inputs.heightAccent ?? 0));
   const explicitAccent = !!(inputs.accentFloors || inputs.accentDirection || inputs.accentPoint);
@@ -1994,7 +2079,7 @@ function generateZoneCore(
           } as Building),
         )
         .filter((x): x is SetbackBuilding => !!x)
-        .map((x) => (joinedByGarage(inputs) ? { ...x, group: 'garage' } : x)),
+        .map((x) => (withGroup(inputs, x))),
       plotW,
       rules,
       0.5,
@@ -2071,7 +2156,11 @@ function generateZoneCore(
     const counter = emptyCounter();
     return best.buildings.map((b, i) =>
       assembleBuilding({
-        ...((only ? only.has(i) : true) && level !== 'off' ? { properties: { isLocked: false, isVisible: true, plasticity: level } } : {}),
+        ...((only ? only.has(i) : true) && level !== 'off'
+          ? { properties: { isLocked: false, isVisible: true, plasticity: level, ...(ensembleComplex.has(ids[i]) ? { complexId: ensembleComplex.get(ids[i]) } : {}) } as Building['properties'] }
+          : ensembleComplex.has(ids[i])
+            ? { properties: { isLocked: false, isVisible: true, complexId: ensembleComplex.get(ids[i]) } as Building['properties'] }
+            : {}),
         id: ids[i],
         points: b.points.map(toWorld),
         width: b.width,
@@ -2112,7 +2201,7 @@ function generateZoneCore(
         assembled
           .map((a) => buildingSolid(a.building)!)
           .filter(Boolean)
-          .map((x) => (joinedByGarage(inputs) ? { ...x, group: 'garage' } : x)),
+          .map((x) => (withGroup(inputs, x))),
         plotW,
         rules,
         0.5,
@@ -2152,7 +2241,7 @@ function generateZoneCore(
         assembled
           .map((a) => buildingSolid(a.building)!)
           .filter(Boolean)
-          .map((x) => (joinedByGarage(inputs) ? { ...x, group: 'garage' } : x)),
+          .map((x) => (withGroup(inputs, x))),
         plotW,
         rules,
         0.5,
@@ -2204,7 +2293,7 @@ function generateZoneCore(
     const violations = () =>
       rules.enabled
         ? checkSetbacks(
-            mergeComplexes(assembled.map((a) => buildingSolid(a.building)!).filter(Boolean)).map((x) => (joinedByGarage(inputs) ? { ...x, group: 'garage' } : x)),
+            mergeComplexes(assembled.map((a) => buildingSolid(a.building)!).filter(Boolean)).map((x) => (withGroup(inputs, x))),
             plotW,
             rules,
             0.5,

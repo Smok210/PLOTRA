@@ -467,6 +467,11 @@ export interface GenerateOnParcelInputs {
    * (verschnitten als Kreuz/T, als L oder mit Knick). Gewählt hat er Vorrang; passt keiner, die übrigen Bauformen.
    */
   solitaireBuildings?: boolean;
+  /**
+   * Städtebauliche Variante (Dok. 121 E4): ab 1 ersetzt das n-te Ensemble der Kompositionssuche (Baufelder, Blockrand, Winkel,
+   * Hof) die Anordnung der Zone; Geschosse, Grundrisse und Abstandsflächen wie sonst. 0/fehlend: bisherige Suche (Laufzeit gleich).
+   */
+  ensembleVariant?: number;
   /** Bestandsbäume schützen (DIN 18920: Kronentraufe + 1,50 m frei); Standard an, wirkt mit GenerateOnParcelRequest.contextTrees */
   protectTrees?: boolean;
   heightGradient?: number;

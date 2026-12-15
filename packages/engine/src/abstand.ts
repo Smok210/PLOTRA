@@ -693,6 +693,9 @@ export function checkSetbacks(
   const areas: SetbackArea[] = [];
   const groupOf = new Map(buildings.map((b) => [b.id, b.group ?? b.id]));
   const sameBuilding = (x: string, y: string) => x === y || (groupOf.get(x) ?? x) === (groupOf.get(y) ?? y);
+  // Teile eines Gebäudekomplexes (complex, ohne mergeComplexes übergeben) gelten wie Flügel desselben Gebäudes
+  const complexOf = new Map(buildings.map((b) => [b.id, b.complex ?? b.id]));
+  const oneBody = (x: string, y: string) => x === y || (complexOf.has(x) && complexOf.get(x) === complexOf.get(y));
   const cosExempt = Math.cos((rules.exemptAngleDeg * Math.PI) / 180);
   const plots = new Map<string, SetbackPlot | null>();
   const plotFor = (id: string) => {
@@ -712,6 +715,17 @@ export function checkSetbacks(
       exempt.push(a);
     } else areas.push(a);
   }
+  // Brandwand im Komplex: eine Wand, vor der (0,5 m) ein anderer Teil desselben Komplexes steht, ist innen
+  if (buildings.some((b) => b.complex))
+    for (let i = areas.length - 1; i >= 0; i--) {
+      const a = areas[i];
+      const m = add(mul(add(a.polygon[0], a.polygon[1]), 0.5), mul(a.normal, 0.5));
+      if (buildings.some((b) => oneBody(b.id, a.buildingId) && b.parts.some((p) => pointInPolygon(m, p.quad)))) {
+        a.notes = ['boundary'];
+        exempt.push(a);
+        areas.splice(i, 1);
+      }
+    }
   for (const a of areas) {
     const plotCCW = plotFor(a.buildingId);
     if (plotCCW) {
@@ -735,7 +749,7 @@ export function checkSetbacks(
       for (const p of b.parts) {
         // own building: only parts the wall does not belong to and that lie in front of it; ein Vorbau steht in der Fläche
         // seiner Außenwand – geprüft wird das eigene Gebäude erst vor seiner Vorderseite
-        const ov = overlapArea(b.id === a.buildingId && a.ownCheck ? a.ownCheck : a.polygon, p.quad);
+        const ov = overlapArea(oneBody(b.id, a.buildingId) && a.ownCheck ? a.ownCheck : a.polygon, p.quad);
         if (ov > tolArea) {
           // with the switch: wings of the same building (or of its group) may stand in its own areas (courtyards)
           if (rules.overlapSameBuilding && sameBuilding(b.id, a.buildingId)) continue;
@@ -744,7 +758,7 @@ export function checkSetbacks(
           if (b.id === a.buildingId && (a.base ?? 0) > 0.01 && p.height <= (a.base ?? 0) + 0.01) continue;
           if (b.id === a.buildingId && (p.base ?? 0) > 0.01) continue;
           if (sameBuilding(b.id, a.buildingId) && (a.wallLength ?? Infinity) <= STEP_WALL) continue;
-          if (b.id === a.buildingId) {
+          if (oneBody(b.id, a.buildingId)) {
             // a wing of the same building standing in front of the wall (e.g. courtyard opposite wall)
             const wallDir = norm(sub(a.polygon[1], a.polygon[0]));
             const partDir = norm(sub(p.quad[1], p.quad[0]));
@@ -763,7 +777,7 @@ export function checkSetbacks(
       if (rules.overlapSameBuilding && sameBuilding(A.buildingId, B.buildingId)) continue;
       // Sprungwände der Plastizität (Loggienleibungen, Vorsprünge) gegeneinander und gegen die Fassaden desselben Gebäudes
       if (sameBuilding(A.buildingId, B.buildingId) && Math.min(A.wallLength ?? Infinity, B.wallLength ?? Infinity) <= STEP_WALL) continue;
-      if (A.buildingId === B.buildingId) {
+      if (oneBody(A.buildingId, B.buildingId)) {
         // Geschossstapel (Dok. 68): Flächen übereinanderliegender Wände desselben Gebäudes sind keine Hofsituation
         if ((A.base ?? 0) > 0.01 || (B.base ?? 0) > 0.01) continue;
         // walls at > 75° to each other may overlap (inner corners); parallel walls (courtyards) may not

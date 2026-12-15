@@ -20,7 +20,7 @@ const CASES = [
   { name: 'spitze', zone: zone([{ x: 0, y: 0 }, { x: 90, y: 0 }, { x: 95, y: 60 }, { x: 67.7, y: 86.7 }], [0, 6, 10, 6]), ctx: [] },
   { name: 'einzelhaus-spitze', zone: zone([{ x: 0, y: 0 }, { x: 90, y: 0 }, { x: 95, y: 60 }, { x: 67.7, y: 86.7 }], [0, 6, 10, 6]), ctx: [...row(0, 90, -30, 6, 'h')] },
 ];
-const inputs = { setbackRules: { enabled: true, factor: 0.4, minDepth: 3 }, targetFloorAreaRatio: 1.6, averageNumberOfFloorsMin: 3, averageNumberOfFloorsMax: 7 };
+const inputs = { setbackRules: { enabled: true, factor: 0.4, minDepth: 3 }, targetFloorAreaRatio: 1.6, averageNumberOfFloorsMin: 3, averageNumberOfFloorsMax: 7, ensembleVariant: Number(process.env.VARIANT || 0) };
 for (const c of CASES) {
   const t: number[] = [];
   let res: any;
@@ -36,7 +36,9 @@ for (const c of CASES) {
   const area = Math.abs(c.zone.footprint.polygon.reduce((s: number, p: P, i: number, a: P[]) => s + p.x * a[(i + 1) % a.length].y - a[(i + 1) % a.length].x * p.y, 0) / 2);
   const form = bs.map((b: any) => (b.footprint.type === 'polygon' ? 'Vieleck' : `${b.footprint.points.length - 1}S${b.footprint.closed ? 'o' : ''}`)).join(' ');
   const st = eng.siteStats ? ` · S1 ${Math.round(eng.siteStats.computed / runs)}× (${(eng.siteStats.ms / runs).toFixed(1)} ms), gespart ${Math.round(eng.siteStats.skipped / runs)} · S2 ${Math.round((eng.siteStats.space ?? 0) / runs)}× (${((eng.siteStats.spaceMs ?? 0) / runs).toFixed(1)} ms)` : '';
-  console.log(`${c.name.padEnd(20)} ${t[t.length >> 1].toFixed(0).padStart(5)} ms · GFZ ${(gfa / area).toFixed(2)} · ${bs.length} Geb. [${form}]${st}`);
+  const warn = (res.messages ?? []).filter((m: any) => /violate/.test(m.message)).map((m: any) => ' ⚠ ' + m.message.slice(0, 40)).join('');
+  const units = bs.reduce((s: number, b: any) => s + (eng.buildingTotals(b).units ?? 0), 0);
+  console.log(`${c.name.padEnd(20)} ${t[t.length >> 1].toFixed(0).padStart(5)} ms · GFZ ${(gfa / area).toFixed(2)} · ${bs.length} Geb. [${form}] · ${units} WE${warn}${st}`);
   if (svgDir) {
     const poly = c.zone.footprint.polygon;
     const xs = poly.map((p) => p.x), ys = poly.map((p) => p.y);

@@ -5702,5 +5702,7 @@ const dict: Record<string, string> = {
   "Head building: a polygonal point house with {f} storeys marks the {a}° tip of the plot.": 'Huvudbyggnad: ett månghörnigt punkthus med {f} våningar markerar tomtens spets på {a}°.',
   "With the head building the zone reaches a FAR of {g} (target {t}).": 'Med huvudbyggnaden når zonen ett exploateringstal på {g} (mål {t}).',
   "Behind it, free-standing corner buildings follow the street lines.": 'Bakom följer fristående vinkelhus gatornas linjer.',
+  "Urban design variant": 'Stadsbyggnadsvariant',
+  "Lays out the zone as an urban composition: perimeter block, corner buildings and courtyards along the streets. Each click shows the next composition.": 'Ordnar zonen som en stadsbyggnadskomposition: kvartersrand, vinkelhus och gårdar längs gatorna. Varje klick visar nästa komposition.',
 };
 export default dict;

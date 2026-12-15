@@ -131,3 +131,21 @@ describe('Ensemble-Suche', () => {
     expect(performance.now() - t0).toBeLessThan(300);
   });
 });
+
+// E4 (Dok. 121): die Ensembles als abrufbare Varianten des Generators – Grundrisse, Abstandsflächen und Ziel wie sonst
+describe('Generator-Variante (ensembleVariant)', () => {
+  const trapez = { id: 'z', type: 'zone', footprint: { type: 'polygon', polygon: [{ x: -60, y: -40 }, { x: 60, y: -40 }, { x: 35, y: 40 }, { x: -45, y: 40 }] }, transformation: { position: { x: 0, y: 0 }, rotation: 0 }, properties: { streetHalfWidths: [6, 0, 6, 0] } };
+  const inputs = (v: number) => ({ setbackRules: { enabled: true, factor: 0.4, minDepth: 3 }, targetFloorAreaRatio: 1.6, averageNumberOfFloorsMin: 3, averageNumberOfFloorsMax: 7, ensembleVariant: v });
+  it('Variante 1 und 2: Gebäude mit Wohnungen, ohne Verstöße, Ziel auf 5 %, aneinanderstoßende Häuser als Komplex', async () => {
+    const { generateOnParcel, buildingTotals } = await import('../src/index.js');
+    for (const v of [1, 2]) {
+      const res = generateOnParcel({ generativeZone: trapez, inputs: inputs(v), plotraObjects: [], contextBuildings: [], seed: 0, variation: 0, deferGarage: true } as never);
+      const bs = res.plotraObjects.filter((o: { type: string }) => o.type === 'building');
+      expect(bs.length).toBeGreaterThan(1);
+      const gfa = bs.reduce((s: number, b: never) => s + (buildingTotals(b).gfa ?? 0), 0);
+      expect(Math.abs(gfa / 8000 - 1.6)).toBeLessThan(0.08);
+      expect(bs.reduce((s: number, b: never) => s + (buildingTotals(b).units ?? 0), 0)).toBeGreaterThan(50);
+      expect(res.messages.some((m: { message: string }) => /violate/.test(m.message))).toBe(false);
+    }
+  });
+});
