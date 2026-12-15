@@ -985,7 +985,7 @@ export function freiraumPlan(
   // Regenwasser: Mulde ≈ 10 % der Dachfläche (30 cm tief), in der Mitte abseits des Spielplatzes, gern im Schatten
   const roof = parts.reduce((t, o) => t + Math.abs(o.q.reduce((a, p, i) => a + p.x * o.q[(i + 1) % o.q.length].y - o.q[(i + 1) % o.q.length].x * p.y, 0) / 2), 0);
   // mehrere Mulden bis 120 m² (Mulden-Rigolen), bis 10 % der Dachfläche erreicht sind
-  const swales: { c: P; rx: number; ry: number }[] = [];
+  const swales: { c: P; rx: number; ry: number; flat?: boolean }[] = [];
   {
     let left = 0.1 * roof;
     let cap = 120;
@@ -1020,6 +1020,23 @@ export function freiraumPlan(
       if (best < 0) { if (cap > 15) { cap /= 2; continue; } break; }
       swales.push({ c: at(best), rx, ry });
       left -= A;
+    }
+  }
+  // Flutwiese (Jury B, R9: Rigole höchstens 50 %): wo die freie Wiese die Mulden sperrt (Anger, Rundhof, Obstwiese),
+  // nimmt eine flache Rasenmulde (≈ 20 cm) in der Wiese den Rest bis zur Hälfte des Bedarfs auf – sie bleibt bespielbar
+  {
+    const need = 0.1 * roof, have = swales.reduce((t, w) => t + Math.PI * w.rx * w.ry, 0);
+    if ((ideaKind === 'anger' || ideaKind === 'rund' || ideaKind === 'obst') && have < 0.5 * need) {
+      let resA = 0; for (let k = 0; k < N; k++) if (reserve[k] && !paved[k] && g[k] === 1) resA += cell * cell;
+      let A = Math.min(0.5 * need - have, 0.35 * resA);
+      const ok = (p: P, rx: number, ry: number) => { for (let t = 0; t < 12; t++) { const w = (t / 12) * 2 * Math.PI; const m = cellOf({ x: p.x + Math.cos(w) * rx, y: p.y + Math.sin(w) * ry }); if (m < 0 || !reserve[m] || paved[m] || g[m] !== 1) return false; } return !(play && Math.hypot(play.c.x - p.x, play.c.y - p.y) < play.r + Math.max(rx, ry) + 3) && !swales.some((w) => Math.hypot(w.c.x - p.x, w.c.y - p.y) < w.rx + rx + 2); };
+      while (A >= 40) {
+        const rx = Math.sqrt(A / Math.PI) * 1.3, ry = A / (Math.PI * rx);
+        let best = -1, bs = -Infinity;
+        for (let k = 0; k < N; k++) { if (!reserve[k] || paved[k] || g[k] !== 1) continue; const p = at(k); if (!ok(p, rx, ry)) continue; const sc = -sunH[k] + 0.02 * dB[k]; if (sc > bs) { bs = sc; best = k; } }
+        if (best >= 0) { swales.push({ c: at(best), rx, ry, flat: true }); break; }
+        A *= 0.75;
+      }
     }
   }
   for (const sw of swales) for (let i = trees.length - 1; i >= 0; i--) if (Math.hypot(trees[i].x - sw.c.x, trees[i].y - sw.c.y) < sw.rx + 1) trees.splice(i, 1);
@@ -1158,6 +1175,7 @@ export function freiraumPlan(
   if (kitaG) ideaText.push(`Die Kita hat ihren eingezäunten Garten (${fmt0(kitaG.m2)} m²) im Hof gleich hinter dem Kopf – neben der Achse, nicht auf dem Platz.`);
   if (swales.length > 1 && rills.length) ideaText.push(`Regenwasser als Zug: ${rills.length} offene ${rills.length === 1 ? 'Rinne führt' : 'Rinnen führen'} das Dachwasser von den Fassaden durch ${swales.length - 1} ${swales.length === 2 ? 'Mulde' : 'Mulden'} in eine Senke, ohne Wege zu queren.`);
   // Rigole statt Streugut (Jury B, Runde 8): was keine Mulde findet, nimmt eine Rigole unter dem Hauptweg auf – offen benannt
+  if (swales.some((w) => w.flat)) { const ri = ideaText.findIndex((t) => t.startsWith('Regenwasser als Zug')); if (ri >= 0) ideaText[ri] = ideaText[ri].replace('in eine Senke', 'in die Flutwiese – eine 20 cm flache Rasenmulde, die nach Starkregen kurz Wasser hält und sonst Wiese ist'); }
   if (uses.swaleNeed > 0 && uses.swale < 0.9 * uses.swaleNeed) ideaText.push(`Was nicht in Mulden passt (${fmt0(uses.swaleNeed - uses.swale)} m² Muldenfläche), nimmt eine Rigole unter dem Hauptweg auf – unsichtbar, ohne Freifläche zu kosten.`);
   // Gartenhof (Jury B, Typregel Gartenhof): ein Baum je ~150 m² Mitte, mindestens drei – Schatten über Tisch und Beeten
   if (ideaKind === 'gartenhof' && mSp && mitteId !== undefined) {
@@ -1272,7 +1290,8 @@ export function freiraumPlan(
   for (let k = 0; k < N; k++) if (paved[k]) { const p = at(k); out.push(`<rect x="${X(p.x - cell / 2)}" y="${Y(p.y + cell / 2)}" width="${cell}" height="${cell}" fill="#e3dccb"/>`); }
   if (terrace) out.push(`<rect x="${X(terrace.c.x - terrace.w / 2)}" y="${Y(terrace.c.y + terrace.h / 2)}" width="${terrace.w}" height="${terrace.h}" fill="#e8e2d2" stroke="#b9ae92" stroke-width="0.3"/><text x="${X(terrace.c.x)}" y="${Y(terrace.c.y)}" font-size="1.8" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" fill="#123">Gemeinschaft</text>`);
   for (const r of rills) out.push(`<polyline points="${r.map((p) => `${X(p.x)},${Y(p.y)}`).join(' ')}" fill="none" stroke="#4a8aa3" stroke-width="0.7" stroke-dasharray="1.6 0.6" stroke-linecap="round"/>`);
-  for (const swale of swales) out.push(`<ellipse cx="${X(swale.c.x)}" cy="${Y(swale.c.y)}" rx="${swale.rx.toFixed(1)}" ry="${swale.ry.toFixed(1)}" fill="#9cc7d8" stroke="#4a8aa3" stroke-width="0.3"/><text x="${X(swale.c.x)}" y="${Y(swale.c.y)}" font-size="2" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" fill="#123">${swale === swales.reduce((b, w) => (w.rx * w.ry > b.rx * b.ry ? w : b), swales[0]) && swales.length > 1 ? 'Senke' : 'Mulde'}</text>`);
+  for (const swale of swales.filter((w) => w.flat)) out.push(`<ellipse cx="${X(swale.c.x)}" cy="${Y(swale.c.y)}" rx="${swale.rx.toFixed(1)}" ry="${swale.ry.toFixed(1)}" fill="#9cc7d8" fill-opacity="0.35" stroke="#4a8aa3" stroke-width="0.3" stroke-dasharray="1.2 0.8"/><text x="${X(swale.c.x)}" y="${Y(swale.c.y - swale.ry + 2)}" font-size="2" text-anchor="middle" font-family="sans-serif" fill="#123">Flutwiese (20 cm)</text>`);
+  for (const swale of swales.filter((w) => !w.flat)) out.push(`<ellipse cx="${X(swale.c.x)}" cy="${Y(swale.c.y)}" rx="${swale.rx.toFixed(1)}" ry="${swale.ry.toFixed(1)}" fill="#9cc7d8" stroke="#4a8aa3" stroke-width="0.3"/><text x="${X(swale.c.x)}" y="${Y(swale.c.y)}" font-size="2" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" fill="#123">${swale === swales.reduce((b, w) => (w.rx * w.ry > b.rx * b.ry ? w : b), swales[0]) && swales.length > 1 ? 'Senke' : 'Mulde'}</text>`);
   for (const h of hedge) out.push(`<rect x="${X(h.x - 0.8 * cell)}" y="${Y(h.y + 0.8 * cell)}" width="${1.6 * cell}" height="${1.6 * cell}" fill="#2f5a2a"/>`);
   for (const t of trees) out.push(`<circle cx="${X(t.x)}" cy="${Y(t.y)}" r="2.6" fill="#3f7a3a" fill-opacity="0.8" stroke="#2c5a28" stroke-width="0.2"/>`);
   for (const b of indoorBins) out.push(`<rect x="${X(b.x - 2)}" y="${Y(b.y + 1.5)}" width="4" height="3" fill="#8d8d8d" stroke="#fff" stroke-width="0.3"/><text x="${X(b.x)}" y="${Y(b.y)}" font-size="1.8" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" fill="#fff">M</text>`);
