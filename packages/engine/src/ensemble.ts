@@ -106,6 +106,9 @@ const nrmOf = (deg: number): V => ({ x: -Math.sin(deg * DEG), y: Math.cos(deg * 
 
 /** kürzester Riegel (m) */
 const SLAB_MIN = 16;
+/** Hoföffnung: ab dieser Zonenfläche (m²) braucht ein geschlossener Block eine Öffnung zur längsten Straße; Abzug ohne sie */
+const COURT_OPEN_MIN = 15000;
+const COURT_CLOSED_PEN = 0.012;
 /** kürzester Schenkel eines Winkels (m, über das Knie hinaus gemessen bis zur Mitte) */
 const LEG_MIN = 14;
 /** Tiefe ± so viel (m) nach der Orientierung (`depthFor`) */
@@ -2355,11 +2358,26 @@ export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): 
     }
   finals.sort((a, b) => a.score - b.score);
   // Riegel → Winkel für die besten (§12.7): Varianten neben die Vorlagen, dann neu ordnen
+  // großer geschlossener Hof (Jury B, 15.12.2026: „der Block kehrt der Stadt den Rücken“): ohne Öffnung zur längsten Straße
+  // ein Abzug; die Hälften der Hoföffnung sind Torhäuser, kein „zu kleines Haus“ (E8)
+  const bigCourt = polygonArea(inp.zone) >= COURT_OPEN_MIN;
+  const closedPen = new Set<Ensemble>();
   for (const e of finals.slice(0, WRAP_TOP)) {
-    for (const v of [...wrapSlabs(inp, e), ...stretchLegs(inp, e), ...tipHeads(inp, e), ...courtOpenings(inp, e)]) {
+    const opens = courtOpenings(inp, e);
+    if (bigCourt && opens.length) closedPen.add(e);
+    for (const v of [...wrapSlabs(inp, e), ...stretchLegs(inp, e), ...tipHeads(inp, e)]) {
       const { score, detail } = scoreBuildings(inp, v.houses.map(asSiteBuilding), v.houses.map((h) => h.floors), v.gfa, false);
       finals.push({ houses: v.houses, gfa: v.gfa, score, detail });
     }
+    for (const v of opens) {
+      const { score, detail } = scoreBuildings(inp, v.houses.map(asSiteBuilding), v.houses.map((h) => h.floors), v.gfa, false);
+      const e8 = bigCourt ? detail.E8 ?? 0 : 0;
+      finals.push({ houses: v.houses, gfa: v.gfa, score: score - e8, detail: { ...detail, ...(e8 ? { E8: 0 } : {}) } });
+    }
+  }
+  for (const e of closedPen) {
+    e.score += COURT_CLOSED_PEN;
+    e.detail = { ...e.detail, hof: COURT_CLOSED_PEN };
   }
   // Höhen staffeln (§12.16): Häuser an Straße, Ecke und Brandwand ein Geschoss höher, Häuser im Innern eines niedriger –
   // die Kante wird städtisch, die Höfe heller; nur wenn das Ziel gehalten wird
