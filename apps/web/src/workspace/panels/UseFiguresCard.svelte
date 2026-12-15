@@ -64,12 +64,20 @@
   // Zimmermix (16.12.2026): Anteil der Zimmer, die paarweise zu Suiten bzw. Zweier-Apartments werden (Grundrisse im Plan)
   const mix = $derived(lodgingMixOf(building));
   const grouped = $derived(lodgingGroupOf(building) > 0);
+  /** Zweier-Anteil setzen; 'group' wählt die Flurgemeinschaft als ganze Variante (Variantenvergleich: Einzelzimmer + Gruppenküchen) */
   const setMix = (v: number | 'group') =>
     ws.update(building.id, (o) => {
       const b = o as BuildingObject;
-      const { lodgingMix: _, lodgingGroup: _g, ...rest } = b.properties as BuildingObject['properties'] & { lodgingMix?: number; lodgingGroup?: number };
-      // Flurgemeinschaft (Wohnheim): Gruppenküche je 6 Zimmer statt Pantry
-      b.properties = (v === 'group' ? { ...rest, lodgingGroup: 6 } : v > 0 ? { ...rest, lodgingMix: v } : rest) as BuildingObject['properties'];
+      const { lodgingMix: _, lodgingGroup: g, ...rest } = b.properties as BuildingObject['properties'] & { lodgingMix?: number; lodgingGroup?: number };
+      b.properties = (v === 'group' ? { ...rest, lodgingGroup: 6 } : { ...rest, ...(g ? { lodgingGroup: g } : {}), ...(v > 0 ? { lodgingMix: v } : {}) }) as BuildingObject['properties'];
+      return b;
+    });
+  /** Wohnheim-Küche (15.12.2026): Pantry je Zimmer oder Flurgemeinschaft (Gruppenküche je 6 Zimmer), unabhängig vom Zweier-Anteil */
+  const setGroup = (on: boolean) =>
+    ws.update(building.id, (o) => {
+      const b = o as BuildingObject;
+      const { lodgingGroup: _g, ...rest } = b.properties as BuildingObject['properties'] & { lodgingGroup?: number };
+      b.properties = (on ? { ...rest, lodgingGroup: 6 } : rest) as BuildingObject['properties'];
       return b;
     });
   // Prüfung der Grundrisse (16.12.2026): Arbeitsplätze bzw. Zimmer und Befunde nach ASR über alle Geschosse
@@ -135,6 +143,21 @@
               ].sort((a, b) => Number(a.value) - Number(b.value))}
             />
           </div>
+          {#if r.use === 'student'}
+            <div class="fit">
+              <span class="wing-name">{t('Kitchen')}</span>
+              <SegmentedControl
+                label={t('Kitchen')}
+                stretch
+                value={grouped ? 'group' : 'own'}
+                onchange={(v) => setGroup(v === 'group')}
+                options={[
+                  { value: 'own', label: t('In each room') },
+                  { value: 'group', label: t('Shared (per 6 rooms)') }
+                ]}
+              />
+            </div>
+          {/if}
         {/if}
         {#if office.get(r.use)}
           {@const o = office.get(r.use)!}

@@ -6007,5 +6007,7 @@ const dict: Record<string, string> = {
   "High-rise of {m} m: above 60 m every floor needs two safety stairwells (MHHR 4.2.1).": "Edificio alto {m} m: oltre 60 m ogni piano richiede due scale di sicurezza (MHHR 4.2.1).",
   "Solitaire as a high-rise with a central core, {f} storeys.": "Edificio isolato a torre con nucleo centrale, {f} piani.",
   'Shared kitchens (groups of 6)': 'Cucine condivise (gruppi da 6)',
+  'In each room': 'In camera',
+  'Shared (per 6 rooms)': 'Ogni 6 camere',
 };
 export default dict;
