@@ -1262,9 +1262,16 @@ function generateZone(
     const usable = r.ensembles.filter((e) => e.houses.filter((h) => h.kind === 'polygon').length <= 1 && e.houses.every((h) => h.kind === 'polygon' || h.kind === 'point' || h.points.length >= 2));
     // die gewählte Variante, sonst die nächste, deren Übernahme die Abstandsflächen einhält (höchstens drei Versuche)
     const violates = (z: ZoneResult) => z.messages.some((m) => /still violate the setback rules/.test(m.message));
+    // Ersatz zuerst aus den nicht angebotenen Ensembles (4., 5.), damit keine Variante die einer anderen wiederholt
+    const shown = Math.min(ENSEMBLE_SHOWN, usable.length);
+    const first = (variantNo - 1) % shown;
+    const order = [first, ...usable.map((_, i) => i).filter((i) => i >= shown), ...Array.from({ length: shown - 1 }, (_, k) => (first + 1 + k) % shown)];
+    const T = inputs.targetFloorAreaRatio * polygonArea(polyLocal);
+    const gfaOf = (z: ZoneResult) => z.objects.reduce((s, o) => s + (o.type === 'building' ? (buildingTotals(o as Building).gfa ?? 0) : 0), 0);
     let fallback: ZoneResult | null = null;
-    for (let j = 0; j < Math.min(3, usable.length); j++) {
-      const pick = usable[(variantNo - 1 + j) % usable.length];
+    let fbGap = Infinity;
+    for (let j = 0; j < Math.min(3, order.length); j++) {
+      const pick = usable[order[j]];
       let out: ZoneResult | null = null;
       try {
         if (pick.houses.some((h) => h.kind === 'polygon')) out = withSite(site, inputs.volumePriority, fh, () => ensembleWithHead(pick, polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees));
@@ -1278,8 +1285,11 @@ function generateZone(
         ensembleComplex.clear();
       }
       if (!out) continue;
-      if (!violates(out)) return out;
-      fallback ??= out;
+      // übernommen, wenn rechtmäßig und höchstens 5 % unter dem Ziel (der Generator senkt nach der eigenen Teilung manchmal
+      // zwei Geschosse, die die übrigen Häuser nicht auffangen: trapez-tief V3 1,40); sonst das nächste, am Ende das beste
+      const gap = violates(out) ? Infinity : T > 0 ? Math.max(0, 1 - gfaOf(out) / T) : 0;
+      if (gap <= 0.05) return out;
+      if (!fallback || gap < fbGap) { fallback = out; fbGap = gap; }
     }
     if (fallback) return fallback;
   }
@@ -1664,8 +1674,11 @@ function ensembleOf(polyLocal: V[], inputs: GenerateOnParcelInputs, site: SiteCo
       const t = tips[0];
       return headOutlines(t.lines, norm(add(t.uA, t.uB)), side);
     })(),
-  });
+  }, { keep: ENSEMBLE_KEEP });
 }
+/** Ensembles für die Varianten: drei werden angeboten, zwei weitere sind Ersatz, wenn die Übernahme scheitert (Verstoß, Fehlbetrag) */
+const ENSEMBLE_KEEP = 5;
+const ENSEMBLE_SHOWN = 3;
 
 /** Prüflauf (Dok. 121 §11.9): erhält den Grundstückskontext jeder Zone */
 let siteContextSink: ((c: SiteContext) => void) | null = null;
