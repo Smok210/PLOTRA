@@ -9,7 +9,7 @@
  *
  * R1 hat noch keine Wirkung auf die Wahl: der Kontext wird gebaut, gemessen und im Prüflauf gezeigt.
  */
-import { add, dist, distPointSegment, distToPolygonBoundary, dot, ensureCCW, interiorAngle, mul, norm, pointInPolygon, polygonArea, sub, type V } from './geometry.js';
+import { add, dist, distPointSegment, polygonDistance, distToPolygonBoundary, dot, ensureCCW, interiorAngle, mul, norm, pointInPolygon, polygonArea, sub, type V } from './geometry.js';
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // Regeltabelle
@@ -75,6 +75,7 @@ export const SITE_RULES: readonly SiteRule[] = [
   { id: 'E5', group: 'E', tier: 'S1', weight: 0.03, ramp: { at: 0, width: 0.5, unit: 'Anteil Häuser ohne gemeinsame Flucht' }, needs: [], derived: true, title: 'Häuser teilen Fluchten untereinander oder mit der Straße (kein Streuen)' },
   { id: 'C10', group: 'C', tier: 'S2', weight: 0.02, needs: [], derived: true, title: 'Güte der Mitte: je gefasster und kompakter der größte Raum, desto besser (stetig, entscheidet unter sonst gleichen Ensembles)' },
   { id: 'E10', group: 'E', tier: 'S1', weight: 0.03, needs: [], derived: true, title: 'Bauteile an der Grenze parallel oder stirnseitig, keine Keile (Jury 15.12.2026)' },
+  { id: 'E11', group: 'E', tier: 'S1', weight: 0.03, needs: [], derived: true, title: 'Fugen zwischen Häusern 0 (angebaut) oder ≥ 12 m, keine Schlitze (Jury 15.12.2026)' },
   { id: 'E9', group: 'E', tier: 'S1', weight: 0.04, needs: [], derived: true, title: 'Winkel ohne Stummel: kurzer Schenkel ≥ 35 % des langen und ≥ 18 m bis zum Knie (Jury 15.12.2026)' },
   { id: 'C9', group: 'C', tier: 'S1', weight: 0.04, needs: [], derived: true, title: 'keine Häuser als Inseln in der Mitte: Häuser stehen am Rand oder an anderen Häusern (Nutzer 14.12.2026)' },
   { id: 'E8', group: 'E', tier: 'S1', weight: 0.04, needs: [], derived: true, title: 'kein zu kleines Haus im Ensemble (Masse, Nutzer 14.12.2026)' },
@@ -530,7 +531,9 @@ let ACTIVE_FACTORS: Record<RuleGroup, number> = GROUP_FACTORS.targets;
 let ACTIVE_BOUND = 0;
 let ACTIVE_FH = { first: 3, floor: 3 };
 /** Regeln, die `siteTerms` rechnet */
-const S1_RULES = ['A1', 'A2', 'A3', 'A5', 'B1', 'B5', 'B7', 'C7', 'D2', 'D4', 'E1', 'E3', 'E5', 'E6', 'E7', 'E8', 'E9', 'E10', 'D5', 'C9'];
+const S1_RULES = ['A1', 'A2', 'A3', 'A5', 'B1', 'B5', 'B7', 'C7', 'D2', 'D4', 'E1', 'E3', 'E5', 'E6', 'E7', 'E8', 'E9', 'E10', 'E11', 'D5', 'C9'];
+/** E11: kleinste Fuge zwischen zwei Häusern, die nicht angebaut sind (m) */
+const GAP_MIN = 12;
 /** E10: Bauteile, deren Mitte näher als so viel (m) an einer Zonenkante liegt, gelten als „an der Grenze“ */
 const EDGE_NEAR = 20;
 /** D5: kleines Grundstück (m²) */
@@ -851,6 +854,29 @@ export function siteTerms(buildings: readonly SiteBuilding[], floors: readonly n
       }
     if (pairs) x = Math.max(x, jumps / pairs);
     add('D5', x);
+  }
+  // E11 Fugen (Jury 15.12.2026): zwischen zwei Häusern entweder angebaut (≤ 1 m) oder ein Durchgang ≥ GAP_MIN – Schlitze
+  // dazwischen sind weder Hof noch Weg
+  if (buildings.length >= 2) {
+    let bad = 0;
+    // umschließende Rechtecke: weiter als GAP_MIN auseinander → keine Prüfung nötig
+    const box = (q: V[]) => {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const p of q) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+      return [x0, y0, x1, y1];
+    };
+    const far = (a: number[], b: number[]) => Math.max(a[0] - b[2], b[0] - a[2], a[1] - b[3], b[1] - a[3]) >= GAP_MIN;
+    const pb = quads.map((qs) => qs.map(box));
+    const bb = pb.map((bs) => [Math.min(...bs.map((b) => b[0])), Math.min(...bs.map((b) => b[1])), Math.max(...bs.map((b) => b[2])), Math.max(...bs.map((b) => b[3]))]);
+    for (let i = 0; i < quads.length; i++)
+      for (let j = i + 1; j < quads.length; j++) {
+        if (far(bb[i], bb[j])) continue;
+        let g = Infinity;
+        for (let a = 0; a < quads[i].length && g > 1; a++)
+          for (let b = 0; b < quads[j].length && g > 1; b++) if (!far(pb[i][a], pb[j][b])) g = Math.min(g, polygonDistance(quads[i][a], quads[j][b]));
+        if (g > 1 && g < GAP_MIN) bad += clamp01((GAP_MIN - g) / 4);
+      }
+    add('E11', bad / buildings.length);
   }
   // E9 Winkel ohne Stummel (Jury 15.12.2026): kurzer Schenkel (Achse bis Knie) mindestens 35 % des langen und LEG_SHORT m
   {
