@@ -457,6 +457,17 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
   // kein Frühstück, wenn das erste Glied keine lange Fassadenreihe hat)
   const wcLeft: EgState = { n: 2, breakfast: false, meetings: 0, k: 0, lounges: 0, kitchen: false };
   const blocks = [...new Set(mods.map((m) => m.block))].sort((a, b) => a - b);
+  // Etagenoffice im Hotel je Geschoss (nicht je Abschnitt: Ringe und lange Zeilen haben Abschnitte mit 3–9 Zimmern): ab 10 Zimmern eines,
+  // ab 30 zwei – in den Abschnitten mit den meisten Zimmern, das zweite in einem anderen Abschnitt
+  const officeBlocks = new Set<number>();
+  {
+    const hotel = mods.filter((m) => m.use === 'hotel');
+    const n = hotel.filter((m) => m.kind !== 'Service').length;
+    const have = hotel.filter((m) => m.kind === 'Service' && !m.dark && areaOf(m.quad) >= 8).length;
+    const want = (n >= 30 ? 2 : n >= 10 ? 1 : 0) - have;
+    const byBlock = blocks.map((b) => ({ b, n: hotel.filter((m) => m.block === b && m.kind === 'Room').length })).filter((x) => x.n >= 2).sort((x, y) => y.n - x.n);
+    for (const x of byBlock.slice(0, Math.max(0, want))) officeBlocks.add(x.b);
+  }
   // Vorraumstücke am Vieleck-Zentralkern (building.coreGapQuads) beschneiden den Kern nicht: sie überdecken seine Ecken, wo das
   // Innenvieleck sie kappt (sechste Prüfung 16.12.2026: 7-m-Kern auf 2,6 m gekürzt, kein Aufzug)
   const allQuads = [...mods.map((m) => m.quad), ...[...corr.values()].flat(), ...[...cores.values()].flat().map((c) => trimCore(c, [...mods.map((m) => m.quad), ...[...corr.values()].flat().filter((q) => !inLobby(q))], lobbyQuads.length > 0))];
@@ -576,6 +587,21 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
         for (const x of r.regs) if (!groupKitchen.has(x.m)) noPantry.add(x.m);
       }
     }
+    // Hotel-Regelgeschoss (unabhängige Prüfung 16.12.2026: Zeile 14 × 120, Rund Ø 40, Achteck Ø 36 … mit 20–54 Zimmern ohne
+    // Etagenoffice): im gewählten Abschnitt (officeBlocks) wird das Regelzimmer nächst dem Kern Etagenoffice (Wäsche, Reinigung)
+    const floorOffice = new Set<Module>();
+    if (!lobby && floor0 !== 0) {
+      const all = [...groups.values()].flat().filter((x) => x.m.use === 'hotel');
+      const rect = (x: { m: Module; f: Frame }) => Math.abs(areaOf(x.m.quad) - x.f.W * x.f.D) < 0.1;
+      const free = all.filter((x) => x.m.kind === 'Room' && !paired.has(x.m) && !x.m.corner && x.f.W >= 1.8 && areaOf(x.m.quad) >= 8);
+      // Vieleck: Module sind Trapeze (Flurkante ab 1,8 m) – dann auch ein schräges Modul
+      const regs = free.some(rect) ? free.filter(rect) : free;
+      const cc = coreQ.length ? coreQ.map(centroid) : [...(cores.get(bi) ?? [])].map(centroid);
+      if (officeBlocks.has(bi) && regs.length >= 2 && cc.length) {
+        const byCore = regs.map((x) => ({ x, d: Math.min(...cc.map((c) => len(sub(centroid(x.m.quad), c)))) })).sort((a, b) => a.d - b.d);
+        floorOffice.add(byCore[0]!.x.m);
+      }
+    }
     const asLobby = lobby && !egFull(wcLeft);
     let rest: Set<Module> | null = null;
     if (asLobby) {
@@ -615,7 +641,7 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
         const skew = Math.abs(areaOf(sh)) < f.W * f.D - 0.1;
         const bathIn = (x: ReturnType<typeof lodgingModule>) => !skew || x.rooms.filter((rm) => rm.kind === 'bath').every((rm) => rm.ring.every((p) => pointInRing(p, sh) || nearRing(p, sh)));
         const sp = special.get(m);
-        if (sp || groupKitchen.has(m)) t = 'service';
+        if (sp || groupKitchen.has(m) || floorOffice.has(m)) t = 'service';
         const np = noPantry.has(m);
         let r = lodgingModule(f, t, i % 2 === 1, m.unit, facade, np);
         if (!hallAt(r) || !bathIn(r)) { const r2 = lodgingModule(f, t, i % 2 === 0, m.unit, facade, np); if (hallAt(r2) && (bathIn(r2) || !bathIn(r))) r = r2; }
@@ -705,7 +731,8 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
           if (main && main.area < 9) { t = 'service'; r = lodgingModule(f, t, false, m.unit, facade); if (skew) clipMod(r); }
         }
         // Nebenraum ohne Fenster (verdeckte Strecke am Querflur): Lager, Wäsche, Technik im Wechsel – kein Aufenthaltsraum
-        if (t === 'service' && !facade && r.rooms[0] && !sp) {
+        if (floorOffice.has(m) && r.rooms[0]) r.rooms[0].name = 'Etagenoffice';
+        else if (t === 'service' && !facade && r.rooms[0] && !sp) {
           r.rooms[0].name = ['Lager', 'Wäsche', 'Technik'][darkN++ % 3]!;
         }
         // Wohnheim: Reststücke ab 2,4 m Breite als Gemeinschaftsraum mit Küche und Esstisch
