@@ -76,6 +76,7 @@ export const SITE_RULES: readonly SiteRule[] = [
   { id: 'E5', group: 'E', tier: 'S1', weight: 0.03, ramp: { at: 0, width: 0.5, unit: 'Anteil Häuser ohne gemeinsame Flucht' }, needs: [], derived: true, title: 'Häuser teilen Fluchten untereinander oder mit der Straße (kein Streuen)' },
   { id: 'C11', group: 'C', tier: 'S2', weight: 0.03, needs: [], derived: true, title: 'Grundstück gleichmäßig nutzen: kein Bereich weiter als 25 m von Häusern, außer im gefassten Hof (Jury 15.12.2026)' },
   { id: 'C10', group: 'C', tier: 'S2', weight: 0.02, needs: [], derived: true, title: 'Güte der Mitte: je gefasster und kompakter der größte Raum, desto besser (stetig, entscheidet unter sonst gleichen Ensembles)' },
+  { id: 'C12', group: 'C', tier: 'S2', weight: 0.04, ramp: { at: 0, width: 0.5, unit: 'Anteil des Mittagsschattens über der Mitte des Hauptfreiraums' }, needs: [], derived: true, title: 'Mitte besonnt: Bauten südlich des Hauptfreiraums nicht höher, als seine Tiefe trägt (Freiraumjury 15.12.2026, R1)' },
   { id: 'E10', group: 'E', tier: 'S1', weight: 0.03, needs: [], derived: true, title: 'Bauteile an der Grenze parallel oder stirnseitig, keine Keile (Jury 15.12.2026)' },
   { id: 'E11', group: 'E', tier: 'S1', weight: 0.03, needs: [], derived: true, title: 'Fugen zwischen Häusern 0 (angebaut) oder ≥ 12 m, keine Schlitze (Jury 15.12.2026)' },
   { id: 'E12', group: 'E', tier: 'S1', weight: 0.03, needs: [], derived: true, title: 'keine Schlucht: parallele Längsseiten zweier Häuser mindestens Traufhöhe auseinander (Jury 15.12.2026)' },
@@ -588,7 +589,7 @@ export function withSite<T>(ctx: SiteContext | null, priority: keyof typeof GROU
 export function spaceBound(): number {
   const c = ACTIVE;
   if (!c) return 0;
-  return ['C1', 'C2', 'C4', 'C5', 'C6', 'C8', 'C10', 'C11'].filter((id) => c.active.includes(id)).reduce((s, id) => s + RULE.get(id)!.weight * ACTIVE_FACTORS[RULE.get(id)!.group], 0);
+  return ['C1', 'C2', 'C4', 'C5', 'C6', 'C8', 'C10', 'C11', 'C12'].filter((id) => c.active.includes(id)).reduce((s, id) => s + RULE.get(id)!.weight * ACTIVE_FACTORS[RULE.get(id)!.group], 0);
 }
 
 /** obere Schranke aller S1-Glieder (für das Sparen in `scorePass`): ein Layout, das ohne sie schon um mehr schlechter ist, verliert */
@@ -1234,6 +1235,23 @@ export function siteSpace(buildings: readonly SiteBuilding[], floors: readonly n
   }
   if (lenS > 0) add('C6', ramp('C6', lenBlocked / lenS));
 
+  // C12 Mitte besonnt (Freiraumjury 15.12.2026, R1): drei Strahlen aus der Mitte des Hauptfreiraums zur Sonne (Mittag und ±45 min am
+  // 21. März); ein Bau, dessen Schatten über die Mitte reicht, kostet nach dem Anteil, um den er zu hoch ist
+  if (g.centre && c.active.includes('C12')) {
+    const tanA = Math.tan((c.sun.altitude * Math.PI) / 180);
+    const west = { x: c.sun.south.y, y: -c.sun.south.x };
+    let worst = 0;
+    for (const sa of [-0.2, 0, 0.2]) {
+      const d = norm(add2(c.sun.south, mul(west, sa)));
+      for (const p of parts) {
+        const t = rayHit(g.centre, d, p.q);
+        if (!(t < Infinity) || t <= 0) continue;
+        const reach = p.H / tanA;
+        if (reach > t) worst = Math.max(worst, (reach - t) / reach);
+      }
+    }
+    add('C12', ramp('C12', worst));
+  }
   // C5 hoher Bau südlich des Freiraums
   if (g.centre && buildings.length > 1) {
     const lo = Math.min(...floors), hi = Math.max(...floors);
