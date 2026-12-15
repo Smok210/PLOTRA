@@ -354,7 +354,7 @@ export function freiraumPlan(
         fire.push([far]);
         // Aufstellfläche 7 × 12 m vor der fernen Fassade (Bewegungsfläche), auf freier Fläche
         // nur Flächen, die über eine befahrbare Fläche (≥ 3,5 m breit, im Grundstück) oder einen Durchgang von der Straße erreichbar sind
-        { const reach = fireReach(); let best = -1, bd = Infinity; for (let k = 0; k < N; k++) { if (!reach[k] || dB[k] < 3.5 || dB[k] > 9 || dE[k] < 3.5) continue; const d = Math.hypot(at(k).x - far.x, at(k).y - far.y); if (d < bd) { bd = d; best = k; } } if (best >= 0 && bd < 25) fireArea.push(at(best)); else fireNo.push(far); }
+        { const reach = fireReach(); let best = -1, bd = Infinity; for (let k = 0; k < N; k++) { if (!reach[k] || dB[k] < 3.5 || dB[k] > 9 || dE[k] < 6.5) continue; const d = Math.hypot(at(k).x - far.x, at(k).y - far.y); if (d < bd) { bd = d; best = k; } } if (best >= 0 && bd < 25) fireArea.push(at(best)); else fireNo.push(far); }
       }
     }
   }
@@ -399,18 +399,32 @@ export function freiraumPlan(
     const hub = play ? play.c : (() => { let b = -1; for (let k = 0; k < N; k++) if (label[k] === mitteId && (b < 0 || dB[k] > dB[b])) b = k; return at(b); })();
     // Gemeinschaftsfläche 10 × 6 m an der sonnigsten Seite des Spielplatzes
     if (play) for (const [dx, dy] of [[0, -1], [1, 0], [-1, 0], [0, 1]]) { const c = { x: play.c.x + dx * (play.r + 7), y: play.c.y + dy * (play.r + 5) }; const i = Math.floor((c.x - x0) / cell), j = Math.floor((c.y - y0) / cell); const k = j * nx + i; if (k >= 0 && k < N && g[k] === 1 && dB[k] >= 6 && dE[k] >= 4 && sunH[k] >= 2) { terrace = { c, w: 10, h: 6 }; break; } }
-    const hi = Math.floor((hub.x - x0) / cell), hj = Math.floor((hub.y - y0) / cell);
-    const src = hj * nx + hi;
-    const par2 = new Int32Array(N).fill(-2);
-    if (src >= 0 && src < N) {
-      par2[src] = -1;
-      const q = [src];
-      for (let h = 0; h < q.length; h++) { const k = q[h], i = k % nx; for (const m of [i > 0 ? k - 1 : -1, i < nx - 1 ? k + 1 : -1, k - nx, k + nx]) if (m >= 0 && m < N && par2[m] === -2 && !blocked(m)) { par2[m] = k; q.push(m); } }
-      const targets: number[] = [];
-      for (const pa of paths) { const e = pa[pa.length - 1]; const i = Math.floor((e.x - x0) / cell), j = Math.floor((e.y - y0) / cell); targets.push(j * nx + i); }
-      const doors: P[] = [];
-      for (let k = 0; k < N; k++) if (g[k] === 1 && !garden[k] && dB[k] >= 1 && dB[k] <= 3 && (kindAt(k) === 'mitte' || kindAt(k) === 'rand') && doorCell(at(k))) { const p = at(k); if (doors.every((d) => Math.hypot(d.x - p.x, d.y - p.y) > 8)) { doors.push(p); targets.push(k); } }
-      for (const t of targets) { if (t < 0 || t >= N || par2[t] === -2) continue; const pa: P[] = []; for (let k = t; k >= 0; k = par2[k]) pa.push(at(k)); if (pa.length > 2) hofWege.push(pa); }
+    // Netz als Baum (Jury: kein Stich je Tür, Weg tangential am Spielplatz): Start ist der Ring um den Spielplatz bzw. die
+    // Mitte; jedes Ziel (nach Entfernung) wird mit dem kürzesten Weg an das bestehende Netz angehängt
+    const net = new Uint8Array(N);
+    const nb = (k: number) => { const i = k % nx; return [i > 0 ? k - 1 : -1, i < nx - 1 ? k + 1 : -1, k - nx, k + nx]; };
+    const inPlay = (k: number) => !!play && Math.hypot(at(k).x - play.c.x, at(k).y - play.c.y) < play.r + 1.5;
+    for (let k = 0; k < N; k++) { if (blocked(k) || inPlay(k)) continue; const d = play ? Math.hypot(at(k).x - play.c.x, at(k).y - play.c.y) - play.r : Math.hypot(at(k).x - hub.x, at(k).y - hub.y); if (play ? d >= 1.5 && d < 2.5 : d < 1) net[k] = 1; }
+    if (play) { const ring: P[] = []; for (let t = 0; t <= 64; t++) { const w = (t / 64) * 2 * Math.PI; ring.push({ x: play.c.x + Math.cos(w) * (play.r + 2), y: play.c.y + Math.sin(w) * (play.r + 2) }); } hofWege.push(ring); }
+    const targets: number[] = [];
+    for (const pa of paths) { const e = pa[pa.length - 1]; const i = Math.floor((e.x - x0) / cell), j = Math.floor((e.y - y0) / cell); targets.push(j * nx + i); }
+    const doorTargets: number[] = [];
+    const doors: P[] = [];
+    for (let k = 0; k < N; k++) if (g[k] === 1 && !garden[k] && dB[k] >= 1 && dB[k] <= 3 && (kindAt(k) === 'mitte' || kindAt(k) === 'rand') && doorCell(at(k))) { const p = at(k); if (doors.every((d) => Math.hypot(d.x - p.x, d.y - p.y) > 8)) { doors.push(p); doorTargets.push(k); } }
+    const dist = (k: number) => Math.hypot(at(k).x - hub.x, at(k).y - hub.y);
+    const order = [...targets.sort((u, v) => dist(u) - dist(v)), ...doorTargets.sort((u, v) => dist(u) - dist(v))];
+    for (const t of order) {
+      if (t < 0 || t >= N || blocked(t) || inPlay(t)) continue;
+      // nahe am Netz: kurzer Anschluss reicht, kein eigener Weg
+      const par3 = new Int32Array(N).fill(-2);
+      par3[t] = -1;
+      const q = [t];
+      let hit = -1;
+      for (let h = 0; h < q.length && hit < 0; h++) { const k = q[h]; if (net[k]) { hit = k; break; } for (const m of nb(k)) if (m >= 0 && m < N && par3[m] === -2 && !blocked(m) && !inPlay(m)) { par3[m] = k; q.push(m); } }
+      if (hit < 0) continue;
+      const pa: P[] = [];
+      for (let k = hit; k >= 0; k = par3[k]) { pa.push(at(k)); for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const m = k + dj * nx + di; if (m >= 0 && m < N) net[m] = 1; } }
+      if (pa.length > 2) hofWege.push(pa);
     }
   }
   const uses = { gardens, play: play ? Math.PI * play.r * play.r : 0, trees: trees.length, units, bins: svc.filter((x) => x.kind === 'muell').length, binsIn: indoorBins.length, bikes: 2 * units, fire: fire.length, fireOk: fireArea.length, hofWege: hofWege.length, terrace: terrace ? 60 : 0, swale: swales.reduce((t, w) => t + Math.PI * w.rx * w.ry, 0), swaleNeed: 0.1 * roof };
