@@ -970,6 +970,124 @@ function ringFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: number
   return out;
 }
 
+/**
+ * Knickfigur (Jury 15.12.2026, Streifen mit Straßenknick): an einem Knick zweier Straßenkanten (135–225°, aus- oder einspringend) ein Eckbau,
+ * der beiden Fluchten folgt (Gehrung, Außenecke = Knick der bebaubaren Fläche), beidseits Riegel bündig in der Flucht, dazwischen
+ * Fugen von zwei Abstandsflächen (mindestens 12 m). Der Eckbau als Akzent ein Geschoss höher oder gleich hoch.
+ */
+function knickFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: number }[] {
+  const any = inp.allowed.point || inp.allowed.slab || inp.allowed.L || !!inp.allowed.U;
+  if (any && !inp.allowed.slab) return [];
+  const out: { houses: EnsembleHouse[]; gfa: number }[] = [];
+  if (inp.site.edges.filter((e) => e.kind === 'street').length < 2) return out;
+  for (let f = inp.lo; f <= inp.hi; f++) {
+    const d = inp.setback(H(inp, f));
+    const raw = inp.areaFor(d, true);
+    if (!raw || raw.length < 4) continue;
+    const a = ensureCCW(raw);
+    const n = a.length;
+    const streetOf = (k: number) => {
+      const m = mul(add(a[k], a[(k + 1) % n]), 0.5);
+      let best = -1, bd = d + 3;
+      inp.site.edges.forEach((e, i) => {
+        if (e.kind !== 'street') return;
+        const x = distPointSegment(m, e.a, e.b);
+        if (x < bd) { bd = x; best = i; }
+      });
+      return best;
+    };
+    for (let i = 0; i < n; i++) {
+      const k0 = (i - 1 + n) % n, k1 = i;
+      const s0 = streetOf(k0), s1 = streetOf(k1);
+      if (s0 < 0 || s1 < 0 || s0 === s1) continue;
+      const ang = interiorAngle(a[k0], a[i], a[(i + 1) % n]);
+      if (ang < 135 || ang > 225 || Math.abs(ang - 180) < 5) continue;
+      const K = a[i];
+      const e0 = norm(sub(a[k0], K)), e1 = norm(sub(a[(i + 1) % n], K)); // vom Knick weg
+      const L0max = dist(a[k0], K), L1max = dist(a[(i + 1) % n], K);
+      // innen: links der Kantenrichtung (CCW) – für Kante k0 (a[k0] → K) ist das links von −e0, für Kante k1 links von e1
+      const n0 = { x: e0.y, y: -e0.x }, n1 = { x: -e1.y, y: e1.x };
+      const w = inp.depth;
+      // innerer Gehrungspunkt: Schnitt der um w versetzten Fluchten
+      const p0 = add(K, mul(n0, w)), p1 = add(K, mul(n1, w));
+      const den = e0.x * e1.y - e0.y * e1.x;
+      if (Math.abs(den) < 1e-6) continue;
+      const t = ((p1.x - p0.x) * e1.y - (p1.y - p0.y) * e1.x) / den;
+      const M = add(p0, mul(e0, t));
+      const rect = (o: V, e: V, nn: V, s0v: number, s1v: number): V[] => ensureCCW([add(o, mul(e, s0v)), add(o, mul(e, s1v)), add(add(o, mul(e, s1v)), mul(nn, w)), add(add(o, mul(e, s0v)), mul(nn, w))]);
+      const roleOf = (si: number) => {
+        const e = inp.site.edges[si];
+        return { kind: 'street' as const, id: `strasse${si}`, deg: e.dirDeg, at: mul(add(e.a, e.b), 0.5), edge: { a: e.a, b: e.b, half: e.half, normal: e.normal } };
+      };
+      // Fuge 0 (Straßenrand durchgehend, Häuser stoßen an) oder zwei Abstandsflächen
+      for (const gap of [Math.max(12, 2 * d), 0])
+      for (const Lk of [14, 18, 24, 30]) {
+        if (Lk + 4 > L0max || Lk + 4 > L1max) continue;
+        // Eckbau: zwei Schenkel ab dem Knick, Gehrung zwischen K (außen) und M (innen)
+        const qa = ensureCCW([add(K, mul(e0, Lk)), K, M, add(add(K, mul(e0, Lk)), mul(n0, w))]);
+        const qb = ensureCCW([K, add(K, mul(e1, Lk)), add(add(K, mul(e1, Lk)), mul(n1, w)), M]);
+        const cArea = polygonArea(qa) + polygonArea(qb);
+        const fitMemo = new Map<string, number>();
+        const fit = (e: V, nn: V, Lmax: number, W: number) => {
+          const key = `${e.x.toFixed(3)},${W}`;
+          const hit = fitMemo.get(key);
+          if (hit !== undefined) return hit;
+          let R = Math.max(0, Lmax - Lk - gap);
+          for (; R >= SLAB_MIN; R -= 1) {
+            const q = rect(K, e, nn, Lk + gap, Lk + gap + R);
+            const end = Lk + gap + R;
+            const wq = W ? ensureCCW([add(K, add(mul(e, end - w), mul(nn, w))), add(K, add(mul(e, end), mul(nn, w))), add(K, add(mul(e, end), mul(nn, w + W))), add(K, add(mul(e, end - w), mul(nn, w + W)))]) : null;
+            if (polygonInside(q, a, 0.2) && (!wq || polygonInside(wq, a, 0.2))) break;
+          }
+          const r = R >= SLAB_MIN ? R : 0;
+          fitMemo.set(key, r);
+          return r;
+        };
+        // Endflügel rechtwinklig nach innen am freien Ende der Riegel (U um den Knick, Jury 15.12.), 0 = ohne
+        for (const [W0, W1] of [[0, 0], [0, 14], [14, 0], [14, 14], [0, 20], [20, 0], [20, 20]] as const)
+        for (const up of [1, 0]) {
+          const fK = Math.min(inp.hi, f + up);
+          const rest = (inp.target - cArea * fK) / f - (W0 + W1) * w;
+          if (rest < SLAB_MIN * w) continue;
+          // Riegel beidseits nach verfügbarer Länge: so lang, wie Riegel samt Flügel in der Fläche liegen (schräge Grenzen am Ende)
+          const av0 = fit(e0, n0, L0max, W0), av1 = fit(e1, n1, L1max, W1);
+          const tot = av0 + av1;
+          if (tot <= 0) continue;
+          if (tot * w < rest * 0.98) continue;
+          let R0 = (rest / w) * (av0 / tot), R1 = (rest / w) * (av1 / tot);
+          // zu kurze Seite weglassen, die andere übernimmt
+          if (R0 < SLAB_MIN) { R1 += R0; R0 = 0; }
+          if (R1 < SLAB_MIN) { R0 += R1; R1 = 0; }
+          // was auf einer Seite nicht passt, geht auf die andere
+          if (R0 > av0) { R1 += R0 - av0; R0 = av0; }
+          if (R1 > av1) { R0 += R1 - av1; R1 = av1; }
+          if (R0 > av0 + 0.5 || R1 > av1 + 0.5 || (R0 && R0 < SLAB_MIN) || (R1 && R1 < SLAB_MIN)) continue;
+          if ((W0 && R0 < w + 6) || (W1 && R1 < w + 6)) continue;
+          const bars: { q: V[]; si: number; wing?: V[]; line: V[] }[] = [];
+          const wingAt = (e: V, nn: V, end: number, W: number) => ensureCCW([add(K, add(mul(e, end - w), mul(nn, w))), add(K, add(mul(e, end), mul(nn, w))), add(K, add(mul(e, end), mul(nn, w + W))), add(K, add(mul(e, end - w), mul(nn, w + W)))]);
+          const at = (e: V, nn: V, u: number, v: number) => add(K, add(mul(e, u), mul(nn, v)));
+          const line = (e: V, nn: V, R: number, W: number) => (W ? [at(e, nn, Lk + gap, w / 2), at(e, nn, Lk + gap + R - w / 2, w / 2), at(e, nn, Lk + gap + R - w / 2, w + W)] : [at(e, nn, Lk + gap, w / 2), at(e, nn, Lk + gap + R, w / 2)]);
+          if (R0) bars.push({ q: rect(K, e0, n0, Lk + gap, Lk + gap + R0), si: s0, wing: W0 ? wingAt(e0, n0, Lk + gap + R0, W0) : undefined, line: line(e0, n0, R0, W0) });
+          if (R1) bars.push({ q: rect(K, e1, n1, Lk + gap, Lk + gap + R1), si: s1, wing: W1 ? wingAt(e1, n1, Lk + gap + R1, W1) : undefined, line: line(e1, n1, R1, W1) });
+          const all = [qa, qb, ...bars.flatMap((b) => (b.wing ? [b.q, b.wing] : [b.q]))];
+          if (!all.every((q) => polygonInside(q, a, 0.2))) continue;
+          if (all.some((q) => inp.trees.some((tr) => pointInPolygon(tr, q)))) continue;
+          const mid = (p: V, q: V) => mul(add(p, q), 0.5);
+          const houses: EnsembleHouse[] = [
+            { kind: 'L', bars: [qa, qb], points: [add(K, add(mul(e0, Lk), mul(n0, w / 2))), mid(K, M), add(K, add(mul(e1, Lk), mul(n1, w / 2)))], widths: [w, w], area: cArea, role: { kind: 'street', id: `knick@${K.x.toFixed(0)},${K.y.toFixed(0)}`, deg: inp.site.edges[s0].dirDeg, at: K }, floors: fK },
+            ...bars.map((b): EnsembleHouse => b.wing
+              ? { kind: 'L', bars: [b.q, b.wing], points: b.line, widths: [w, w], area: polygonArea(b.q) + polygonArea(b.wing), role: roleOf(b.si), floors: f }
+              : { kind: 'slab', bars: [b.q], points: b.line, widths: [w], area: polygonArea(b.q), role: roleOf(b.si), floors: f }),
+          ];
+          const gfa = houses.reduce((s, h) => s + h.area * h.floors, 0);
+          if (Math.abs(gfa - inp.target) <= inp.target * TARGET_SOFT) out.push({ houses, gfa });
+        }
+      }
+    }
+  }
+  return out;
+}
+
 function rowFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: number }[] {
   const any = inp.allowed.point || inp.allowed.slab || inp.allowed.L || !!inp.allowed.U;
   if (any && !inp.allowed.slab) return [];
@@ -1687,7 +1805,7 @@ export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): 
     push(s.houses, s.gfa);
   }
   // offener Block aus Winkeln (§12.14) und Blockschluss zwischen Brandwänden (§12.17): geometrisch gesetzt
-  for (const v of [...blockFigures(inp), ...closureFigures(inp), ...rowFigures(inp), ...ringFigures(inp), ...headArmFigures(inp)]) {
+  for (const v of [...blockFigures(inp), ...closureFigures(inp), ...rowFigures(inp), ...ringFigures(inp), ...headArmFigures(inp), ...knickFigures(inp)]) {
     const { score, detail } = scoreBuildings(inp, v.houses.map(asSiteBuilding), v.houses.map((h) => h.floors), v.gfa, false);
     finals.push({ houses: v.houses, gfa: v.gfa, score, detail });
   }
