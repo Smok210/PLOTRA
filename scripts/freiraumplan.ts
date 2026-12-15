@@ -807,7 +807,7 @@ export function freiraumPlan(
           if (sc > bs) { bs = sc; best = k; }
         }
       }
-      if (best < 0) { if (cap > 30) { cap /= 2; continue; } break; }
+      if (best < 0) { if (cap > 15) { cap /= 2; continue; } break; }
       swales.push({ c: at(best), rx, ry });
       left -= A;
     }
@@ -821,7 +821,7 @@ export function freiraumPlan(
     const blocked = (k: number) => g[k] !== 1 || garden[k] || swales.some((w) => Math.hypot(at(k).x - w.c.x, at(k).y - w.c.y) < w.rx + 0.5);
     const hub = play ? play.c : (() => { let b = -1; for (let k = 0; k < N; k++) if (label[k] === mitteId && (b < 0 || dB[k] > dB[b])) b = k; return at(b); })();
     // Gemeinschaftsfläche 10 × 6 m an der sonnigsten Seite des Spielplatzes
-    if (play) for (const [dx, dy] of [[0, -1], [1, 0], [-1, 0], [0, 1]]) { const c = { x: play.c.x + dx * (play.r + 7), y: play.c.y + dy * (play.r + 5) }; const i = Math.floor((c.x - x0) / cell), j = Math.floor((c.y - y0) / cell); const k = j * nx + i; if (k >= 0 && k < N && g[k] === 1 && dB[k] >= 6 && dE[k] >= 4 && sunH[k] >= 2) { terrace = { c, w: 10, h: 6 }; break; } }
+    if (play) for (const [dx, dy] of [[0, -1], [1, 0], [-1, 0], [0, 1]]) { const c = { x: play.c.x + dx * (play.r + 7), y: play.c.y + dy * (play.r + 5) }; const i = Math.floor((c.x - x0) / cell), j = Math.floor((c.y - y0) / cell); if (i < 0 || j < 0 || i >= nx || j >= ny) continue; const k = j * nx + i; const inside = [[-5, -3], [5, -3], [-5, 3], [5, 3]].every(([ex, ey]) => { const m = cellOf({ x: c.x + ex, y: c.y + ey }); return m >= 0 && g[m] === 1 && !paved[m]; }); if (inside && g[k] === 1 && dB[k] >= 6 && dE[k] >= 4 && sunH[k] >= 2) { terrace = { c, w: 10, h: 6 }; break; } }
     // Netz als Baum (Jury: kein Stich je Tür, Weg tangential am Spielplatz): Start ist der Ring um den Spielplatz bzw. die
     // Mitte; jedes Ziel (nach Entfernung) wird mit dem kürzesten Weg an das bestehende Netz angehängt
     const net = new Uint8Array(N);
@@ -861,7 +861,26 @@ export function freiraumPlan(
   const uses = { gardens, play: play ? Math.PI * play.r * play.r : 0, trees: trees.length, units, bins: svc.filter((x) => x.kind === 'muell').length, binsIn: indoorBins.length, bikes: 2 * units, fire: fire.length, fireOk: fireArea.length, hofWege: hofWege.length, terrace: terrace ? 60 : 0, swale: swales.reduce((t, w) => t + Math.PI * w.rx * w.ry, 0), swaleNeed: 0.1 * roof };
 
   // Zeichnung
-  const pad = 14, head = 18, W = nx * cell + 2 * pad, Hh = ny * cell + 2 * pad + 40 + head;
+  const keptIdea = ideaTrees.filter((t) => trees.includes(t)).length;
+  // Mindestausstattung (Jury B, Runde 2): die Idee heißt nur so, wenn ihre Elemente gesetzt sind
+  if (ideaKind === 'hain' && keptIdea < 12) {
+    ideaTitle = ideaTitle.replace('Hain mit Lichtung', 'Schattenhof');
+    ideaText.splice(0, 2, `Die Mitte liegt überwiegend im Schatten der Häuser und ist zu klein für einen Hain (${keptIdea} Baum/Bäume). Statt Rasen ein Schattengarten`, 'aus Farnen und Waldstauden mit Bänken; Spiel liegt auf der besonnten Stelle. Der kühle Hof ist im Sommer eine Qualität.');
+  }
+  if (ideaKind === 'allee') {
+    const L = ideaPaths[0] ? ideaPaths[0].pts.reduce((t, p, i, a) => (i ? t + Math.hypot(p.x - a[i - 1].x, p.y - a[i - 1].y) : 0), 0) : 0;
+    if (keptIdea < 0.7 * 2 * Math.floor(L / 10)) {
+      ideaTitle = ideaTitle.replace('Hofallee', 'Hofweg');
+      ideaText.splice(0, 2, `Ein Hofweg von ${fmt0(L)} m folgt der Richtung der Bebauung durch die Mitte; ${keptIdea} Bäume begleiten ihn, Wiese zu beiden Seiten.`, 'Spiel und Gemeinschaft liegen als Inseln am Weg.');
+    }
+  }
+  // kleine Mitte: kein Raster, sondern ein Obsthain (ehrlich zählen, Jury: Text darf nicht mehr versprechen als der Plan)
+  for (let i = 0; i < ideaText.length; i++) ideaText[i] = keptIdea >= 10 ? ideaText[i].replace('{BAEUME}', String(keptIdea)) : ideaText[i].replace('{BAEUME} Obstbäume im 12-m-Raster rings um eine freie Festwiese', `ein Obsthain aus ${keptIdea} Bäumen am Rand einer freien Festwiese`);
+  // Leittext auf Planbreite umbrechen
+  const pad = 14, W = nx * cell + 2 * pad, fsH = Math.min(3, W / 70), maxC = Math.max(30, Math.floor((W - 2 * pad) / (fsH * 0.95 * 0.47)));
+  const headLines: string[] = [];
+  for (const t of ideaText) { let line = ''; for (const w of t.split(' ')) { if (line && (line + ' ' + w).length > maxC) { headLines.push(line); line = w; } else line = line ? line + ' ' + w : w; } if (line) headLines.push(line); }
+  const head = Math.max(18, fsH * 1.6 + headLines.length * fsH * 1.3 + 2), Hh = ny * cell + 2 * pad + 40 + head;
   const X = (x: number) => (x - x0 + pad).toFixed(1), Y = (y: number) => (ny * cell - (y - y0) + pad + head).toFixed(1);
   const pts = (q: P[]) => q.map((p) => `${X(p.x)},${Y(p.y)}`).join(' ');
   const FILL: Record<string, string> = { mitte: '#6fa86a', rand: '#a9cf8f', vorzone: '#d9d2c1', rest: '#e9efe2' };
@@ -939,24 +958,9 @@ export function freiraumPlan(
       Object.entries(FILL).map(([k, c], i) => `<rect x="${i * 34}" y="0" width="4" height="3" fill="${c}"/><text x="${i * 34 + 5}" y="2.6" font-size="2.6">${NAME[k]}</text>`).join('') +
       `<line x1="${4 * 34 + 8}" y1="3" x2="${4 * 34 + 12}" y2="0" stroke="#556" stroke-width="0.3"/><text x="${4 * 34 + 13}" y="2.6" font-size="2.6">unter 2 h Sonne (21.3.)</text><rect x="${5 * 34 + 8}" y="0" width="4" height="3" fill="#c9b87a"/><text x="${5 * 34 + 13}" y="2.6" font-size="2.6">Mietergarten</text><circle cx="${6 * 34 + 10}" cy="1.5" r="1.5" fill="#3f7a3a"/><text x="${6 * 34 + 13}" y="2.6" font-size="2.6">Baum</text></g>`,
   );
-  const keptIdea = ideaTrees.filter((t) => trees.includes(t)).length;
-  // Mindestausstattung (Jury B, Runde 2): die Idee heißt nur so, wenn ihre Elemente gesetzt sind
-  if (ideaKind === 'hain' && keptIdea < 12) {
-    ideaTitle = ideaTitle.replace('Hain mit Lichtung', 'Schattenhof');
-    ideaText.splice(0, 2, `Die Mitte liegt überwiegend im Schatten der Häuser und ist zu klein für einen Hain (${keptIdea} Baum/Bäume). Statt Rasen ein Schattengarten`, 'aus Farnen und Waldstauden mit Bänken; Spiel liegt auf der besonnten Stelle. Der kühle Hof ist im Sommer eine Qualität.');
-  }
-  if (ideaKind === 'allee') {
-    const L = ideaPaths[0] ? ideaPaths[0].pts.reduce((t, p, i, a) => (i ? t + Math.hypot(p.x - a[i - 1].x, p.y - a[i - 1].y) : 0), 0) : 0;
-    if (keptIdea < 0.7 * 2 * Math.floor(L / 10)) {
-      ideaTitle = ideaTitle.replace('Hofallee', 'Hofweg');
-      ideaText.splice(0, 2, `Ein Hofweg von ${fmt0(L)} m folgt der Richtung der Bebauung durch die Mitte; ${keptIdea} Bäume begleiten ihn, Wiese zu beiden Seiten.`, 'Spiel und Gemeinschaft liegen als Inseln am Weg.');
-    }
-  }
-  // kleine Mitte: kein Raster, sondern ein Obsthain (ehrlich zählen, Jury: Text darf nicht mehr versprechen als der Plan)
-  for (let i = 0; i < ideaText.length; i++) ideaText[i] = keptIdea >= 10 ? ideaText[i].replace('{BAEUME}', String(keptIdea)) : ideaText[i].replace('{BAEUME} Obstbäume im 12-m-Raster rings um eine freie Festwiese', `ein Obsthain aus ${keptIdea} Bäumen am Rand einer freien Festwiese`);
-  out.push(`<rect x="0" y="0" width="${W.toFixed(1)}" height="${(pad - 2 + fs * 1.6 + ideaText.length * fs * 1.3).toFixed(1)}" fill="#fff" fill-opacity="0.92"/>`);
+  out.push(`<rect x="0" y="0" width="${W.toFixed(1)}" height="${(pad - 2 + fs * 1.6 + headLines.length * fs * 1.3).toFixed(1)}" fill="#fff" fill-opacity="0.92"/>`);
   out.push(`<text x="${pad}" y="${(pad - 2).toFixed(1)}" font-size="${(fs * 1.5).toFixed(2)}" font-family="serif" font-weight="bold" fill="#3a2a10">Leitidee: ${ideaTitle}</text>`);
-  ideaText.forEach((t, i) => out.push(`<text x="${pad}" y="${(pad - 2 + fs * 1.6 + i * fs * 1.3).toFixed(1)}" font-size="${(fs * 0.95).toFixed(2)}" font-family="serif" font-style="italic" fill="#3a2a10">${t}</text>`));
+  headLines.forEach((t, i) => out.push(`<text x="${pad}" y="${(pad - 2 + fs * 1.6 + i * fs * 1.3).toFixed(1)}" font-size="${(fs * 0.95).toFixed(2)}" font-family="serif" font-style="italic" fill="#3a2a10">${t}</text>`));
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${(W * 5).toFixed(0)}" height="${(Hh * 5).toFixed(0)}" viewBox="0 0 ${W.toFixed(1)} ${Hh.toFixed(1)}"><rect width="100%" height="100%" fill="#fff"/>${out.join('')}</svg>`;
   return { spaces, svg, free, zoneArea, access, uses, idea: { kind: ideaKind, title: ideaTitle, text: ideaText } };
 }
