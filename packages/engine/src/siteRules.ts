@@ -48,7 +48,7 @@ export const SITE_RULES: readonly SiteRule[] = [
   { id: 'A6', group: 'A', tier: 'S1', weight: 0.01, needs: [], title: 'mehrere Hochpunkte an den Rand, Binnenraum frei' },
   { id: 'A7', group: 'A', tier: 'S3', weight: 0, needs: [], title: 'kein Dauerschatten auf Spielflächen und Plätze' },
   { id: 'A8', group: 'A', tier: 'S1', weight: 0.02, needs: [], title: 'keine radiale Ausrichtung auf einen Hochpunkt' },
-  { id: 'B1', group: 'B', tier: 'S1', weight: 0.08, ramp: { at: 0.15, width: 0.3, unit: 'ungefasster Anteil der Straßenlänge' }, needs: ['street'], title: 'Haupt-/Lärmstraße als klare Kante fassen' },
+  { id: 'B1', group: 'B', tier: 'S1', weight: 0.08, ramp: { at: 0.2, width: 0.3, unit: 'ungefasster Anteil der Straßenlänge' }, needs: ['street'], title: 'Haupt-/Lärmstraße als klare Kante fassen' },
   { id: 'B2', group: 'B', tier: 'S1', weight: 0.01, needs: ['green'], title: 'zum Grün öffnen, aber nicht ausfransen' },
   { id: 'B3', group: 'B', tier: 'S1', weight: 0, needs: ['street'], title: 'offener Block: eigenständige Häuser an der Flucht, Fugen ≥ Abstandsfläche' },
   { id: 'B4', group: 'B', tier: 'S2', weight: 0.01, needs: [], title: 'Fugen mit Ziel (Wunschlinie, Sichtachse)' },

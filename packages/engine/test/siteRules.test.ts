@@ -21,8 +21,8 @@ describe('Regeltabelle', () => {
     for (const r of SITE_RULES) if (r.ramp) expect(r.ramp.width).toBeGreaterThan(0);
     const b1 = SITE_RULES.find((r) => r.id === 'B1')!;
     // ab einem Viertel ungefasster Straßenlänge (Schärfung, §11.15), voll ab 70 %
-    expect(rampOf(b1, 0.15)).toBe(0);
-    expect(rampOf(b1, 0.3)).toBeCloseTo(0.5);
+    expect(rampOf(b1, 0.2)).toBe(0);
+    expect(rampOf(b1, 0.35)).toBeCloseTo(0.5);
     expect(rampOf(b1, 2)).toBe(1);
   });
 });
