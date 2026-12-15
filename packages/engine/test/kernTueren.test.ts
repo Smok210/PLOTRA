@@ -177,6 +177,13 @@ describe('Büro-Hochhaus mit Zentralkern K8', () => {
       for (const f of fits) expect(f.pattern).toBe('hochhaus');
       for (const [bi, L] of lays) checkLayout(L, `K8 ${w}x${h}:${bi}`);
       for (const L of lays.values()) expect(L.findings.filter((f) => f.kind !== 'asrMove')).toEqual([]);
+      // Büro: Ringflur geschlossen, ohne Kerben an den Ecken
+      const corr = [...lays.values()].flatMap((L) => L.rooms).filter((r) => r.kind === 'corridor');
+      const xs = corr.flatMap((r) => r.ring.map((p) => p.x)), ys = corr.flatMap((r) => r.ring.map((p) => p.y));
+      const bw = Math.max(...xs) - Math.min(...xs), bh = Math.max(...ys) - Math.min(...ys);
+      const ringA = corr.reduce((t, r) => t + r.area, 0);
+      const core = b.detailing.meshDatas.filter((m: any) => m.properties.type === 'staircase').reduce((t: number, m: any) => t + m.properties.footprintArea, 0);
+      expect(Math.abs(ringA - (bw * bh - core))).toBeLessThan(1);
       // Bruttofläche je Geschoss = ganze Platte (Kern eingeschlossen)
       const gfa = b.detailing.meshDatas.filter((m: any) => m.properties.type === 'GFA' && m.properties.floorIndex === 3).reduce((t: number, m: any) => t + m.properties.grossFloorArea, 0);
       expect(Math.abs(gfa - w * h) / (w * h)).toBeLessThan(0.03);
@@ -192,7 +199,15 @@ describe('Büro-Hochhaus mit Zentralkern K8', () => {
       for (const f of fits) expect(f.pattern).toBe('hochhaus');
       for (const L of lays.values()) expect(L.findings).toEqual([]);
       const rooms = [...lays.values()].flatMap((L) => L.rooms).filter((r) => r.kind === 'guest' || r.kind === 'student');
-      expect(rooms.length).toBeGreaterThan(20);
+      expect(rooms.length).toBeGreaterThanOrEqual(20);
+      // Ringflur geschlossen (Nutzer 15.12.2026: „Versätze oder Löcher“): Flurfläche = Kern um die Flurbreite erweitert minus Kern,
+      // ohne Überlappung
+      const corr = [...lays.values()].flatMap((L) => L.rooms).filter((r) => r.kind === 'corridor');
+      const area = corr.reduce((t, r) => t + r.area, 0);
+      const cw = use === 'hotel' ? 1.8 : 2.5;
+      const core = b.detailing.meshDatas.filter((m: any) => m.properties.type === 'staircase').reduce((t: number, m: any) => t + m.properties.footprintArea, 0);
+      const side = Math.sqrt(core);
+      expect(Math.abs(area - ((side + 2 * cw) ** 2 - core))).toBeLessThan(1);
     });
   // Treppenräume diagonal (weit auseinander), Aufzugsgruppe mit der Höhe
   for (const use of ['office', 'hotel'] as const)

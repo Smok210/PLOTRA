@@ -1028,6 +1028,12 @@ function jointCorridors(corr: Map<number, V[][]>): void {
       const simple = (q: V[]) => { const c = (i: number) => cross(sub(q[(i + 1) % 4]!, q[i]!), sub(q[(i + 2) % 4]!, q[(i + 1) % 4]!)); const s0 = Math.sign(c(0)); return [1, 2, 3].every((i) => Math.sign(c(i)) === s0 || Math.abs(c(i)) < 1e-6); };
       const q = simple(q1) ? q1 : simple(q2) ? q2 : null;
       if (!q || areaOf(q) < 0.05 || areaOf(q) > 10) continue;
+      // Zwickel schon Flur (rechtwinkliger Stoß, Ringflur am Zentralkern): die Stücke berühren sich, kein Dreieck darüber
+      // (Nutzer 15.12.2026: „Versätze oder Löcher in den Fluren“)
+      const PQ = (r: readonly V[]): [number, number][][] => [r.map((v) => [Math.round(v.x * 1e4) / 1e4, Math.round(v.y * 1e4) / 1e4] as [number, number])];
+      let open = 1;
+      try { open = mpArea(polygonClipping.difference(PQ(ccw(q)), ...halls.map((h) => PQ(h.q)) as [[number, number][][], ...[number, number][][][]])); } catch { open = 1; }
+      if (open < 0.05) continue;
       done.add(key);
       corr.set(e1.h.b, [...(corr.get(e1.h.b) ?? []), ccw(q)]);
     }
