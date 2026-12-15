@@ -65,6 +65,9 @@ function parkingDeck(poly: readonly V[], floor: number, floors: number): OfficeL
     const sx = c0[0] === x0 ? 1 : -1;
     let q: V[] | null = null;
     for (let s = 0; s <= 12 && !q; s += 0.25) { const t = f.rect(c0[0] + sx * s, c0[1] + sx * s, c0[2], c0[3]); if (inside(t, P)) q = t; }
+    // runde und stark schiefe Umrisse: zusätzlich quer nach innen (diagonal zur Mitte)
+    const sy = c0[2] === y0 ? 1 : -1;
+    for (let s = 0.5; s <= Math.min(L, D) / 2 && !q; s += 0.5) for (let u = 0; u <= s && !q; u += 0.5) { const t = f.rect(c0[0] + sx * s, c0[1] + sx * s, c0[2] + sy * u, c0[3] + sy * u); if (inside(t, P)) q = t; }
     if (!q) continue;
     if (cores.some((o) => Math.hypot(centroidOf(q!).x - centroidOf(o).x, centroidOf(q!).y - centroidOf(o).y) < 30)) continue;
     cores.push(q);
@@ -150,7 +153,9 @@ function strips(poly: readonly V[], kind: Exclude<VolumeKind, 'parking'>, floor:
   const side: { depth: number; parts: [string, string, number][] } | null =
     kind === 'technical' ? (L >= 10 ? { depth: Math.min(4, L * 0.3), parts: [['Schaltraum', 'TECHNIK', 1]] } : null)
     : kind === 'datacenter' ? (L >= 24 ? { depth: 8, parts: [['Elektro/USV', 'TECHNIK', 0.5], ['Kälte', 'TECHNIK', 0.3], ['Leitwarte', 'BUERO', 0.2]] } : null)
-    : L >= 24 && D >= 10 ? { depth: 6, parts: [['Büro', 'BUERO', 0.35], ['Sozialraum', 'NEBENRAUM', 0.3], ['Umkleide', 'NEBENRAUM', 0.2], ['WC', 'WC', 0.15]] } : null;
+    : L >= 24 && D >= 10 ? { depth: 6, parts: [['Büro', 'BUERO', 0.35], ['Sozialraum', 'NEBENRAUM', 0.3], ['Umkleide', 'NEBENRAUM', 0.2], ['WC', 'WC', 0.15]] }
+    // kleinere oder schiefe Hallen (T, Keil): wenigstens Sozialraum und WC (ArbStättV), Streifen nach der Länge
+    : polygonArea(P) >= 250 && L >= 14 && D >= 6 ? { depth: Math.min(5, L * 0.25), parts: [['Sozialraum', 'NEBENRAUM', 0.6], ['WC', 'WC', 0.4]] } : null;
   const big = (n: number) => f.rect(x0 - 1, x0 + n, y0 - 1, y1 + 1);
   const rest = (n: number) => f.rect(x0 + n, x1 + 1, y0 - 1, y1 + 1);
   const rooms: OfficeRoom[] = [];
@@ -167,9 +172,13 @@ function strips(poly: readonly V[], kind: Exclude<VolumeKind, 'parking'>, floor:
   const main = add(mainRing, MAIN[kind]![0], MAIN[kind]![1], 0, kind !== 'technical');
   if (!main) return null;
   if (side) {
-    let yy = y0;
+    // Streifen nach seiner tatsächlichen Länge teilen (T, Keil, Rundbau: nur ein Teil der Stirnseite liegt im Umriss)
+    const stripPts = clipPolygon([...P], big(side.depth)).map((p) => rotate(p, -f.ang));
+    const sy0 = stripPts.length ? Math.max(y0, Math.min(...stripPts.map((p) => p.y))) : y0;
+    const sy1 = stripPts.length ? Math.min(y1, Math.max(...stripPts.map((p) => p.y))) : y1;
+    let yy = sy0;
     side.parts.forEach(([name, ra, share], i) => {
-      const y2 = i === side.parts.length - 1 ? y1 + 1 : yy + (y1 - y0) * share;
+      const y2 = i === side.parts.length - 1 ? y1 + 1 : yy + (sy1 - sy0) * share;
       const ring = clipPolygon(clipPolygon([...P], big(side.depth)), f.rect(x0 - 1, x0 + side.depth + 0.001, i === 0 ? y0 - 1 : yy, y2));
       const r = add(ring, name, ra, 100 + i, ra === 'BUERO');
       if (r) {
@@ -192,6 +201,16 @@ function strips(poly: readonly V[], kind: Exclude<VolumeKind, 'parking'>, floor:
   const FURN: Record<string, [string, number, number][]> = { Büro: [['schreibtisch', 1.6, 0.8], ['schreibtisch', 1.6, 0.8], ['regal', 1.2, 0.4]], WC: [['wc', 0.4, 0.6], ['waschtisch', 0.6, 0.45]], Sozialraum: [['kuechenzeile', 2.4, 0.6], ['esstisch', 1.6, 0.9]], Umkleide: [['einbauschrank', 2.0, 0.5]], Leitwarte: [['schreibtisch', 1.6, 0.8]] };
   for (const r of rooms) for (const [t, w, d] of FURN[r.name ?? ''] ?? []) placeAlongWalls(r.ring, furniture, doors, windows, t, w, d, 0.8);
   if (kind === 'logistics' || kind === 'datacenter') rackRows(main, f, side?.depth ?? 0, kind, furniture);
+  // Technik: Anlagenblöcke (Lüftung/Heizung/Speicher) in Reihen mit Wartungsgang; Schaltraum: Schaltschränke an der Wand
+  if (kind === 'technical') {
+    grid(main, f, side?.depth ?? 0, { type: 'anlage', w: 2.4, d: 1.6, gapX: 1.2, gapY: 1.2, edge: 1.0 }, furniture);
+    for (const r of rooms) if (r.name === 'Schaltraum') for (let i = 0; i < 6; i++) placeAlongWalls(r.ring, furniture, doors, windows, 'schaltschrank', 0.8, 0.6, 1.2);
+  }
+  // Produktion: Maschinen im Raster mit Fahrgängen, Werkbänke an den Wänden
+  if (kind === 'production') {
+    grid(main, f, side?.depth ?? 0, { type: 'maschine', w: 4.0, d: 2.5, gapX: 3.0, gapY: 2.5, edge: 2.5 }, furniture);
+    for (let i = 0; i < 6; i++) placeAlongWalls(main, furniture, doors, windows, 'werkbank', 2.0, 0.8, 1.0);
+  }
   const walls = planarWalls(rooms, [{ quad: P.map(rp), facade: P.map((_, i) => i) }], [], [], doors);
   return { rooms, walls, doors, windows, furniture, findings: [], workplaces: 0 };
 }
@@ -207,6 +226,19 @@ function rackRows(ring: readonly V[], f: ReturnType<typeof frameOf>, sideDepth: 
       if (!q.every((p) => pointInPolygon(p, ring as V[]))) continue;
       const back = mid(q[0]!, q[3]!), e = dirOf(q[3]!, q[0]!);
       furniture.push({ type: kind === 'logistics' ? 'regal' : 'serverrack', back: rp(back), rotation: Math.round((Math.atan2(e.y, e.x) * 180) / Math.PI * 100) / 100, w: len, d: depth, at: rp(centroidOf(q)) });
+    }
+  }
+}
+
+/** gleichmäßiges Raster von Einbauten (Technik, Produktion) im Hauptraum; nur Stücke, die ganz im Raum liegen */
+function grid(ring: readonly V[], f: ReturnType<typeof frameOf>, sideDepth: number, g: { type: string; w: number; d: number; gapX: number; gapY: number; edge: number }, furniture: OfficeFurniture[]) {
+  const { x0, x1, y0, y1 } = f;
+  for (let x = x0 + sideDepth + g.edge; x + g.w <= x1 - g.edge; x += g.w + g.gapX) {
+    for (let y = y0 + g.edge; y + g.d <= y1 - g.edge; y += g.d + g.gapY) {
+      const q = [f.back({ x, y }), f.back({ x: x + g.w, y }), f.back({ x: x + g.w, y: y + g.d }), f.back({ x, y: y + g.d })];
+      if (!q.every((p) => pointInPolygon(p, ring as V[]))) continue;
+      const e = dirOf(q[0]!, q[1]!);
+      furniture.push({ type: g.type, back: rp(mid(q[0]!, q[1]!)), rotation: Math.round((Math.atan2(e.y, e.x) * 180) / Math.PI * 100) / 100, w: g.w, d: g.d, at: rp(centroidOf(q)) });
     }
   }
 }
