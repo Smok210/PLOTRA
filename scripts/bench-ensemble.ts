@@ -29,6 +29,13 @@ const CASES: { name: string; zone: any; ctx: any[] }[] = [
   { name: 'fuenfeck', zone: zone([{ x: 0, y: 0 }, { x: 95, y: -10 }, { x: 120, y: 50 }, { x: 60, y: 95 }, { x: -10, y: 60 }], [8, 0, 6, 0, 0]), ctx: [] },
   { name: 'parallelogramm', zone: zone([{ x: 0, y: 0 }, { x: 110, y: 0 }, { x: 145, y: 75 }, { x: 35, y: 75 }], [8, 0, 6, 0]), ctx: [] },
   { name: 'lang-quer', zone: zone(R(170, 45), [8, 0, 0, 0]), ctx: [...row(-85, 85, 30, 12, 'n')] },
+  // Prüffälle ohne Abstimmung (15.12.2026): neue Formen, an denen die Regeln nie geeicht wurden
+  { name: 'sechseck', zone: zone([{ x: 0, y: 0 }, { x: 70, y: -12 }, { x: 125, y: 20 }, { x: 115, y: 80 }, { x: 45, y: 100 }, { x: -15, y: 55 }], [8, 6, 0, 0, 0, 0]), ctx: [] },
+  { name: 'u-foermig', zone: zone([{ x: 0, y: 0 }, { x: 120, y: 0 }, { x: 120, y: 90 }, { x: 80, y: 90 }, { x: 80, y: 45 }, { x: 40, y: 45 }, { x: 40, y: 90 }, { x: 0, y: 90 }], [8, 0, 0, 0, 0, 0, 0, 0]), ctx: [box(45, 60, 30, 12, 9, 'm')] },
+  { name: 'raute', zone: zone([{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 150, y: 85 }, { x: 50, y: 85 }], [8, 0, 0, 6]), ctx: [] },
+  { name: 'rund', zone: zone(Array.from({ length: 10 }, (_, i) => ({ x: 55 * Math.cos((i * Math.PI) / 5 - Math.PI / 2), y: 55 * Math.sin((i * Math.PI) / 5 - Math.PI / 2) })), [8, 0, 0, 0, 0, 0, 0, 0, 0, 0]), ctx: [] },
+  { name: 'streifen', zone: zone(R(200, 32), [8, 0, 0, 0]), ctx: [...row(-100, 100, 28, 10, 'n')] },
+  { name: 'eck-schief', zone: zone([{ x: 0, y: 0 }, { x: 95, y: 0 }, { x: 70, y: 80 }, { x: -5, y: 70 }], [8, 6, 0, 0]), ctx: [...row(-5, 70, 85, 15, 'n'), box(-40, 0, 25, 60, 12, 'w')] },
 ];
 const inputs = { setbackRules: { enabled: true, factor: 0.4, minDepth: 3 }, targetFloorAreaRatio: 1.6, averageNumberOfFloorsMin: 3, averageNumberOfFloorsMax: 7 };
 type Run = { name: string; zone: any; ctx: any[]; req?: any };

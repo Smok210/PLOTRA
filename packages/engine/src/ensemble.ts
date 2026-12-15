@@ -451,7 +451,12 @@ function blockFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: numbe
       return inp.site.edges.some((e) => e.kind === 'street' && distPointSegment(m, e.a, e.b) < d + 3 && Math.abs(norm180(dg) - norm180(e.dirDeg)) % 180 < 5);
     };
     // Straßenblock (Jury 15.12.2026, lang-quer): beide Enden einer langen Straßenkante, nach hinten offen
-    for (const i of cs) if (isCorner[(i + 1) % n] && dist(a[i], a[(i + 1) % n]) > 2 * SLAB_MAX && onStreet(a[i], a[(i + 1) % n])) runs.push([i, (i + 1) % n]);
+    // Kopfecke (Streifen an der Straße, 15.12.2026): ein rechter Winkel braucht nur LEG_MIN + halbe Tiefe am kurzen Schenkel
+    const isHead = a.map((p, i) => {
+      const ang = interiorAngle(a[(i - 1 + n) % n], p, a[(i + 1) % n]);
+      return ang >= CORNER_MIN_DEG && ang <= 120 && Math.min(dist(a[(i - 1 + n) % n], p), dist(p, a[(i + 1) % n])) >= LEG_MIN + inp.depth / 2 + 1;
+    });
+    for (let i = 0; i < n; i++) if (isHead[i] && isHead[(i + 1) % n] && dist(a[i], a[(i + 1) % n]) > 2 * SLAB_MAX && onStreet(a[i], a[(i + 1) % n])) runs.push([i, (i + 1) % n]);
     // kürzen: alle Schenkel gleich, oder nur die abseits der Straßen (Straßenecke bleibt fest, der Block öffnet sich nach hinten)
     for (const run of runs) for (const open of [0.75, 1]) for (const keepStreet of [false, true]) for (const mode of ['gap', 'closed', 'streets'] as const) {
       // gap: Fugen zwischen den Winkeln; closed: geschlossen; streets: nur an Straßen geschlossen, zum Nachbarn mit Fuge
@@ -471,7 +476,7 @@ function blockFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: numbe
           const leg = (len: number, shared: boolean, wall: boolean, street: boolean) =>
             // geschlossen (midGap 0): an geteilten Kanten bis 2 × SLAB_MAX + SLAB_MIN stoßen die Winkel in der Mitte aneinander
             // (darüber passt ein Mittelriegel; dazwischen bliebe eine Lücke)
-            wall || (shared && (len - G) / 2 < LEG_MIN) || (shut(street) && shared && len / 2 < SLAB_MAX + SLAB_MIN / 2) ? (shared ? len / 2 : len) : Math.max(Math.min(BLOCK_LEG, shared ? (len - G) / 2 : open * len - G / 2), Math.min(SLAB_MAX, shared ? (len - G) / 2 : open * len - G / 2) * (keepStreet && street ? 1 : scale));
+            wall || (shared && (len - G) / 2 < LEG_MIN) || (shut(street) && shared && len / 2 < SLAB_MAX + SLAB_MIN / 2) || (!shared && open * len - G / 2 < LEG_MIN + inp.depth / 2) ? (shared ? len / 2 : len) : Math.max(Math.min(BLOCK_LEG, shared ? (len - G) / 2 : open * len - G / 2), Math.min(SLAB_MAX, shared ? (len - G) / 2 : open * len - G / 2) * (keepStreet && street ? 1 : scale));
           const h = cornerFigure(inp, P, nx, pv, leg(dist(P, nx), inRun(i + 1), fw(nx), onStreet(P, nx)), leg(dist(P, pv), inRun(i - 1), fw(pv), onStreet(P, pv)));
           if (!h) return null;
           const Z = inp.zone.reduce((m, z) => (dist(z, P) < dist(m, P) ? z : m));
