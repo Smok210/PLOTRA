@@ -950,6 +950,13 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
       const d = sub(b, a), L = len(d), t = dot(sub(p, a), d) / (L || 1);
       return Math.abs(cross(unit(d), sub(p, a))) < 0.05 && t >= CORE_DOOR / 2 - 0.05 && t <= L - CORE_DOOR / 2 + 0.05;
     });
+  // Splitter (Stirnreste unter 0,7 m Breite bzw. ohne Fläche, Prüfung 16.12.2026): entfallen, sonst doppelte Wandlinien und Leerräume
+  for (let i = rooms.length - 1; i >= 0; i--) {
+    const r = rooms[i]!;
+    const longest = Math.max(...r.ring.map((q, j) => len(sub(r.ring[(j + 1) % r.ring.length]!, q))));
+    const narrow = longest > 0 ? r.area / longest : 0;
+    if (r.area < 0.3 || (r.kind !== 'corridor' && r.workplaces === 0 && narrow < 0.7 && r.area < 3)) rooms.splice(i, 1);
+  }
   const coreDoors = (c: readonly V[], spans: readonly [V, V][] | null): Map<number, Cand> => {
     const best = new Map<number, Cand>();
     for (let k = 0; k < c.length; k++) {
@@ -973,6 +980,8 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
         const r = rooms[ri]!;
         // nie aus dem Treppenraum in WC, Teeküche, Kopierraum, Lager oder Technik (Nutzer 15.12.2026: Kerntüren nur zu Flur bzw. Arbeitsfläche)
         if (r.kind === 'wc' || r.kind === 'kitchen' || r.kind === 'copy' || r.kind === 'storage' || r.kind === 'bath' || r.kind === 'service') continue;
+        // Einzel-/Doppelbüro nur, wenn die Einheit keinen eigenen Flur hat (Kleinsteinheit); sonst erreicht sie den Kern über ihren Flur
+        if ((r.kind === 'single' || r.kind === 'double' || r.kind === 'meeting') && rooms.some((x) => x.kind === 'corridor' && x.unit === r.unit)) continue;
         // schmale Reststreifen (Skelettbau: Zone zwischen Kern und Plattenkante unter 2 m) taugen nicht als Vorraum; größere Räume vorziehen
         const longest = Math.max(...r.ring.map((q, j) => len(sub(r.ring[(j + 1) % r.ring.length]!, q))));
         const narrow = longest > 0 && r.area / longest < 2 ? -4 : 0;
