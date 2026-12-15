@@ -65,3 +65,22 @@ describe('Büro-Erdgeschoss mit Foyer', () => {
       expect([...officeBlockLayouts(b.detailing.meshDatas as never, 1).values()].flatMap((L) => L.rooms).some((x) => x.kind === 'lobby')).toBe(false);
     });
 });
+
+// Vieleck (16.12.2026): Ring um einen Lichthof ≥ 12 m (courtyardRing courtMin), höchstens drei Ecken je Lauf (skeletonRun); kleiner
+// als der Ring mit Lichthof: Zeilen. Alle Räume erreichbar, Arbeitsplätze vorhanden, Möbel nicht im Flur.
+describe('Büro auf Vielecken', () => {
+  const ngon = (n: number, r: number) => Array.from({ length: n }, (_, k) => ({ x: r * Math.cos((2 * Math.PI * k) / n), y: r * Math.sin((2 * Math.PI * k) / n) }));
+  for (const [name, poly] of [['Fünfeck Ø 48', ngon(5, 24)], ['Sechseck Ø 40', ngon(6, 20)], ['Sechseck Ø 48', ngon(6, 24)], ['Achteck Ø 44', ngon(8, 22)]] as const)
+    it(name, () => {
+      const b0 = { id: 'b', type: 'building', footprint: { type: 'polygon', polygon: poly }, detailing: { type: 'basic', floors: Array.from({ length: 4 }, (_, i) => ({ height: i === 0 ? 4.5 : 3.5, functionId: 'office' })), niaToGfaRatio: 0.75 }, transformation: { position: { x: 0, y: 0, z: 0 }, rotation: 0 }, targets: { targetUnitDistribution: structuredClone(DEFAULT_UNIT_DISTRIBUTION) }, properties: { isLocked: false, isVisible: true } };
+      const r = regenerateBuilding({ building: b0, blockPlanGenerationParamsList: [], options: { changedParameter: 'reference_line', editedFootprint: { type: 'polygon', polygon: poly } } } as never) as { plotraObjects: { type: string; detailing: { meshDatas: unknown[] } }[] };
+      let ap = 0;
+      for (const b of r.plotraObjects.filter((o) => o.type === 'building'))
+        for (const [, L] of officeBlockLayouts(b.detailing.meshDatas as never, 1)) {
+          ap += L.workplaces;
+          expect(unreachableRooms(L), 'erreichbar').toEqual([]);
+          for (const x of L.furniture) expect(L.rooms.find((rm) => pointInRing(x.at, rm.ring))?.kind, `${x.type} nicht im Flur`).not.toBe('corridor');
+        }
+      expect(ap).toBeGreaterThan(15);
+    });
+});

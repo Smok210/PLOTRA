@@ -300,13 +300,19 @@ export function skeletonRun(pts: V[], closed: boolean, width: number, gables = {
   if (!closed) runs.push({ pts: ring, ws: Array.from({ length: sides }, (_, k) => wOf(k)), start: gables.start, end: gables.end });
   else {
     if (n < 3) return null;
-    const b = Math.floor(n / 2);
     const mid = (k: number): V => ({ x: (ring[k % n]!.x + ring[(k + 1) % n]!.x) / 2, y: (ring[k % n]!.y + ring[(k + 1) % n]!.y) / 2 });
-    const A = mid(0), B = mid(b);
-    runs.push(
-      { pts: [A, ...ring.slice(1, b + 1), B], ws: [wOf(0), ...Array.from({ length: b - 1 }, (_, i) => wOf(i + 1)), wOf(b)], start: false, end: false },
-      { pts: [B, ...ring.slice(b + 1), ring[0]!, A], ws: [wOf(b), ...Array.from({ length: n - b - 1 }, (_, i) => wOf(b + 1 + i)), wOf(0)], start: false, end: false },
-    );
+    // höchstens drei Ecken je Lauf (16.12.2026: Achteck/Rundbau mit vier Ecken je Hälfte ergab überlappende Kerne und Knotenflure):
+    // Ring an den Mitten der Seiten cuts[0], cuts[1], … geteilt, gleichmäßig verteilt
+    const parts = Math.max(2, Math.ceil(n / 3));
+    const cuts = Array.from({ length: parts }, (_, i) => Math.round((i * n) / parts));
+    for (let i = 0; i < parts; i++) {
+      const c0 = cuts[i]!, c1 = i + 1 < parts ? cuts[i + 1]! : n;
+      const pts: V[] = [mid(c0)];
+      const ws: number[] = [wOf(c0)];
+      for (let k = c0 + 1; k <= c1; k++) { pts.push(ring[k % n]!); ws.push(wOf(k)); }
+      pts.push(mid(c1));
+      runs.push({ pts, ws, start: false, end: false });
+    }
   }
   return runs.map((r) => {
     let L = 0;

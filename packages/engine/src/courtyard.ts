@@ -36,19 +36,21 @@ function simplify(P: V[], n: number): V[] {
 }
 
 /** Ring-Mittellinie (geschlossen, erster Punkt am Ende wiederholt) und Tiefe, oder null, wenn kein Hof von COURT_MIN entsteht */
-export function courtyardRing(poly: V[]): PolylineFootprint | null {
+export function courtyardRing(poly: V[], o: { courtMin?: number } = {}): PolylineFootprint | null {
   let P = ensureCCW(poly);
   // kurze Kanten (Rundbau) zusammenfassen
   if (P.length > MAX_VERTICES) P = simplify(P, MAX_VERTICES);
+  // Büro (Dok. 121, Lichthof 12–24 m): breiterer Hof; Mindesttiefe 11 m bleibt
+  const courtMin = o.courtMin ?? COURT_MIN;
   for (const d of DEPTHS) {
-    // Hof: Umriss um d nach innen; mindestens COURT_MIN breit (um weitere COURT_MIN/2 versetzt besteht er noch)
+    // Hof: Umriss um d nach innen; mindestens courtMin breit (um weitere courtMin/2 versetzt besteht er noch)
     const court = insetPolygon(P, d);
-    if (!court || court.polygon.length < 3 || !insetPolygon(court.polygon, COURT_MIN / 2)) continue;
+    if (!court || court.polygon.length < 3 || !insetPolygon(court.polygon, courtMin / 2)) continue;
     const mid = insetPolygon(P, d / 2);
     if (!mid || mid.polygon.length < 3) continue;
     const C = mid.polygon;
     if (C.some((p, i) => dist(p, C[(i + 1) % C.length]!) < MIN_LEG)) continue;
-    if (polygonArea(court.polygon) < COURT_MIN * COURT_MIN) continue;
+    if (polygonArea(court.polygon) < courtMin * courtMin) continue;
     const pts = [...C, C[0]!].map((p) => ({ x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000 }));
     return { type: 'polyline', points: pts, width: d, alignment: 'center' };
   }

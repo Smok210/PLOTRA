@@ -3271,7 +3271,9 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
     };
     // Hofhaus (courtyard.ts, Nutzer 11.12.2026): kompakter Umriss, zu tief für Wohnungen ohne Hof – geschlossener Ring entlang des Umrisses
     const ringResult = (): ComputeResult | null => {
-      const ring = courtyardRing(polyIn);
+      // Büro ohne Wohngeschosse: Lichthof ≥ 12 m (ASR A3.4 Sichtverbindung, Dok. 121) – ein 6-m-Schacht taugt nicht als Hof
+      const officeOnly = b.detailing?.type === 'basic' && (b.detailing.floors ?? []).length > 0 && (b.detailing.floors ?? []).every((f) => !hasDwellings(f.functionId) && (!!officeSpec(f.functionId) || f.functionId === 'commercial')) && (b.detailing.floors ?? []).some((f) => !!officeSpec(f.functionId));
+      const ring = courtyardRing(polyIn, officeOnly ? { courtMin: 12 } : {});
       // am Verbund angeschlossen: jede Sehne zum Nachbarteil liegt im gebauten Streifen der Linie (Rechteck je Segment, nicht über
       // das Ende hinaus)
       const attached = (fp: PolylineFootprint, closed = false): boolean =>

@@ -1119,6 +1119,27 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     for (let i = 0; i < rooms.length && !added; i++) if (!got.has(i)) added = tryLink(i, (o) => !quiet.has(o.kind));
     if (!added) break;
   }
+  // Splitter am Flurende (Vieleck-Ecken, 16.12.2026: Dreiecke < 2 m² zwischen Flur und Zone ohne Tür) gehören zum Flur
+  const got0 = reach();
+  rooms.forEach((r, i) => {
+    if (r.kind === 'corridor' || r.area >= 2 || got0.has(i)) return;
+    if (!rooms.some((o) => o.kind === 'corridor' && sharedLen(r.ring, o.ring) >= 0.3)) return;
+    r.kind = 'corridor';
+    r.workplaces = 0;
+    r.window = false;
+  });
+  // was danach noch unerreichbar und kleiner als 1 m² ist (Zwickel an der Fuge zum Nachbarabschnitt): entfällt
+  {
+    const got1 = reach();
+    for (let i = rooms.length - 1; i >= 0; i--) {
+      if (got1.has(i) || rooms[i]!.area >= 1 || rooms[i]!.workplaces) continue;
+      rooms.splice(i, 1);
+      for (let k = findings.length - 1; k >= 0; k--) {
+        if (findings[k]!.room === i) findings.splice(k, 1);
+        else if (findings[k]!.room > i) findings[k]!.room--;
+      }
+    }
+  }
   const reached = reach();
   // Mieteinheiten ohne Flur und ohne Kern (Zonenplan N2: noCore) – eigener Befund, ihre Räume zählen nicht als unerreichbar
   const coreless = new Set([...new Set(rooms.map((r) => r.unit))].filter((u) => !rooms.some((r, i) => r.unit === u && reached.has(i))));
@@ -1641,4 +1662,23 @@ export function clipToOutline(quad: readonly V[], outline: readonly V[]): V[] | 
   const P = (u: number, v: number) => rp(add(o, add(mul(ex, u), mul(ey, v))));
   const u0 = Math.min(...us), u1 = Math.max(...us), v0 = Math.min(...vs), v1 = Math.max(...vs);
   return (u1 - u0) * (v1 - v0) < 2 ? null : [P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1)];
+}
+
+/** Länge der gemeinsamen (kollinearen) Kantenstücke zweier Ringe */
+function sharedLen(A: readonly V[], B: readonly V[]): number {
+  let tot = 0;
+  for (let i = 0; i < A.length; i++) {
+    const a0 = A[i]!, a1 = A[(i + 1) % A.length]!;
+    const e = sub(a1, a0), L = len(e);
+    if (L < 1e-6) continue;
+    const d = mul(e, 1 / L);
+    for (let j = 0; j < B.length; j++) {
+      const b0 = B[j]!, b1 = B[(j + 1) % B.length]!;
+      const c0 = d.x * (b0.y - a0.y) - d.y * (b0.x - a0.x), c1 = d.x * (b1.y - a0.y) - d.y * (b1.x - a0.x);
+      if (Math.abs(c0) > 0.05 || Math.abs(c1) > 0.05) continue;
+      const s0 = dot(sub(b0, a0), d), s1 = dot(sub(b1, a0), d);
+      tot += Math.max(0, Math.min(L, Math.max(s0, s1)) - Math.max(0, Math.min(s0, s1)));
+    }
+  }
+  return tot;
 }
