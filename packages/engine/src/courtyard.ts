@@ -455,3 +455,38 @@ export function pieceWings(pieces: V[][], d: number): { a: V; b: V; joints: { st
   const r = (v: V): V => ({ x: Math.round(v.x * 1000) / 1000, y: Math.round(v.y * 1000) / 1000 });
   return lines.map((l) => ({ a: r(l.a), b: r(l.b), joints: l.joints, covered: l.covered.map((c) => ({ a: r(c.a), b: r(c.b) })) }));
 }
+
+/**
+ * Kleiner kompakter Umriss ohne Wohnungen (Rundbau/Vieleck Ø 22–26, unabhängige Prüfung 15.12.2026): Büro, Hotel und Wohnheim haben keine
+ * Kreuzteilung um einen Mittelkern – ein Riegel quer durch den Umriss mit schrägen Giebeln. Je Kantenrichtung und Tiefe ein Streifen
+ * durch die Mitte, als Viereck im Streifen und Linie (Deckung ≥ 0,8); Ergebnis nach Fläche, die größte zuerst.
+ */
+export function compactBars(poly: V[], depths: readonly number[] = [17, 16.5, 15.5, 14, 13]): PolylineFootprint[] {
+  const P = ensureCCW(poly);
+  const dirs: V[] = [];
+  for (let i = 0; i < P.length; i++) {
+    const e = sub(P[(i + 1) % P.length]!, P[i]!);
+    if (Math.hypot(e.x, e.y) < 1) continue;
+    const d = norm(e);
+    if (!dirs.some((q) => Math.abs(dot(q, d)) > Math.cos((5 * Math.PI) / 180))) dirs.push(d);
+  }
+  const BIG = 1e3;
+  const out: { fp: PolylineFootprint; area: number }[] = [];
+  for (const u of dirs.slice(0, 12)) {
+    const n = { x: -u.y, y: u.x };
+    const proj = P.map((p) => dot(p, n));
+    const c = (Math.min(...proj) + Math.max(...proj)) / 2;
+    for (const d of depths) {
+      const a = c - d / 2, b = c + d / 2;
+      const band = [add(mul(u, -BIG), mul(n, a)), add(mul(u, BIG), mul(n, a)), add(mul(u, BIG), mul(n, b)), add(mul(u, -BIG), mul(n, b))];
+      const strip0 = cleanPolygon(clipPolygon(P, band));
+      if (strip0.length < 3) continue;
+      const strip = strip0.length > 4 ? simplifyInside(strip0, 4, 0.2) : strip0;
+      const l = polygonToLine(strip, { minIou: 0.8 });
+      if (!l || l.footprint.points.length !== 2) continue;
+      out.push({ fp: l.footprint, area: polygonArea(lineOutline(l.footprint)) });
+      break;
+    }
+  }
+  return out.sort((x, y) => y.area - x.area).map((x) => x.fp);
+}

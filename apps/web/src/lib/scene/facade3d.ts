@@ -2348,6 +2348,8 @@ export interface FacadeOptions {
   office?: boolean;
   /** Hotel/Wohnheim (Dok. 121): Achsraster je Zimmerachse, Lochfenster ohne Balkone */
   lodging?: { axis: number };
+  /** Hotel/Wohnheim (unabhängige Prüfung 15.12.2026): Fenster aus den Zimmergrundrissen je Abschnitt statt der festen Achse */
+  lodgingWindows?: (blockIndex: number) => readonly { at: PtM; dir: PtM; width: number }[] | undefined;
   /** genutztes Dachgeschoss je Abschnitt (null = Gebäude ohne Abschnitte): Dachdreiecke und Fensterart (attic.ts atticWindowsRoof) */
   attic?: (blockIndex: number | null) => FacadeBlockInput['attic'] | null | undefined;
 }
@@ -2422,6 +2424,42 @@ export function proxyLayout(edges: readonly [PtM, PtM][], seed: string, opts: { 
   return { outline: [], openings, freisitze, cores, galleries: [], facadeEdges: faces.filter((f) => f.L >= 1.2).map((f) => ({ a: f.a, b: f.b, n: f.n })), source: 'variant' };
 }
 
+/**
+ * Hotel/Wohnheim (Dok. 121, unabhängige Prüfung 15.12.2026): Lochfenster dort, wo der Zimmergrundriss (lodgingBlockLayouts) sie setzt –
+ * barrierefreie Zimmer und Suiten mit breiterer Achse stimmen so mit der Fassade überein. Je Fenster die nächste Außenfläche (≤ 0,6 m),
+ * Eingang in der Mitte der längsten Fläche; null ohne Fenster (dann das Achsraster).
+ */
+export function roomWindowLayout(edges: readonly [PtM, PtM][], windows: readonly { at: PtM; dir: PtM; width: number }[]): FacadeLayout | null {
+  const faces = facesOf(edges).filter((f) => f.L >= 1.2);
+  if (!faces.length || !windows.length) return null;
+  const openings: FacadeOpening[] = [];
+  const onFace = (f: VolFace, q: PtM): { t: number; d: number } => {
+    const v = sub(q, f.a);
+    const t = v.x * f.u.x + v.y * f.u.y;
+    return { t, d: Math.abs(v.x * f.n.x + v.y * f.n.y) };
+  };
+  for (const w of windows) {
+    let best: { f: VolFace; t: number; d: number } | null = null;
+    for (const f of faces) {
+      const o = onFace(f, w.at);
+      if (o.t < -0.05 || o.t > f.L + 0.05 || o.d > 0.6) continue;
+      if (!best || o.d < best.d) best = { f, ...o };
+    }
+    if (!best) continue;
+    const half = Math.min(w.width, best.f.L - 0.4) / 2;
+    if (half < 0.25) continue;
+    const t = Math.max(half + 0.1, Math.min(best.f.L - half - 0.1, best.t));
+    openings.push({ kind: 'window', a: add(best.f.a, best.f.u, t - half), b: add(best.f.a, best.f.u, t + half), n: best.f.n, sill: 0.9, height: 1.5 });
+  }
+  if (!openings.length) return null;
+  const longest = faces.reduce((m, f) => (f.L > m.L ? f : m), faces[0]!);
+  const c = longest.L / 2;
+  const cores: FacadeCoreFace[] = [{ a: add(longest.a, longest.u, c - 0.8), b: add(longest.a, longest.u, c + 0.8), n: longest.n }];
+  // Fenster im Eingang entfallen
+  const kept = openings.filter((o) => o.n !== longest.n || Math.abs(len(sub(o.a, longest.a)) - c) > 1.4 && Math.abs(len(sub(o.b, longest.a)) - c) > 1.4);
+  return { outline: [], openings: kept, freisitze: [], cores, galleries: [], facadeEdges: faces.map((f) => ({ a: f.a, b: f.b, n: f.n })), source: 'variant' };
+}
+
 /** Bürobau ohne Grundriss (Dok. 121): Glasfeld je 1,35-m-Modul (1,25 m Glas, Brüstung 15 cm), Eingang in der Mitte der längsten Fläche */
 export const OFFICE_MODULE = 1.35;
 function officeProxyLayout(faces: VolFace[]): FacadeLayout | null {
@@ -2474,6 +2512,10 @@ export function buildingFacade(blocks: readonly Block[], plans: readonly { block
       if (!edges.length) edges = l.outline.map((q, i) => [q, l.outline[(i + 1) % l.outline.length]!] as [PtM, PtM]);
     }
     // ohne Grundriss: Achsraster (Proxy-Fassade) statt geschlossener Wandschicht
+    if (!layout && opt.proxy !== false && edges.length && opt.lodgingWindows) {
+      layout = roomWindowLayout(edges, opt.lodgingWindows(bi) ?? []);
+      if (layout) any = true;
+    }
     if (!layout && opt.proxy !== false && edges.length) {
       layout = proxyLayout(edges, `${opt.seed ?? ''}#${bi}`, opt.lodging ? { bay: opt.lodging.axis, balconyShare: 0 } : { office: opt.office });
       if (layout) any = true;

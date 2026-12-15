@@ -1210,7 +1210,10 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
   // Restflächen ohne Möbel (Dok. 121 §17, tiefe Geschossplatten aus gezeichneten L/T/U): schmaler als 1,80 m → Verkehrsfläche; Besprechung
   // unter 2,40 m → Lager; sonst Kommunikationsfläche mit Stehtisch bzw. Ablage an einer freien Wand
   for (const r of rooms) {
-    if (r.workplaces || !['open', 'kombi', 'meeting'].includes(r.kind) || furniture.some((m) => pointInRing(m.at, r.ring))) continue;
+    if (r.workplaces || furniture.some((m) => pointInRing(m.at, r.ring))) continue;
+    // Zellensplitter ohne Arbeitsplatz (kleiner Riegel im Achteck, 2,9 m²): Lager
+    if ((r.kind === 'single' || r.kind === 'double') && r.area < 8) { r.kind = 'storage'; r.name = 'Lager'; continue; }
+    if (!['open', 'kombi', 'meeting'].includes(r.kind)) continue;
     const longest = Math.max(...r.ring.map((p, k) => Math.hypot(r.ring[(k + 1) % r.ring.length]!.x - p.x, r.ring[(k + 1) % r.ring.length]!.y - p.y)));
     const narrow = r.area / Math.max(1e-6, longest);
     if (narrow < 1.8) { r.kind = 'corridor'; delete r.name; continue; }

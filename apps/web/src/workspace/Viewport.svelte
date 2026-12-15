@@ -87,7 +87,7 @@
   import { toast as uiToast } from '../lib/stores/ui';
   import { useDrag, USE_MIME, endUseDrag } from '../lib/workspace/useDrag.svelte';
   import { floorUsesOf, useOf } from '@plotra/engine/uses';
-  import { isOfficeBuilding, lodgingFacadeOf } from '../lib/scene/officeFacade';
+  import { isOfficeBuilding, lodgingFacadeOf, lodgingWindowsOf } from '../lib/scene/officeFacade';
   import { OFFICE_DEFAULT_ORDER } from '../lib/scene/facadeOrders';
 
   interface Props {
@@ -757,7 +757,7 @@
       if (meshes === undefined) {
         const st = stackParts(o as any);
         if (d.type === 'detailed') {
-          meshes = buildingFacade(d.blocks, fPlans, d.meshDatas, { seed: o.id, floorsOf: st ? (bi) => st.firstModified.get(bi) : undefined, parts: st?.parts, design, skin, office, ...(lodging ? { lodging } : {}), rotation: o.transformation.rotation ?? 0, context: { ...fc?.context, guard }, dimRooms: dim ? (bi) => dim.get(bi) : undefined, attic: (bi) => atticWindowsRoof(o, bi) });
+          meshes = buildingFacade(d.blocks, fPlans, d.meshDatas, { seed: o.id, floorsOf: st ? (bi) => st.firstModified.get(bi) : undefined, parts: st?.parts, design, skin, office, ...(lodging ? { lodging, lodgingWindows: lodgingWindowsOf(d.meshDatas) } : {}), rotation: o.transformation.rotation ?? 0, context: { ...fc?.context, guard }, dimRooms: dim ? (bi) => dim.get(bi) : undefined, attic: (bi) => atticWindowsRoof(o, bi) });
         } else {
           // einfaches Volumen: Wandschicht und Dach aus Umriss und Geschosshöhen (wie stackParts: Volumen in 3-m-Geschossen)
           const n = d.type === 'volume' ? Math.max(1, Math.round(d.height / 3)) : 0;

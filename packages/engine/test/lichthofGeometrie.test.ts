@@ -68,6 +68,12 @@ const SHAPES: Record<string, P[]> = {
   'Kreis44': Array.from({ length: 24 }, (_, i) => ({ x: 22 * Math.cos((i * Math.PI) / 12), y: 22 * Math.sin((i * Math.PI) / 12) })),
   'Achteck44': Array.from({ length: 8 }, (_, i) => ({ x: 22 * Math.cos((i * Math.PI) / 4), y: 22 * Math.sin((i * Math.PI) / 4) })),
   'Rund50': Array.from({ length: 32 }, (_, i) => ({ x: 25 * Math.cos((i * Math.PI) / 16), y: 25 * Math.sin((i * Math.PI) / 16) })),
+  // kleine Vielecke (unabhängige Prüfung 15.12.: Ø 22–34 bekamen die Wohn-Kreuzteilung bzw. keine Zimmer)
+  'Rund22': Array.from({ length: 24 }, (_, i) => ({ x: 11 * Math.cos((i * Math.PI) / 12), y: 11 * Math.sin((i * Math.PI) / 12) })),
+  'Achteck24': Array.from({ length: 8 }, (_, i) => ({ x: 12 * Math.cos((i * Math.PI) / 4), y: 12 * Math.sin((i * Math.PI) / 4) })),
+  'Rund30': Array.from({ length: 24 }, (_, i) => ({ x: 15 * Math.cos((i * Math.PI) / 12), y: 15 * Math.sin((i * Math.PI) / 12) })),
+  'Fuenfeck34': Array.from({ length: 5 }, (_, i) => ({ x: 17 * Math.cos((i * 2 * Math.PI) / 5), y: 17 * Math.sin((i * 2 * Math.PI) / 5) })),
+  'Rund36': Array.from({ length: 24 }, (_, i) => ({ x: 18 * Math.cos((i * Math.PI) / 12), y: 18 * Math.sin((i * Math.PI) / 12) })),
   'T-dick': R([[0, 0], [70, 0], [70, 28], [49, 28], [49, 60], [21, 60], [21, 28], [0, 28]]),
   'U-dick': R([[0, 0], [72, 0], [72, 56], [46, 56], [46, 26], [26, 26], [26, 56], [0, 56]]),
   'L-dick': R([[0, 0], [60, 0], [60, 30], [30, 30], [30, 60], [0, 60]]),

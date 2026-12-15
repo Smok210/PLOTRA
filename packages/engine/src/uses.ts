@@ -446,6 +446,8 @@ export interface PlannedOffice {
   /** Mieteinheiten ohne direkten Treppenraum (notwendiger Flur) */
   noCore: number;
   forms: string[];
+  /** NUF der geplanten Büroräume (alle Geschosse) */
+  nia: number;
 }
 
 /** geplante Büroflächen je Nutzung aus dem Zonenplan des Generators (type 'room', Dok. 121 N2) */
@@ -460,8 +462,9 @@ export function plannedOffice(b: BuildingLike): Map<string, PlannedOffice> {
     if (p?.type !== 'room' || !p.useId || (p.unitTypeName !== 'Work' && p.unitTypeName !== 'Middle' && p.unitTypeName !== 'Corridor')) continue;
     // nur Büro: Gemeinbedarf nutzt den Zonenplan nur als Schema (N6), ohne Mieteinheiten und Arbeitsplätze
     if (useOf(p.useId)?.family !== 'buero') continue;
-    const r = out.get(p.useId) ?? { workplaces: 0, units: 0, unitMax: 0, routeMax: 0, noCore: 0, forms: [] };
+    const r = out.get(p.useId) ?? { workplaces: 0, units: 0, unitMax: 0, routeMax: 0, noCore: 0, forms: [], nia: 0 };
     r.workplaces += p.workplaces ?? 0;
+    r.nia += p.netInternalArea ?? 0;
     r.routeMax = Math.max(r.routeMax, p.escapeRoute ?? 0);
     if (p.officeForm && !r.forms.includes(p.officeForm)) r.forms.push(p.officeForm);
     const key = `${p.useId}|${p.blockIndex}|${p.floorIndex}|${p.unitIndex}`;
@@ -534,6 +537,9 @@ export function nonResidentialParking(buildings: BuildingLike[], params?: Record
   const area = new Map<string, { gfa: number; ids: Set<string> }>();
   const planned = new Map<string, number>();
   for (const b of buildings) for (const [u, r] of plannedRooms(b)) planned.set(u, (planned.get(u) ?? 0) + r.rooms);
+  // Büro (unabhängige Prüfung 15.12.2026): NUF aus dem geplanten Zonenplan statt der Schätzung über das Profil
+  const plannedNia = new Map<string, number>();
+  for (const b of buildings) for (const [u, r] of plannedOffice(b)) plannedNia.set(u, (plannedNia.get(u) ?? 0) + r.nia);
   for (const b of buildings)
     for (const f of floorUsesOf(b)) {
       // Wohnen: Satzung bzw. Quote; Laden-EG der Wohnhäuser ('commercial') war schon immer im Wohnungsbedarf enthalten
@@ -548,7 +554,7 @@ export function nonResidentialParking(buildings: BuildingLike[], params?: Record
   for (const [use, r] of area) {
     const prof = useOf(use);
     if (!prof?.parking) continue;
-    const nia = r.gfa * prof.niaToGfa;
+    const nia = plannedNia.get(use) || r.gfa * prof.niaToGfa;
     const leads = lodgingLeads(use, planned.get(use) ?? 0, params?.[use]) ?? leadMetrics(use, nia, r.gfa, r.ids.size, params?.[use]);
     const n = useParkingDemand(use, nia, leads) ?? 0;
     if (n > 0) {

@@ -4,7 +4,7 @@
  */
 import { isBigPointBlock, isDeepPointBlock, isEckkernLgId, UNIT_SIZES, type UnitType } from './typologies.js';
 import { signedArea } from './geometry.js';
-import { outerWing, pieceWings, rectPieces, courtyardBars, courtyardL, courtyardRing, courtyardU, mitreSplit, taperPieces, triangleCut } from './courtyard.js';
+import { compactBars, outerWing, pieceWings, rectPieces, courtyardBars, courtyardL, courtyardRing, courtyardU, mitreSplit, taperPieces, triangleCut } from './courtyard.js';
 import { polygonToLine } from './polygonLine.js';
 import { HOCHHAUS_ABOVE_M, HOCHHAUS_C_MAX_M } from './coreDepth.js';
 import { isPointBlock } from './floorplan.js';
@@ -3457,13 +3457,16 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       // zu klein für Ring und U: Zeilenpaar mit Gasse (courtyardBars), als Verbund aus zwei Riegeln
       for (const bars of courtyardBars(polyIn)) {
         if (opts.attach?.length && !bars.some((q) => attached(q.line))) continue;
+        // Rundbau Ø 30 (unabhängige Prüfung 15.12.): am Rund schrumpft der Riegel auf 9 m – zu schmal für Zimmer und Büros
+        if (bars.some((q) => q.line.width < 11 - 1e-6)) continue;
         const rc = complexOf({ parts: bars.map((q) => ({ kind: 'line' as const, polygon: q.polygon, line: q.line })), chords: [], jogs: [], runs: [] });
         if (rc.plotraObjects.every((o) => o.type !== 'building' || (o as Building).detailing?.type === 'detailed'))
           return { ...rc, messages: [{ message: `This outline is too deep for flats without a courtyard and too small for a ring, so it was divided into two parallel bars ${bars[0]!.line.width} m deep with a lane between them.` }, ...(rc.messages ?? [])] };
       }
       // zu schmal für das Zeilenpaar: Winkel um einen offenen Hof (courtyardL)
       let firstL: { r: ComputeResult; l: PolylineFootprint } | null = null;
-      for (const l of courtyardL(polyIn)) {
+      // Teil eines Verbunds ohne Wohnungen (Büro-Winkel 60°): ein Winkel um einen offenen Hof hätte keinen eigenen Kern
+      for (const l of noDwellings && opts.attach?.length ? [] : courtyardL(polyIn)) {
         const rl = tryFp(l);
         if (!rl) continue;
         firstL ??= { r: rl, l };
@@ -3538,7 +3541,8 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       // kompakter Umriss (Vieleck, Rundbau, unregelmäßiger Turm): Fächerteilung um einen Mittelkern (Dok. 68 §5.3)
       // vier Wohnungen bevorzugt (Kreuz/Windmühle haben Grundrisse, Nutzer 30.11.2026); passen sie nicht, der Fächer mit 3–6 Wohnungen
       // (noPointHouse: zweite Fassung eines Kopfs am Riegel, ohne Mittelkern)
-      const fan = opts.noPointHouse ? null : fanDivision(fpIn.polygon, mixIn, basicFl, { preferFour: true });
+      // Büro/Hotel/Wohnheim (unabhängige Prüfung 15.12.): die Kreuzteilung plant Wohnungen – kein Punkthaus-Fächer ohne Wohngeschosse
+      const fan = opts.noPointHouse || noDwellings ? null : fanDivision(fpIn.polygon, mixIn, basicFl, { preferFour: true });
       if (fan?.layout) return fanResult(fan);
       // verzweigter Umriss (T, X, Y, Riegel mit Kopfbau): in Teile zerlegen, jedes Teil ein Gebäude des Verbunds (Dok. 69 Schritt 1)
       const dec = fan ? null : decomposePolygon(fpIn.polygon);
@@ -3606,6 +3610,16 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
             if (rc.plotraObjects.every((o) => o.type !== 'building' || (o as Building).detailing?.type === 'detailed'))
               return { ...rc, messages: [{ message: `This outline is too deep for one wing, so it was divided at its inner corners into ${rp.pieces.length} parts, each with its own floor plan type.` }, ...(rc.messages ?? [])] };
           }
+        }
+      }
+      // kleiner Rundbau/Vieleck ohne Wohnungen (Büro, Hotel, Wohnheim): ein Riegel quer durch den Umriss statt der Kreuzteilung
+      if (noDwellings && !opts.attach?.length) {
+        const { editedFootprint: _e1, ...barOpts } = opts;
+        void _e1;
+        for (const line of compactBars(fpIn.polygon).slice(0, 4)) {
+          const r = regenerateBuilding({ ...req, building: { ...b, footprint: line }, blockPlanGenerationParamsList: [{ blockIndex: 0, isStartGable: true, isEndGable: true } as never], options: barOpts });
+          if (r.success && r.plotraObjects.every((o) => o.type !== 'building' || (o as Building).detailing?.type === 'detailed'))
+            return { ...r, messages: [{ message: `This compact outline is too small for a courtyard and has no flats, so it was planned as one bar ${line.width} m deep across it with slanted gables.` }, ...(r.messages ?? [])] };
         }
       }
       if (fan) return fanResult(fan);

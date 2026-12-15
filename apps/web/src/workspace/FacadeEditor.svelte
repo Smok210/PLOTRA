@@ -8,7 +8,7 @@
   import { effectivePlans } from '../lib/workspace/effectivePlans.svelte';
   import { stackParts } from '@plotra/engine/stack';
   import { buildingFacade, type FormatStats } from '../lib/scene/facade3d';
-  import { fallbackOrderOf, isOfficeBuilding, lodgingFacadeOf } from '../lib/scene/officeFacade';
+  import { fallbackOrderOf, isOfficeBuilding, lodgingFacadeOf, lodgingWindowsOf } from '../lib/scene/officeFacade';
   import { facadeOrder } from '../lib/scene/facadeStats';
   import {
     BALCONY, FACADE_MATS, FACADE_STYLES, GROUP_LABEL, PART_SHAPES, RAILINGS, ROOF_MATS, SCOPES, SCOPE_LABEL, SHADE_KINDS, SHADE_LABEL, SIDES, TRIM_DEFAULT, TRIM_KINDS, TRIM_LABEL, WALL_MATS, WALL_REF, anchorAs, anchorAt, anchorTo, kindOfGroup, archInfill, isOutlineShape, matOf, partMat, partOutline, resolveDesign, resolveParts, roundWindowParts,
@@ -119,7 +119,7 @@
     const s: FormatStats = new Map();
     if (!building || building.detailing.type !== 'detailed') return s;
     const st = stackParts(building as any);
-    buildingFacade(building.detailing.blocks, effectivePlans(building), building.detailing.meshDatas, { seed: building.id, floorsOf: st ? (bi) => st.firstModified.get(bi) : undefined, design, stats: s, office: isOfficeBuilding(building), ...(lodgingFacadeOf(building) ? { lodging: lodgingFacadeOf(building)! } : {}), rotation: building.transformation.rotation ?? 0 });
+    buildingFacade(building.detailing.blocks, effectivePlans(building), building.detailing.meshDatas, { seed: building.id, floorsOf: st ? (bi) => st.firstModified.get(bi) : undefined, design, stats: s, office: isOfficeBuilding(building), ...(lodgingFacadeOf(building) ? { lodging: lodgingFacadeOf(building)!, lodgingWindows: lodgingWindowsOf(building.detailing.meshDatas) } : {}), rotation: building.transformation.rotation ?? 0 });
     return s;
   });
   const groups = $derived(
