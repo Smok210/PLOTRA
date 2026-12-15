@@ -735,7 +735,8 @@ export function freiraumPlan(
     }
     if (openLen >= 15) {
       const c = { x: ox / (openLen / cell), y: oy / (openLen / cell) };
-      for (let i = ideaTrees.length - 1; i >= 0; i--) if (Math.hypot(ideaTrees[i].x - c.x, ideaTrees[i].y - c.y) < Math.min(openLen / 2, 14)) ideaTrees.splice(i, 1);
+      // Rundhof: der Baumring bleibt geschlossen (Jury B, R9: Ring schloss nur ~45 % des Umfangs), die Öffnung liegt außerhalb des Rings
+      if (ideaKind !== 'rund') for (let i = ideaTrees.length - 1; i >= 0; i--) if (Math.hypot(ideaTrees[i].x - c.x, ideaTrees[i].y - c.y) < Math.min(openLen / 2, 14)) ideaTrees.splice(i, 1);
       for (let k = 0; k < N; k++) if (label[k] === mitteId && Math.hypot(at(k).x - c.x, at(k).y - c.y) < Math.min(openLen / 2, 14)) reserve[k] = 1;
       for (let k = 0; k < N; k++) if (Math.hypot(at(k).x - c.x, at(k).y - c.y) < 14) noSwale[k] = 1;
       ideaLabels.push({ p: { x: c.x, y: c.y + 3 }, t: 'Südöffnung' });
@@ -1118,10 +1119,18 @@ export function freiraumPlan(
     else if (ti >= 0) ideaText[ti] = ideaText[ti].replace(`${cg.n} Hochbeete`, `${left} Hochbeete`);
   }
   // Bäume nicht auf Wegen, Zufahrten, Aufstellflächen, Gemeinschaftsfläche
+  const treeClash = (t: P) => {
+    const near = (pts: P[], d: number) => pts.some((q) => Math.hypot(q.x - t.x, q.y - t.y) < d);
+    const k = cellOf(t);
+    return k < 0 || g[k] !== 1 || !!axisCore[k] || hofWege.some((pa) => near(pa, 2.5)) || fireRoutes.some((r) => near(r, 3)) || fireArea.some((a) => Math.abs(a.x - t.x) < 7.5 && Math.abs(a.y - t.y) < 5) || (terrace !== null && Math.abs(terrace.c.x - t.x) < 6.5 && Math.abs(terrace.c.y - t.y) < 4.5) || ideaPaths.some((ip) => near(ip.pts, ip.w / 2 + 1.5));
+  };
   for (let i = trees.length - 1; i >= 0; i--) {
     const t = trees[i];
-    const near = (pts: P[], d: number) => pts.some((q) => Math.hypot(q.x - t.x, q.y - t.y) < d);
-    if ((() => { const k = cellOf(t); return k >= 0 && !!axisCore[k]; })() || hofWege.some((pa) => near(pa, 2.5)) || fireRoutes.some((r) => near(r, 3)) || fireArea.some((a) => Math.abs(a.x - t.x) < 7.5 && Math.abs(a.y - t.y) < 5) || (terrace && Math.abs(terrace.c.x - t.x) < 6.5 && Math.abs(terrace.c.y - t.y) < 4.5) || ideaPaths.some((ip) => near(ip.pts, ip.w / 2 + 1.5))) trees.splice(i, 1);
+    if (!treeClash(t)) continue;
+    // Bäume der Idee (Ring, Allee, Raster) nicht streichen, sondern bis 3 m verrücken (Jury B, R9: Ring schloss nur ~45 %)
+    let moved: P | null = null;
+    if (ideaTrees.includes(t)) for (const d of [1.5, 2.5, 3]) { for (let a = 0; a < 8 && !moved; a++) { const q = { x: t.x + d * Math.cos((a * Math.PI) / 4), y: t.y + d * Math.sin((a * Math.PI) / 4) }; const kq = cellOf(q); if (kq < 0 || dB[kq] < 3 || paved[kq] || treeClash(q) || (play && Math.hypot(play.c.x - q.x, play.c.y - q.y) < play.r + 3) || swales.some((w) => Math.hypot(w.c.x - q.x, w.c.y - q.y) < w.rx + 1) || trees.some((o, j) => j !== i && Math.hypot(o.x - q.x, o.y - q.y) < 4.5)) continue; moved = q; } if (moved) break; }
+    if (moved) { t.x = moved.x; t.y = moved.y; } else trees.splice(i, 1);
   }
   // Rinnen queren keine Wege, Plätze und Durchgänge (Jury B, Runde 4): eine Rinne, die das täte, entfällt
   {
