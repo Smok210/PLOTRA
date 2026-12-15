@@ -442,7 +442,13 @@ function blockFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: numbe
       else for (let i = 0; i < cs.length; i++) runs.push(Array.from({ length: k }, (_, j) => cs[(i + j) % cs.length]));
     }
     const G = 2 * d + 1;
-    for (const run of runs) for (const open of [0.75, 1]) {
+    // Schenkel an Straßen (Kante der Fläche parallel und nah an einer Straße)
+    const onStreet = (p: V, q: V) => {
+      const m = mul(add(p, q), 0.5), dg = (Math.atan2(q.y - p.y, q.x - p.x) * 180) / Math.PI;
+      return inp.site.edges.some((e) => e.kind === 'street' && distPointSegment(m, e.a, e.b) < d + 3 && Math.abs(norm180(dg) - norm180(e.dirDeg)) % 180 < 5);
+    };
+    // kürzen: alle Schenkel gleich, oder nur die abseits der Straßen (Straßenecke bleibt fest, der Block öffnet sich nach hinten)
+    for (const run of runs) for (const open of [0.75, 1]) for (const keepStreet of [false, true]) {
       const build = (scale: number): { houses: EnsembleHouse[]; gfa: number } | null => {
         const houses: EnsembleHouse[] = [];
         for (const i of run) {
@@ -452,9 +458,9 @@ function blockFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: numbe
           // an der Brandwand ohne Fuge: die Schenkel decken sie ganz (Anbau), zwei Winkel stoßen dort aneinander
           const fw = (q: V) => inp.site.edges.some((e) => e.kind === 'firewall' && distPointSegment(mul(add(P, q), 0.5), e.a, e.b) < 0.5);
           // geteilte Kante zu kurz für zwei Schenkel mit Fuge: die Winkel stoßen in der Mitte aneinander (Gelenk)
-          const leg = (len: number, shared: boolean, wall: boolean) =>
-            wall || (shared && (len - G) / 2 < LEG_MIN) ? (shared ? len / 2 : len) : Math.min(SLAB_MAX, shared ? (len - G) / 2 : open * len - G / 2) * scale;
-          const h = cornerFigure(inp, P, nx, pv, leg(dist(P, nx), inRun(i + 1), fw(nx)), leg(dist(P, pv), inRun(i - 1), fw(pv)));
+          const leg = (len: number, shared: boolean, wall: boolean, street: boolean) =>
+            wall || (shared && (len - G) / 2 < LEG_MIN) ? (shared ? len / 2 : len) : Math.min(SLAB_MAX, shared ? (len - G) / 2 : open * len - G / 2) * (keepStreet && street ? 1 : scale);
+          const h = cornerFigure(inp, P, nx, pv, leg(dist(P, nx), inRun(i + 1), fw(nx), onStreet(P, nx)), leg(dist(P, pv), inRun(i - 1), fw(pv), onStreet(P, pv)));
           if (!h) return null;
           const Z = inp.zone.reduce((m, z) => (dist(z, P) < dist(m, P) ? z : m));
           houses.push({ ...h, role: { kind: 'corner', id: `block@${Z.x.toFixed(0)},${Z.y.toFixed(0)}`, at: Z }, floors: f });
@@ -464,7 +470,7 @@ function blockFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: numbe
       };
       const full = build(1);
       if (!full || full.gfa < inp.target * (1 - TARGET_SOFT)) continue;
-      if (full.gfa <= inp.target * 1.01) { out.push({ ...full, open }); continue; }
+      if (full.gfa <= inp.target * 1.01) { if (!keepStreet) out.push({ ...full, open }); continue; }
       // zu viel Fläche: Schenkel kürzen, bis das Ziel getroffen ist
       let lo = 0.3, hi = 1, got: { houses: EnsembleHouse[]; gfa: number } | null = null;
       for (let it = 0; it < 7; it++) {
@@ -475,7 +481,7 @@ function blockFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: numbe
         if (x.gfa > inp.target) hi = m;
         else lo = m;
       }
-      if (got) out.push({ ...got, open });
+      if (got) out.push({ ...got, open: open + (keepStreet ? 10 : 0) });
     }
   }
   // je Satz von Ecken nur die Geschosszahl, die dem Ziel am nächsten kommt

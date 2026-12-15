@@ -48,11 +48,11 @@ export const SITE_RULES: readonly SiteRule[] = [
   { id: 'A6', group: 'A', tier: 'S1', weight: 0.01, needs: [], title: 'mehrere Hochpunkte an den Rand, Binnenraum frei' },
   { id: 'A7', group: 'A', tier: 'S3', weight: 0, needs: [], title: 'kein Dauerschatten auf Spielflächen und Plätze' },
   { id: 'A8', group: 'A', tier: 'S1', weight: 0.02, needs: [], title: 'keine radiale Ausrichtung auf einen Hochpunkt' },
-  { id: 'B1', group: 'B', tier: 'S1', weight: 0.07, ramp: { at: 0.25, width: 0.45, unit: 'ungefasster Anteil der Straßenlänge' }, needs: ['street'], title: 'Haupt-/Lärmstraße als klare Kante fassen' },
+  { id: 'B1', group: 'B', tier: 'S1', weight: 0.08, ramp: { at: 0.2, width: 0.3, unit: 'ungefasster Anteil der Straßenlänge' }, needs: ['street'], title: 'Haupt-/Lärmstraße als klare Kante fassen' },
   { id: 'B2', group: 'B', tier: 'S1', weight: 0.01, needs: ['green'], title: 'zum Grün öffnen, aber nicht ausfransen' },
   { id: 'B3', group: 'B', tier: 'S1', weight: 0, needs: ['street'], title: 'offener Block: eigenständige Häuser an der Flucht, Fugen ≥ Abstandsfläche' },
   { id: 'B4', group: 'B', tier: 'S2', weight: 0.01, needs: [], title: 'Fugen mit Ziel (Wunschlinie, Sichtachse)' },
-  { id: 'B5', group: 'B', tier: 'S1', weight: 0.04, needs: ['street'], title: 'Ecke zweier Straßen besetzen, nicht öffnen' },
+  { id: 'B5', group: 'B', tier: 'S1', weight: 0.06, needs: ['street'], title: 'Ecke zweier Straßen besetzen, nicht öffnen' },
   { id: 'B7', group: 'B', tier: 'S1', weight: 0.06, ramp: { at: 0.1, width: 0.4, unit: 'unbedeckter Anteil der Brandwände der Nachbarn' }, needs: ['firewall'], derived: true, title: 'Brandwand des Nachbarn anbauen, keine sichtbare Brandwand' },
   { id: 'B6', group: 'B', tier: 'S1', weight: 0.01, needs: ['street'], title: 'keine Rückseiten zur Straße; Solitär mit Umgang' },
   { id: 'C1', group: 'C', tier: 'S2', weight: 0.04, ramp: { at: 0.15, width: 0.25, unit: 'Anteil Restfläche (< 12 m breit) an der Freifläche' }, needs: [], derived: true, title: 'Freiraum als positive Figur, keine Restflächen' },
@@ -67,6 +67,7 @@ export const SITE_RULES: readonly SiteRule[] = [
   { id: 'D2', group: 'D', tier: 'S1', weight: 0.02, ramp: { at: 2, width: 2, unit: 'Geschosse Unterschied zur Nachbartraufe' }, needs: ['neighbours'], derived: true, title: 'zum Bestand abstaffeln' },
   { id: 'D3', group: 'D', tier: 'S1', weight: 0, needs: [], derived: true, title: 'Platzränder nicht zu niedrig (innerstädtisch ≥ 4 G.)' },
   { id: 'D4', group: 'D', tier: 'S1', weight: 0.01, ramp: { at: 2, width: 1, unit: 'Riegellänge / Median der Nachbarlängen' }, needs: ['neighbours'], derived: true, title: 'Körnung des Bestands aufnehmen' },
+  { id: 'D5', group: 'D', tier: 'S1', weight: 0.03, needs: [], derived: true, title: 'Maßstab: kleine Grundstücke (< 1500 m²) höchstens 5 G., Nachbarhäuser höchstens 2 G. Unterschied (Jury 15.12.2026)' },
   { id: 'E1', group: 'E', tier: 'S1', weight: 0.02, ramp: { at: 2, width: 2, unit: 'Ordnungsrichtungen' }, needs: [], title: 'höchstens zwei bis drei Ordnungsrichtungen' },
   { id: 'E2', group: 'E', tier: 'S0', weight: 0, needs: [], title: 'Neigungen nur entlang realer Fluchten' },
   { id: 'E3', group: 'E', tier: 'S1', weight: 0.02, ramp: { at: 2, width: 2, unit: 'Typologien' }, needs: [], title: 'Vielfalt als Familie' },
@@ -74,7 +75,7 @@ export const SITE_RULES: readonly SiteRule[] = [
   { id: 'E5', group: 'E', tier: 'S1', weight: 0.03, ramp: { at: 0, width: 0.5, unit: 'Anteil Häuser ohne gemeinsame Flucht' }, needs: [], derived: true, title: 'Häuser teilen Fluchten untereinander oder mit der Straße (kein Streuen)' },
   { id: 'C10', group: 'C', tier: 'S2', weight: 0.02, needs: [], derived: true, title: 'Güte der Mitte: je gefasster und kompakter der größte Raum, desto besser (stetig, entscheidet unter sonst gleichen Ensembles)' },
   { id: 'E10', group: 'E', tier: 'S1', weight: 0.03, needs: [], derived: true, title: 'Bauteile an der Grenze parallel oder stirnseitig, keine Keile (Jury 15.12.2026)' },
-  { id: 'E9', group: 'E', tier: 'S1', weight: 0.03, needs: [], derived: true, title: 'Winkel ohne Stummel: kurzer Schenkel ≥ 35 % des langen und ≥ 18 m bis zum Knie (Jury 15.12.2026)' },
+  { id: 'E9', group: 'E', tier: 'S1', weight: 0.04, needs: [], derived: true, title: 'Winkel ohne Stummel: kurzer Schenkel ≥ 35 % des langen und ≥ 18 m bis zum Knie (Jury 15.12.2026)' },
   { id: 'C9', group: 'C', tier: 'S1', weight: 0.04, needs: [], derived: true, title: 'keine Häuser als Inseln in der Mitte: Häuser stehen am Rand oder an anderen Häusern (Nutzer 14.12.2026)' },
   { id: 'E8', group: 'E', tier: 'S1', weight: 0.04, needs: [], derived: true, title: 'kein zu kleines Haus im Ensemble (Masse, Nutzer 14.12.2026)' },
   { id: 'E6', group: 'E', tier: 'S1', weight: 0.03, needs: [], derived: true, title: 'Häuser im Innern als Schar: eine Richtung' },
@@ -527,9 +528,11 @@ let ACTIVE_FACTORS: Record<RuleGroup, number> = GROUP_FACTORS.targets;
 let ACTIVE_BOUND = 0;
 let ACTIVE_FH = { first: 3, floor: 3 };
 /** Regeln, die `siteTerms` rechnet */
-const S1_RULES = ['A1', 'A2', 'A3', 'A5', 'B1', 'B5', 'B7', 'C7', 'D2', 'D4', 'E1', 'E3', 'E5', 'E6', 'E7', 'E8', 'E9', 'E10', 'C9'];
+const S1_RULES = ['A1', 'A2', 'A3', 'A5', 'B1', 'B5', 'B7', 'C7', 'D2', 'D4', 'E1', 'E3', 'E5', 'E6', 'E7', 'E8', 'E9', 'E10', 'D5', 'C9'];
 /** E10: Bauteile, deren Mitte näher als so viel (m) an einer Zonenkante liegt, gelten als „an der Grenze“ */
 const EDGE_NEAR = 20;
+/** D5: kleines Grundstück (m²) */
+const SMALL_SITE = 1500;
 /** E9: kürzester Winkelschenkel, Achse bis Knie (m) */
 const LEG_SHORT = 18;
 const RULE = new Map(SITE_RULES.map((r) => [r.id, r]));
@@ -619,6 +622,16 @@ export function siteTerms(buildings: readonly SiteBuilding[], floors: readonly n
       const n = c.edges.length;
       if (c.edges[(i - 1 + n) % n].kind !== 'street') iv.push([0, OPEN_CORNER]);
       if (c.edges[(i + 1) % n].kind !== 'street') iv.push([e.length - OPEN_CORNER, e.length]);
+      // spitze Straßenecke (< 75°, Jury 15.12.2026): Rücksprung bis zur Abstandsfläche + 10 m ist keine Lücke
+      const tipOpen = (o: SiteEdge) => {
+        const u = { x: e.b.x - e.a.x, y: e.b.y - e.a.y }, v = { x: o.b.x - o.a.x, y: o.b.y - o.a.y };
+        const cos = -(u.x * v.x + u.y * v.y) / (Math.hypot(u.x, u.y) * Math.hypot(v.x, v.y));
+        const ang = (Math.acos(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI;
+        return ang < 75 ? Math.min(30, 16 / Math.tan((ang * Math.PI) / 360)) : 0;
+      };
+      const pe = c.edges[(i - 1 + n) % n], ne = c.edges[(i + 1) % n];
+      if (pe.kind === 'street' && tipOpen(pe) > 0) iv.push([0, tipOpen(pe)]);
+      if (ne.kind === 'street' && tipOpen(ne) > 0) iv.push([e.length - tipOpen(ne), e.length]);
     }
     const cov = coveredLength(iv, 0, e.length);
     const w = (e.rank === 'main' ? 1 : 0.6) * e.length;
@@ -820,6 +833,22 @@ export function siteTerms(buildings: readonly SiteBuilding[], floors: readonly n
       }
     }
     if (nP) add('E10', bad / nP);
+  }
+  // D5 Maßstab (Jury 15.12.2026): auf kleinen Grundstücken nicht hoch; benachbarte Häuser ohne Sprünge > 2 Geschosse
+  {
+    const top = Math.max(...floors);
+    let x = c.area < SMALL_SITE ? clamp01((top - 5) / 2) : 0;
+    let jumps = 0, pairs = 0;
+    for (let i = 0; i < buildings.length; i++)
+      for (let j = i + 1; j < buildings.length; j++) {
+        if (buildings[i].shape === 'polygon' || buildings[j].shape === 'polygon') continue;
+        const near = buildings[i].parts.some((p) => buildings[j].parts.some((q) => p.quad.some((v) => q.quad.some((w) => dist(v, w) < 30))));
+        if (!near) continue;
+        pairs++;
+        if (Math.abs(floors[i] - floors[j]) > 2) jumps++;
+      }
+    if (pairs) x = Math.max(x, jumps / pairs);
+    add('D5', x);
   }
   // E9 Winkel ohne Stummel (Jury 15.12.2026): kurzer Schenkel (Achse bis Knie) mindestens 35 % des langen und LEG_SHORT m
   {
