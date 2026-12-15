@@ -1186,6 +1186,20 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     for (let i = 0; i < rooms.length && !added; i++) if (!got.has(i)) added = tryLink(i, (o) => !quiet.has(o.kind));
     if (!added) break;
   }
+  // Raum ohne Weg auf der anderen Seite des Kerns (Zufallsprüfung 16.12.2026: kurze, 24 m tiefe Platte, Großraum beiderseits des Kerns,
+  // nur eine Kerntür je Einheit): eigene Tür zum Treppenhaus, wenn er am Kern liegt
+  {
+    const got = reach();
+    rooms.forEach((r, i) => {
+      if (got.has(i) || !r.workplaces) return;
+      for (const c of cores) {
+        const sh = shared(r.ring, c);
+        if (!sh) continue;
+        doors.push({ at: sh.at, dir: sh.dir, width: CORE_DOOR, into: rp(centroid(r.ring)), kind: 'treppenhaus' });
+        break;
+      }
+    });
+  }
   // Splitter am Flurende (Vieleck-Ecken, 16.12.2026: Dreiecke < 2 m² zwischen Flur und Zone ohne Tür) gehören zum Flur
   const got0 = reach();
   rooms.forEach((r, i) => {
