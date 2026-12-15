@@ -28,6 +28,7 @@ const r4 = (n: number) => Math.round(n * 10000) / 10000;
 const rp = (p: V): V => ({ x: r4(p.x), y: r4(p.y) });
 const areaOf = (r: readonly V[]) => Math.abs(r.reduce((s, p, i) => s + cross(p, r[(i + 1) % r.length]!), 0)) / 2;
 const centroid = (r: readonly V[]): V => mul(r.reduce((s, p) => add(s, p), { x: 0, y: 0 }), 1 / r.length);
+const mpArea = (mp: MultiPolygon) => mp.reduce((t, poly) => t + poly.reduce((u, ring, k) => { let a = 0; for (let i = 0; i < ring.length - 1; i++) a += ring[i]![0] * ring[i + 1]![1] - ring[i + 1]![0] * ring[i]![1]; return u + (k ? -1 : 1) * Math.abs(a) / 2; }, 0), 0);
 const ccw = (r: V[]): V[] => (r.reduce((s, p, i) => s + cross(p, r[(i + 1) % r.length]!), 0) < 0 ? [...r].reverse() : r);
 
 /** halbe Wanddicken: Trennwand/Flurwand, Fassade */
@@ -415,6 +416,7 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
   }
   linkCorridors(mods, corr);
   jointCorridors(corr);
+  clearUnderCorridors(mods, corr);
   /** Gäste-WC Damen/Herren über alle Abschnitte des Erdgeschosses (reicht der erste nicht, folgt das zweite im nächsten) */
   const wcLeft = { n: 2 };
   const blocks = [...new Set(mods.map((m) => m.block))].sort((a, b) => a - b);
@@ -643,6 +645,28 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
             if (f.W >= 2.8) r.furniture.push(...lodgingFurn(f, [['esstisch', f.W - T2, f.D / 2, 'u-', 1.2, 0.8]]));
           }
         }
+        // Zimmer ohne Fenster an der Stirn, aber mit Außenwand an der Seite (Hofecke: Stirn stößt an den anderen Flügel):
+        // Fenster in der Seitenwand nahe der Stirn
+        if (!facade && !m.dark) {
+          const main = r.rooms.find((x) => x.kind === 'guest' || x.kind === 'student' || x.kind === 'common');
+          if (main && !main.window) {
+            const outside = (p: V) => !inAny(p, m.quad) && !adj.some((x) => pointInRing(p, x.quad));
+            for (const [u, s] of [[0, -1], [f.W, 1]] as const) {
+              const v = [f.D - 1.4, f.D - 2.2, f.D / 2].find((vv) => outside(add(at(f, u, vv), mul(f.ex, 0.3 * s))) && pointInRing(add(at(f, u, vv), mul(f.ex, -0.3 * s)), main.ring));
+              if (v === undefined) continue;
+              r.windows.push({ at: rp(at(f, u, v)), dir: f.n, width: 1.2 });
+              main.window = true;
+              break;
+            }
+            // ganz innen (zwischen Zimmern, Flur und Nachbarflügel): kein Aufenthaltsraum ohne Fenster – Nebenraum
+            if (!main.window && main.kind !== 'common') {
+              t = 'service';
+              r = lodgingModule(f, t, false, m.unit, false);
+              if (skew) clipMod(r);
+              if (r.rooms[0]) r.rooms[0].name = ['Lager', 'Wäsche', 'Technik'][darkN++ % 3]!;
+            }
+          }
+        }
         const off = rooms.length;
         rooms.push(...r.rooms);
         doors.push(...r.doors);
@@ -679,6 +703,19 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
         const { gap, a, e, t0, t1, out } = best;
         if (gap > 0.05) {
           const q = ccw([add(a, mul(e, t0)), add(a, mul(e, t1)), add(add(a, mul(e, t1)), mul(out, gap)), add(add(a, mul(e, t0)), mul(out, gap))]);
+          // Nebenraum, der unter dem neuen Stichflur läge (Hof-Ecke 16.12.2026): entfällt samt Tür und Möbeln
+          const PQ = (r: readonly V[]): [number, number][][] => [r.map((v) => [Math.round(v.x * 1e4) / 1e4, Math.round(v.y * 1e4) / 1e4] as [number, number])];
+          for (let ri = rooms.length - 1; ri >= 0; ri--) {
+            const rm = rooms[ri]!;
+            if (rm.kind !== 'service' && rm.kind !== 'common') continue;
+            let ov = 0;
+            try { ov = mpArea(polygonClipping.intersection(PQ(rm.ring), PQ(q))); } catch { ov = 0; }
+            if (ov < 0.5 * rm.area) continue;
+            rooms.splice(ri, 1);
+            for (let k = doors.length - 1; k >= 0; k--) if (pointInRing(doors[k]!.into, rm.ring) && doors[k]!.kind === 'innen') doors.splice(k, 1);
+            for (let k = furniture.length - 1; k >= 0; k--) if (pointInRing(furniture[k]!.at, rm.ring)) furniture.splice(k, 1);
+            for (let k = windows.length - 1; k >= 0; k--) if (pointInRing(windows[k]!.at, rm.ring)) windows.splice(k, 1);
+          }
           rooms.push({ ring: q.map(rp), kind: 'corridor', unit: bi * 1000, workplaces: 0, area: r4(areaOf(q)), window: false });
           zones.push({ quad: q, facade: [] });
           allQuads.push(q);
@@ -835,6 +872,25 @@ export function trimCore(core: readonly V[], others: readonly (readonly V[])[]):
  * Zimmermodul und liegt dahinter (≤ 12 m) ein anderer Flur, läuft der Flur durch die Module weiter. Die Reststücke bleiben Zimmer, wenn
  * sie breit genug sind (≥ 2,9 m; ab 4,2 m barrierefrei möglich), sonst Etagenoffice.
  */
+/**
+ * Module unter Flurflächen (Flurverbindungen an Ecken und Gelenken, Hof 16.12.2026: Nebenraum lag unter dem Stichflur zum Kern):
+ * Überlappung über 0,3 m² wird abgeschnitten; bleibt weniger als 40 % bzw. unter 4 m², entfällt das Modul
+ */
+function clearUnderCorridors(mods: Module[], corr: Map<number, V[][]>): void {
+  const P = (r: readonly V[]): [number, number][][] => [r.map((q) => [Math.round(q.x * 1e4) / 1e4, Math.round(q.y * 1e4) / 1e4] as [number, number])];
+  const halls = [...corr.values()].flat();
+  for (const m of [...mods]) {
+    const A = areaOf(m.quad);
+    const hit = halls.filter((h) => { try { return mpArea(polygonClipping.intersection(P(m.quad), P(h))) > 0.3; } catch { return false; } });
+    if (!hit.length) continue;
+    let rest: MultiPolygon;
+    try { rest = polygonClipping.difference(P(m.quad), ...hit.map(P)); } catch { continue; }
+    const rings = rest.map((poly) => poly[0]!.slice(0, -1).map(([x, y]) => ({ x, y }))).sort((a, b) => areaOf(b) - areaOf(a));
+    const best = rings[0];
+    if (!best || areaOf(best) < Math.max(4, 0.4 * A) || best.length > 6) { mods.splice(mods.indexOf(m), 1); continue; }
+    m.quad = ccw(best);
+  }
+}
 function linkCorridors(mods: Module[], corr: Map<number, V[][]>): void {
   const halls = [...corr.entries()].flatMap(([b, qs]) => qs.map((q) => ({ b, q: ccw([...q]) })));
   const inHall = (p: V, skip: V[]) => halls.find((h) => h.q !== skip && pointInRing(p, h.q));

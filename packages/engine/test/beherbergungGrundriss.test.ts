@@ -50,6 +50,12 @@ describe('Prüfstand Zimmergrundrisse Beherbergung', () => {
           else for (const L of lays.values()) if (L.rooms.filter((r) => r.kind === 'guest').length + L.rooms.filter((r) => r.kind === 'service').length >= 10) expect(L.rooms.some((r) => r.kind === 'service'), 'Etagenoffice').toBe(true);
           for (const [, L] of lays) {
             expect(unreachableRooms(L)).toEqual([]);
+            // Nutzer 15.12.2026: Kerntüren zum Flur (Punkthaus: Nebenraum am Kern mit T30-RS-Tür zulässig), Zimmer nur mit Fenster,
+            // keine Nebenräume über 40 m²
+            for (const d of L.doors.filter((x) => x.kind === 'treppenhaus'))
+              expect(L.rooms.find((r) => pointInRing(d.into, r.ring))?.kind ?? 'corridor', 'Kerntür').toMatch(form === 'Punkthaus' ? /^(corridor|service)$/ : /^corridor$/);
+            expect(L.rooms.filter((r) => (r.kind === 'guest' || r.kind === 'student') && !r.window).length, 'Zimmer ohne Fenster').toBe(0);
+            expect(L.rooms.filter((r) => r.kind === 'service' && r.area > 40).length, 'Nebenraum über 40 m²').toBe(0);
             const furnIn = (ring: { x: number; y: number }[], t: string) => L.furniture.filter((f) => f.type === t && pointInRing(f.at, ring)).length;
             const units = new Set(L.rooms.filter((r) => r.kind === 'guest' || r.kind === 'student').map((r) => r.unit));
             for (const u of units) {
