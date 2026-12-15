@@ -1249,7 +1249,7 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
 
 const centroid = (r: readonly V[]): V => mul(r.reduce((s, p) => add(s, p), { x: 0, y: 0 }), 1 / r.length);
 /** Konvexe Vielecke überlappen (Trennachsensatz, 2 cm Spiel) */
-function convexOverlap(a: readonly V[], b: readonly V[]): boolean {
+export function convexOverlap(a: readonly V[], b: readonly V[]): boolean {
   for (const P of [a, b])
     for (let i = 0; i < P.length; i++) {
       const p = P[i]!, q = P[(i + 1) % P.length]!;
@@ -1296,6 +1296,45 @@ function addCabinets(rooms: readonly OfficeRoom[], furniture: OfficeFurniture[],
       }
     }
   }
+}
+/**
+ * Möbel nachrüsten (Möbelvergleich 15.12.2026): an einer Wand des Raums `ring` eine freie Stelle für `type` (w × d) suchen – ganz im
+ * Raum, ohne Überdeckung, nicht im Aufschlag einer Tür, nicht vor einem Fenster, davor `clear` m frei. Kanten in der gegebenen
+ * Reihenfolge, je Kante von der Mitte nach außen. Gibt zurück, ob das Möbel gesetzt wurde.
+ */
+export function placeAlongWalls(ring: readonly V[], furniture: OfficeFurniture[], doors: readonly OfficeDoor[], windows: readonly OfficeWindow[], type: string, w: number, d: number, clear = 0.6): boolean {
+  const ccwRing = (() => { let a2 = 0; for (let i = 0; i < ring.length; i++) { const p = ring[i]!, q = ring[(i + 1) % ring.length]!; a2 += p.x * q.y - q.x * p.y; } return a2 >= 0 ? [...ring] : [...ring].reverse(); })();
+  const rects = furniture.map((x) => furnRect(x));
+  const swings = doors.flatMap((dd) => {
+    const e = unit(dd.dir), n = { x: -e.y, y: e.x }, h = dd.width / 2 + 0.05, dp = dd.width + 0.3;
+    return [1, -1].map((sg) => [add(dd.at, mul(e, -h)), add(dd.at, mul(e, h)), add(add(dd.at, mul(e, h)), mul(n, sg * dp)), add(add(dd.at, mul(e, -h)), mul(n, sg * dp))]);
+  });
+  for (let k = 0; k < ccwRing.length; k++) {
+    const a = ccwRing[k]!, b = ccwRing[(k + 1) % ccwRing.length]!;
+    const L = len(sub(b, a));
+    if (L < w + 0.1) continue;
+    const e = unit(sub(b, a));
+    // Fenster auf dieser Kante: keine Möbel davor
+    if (windows.some((x) => Math.abs(cross(e, sub(x.at, a))) < 0.4 && dot(sub(x.at, a), e) > -0.1 && dot(sub(x.at, a), e) < L + 0.1)) continue;
+    const rot = r4((Math.atan2(e.y, e.x) * 180) / Math.PI);
+    const l = { x: -e.y, y: e.x };
+    const steps = Math.floor((L - w - 0.1) / 0.1);
+    const order = Array.from({ length: steps + 1 }, (_, i) => i).sort((i, j) => Math.abs(i - steps / 2) - Math.abs(j - steps / 2));
+    for (const i of order) {
+      const t = 0.05 + w / 2 + i * 0.1;
+      const back = add(add(a, mul(e, t)), mul(l, 0.01));
+      const c: OfficeFurniture = { type, back: rp(back), rotation: rot, w, d, at: rp(add(back, mul(l, d / 2))) };
+      const q = furnRect(c);
+      const front = [q[3]!, q[2]!, add(q[2]!, mul(l, clear)), add(q[3]!, mul(l, clear))];
+      const shrink = [...q, ...front].map((p) => add(p, mul(sub(c.at, p), 0.03)));
+      if (!shrink.every((p) => pointInRing(p, ccwRing))) continue;
+      if (rects.some((o) => convexOverlap(q, o) || convexOverlap(front, o))) continue;
+      if (swings.some((sw) => convexOverlap(q, sw))) continue;
+      furniture.push(c);
+      return true;
+    }
+  }
+  return false;
 }
 export function furnRect(x: OfficeFurniture): V[] {
   const rad = (x.rotation * Math.PI) / 180;

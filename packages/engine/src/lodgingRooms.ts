@@ -16,7 +16,7 @@ import polygonClipping, { type MultiPolygon } from 'polygon-clipping';
 import { clipPolygon } from './geometry.js';
 import { convexHull } from './adoptFloorplan.js';
 import { compactCoreFit, hochhausCoreFit, pairedStairEnd, officeCoreFit, type OfficeCoreFit } from './officeCore.js';
-import { boxQuads, clipToOutline, isHochhausMeshes, fitFurniture, planarWalls, smokeSections, pointInRing, type MeshLike, type OfficeDoor, type OfficeFurniture, type OfficeLayout, type OfficeRoom, type OfficeRoomFinding, type OfficeWindow, type V } from './officeRooms.js';
+import { boxQuads, clipToOutline, isHochhausMeshes, fitFurniture, placeAlongWalls, planarWalls, smokeSections, pointInRing, type MeshLike, type OfficeDoor, type OfficeFurniture, type OfficeLayout, type OfficeRoom, type OfficeRoomFinding, type OfficeWindow, type V } from './officeRooms.js';
 
 const sub = (a: V, b: V): V => ({ x: a.x - b.x, y: a.y - b.y });
 const add = (a: V, b: V): V => ({ x: a.x + b.x, y: a.y + b.y });
@@ -298,8 +298,20 @@ export function lodgingModule(f: Frame, type: LodgingRoomType, mirror: boolean, 
     put('bett-doppel', T2, vc, inU, 1.6, 2.0);
     put('schreibtisch', W - T2 - 0.65, vf, outV, 1.2, 0.6);
     put('stuhl', W - T2 - 0.65, vf - 0.95, inV, 0.45, 0.45);
-    if (W - 0.2 - 2.0 >= 0.9 + 0.8 || vf - (vc + 0.8) >= 0.95) put('sessel', T2 + 0.45, vf, outV, 0.8, 0.8);
+    const armchair = W - 0.2 - 2.0 >= 0.9 + 0.8 || vf - (vc + 0.8) >= 0.95;
+    if (armchair) put('sessel', T2 + 0.45, vf, outV, 0.8, 0.8);
+    // Nachttische zu beiden Seiten des Betts, wo sie Platz haben (Möbelvergleich 15.12.2026: Regelzimmer ohne, Suite mit)
+    if (!bf) {
+      if (vc - 1.05 - 0.225 >= bd + 0.05) put('nachttisch', T2, vc - 1.05, inU, 0.45, 0.4);
+     
+      if (vc + 1.05 + 0.225 <= vf - (armchair ? 0.85 : 0.05)) put('nachttisch', T2, vc + 1.05, inU, 0.45, 0.4);
+    }
     if (bf) put('kleiderschrank', W - T2, bd + 0.75, outU, 1.2, 0.6);
+    // Vorraum zu schmal für den Schrank (Zimmer 3,1–3,5 m breit, Möbelvergleich 15.12.2026): flache Garderobe 0,4 m, Durchgang ≥ 0,65 m
+    else if (!(entryW - 0.6 >= 0.9) && entryW - 0.4 >= 0.65) {
+      const sw = Math.min(1.2, bd - 0.6);
+      put('kleiderschrank', W - T2, bd - 0.05 - sw / 2, outU, sw, 0.4);
+    }
     // Mindestfläche des Hotelzimmers (ohne Bad)
     if (areaOf(main) < HOTEL_ROOM_MIN - 1e-6) findings.push({ kind: 'roomArea', at: P(W / 2, bd + Dr / 2), room: 1 });
   }
@@ -891,6 +903,14 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
       }
     }
     const walls = planarWalls(rooms, zones, coreQ, nb, doors);
+    // Zimmer ohne Schrank (schiefe Module am Vieleck: Garderobe beim Einpassen entfallen, Formvergleich 15.12.2026): Schrank 1,0 × 0,6 m
+    // bzw. Garderobe 0,4 m an einer freien Wand des Zimmers
+    for (const g of rooms) {
+      if (g.kind !== 'guest' && g.kind !== 'student') continue;
+      const unitRooms = rooms.filter((x) => x.unit === g.unit && x.kind !== 'bath');
+      if (furniture.some((x) => x.type === 'kleiderschrank' && unitRooms.some((u) => pointInRing(x.at, u.ring)))) continue;
+      if (!placeAlongWalls(g.ring, furniture, doors, windows, 'kleiderschrank', 1.0, 0.6)) placeAlongWalls(g.ring, furniture, doors, windows, 'kleiderschrank', 0.8, 0.4, 0.5);
+    }
     // Gemeinschaftsraum, in dem nach dem Beschnitt keine Küche und kein Tisch Platz fand (Keil am Vieleck, 6,4 m², Formvergleich
     // 15.12.2026): Lager statt eines leeren Aufenthaltsraums
     for (const rm of rooms) if (rm.kind === 'common' && !furniture.some((x) => pointInRing(x.at, rm.ring))) { rm.kind = 'service'; rm.name = 'Lager'; }
