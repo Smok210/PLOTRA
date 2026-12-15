@@ -3265,7 +3265,8 @@ function compactCoreFootprint(q0: V[], fl: { height: number; functionId: string 
   if (!office && !(lsp && fl.slice(1).every((f) => f.functionId === fl[1]!.functionId))) return null;
   const coreMin = hh ? 12.1 : 7;
   const std = office ? 12.15 : Math.round(((lsp!.use === 'hotel' ? 16.5 : 15.5) / 2 + lsp!.corridor / 2) * 100) / 100;
-  const lo = office ? 7.5 : std - 1.5;
+  // kleiner Umriss (Achteck Ø 24, vierte Paritätsprüfung 16.12.2026): schmalerer Ring, damit der Kern in die Mitte passt
+  const lo = Math.min(bw, bh) < 26 ? 6.5 : office ? 7.5 : std - 1.5;
   for (let w = std; w >= lo - 1e-6; w = Math.round((w - 0.25) * 100) / 100) {
     const inner = insetPolygon(q, w);
     const mid = insetPolygon(q, w / 2);
@@ -3330,10 +3331,19 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       return ob.detailing?.type === 'detailed' || !!(ob.detailing as { fan?: FanDivision }).fan?.layout || !!(ob.properties as { hub?: boolean } | undefined)?.hub;
     };
     /** Grundfläche der Teile mit Grundriss */
+    // nur der Teil im gezeichneten Umriss zählt; was darüber hinausragt, zählt doppelt dagegen (vierte Paritätsprüfung 16.12.2026: ein
+    // 11-m-Band am Keil-Trapez ragte 26 m² über die schräge Seite und gewann damit gegen sauber geplante Fassungen)
     const plannedArea = (r: ComputeResult): number => r.plotraObjects.reduce((t, o) => {
       if (o.type !== 'building' || (o as Building).detailing?.type !== 'detailed') return t;
       const f = (o as Building).footprint;
-      return t + (f.type === 'polyline' ? polygonArea(lineOutline(f as PolylineFootprint)) : f.type === 'polygon' ? polygonArea(f.polygon) : 0);
+      const ring = f.type === 'polyline' ? lineOutline(f as PolylineFootprint) : f.type === 'polygon' ? f.polygon : null;
+      if (!ring || ring.length < 3) return t;
+      const all = polygonArea(ring);
+      if (fpIn.type !== 'polygon') return t + all;
+      const PQ = (q: readonly V[]): [number, number][][] => [q.map((v) => [v.x, v.y] as [number, number])];
+      let inA = all;
+      try { inA = polygonClipping.intersection(PQ(ring), PQ(fpIn.polygon)).reduce((u, poly) => u + poly.reduce((w, rg, k) => w + (k ? -1 : 1) * polygonArea(rg.map(([x, y]) => ({ x, y }))), 0), 0); } catch { inA = all; }
+      return t + inA - 2 * Math.max(0, all - inA);
     }, 0);
     const complexOf = (dec: NonNullable<ReturnType<typeof decomposePolygon>>): ComputeResult => {
       const complexId = ((b.properties as { complexId?: string } | undefined)?.complexId ?? b.id) as string;

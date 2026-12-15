@@ -1,4 +1,4 @@
-// Kompakte Vielecke Ø 28–34 m für Büro, Hotel, Wohnheim (Dok. 121 §17.12, dritte Paritätsprüfung 16.12.2026): Ring um einen Zentralkern
+// Kompakte Vielecke Ø 24–34 m für Büro, Hotel, Wohnheim (Dok. 121 §17.12, dritte Paritätsprüfung 16.12.2026): Ring um einen Zentralkern
 // statt eines Riegels quer durch den Umriss; Messung wie lichthofGeometrie
 import { describe, expect, it } from 'vitest';
 import { regenerateBuilding } from '../src/generate.js';
@@ -57,7 +57,7 @@ const SH: Record<string, P[]> = {
 };
 // Kompakte Vielecke Ø 28–34 m (dritte Paritätsprüfung 16.12.2026: ein Riegel quer plante nur rund 60 %): Ring um einen Zentralkern
 describe('Kompakte Vielecke mit Zentralkern', () => {
-  for (const [n, poly] of Object.entries(SH).filter(([k]) => k !== 'Achteck24'))
+  for (const [n, poly] of Object.entries(SH))
     for (const use of ['office', 'hotel', 'student'])
       it(`${n} · ${use}`, () => {
         const m = measure({ poly, floors: 5 }, use);

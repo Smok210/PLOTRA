@@ -1218,6 +1218,13 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     if (r.workplaces || furniture.some((m) => pointInRing(m.at, r.ring))) continue;
     // Zellensplitter ohne Arbeitsplatz (kleiner Riegel im Achteck, 2,9 m²): Lager
     if ((r.kind === 'single' || r.kind === 'double') && r.area < 8) { r.kind = 'storage'; r.name = 'Lager'; continue; }
+    // Zelle ohne Arbeitsplatz (vierte Paritätsprüfung 16.12.2026: Kreuz-Innenecke 1,6 × 5,4 m, Keil-Spitze 15,6 m²): schmal (unter 2,4 m)
+    // oder klein (unter 12 m²) → Lager mit Regal, sonst Besprechung
+    if (r.kind === 'single' || r.kind === 'double') {
+      const lg = Math.max(...r.ring.map((p, k) => Math.hypot(r.ring[(k + 1) % r.ring.length]!.x - p.x, r.ring[(k + 1) % r.ring.length]!.y - p.y)));
+      if (r.area < 12 || r.area / Math.max(1e-6, lg) < 2.4) { r.kind = 'storage'; r.name = 'Lager'; placeAlongWalls(r.ring, furniture, doors, windows, 'regal', 1.2, 0.4, 0.8); continue; }
+      r.kind = 'meeting'; r.name = 'Besprechung';
+    }
     if (!['open', 'kombi', 'meeting'].includes(r.kind)) continue;
     const longest = Math.max(...r.ring.map((p, k) => Math.hypot(r.ring[(k + 1) % r.ring.length]!.x - p.x, r.ring[(k + 1) % r.ring.length]!.y - p.y)));
     const narrow = r.area / Math.max(1e-6, longest);

@@ -108,7 +108,11 @@ export function courtyardU(poly: V[]): PolylineFootprint[] {
       // Hofbreite: Abstand der Flügel-Innenseiten
       if (dist(b, c) - d < COURT_MIN) continue;
       const pts = [a2, b, c, e2].map((p) => ({ x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000 }));
-      out.push({ fp: { type: 'polyline', points: pts, width: d, alignment: 'center' }, score: -legs.reduce((x, y) => x + y, 0) });
+      const fp: PolylineFootprint = { type: 'polyline', points: pts, width: d, alignment: 'center' };
+      // ganz im Umriss (vierte Paritätsprüfung 16.12.2026: am Keil-Trapez ragte das verlängerte Ende des schrägen Schenkels 26 m² über
+      // die Fassade)
+      if (lineOutline(fp).some((p) => !nearInside(p, Q, 0.3))) continue;
+      out.push({ fp, score: -legs.reduce((x, y) => x + y, 0) });
     }
   }
   return out.sort((x, y) => x.score - y.score).map((x) => x.fp);
@@ -461,6 +465,16 @@ export function pieceWings(pieces: V[][], d: number): { a: V; b: V; joints: { st
  * Kreuzteilung um einen Mittelkern – ein Riegel quer durch den Umriss mit schrägen Giebeln. Je Kantenrichtung und Tiefe ein Streifen
  * durch die Mitte, als Viereck im Streifen und Linie (Deckung ≥ 0,8); Ergebnis nach Fläche, die größte zuerst.
  */
+/** im Vieleck oder höchstens tol vom Rand entfernt */
+const nearInside = (p: V, P: readonly V[], tol: number): boolean => {
+  if (inPoly(p, P)) return true;
+  for (let i = 0; i < P.length; i++) {
+    const a = P[i]!, b = P[(i + 1) % P.length]!, e = sub(b, a), L2 = dot(e, e);
+    const t = L2 ? Math.max(0, Math.min(1, dot(sub(p, a), e) / L2)) : 0;
+    if (dist(p, add(a, mul(e, t))) <= tol) return true;
+  }
+  return false;
+};
 const inPoly = (p: V, P: readonly V[]): boolean => {
   let c = false;
   for (let i = 0, j = P.length - 1; i < P.length; j = i++) {

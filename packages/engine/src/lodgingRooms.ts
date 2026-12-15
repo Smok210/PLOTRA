@@ -890,7 +890,14 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
         if (!other) continue;
         doors.push({ at: rp(mid), dir: e, width: Math.round(Math.min(2.0, L - 0.4) * 100) / 100, into: rp(o), kind: 'innen', smoke: true });
       }
-    if (clipped) fitFurniture(rooms, furniture);
+    // Möbel ganz im eigenen Raum – auch ohne Beschnitt (vierte Paritätsprüfung 16.12.2026: am Vieleck-EG lagen WC-Reihe und Küchenzeile
+    // des schräg beschnittenen Moduls außerhalb jedes Raums); WC-Raum und Küche, die dabei leer werden, an einer freien Wand neu ausstatten
+    fitFurniture(rooms, furniture);
+    for (const r of rooms) {
+      const has = (t: string) => furniture.some((m) => m.type === t && pointInRing(m.at, r.ring));
+      if (r.kind === 'wc' && !has('wc')) { placeAlongWalls(r.ring, furniture, doors, windows, 'wc', 0.4, 0.7, 0.6); placeAlongWalls(r.ring, furniture, doors, windows, 'waschtisch', 0.6, 0.45, 0.6); }
+      if (r.kind === 'kitchen' && !has('kuechenzeile')) placeAlongWalls(r.ring, furniture, doors, windows, 'kuechenzeile', 2.4, 0.6, 1.2) || placeAlongWalls(r.ring, furniture, doors, windows, 'kuechenzeile', 1.8, 0.6, 1.0);
+    }
     smokeSections(rooms, doors, findings);
     // Restflächen (16.12.2026, Browserprüfung Punkthaus: neben dem Kern blieben zwei Felder leer): Geschossfläche des Abschnitts minus
     // Zimmer, Flure und Kerne; Stücke ab 4 m² und 1,8 m Breite werden Nebenräume (Etagenoffice, Lager bzw. Gemeinschaftsraum) mit Tür
