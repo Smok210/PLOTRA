@@ -448,7 +448,7 @@ function blockFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: numbe
       return inp.site.edges.some((e) => e.kind === 'street' && distPointSegment(m, e.a, e.b) < d + 3 && Math.abs(norm180(dg) - norm180(e.dirDeg)) % 180 < 5);
     };
     // kürzen: alle Schenkel gleich, oder nur die abseits der Straßen (Straßenecke bleibt fest, der Block öffnet sich nach hinten)
-    for (const run of runs) for (const open of [0.75, 1]) for (const keepStreet of [false, true]) {
+    for (const run of runs) for (const open of [0.75, 1]) for (const keepStreet of [false, true]) for (const midGap of [Math.max(G, H(inp, f) + 1), 0]) {
       const build = (scale: number): { houses: EnsembleHouse[]; gfa: number } | null => {
         const houses: EnsembleHouse[] = [];
         for (const i of run) {
@@ -464,13 +464,30 @@ function blockFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: numbe
           if (!h) return null;
           const Z = inp.zone.reduce((m, z) => (dist(z, P) < dist(m, P) ? z : m));
           houses.push({ ...h, role: { kind: 'corner', id: `block@${Z.x.toFixed(0)},${Z.y.toFixed(0)}`, at: Z }, floors: f });
+          // Blockrand an langen Kanten (Jury 15.12.2026, „groß“): zwischen den Winkeln ein Riegel mit Fugen, statt einer Lücke
+          if (inRun(i + 1) && !fw(nx)) {
+            const len = dist(P, nx);
+            // Fuge zu den Winkeln bleibt mindestens midGap; der Riegel schrumpft mit den Schenkeln
+            const lg = leg(len, true, false, onStreet(P, nx));
+            // geschlossen (midGap 0): der Riegel füllt die Lücke ganz, sonst schrumpft er mit
+            const m = (len - 2 * lg - 2 * midGap) * (midGap ? scale : 1);
+            if (m >= SLAB_MIN) {
+              const u = mul(sub(nx, P), 1 / len), inw = { x: -u.y, y: u.x };
+              const deg = norm180((Math.atan2(u.y, u.x) * 180) / Math.PI), w = depthFor(inp, deg);
+              const a0 = add(P, mul(u, (len - m) / 2)), a1 = add(P, mul(u, (len + m) / 2));
+              const q = [a0, a1, add(a1, mul(inw, w)), add(a0, mul(inw, w))];
+              const street = onStreet(P, nx);
+              const M = mul(add(P, nx), 0.5);
+              houses.push({ kind: 'slab', bars: [q], points: [add(a0, mul(inw, w / 2)), add(a1, mul(inw, w / 2))], widths: [w], area: polygonArea(q), role: street ? { kind: 'street', id: `blockrand@${M.x.toFixed(0)},${M.y.toFixed(0)}`, deg, at: M } : { kind: 'fill', id: `blockrand@${M.x.toFixed(0)},${M.y.toFixed(0)}` }, floors: f });
+            }
+          }
         }
         if (!houses.every((h) => h.bars.every((q) => polygonInside(q, a, 0.1) && !inp.trees.some((t) => pointInPolygon(t, q))))) return null;
         return { houses, gfa: houses.reduce((t, h) => t + h.area * f, 0) };
       };
       const full = build(1);
       if (!full || full.gfa < inp.target * (1 - TARGET_SOFT)) continue;
-      if (full.gfa <= inp.target * 1.01) { if (!keepStreet) out.push({ ...full, open }); continue; }
+      if (full.gfa <= inp.target * 1.01) { if (!keepStreet) out.push({ ...full, open: open + (midGap ? 0 : 100) }); continue; }
       // zu viel Fläche: Schenkel kürzen, bis das Ziel getroffen ist
       let lo = 0.3, hi = 1, got: { houses: EnsembleHouse[]; gfa: number } | null = null;
       for (let it = 0; it < 7; it++) {
@@ -481,7 +498,7 @@ function blockFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: numbe
         if (x.gfa > inp.target) hi = m;
         else lo = m;
       }
-      if (got) out.push({ ...got, open: open + (keepStreet ? 10 : 0) });
+      if (got && (midGap || Math.abs(got.gfa - inp.target) <= inp.target * TARGET_SOFT)) out.push({ ...got, open: open + (keepStreet ? 10 : 0) + (midGap ? 0 : 100) });
     }
   }
   // je Satz von Ecken nur die Geschosszahl, die dem Ziel am nächsten kommt
@@ -981,7 +998,7 @@ export function depthFor(inp: Pick<EnsembleInput, 'depth' | 'site' | 'depthSprea
  * Bewertung fertiger Gebäude (Ziel, Lage S1, Freiraum S2, Zahl der Häuser) – dieselbe für Ensembles und für die Wahl der
  * bisherigen Suche (Eichung, Prüflauf). Kontext mit `withSite`.
  */
-export function scoreBuildings(inp: Pick<EnsembleInput, 'target'>, sb: SiteBuilding[], fl: number[], gfa: number, space = true): { score: number; detail: Record<string, number> } {
+export function scoreBuildings(inp: Pick<EnsembleInput, 'target'> & { zone?: V[] }, sb: SiteBuilding[], fl: number[], gfa: number, space = true): { score: number; detail: Record<string, number> } {
   const detail: Record<string, number> = {};
   const T = inp.target;
   const err = Math.abs(gfa - T) / T;
@@ -989,7 +1006,9 @@ export function scoreBuildings(inp: Pick<EnsembleInput, 'target'>, sb: SiteBuild
   detail.ziel = target;
   const lage = siteTerms(sb, fl, detail);
   const raum = space ? siteSpace(sb, fl, detail) : 0;
-  const many = Math.max(0, sb.length - 4) * HOUSE_MALUS;
+  // keine zu kleinen Häuser (Nutzer 14.12.2026): vier frei, auf großen Zonen eines je 3000 m² (Blockrand mit Fugen)
+  const free = Math.max(4, inp.zone ? Math.round(Math.abs(polygonArea(inp.zone)) / 3000) : 4);
+  const many = Math.max(0, sb.length - free) * HOUSE_MALUS;
   if (many) detail.haeuser = many;
   return { score: target + lage + raum + many, detail };
 }
