@@ -128,6 +128,8 @@ const WRAP_TOP = 16;
 const BLOCK_BEAM = 3;
 /** Gehrungswinkel an spitzen Ecken: Breite der Kappe (m) */
 const MITER_CAP = 7;
+/** offener Block: Schenkel werden beim Kürzen nicht kürzer als das (kein Stummel, E9: 18 m ab Knie + halbe Tiefe) */
+const BLOCK_LEG = 26;
 /** Winkel an Ecken ab diesem Innenwinkel (°); spitzere Ecken mit eingerücktem Knie */
 const CORNER_MIN_DEG = 60;
 /** Baufelder: Zonen ab dieser Fläche (m²) werden geteilt, Felder mindestens so lang (m), je Feld so viele Ensembles kombiniert */
@@ -459,7 +461,7 @@ function blockFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: numbe
           const fw = (q: V) => inp.site.edges.some((e) => e.kind === 'firewall' && distPointSegment(mul(add(P, q), 0.5), e.a, e.b) < 0.5);
           // geteilte Kante zu kurz für zwei Schenkel mit Fuge: die Winkel stoßen in der Mitte aneinander (Gelenk)
           const leg = (len: number, shared: boolean, wall: boolean, street: boolean) =>
-            wall || (shared && (len - G) / 2 < LEG_MIN) ? (shared ? len / 2 : len) : Math.min(SLAB_MAX, shared ? (len - G) / 2 : open * len - G / 2) * (keepStreet && street ? 1 : scale);
+            wall || (shared && (len - G) / 2 < LEG_MIN) ? (shared ? len / 2 : len) : Math.max(Math.min(BLOCK_LEG, shared ? (len - G) / 2 : open * len - G / 2), Math.min(SLAB_MAX, shared ? (len - G) / 2 : open * len - G / 2) * (keepStreet && street ? 1 : scale));
           const h = cornerFigure(inp, P, nx, pv, leg(dist(P, nx), inRun(i + 1), fw(nx), onStreet(P, nx)), leg(dist(P, pv), inRun(i - 1), fw(pv), onStreet(P, pv)));
           if (!h) return null;
           const Z = inp.zone.reduce((m, z) => (dist(z, P) < dist(m, P) ? z : m));
