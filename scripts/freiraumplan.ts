@@ -949,6 +949,7 @@ export function freiraumPlan(
   const fireAng: number[] = []; // Drehung der Aufstellfläche (0 = 12 m waagrecht)
   const inFW = (q: P, ax: number, ay: number) => fireArea.some((f, i) => { const c = Math.cos(fireAng[i] || 0), sn = Math.sin(fireAng[i] || 0), dx = q.x - f.x, dy = q.y - f.y; return Math.abs(dx * c + dy * sn) < ax && Math.abs(-dx * sn + dy * c) < ay; });
   const indoorBins: P[] = [];
+  let bikesIn = 0;
   const fireNo: P[] = [];
   let fireHof = 0;
   let reachCache: Uint8Array | null = null;
@@ -993,6 +994,7 @@ export function freiraumPlan(
     for (let k = 0; k < N; k++) {
       if (!need(k) || occ[k] || onPath[k] || garden[k] || !fits(k, w, h)) continue;
       const p = at(k);
+      if (address && Math.hypot(p.x - address.x, p.y - address.y) < 12) continue; /* nicht an die Adresse (Städtebaujury A: Müll und Rad belasten den Zugang) */
       if (spitzC && Math.hypot(p.x - spitzC.x, p.y - spitzC.y) < 16) continue; if (streetOpen && Math.hypot(p.x - streetOpen.c.x, p.y - streetOpen.c.y) < soPad * (streetOpen.r + 4) && Math.min(...streets.map((st) => segD(p, st.a, st.b)), 1e6) > 10) continue; /* Öffnung zur Straße frei, an der Straßenkante (Vorzone) bleibt Platz (lang-quer, Jury B R15) */ // Müll/Rad nicht in den Spitzgarten (raute, Jury B R13)
       const dh = Math.min(...hq.flatMap((q) => q.map((a, i) => segD(p, a, q[(i + 1) % q.length]))));
       if (dh > 30 || dh < 1.5) continue;
@@ -1010,7 +1012,8 @@ export function freiraumPlan(
     const area = h.bars.reduce((t, q) => t + Math.abs(q.reduce((a, p, i) => a + p.x * q[(i + 1) % q.length].y - q[(i + 1) % q.length].x * p.y, 0) / 2), 0);
     const we = Math.max(1, Math.round((area * h.floors * 0.8) / 75));
     units += we;
-    const free1 = (k: number) => g[k] === 1 && dE[k] >= 1 && !wegEingang.some((e) => Math.hypot(at(k).x - e.x, at(k).y - e.y) < 12);
+    /* kleines Grundstück (< 1.500 m²): Müll und Rad ins EG, die Vorzone bleibt Adresse (Städtebaujury A, klein) */
+    const free1 = (k: number) => zoneArea >= 1500 && g[k] === 1 && dE[k] >= 1 && !wegEingang.some((e) => Math.hypot(at(k).x - e.x, at(k).y - e.y) < 12);
     { const a = Math.max(6, Math.min(30, we)); const w = Math.sqrt(a * 1.5), hh = a / w; const km = near(h.bars, free1, w, hh); if (km >= 0) { svc.push({ c: at(km), w, h: hh, kind: 'muell' }); block(at(km), Math.max(w, hh) / 2 + 1.5); }
       else if (streets.length) {
         // Blockrand an der Straße: Müllraum im EG, an der straßennächsten Fassadenstelle
@@ -1019,7 +1022,7 @@ export function freiraumPlan(
         if (bp && bd <= 15) indoorBins.push(bp);
       } }
     // Besucher-Radplätze außen (≤ 40 m²), die übrigen im Haus/UG
-    { const a = Math.min(40, 1.5 * 2 * we); const w = Math.max(4, Math.min(12, a / 2.5)), hh = a / w; let kr = near(h.bars, free1, w, hh); if (kr < 0 && streetOpen) { maxDs = 25; kr = near(h.bars, free1, w, hh); maxDs = 15; for (const sp of [0.5, 0]) { soPad = sp; if (kr < 0) kr = near(h.bars, free1, w, hh); } soPad = 1; } /* Rad darf weiter von der Straße weg als Müll (keine Abfuhr) */ if (kr >= 0) { svc.push({ c: at(kr), w, h: hh, kind: 'rad' }); block(at(kr), Math.max(w, hh) / 2 + 1.5); } }
+    { const a = Math.min(40, 1.5 * 2 * we); const w = Math.max(4, Math.min(12, a / 2.5)), hh = a / w; let kr = near(h.bars, free1, w, hh); if (kr < 0 && streetOpen) { maxDs = 25; kr = near(h.bars, (k) => free1(k) && label[k] !== mitteId, w, hh); maxDs = 15; } /* Rad darf weiter von der Straße weg als Müll (keine Abfuhr), nur mit Blick zur Straße */ if (kr < 0) bikesIn++; /* sonst Besucher-Rad im EG (Städtebaujury A: nicht an die Adresse, nicht in die Mitte) */ if (kr >= 0) { svc.push({ c: at(kr), w, h: hh, kind: 'rad' }); block(at(kr), Math.max(w, hh) / 2 + 1.5); } }
     // Feuerwehr: Fassadenpunkte weiter als 50 m von jeder Straße
     if (streets.length) {
       let far: P | null = null, fd = 50;
@@ -1533,7 +1536,7 @@ export function freiraumPlan(
   out.push(`<text x="${pad}" y="${(ny * cell + 2 * pad + head + 6).toFixed(1)}" font-size="${fs.toFixed(2)}" font-family="sans-serif">${foot1}</text>`);
   out.push(`<text x="${pad}" y="${(ny * cell + 2 * pad + head + 6 + fs * 1.4).toFixed(1)}" font-size="${fs.toFixed(2)}" font-family="sans-serif">${foot2}</text>`);
   out.push(`<text x="${pad}" y="${(ny * cell + 2 * pad + head + 6 + fs * 2.8).toFixed(1)}" font-size="${fs.toFixed(2)}" font-family="sans-serif">${foot3}</text>`);
-  const foot4 = `≈ ${uses.units} WE · Müll ${uses.bins}× außen${uses.binsIn ? ` + ${uses.binsIn}× Müllraum EG` : ''} (M) · ${uses.bikes} Rad, Besucher außen (R) · Mulden ${fmt(uses.swale)}/${fmt(uses.swaleNeed)} m²${uses.swaleNeed > 0 && uses.swale < 0.9 * uses.swaleNeed ? ' + Rigole' : ''}${uses.fire ? ` · FW: ${uses.fire}× > 50 m, ${uses.fireOk} Aufstellfl. mit Zufahrt 3,5 m${fireHof ? ` (${fireHof} von der Hofseite)` : ''}, ${uses.fire - uses.fireOk} baulich${uses.fire > uses.fireOk ? ' (Sicherheitstreppenhaus – Mehrkosten)' : ''}` : ' · FW ≤ 50 m'} · ${uses.hofWege} Hofwege${uses.terrace ? ', Gemeinschaftsfläche' : ''}`;
+  const foot4 = `≈ ${uses.units} WE · Müll ${uses.bins}× außen${uses.binsIn ? ` + ${uses.binsIn}× Müllraum EG` : ''} (M) · ${uses.bikes} Rad, Besucher außen (R)${bikesIn ? ` + ${bikesIn}× im EG` : ''} · Mulden ${fmt(uses.swale)}/${fmt(uses.swaleNeed)} m²${uses.swaleNeed > 0 && uses.swale < 0.9 * uses.swaleNeed ? ' + Rigole' : ''}${uses.fire ? ` · FW: ${uses.fire}× > 50 m, ${uses.fireOk} Aufstellfl. mit Zufahrt 3,5 m${fireHof ? ` (${fireHof} von der Hofseite)` : ''}, ${uses.fire - uses.fireOk} baulich${uses.fire > uses.fireOk ? ' (Sicherheitstreppenhaus – Mehrkosten)' : ''}` : ' · FW ≤ 50 m'} · ${uses.hofWege} Hofwege${uses.terrace ? ', Gemeinschaftsfläche' : ''}`;
   out.push(`<text x="${pad}" y="${(ny * cell + 2 * pad + head + 6 + fs * 4.2).toFixed(1)}" font-size="${fs.toFixed(2)}" font-family="sans-serif">${foot4}</text>`);
   out.push(
     `<g font-size="${(fs * 0.85).toFixed(2)}" font-family="sans-serif" transform="translate(${pad},${(ny * cell + 2 * pad + head + 8 + fs * 5.2).toFixed(1)}) scale(${(fs / 3).toFixed(3)})">` +
