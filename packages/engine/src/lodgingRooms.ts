@@ -453,7 +453,9 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
   jointCorridors(corr);
   clearUnderCorridors(mods, corr);
   /** Gäste-WC Damen/Herren über alle Abschnitte des Erdgeschosses (reicht der erste nicht, folgt das zweite im nächsten) */
-  const wcLeft = { n: 2 };
+  // EG-Programm geschossweit (vierte Paritätsprüfung 16.12.2026: im Ring wiederholte jedes Glied Gepäck/Büro, sieben Tagungsräume,
+  // kein Frühstück, wenn das erste Glied keine lange Fassadenreihe hat)
+  const wcLeft: EgState = { n: 2, breakfast: false, meetings: 0, k: 0, lounges: 0, kitchen: false };
   const blocks = [...new Set(mods.map((m) => m.block))].sort((a, b) => a - b);
   const allQuads = [...mods.map((m) => m.quad), ...[...corr.values()].flat(), ...[...cores.values()].flat().map((c) => trimCore(c, [...mods.map((m) => m.quad), ...[...corr.values()].flat()]))];
   const inAny = (p: V, skip?: readonly V[]) => allQuads.some((q) => q !== skip && pointInRing(p, q));
@@ -562,7 +564,8 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
         for (const x of r.regs) if (!groupKitchen.has(x.m)) noPantry.add(x.m);
       }
     }
-    if (lobby) {
+    const asLobby = lobby && !egFull(wcLeft);
+    if (asLobby) {
       const r = lobbyFloor([...groups.values()], coreQ, bi === blocks[0], inAny, facadeOf, wcLeft);
       for (const x of r.zones) zones.push(x);
       rooms.push(...r.rooms);
@@ -581,7 +584,7 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
       // im ersten Abschnitt mit genug Zimmern (der erste kann am Querflur eines anstoßenden Flügels nur Nebenräume haben)
       if (cc.length && cand.length >= 6) { special.set(cand[0]!.x.m, 'entry'); special.set(cand[1]!.x.m, 'laundry'); entryPlaced = true; }
     }
-    for (const g of lobby ? [] : groups.values()) {
+    for (const g of asLobby ? [] : groups.values()) {
       g.sort((a, b) => dot(a.f.o, a.f.ex) - dot(b.f.o, b.f.ex));
       g.forEach(({ m, f }, i) => {
         const q = ccw([...m.quad]);
@@ -1158,7 +1161,10 @@ function jointCorridors(corr: Map<number, V[][]>): void {
  * Sitzgruppe; Einzelmodule am Kern → WC Damen/Herren, neben dem Frühstück → Frühstücksküche, übrige → Gepäck/Büro/Lager. Weitere Abschnitte:
  * längste Reihe → Tagungsraum.
  */
-function lobbyFloor(groups: { m: Module; f: Frame }[][], coreQ: readonly V[][], first: boolean, inAny: (p: V, skip?: readonly V[]) => boolean, facadeOf: (q: V[]) => number[], wcLeft: { n: number }): { rooms: OfficeRoom[]; doors: OfficeDoor[]; windows: OfficeWindow[]; furniture: OfficeFurniture[]; zones: { quad: V[]; facade: number[] }[] } {
+type EgState = { n: number; breakfast: boolean; meetings: number; k: number; lounges: number; kitchen: boolean };
+/** EG-Programm vollständig: weitere Abschnitte im Erdgeschoss bleiben Gästezimmer */
+const egFull = (s: EgState) => s.breakfast && s.n === 0 && s.k >= 4 && s.meetings + s.lounges >= 1;
+function lobbyFloor(groups: { m: Module; f: Frame }[][], coreQ: readonly V[][], first: boolean, inAny: (p: V, skip?: readonly V[]) => boolean, facadeOf: (q: V[]) => number[], wcLeft: EgState): { rooms: OfficeRoom[]; doors: OfficeDoor[]; windows: OfficeWindow[]; furniture: OfficeFurniture[]; zones: { quad: V[]; facade: number[] }[] } {
   const rooms: OfficeRoom[] = [], doors: OfficeDoor[] = [], windows: OfficeWindow[] = [], furniture: OfficeFurniture[] = [];
   const zones: { quad: V[]; facade: number[] }[] = [];
   // zusammenhängende Läufe je Flurseite
@@ -1198,7 +1204,10 @@ function lobbyFloor(groups: { m: Module; f: Frame }[][], coreQ: readonly V[][], 
   const door = (f: Frame, u: number, width: number) => doors.push({ at: rp(at(f, u, 0)), dir: f.ex, width, into: rp(at(f, u, 1)), kind: 'innen' });
   let unit = 1;
   // 1. Frühstücksraum bzw. Tagungsraum: längste Fassadenreihe
-  const big = runs.filter((r) => r.facade && r.u1 - r.u0 >= 7).sort((a, b) => b.u1 - b.u0 - (a.u1 - a.u0))[0];
+  // kleiner Ring (Achteck Ø 24): Frühstück auch in einer kürzeren Reihe, wenn noch keins liegt
+  let big: Run | undefined = runs.filter((r) => r.facade && r.u1 - r.u0 >= (wcLeft.breakfast ? 7 : 5.5)).sort((a, b) => b.u1 - b.u0 - (a.u1 - a.u0))[0];
+  // die Lobby geht vor: hat der erste Abschnitt nur eine Reihe, kommt das Frühstück in einen späteren
+  if (first && big && runs.length < 2) big = undefined;
   // Frühstücksraum/Tagungsraum höchstens ≈ 14 m an der Fassade (≈ 100 m²); der Rest der Reihe wird eine eigene Reihe (Tagungsraum, Lager …)
   if (big && big.u1 - big.u0 > 16) {
     let u = big.u0, cut = -1;
@@ -1213,13 +1222,23 @@ function lobbyFloor(groups: { m: Module; f: Frame }[][], coreQ: readonly V[][], 
       big.mods = big.mods.slice(0, cut);
     }
   }
+  // Frühstück einmal je Geschoss (im ersten Abschnitt mit langer Fassadenreihe), dann höchstens zwei Tagungsräume, sonst Lounge
+  const bigKind: 'breakfast' | 'meeting' | 'common' = !wcLeft.breakfast ? 'breakfast' : wcLeft.meetings < 2 ? 'meeting' : 'common';
+  // fehlen noch WC/Nebenräume, wird die Reihe in Einzelmodule geteilt statt Lounge
+  if (big && bigKind === 'common' && (wcLeft.n > 0 || wcLeft.k < 4)) big = undefined;
+  const breakfastHere = !!big && bigKind === 'breakfast';
   if (big) {
     used.add(big);
-    const { D } = room(big, big.u0, big.u1, first ? 'breakfast' : 'meeting', first ? 'Frühstück' : 'Tagungsraum', unit++);
+    if (bigKind === 'breakfast') wcLeft.breakfast = true;
+    else if (bigKind === 'meeting') wcLeft.meetings++;
+    else wcLeft.lounges++;
+    const { D } = room(big, big.u0, big.u1, bigKind, bigKind === 'breakfast' ? 'Frühstück' : bigKind === 'meeting' ? 'Tagungsraum' : 'Lounge', unit++);
     const f = big.f, L = big.u1 - big.u0;
     door(f, big.u0 + Math.min(1.5, L / 4), DOOR_BF);
     if (L > 12) door(f, big.u1 - 1.5, DOOR_BF);
-    if (first) {
+    if (bigKind === 'common') {
+      for (let u = big.u0 + 2.2; u + 1.6 <= big.u1 - 0.6; u += 4.2) put(f, 'sitzgruppe', u, D - TF - 0.1, mul(f.n, -1), 3.2, 2.2);
+    } else if (bigKind === 'breakfast') {
       // Buffet an der Flurwand in der Mitte, Tische zu viert in Reihen parallel zur Fassade
       put(f, 'bartresen', big.u0 + L / 2, T2, f.n, Math.min(4.2, L - 4), 0.9);
       const rows = D >= 6.2 ? [D - TF - 0.25 - 0.95, D - TF - 0.25 - 0.95 - 2.3] : [D - TF - 0.25 - 0.95];
@@ -1251,11 +1270,12 @@ function lobbyFloor(groups: { m: Module; f: Frame }[][], coreQ: readonly V[][], 
   const singles = runs.filter((r) => !used.has(r)).flatMap((r) => r.mods.map((x) => ({ x, core: Math.min(...coreC.map((c) => len(sub(centroid(x.m.quad), c)))), r })));
   singles.sort((a, b) => a.core - b.core);
   const names = ['Gepäck', 'Büro', 'Lager', 'Personal'];
-  const kitchen = first && !!big;
-  let k = 0;
+  const kitchen = breakfastHere;
   const bigC = big ? centroid(big.mods.map((x) => centroid(x.m.quad))) : null;
   const byBig = bigC ? [...singles].sort((a, b) => len(sub(centroid(a.x.m.quad), bigC)) - len(sub(centroid(b.x.m.quad), bigC))) : [];
-  const kitchenMod = kitchen ? byBig.find((s) => s.x.f.W >= 2.4) : undefined;
+  // Frühstücksküche neben dem Frühstück, sonst (Frühstück in einem früheren Abschnitt) das erste breite Einzelmodul
+  const kitchenMod = kitchen ? byBig.find((s) => s.x.f.W >= 2.4) : wcLeft.breakfast && !wcLeft.kitchen ? singles.find((s) => s.x.f.W >= 2.4) : undefined;
+  if (kitchenMod) wcLeft.kitchen = true;
   for (const s of singles) {
     const f = s.x.f, W = f.W, D = f.D;
     const q = ccw(s.x.m.quad.map(rp));
@@ -1263,7 +1283,8 @@ function lobbyFloor(groups: { m: Module; f: Frame }[][], coreQ: readonly V[][], 
     let kind: OfficeRoom['kind'], name: string;
     if (s === kitchenMod) { kind = 'kitchen'; name = 'Frühstücksküche'; }
     else if (wcLeft.n > 0 && W >= 1.8) { kind = 'wc'; name = wcLeft.n === 2 ? 'WC D' : 'WC H'; wcLeft.n--; }
-    else { kind = 'service'; name = names[k++ % names.length]!; }
+    else if (wcLeft.k < names.length || W < 2.4) { kind = 'service'; name = names[Math.min(wcLeft.k++, names.length - 1)]!; }
+    else { kind = 'common'; name = 'Lounge'; wcLeft.lounges++; }
     rooms.push({ ring: q, kind, unit: unit++, workplaces: 0, area: r4(areaOf(q)), window: facade, name });
     zones.push({ quad: q, facade: facadeOf(q) });
     if (facade) windows.push({ at: rp(at(f, W / 2, D)), dir: f.ex, width: r4(Math.max(0.9, W - 0.9)) });
@@ -1273,7 +1294,8 @@ function lobbyFloor(groups: { m: Module; f: Frame }[][], coreQ: readonly V[][], 
       const n = Math.max(1, Math.min(3, Math.floor((D - 2.2) / 1.0)));
       for (let j = 0; j < n; j++) put(f, 'wc', T2, D - TF - 0.5 - j * 1.0, f.ex, 0.4, 0.6);
       put(f, 'waschtisch', W - T2, 1.2, mul(f.ex, -1), 0.6, 0.45);
-    } else if (W >= 1.6) put(f, 'regal', T2, D / 2, f.ex, Math.min(2.0, D - 1.5), 0.4);
+    } else if (kind === 'common') put(f, 'sitzgruppe', W / 2, D - TF - 0.1, mul(f.n, -1), Math.min(3.2, W - 0.6), 2.0);
+    else if (W >= 1.6) put(f, 'regal', T2, D / 2, f.ex, Math.min(2.0, D - 1.5), 0.4);
   }
   return { rooms, doors, windows, furniture, zones };
 }
