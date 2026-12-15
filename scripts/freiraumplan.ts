@@ -650,6 +650,21 @@ export function freiraumPlan(
     }
   }
   if (extras.length) ideaText.push(...extras);
+  // Adressplatz (Jury B, Runde 3: „Quartiersbezug an den Rändern“): am Zugang der längsten erreichten Straße ein kleiner
+  // gepflasterter Vorplatz mit zwei Bäumen und Bank – die Adresse des Ensembles; daneben Vorgärten vor den Straßenfassaden
+  let address: P | null = null;
+  if (streetPts.length) {
+    let bi = 0;
+    streetOf.forEach((st, i) => { if (Math.hypot(st.b.x - st.a.x, st.b.y - st.a.y) > Math.hypot(streetOf[bi].b.x - streetOf[bi].a.x, streetOf[bi].b.y - streetOf[bi].a.y)) bi = i; });
+    const sp = streetPts[bi];
+    let n = 0;
+    for (let k = 0; k < N; k++) if (g[k] === 1 && !reserve[k] && Math.hypot(at(k).x - sp.x, at(k).y - sp.y) < 7 && dB[k] >= 0.8) { paved[k] = 1; n++; }
+    if (n * cell * cell >= 20) {
+      address = sp;
+      const st = streetOf[bi], L = Math.hypot(st.b.x - st.a.x, st.b.y - st.a.y) || 1, t = { x: (st.b.x - st.a.x) / L, y: (st.b.y - st.a.y) / L };
+      for (const sg of [-1, 1]) { const q = { x: sp.x + sg * 4.5 * t.x, y: sp.y + sg * 4.5 * t.y }; const k = cellOf(q); if (k >= 0 && g[k] === 1 && dB[k] >= 2.5) ideaTrees.push(q); }
+    }
+  }
   if (!ideaTitle) { ideaTitle = 'Gemeinschaftsgarten'; ideaText.push('Kleiner Hof: ein gemeinsamer Garten mit Spiel und Sitzplatz.'); }
 
   // Nutzungen (Jury 15.12.2026: „Freiraumkonzept“): Mietergärten vor den EG-Fassaden an der Mitte/Randräumen (bis 4 m, besonnt),
@@ -813,6 +828,30 @@ export function freiraumPlan(
     }
   }
   for (const sw of swales) for (let i = trees.length - 1; i >= 0; i--) if (Math.hypot(trees[i].x - sw.c.x, trees[i].y - sw.c.y) < sw.rx + 1) trees.splice(i, 1);
+  // Regenwasserzug (Jury B, Runde 3: „Wasser als Raum, nicht als Ovale“): offene Rinnen führen das Dachwasser von den
+  // Fallrohren in die nächste Mulde, die Mulden sind untereinander zu einem Zug verbunden und enden in der größten (Senke)
+  const rills: P[][] = [];
+  let spouts = 0;
+  if (swales.length) {
+    const okR = (k: number) => g[k] === 1 && !garden[k] && (!play || Math.hypot(at(k).x - play.c.x, at(k).y - play.c.y) > play.r + 0.5);
+    const inSw = (w: { c: P; rx: number; ry: number }) => (k: number) => { const p = at(k); return ((p.x - w.c.x) / w.rx) ** 2 + ((p.y - w.c.y) / w.ry) ** 2 <= 1; };
+    // Zug: Prim-Baum über die Mulden, Wurzel = größte
+    const root = swales.reduce((b, w, i) => (w.rx * w.ry > swales[b].rx * swales[b].ry ? i : b), 0);
+    const inTree = new Set([root]);
+    while (inTree.size < swales.length) {
+      let bi = -1, bj = -1, bd = Infinity;
+      for (const i of inTree) for (let j = 0; j < swales.length; j++) if (!inTree.has(j)) { const d = Math.hypot(swales[i].c.x - swales[j].c.x, swales[i].c.y - swales[j].c.y); if (d < bd) { bd = d; bi = i; bj = j; } }
+      inTree.add(bj);
+      if (bd > 70) continue; // zu weit: eigene Senke
+      const r = bfsPath([cellOf(swales[bj].c)], inSw(swales[bi]), okR);
+      if (r && r.length > 1 && r.length * cell <= 1.6 * bd) rills.push(smooth(r, 2));
+    }
+    // Fallrohre: an jeder Mulde die nächste Fassade (Abstand ≤ 1,5 m vom Haus), Rinne dorthin
+    for (const w of swales) {
+      const r = bfsPath([cellOf(w.c)], (k) => g[k] === 1 && dB[k] <= 1.2, (k) => okR(k) || dB[k] <= 1.2);
+      if (r && r.length > 1 && r.length * cell < 25) { rills.push(smooth(r, 1)); spouts++; }
+    }
+  }
   // Hofwege (Jury: Durchgänge enden im Rasen): vom Spielplatz bzw. der Mitte zu jedem Zugang und zu jedem Hofzugang an den
   // Fassaden (= Hauseingang hofseitig); kürzeste Wege über freie Flächen, nicht durch Gärten, Mulden, Spielplatz
   const hofWege: P[][] = [];
@@ -876,6 +915,7 @@ export function freiraumPlan(
   }
   // kleine Mitte: kein Raster, sondern ein Obsthain (ehrlich zählen, Jury: Text darf nicht mehr versprechen als der Plan)
   for (let i = 0; i < ideaText.length; i++) ideaText[i] = keptIdea >= 10 ? ideaText[i].replace('{BAEUME}', String(keptIdea)) : ideaText[i].replace('{BAEUME} Obstbäume im 12-m-Raster rings um eine freie Festwiese', `ein Obsthain aus ${keptIdea} Bäumen am Rand einer freien Festwiese`);
+  if (swales.length > 1) ideaText.push(`Regenwasser als Zug: offene Rinnen führen das Dachwasser von ${spouts} Fallrohren durch ${swales.length - 1} Mulden in eine Senke – sichtbar, begehbar überbrückt.`);
   // Leittext auf Planbreite umbrechen
   const pad = 14, W = nx * cell + 2 * pad, fsH = Math.min(3, W / 70), maxC = Math.max(30, Math.floor((W - 2 * pad) / (fsH * 0.95 * 0.47)));
   const headLines: string[] = [];
@@ -904,6 +944,8 @@ export function freiraumPlan(
   for (let k = 0; k < N; k++) if (paved[k]) { const p = at(k); out.push(`<rect x="${X(p.x - cell / 2)}" y="${Y(p.y + cell / 2)}" width="${cell}" height="${cell}" fill="#e3dccb"/>`); }
   if (ideaKind === 'anger' || ideaKind === 'rund' || ideaKind === 'obst') for (let k = 0; k < N; k++) if (reserve[k] && !paved[k]) { const p = at(k); out.push(`<rect x="${X(p.x - cell / 2)}" y="${Y(p.y + cell / 2)}" width="${cell}" height="${cell}" fill="#8cc47c"/>`); }
   if (ideaKind === 'hain') for (let k = 0; k < N; k++) if (reserve[k]) { const p = at(k); out.push(`<rect x="${X(p.x - cell / 2)}" y="${Y(p.y + cell / 2)}" width="${cell}" height="${cell}" fill="#5d8a55" fill-opacity="0.45"/>`); }
+  // Vorgärten: Vorzone bis 3 m vor der Fassade, außer Wegen und Plätzen
+  for (let k = 0; k < N; k++) if (kindAt(k) === 'vorzone' && dB[k] <= 3 && dB[k] > 0.3 && !onPath[k] && !paved[k]) { const p = at(k); out.push(`<rect x="${X(p.x - cell / 2)}" y="${Y(p.y + cell / 2)}" width="${cell}" height="${cell}" fill="#b5cf95"/>`); }
   for (const ip of ideaPaths) out.push(`<polyline points="${ip.pts.filter((_, i) => i % 2 === 0 || i === ip.pts.length - 1).map((p) => `${X(p.x)},${Y(p.y)}`).join(' ')}" fill="none" stroke="${ip.main ? '#c4ae84' : '#d9cfb6'}" stroke-width="${ip.w}" stroke-linejoin="round" stroke-linecap="round"/>`);
   for (const b of beds) out.push(`<rect x="${X(b.x - 1.5)}" y="${Y(b.y + 0.75)}" width="3" height="1.5" fill="#9b7b4e" stroke="#6d5533" stroke-width="0.15"/>`);
   if (play) out.push(`<circle cx="${X(play.c.x)}" cy="${Y(play.c.y)}" r="${play.r.toFixed(1)}" fill="#f2d98a" stroke="#a88a2a" stroke-width="0.3"/><text x="${X(play.c.x)}" y="${Y(play.c.y - play.r - 2)}" font-size="2.2" text-anchor="middle" font-family="sans-serif" fill="#123" stroke="#fff" stroke-width="0.4" paint-order="stroke">Spielplatz</text>`);
@@ -911,7 +953,8 @@ export function freiraumPlan(
   for (const ip of ideaPaths.filter((x) => x.main)) out.push(`<polyline points="${ip.pts.filter((_, i) => i % 2 === 0 || i === ip.pts.length - 1).map((p) => `${X(p.x)},${Y(p.y)}`).join(' ')}" fill="none" stroke="#c4ae84" stroke-width="${ip.w}" stroke-linejoin="round" stroke-linecap="round"/>`);
   for (let k = 0; k < N; k++) if (paved[k]) { const p = at(k); out.push(`<rect x="${X(p.x - cell / 2)}" y="${Y(p.y + cell / 2)}" width="${cell}" height="${cell}" fill="#e3dccb"/>`); }
   if (terrace) out.push(`<rect x="${X(terrace.c.x - terrace.w / 2)}" y="${Y(terrace.c.y + terrace.h / 2)}" width="${terrace.w}" height="${terrace.h}" fill="#e8e2d2" stroke="#b9ae92" stroke-width="0.3"/><text x="${X(terrace.c.x)}" y="${Y(terrace.c.y)}" font-size="1.8" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" fill="#123">Gemeinschaft</text>`);
-  for (const swale of swales) out.push(`<ellipse cx="${X(swale.c.x)}" cy="${Y(swale.c.y)}" rx="${swale.rx.toFixed(1)}" ry="${swale.ry.toFixed(1)}" fill="#9cc7d8" stroke="#4a8aa3" stroke-width="0.3"/><text x="${X(swale.c.x)}" y="${Y(swale.c.y)}" font-size="2" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" fill="#123">Mulde</text>`);
+  for (const r of rills) out.push(`<polyline points="${r.map((p) => `${X(p.x)},${Y(p.y)}`).join(' ')}" fill="none" stroke="#4a8aa3" stroke-width="0.7" stroke-dasharray="1.6 0.6" stroke-linecap="round"/>`);
+  for (const swale of swales) out.push(`<ellipse cx="${X(swale.c.x)}" cy="${Y(swale.c.y)}" rx="${swale.rx.toFixed(1)}" ry="${swale.ry.toFixed(1)}" fill="#9cc7d8" stroke="#4a8aa3" stroke-width="0.3"/><text x="${X(swale.c.x)}" y="${Y(swale.c.y)}" font-size="2" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" fill="#123">${swale === swales.reduce((b, w) => (w.rx * w.ry > b.rx * b.ry ? w : b), swales[0]) && swales.length > 1 ? 'Senke' : 'Mulde'}</text>`);
   for (const t of trees) out.push(`<circle cx="${X(t.x)}" cy="${Y(t.y)}" r="2.6" fill="#3f7a3a" fill-opacity="0.8" stroke="#2c5a28" stroke-width="0.2"/>`);
   for (const b of indoorBins) out.push(`<rect x="${X(b.x - 2)}" y="${Y(b.y + 1.5)}" width="4" height="3" fill="#8d8d8d" stroke="#fff" stroke-width="0.3"/><text x="${X(b.x)}" y="${Y(b.y)}" font-size="1.8" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" fill="#fff">M</text>`);
   for (const v of svc) out.push(`<rect x="${X(v.c.x - v.w / 2)}" y="${Y(v.c.y + v.h / 2)}" width="${v.w.toFixed(1)}" height="${v.h.toFixed(1)}" fill="${v.kind === 'muell' ? '#8d8d8d' : '#5b7fa6'}" stroke="#333" stroke-width="0.2"/><text x="${X(v.c.x)}" y="${Y(v.c.y)}" font-size="1.8" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif" fill="#fff">${v.kind === 'muell' ? 'M' : 'R'}</text>`);
@@ -931,6 +974,7 @@ export function freiraumPlan(
     const c = q.reduce((s, p) => ({ x: s.x + p.x / q.length, y: s.y + p.y / q.length }), { x: 0, y: 0 });
     out.push(`<text x="${X(c.x)}" y="${Y(c.y)}" font-size="3" fill="#fff" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif">${h.floors} G</text>`);
   }
+  if (address) ideaLabels.push({ p: { x: address.x, y: address.y + 2 }, t: 'Adressplatz' });
   for (const l of ideaLabels) out.push(`<text x="${X(l.p.x)}" y="${Y(l.p.y)}" font-size="2.6" font-style="italic" text-anchor="middle" font-family="serif" fill="#3a2a10" stroke="#fff" stroke-width="0.5" paint-order="stroke">${l.t}</text>`);
   const fmt = (x: number) => Math.round(x).toLocaleString('de-DE');
   const NAME: Record<string, string> = { mitte: 'Mitte', rand: 'Randraum', vorzone: 'Vorzone', rest: 'Abstandsgrün/Wege' };
