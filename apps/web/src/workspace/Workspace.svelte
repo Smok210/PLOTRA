@@ -82,6 +82,8 @@
 
   let { params }: { params: Record<string, string> } = $props();
   const ws = new WorkspaceStore(params.projectId, params.evaluationId);
+  // Browserprüfung (nur Entwicklung): Arbeitsbereich für Skripte erreichbar, wie __plotraView
+  if (import.meta.env.DEV) (window as unknown as { __plotraWs?: WorkspaceStore }).__plotraWs = ws;
   setWorkspace(ws);
   // Projektübersicht „Zuletzt geöffnet“ (geteilte Ansichten zählen nicht)
   if (!ws.shareToken) markProjectOpened(params.projectId);

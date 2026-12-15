@@ -1390,6 +1390,64 @@ export class WorkspaceStore {
     return true;
   }
 
+  /**
+   * Live-Grundriss beim Ziehen einer Ecke (Dok. 121 §17, Nutzer 15.12.2026: adaptive schematische Grundrisse wie im Finch-Video): die
+   * Browser-Engine teilt den Baukörper mit dem gezogenen Umriss laufend neu – Lichthof, Kerne, Einheiten folgen der Hand. Immer nur
+   * eine Rechnung zugleich, danach die neueste Lage; ohne Undo-Schritt und ohne Speichern. liveReshapeEnd stellt den Ausgangsstand her,
+   * danach rechnet das Loslassen wie bisher endgültig.
+   */
+  private live: { before: PlotraObject[]; busy: boolean; next: { b: BuildingObject; fp: BuildingObject['footprint'] } | null; key: string } | null = null;
+
+  /** Gebäude vor Beginn des Live-Ziehens (der Griff rechnet mit dem Ausgangsumriss, nicht mit der Vorschau) */
+  liveOriginal(id: string): PlotraObject | undefined {
+    return this.live?.before.find((o) => o.id === id);
+  }
+
+  liveReshape(b: BuildingObject, fp: BuildingObject['footprint']) {
+    if (this.readOnly || b.properties?.isLocked) return;
+    // nur, was das Loslassen auch neu teilt: detaillierte Liniengebäude und Ringe, einfache gezeichnete Umrisse (nicht „nur Volumen“)
+    const ok = fp.type === 'polyline' ? b.detailing.type === 'detailed' : fp.type === 'polygon' && b.detailing.type === 'basic' && !(b.properties as Record<string, unknown>)?.plainVolume;
+    if (!ok) return;
+    this.live ??= { before: this.objects, busy: false, next: null, key: '' };
+    const key = JSON.stringify(fp);
+    if (key === this.live.key) return;
+    this.live.key = key;
+    this.live.next = { b, fp };
+    if (!this.live.busy) void this.liveRun(this.live);
+  }
+
+  private async liveRun(L: NonNullable<typeof this.live>) {
+    L.busy = true;
+    while (this.live === L && L.next) {
+      const { b, fp } = L.next;
+      L.next = null;
+      const cand = { ...b, footprint: fp } as BuildingObject;
+      const noiseEnv = noiseEnvironmentOf(environmentData.of(b));
+      const r = await previewCompute('regenerateBuilding', {
+        projectId: this.projectId,
+        building: persistable([cand])[0] as BuildingObject,
+        blockPlanGenerationParamsList: this.gableParams(b),
+        userProjectDefaults: this.globalInputs,
+        options: { targetUnitDistribution: b.targets?.targetUnitDistribution, changedParameter: 'reference_line', editedFootprint: fp },
+        ...(noiseEnv ? { environment: noiseEnv } : {})
+      }).catch(() => null);
+      if (this.live !== L) break;
+      const parts = r?.success ? (r.plotraObjects.filter((o) => o.type === 'building') as BuildingObject[]) : [];
+      // abgelehnt oder nicht teilbar: der Ausgangsstand bleibt sichtbar, der Umriss zeigt die Lage
+      if (!parts.length) { this.objects = L.before; continue; }
+      const ids = new Set(parts.slice(1).map((p) => p.id));
+      this.objects = L.before.filter((o) => !ids.has(o.id)).flatMap((o) => (o.id === b.id ? [carryOverrides(b, { ...parts[0]!, id: b.id }), ...parts.slice(1)] : [o]));
+    }
+    L.busy = false;
+  }
+
+  liveReshapeEnd() {
+    const L = this.live;
+    if (!L) return;
+    this.live = null;
+    this.objects = L.before;
+  }
+
   gableParams(b: BuildingObject) {
     const blocks = b.detailing.type === 'detailed' ? b.detailing.blocks : [];
     return (blocks.length ? blocks : [null]).map((_, i, arr) => ({ buildingId: b.id, blockIndex: i, isStartGable: i === 0, isEndGable: i === arr.length - 1 }));

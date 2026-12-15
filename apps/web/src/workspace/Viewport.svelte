@@ -1533,7 +1533,7 @@
     if (h.kind === 'vertex') {
       const raw = view.groundPoint(e.clientX, e.clientY);
       if (!raw) return;
-      const o = ws.objects.find((x) => x.id === h.objectId);
+      const o = ws.liveOriginal(h.objectId!) ?? ws.objects.find((x) => x.id === h.objectId);
       if (o && (isImageOverlay(o) || isCadOverlay(o) || isModelOverlay(o))) {
         const io = o as ImageOverlayObject;
         const { f, anchor } = cornerScale(io, h.index!, raw);
@@ -1573,6 +1573,13 @@
         if (ring && i === 0) w[w.length - 1] = p;
         // Tiefe je Schenkel: Vorschau mit der Tiefe jeder Seite
         view.previewOutline(polylineToPolygon(w, footprintDepths({ ...fp, points: w }), fp.alignment ?? 'center'), true, snapFb);
+        // Live-Grundriss (Dok. 121 §17): Ringe und Liniengebäude teilen sich beim Ziehen laufend neu
+        if (o.type === 'building' && !e.shiftKey) {
+          const pts = fp.points.map((q: Point2) => ({ ...q }));
+          pts[i] = toLocal(p, o.transformation);
+          if (ring && i === 0) pts[pts.length - 1] = { ...pts[i] };
+          ws.liveReshape(o as BuildingObject, { ...fp, points: pts });
+        }
         // Dok. 63: Gebäudelänge beim Ziehen eines Endpunkts (in Achsrichtung rastet der Punkt auf der Verlängerung ein)
         if (o.type === 'building' && !ring && (i === 0 || i === n - 1)) {
           const L = w.slice(1).reduce((acc, q, k) => acc + Math.hypot(q.x - w[k].x, q.y - w[k].y), 0);
@@ -1583,6 +1590,11 @@
         const w = [...all];
         w[i] = p;
         view.previewOutline(w, true, snapFb);
+        if (o.type === 'building' && !e.shiftKey) {
+          const poly = (o.footprint as any).polygon.map((q: Point2) => ({ ...q }));
+          poly[i] = toLocal(p, o.transformation);
+          ws.liveReshape(o as BuildingObject, { ...(o.footprint as any), polygon: poly });
+        }
       }
       editLabel = null;
       return;
@@ -1674,6 +1686,7 @@
     }
     if (h.kind === 'vertex') {
       view.previewOutline(null);
+      ws.liveReshapeEnd();
       if (!vertex) return;
       const o = ws.objects.find((x) => x.id === h.objectId);
       if (o && (isImageOverlay(o) || isCadOverlay(o) || isModelOverlay(o))) {
@@ -1753,7 +1766,7 @@
     if (!view) return;
     if (handleDrag) {
       const h = handleDrag.h;
-      if (h.kind === 'vertex' || h.kind === 'wall' || h.kind === 'ramp') view.previewOutline(null);
+      if (h.kind === 'vertex' || h.kind === 'wall' || h.kind === 'ramp') { view.previewOutline(null); ws.liveReshapeEnd(); }
       else if (h.kind === 'height' && h.objectId && ws.objects.find((x) => x.id === h.objectId)?.type === 'terrainMod') {
         // Geländemodellierung: Vorschau verwerfen (Gelände, Griff, Lotlinie)
         cancelAnimationFrame(terrainRaf);
