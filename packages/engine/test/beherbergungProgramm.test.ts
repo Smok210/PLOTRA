@@ -105,7 +105,10 @@ describe('Raumprogramm Hotel/Wohnheim', () => {
       const bfMean = bf.reduce((t, x) => t + x.ist!, 0) / bf.length;
       console.log(`  BF Achse ${mm.inputs.lodgingBfAxis} m: Soll ${bf[0]!.soll} m², Ist Ø ${bfMean.toFixed(1)} m²`);
       expect(bfMean).toBeLessThanOrEqual(bf[0]!.soll * 1.15);
-      expect(ist).toBeGreaterThanOrEqual(soll * 0.85);
+      expect(ist).toBeGreaterThanOrEqual(soll * 0.9);
+      // Paarzimmer (Suiten / Zweier-Apartments) mindestens 3/4 des Solls
+      const pc = res.counts.find((c) => c.category === 'pair');
+      if (pc) expect(pc.ist).toBeGreaterThanOrEqual(Math.floor(pc.soll * 0.75));
       expect(ist).toBeLessThanOrEqual(soll * 1.2);
       for (const c of res.counts) expect(c.ist, c.category).toBeGreaterThanOrEqual(Math.min(c.soll, 1));
     });

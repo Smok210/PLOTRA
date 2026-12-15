@@ -432,7 +432,8 @@ export function programMassing(p: Program): ProgramMassing {
     const stdArea = stdN ? std.reduce((t, r) => t + r.anzahl * r.flaecheM2, 0) / stdN : 0;
     const axis = stdArea ? Math.max(2.9, Math.min(4.5, Math.round((stdArea / LODGING_MODULE_DEPTH) * 20) / 20)) : hotel ? 3.6 : 3.45;
     // Strecken zwischen Kernen und Ecken werden nie unter 0,85 Achsen geteilt: im Mittel etwas breiter als die Regelachse
-    const roomNia = modules * axis * 1.03 * LODGING_MODULE_DEPTH;
+    // Wohnheim: Erdgeschoss-Module für Eingang/Waschküche und die BF-Quote je Geschoss brauchen mehr Fläche (Prüfstand 93/96 statt 86/96)
+    const roomNia = modules * axis * (hotel ? 1.03 : 1.15) * LODGING_MODULE_DEPTH;
     // barrierefreie Zimmer: Achse aus ihrer Sollfläche (mind. Regelachse + 0,80 m, 3,90–5,20 m); Zimmermix = Anteil Paarzimmer
     const bfRooms = p.rooms.filter((r) => r.raumart === 'GASTZIMMER' && /barrierefrei|rollstuhl/i.test(r.name));
     const bfN = bfRooms.reduce((t, r) => t + r.anzahl, 0);
@@ -469,7 +470,8 @@ export function programMassing(p: Program): ProgramMassing {
         keepFloors: true,
         lodgingAxis: axis,
         ...(bfAxis ? { lodgingBfAxis: bfAxis } : {}),
-        ...(mix > 0 ? { lodgingMix: mix } : {}),
+        // Erdgeschoss ohne Paare (Hotel: Lobby; Wohnheim: Eingang/Waschküche): Anteil auf die Obergeschosse umlegen
+        ...(mix > 0 ? { lodgingMix: hotel ? mix : Math.min(0.6, Math.round(mix * (floors / (floors - 1)) * 100) / 100) } : {}),
       },
     };
   }
