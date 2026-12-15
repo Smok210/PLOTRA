@@ -926,6 +926,7 @@ export function freiraumPlan(
   const inFW = (q: P, ax: number, ay: number) => fireArea.some((f, i) => { const c = Math.cos(fireAng[i] || 0), sn = Math.sin(fireAng[i] || 0), dx = q.x - f.x, dy = q.y - f.y; return Math.abs(dx * c + dy * sn) < ax && Math.abs(-dx * sn + dy * c) < ay; });
   const indoorBins: P[] = [];
   const fireNo: P[] = [];
+  let fireHof = 0;
   let reachCache: Uint8Array | null = null;
   const fireParent = new Int32Array(N).fill(-2);
   const fireRoutes: P[][] = [];
@@ -1004,6 +1005,9 @@ export function freiraumPlan(
         { const reach = fireReach(); let best = -1, bd = Infinity; for (let k = 0; k < N; k++) { if (!reach[k] || dB[k] < 3.5 || dB[k] > 9 || dE[k] < 6.5 || !rectFree(k, 12, 7)) continue; const d = Math.hypot(at(k).x - far.x, at(k).y - far.y); if (d < bd) { bd = d; best = k; } } let bAng = 0;
           /* sonst gedreht, längs der nächsten Fassade (schräge Häuser, Gärten davor): Freiraumjury B R11 – baulicher Rettungsweg nur, wo wirklich kein Platz ist */
           if (best < 0 || bd >= 25) for (let k = 0; k < N; k++) { if (!reach[k] || dB[k] < 3.5 || dB[k] > 9 || dE[k] < 6.5) continue; const pk = at(k), d = Math.hypot(pk.x - far.x, pk.y - far.y); if (d >= 25 || d >= bd) continue; let fa = 0, fdist = Infinity; for (const q of h.bars) q.forEach((a, i) => { const b = q[(i + 1) % q.length], dd = segD(pk, a, b); if (dd < fdist) { fdist = dd; fa = Math.atan2(b.y - a.y, b.x - a.x); } }); for (const ang of [fa, fa + Math.PI / 12, fa - Math.PI / 12]) if (rotFree(pk, 12, 7, ang)) { bd = d; best = k; bAng = ang; break; } }
+          /* sonst von der Hofseite (durchgesteckte Wohnungen, Haustiefe ≤ 14 m): Aufstellfläche vor derselben Hauswand, ≤ 25 m + Haustiefe vom fernen Eck */
+          let viaHof = false;
+          if ((best < 0 || bd >= 25) && (h.widths ?? []).every((w) => w <= 14)) { const hd = Math.max(...(h.widths ?? [12])); for (let k = 0; k < N; k++) { if (!reach[k] || dB[k] < 3.5 || dB[k] > 9 || dE[k] < 6.5) continue; const pk = at(k), d = Math.hypot(pk.x - far.x, pk.y - far.y); if (d >= 25 + hd || d >= (viaHof ? bd : Infinity)) continue; let fa = 0, fdist = Infinity; for (const q of h.bars) q.forEach((a, i) => { const b = q[(i + 1) % q.length], dd = segD(pk, a, b); if (dd < fdist) { fdist = dd; fa = Math.atan2(b.y - a.y, b.x - a.x); } }); if (fdist > 9.5) continue; for (const ang of [fa, fa + Math.PI / 12, fa - Math.PI / 12]) if (rotFree(pk, 12, 7, ang)) { bd = d; best = k; bAng = ang; viaHof = true; break; } } if (viaHof) { fireHof++; bd = 0; } }
           if (best >= 0 && bd < 25) { fireArea.push(at(best)); fireAng.push(bAng); const route: P[] = []; for (let k = best; k >= 0; k = fireParent[k]) route.push(at(k)); if (route.length > 1) fireRoutes.push(route); } else { fireNo.push(far); } }
       }
     }
@@ -1403,6 +1407,7 @@ export function freiraumPlan(
   // Halbsätze aus mehreren Einträgen zu Absätzen fügen (Satzende = neuer Absatz)
   const paras: string[] = [];
   if (ringGap > 0) { const w = ringGap; ideaText.forEach((t, i) => { ideaText[i] = t.replace(/Die Mitte öffnet sich auf \d+ m nach Süden/, `Die Mitte öffnet sich zwischen den Ringenden auf ${fmt0(w)} m nach Süden`); }); }
+  if (fireHof) ideaText.push(`${fireHof === 1 ? 'Eine Aufstellfläche' : `${fireHof} Aufstellflächen`} im Hof: die Wohnungen am fernen Hauseck sind durchgesteckt und werden von der Hofseite angeleitert – kein Sicherheitstreppenhaus nötig.`);
   if (play && ringAt) { const ra = ringAt, pl = play; if (Math.hypot(pl.c.x - ra.c.x, pl.c.y - ra.c.y) < ra.R) ideaText.forEach((t, i) => { ideaText[i] = t.replace('Spiel, Gemeinschaft und Gärten liegen außen am Ring', 'Der Spielplatz liegt am sonnigen Rand der Wiese gegenüber der Öffnung, Gemeinschaft und Gärten außen am Ring'); }); }
   for (const t of ideaText) { if (paras.length && !/[.!?]$/.test(paras[paras.length - 1])) paras[paras.length - 1] += ' ' + t; else paras.push(t); }
   for (const t of paras) { let line = ''; for (const w of t.split(' ')) { if (line && (line + ' ' + w).length > maxC) { headLines.push(line); line = w; } else line = line ? line + ' ' + w : w; } if (line) headLines.push(line); }
@@ -1490,7 +1495,7 @@ export function freiraumPlan(
   out.push(`<text x="${pad}" y="${(ny * cell + 2 * pad + head + 6).toFixed(1)}" font-size="${fs.toFixed(2)}" font-family="sans-serif">${foot1}</text>`);
   out.push(`<text x="${pad}" y="${(ny * cell + 2 * pad + head + 6 + fs * 1.4).toFixed(1)}" font-size="${fs.toFixed(2)}" font-family="sans-serif">${foot2}</text>`);
   out.push(`<text x="${pad}" y="${(ny * cell + 2 * pad + head + 6 + fs * 2.8).toFixed(1)}" font-size="${fs.toFixed(2)}" font-family="sans-serif">${foot3}</text>`);
-  const foot4 = `≈ ${uses.units} WE · Müll ${uses.bins}× außen${uses.binsIn ? ` + ${uses.binsIn}× Müllraum EG` : ''} (M) · ${uses.bikes} Rad, Besucher außen (R) · Mulden ${fmt(uses.swale)}/${fmt(uses.swaleNeed)} m²${uses.swaleNeed > 0 && uses.swale < 0.9 * uses.swaleNeed ? ' + Rigole' : ''}${uses.fire ? ` · FW: ${uses.fire}× > 50 m, ${uses.fireOk} Aufstellfl. mit Zufahrt 3,5 m, ${uses.fire - uses.fireOk} baulich${uses.fire > uses.fireOk ? ' (Sicherheitstreppenhaus – Mehrkosten)' : ''}` : ' · FW ≤ 50 m'} · ${uses.hofWege} Hofwege${uses.terrace ? ', Gemeinschaftsfläche' : ''}`;
+  const foot4 = `≈ ${uses.units} WE · Müll ${uses.bins}× außen${uses.binsIn ? ` + ${uses.binsIn}× Müllraum EG` : ''} (M) · ${uses.bikes} Rad, Besucher außen (R) · Mulden ${fmt(uses.swale)}/${fmt(uses.swaleNeed)} m²${uses.swaleNeed > 0 && uses.swale < 0.9 * uses.swaleNeed ? ' + Rigole' : ''}${uses.fire ? ` · FW: ${uses.fire}× > 50 m, ${uses.fireOk} Aufstellfl. mit Zufahrt 3,5 m${fireHof ? ` (${fireHof} von der Hofseite)` : ''}, ${uses.fire - uses.fireOk} baulich${uses.fire > uses.fireOk ? ' (Sicherheitstreppenhaus – Mehrkosten)' : ''}` : ' · FW ≤ 50 m'} · ${uses.hofWege} Hofwege${uses.terrace ? ', Gemeinschaftsfläche' : ''}`;
   out.push(`<text x="${pad}" y="${(ny * cell + 2 * pad + head + 6 + fs * 4.2).toFixed(1)}" font-size="${fs.toFixed(2)}" font-family="sans-serif">${foot4}</text>`);
   out.push(
     `<g font-size="${(fs * 0.85).toFixed(2)}" font-family="sans-serif" transform="translate(${pad},${(ny * cell + 2 * pad + head + 8 + fs * 5.2).toFixed(1)}) scale(${(fs / 3).toFixed(3)})">` +
