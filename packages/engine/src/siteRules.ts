@@ -73,6 +73,7 @@ export const SITE_RULES: readonly SiteRule[] = [
   { id: 'E3', group: 'E', tier: 'S1', weight: 0.02, ramp: { at: 2, width: 2, unit: 'Typologien' }, needs: [], title: 'Vielfalt als Familie' },
   { id: 'E4', group: 'E', tier: 'S1', weight: 0.01, needs: ['street'], title: 'Auftakt am Gebietszugang' },
   { id: 'E5', group: 'E', tier: 'S1', weight: 0.03, ramp: { at: 0, width: 0.5, unit: 'Anteil Häuser ohne gemeinsame Flucht' }, needs: [], derived: true, title: 'Häuser teilen Fluchten untereinander oder mit der Straße (kein Streuen)' },
+  { id: 'C11', group: 'C', tier: 'S2', weight: 0.03, needs: [], derived: true, title: 'Grundstück gleichmäßig nutzen: kein Bereich weiter als 25 m von Häusern, außer im gefassten Hof (Jury 15.12.2026)' },
   { id: 'C10', group: 'C', tier: 'S2', weight: 0.02, needs: [], derived: true, title: 'Güte der Mitte: je gefasster und kompakter der größte Raum, desto besser (stetig, entscheidet unter sonst gleichen Ensembles)' },
   { id: 'E10', group: 'E', tier: 'S1', weight: 0.03, needs: [], derived: true, title: 'Bauteile an der Grenze parallel oder stirnseitig, keine Keile (Jury 15.12.2026)' },
   { id: 'E11', group: 'E', tier: 'S1', weight: 0.03, needs: [], derived: true, title: 'Fugen zwischen Häusern 0 (angebaut) oder ≥ 12 m, keine Schlitze (Jury 15.12.2026)' },
@@ -490,6 +491,8 @@ const FAMILY_TOL = 1.5;
 const SMALL_HOUSE = 250;
 /** C9: weiter als dies (m) von jeder Zonenkante steht ein Haus in der Mitte */
 const ISLAND_REACH = 15;
+/** C11: frei, aber weiter als so viel (m) vom nächsten Haus */
+const FAR_FROM_HOUSE = 25;
 /** C9: Spielraum über der Abstandsfläche, der noch als „am Rand“ gilt (m) */
 const ISLAND_SLACK = 4;
 /** B1: so lang (m) darf ein Straßenende an einem Nachbargrundstück offen bleiben */
@@ -563,7 +566,7 @@ export function withSite<T>(ctx: SiteContext | null, priority: keyof typeof GROU
 export function spaceBound(): number {
   const c = ACTIVE;
   if (!c) return 0;
-  return ['C1', 'C2', 'C4', 'C5', 'C6', 'C8', 'C10'].filter((id) => c.active.includes(id)).reduce((s, id) => s + RULE.get(id)!.weight * ACTIVE_FACTORS[RULE.get(id)!.group], 0);
+  return ['C1', 'C2', 'C4', 'C5', 'C6', 'C8', 'C10', 'C11'].filter((id) => c.active.includes(id)).reduce((s, id) => s + RULE.get(id)!.weight * ACTIVE_FACTORS[RULE.get(id)!.group], 0);
 }
 
 /** obere Schranke aller S1-Glieder (für das Sparen in `scorePass`): ein Layout, das ohne sie schon um mehr schlechter ist, verliert */
@@ -998,6 +1001,8 @@ const SOUTH_OF_FREE = 5;
 interface SpaceGeom {
   /** Anteil Restfläche an der freien Fläche der Zone */
   rest: number;
+  /** Anteil der freien Fläche weiter als FAR_FROM_HOUSE vom nächsten Haus (C11) */
+  far: number;
   /** Anteil der größten zusammenhängenden Freifläche */
   largest: number;
   /** Mitte der größten Freifläche */
@@ -1056,6 +1061,8 @@ export function siteSpace(buildings: readonly SiteBuilding[], floors: readonly n
       // die Mitte braucht auch mit Randräumen eine Fassung (sonst: zwei Häuser in einer Leere)
       const open = clamp01((ROOM_FRAMED - main.enclosed) / 0.3);
       add('C8', Math.min(1, Math.max(hof * zon, frayed, open) + equal));
+      // C11 Fläche nutzen (Jury 15.12.2026): weit von allen Häusern nur in einem gefassten Hof
+      add('C11', clamp01((g.far - 0.03) / 0.12) * (1 - main.enclosed));
       add('C10', 1 - main.enclosed * main.convex);
     }
   }
@@ -1204,11 +1211,12 @@ function spaceGeom(r: SiteRaster, buildings: readonly SiteBuilding[]): SpaceGeom
   const core = buf('core', N);
   for (let k = 0; k < N; k++) core[k] = g[k] !== BLOCKED && D1[k] >= REST_RADIUS ? 1 : 0;
   const D2 = chamfer(core, nx, ny, cell, (v) => v === 1, buf('d2', N));
-  let inside = 0, rest = 0;
+  let inside = 0, rest = 0, far = 0;
   for (let k = 0; k < N; k++) {
     if (g[k] !== FREE) continue;
     inside++;
     if (D2[k] > REST_RADIUS) rest++;
+    if (D1[k] > FAR_FROM_HOUSE) far++;
   }
   // Hauptfreifläche: größte zusammenhängende Fläche des Kerns (frei, ≥ REST_RADIUS von Häusern, 4er-Nachbarschaft). Ein Hof
   // ist ein Kern, eine Streuung ein Netz aus Gängen um die Häuser – das zeigt die Konvexität (Fläche / konvexe Hülle).
@@ -1257,7 +1265,7 @@ function spaceGeom(r: SiteRaster, buildings: readonly SiteBuilding[]): SpaceGeom
   const largest = spaces[0]?.cells ?? 0;
   const centre = spaces[0]?.centre ?? null;
   const convex = spaces[0]?.convex ?? 1;
-  return { rest: inside ? rest / inside : 0, largest: coreAll ? largest / coreAll : 1, centre, convex, spaces: spaces.map((x) => ({ area: x.cells * cell * cell, convex: x.convex, centre: x.centre })), rooms };
+  return { rest: inside ? rest / inside : 0, far: inside ? far / inside : 0, largest: coreAll ? largest / coreAll : 1, centre, convex, spaces: spaces.map((x) => ({ area: x.cells * cell * cell, convex: x.convex, centre: x.centre })), rooms };
 }
 
 /**
