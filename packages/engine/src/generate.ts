@@ -1257,7 +1257,7 @@ function generateZone(
   // Variante (Dok. 121 E4): Ensemble-Suche nur auf Anfrage, die gewählte Komposition ersetzt die Anordnung der Zone
   const variantNo = Math.max(0, Math.floor(inputs.ensembleVariant ?? 0));
   if (variantNo > 0) {
-    const r = withSite(site, inputs.volumePriority, fh, () => ensembleOf(polyLocal, inputs, site, alignPolys, trees));
+    const r = withSite(site, inputs.volumePriority, fh, () => ensembleOf(polyLocal, inputs, site, alignPolys, trees, existing));
     // höchstens ein Vieleck (Kopf, 15.12.2026): es entsteht wie im Kopfpfad als Solitär, der Rest des Ensembles dahinter
     const usable = r.ensembles.filter((e) => e.houses.filter((h) => h.kind === 'polygon').length <= 1 && e.houses.every((h) => h.kind === 'polygon' || h.kind === 'point' || h.points.length >= 2));
     // die gewählte Variante, sonst die nächste, deren Übernahme die Abstandsflächen einhält (höchstens drei Versuche)
@@ -1293,7 +1293,7 @@ function generateZone(
     }
     if (fallback) return fallback;
   }
-  const ens = ensembleSink ? withSite(site, inputs.volumePriority, fh, () => ensembleOf(polyLocal, inputs, site, alignPolys, trees)) : null;
+  const ens = ensembleSink ? withSite(site, inputs.volumePriority, fh, () => ensembleOf(polyLocal, inputs, site, alignPolys, trees, existing)) : null;
   const res = withSite(site, inputs.volumePriority, fh, () => generateZoneSited(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees, site));
   // Prüflauf: die Wahl der bisherigen Suche mit derselben Bewertung wie die Ensembles (Eichung, Dok. 121 §11.15)
   if (ensembleSink && ens) ensembleSink(polyLocal, ens, withSite(site, inputs.volumePriority, fh, () => scoreZoneResult(res, frame, inputs, inputs.targetFloorAreaRatio * polygonArea(cleanPolygon(ensureCCW(polyLocal))))));
@@ -1602,7 +1602,7 @@ function ensembleLayout(e: Ensemble, cfg: GlobalInputs['blockPlanConfig'], input
 }
 
 /** Ensemble-Suche für eine Zone mit den Eingaben des Generators (noch ohne Grundrisse, E4) */
-function ensembleOf(polyLocal: V[], inputs: GenerateOnParcelInputs, site: SiteContext, alignPolys: V[][], trees: SolitaireTree[]): EnsembleResult {
+function ensembleOf(polyLocal: V[], inputs: GenerateOnParcelInputs, site: SiteContext, alignPolys: V[][], trees: SolitaireTree[], existing: SetbackBuilding[] = []): EnsembleResult {
   const zone = cleanPolygon(ensureCCW(polyLocal));
   const rules = resolveSetbackRules(inputs.setbackRules);
   const { lo, hi } = floorBounds(inputs);
@@ -1619,6 +1619,14 @@ function ensembleOf(polyLocal: V[], inputs: GenerateOnParcelInputs, site: SiteCo
     setback: (Hm) => (rules.enabled ? setbackDepth(Hm, rules) : 3),
     streets: rules.streets ?? [],
     neighbours: alignPolys,
+    // Abstandsflächen der Nachbarhäuser, die in die Zone reichen (trapez-tief V3, 15.12.2026: ohne sie stellte die Suche einen
+    // Riegel an die Nachbarfläche, der Generator senkte ihn danach um zwei Geschosse); Wände auf einer Brandwandkante zählen nicht
+    blocked: rules.enabled && existing.length
+      ? setbackAreas(existing, rules)
+          .filter((a) => !fwEdges.some((e) => distPointSegment(mul(add(a.polygon[0], a.polygon[1]), 0.5), e.a, e.b) < 0.6))
+          .map((a) => a.polygon)
+          .filter((q) => q.some((p) => pointInPolygon(p, zone)) || zone.some((p) => pointInPolygon(p, q)))
+      : [],
     trees,
     allowed: { point: !!inputs.pointHouseBuildings, slab: !!inputs.slabBuildings, L: !!inputs.lShapedBuildings, U: !!inputs.uShapedBuildings },
     minKnotDeg: rules.enabled ? rules.exemptAngleDeg : 75,

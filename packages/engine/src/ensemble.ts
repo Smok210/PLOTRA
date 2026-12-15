@@ -67,6 +67,8 @@ export interface EnsembleInput {
   streets: { a: V; b: V; half: number }[];
   /** Nachbarumrisse (Bezugsrichtungen der Winkel) */
   neighbours: V[][];
+  /** Abstandsflächen der Nachbarhäuser in der Zone: kein neues Haus und keine seiner Abstandsflächen darf sie überdecken */
+  blocked?: V[][];
   trees: SolitaireTree[];
   /** erlaubte Typologien nach Nutzerwahl (leer = alle) */
   allowed: { point: boolean; slab: boolean; L: boolean; U?: boolean };
@@ -1589,7 +1591,7 @@ function candidates(inp: EnsembleInput, role: Role, placed: Placed, f: number, n
   const atFirewall = (role.kind === 'corner' && !!role.at && touchesWall(role.at)) || (role.kind === 'street' && !!role.edge && (touchesWall(role.edge.a) || touchesWall(role.edge.b)));
   const area = inp.areaFor(d, role.kind === 'firewall' || atFirewall);
   if (!area || area.length < 3) return [];
-  const soft = placed.solids.map((q) => ({ q, g: d + MARGIN }));
+  const soft = [...placed.solids.map((q) => ({ q, g: d + MARGIN })), ...(inp.blocked ?? []).map((q) => ({ q, g: d }))];
   const lenFor = (w: number) => Math.max(SLAB_MIN, Math.min(SLAB_MAX, need / Math.max(1, fl) / w));
   const any = inp.allowed.point || inp.allowed.slab || inp.allowed.L || !!inp.allowed.U;
   const okU = !any || !!inp.allowed.U;
@@ -2181,7 +2183,7 @@ export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): 
     if (!inp.allowed.point && !inp.allowed.slab && !inp.allowed.L && !inp.allowed.U ? true : inp.allowed.L) {
       const area = inp.areaFor(inp.setback(H(inp, f)), false);
       if (area && area.length >= 6) {
-        const ex = exedras(inp, area, [], inp.target / f).sort((x, y) => y.area - x.area).slice(0, 2);
+        const ex = exedras(inp, area, (inp.blocked ?? []).map((q) => ({ q, g: inp.setback(H(inp, f)) })), inp.target / f).sort((x, y) => y.area - x.area).slice(0, 2);
         cands += ex.length;
         for (const h of ex) seeds.push(grow(root, { ...h, role: { kind: 'fill', id: 'exedra' }, floors: f }));
       }
