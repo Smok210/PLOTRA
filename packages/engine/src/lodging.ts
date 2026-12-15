@@ -60,6 +60,8 @@ function roomsFor(len: number, axis: number): number {
   let n = Math.max(1, Math.round(len / axis));
   if (len / n < axis * 0.85 && n > 1) n--;
   while (len / n > axis * 1.3) n++;
+  // nie unter 0,85 Achsen teilen (3,86 m bei Achse 2,90 → ein breites Zimmer statt zwei mit 1,93 m)
+  if (n > 1 && len / n < axis * 0.85 - 1e-6) n--;
   return n;
 }
 

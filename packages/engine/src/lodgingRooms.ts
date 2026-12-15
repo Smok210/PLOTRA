@@ -305,30 +305,39 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
     // zusammenlegen – vom Reihenende her, nie barrierefreie, schräge oder Nebenraum-Module. Anteil = Zimmer in Paaren / alle Zimmer
     const paired = new Set<Module>();
     const share = Math.max(0, Math.min(0.6, mix?.pairs ?? 0));
-    if (share > 0 && !lobby && floor0 !== 0)
-      for (const [key, g] of groups) {
-        g.sort((a, b) => dot(a.f.o, a.f.ex) - dot(b.f.o, b.f.ex));
-        const rect = (x: { m: Module; f: Frame }) => Math.abs(areaOf(x.m.quad) - x.f.W * x.f.D) < 0.1;
-        const rooms = g.filter((x) => x.m.kind === 'Room').length;
-        pairAcc += (share * rooms) / 2;
-        let want = Math.max(0, Math.round(pairAcc) - pairDone);
-        const out: typeof g = [];
-        for (let i = g.length - 1; i >= 0; i--) {
-          const b = g[i]!, a = g[i - 1];
-          if (want > 0 && a && a.m.kind === 'Room' && b.m.kind === 'Room' && rect(a) && rect(b) && Math.abs(a.f.D - b.f.D) < 0.05 && dot(sub(b.f.o, a.f.o), a.f.ex) > 0 &&
-            Math.abs(dot(sub(b.f.o, a.f.o), a.f.ex) - a.f.W) < 0.05 && Math.abs(dot(sub(b.f.o, a.f.o), a.f.n)) < 0.05 && a.f.W + b.f.W >= 5.2) {
-            const W = a.f.W + b.f.W;
-            const q = [a.f.o, add(a.f.o, mul(a.f.ex, W)), add(add(a.f.o, mul(a.f.ex, W)), mul(a.f.n, a.f.D)), add(a.f.o, mul(a.f.n, a.f.D))];
-            const m: Module = { ...a.m, quad: q };
-            paired.add(m);
-            out.unshift({ m, f: { ...a.f, W } });
-            want--;
-            pairDone++;
-            i--;
-          } else out.unshift(b);
+    if (share > 0 && !lobby && floor0 !== 0) {
+      const rect = (x: { m: Module; f: Frame }) => Math.abs(areaOf(x.m.quad) - x.f.W * x.f.D) < 0.1;
+      // Soll je Geschoss (Rest wandert weiter); lange Reihen zuerst, im ersten Durchgang höchstens ein Paar je Reihe (verteilt)
+      const roomsOf = (g: typeof sorted) => g.filter((x) => x.m.kind === 'Room').length;
+      pairAcc += (share * [...groups.values()].reduce((t, g) => t + roomsOf(g), 0)) / 2;
+      let want = Math.max(0, Math.round(pairAcc) - pairDone);
+      const keys = [...groups.keys()].sort((a, b) => roomsOf(groups.get(b)!) - roomsOf(groups.get(a)!));
+      for (const g of groups.values()) g.sort((a, b) => dot(a.f.o, a.f.ex) - dot(b.f.o, b.f.ex));
+      for (const limit of [1, Infinity])
+        for (const key of keys) {
+          if (want <= 0) break;
+          const g = groups.get(key)!;
+          const out: typeof g = [];
+          let got = 0;
+          for (let i = g.length - 1; i >= 0; i--) {
+            const b = g[i]!, a = g[i - 1];
+            if (want > 0 && got < limit && a && a.m.kind === 'Room' && b.m.kind === 'Room' && !paired.has(a.m) && !paired.has(b.m) && rect(a) && rect(b) &&
+              Math.abs(a.f.D - b.f.D) < 0.05 && dot(sub(b.f.o, a.f.o), a.f.ex) > 0 && Math.abs(dot(sub(b.f.o, a.f.o), a.f.ex) - a.f.W) < 0.05 &&
+              Math.abs(dot(sub(b.f.o, a.f.o), a.f.n)) < 0.05 && a.f.W + b.f.W >= 5.2) {
+              const W = a.f.W + b.f.W;
+              const q = [a.f.o, add(a.f.o, mul(a.f.ex, W)), add(add(a.f.o, mul(a.f.ex, W)), mul(a.f.n, a.f.D)), add(a.f.o, mul(a.f.n, a.f.D))];
+              const m: Module = { ...a.m, quad: q };
+              paired.add(m);
+              out.unshift({ m, f: { ...a.f, W } });
+              want--;
+              got++;
+              pairDone++;
+              i--;
+            } else out.unshift(b);
+          }
+          groups.set(key, out);
         }
-        groups.set(key, out);
-      }
+    }
     if (lobby) {
       const r = lobbyFloor([...groups.values()], coreQ, bi === blocks[0], inAny, facadeOf, wcLeft);
       for (const x of r.zones) zones.push(x);

@@ -96,6 +96,10 @@ describe('Raumprogramm Hotel/Wohnheim', () => {
       const floorArea = 2.9 * 7.3;
       expect(meanIst).toBeLessThanOrEqual(Math.max(sollStd, floorArea) * 1.1);
       expect(meanIst).toBeGreaterThanOrEqual(sollStd * 0.9);
+      // kein Zimmer schmaler als 0,85 Achsen (früher 1,93 m breite Zimmer an kurzen Strecken mit Achse 2,90 m)
+      const minIst = Math.min(...res.places.filter((x) => x.raumart === 'GASTZIMMER' && lodgingCategoryOf(x.name) === 'standard' && x.ist !== null).map((x) => x.ist!));
+      console.log(`  kleinstes Standardzimmer ${minIst.toFixed(1)} m²`);
+      expect(minIst).toBeGreaterThanOrEqual(0.85 * mm.inputs.lodgingAxis! * 6.9 * 0.95);
       // barrierefreie Zimmer nach ihrer Sollfläche (Achse ≥ Regelachse + 0,80 m)
       const bf = res.places.filter((x) => x.raumart === 'GASTZIMMER' && lodgingCategoryOf(x.name) === 'bf' && x.ist !== null);
       const bfMean = bf.reduce((t, x) => t + x.ist!, 0) / bf.length;

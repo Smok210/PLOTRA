@@ -431,7 +431,8 @@ export function programMassing(p: Program): ProgramMassing {
     const stdN = std.reduce((t, r) => t + r.anzahl, 0);
     const stdArea = stdN ? std.reduce((t, r) => t + r.anzahl * r.flaecheM2, 0) / stdN : 0;
     const axis = stdArea ? Math.max(2.9, Math.min(4.5, Math.round((stdArea / LODGING_MODULE_DEPTH) * 20) / 20)) : hotel ? 3.6 : 3.45;
-    const roomNia = modules * axis * LODGING_MODULE_DEPTH;
+    // Strecken zwischen Kernen und Ecken werden nie unter 0,85 Achsen geteilt: im Mittel etwas breiter als die Regelachse
+    const roomNia = modules * axis * 1.03 * LODGING_MODULE_DEPTH;
     // barrierefreie Zimmer: Achse aus ihrer Sollfläche (mind. Regelachse + 0,80 m, 3,90–5,20 m); Zimmermix = Anteil Paarzimmer
     const bfRooms = p.rooms.filter((r) => r.raumart === 'GASTZIMMER' && /barrierefrei|rollstuhl/i.test(r.name));
     const bfN = bfRooms.reduce((t, r) => t + r.anzahl, 0);
