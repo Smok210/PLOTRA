@@ -3603,7 +3603,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
             useId: fn,
             officeForm: form,
             // Flügelrichtung: Strip des größten Stücks (Ausbau je Flügel, Dok. 121 Blockrand)
-            officeAxis: ((): number => { const big = ps.reduce((m, p) => (area(p) > area(m) ? p : m), ps[0]!); return (((Math.atan2(big.strip.dir.y, big.strip.dir.x) * 180) / Math.PI) % 180 + 180) % 180; })(),
+            officeAxis: ((): number => { const big = (dispPieces[ui]?.length ? dispPieces[ui]! : ps).reduce((m, p) => (area(p) > area(m) ? p : m), (dispPieces[ui]?.length ? dispPieces[ui]! : ps)[0]!); if (!big) return 0; return (((Math.atan2(big.strip.dir.y, big.strip.dir.x) * 180) / Math.PI) % 180 + 180) % 180; })(),
             ...(type === 'Work' && ospec?.workplaces ? { workplaces: a / OFFICE_M2_PER_WORKPLACE[form] } : {}),
             ...(r >= 0 ? { escapeRoute: r } : {}),
             ...(oplan.noCore[ui] ? { noCore: true } : {}),

@@ -1,0 +1,50 @@
+// Bürogrundrisse auf freien Gebäudeformen (Dok. 121, 15.12.2026): Knick, U, T, Z, Trapez (schräge Stirn), schmale und tiefe Zeile, Hof –
+// je Zellen und Open Space: jeder Raum erreichbar, Arbeitsplätze vorhanden, kein Möbel außerhalb seines Raums oder im Flur,
+// Bewegungsflächen vor den Tischen (ASR A1.2) bis auf Einzelfälle frei.
+import { describe, expect, it } from 'vitest';
+import { regenerateBuilding } from '../src/generate.js';
+import { DEFAULT_UNIT_DISTRIBUTION } from '../src/index.js';
+import { furnRect, officeBlockLayouts, pointInRing } from '../src/officeRooms.js';
+import { unreachableRooms } from './support/officeAccess.js';
+
+const P = (a: number[][]) => a.map(([x, y]) => ({ x: x!, y: y! }));
+const R = (w: number, h: number) => P([[0, 0], [w, 0], [w, h], [0, h]]);
+const D = 13.5;
+const FORMS: Record<string, { x: number; y: number }[]> = {
+  Knick: P([[0, 0], [30, 0], [55, 12], [55 - 6, 12 + 12.2], [27, D], [0, D]]),
+  U: P([[0, 0], [60, 0], [60, 40], [60 - D, 40], [60 - D, D], [D, D], [D, 40], [0, 40]]),
+  T: P([[0, 0], [60, 0], [60, D], [37, D], [37, 40], [23, 40], [23, D], [0, D]]),
+  Z: P([[0, 0], [40, 0], [40, 30], [70, 30], [70, 30 + D], [40 - D, 30 + D], [40 - D, D], [0, D]]),
+  'Zeile 12': R(60, 12),
+  'Zeile 21': R(70, 21),
+  Trapez: P([[0, 0], [60, 0], [52, 16], [6, 16]]),
+  Hof: P([[0, 0], [70, 0], [70, 60], [0, 60], [0, 0], [D, D], [D, 60 - D], [70 - D, 60 - D], [70 - D, D], [D, D]]),
+};
+
+describe('Prüfstand Büro auf freien Formen', () => {
+  for (const [name, poly] of Object.entries(FORMS))
+    it(name, () => {
+      const b0 = { id: 'b', type: 'building', footprint: { type: 'polygon', polygon: poly }, detailing: { type: 'basic', floors: Array.from({ length: 4 }, (_, i) => ({ height: i === 0 ? 4.5 : 3.5, functionId: 'office' })), niaToGfaRatio: 0.75 }, transformation: { position: { x: 0, y: 0, z: 0 }, rotation: 0 }, targets: { targetUnitDistribution: structuredClone(DEFAULT_UNIT_DISTRIBUTION) }, properties: { isLocked: false, isVisible: true } };
+      const r = regenerateBuilding({ building: b0, blockPlanGenerationParamsList: [], options: { changedParameter: 'reference_line', editedFootprint: { type: 'polygon', polygon: poly } } } as never) as { plotraObjects: { type: string; detailing: { meshDatas: unknown[] } }[] };
+      for (const fit of [undefined, { '*': 'open' as const }]) {
+        let ap = 0, move = 0, desks = 0;
+        for (const b of r.plotraObjects.filter((o) => o.type === 'building'))
+          for (const [, L] of officeBlockLayouts(b.detailing.meshDatas as never, 1, fit)) {
+            ap += L.workplaces;
+            expect(unreachableRooms(L), 'erreichbar').toEqual([]);
+            for (const x of L.furniture) {
+              const host = L.rooms.find((rm) => pointInRing(x.at, rm.ring));
+              expect(host, `${x.type} in einem Raum`).toBeTruthy();
+              expect(host!.kind, `${x.type} nicht im Flur`).not.toBe('corridor');
+              // Ecken (2 cm eingerückt) im Raum
+              const c = furnRect(x), m = c.reduce((s, p) => ({ x: s.x + p.x / c.length, y: s.y + p.y / c.length }), { x: 0, y: 0 });
+              for (const p of c) expect(pointInRing({ x: p.x + (m.x - p.x) * 0.03, y: p.y + (m.y - p.y) * 0.03 }, host!.ring), `${x.type} ganz im Raum`).toBe(true);
+            }
+            desks += L.furniture.filter((x) => x.type === 'schreibtisch').length;
+            move += L.findings.filter((f) => f.kind === 'asrMove').length;
+          }
+        expect(ap, `${fit ? 'Open Space' : 'Zellen'}: Arbeitsplätze`).toBeGreaterThan(10);
+        expect(move, 'Bewegungsflächen').toBeLessThanOrEqual(Math.max(2, desks * 0.03));
+      }
+    });
+});
