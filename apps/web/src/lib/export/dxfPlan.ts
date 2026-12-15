@@ -14,7 +14,8 @@
 
 import { Clipper, FillRule, type PathD, type PathsD } from 'clipper2-ts';
 import type { BuildingObject, Point2 } from '../types';
-import { transformPoints } from '../util/geo';
+import { rotationToRad, transformPoints } from '../util/geo';
+import { siteEntities, type SiteEnv } from './dxf';
 import { formatNumber } from '../util/math';
 import { labelPoint } from '../workspace/sitePlan';
 import { STAFFEL_BLOCK, isStaffelBlock } from '../workspace/groundBlock';
@@ -34,6 +35,7 @@ export const PLAN_LAYERS = {
   wallParapet: { name: 'A-WAND-BRUESTUNG', color: 9, weight: 25 },
   wallInner: { name: 'A-WAND-INNEN', color: 9, weight: 25 },
   door: { name: 'A-TUER', color: 3, weight: 18 },
+  roof: { name: 'A-DACHAUFSICHT', color: 254, weight: 18 },
   window: { name: 'A-FENSTER', color: 4, weight: 18 },
   stair: { name: 'A-TREPPE', color: 7, weight: 18 },
   core: { name: 'A-KERN', color: 7, weight: 25 },
@@ -93,6 +95,13 @@ let basementSource: FloorPlanBasement | null = null;
 export const setFloorPlanDetail = (fn: FloorPlanDetail | null): void => { detailSource = fn; };
 export const setFloorPlanGround = (fn: FloorPlanGround | null): void => { groundSource = fn; };
 export const setFloorPlanBasement = (fn: FloorPlanBasement | null): void => { basementSource = fn; };
+/** Umgebung fürs EG (Lageplan + Kartendaten), vom Arbeitsbereich gesetzt; lädt Straßenachsen nach */
+let envSource: (() => Promise<SiteEnv | null>) | null = null;
+export const setFloorPlanEnv = (fn: (() => Promise<SiteEnv | null>) | null): void => { envSource = fn; };
+/** Umgebung des Arbeitsbereichs, null ohne Quelle oder bei Fehler (der Export geht dann ohne) */
+export async function floorPlanEnv(): Promise<SiteEnv | null> {
+  try { return (await envSource?.()) ?? null; } catch { return null; }
+}
 
 export interface FloorPlanOptions {
   /** Geschosse: 'all' = UG (falls vorhanden) und alle Wohngeschosse; −n = n. UG, 0 = EG */
@@ -105,6 +114,8 @@ export interface FloorPlanOptions {
   detail?: FloorPlanDetail | readonly PlanItem[];
   basement?: BasementPlan | null;
   ground?: FloorPlanGround | null;
+  /** Umgebung im EG (Grundstück, Straßen, Nachbarn …); fehlt = ohne */
+  env?: SiteEnv | null;
 }
 
 export interface FloorFile { floor: number; tag: string; data: string }
@@ -128,7 +139,10 @@ export function floorPlanFiles(b: BuildingObject, o: FloorPlanOptions = {}): Flo
       const lv = basement?.levels.find((l) => l.level === -f);
       if (!lv) continue;
       fd.basement(lv, ground?.(b, f) ?? []);
-    } else if (!fd.floor(f, f === 0 ? (ground?.(b, 0) ?? []) : [], detail(b, f))) continue;
+    } else {
+      if (f === 0 && o.env) fd.environment(o.env);
+      if (!fd.floor(f, f === 0 ? (ground?.(b, 0) ?? []) : [], detail(b, f))) continue;
+    }
     out.push({ floor: f, tag: floorTag(f), data: fd.write() });
   }
   return out;
@@ -221,6 +235,9 @@ export function buildingAxis(b: BuildingObject): number {
 /** Zeichnung eines Geschosses: sammelt in Gebäudekoordinaten (m), schreibt in mm */
 class FloorDraw {
   private readonly ents: DxfEnt[] = [];
+  /** unter den Wänden: Umgebung, Dachaufsicht */
+  private readonly under: DxfEnt[] = [];
+  private readonly extraLayers: DxfLayerDef[] = [];
   private readonly walls = new Map<WallClass, PathsD>();
   private readonly blocks = new Map<string, DxfBlock>();
   private readonly blockKeys = new Map<string, string>();
@@ -240,6 +257,20 @@ class FloorDraw {
     const c = Math.cos(-this.axis), s = Math.sin(-this.axis);
     return { x: (p.x * c - p.y * s) * 1000, y: (p.x * s + p.y * c) * 1000 };
   };
+  /** Weltkoordinate (m, Lageplan) → Ausgabe (mm) */
+  private W = (p: Point2): Pt => {
+    if (this.site) return { x: p.x * 1000, y: p.y * 1000 };
+    const t = this.b.transformation;
+    const a = -rotationToRad(t.rotation), c = Math.cos(a), s = Math.sin(a);
+    const dx = p.x - t.position.x, dy = p.y - t.position.y;
+    return this.P({ x: dx * c - dy * s, y: dx * s + dy * c });
+  };
+  /** Umgebung (EG): Lageplan-Objekte außer diesem Haus, Straßenachsen, Flurstücke, Bäume; gleiche Klassen wie im Lageplan */
+  environment(env: SiteEnv) {
+    const { ents, layers } = siteEntities(env, this.W, { skip: new Set([this.b.id]) });
+    this.under.push(...ents);
+    this.extraLayers.push(...layers);
+  }
   private poly(layer: string, r: readonly PtM[], closed = true) {
     if (r.length >= 2) this.ents.push({ t: 'poly', layer, pts: r.map(this.P), closed });
   }
@@ -405,6 +436,13 @@ class FloorDraw {
     const fp = extractFloor(this.b, f);
     if (!fp) return false;
     const L = PLAN_LAYERS;
+    // Dachaufsicht unter einem zurückgesetzten Geschoss (Staffel): was vom Geschoss darunter neben diesem Geschoss frei bleibt,
+    // als helle Fläche unter den Wänden (Nutzer 15.12.2026; wie das Planblatt)
+    if (fp.roofs?.length) {
+      const roof = Clipper.differenceD(Clipper.unionD(fp.roofs.map((r) => toPath(ringPts(r))), [], FillRule.NonZero, PREC), Clipper.unionD(fp.outline.map((r) => toPath(ringPts(r))), [], FillRule.NonZero, PREC), FillRule.NonZero, PREC);
+      const rings = roof.filter((r) => r.length >= 3 && Math.abs(Clipper.areaD(r)) > 0.05);
+      if (rings.length) this.under.push({ t: 'hatch', layer: L.roof.name, rings: rings.map((r) => r.map(this.P)) });
+    }
     if (groundItems.length) {
       // EG mit Gewerbe als Grundriss (bearbeiteter Stand) statt der Wohnungen des Regelgeschosses
       for (const it of groundItems) { this.drawing(it); this.units(it.variant); }
@@ -528,9 +566,9 @@ class FloorDraw {
       // Tragende Wände dunkler (Farbe 8) als Brüstung und Ausbau (9)
       wallEnts.push({ t: 'hatch', layer: PLAN_LAYERS[c].name, rings: rings.map((r) => r.map(this.P)) });
     }
-    const ents = [...wallEnts, ...this.ents];
+    const ents = [...this.under, ...wallEnts, ...this.ents];
     const used = new Set(ents.map((e) => e.layer));
-    const all: DxfLayerDef[] = Object.values(PLAN_LAYERS);
+    const all: DxfLayerDef[] = [...Object.values(PLAN_LAYERS), ...this.extraLayers];
     const defs = [...layers, ...all.filter((l) => used.has(l.name) && !layers.some((x) => x.name === l.name))];
     const blocks = [...this.blocks.values()];
     if (this.stamps) {

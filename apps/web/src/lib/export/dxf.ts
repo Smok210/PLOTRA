@@ -4,6 +4,7 @@
 import type { Point2 } from '../types';
 import type { SitePlanModel, PlanLayer } from '../workspace/sitePlan';
 import { labelPoint, roman } from '../workspace/sitePlan';
+import { writeDxf2000, type DxfEnt, type DxfLayerDef, type Pt } from './dxfWriter';
 
 export type DxfEntity =
   | { kind: 'polyline'; layer: string; pts: Point2[]; closed?: boolean }
@@ -87,7 +88,7 @@ export function writeDXF(entities: DxfEntity[], layers: DxfLayer[]): string {
   return s;
 }
 
-export const SITE_LAYERS: Record<PlanLayer | 'tree' | 'text', DxfLayer> = {
+export const SITE_LAYERS: Record<PlanLayer | 'tree' | 'text' | 'street' | 'streetText' | 'parcel', DxfLayer & { weight?: number }> = {
   site: { name: 'HK_GRUNDSTUECK', color: 1 },
   zone: { name: 'HK_BAUFELD', color: 3 },
   building: { name: 'HK_GEBAEUDE', color: 7 },
@@ -96,21 +97,96 @@ export const SITE_LAYERS: Record<PlanLayer | 'tree' | 'text', DxfLayer> = {
   park: { name: 'HK_GRUEN', color: 94 },
   context: { name: 'HK_UMGEBUNG', color: 9 },
   tree: { name: 'HK_BAEUME', color: 82 },
-  text: { name: 'HK_TEXT', color: 7 }
+  text: { name: 'HK_TEXT', color: 7 },
+  street: { name: 'HK_STRASSENACHSE', color: 8, weight: 13 },
+  streetText: { name: 'HK_STRASSENNAME', color: 8 },
+  parcel: { name: 'HK_FLURSTUECKE', color: 9, weight: 13 }
 };
 
-/** site plan: one closed polyline per object, floors as text in each building, trees as circles */
-export function sitePlanDXF(m: SitePlanModel, opts: { context?: boolean } = {}): string {
-  const L = SITE_LAYERS;
-  const es: DxfEntity[] = [];
-  for (const s of m.shapes) {
-    if (s.layer === 'context' && !opts.context) continue;
-    es.push({ kind: 'polyline', layer: L[s.layer].name, pts: s.pts, closed: true });
-    if (s.layer === 'building' && s.floors) {
-      const c = labelPoint(s.pts);
-      es.push({ kind: 'text', layer: L.text.name, x: c.x, y: c.y, height: 2, text: roman(s.floors), center: true });
-    }
+/**
+ * Umgebung aus Lageplan und Kartendaten (Weltkoordinaten in m): Szenario-Objekte, Nachbarn, Bäume, Straßenachsen mit Namen und
+ * Flurstücke. Für den Lageplan und das EG der Grundrisse (Nutzer 15.12.2026: „EG mit Umgebung, Straßenlinien“).
+ */
+export interface SiteEnv {
+  model: SitePlanModel;
+  /** Straßenachsen der Karte (befahrbare Klassen) */
+  roads?: readonly { line: Point2[]; name?: string }[];
+  /** Flurstücke (Kataster, wo verfügbar): je Flurstück [Außenring, …Löcher] */
+  parcels?: readonly { polygons: Point2[][][] }[];
+  /** Nachbargebäude mitschreiben */
+  context?: boolean;
+}
+
+/** Ausschnitt der Kartendaten: das Szenario mit Rand */
+const MARGIN = 60;
+
+/** Strecke a–b auf das Rechteck beschnitten (Liang–Barsky), sonst null */
+function clipSeg(a: Point2, b: Point2, w: { minX: number; minY: number; maxX: number; maxY: number }): [Point2, Point2] | null {
+  let t0 = 0, t1 = 1;
+  const dx = b.x - a.x, dy = b.y - a.y;
+  for (const [pp, q] of [[-dx, a.x - w.minX], [dx, w.maxX - a.x], [-dy, a.y - w.minY], [dy, w.maxY - a.y]] as [number, number][]) {
+    if (pp === 0) { if (q < 0) return null; continue; }
+    const r = q / pp;
+    if (pp < 0) { if (r > t1) return null; if (r > t0) t0 = r; }
+    else { if (r < t0) return null; if (r < t1) t1 = r; }
   }
-  for (const p of m.trees) es.push({ kind: 'circle', layer: L.tree.name, x: p.x, y: p.y, r: 2.5 });
-  return writeDXF(es, Object.values(L));
+  return [{ x: a.x + t0 * dx, y: a.y + t0 * dy }, { x: a.x + t1 * dx, y: a.y + t1 * dy }];
+}
+
+/**
+ * Elemente der Umgebung für den R2000-Schreiber; W bildet Weltkoordinaten (m) auf die Ausgabe (mm) ab. skip: Objekte, die die Datei
+ * selbst zeichnet (das Gebäude im Grundriss)
+ */
+export function siteEntities(env: SiteEnv, W: (p: Point2) => Pt, o: { skip?: ReadonlySet<string> } = {}): { ents: DxfEnt[]; layers: DxfLayerDef[] } {
+  const L = SITE_LAYERS;
+  const m = env.model;
+  const ents: DxfEnt[] = [];
+  const b = m.bounds;
+  const win = { minX: b.minX - MARGIN, minY: b.minY - MARGIN, maxX: b.maxX + MARGIN, maxY: b.maxY + MARGIN };
+  const inWin = (pts: readonly Point2[]) => pts.some((p) => p.x >= win.minX && p.x <= win.maxX && p.y >= win.minY && p.y <= win.maxY);
+  // Flurstücke zuerst (unten), dann Straßenachsen, dann die Objekte
+  for (const pc of env.parcels ?? [])
+    for (const poly of pc.polygons)
+      for (const ring of poly) if (ring.length >= 3 && inWin(ring)) ents.push({ t: 'poly', layer: L.parcel.name, pts: ring.map(W), closed: true });
+  const named = new Map<string, { a: Point2; b: Point2; len: number }>();
+  for (const r of env.roads ?? []) {
+    let run: Point2[] = [];
+    const flush = () => { if (run.length >= 2) ents.push({ t: 'poly', layer: L.street.name, pts: run.map(W), closed: false }); run = []; };
+    for (let i = 0; i + 1 < r.line.length; i++) {
+      const c = clipSeg(r.line[i]!, r.line[i + 1]!, win);
+      if (!c) { flush(); continue; }
+      const last = run[run.length - 1];
+      if (!last || Math.hypot(last.x - c[0].x, last.y - c[0].y) > 1e-6) { flush(); run.push(c[0]); }
+      run.push(c[1]);
+      const len = Math.hypot(c[1].x - c[0].x, c[1].y - c[0].y);
+      if (r.name && len > (named.get(r.name)?.len ?? 12)) named.set(r.name, { a: c[0], b: c[1], len });
+    }
+    flush();
+  }
+  // Straßenname einmal je Straße, am längsten Stück, lesbar gedreht
+  for (const [name, s] of named) {
+    const a = W(s.a), e = W(s.b);
+    let deg = (Math.atan2(e.y - a.y, e.x - a.x) * 180) / Math.PI;
+    if (deg > 90) deg -= 180;
+    if (deg <= -90) deg += 180;
+    ents.push({ t: 'text', layer: L.streetText.name, at: { x: (a.x + e.x) / 2, y: (a.y + e.y) / 2 }, h: 2500, text: name, rot: deg, center: true });
+  }
+  for (const sh of m.shapes) {
+    if (sh.layer === 'context' && !env.context) continue;
+    if (o.skip?.has(sh.id)) continue;
+    ents.push({ t: 'poly', layer: L[sh.layer].name, pts: sh.pts.map(W), closed: true });
+    if (sh.layer === 'building' && sh.floors) ents.push({ t: 'text', layer: L.text.name, at: W(labelPoint(sh.pts)), h: 2000, text: roman(sh.floors), center: true });
+  }
+  for (const p of m.trees) ents.push({ t: 'circle', layer: L.tree.name, c: W(p), r: 2500 });
+  const used = new Set(ents.map((e) => e.layer));
+  return { ents, layers: Object.values(L).filter((l) => used.has(l.name)).map((l) => ({ name: l.name, color: l.color, weight: l.weight })) };
+}
+
+/**
+ * Lageplan: eine geschlossene Linie je Objekt, Geschosse als Text, Bäume als Kreise, Straßenachsen und Flurstücke aus den
+ * Kartendaten. R2000 in Millimetern wie die Grundrisse, damit lagerichtige Grundrisse ohne Umrechnung darauf passen (Nutzer 15.12.2026)
+ */
+export function sitePlanDXF(m: SitePlanModel, opts: { context?: boolean; roads?: SiteEnv['roads']; parcels?: SiteEnv['parcels'] } = {}): string {
+  const { ents, layers } = siteEntities({ model: m, roads: opts.roads, parcels: opts.parcels, context: opts.context }, (p) => ({ x: p.x * 1000, y: p.y * 1000 }));
+  return writeDxf2000({ layers, ents });
 }

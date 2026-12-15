@@ -18,7 +18,7 @@
   import { exportRhino } from '../../lib/export/rhino';
   import { sitePlanModel, sitePlanSVG } from '../../lib/workspace/sitePlan';
   import { sitePlanDXF } from '../../lib/export/dxf';
-  import { floorPlanEntries } from '../../lib/export/dxfPlan';
+  import { floorPlanEntries, floorPlanEnv } from '../../lib/export/dxfPlan';
   import { unitRows } from '../../lib/export/tables';
   import { xlsxWorkbook } from '../../lib/export/xlsx';
   import { scenarioSheets } from '../../lib/export/workbook';
@@ -71,7 +71,7 @@
       title: 'Plans and tables',
       icon: 'cad',
       formats: [
-        { id: 'dxf-site', title: 'Site plan and floor plans', ext: 'DXF', desc: 'For CAD: site plan with plot, zones, buildings, parking and trees in metres, plus one file per floor for every building in millimetres \u2013 walls filled, doors and windows as blocks. Together in one ZIP.', icon: 'cad', context: true },
+        { id: 'dxf-site', title: 'Site plan and floor plans', ext: 'DXF', desc: 'For CAD, all in millimetres: site plan with plot, zones, buildings, parking, trees and street axes, plus one file per floor for every building \u2013 ground floor with its surroundings, walls filled, doors and windows as blocks. Together in one ZIP.', icon: 'cad', context: true },
         { id: 'svg-site', title: 'Site plan', ext: 'SVG', desc: 'Vector drawing for Illustrator, Affinity or InDesign.', icon: 'potential', context: true },
         { id: 'excel', title: 'Key figures and lists', ext: 'XLSX', desc: 'Four sheets: key figures, unit mix, one row per building, one row per apartment.', icon: 'table' }
       ]
@@ -140,10 +140,12 @@
         const ifc = scenarioToIfc(ws.objects, { projectName: `${ws.project?.name ?? 'PLOTRA'} – ${variantName(ws.evaluation?.name) || t('Scenario')}`, lonLat: ws.referencePoint, buildingName: (b) => objectLabel(b), label: (s) => t(s) });
         downloadBlob(text(ifc, 'application/x-step'), `${base}.ifc`);
       } else if (format === 'dxf-site') {
-        const site = { name: `${base}-${safeName(t('Site plan'))}.dxf`, data: sitePlanDXF(planModel(), { context: includeContext }) };
+        const env = await floorPlanEnv();
+        const site = { name: `${base}-${safeName(t('Site plan'))}.dxf`, data: sitePlanDXF(planModel(), { context: includeContext, roads: env?.roads, parcels: env?.parcels }) };
+        const planEnv = env && { ...env, model: planModel(), context: includeContext };
         // Grundrisse aller Häuser mit Wohnungen dazu: dann ein ZIP, sonst nur der Lageplan
         // je Gebäude eine Datei pro Geschoss (Nutzer 15.12.2026: in Vectorworks je Geschoss eine Konstruktionsebene)
-        const plans = detailed.flatMap((b) => floorPlanEntries(b, `${base}-${safeName(objectLabel(b))}`, { label: (s) => t(s), site: plansSite }));
+        const plans = detailed.flatMap((b) => floorPlanEntries(b, `${base}-${safeName(objectLabel(b))}`, { label: (s) => t(s), site: plansSite, env: planEnv }));
         if (plans.length) downloadBlob(new Blob([makeZip([site, ...plans]) as BlobPart], { type: 'application/zip' }), `${base}-DXF.zip`);
         else downloadBlob(text(site.data, 'application/dxf'), site.name);
       } else if (format === 'svg-site') {
@@ -151,7 +153,8 @@
       } else if (format === 'dxf-plans') {
         if (!planBuilding) throw new Error(t('Needs a building with apartments.'));
         const prefix = `${base}-${safeName(objectLabel(planBuilding))}`;
-        downloadBlob(new Blob([makeZip(floorPlanEntries(planBuilding, prefix, { label: (s) => t(s), site: plansSite })) as BlobPart], { type: 'application/zip' }), `${prefix}-DXF.zip`);
+        const env = await floorPlanEnv();
+        downloadBlob(new Blob([makeZip(floorPlanEntries(planBuilding, prefix, { label: (s) => t(s), site: plansSite, env: env && { ...env, model: planModel(), context: includeContext } })) as BlobPart], { type: 'application/zip' }), `${prefix}-DXF.zip`);
       } else if (format === 'excel') {
         // im Browser erzeugt (der Server-Export liefert keine XLSX): vier gestaltete Blätter (30.11.2026)
         const title = `${ws.project?.name ?? 'PLOTRA'} – ${variantName(ws.evaluation?.name) || t('Scenario')}`;

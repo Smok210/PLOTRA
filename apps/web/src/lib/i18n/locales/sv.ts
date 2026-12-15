@@ -5707,7 +5707,7 @@ const dict: Record<string, string> = {
   "From the digital development plan and checked.": "Från den digitala detaljplanen och kontrollerad.",
   "From the digital development plan (XPlanung) – please confirm.": "Från den digitala detaljplanen (XPlanung) – bekräfta.",
   "Open room boundary": "Skiljelinje (öppen rumsgräns)",
-  "For CAD: site plan with plot, zones, buildings, parking and trees in metres, plus one file per floor for every building in millimetres – walls filled, doors and windows as blocks. Together in one ZIP.": "För CAD: situationsplan med tomt, zoner, byggnader, parkering och träd i meter, plus en fil per våning för varje byggnad i millimeter – väggar fyllda, dörrar och fönster som block. Tillsammans i en ZIP.",
+  "For CAD, all in millimetres: site plan with plot, zones, buildings, parking, trees and street axes, plus one file per floor for every building – ground floor with its surroundings, walls filled, doors and windows as blocks. Together in one ZIP.": "För CAD, allt i millimeter: situationsplan med tomt, zoner, byggnader, parkering, träd och gatuaxlar, plus en fil per våning för varje byggnad – bottenvåning med omgivning, väggar fyllda, dörrar och fönster som block. Tillsammans i en ZIP.",
   "Floor plans as in the site plan": "Planritningar orienterade som situationsplanen",
   "Rotated and placed like the site plan; otherwise the building axis runs horizontally.": "Roterade och placerade som i situationsplanen; annars ligger byggnadens axel vågrätt.",
 };

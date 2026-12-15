@@ -51,7 +51,9 @@
   import type { FpVariant } from '../lib/workspace/floorPlanDto';
   import { planEditor } from '../lib/workspace/planEditor.svelte';
   import { planEditApiFor } from '../lib/workspace/planEditApi';
-  import { setFloorPlanBasement, setFloorPlanDetail, setFloorPlanGround, type PlanItem } from '../lib/export/dxfPlan';
+  import { setFloorPlanBasement, setFloorPlanDetail, setFloorPlanEnv, setFloorPlanGround, type PlanItem } from '../lib/export/dxfPlan';
+  import { sitePlanModel } from '../lib/workspace/sitePlan';
+  import { fetchMapboxRoads } from '../lib/scene/contextData';
   import { basementPlan, planCoreProps, type PlanCoreProps } from '../lib/workspace/basementPlan';
   import { cellarUnitsFromPlans } from '../lib/workspace/cellarUnits';
   import BasementSheet from './BasementSheet.svelte';
@@ -167,6 +169,14 @@
     return c?.res.parts ? { blockIndex: x.blockIndex, variant: c.res.variant, base: c.base, edit: { parts: c.res.parts, touchedWalls: c.res.touchedWalls, removed: c.res.removed, catalog: c.res.catalog } } : x;
   };
   setFloorPlanDetail((b, floor) => plansOnFloor(b, floor).map((x) => planItem(b, x)));
+  // Umgebung fürs EG der Grundriss-DXF: Lageplan mit Nachbarn, Straßenachsen der Karte, Flurstücke falls geladen (Nutzer 15.12.2026)
+  setFloorPlanEnv(async () => {
+    const model = sitePlanModel(ws.objects, { floors: new Map(ws.stats.buildings.map((s) => [s.buildingId, s.floors])), context: contextBuildings });
+    const bb = ws.project?.contextBounds;
+    const ref = ws.referencePoint;
+    const roads = bb && bb.length === 4 && ref[0] ? await fetchMapboxRoads(bb as [number, number, number, number], ref).catch(() => []) : [];
+    return { model, roads, parcels: ws.parcels.status === 'ready' ? ws.parcels.parcels : [], context: true };
+  });
   // … die Untergeschosse (vereinfachter UG-Plan aus den Tiefgaragen der Szene, basementPlan.ts)
   setFloorPlanBasement((b) => basementPlan(b, ws.objects, effectivePlans(b)));
   // … und EG mit Gewerbe / UG als Grundriss, bearbeitete Abschnitte im bearbeiteten Stand (wie das Planblatt)
@@ -183,7 +193,7 @@
     const bs = ws.objects.filter((o): o is BuildingObject => o.type === 'building' && hasPlanDivision(o as BuildingObject));
     return bs.some((x) => !!ugPlansOf(x, ws.objects, -plan.floor));
   });
-  onDestroy(() => (setFloorPlanDetail(null), setFloorPlanBasement(null), setFloorPlanGround(null)));
+  onDestroy(() => (setFloorPlanDetail(null), setFloorPlanBasement(null), setFloorPlanGround(null), setFloorPlanEnv(null)));
   // Kellerabteile nur für Wohnungen ohne Abstellraum (Nutzer 20.11.2026): die Zahl aus den Detailgrundrissen steht am Gebäude
   // (properties.cellarUnits), damit Garage, Statistik und UG-Plan – auch auf dem Server – dasselbe rechnen. Ohne Eintrag in
   // der Rückgängig-Liste; ohne Detailgrundriss bleibt die Angabe, wie sie ist.
