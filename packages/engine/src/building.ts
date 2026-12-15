@@ -6,7 +6,9 @@ import { MITRE_TRANSITION_M } from './mitre.js';
 import { FUGE_ID, KEIL_ID, keilCoreDepth, keilGeom, keilNeighbour, planKnotBlock } from './knot.js';
 import { pushPrism } from './adoptFloorplan.js';
 import { coreContact, isPointBlock, planBlock, type PlanBlockResult, type Teilung } from './floorplan.js';
-import { bbox, dist, norm, perp, polylineLength, rotate, round, roundPt, signedArea, sub, type V } from './geometry.js';
+import { bbox, dist, insetPolygon, norm, perp, polylineLength, rotate, round, roundPt, signedArea, sub, type V } from './geometry.js';
+import { innerCoreRect } from './coreRect.js';
+import { officeSpec } from './office.js';
 import type { SegBlock } from './segmentation.js';
 import { teilungInfeasibleFields } from './teilungCheck.js';
 import {
@@ -448,6 +450,11 @@ export function keepNoiseTypes(
 function centralCoreRing(spec: BuildingSpec): V[] | null {
   if (!(spec.properties as { centralCore?: boolean } | undefined)?.centralCore) return null;
   const pts = spec.points;
+  // kompaktes Vieleck (generate.compactCoreFootprint): Kern = größtes Rechteck im inneren Vieleck, mindestens 7 m
+  if (pts.length > 5 && dist(pts[0]!, pts[pts.length - 1]!) < 1e-3 && !spec.widths?.some((x) => Math.abs(x - spec.width) > 1e-6)) {
+    const inner = insetPolygon(pts.slice(0, -1), spec.width / 2);
+    return inner ? innerCoreRect(inner.polygon, 7) : null;
+  }
   if (pts.length !== 5 || dist(pts[0]!, pts[4]!) > 1e-3 || spec.widths?.some((x) => Math.abs(x - spec.width) > 1e-6)) return null;
   const q = pts.slice(0, 4);
   for (let i = 0; i < 4; i++) {
@@ -466,7 +473,7 @@ function centralCoreRing(spec: BuildingSpec): V[] | null {
  * Körper des Zentralkerns: zwei Hochhauskerne (Sicherheitstreppenraum, Vorraum, Feuerwehraufzug, Aufzug, WC, Schacht –
  * officeCore.hochhausCoreFit) als Hälften quer zur kürzeren Seite, Türen zum Ringflur; dazu die Bruttofläche je Geschoss.
  */
-function centralCoreMeshes(c: V[], spec: BuildingSpec, floors: number): MeshData[] {
+function centralCoreMeshes(c: V[], spec: BuildingSpec, floors: number, innerRing: V[] | null = null): MeshData[] {
   const e0 = sub(c[1]!, c[0]!), e1 = sub(c[2]!, c[1]!);
   const mid = (a: V, b: V): V => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
   // teilen über die kürzere Seite: jede Hälfte ist halb so tief und so lang wie die längere Seite
@@ -496,7 +503,46 @@ function centralCoreMeshes(c: V[], spec: BuildingSpec, floors: number): MeshData
     const z = f === 0 ? 0 : spec.firstFloorHeight + (f - 1) * spec.floorHeight;
     out.push({ properties: { ...base, type: 'GFA', grossFloorArea: round(area(c), 2), floorIndex: f, centralCore: true }, mesh: box(c, z, z + 0.05) } as unknown as MeshData);
   }
+  // Vieleck (kompakter Büro-Solitär, Dok. 121 §17.12): Flurstücke zwischen Ring-Innenseite und Kern, je Kante ein Viereck (Strahl vom
+  // Kernmittelpunkt; Kernecken als Zwischenpunkte, damit jedes Stück an genau einer Kernseite liegt)
+  if (innerRing && office) {
+    const gap = coreGapQuads(innerRing, c);
+    for (let f = 0; f < floors; f++) {
+      if (!officeSpec(spec.blocks[0]?.floorFunctionIds?.[f] ?? null)) continue;
+      const z = f === 0 ? 0 : spec.firstFloorHeight + (f - 1) * spec.floorHeight;
+      gap.forEach((q, k) => {
+        const a = area(q);
+        if (a < 0.5) return;
+        out.push({ properties: { ...base, type: 'room', grossInternalArea: round(a, 2), netInternalArea: round(a, 2), floorIndex: f, unitIndex: 900 + k, unitTypeName: 'Corridor', useId: spec.blocks[0]?.floorFunctionIds?.[f], officeForm: '2B', centralCore: true }, mesh: box(q, z, z + spec.floorHeight) } as unknown as MeshData);
+      });
+    }
+  }
   return out;
+}
+
+/** Zwischenraum zwischen konvexem Vieleck P und dem Rechteck R darin als Vierecke (Strahlen vom Mittelpunkt von R) */
+function coreGapQuads(P0: V[], R: V[]): V[][] {
+  const P = signedArea(P0) < 0 ? [...P0].reverse() : P0;
+  const Rc = signedArea(R) < 0 ? [...R].reverse() : R;
+  const m = { x: Rc.reduce((s, p) => s + p.x, 0) / 4, y: Rc.reduce((s, p) => s + p.y, 0) / 4 };
+  const ang = (p: V) => Math.atan2(p.y - m.y, p.x - m.x);
+  // Strahl m → Richtung d schneidet konvexes Vieleck Q: weitester Schnittpunkt
+  const hit = (Q: V[], d: V): V => {
+    let best = 0;
+    for (let i = 0; i < Q.length; i++) {
+      const a = Q[i]!, b = Q[(i + 1) % Q.length]!;
+      const e = sub(b, a), w = sub(a, m);
+      const den = d.x * e.y - d.y * e.x;
+      if (Math.abs(den) < 1e-12) continue;
+      const t = (w.x * e.y - w.y * e.x) / den, u = (w.x * d.y - w.y * d.x) / den;
+      if (t > 0 && u >= -1e-9 && u <= 1 + 1e-9) best = Math.max(best, t);
+    }
+    return { x: m.x + d.x * best, y: m.y + d.y * best };
+  };
+  const dirs = [...P.map((p) => ang(p)), ...Rc.map((p) => ang(p))].sort((a, b) => a - b).filter((a, i, arr) => i === 0 || a - arr[i - 1]! > 1e-6);
+  const outer = dirs.map((a) => hit(P, { x: Math.cos(a), y: Math.sin(a) }));
+  const inner = dirs.map((a) => hit(Rc, { x: Math.cos(a), y: Math.sin(a) }));
+  return dirs.map((_, i) => { const j = (i + 1) % dirs.length; return [inner[i]!, outer[i]!, outer[j]!, inner[j]!].map((p) => roundPt(p, 3)); });
 }
 
 function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, mixLeave = false): AssembledBuilding {
@@ -1124,7 +1170,11 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
       ...(bs.sunSides ? { sunSides: bs.sunSides } : {}),
     });
   });
-  if (k8 && blocks.length) meshDatas.push(...centralCoreMeshes(k8.map(rel), spec, blocks[0]!.numberOfFloors));
+  if (k8 && blocks.length) {
+    // Vieleck-Zentralkern: der Zwischenraum zwischen Kern und Ring-Innenseite ist Flur (Vorraum am Kern)
+    const innerRing = spec.points.length > 5 ? insetPolygon(spec.points.slice(0, -1), spec.width / 2)?.polygon.map(rel) ?? null : null;
+    meshDatas.push(...centralCoreMeshes(k8.map(rel), spec, blocks[0]!.numberOfFloors, innerRing));
+  }
   const building: Building = {
     id: spec.id,
     type: 'building',

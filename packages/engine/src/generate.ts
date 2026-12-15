@@ -81,6 +81,7 @@ import {
 import { planGarageNet, NET_ARRANGEMENT, planGarageSized, garageSizeProps, planSurfaceParking, RAMP_SLOPE, type GaragePlan } from './garage.js';
 import { garageLevels } from './basement.js';
 import { sectionToTower } from './tower.js';
+import { innerCoreRect } from './coreRect.js';
 import { coverageTerm, dropStraightCorners, floorBounds, formKey, generateCandidates, mitredParts, maxStories, OFFICE_POINT, officeCompactTerm, pickDiverse, pickVariant, pointHouseSpec, rankLayouts, scoreLayouts, type Gaps, type Layout, type LayoutBuilding, type ScoredLayout, type Shape } from './layout.js';
 import { buildingSolid, contextSolids, mergeComplexes, roofAdditionParts } from './abstandScenario.js';
 import { checkSetbacks, insetPolygonVar, partRoof, setbackAreas, resolveSetbackRules, setbackDepth, storeyHeight, streetHalfFor, type SetbackBuilding, type SetbackRules } from './abstand.js';
@@ -3200,9 +3201,10 @@ export function centralCoreFootprint(b: Building, fp: Footprint | undefined): Fo
   if (fp?.type !== 'polygon') return null;
   let q = fp.polygon.slice();
   if (q.length === 5 && Math.hypot(q[0]!.x - q[4]!.x, q[0]!.y - q[4]!.y) < 1e-3) q = q.slice(0, 4);
-  if (q.length !== 4) return null;
   const fl = b.detailing?.type === 'basic' ? b.detailing.floors ?? [] : [];
   if (fl.length < 2) return null;
+  if (q.length >= 5) return compactCoreFootprint(q, fl);
+  if (q.length !== 4) return null;
   const top = fl.slice(0, -1).reduce((t, f) => t + f.height, 0);
   if (top <= 22 + 1e-6) return null;
   const office = fl.slice(1).every((f) => !!officeSpec(f.functionId));
@@ -3237,6 +3239,43 @@ export function centralCoreFootprint(b: Building, fp: Footprint | undefined): Fo
     return { x: Math.round((p.x + h * (a.x + c.x)) * 1000) / 1000, y: Math.round((p.y + h * (a.y + c.y)) * 1000) / 1000 };
   });
   return { type: 'polyline', points: [...ring, ring[0]!], width: Math.round(w * 1000) / 1000, alignment: 'center' } as Footprint;
+}
+
+/**
+ * Kompaktes konvexes Vieleck/Rundbau Ø 24–36 m für Büro, Hotel, Wohnheim (dritte Paritätsprüfung 16.12.2026: ein Riegel quer plante nur
+ * rund 60 % des Umrisses): Ring in Bürotiefe bzw. Zimmer + Flur um einen Zentralkern wie beim rechteckigen Turm (K8). Der Kern ist das
+ * größte Rechteck im inneren Vieleck (building.ts centralCoreRing); mindestens 8 m, im Hochhaus 12,1 m.
+ */
+function compactCoreFootprint(q0: V[], fl: { height: number; functionId: string }[]): Footprint | null {
+  // Rundbau: auf acht gleichmäßig verteilte Ecken (Ringglieder ≥ 3 m)
+  const q = ensureCCW(q0.length > 8 ? Array.from({ length: 8 }, (_, i) => q0[Math.round((i * q0.length) / 8) % q0.length]!) : q0);
+  // konvex und kompakt (Seitenverhältnis des umschließenden Rechtecks ≤ 1,35)
+  for (let i = 0; i < q.length; i++) {
+    const a = q[i]!, b = q[(i + 1) % q.length]!, c = q[(i + 2) % q.length]!;
+    if ((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x) < -1e-6) return null;
+  }
+  const xs = q.map((p) => p.x), ys = q.map((p) => p.y);
+  const bw = Math.max(...xs) - Math.min(...xs), bh = Math.max(...ys) - Math.min(...ys);
+  if (Math.max(bw, bh) / Math.min(bw, bh) > 1.35 || Math.min(bw, bh) < 23 || Math.max(bw, bh) > 37) return null;
+  const top = fl.slice(0, -1).reduce((t, f) => t + f.height, 0);
+  const hh = top > 22 + 1e-6;
+  // Handel/Gastro (offene Fläche) und Gemeinbedarf behalten ihre Riegel
+  const office = fl.slice(1).every((f) => !!officeSpec(f.functionId)?.workplaces);
+  const lsp = office ? null : lodgingSpec(fl[1]!.functionId);
+  if (!office && !(lsp && fl.slice(1).every((f) => f.functionId === fl[1]!.functionId))) return null;
+  const coreMin = hh ? 12.1 : 7;
+  const std = office ? 12.15 : Math.round(((lsp!.use === 'hotel' ? 16.5 : 15.5) / 2 + lsp!.corridor / 2) * 100) / 100;
+  const lo = office ? 7.5 : std - 1.5;
+  for (let w = std; w >= lo - 1e-6; w = Math.round((w - 0.25) * 100) / 100) {
+    const inner = insetPolygon(q, w);
+    const mid = insetPolygon(q, w / 2);
+    if (!inner || !mid || inner.polygon.length < 3 || mid.polygon.length !== q.length) continue;
+    if (!innerCoreRect(inner.polygon, coreMin)) continue;
+    const ring = mid.polygon.map((p) => ({ x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000 }));
+    if (ring.some((p, i) => Math.hypot(ring[(i + 1) % ring.length]!.x - p.x, ring[(i + 1) % ring.length]!.y - p.y) < 3)) continue;
+    return { type: 'polyline', points: [...ring, ring[0]!], width: w, alignment: 'center' } as Footprint;
+  }
+  return null;
 }
 
 export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResult {
@@ -3670,7 +3709,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
         let bestBar: ComputeResult | null = null, bestBarA = decLater ? plannedArea(decLater) : 0;
         // Büro: auch die tiefe Geschossplatte (bis 24 m, Mittelkern) – kompakte Vielecke Ø 24–34 m waren nur zu 60 % geplant
         const officeOnlyB = fnIds.some((id) => !!officeSpec(id)) && fnIds.every((id) => id === 'commercial' || !!officeSpec(id));
-        for (const line of compactBars(fpIn.polygon, [...(officeOnlyB ? [24, 22, 20, 18.5] : []), 17, 16.5, 15.5, 14, 13.5, 12.5, 12, 11, 10, 9.5]).slice(0, 6)) {
+        for (const line of compactBars(fpIn.polygon, [...(officeOnlyB ? (fnIds.some((id) => !!officeSpec(id)?.workplaces) ? [18.5] : [24, 22, 20, 18.5]) : []), 17, 16.5, 15.5, 14, 13.5, 12.5, 12, 11, 10, 9.5]).slice(0, 6)) {
           const r = regenerateBuilding({ ...req, building: { ...b, footprint: line }, blockPlanGenerationParamsList: [{ blockIndex: 0, isStartGable: true, isEndGable: true } as never], options: barOpts });
           if (!r.success || !r.plotraObjects.every((o) => o.type !== 'building' || (o as Building).detailing?.type === 'detailed')) continue;
           const a = plannedArea(r);
