@@ -18,7 +18,7 @@ const regelFloor = (b: BuildingObject): number => {
 
 /** Büro-/Beherbergungsgrundrisse je Abschnitt (Abschnittsnummer des Gebäudes) im bearbeiteten Stand; leer ohne solche Grundrisse */
 export function officeFacadePlans(b: BuildingObject, objects: readonly PlotraObject[]): FacadePlan[] {
-  const vs = officePlansOf(b, regelFloor(b), programPlanOf(objects as never)) ?? [];
+  const vs = officePlansOf(b, regelFloor(b), programPlanOf(objects as never), objects) ?? [];
   const out: FacadePlan[] = [];
   const seen = new Set<number>();
   for (const x of vs) {

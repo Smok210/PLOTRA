@@ -281,6 +281,11 @@ export interface PlanBlockInput {
    */
   coreAt?: number;
   /**
+   * Hotel/Wohnheim im Verbund (Nutzer 16.12.2026): verdeckte Strecken der Längsfassaden (m längs der Mittellinie, Seite +1 = links) –
+   * dort stößt ein anderer Flügel an; dessen Mittelflur läuft als Querflur in den eigenen, die Reste werden Nebenräume
+   */
+  coveredRuns?: { side: 1 | -1; u0: number; u1: number }[];
+  /**
    * Verbund (Dok. 69): Enden, die an ein anderes Teil stoßen (Fuge). Die Fassade dort liegt in einer Innenecke – wie an Ecke und
    * Giebel kommt die größte Wohnung an dieses Ende, damit ihre Fassade über die Innenecke hinaus reicht (Nutzer 30.11.2026)
    */
@@ -3119,6 +3124,46 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
       }
     }
   }
+  /** Querflure an verdeckten Strecken (Hotel/Wohnheim im Verbund): Lage längs des Strips, Seite (+1: y > 0), Strecke */
+  const coveredJoins = (st: Strip, cw: number): { ySide: number; c0: number; c1: number; xc: number }[] => {
+    if (strips.length !== 1 || !input.coveredRuns?.length || input.centerline.length !== 2) return [];
+    const cl0 = input.centerline[0]!, ux = norm(sub(input.centerline[1]!, cl0));
+    const left = { x: -ux.y, y: ux.x };
+    const p0 = stripPoint(st, 0, 0);
+    const sgn = Math.sign(dot(sub(stripPoint(st, 0, 1), p0), left)) || 1;
+    const xs = Math.sign(dot(sub(stripPoint(st, 1, 0), p0), ux)) || 1;
+    const u0w = dot(sub(p0, cl0), ux);
+    const xOf = (u: number) => (u - u0w) * xs;
+    const xa = st.startFace, xb = st.len - st.endFace;
+    const out: { ySide: number; c0: number; c1: number; xc: number }[] = [];
+    for (const r of input.coveredRuns) {
+      if (r.u1 - r.u0 < 3) continue;
+      const c0 = Math.max(xa, Math.min(xOf(r.u0), xOf(r.u1))), c1 = Math.min(xb, Math.max(xOf(r.u0), xOf(r.u1)));
+      if (c1 - c0 < cw + 0.5) continue;
+      out.push({ ySide: r.side * sgn, c0, c1, xc: (c0 + c1) / 2 });
+    }
+    return out;
+  };
+  // Kern aus der Einmündung des Querflurs rücken (die Wohntypologie setzt ihn mittig – genau dort, wo der Flur des anderen Flügels ankommt)
+  {
+    const fnsAll = Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]);
+    const fnL = fnsAll.find((fn) => !!lodgingSpec(fn));
+    if (fnL && fnsAll.every((fn) => fn === 'commercial' || !!lodgingSpec(fn)) && input.coveredRuns?.length) {
+      const cw = lodgingSpec(fnL)!.corridor;
+      for (const st of strips)
+        for (const jn of coveredJoins(st, cw)) {
+          const g0 = jn.xc - cw / 2 - 0.3, g1 = jn.xc + cw / 2 + 0.3;
+          for (const c of layout.cores) {
+            if (c.strip !== st || c.x1 <= g0 || c.x0 >= g1 || !(jn.ySide > 0 ? c.y1 > cw / 2 + 0.1 : c.y0 < -cw / 2 - 0.1)) continue;
+            const dl = c.x1 - g0, dr = g1 - c.x0;
+            const okL = c.x0 - dl >= st.startFace - 1e-6, okR = c.x1 + dr <= st.len - st.endFace + 1e-6;
+            const d = okL && (!okR || dl <= dr) ? -dl : okR ? dr : 0;
+            c.x0 += d;
+            c.x1 += d;
+          }
+        }
+    }
+  }
   const allTiles = layout.tiles.flat();
   const aptTiles = joinCornerWalls(shrinkTiles(layout.tiles, cfg.unitSeparatingWallThickness, layout.cores, cfg.shaftWallThickness), strips, t, cfg.unitSeparatingWallThickness, layout.cores, cfg.shaftWallThickness);
   layout.apt = aptTiles; // geschrumpfte Wohnungsgeometrie (Kennzahlen/Wandprüfungen) – unabhängig von der Darstellung
@@ -3354,6 +3399,15 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
           corr.push({ strip: st, x0, x1, y0: side > 0 ? a0 - cw : a1, y1: side > 0 ? a0 : a1 + cw });
         }
       }
+      // Querflur (Nutzer 16.12.2026): stößt ein anderer Flügel an die Längsfassade (verdeckte Strecke), läuft dessen Mittelflur
+      // durch das Zimmerband in den eigenen Flur – die verdeckten Zimmer hätten kein Fenster, sie werden Nebenräume
+      const joins = !galleryRects.some((r) => r.strip === st) && a1 - a0 > 0.5
+        ? coveredJoins(st, a1 - a0).filter((jn) => !layout.cores.some((c) => c.strip === st && c.x0 < jn.xc + (a1 - a0) / 2 && c.x1 > jn.xc - (a1 - a0) / 2 && (jn.ySide > 0 ? c.y1 > a1 + 0.1 : c.y0 < a0 - 0.1)))
+        : [];
+      for (const jn of joins) {
+        const cw = a1 - a0;
+        corr.push({ strip: st, x0: jn.xc - cw / 2, x1: jn.xc + cw / 2, y0: jn.ySide > 0 ? a1 : -st.w / 2, y1: jn.ySide > 0 ? st.w / 2 : a0 });
+      }
       const bands: [number, number, number][] = [];
       // dritter Wert: Seite des Flurs (+1: Flur bei größerem y)
       if (a0 - i0 > 0.5) bands.push([i0, Math.min(a0, i1), 1]);
@@ -3362,9 +3416,11 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
         const xa = st.startFace;
         const xb = st.len - st.endFace;
         const byp = blockers.filter((b) => b.side === side);
+        const myJoins = joins.filter((j) => (j.ySide > 0 ? side < 0 : side > 0));
         const cuts = [
           ...layout.cores.filter((c) => c.strip === st && c.y0 < y1 - 1e-3 && c.y1 > y0 + 1e-3).map((c) => [Math.max(xa, c.x0), Math.min(xb, c.x1)] as const),
           ...byp.map((b) => [b.x0, b.x1] as const),
+          ...myJoins.map((j) => [j.c0, j.c1] as const),
         ]
           .filter(([c0, c1]) => c1 > c0)
           .sort((p, q) => p[0] - q[0]);
@@ -3383,6 +3439,19 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
             segs.push({ len: shallow ? 0 : c0 - x, coreSide, st, x0: x, y0, y1, side, ...(shallow ? { realLen: c0 - x } : {}), ...(scale !== undefined ? { scale } : {}) });
           }
           x = Math.max(x, c1);
+        }
+        // verdeckte Strecke: Nebenräume links und rechts des Querflurs (ohne Fenster)
+        for (const j of myJoins) {
+          const cw = a1 - a0;
+          const coreCuts = [...layout.cores.filter((c) => c.strip === st && c.y0 < y1 - 1e-3 && c.y1 > y0 + 1e-3).map((c) => [c.x0, c.x1] as const), ...byp.map((b) => [b.x0, b.x1] as const)].sort((p, q) => p[0] - q[0]);
+          for (const [p0, q0] of [[j.c0, j.xc - cw / 2], [j.xc + cw / 2, j.c1]] as const) {
+            let x = p0;
+            for (const [k0, k1] of [...coreCuts.filter(([k0, k1]) => k1 > p0 && k0 < q0), [q0, q0] as const]) {
+              const e = Math.min(k0, q0);
+              if (e - x > 0.8) segs.push({ len: 0, coreSide: null, st, x0: x, y0, y1, side, realLen: e - x });
+              x = Math.max(x, k1);
+            }
+          }
         }
         // hinter der Umgehung: flacheres Zimmerband
         for (const b of byp) {

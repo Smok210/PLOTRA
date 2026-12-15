@@ -35,7 +35,7 @@ import type { Block, BlockPlanConfig, Building, LineData, MeshData, Roof, Target
 import { blockNoisePlan, mergeSideNoise, type SideNoiseMap } from './noiseDivision.js';
 import { blockSunPlan, type SunSides } from './sunDivision.js';
 
-import { lodgingAxisOf, lodgingBfAxisOf } from './lodging.js';
+import { lodgingAxisOf, lodgingBfAxisOf, lodgingSpec as lodgingSpecOf } from './lodging.js';
 /** Zimmerachse des Gebäudes für die Grundrissblöcke (Hotel/Wohnheim, Raumprogramm) */
 const lodgingAxisIn = (spec: { properties?: unknown }): { lodgingAxis?: number; lodgingBfAxis?: number } => { const a = lodgingAxisOf(spec.properties), b = lodgingBfAxisOf(spec.properties); return { ...(a ? { lodgingAxis: a } : {}), ...(b ? { lodgingBfAxis: b } : {}) }; };
 
@@ -545,8 +545,12 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
     // Regel BES-T1: dunkle Längsseite wie die laute Seite (planBlock: nur ohne Lärmlage)
     const sunSides = bs.sunSides;
     const sunRule = !!sunSides && !(sideNoise && blockNoisePlan(sideNoise)) && !!blockSunPlan(sunSides);
-    const noiseIn = { ...(sideNoise ? { sideNoise } : {}), ...(sunSides ? { sunSides } : {}), ...((sideNoise || sunRule) && keepNoiseTypes?.has(index) ? { noiseKeepTypes: true } : {}), ...(bs.coreAt ? { coreAt: bs.coreAt.x } : {}), ...(bs.jointEnds ? { jointEnds: bs.jointEnds } : {}) };
-    let flipped = bs.coreAt && !lgCornerBlock ? bs.coreAt.left : lgCornerBlock ? (bs.lgArmBOuter ?? bs.isFlipped ?? false) : bs.isFlipped ?? chooseCoreSide(centerline, spec.points.map(rel), spec.rotation ?? 0, spec.courtyardHint ? rel(spec.courtyardHint) : undefined, { gallery: isLaubengangId(bs.typologyId), courtGallery: bs.courtGallery ?? bw < THROUGH_MIN_DEPTH - 1e-6 });
+    // Hotel/Wohnheim (Dok. 121, Nutzer 16.12.2026): kein Kern an der verdeckten Strecke – dort läuft der Flur des anstoßenden Flügels
+    // als Querflur in den Mittelflur (floorplan.ts, Beherbergung); der Kern an der Stoßstelle hatte Türen ohne Flur dahinter
+    const lodgingBs = (bs.floorFunctionIds ?? []).some((fn) => !!lodgingSpecOf(fn)) && (bs.floorFunctionIds ?? []).every((fn) => fn === 'commercial' || !!lodgingSpecOf(fn));
+    const coreAtIn = bs.coreAt && !lodgingBs ? bs.coreAt : undefined;
+    const noiseIn = { ...(sideNoise ? { sideNoise } : {}), ...(sunSides ? { sunSides } : {}), ...((sideNoise || sunRule) && keepNoiseTypes?.has(index) ? { noiseKeepTypes: true } : {}), ...(coreAtIn ? { coreAt: coreAtIn.x } : {}), ...(bs.jointEnds ? { jointEnds: bs.jointEnds } : {}), ...(lodgingBs && bs.coveredRuns?.length ? { coveredRuns: bs.coveredRuns } : {}) };
+    let flipped = coreAtIn && !lgCornerBlock ? coreAtIn.left : lgCornerBlock ? (bs.lgArmBOuter ?? bs.isFlipped ?? false) : bs.isFlipped ?? chooseCoreSide(centerline, spec.points.map(rel), spec.rotation ?? 0, spec.courtyardHint ? rel(spec.courtyardHint) : undefined, { gallery: isLaubengangId(bs.typologyId), courtGallery: bs.courtGallery ?? bw < THROUGH_MIN_DEPTH - 1e-6 });
     const flipped0 = flipped;
     if (bs.typologyId !== GENERIC_ID && fam) {
       if (bs.variantId) {

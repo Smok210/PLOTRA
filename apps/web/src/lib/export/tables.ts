@@ -93,7 +93,7 @@ export function roomRows(objects: PlotraObject[]): RoomRow[] {
     const md = (b.detailing.meshDatas ?? []) as unknown as { properties: { floorIndex?: number } }[];
     const floors = [...new Set(md.map((m) => m.properties.floorIndex).filter((f): f is number => typeof f === 'number' && f >= 0))].sort((a, c) => a - c);
     for (const floor of floors) {
-      for (const { variant } of officePlansOf(b, floor, plan) ?? [])
+      for (const { variant } of officePlansOf(b, floor, plan, objects) ?? [])
         for (const u of variant.units)
           u.rooms.forEach((r, i) => rows.push({ building: n, floor, unit: u.name ?? String(u.index), room: r.label || r.type, workplaces: i === 0 && u.persons > 0 ? u.persons : null, area: r.areaM2 }));
     }

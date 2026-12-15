@@ -21,6 +21,8 @@ const FLAT_CORNER_MAX_TURN_DEG = 78;
 const ACUTE_CORNER_MAX_DEV_DEG = 30.01;
 /** steilste Gehrung für diese Teilung (halbe Drehung; bis 39° = Drehung 78°) */
 const FLAT_CORNER_MITRE_MAX_DEG = 39;
+/** Hotel, Wohnheim, Büro: Gehrung statt Stoß bis 40° (Innenwinkel ≥ 100°); rechte und spitze Winkel bleiben Stoß mit Querflur */
+const OPEN_USE_MITRE_MAX_DEG = 40;
 /** tiefster Riegel mit Wohnungsschnitt (Spänner und Mittelgang, typologies.usesGeneric) */
 const DEEP_LINE_MAX = 18.5;
 /** Punkthaus bis Länge ≤ 1,8 × Tiefe (wie floorplan.isPointBlock) */
@@ -3567,6 +3569,10 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
     !blocksMatchSideWidths(centerline, blocks, widths, width, oldFp?.width ?? width);
   let specs: BlockSpec[] | null;
   let buttSplitAt: ((minTurn: number, maxTurn: number, onlyAt?: V[]) => ComputeResult | null) | null = null;
+  let mitreSplitAt: ((maxDeg?: number) => ComputeResult | null) | null = null;
+  // Hotel, Wohnheim, Büro (Dok. 121, Nutzer 16.12.2026): an stumpfen Knicken Gehrung bis 40° statt Stoß – die Mittelflure beider Flügel
+  // treffen sich auf der Mittellinie und laufen durch; ein Stoß legte zwei Häuser mit getrennten Fluren und Kernen nebeneinander
+  const openUse = (first?.floorFunctionIds ?? []).length > 0 && (first?.floorFunctionIds ?? []).every((id) => !hasDwellings(id) && (!!officeSpec(id) || !!lodgingSpec(id) || id === 'commercial'));
   if (geometryChanged) {
     const p0 = params.get(0);
     const pl = params.get(blocks.length - 1);
@@ -3783,6 +3789,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       return null;
     };
     buttSplitAt = buttSplit;
+    mitreSplitAt = mitreSplit;
     // Eckabschnitt an einem Knick, den die Grundrissplanung nicht rechtwinklig planen und zurückdrehen kann (Nutzer 13.12.2026,
     // gezeichnete Linien: flacher Knick 150°, Dresden – Drehung unter 78° ohne Knotenmodul, host/skew.ts MAX_OBTUSE_SKEW_DEG; die
     // Ecke blieb ohne Grundriss, „Teilstück ohne Treppenkern“): ebenso am Knick auf Gehrung in zwei Flügel teilen
@@ -3814,7 +3821,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
     if (!specs) {
       const fb = polygonFallback?.();
       if (fb) return fb;
-      const ms = mitreSplit();
+      const ms = mitreSplit(openUse ? OPEN_USE_MITRE_MAX_DEG : undefined);
       if (ms) return ms;
       // kein Eckabschnitt hat Platz (kurze Schenkel, Z): Stoß an einem Knick, rechtwinklig bis spitz
       const bs = buttSplit(180 - FLAT_CORNER_MAX_TURN_DEG - 24, 90 + FLAT_CORNER_MITRE_MAX_DEG);
@@ -3956,7 +3963,11 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
     const bad = badCorners(out);
     if (bad.length) {
       const bs = buttSplitAt(180 - FLAT_CORNER_MAX_TURN_DEG - 24, 90 + FLAT_CORNER_MITRE_MAX_DEG, bad);
-      if (bs && bs.plotraObjects.every((o) => o.type !== 'building' || !badCorners(o as Building).length)) return bs;
+      if (bs && bs.plotraObjects.every((o) => o.type !== 'building' || !badCorners(o as Building).length)) {
+        // Hotel, Wohnheim, Büro: statt des Stoßes Gehrung mit durchlaufendem Mittelflur, wo sie geht
+        const ms = openUse ? mitreSplitAt?.(OPEN_USE_MITRE_MAX_DEG) : null;
+        return ms ?? bs;
+      }
     }
   }
   const result: ComputeResult = { plotraObjects: [out], messages: [], success: true };

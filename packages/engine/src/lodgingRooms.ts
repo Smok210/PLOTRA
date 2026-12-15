@@ -14,6 +14,7 @@
  */
 import polygonClipping, { type MultiPolygon } from 'polygon-clipping';
 import { clipPolygon } from './geometry.js';
+import { convexHull } from './adoptFloorplan.js';
 import { compactCoreFit, officeCoreFit, type OfficeCoreFit } from './officeCore.js';
 import { boxQuads, clipToOutline, fitFurniture, planarWalls, smokeSections, pointInRing, type MeshLike, type OfficeDoor, type OfficeFurniture, type OfficeLayout, type OfficeRoom, type OfficeRoomFinding, type OfficeWindow, type V } from './officeRooms.js';
 
@@ -76,7 +77,120 @@ function frameOf(quad: readonly V[], toward: V): Frame | null {
   return { o: a, ex, n, W: L, D };
 }
 
-interface Module { quad: V[]; kind: 'Room' | 'Room-BF' | 'Service'; use: string; toward: V; unit: number; block: number }
+/** Viereck rechtwinklig (alle Ecken 90° ± 1°) */
+const isRect = (q: readonly V[]) => q.length === 4 && q.every((p, k) => {
+  const a = sub(q[(k + 1) % 4]!, p), b = sub(q[(k + 3) % 4]!, p);
+  return Math.abs(dot(a, b)) < 0.02 * len(a) * len(b);
+});
+
+/**
+ * Zimmerreihe an einer Gehrung neu legen (Nutzer 16.12.2026, Hotel-Winkel): Der Abschnitt wird rechteckig geplant und auf den
+ * letzten Metern geschert (mitre.ts) – die Zimmerwände fächern auf, es entstehen spitze Keile. Hier laufen die Module im Raster der
+ * geraden Zimmer der Reihe weiter, rechtwinklig, und enden an der Gehrungslinie; ein Reststück unter halber Zimmerfläche geht im
+ * Nachbarmodul auf (Eckzimmer bzw. Nebenraum), Flure bleiben.
+ */
+function regridMitre(mods: Module[], gfa: ReadonlyMap<number, V[][]>, blockers: ReadonlyMap<number, V[][]>, halls: ReadonlyMap<number, V[][]>): void {
+  const byRow = new Map<string, Module[]>();
+  for (const m of mods) {
+    const key = `${m.block}:${Math.round(Math.atan2(m.toward.y, m.toward.x) * 20)}`;
+    byRow.set(key, [...(byRow.get(key) ?? []), m]);
+  }
+  for (const row of byRow.values()) {
+    const env0 = gfa.get(row[0]!.block);
+    if (!env0?.length) continue;
+    const env = convexHull(env0.flat());
+    if (env.length < 3) continue;
+    const rects = row.filter((m) => isRect(m.quad));
+    const skew = row.filter((m) => !isRect(m.quad));
+    if (!rects.length || !skew.length) continue;
+    const f = frameOf(rects[0]!.quad, rects[0]!.toward);
+    if (!f) continue;
+    const uOf = (q: readonly V[]) => q.map((p) => dot(sub(p, f.o), f.ex));
+    const vOf = (q: readonly V[]) => q.map((p) => dot(sub(p, f.o), f.n));
+    // nur Reihen derselben Flucht (gleiche Tiefe, gleiche Flurkante)
+    if (rects.some((m) => Math.abs(Math.min(...vOf(m.quad))) > 0.05 || Math.abs(Math.max(...vOf(m.quad)) - f.D) > 0.05)) continue;
+    const P = (u: number, v: number) => add(f.o, add(mul(f.ex, u), mul(f.n, v)));
+    const cu = (m: Module) => { const us = uOf(m.quad); return (Math.min(...us) + Math.max(...us)) / 2; };
+    for (const dir of [1, -1] as const) {
+      // geschertes Ende: die schrägen Module am Reihenende (ab dem letzten rechtwinkligen), der Rest der Reihe bleibt
+      const sorted = [...row].sort((a, b) => dir * (cu(b) - cu(a)));
+      const end: Module[] = [];
+      for (const m of sorted) { if (isRect(m.quad)) break; end.push(m); }
+      end.reverse();
+      const rest = row.filter((m) => !end.includes(m));
+      if (!end.length || !rest.length) continue;
+      // Beginn: hinter dem letzten übrigen Modul, Kern bzw. Flurstück im Zimmerband (ein Kern zwischen Reihe und Gehrung bleibt frei)
+      const c0 = (dir > 0 ? Math.min : Math.max)(...end.flatMap((m) => m.quad.filter((p) => dot(sub(p, f.o), f.n) < 0.3).map((p) => dot(sub(p, f.o), f.ex))));
+      const inBand = (blockers.get(row[0]!.block) ?? []).flatMap((q) => q.filter((p) => { const v = dot(sub(p, f.o), f.n); return v > 0.05 && v < f.D - 0.05; }).map((p) => dot(sub(p, f.o), f.ex)))
+        .filter((x) => dir * (x - c0) < 0.3);
+      // nie vor dem Anfang der gescherten Module (dort liegen Kern, Umgehungsflur oder ein anderes Modul)
+      const rU = (dir > 0 ? Math.max : Math.min)(...rest.flatMap((m) => uOf(m.quad)), ...inBand, c0 - dir * 0.3);
+      // Achsmaß der Regelzimmer der Reihe (Median), barrierefreie Module behalten ihre Breite
+      const ws = rects.filter((m) => m.kind === 'Room').map((m) => frameOf(m.quad, m.toward)?.W ?? f.W).sort((a, b) => a - b);
+      const wRoom = ws.length ? ws[Math.floor(ws.length / 2)]! : f.W;
+      const widths = end.map((m) => (m.kind === 'Room-BF' ? Math.max(wRoom, frameOf(m.quad, m.toward)?.W ?? wRoom) : wRoom));
+      const pieces: { m: Module; u0: number; u1: number; q: V[] }[] = [];
+      let u = rU;
+      const clipAt = (a: number, b: number) => {
+        const lo = Math.min(a, b), hi = Math.max(a, b);
+        return clipPolygon(ccw([P(lo, 0), P(hi, 0), P(hi, f.D), P(lo, f.D)]), ccw([...env]));
+      };
+      const ring = (q: readonly V[]) => [[...q.map((p) => [p.x, p.y] as [number, number]), [q[0]!.x, q[0]!.y] as [number, number]]];
+      const ov = (a: readonly V[], b: readonly V[]) => polygonClipping.intersection(ring(a) as never, ring(b) as never).reduce((t, poly) => t + poly.reduce((u, r, k) => u + (k ? -1 : 1) * areaOf(r.map(([x, y]) => ({ x, y }))), 0), 0);
+      const bandBlockers = (blockers.get(row[0]!.block) ?? []).filter((q) => q.some((p) => { const v = dot(sub(p, f.o), f.n); return v > 0.05 && v < f.D - 0.05; }));
+      /** Stück ohne die Kerne im Band (Kern im Scherbereich: schräge Kernwand, das Zimmer folgt ihr) */
+      const cut = (q: V[]): V[] => {
+        if (q.length < 3) return q;
+        const hit = bandBlockers.filter((b) => ov(q, b) > 0.05);
+        if (!hit.length) return q;
+        const d = polygonClipping.difference(ring(q) as never, ...hit.map((b) => ring(b) as never));
+        const best = d.map((poly) => poly[0]!.slice(0, -1).map(([x, y]) => ({ x, y }))).sort((a, b) => areaOf(b) - areaOf(a))[0];
+        return best && best.length >= 3 ? best : [];
+      };
+      for (let k = 0; k < end.length + 3; k++) {
+        const w = widths[Math.min(k, widths.length - 1)]!;
+        const q = cut(clipAt(u, u + dir * w));
+        if (q.length < 3 || areaOf(q) < 0.3) break;
+        pieces.push({ m: end[Math.min(k, end.length - 1)]!, u0: u, u1: u + dir * w, q });
+        u += dir * w;
+      }
+      if (!pieces.length) continue;
+      // Reststück im Nachbarmodul aufgehen lassen: unter halber Zimmerfläche, an der Außenseite der Ecke (Fassade länger als die
+      // Flurkante) unter 80 % – dort wird das Nachbarmodul ein Eckzimmer; innen bleibt der Keil Nebenraum (Etagenoffice, Lager)
+      const edgeLen = (q: V[], v: number) => { const us = q.filter((p) => Math.abs(dot(sub(p, f.o), f.n) - v) < 0.05).map((p) => dot(sub(p, f.o), f.ex)); return us.length >= 2 ? Math.max(...us) - Math.min(...us) : 0; };
+      // … ebenso ein Stück ohne Flurkante für die Tür (Spitze am Flur)
+      const small = (q: V[]) => edgeLen(q, 0) < 1.5 || areaOf(q) < (edgeLen(q, f.D) > edgeLen(q, 0) + 0.3 ? 0.8 : 0.5) * wRoom * f.D;
+      while (pieces.length >= 2 && small(pieces[pieces.length - 1]!.q)) {
+        const last = pieces.pop()!, prev = pieces[pieces.length - 1]!;
+        prev.u1 = last.u1;
+        prev.q = cut(clipAt(prev.u0, prev.u1));
+      }
+      const used = new Set<Module>();
+      const next: Module[] = pieces.map((p) => {
+        const kind = used.has(p.m) ? 'Room' : p.m.kind;
+        used.add(p.m);
+        const corner = kind === 'Room' && areaOf(p.q) >= 1.4 * wRoom * f.D;
+        return { ...p.m, kind, quad: p.q.map(rp), ...(corner ? { corner: true } : {}) };
+      });
+      // Sicherung: kein neues Modul darf ein übriges Modul, einen Kern oder ein Flurstück im Zimmerband überdecken (sonst bleibt das Ende)
+      const others = [...rest.map((m) => m.quad), ...bandBlockers];
+      if (next.some((m) => others.some((o) => ov(m.quad, o) > 0.2))) continue;
+      // … und jedes neue Modul muss am Flur liegen (mindestens eine Türbreite), sonst bleibt das Ende
+      const hq = halls.get(row[0]!.block) ?? [];
+      const atHall = (m: Module) => {
+        let n = 0;
+        const us = uOf(m.quad);
+        for (let x = Math.min(...us) + 0.1; x <= Math.max(...us) - 0.1; x += 0.1) if (hq.some((h) => pointInRing(P(x, -0.3), h)) && pointInRing(P(x, 0.3), m.quad)) n++;
+        return n >= 9;
+      };
+      if (!next.every(atHall)) continue;
+      for (const m of end) mods.splice(mods.indexOf(m), 1);
+      mods.push(...next);
+    }
+  }
+}
+
+interface Module { quad: V[]; kind: 'Room' | 'Room-BF' | 'Service'; use: string; toward: V; unit: number; block: number; /** Eckzimmer an der Gehrung (regridMitre): Suite bzw. Zweier-Apartment */ corner?: boolean }
 
 /**
  * Grundriss eines Zimmermoduls: Räume (Ringe), Türen, Fenster, Möbel. `mirror` legt das Bad an das Ende u = W (Nachbarmodule gespiegelt,
@@ -207,7 +321,32 @@ type LodgingMeshLike = MeshLike & { properties: MeshLike['properties'] & { corri
 /** Zimmermix eines Hauses (Gebäudeeigenschaft lodgingMix): Anteil der Zimmer, die paarweise zu Suiten bzw. Zweier-Apartments werden */
 export interface LodgingMix { pairs?: number }
 
-export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor0: number, outline?: ReadonlyMap<number, readonly V[]>, mix?: LodgingMix): Map<number, OfficeLayout> {
+/**
+ * Flure eines angrenzenden Gebäudes desselben Verbunds (Winkel aus zwei Häusern, Nutzer 15.12.2026): dort endet der Flur nicht an
+ * einer Außenwand, sondern läuft durch – `draw`: die Fugenwand mit Rauchschutztür gehört diesem Haus (sonst offene Kante)
+ */
+export interface LodgingAdjacent { quad: V[]; draw: boolean }
+/** Flurflächen eines Hauses auf einem Geschoss (für `LodgingAdjacent` des Nachbarhauses) */
+export function lodgingCorridorQuads(meshDatas: readonly LodgingMeshLike[], floor: number): V[][] {
+  const lobby = meshDatas.some((m) => m.properties.type === 'room' && m.properties.floorIndex === floor && m.properties.unitTypeName === 'Lobby');
+  const tpl = lobby ? Math.min(...meshDatas.filter((m) => m.properties.type === 'room' && m.properties.corridorDir !== undefined).map((m) => m.properties.floorIndex)) : floor;
+  const f = Number.isFinite(tpl) ? tpl : floor;
+  return meshDatas.filter((m) => m.properties.type === 'room' && m.properties.unitTypeName === 'Corridor' && !m.properties.officeForm && m.properties.floorIndex === f).flatMap((m) => boxQuads(m.mesh.positions));
+}
+/** Konvexes Viereck um d nach außen versetzen (Fuge zwischen zwei Häusern überbrücken) */
+function growConvex(q: readonly V[], d: number): V[] {
+  const c = ccw([...q]);
+  const n = c.length;
+  const lines = c.map((a, i) => { const b = c[(i + 1) % n]!; const e = mul(sub(b, a), 1 / Math.max(len(sub(b, a)), 1e-9)); const o = { x: e.y * d, y: -e.x * d }; return { p: add(a, o), e }; });
+  return lines.map((l, i) => {
+    const m = lines[(i + n - 1) % n]!;
+    const den = cross(m.e, l.e);
+    if (Math.abs(den) < 1e-9) return l.p;
+    const t = cross(sub(l.p, m.p), l.e) / den;
+    return add(m.p, mul(m.e, t));
+  });
+}
+export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor0: number, outline?: ReadonlyMap<number, readonly V[]>, mix?: LodgingMix, adjacent?: readonly LodgingAdjacent[]): Map<number, OfficeLayout> {
   // Hotel-Erdgeschoss (Lobby-Fläche ohne Module): Raster des ersten Zimmergeschosses als Vorlage (Lobby, Frühstück, WC, Küche, Gepäck)
   const lobby = meshDatas.some((m) => m.properties.type === 'room' && m.properties.floorIndex === floor0 && m.properties.unitTypeName === 'Lobby');
   const tpl = lobby ? Math.min(...meshDatas.filter((m) => m.properties.type === 'room' && m.properties.corridorDir !== undefined).map((m) => m.properties.floorIndex)) : floor0;
@@ -265,6 +404,15 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
     }
     if (!mods.length) return out;
   }
+  {
+    const blockers = new Map<number, V[][]>();
+    for (const [bi, qs] of [...cores, ...corr]) blockers.set(bi, [...(blockers.get(bi) ?? []), ...qs]);
+    {
+    // Rechenfehler der Polygonbibliothek (Rundbau: fast gleiche Punkte) – dann bleibt die gescherte Reihe
+    const keep = [...mods];
+    try { regridMitre(mods, gfa, blockers, corr); } catch { mods.length = 0; mods.push(...keep); }
+  }
+  }
   linkCorridors(mods, corr);
   jointCorridors(corr);
   /** Gäste-WC Damen/Herren über alle Abschnitte des Erdgeschosses (reicht der erste nicht, folgt das zweite im nächsten) */
@@ -272,9 +420,13 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
   const blocks = [...new Set(mods.map((m) => m.block))].sort((a, b) => a - b);
   const allQuads = [...mods.map((m) => m.quad), ...[...corr.values()].flat(), ...[...cores.values()].flat().map((c) => trimCore(c, [...mods.map((m) => m.quad), ...[...corr.values()].flat()]))];
   const inAny = (p: V, skip?: readonly V[]) => allQuads.some((q) => q !== skip && pointInRing(p, q));
+  /** Flure des Nachbarhauses, um die Fuge (bis 25 cm) vergrößert */
+  const adj = (adjacent ?? []).filter((x) => x.quad.length >= 3).map((x) => ({ quad: growConvex(x.quad, 0.25), draw: x.draw }));
   const drawnCores = new Set<number>();
   // Zimmermix: Soll über alle Reihen und Abschnitte des Geschosses verteilt (Rest wandert weiter) – kurze Reihen runden sonst auf 0
   let pairAcc = 0, pairDone = 0;
+  /** Wohnheim-Erdgeschoss: Eingang und Waschküche schon gesetzt */
+  let entryPlaced = false;
   for (const bi of blocks) {
     const own = mods.filter((m) => m.block === bi);
     const halls = corr.get(bi) ?? [];
@@ -293,7 +445,7 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
       const d = sub(b, a), L = len(d);
       if (L < 1e-6) return [];
       const o = add(mul(add(a, b), 0.5), { x: (d.y / L) * 0.6, y: (-d.x / L) * 0.6 });
-      return inAny(o, q) ? [] : [k];
+      return inAny(o, q) || adj.some((x) => pointInRing(o, x.quad)) ? [] : [k];
     });
     for (const h of halls) {
       const q = ccw([...h]);
@@ -354,11 +506,12 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
     // Wohnheim-Erdgeschoss (16.12.2026): Eingang mit Briefkästen und Waschküche in den Fassadenmodulen nächst dem Treppenhaus des
     // ersten Abschnitts, die übrigen Module bleiben Zimmer
     const special = new Map<Module, 'entry' | 'laundry'>();
-    if (!lobby && floor0 === 0 && bi === blocks[0] && own.some((m) => m.use === 'student')) {
+    if (!lobby && floor0 === 0 && !entryPlaced && own.some((m) => m.use === 'student')) {
       const cc = coreQ.map(centroid);
       const cand = sorted.filter((x) => x.m.kind === 'Room' && x.f.W >= 2.4 && !inAny(add(at(x.f, x.f.W / 2, x.f.D), mul(x.f.n, 0.3)), x.m.quad))
         .map((x) => ({ x, d: Math.min(...cc.map((c) => len(sub(centroid(x.m.quad), c)))) })).sort((a, b) => a.d - b.d);
-      if (cc.length && cand.length >= 6) { special.set(cand[0]!.x.m, 'entry'); special.set(cand[1]!.x.m, 'laundry'); }
+      // im ersten Abschnitt mit genug Zimmern (der erste kann am Querflur eines anstoßenden Flügels nur Nebenräume haben)
+      if (cc.length && cand.length >= 6) { special.set(cand[0]!.x.m, 'entry'); special.set(cand[1]!.x.m, 'laundry'); entryPlaced = true; }
     }
     for (const g of lobby ? [] : groups.values()) {
       g.sort((a, b) => dot(a.f.o, a.f.ex) - dot(b.f.o, b.f.ex));
@@ -368,7 +521,7 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
         zones.push({ quad: q, facade: fac });
         const facade = !inAny(add(at(f, f.W / 2, f.D), mul(f.n, 0.3)), m.quad);
         let t = lodgingRoomType(m.kind, m.use);
-        if (paired.has(m)) t = m.use === 'student' ? 'student-double' : 'hotel-suite';
+        if (paired.has(m) || m.corner) t = m.use === 'student' ? 'student-double' : 'hotel-suite';
         // Tür muss am Flur liegen (vor einem Kern endet der Flur): sonst gespiegelt, damit der Vorraum am Flur liegt
         const hallAt = (x: ReturnType<typeof lodgingModule>) => { const d = x.doors[0]; return !d || halls.some((h) => pointInRing(add(d.at, mul(f.n, -0.3)), h)); };
         // schräges Modul (Fächer am Knick, Trapez): Rechteck über dem Flurrand, danach auf das Modul beschnitten; das Bad muss ganz
@@ -564,7 +717,7 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
         if (k >= 0) { const x = doors[k]!; const sh = sub(best.q, p); doors[k] = { ...x, at: rp(best.q), into: rp(add(x.into, sh)) }; }
       }
     }
-    const nb = blocks.filter((bj) => bj !== bi).flatMap((bj) => [...mods.filter((m) => m.block === bj).map((m) => ({ quad: m.quad, draw: bi < bj })), ...(corr.get(bj) ?? []).map((q) => ({ quad: q, draw: bi < bj })), ]);
+    const nb = [...blocks.filter((bj) => bj !== bi).flatMap((bj) => [...mods.filter((m) => m.block === bj).map((m) => ({ quad: m.quad, draw: bi < bj })), ...(corr.get(bj) ?? []).map((q) => ({ quad: q, draw: bi < bj })), ]), ...adj];
     // Fuge zum Flur des nächsten Abschnitts: dort steht die Wand dieses Abschnitts (draw) – sie bekommt eine Rauchschutztür über die Flurbreite
     // (sonst endete der Flur an einer Wand; Abschnitte sind zugleich Rauchabschnitte, MBO §36 Abs. 4)
     for (const r of rooms.filter((x) => x.kind === 'corridor'))
@@ -577,7 +730,7 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
         const outN = { x: e.y, y: -e.x };
         const o = [add(mid, mul(outN, 0.2)), add(mid, mul(outN, -0.2))].find((p) => !pointInRing(p, r.ring));
         if (!o) continue;
-        const other = blocks.filter((bj) => bj > bi).flatMap((bj) => corr.get(bj) ?? []).find((q) => pointInRing(o, q));
+        const other = blocks.filter((bj) => bj > bi).flatMap((bj) => corr.get(bj) ?? []).find((q) => pointInRing(o, q)) ?? adj.find((x) => x.draw && pointInRing(o, x.quad));
         if (!other) continue;
         doors.push({ at: rp(mid), dir: e, width: Math.round(Math.min(2.0, L - 0.4) * 100) / 100, into: rp(o), kind: 'innen', smoke: true });
       }

@@ -173,7 +173,7 @@
   // … und EG mit Gewerbe / UG als Grundriss, bearbeitete Abschnitte im bearbeiteten Stand (wie das Planblatt)
   setFloorPlanGround((b, floor) => {
     const plans = effectivePlans(b);
-    const vs = (floor === 0 ? groundPlansOf(b, ws.objects, plans)?.variants : floor < 0 ? ugPlansOf(b, ws.objects, -floor)?.variants : null) ?? (floor >= 0 ? officePlansOf(b, floor, programPlanOf(ws.objects)) : null);
+    const vs = (floor === 0 ? groundPlansOf(b, ws.objects, plans)?.variants : floor < 0 ? ugPlansOf(b, ws.objects, -floor)?.variants : null) ?? (floor >= 0 ? officePlansOf(b, floor, programPlanOf(ws.objects), ws.objects) : null);
     // (EG/UG-Bearbeitungen stehen nicht in effectivePlans – planEditor.frozen lässt sie aus)
     return vs?.map((x) => { const c = planEditor.committed(b.id, x.blockIndex); return c?.res.parts ? { blockIndex: x.blockIndex, variant: c.res.variant } : x; }) ?? null;
   });

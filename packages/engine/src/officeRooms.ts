@@ -226,7 +226,7 @@ function prepareZones(zonesIn: readonly OfficeZoneIn[], cores: readonly V[][], n
     const fe = facadeEdges(z.quad);
     let q = z.quad.map((p) => ({ ...p }));
     for (const k of fe) {
-      const a = z.quad[k]!, b = z.quad[(k + 1) % 4]!;
+      const a = z.quad[k]!, b = z.quad[(k + 1) % z.quad.length]!;
       const d = unit(sub(b, a));
       const n = { x: -d.y, y: d.x };
       const sh = mul(n, OUTER_WALL / 2);
@@ -1168,7 +1168,7 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
   // Fassade durchgehend verglast: Modulfelder an Flurenden, Giebeln und Nebenräumen, die noch kein Glas tragen; geschlossen nur am Kern
   for (const z of inset)
     for (const k of z.facade) {
-      const a = z.quad[k]!, b = z.quad[(k + 1) % 4]!;
+      const a = z.quad[k]!, b = z.quad[(k + 1) % z.quad.length]!;
       const L = len(sub(b, a));
       if (L < 0.6) continue;
       const d = unit(sub(b, a));
@@ -1202,7 +1202,7 @@ export function furnRect(x: OfficeFurniture): V[] {
 export function planarWalls(rooms: readonly OfficeRoom[], zones: readonly { quad: V[]; facade: number[] }[], cores: readonly V[][], nb: readonly { quad: V[]; draw: boolean }[], doors: readonly OfficeDoor[] = []): OfficeWall[] {
   type S = { a: V; b: V; kind: OfficeWall['kind'] };
   const segs: S[] = [];
-  const facadeSegs: [V, V][] = zones.flatMap((z) => z.facade.map((k) => [z.quad[k]!, z.quad[(k + 1) % 4]!] as [V, V]));
+  const facadeSegs: [V, V][] = zones.flatMap((z) => z.facade.map((k) => [z.quad[k]!, z.quad[(k + 1) % z.quad.length]!] as [V, V]));
   const onSeg = (p: V, a: V, b: V, tol = 0.03) => {
     const d = sub(b, a), L = len(d);
     const s = dot(sub(p, a), d) / (L * L);

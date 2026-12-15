@@ -57,7 +57,7 @@ export function lodgingProgramOf(objects: readonly PlotraObject[]): LodgingProgr
   if (lastLodging && same(lastLodging.key, key)) return lastLodging.res;
   let res: LodgingProgramResult | null = null;
   try {
-    const lays = bs.flatMap((b) => lodgingFloorLayouts(b).map((x) => ({ buildingId: b.id, ...x })));
+    const lays = bs.flatMap((b) => lodgingFloorLayouts(b, bs).map((x) => ({ buildingId: b.id, ...x })));
     res = lays.length ? lodgingProgramFit(p, lays) : null;
   } catch {
     res = null;
