@@ -33,6 +33,9 @@ describe('Prüfstand Büro auf freien Formen', () => {
           for (const [, L] of officeBlockLayouts(b.detailing.meshDatas as never, 1, fit)) {
             ap += L.workplaces;
             expect(unreachableRooms(L), 'erreichbar').toEqual([]);
+            // Kerntüren nur zu Flur oder Arbeitsfläche, nie in WC, Teeküche, Kopierraum oder Lager (Nutzer 15.12.2026)
+            for (const x of L.doors.filter((d) => d.kind === 'treppenhaus'))
+              expect(L.rooms.find((rm) => pointInRing(x.into, rm.ring))?.kind ?? 'corridor', 'Kerntür').not.toMatch(/^(wc|kitchen|copy|storage)$/);
             for (const x of L.furniture) {
               const host = L.rooms.find((rm) => pointInRing(x.at, rm.ring));
               expect(host, `${x.type} in einem Raum`).toBeTruthy();

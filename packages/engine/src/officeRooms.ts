@@ -971,6 +971,8 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
         const ri = rooms.findIndex((x) => pts.every((p) => pointInRing(p, x.ring)));
         if (ri < 0) continue;
         const r = rooms[ri]!;
+        // nie aus dem Treppenraum in WC, Teeküche, Kopierraum, Lager oder Technik (Nutzer 15.12.2026: Kerntüren nur zu Flur bzw. Arbeitsfläche)
+        if (r.kind === 'wc' || r.kind === 'kitchen' || r.kind === 'copy' || r.kind === 'storage' || r.kind === 'bath' || r.kind === 'service') continue;
         // schmale Reststreifen (Skelettbau: Zone zwischen Kern und Plattenkante unter 2 m) taugen nicht als Vorraum; größere Räume vorziehen
         const longest = Math.max(...r.ring.map((q, j) => len(sub(r.ring[(j + 1) % r.ring.length]!, q))));
         const narrow = longest > 0 && r.area / longest < 2 ? -4 : 0;
