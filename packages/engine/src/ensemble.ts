@@ -422,7 +422,7 @@ function miterElls(inp: EnsembleInput, at: V, area: V[], soft: { q: V[]; g: numb
 function blockFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: number }[] {
   const any = inp.allowed.point || inp.allowed.slab || inp.allowed.L || !!inp.allowed.U;
   if (any && !inp.allowed.L) return [];
-  const out: { houses: EnsembleHouse[]; gfa: number }[] = [];
+  const out: { houses: EnsembleHouse[]; gfa: number; open?: number }[] = [];
   for (let f = inp.lo; f <= inp.hi; f++) {
     const d = inp.setback(H(inp, f));
     // bündig an Brandwände (Anbau), sonst mit Abstandsfläche
@@ -436,13 +436,13 @@ function blockFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: numbe
     });
     const cs = a.map((_, i) => i).filter((i) => isCorner[i]);
     const runs: number[][] = [];
-    for (const k of [3, 4]) {
+    for (const k of [3, 4, 5]) {
       if (cs.length < k) continue;
       if (cs.length === k) runs.push(cs);
       else for (let i = 0; i < cs.length; i++) runs.push(Array.from({ length: k }, (_, j) => cs[(i + j) % cs.length]));
     }
     const G = 2 * d + 1;
-    for (const run of runs) {
+    for (const run of runs) for (const open of [0.75, 1]) {
       const build = (scale: number): { houses: EnsembleHouse[]; gfa: number } | null => {
         const houses: EnsembleHouse[] = [];
         for (const i of run) {
@@ -451,8 +451,9 @@ function blockFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: numbe
           const inRun = (k: number) => run.includes((k + n) % n);
           // an der Brandwand ohne Fuge: die Schenkel decken sie ganz (Anbau), zwei Winkel stoßen dort aneinander
           const fw = (q: V) => inp.site.edges.some((e) => e.kind === 'firewall' && distPointSegment(mul(add(P, q), 0.5), e.a, e.b) < 0.5);
+          // geteilte Kante zu kurz für zwei Schenkel mit Fuge: die Winkel stoßen in der Mitte aneinander (Gelenk)
           const leg = (len: number, shared: boolean, wall: boolean) =>
-            wall ? (shared ? len / 2 : len) : Math.min(SLAB_MAX, shared ? (len - G) / 2 : 0.75 * len - G / 2) * scale;
+            wall || (shared && (len - G) / 2 < LEG_MIN) ? (shared ? len / 2 : len) : Math.min(SLAB_MAX, shared ? (len - G) / 2 : open * len - G / 2) * scale;
           const h = cornerFigure(inp, P, nx, pv, leg(dist(P, nx), inRun(i + 1), fw(nx)), leg(dist(P, pv), inRun(i - 1), fw(pv)));
           if (!h) return null;
           const Z = inp.zone.reduce((m, z) => (dist(z, P) < dist(m, P) ? z : m));
@@ -463,7 +464,7 @@ function blockFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: numbe
       };
       const full = build(1);
       if (!full || full.gfa < inp.target * (1 - TARGET_SOFT)) continue;
-      if (full.gfa <= inp.target * 1.01) { out.push(full); continue; }
+      if (full.gfa <= inp.target * 1.01) { out.push({ ...full, open }); continue; }
       // zu viel Fläche: Schenkel kürzen, bis das Ziel getroffen ist
       let lo = 0.3, hi = 1, got: { houses: EnsembleHouse[]; gfa: number } | null = null;
       for (let it = 0; it < 7; it++) {
@@ -474,17 +475,17 @@ function blockFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: numbe
         if (x.gfa > inp.target) hi = m;
         else lo = m;
       }
-      if (got) out.push(got);
+      if (got) out.push({ ...got, open });
     }
   }
   // je Satz von Ecken nur die Geschosszahl, die dem Ziel am nächsten kommt
   const best = new Map<string, { houses: EnsembleHouse[]; gfa: number }>();
   for (const o of out) {
-    const k = o.houses.map((h) => h.role.id).join('|');
+    const k = o.houses.map((h) => h.role.id).join('|') + '/' + o.open;
     const cur = best.get(k);
     if (!cur || Math.abs(o.gfa - inp.target) < Math.abs(cur.gfa - inp.target)) best.set(k, o);
   }
-  return [...best.values()];
+  return [...best.values()].map(({ houses, gfa }) => ({ houses, gfa }));
 }
 
 /** Bugbau an der Spitze `at`: Gehrungswinkel an der nächsten Ecke der bebaubaren Fläche, Schenkel nach Bedarf */
