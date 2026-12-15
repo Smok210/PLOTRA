@@ -544,7 +544,7 @@ export function freiraumPlan(
     if (okRing > 0.85) {
       ideaPaths.push({ pts: ring, w: 3, main: true });
       markBand(ring, 3, reserve);
-      for (let i = 0; i < 360; i += Math.max(8, Math.round((360 * 7) / (2 * Math.PI * (R + 3.5))))) { const a = (i * Math.PI) / 180; const t = { x: c.x + (R + 3.5) * Math.cos(a), y: c.y + (R + 3.5) * Math.sin(a) }; const k = cellOf(t); if (k >= 0 && g[k] === 1 && dB[k] >= 3 && dE[k] >= 2) ideaTrees.push(t); }
+      for (let i = 0; i < 360; i += Math.max(6, Math.round((360 * 6) / (2 * Math.PI * (R + 3.5))))) { const a = (i * Math.PI) / 180; for (const rr of [R + 3.5, R - 3.5]) { const t = { x: c.x + rr * Math.cos(a), y: c.y + rr * Math.sin(a) }; const k = cellOf(t); if (k >= 0 && g[k] === 1 && dB[k] >= 3 && dE[k] >= 2) { ideaTrees.push(t); break; } } } // außen, sonst innen am Ring (Jury B: Ring schließt den Raum)
       for (let k = 0; k < N; k++) if (g[k] === 1 && Math.hypot(at(k).x - c.x, at(k).y - c.y) < R - 2.5) reserve[k] = 1;
       ideaLabels.push({ p: { x: c.x, y: c.y + R * 0.45 }, t: 'Rundwiese' });
       ideaText.push(`Die Häuser bilden eine Rundform – der Freiraum antwortet mit einem Ring: ein Weg von ${fmt0(2 * Math.PI * R)} m mit Baumring ({BAEUME} Bäume) um eine runde Wiese`);
@@ -1041,6 +1041,11 @@ export function freiraumPlan(
   if (ideaKind === 'obst' && keptObst < 8 && mSp) {
     ideaTitle = ideaTitle.replace('Obstwiese', 'Sonnenwiese');
     ideaText.splice(0, 2, `Die Mitte ist zu ${Math.round(mSp.sun2h * 100)} % besonnt und zu knapp für ein Baumraster: sie bleibt eine offene Sonnenwiese für Liegen, Spiel und Feste,`, `${keptObst ? `${keptObst} Obstbäume am Rand spenden Schatten` : 'Schatten spenden die Bäume am Rand'}.`);
+  }
+  // Spielplatz mitten auf der Obstwiese (siebeneck: Rand kollidiert mit der Feuerwehr) – ehrlich benennen (Jury B nach R7)
+  if (ideaKind === 'obst' && ideaTitle === 'Obstwiese' && play && mSp && Math.hypot(play.c.x - mSp.centre.x, play.c.y - mSp.centre.y) < 0.25 * mSp.dia) {
+    ideaTitle = 'Spielwiese im Obsthain';
+    for (let i = 0; i < ideaText.length; i++) ideaText[i] = ideaText[i].replace(' rings um eine freie Festwiese', ' rings um den Spielring in der Mitte').replace('; die Wiese bleibt begehbar, Spiel und Tisch stehen unter den Bäumen, die Festwiese bleibt frei', '; Kinder spielen in der Mitte, die Erwachsenen sitzen unter den Bäumen').replace(', die Festwiese bleibt frei', '');
   }
   for (let i = 0; i < ideaText.length; i++) ideaText[i] = keptObst >= 10 ? ideaText[i].replace('{BAEUME}', String(ideaKind === 'obst' ? keptObst : keptIdea)) : ideaText[i].replace(/\{BAEUME\} Obstbäume im 12-m-Raster( rings um eine freie Festwiese| auf der Wiese)?/, `ein Obsthain aus ${keptObst} Bäumen`).replace('{BAEUME}', String(keptIdea));
   if (fuge) ideaText.push(`Zur Straße öffnet sich der Hof in einer ${fmt0(fuge.w)} m breiten Fuge: ein Platz von ${fmt0(fuge.d)} m Tiefe ist die Adresse, die Achse dahinter bleibt frei und führt den Blick bis auf die Wiese.`);
