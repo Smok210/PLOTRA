@@ -707,6 +707,7 @@ export function freiraumPlan(
   const axis = new Uint8Array(N);
   const axisCore = new Uint8Array(N); // Mittelstreifen der Achse: hier keine Bäume (die Fugenkanten tragen die Baumgruppe)
   let fuge: { w: number; d: number } | null = null;
+  const heads: { c: P; t: P; n: P; d: number; name: string }[] = []; // Fugenköpfe mit öffentlichem EG (Städtebaujury A)
   if (address && streetOf.length && mSp && mSp.framed >= 0.6) {
     let bi = 0;
     streetOf.forEach((st, i) => { if (Math.hypot(st.b.x - st.a.x, st.b.y - st.a.y) > Math.hypot(streetOf[bi].b.x - streetOf[bi].a.x, streetOf[bi].b.y - streetOf[bi].a.y)) bi = i; });
@@ -741,6 +742,8 @@ export function freiraumPlan(
       }
       if (n * cell * cell >= 100) {
         fuge = { w: wF, d: D };
+        // Köpfe an der Fuge: öffentliches EG auf ganzer Haustiefe zum Platz (Städtebaujury A: „Kopfbau mit Café, Kita, Gemeinschaftsraum fasst den Adressplatz“)
+        (['Café', 'Kita'] as const).forEach((name, i) => { const sg = i ? 1 : -1; heads.push({ c: { x: base.x + (dd / 2) * nn.x + sg * (wF / 2 + 4) * t.x, y: base.y + (dd / 2) * nn.y + sg * (wF / 2 + 4) * t.y }, t, n: nn, d: dd, name }); });
         address = { x: base.x + (D / 2) * nn.x, y: base.y + (D / 2) * nn.y };
         for (const arr of [ideaTrees, obstTrees]) for (let i = arr.length - 1; i >= 0; i--) { const k = cellOf(arr[i]); if (k >= 0 && axisCore[k]) arr.splice(i, 1); }
         // Baumgruppe an beiden Fugenkanten des Platzes (Jury: „leeres Pflasterrechteck“), Achse bleibt frei
@@ -1024,6 +1027,7 @@ export function freiraumPlan(
   }
   for (let i = 0; i < ideaText.length; i++) ideaText[i] = keptObst >= 10 ? ideaText[i].replace('{BAEUME}', String(ideaKind === 'obst' ? keptObst : keptIdea)) : ideaText[i].replace(/\{BAEUME\} Obstbäume im 12-m-Raster( rings um eine freie Festwiese| auf der Wiese)?/, `ein Obsthain aus ${keptObst} Bäumen`).replace('{BAEUME}', String(keptIdea));
   if (fuge) ideaText.push(`Zur Straße öffnet sich der Hof in einer ${fmt0(fuge.w)} m breiten Fuge: ein Platz von ${fmt0(fuge.d)} m Tiefe ist die Adresse, die Achse dahinter bleibt frei und führt den Blick bis auf die Wiese.`);
+  if (heads.length) ideaText.push('Die beiden Köpfe an der Fuge haben ein öffentliches Erdgeschoss – Café und Kita öffnen sich auf den Platz und machen ihn zum Treffpunkt des Viertels; die Wohnungen beginnen erst darüber.');
   if (swales.length > 1 && rills.length) ideaText.push(`Regenwasser als Zug: ${rills.length} offene ${rills.length === 1 ? 'Rinne führt' : 'Rinnen führen'} das Dachwasser von den Fassaden durch ${swales.length - 1} ${swales.length === 2 ? 'Mulde' : 'Mulden'} in eine Senke, ohne Wege zu queren.`);
   // Leittext auf Planbreite umbrechen
   const pad = 14, W = nx * cell + 2 * pad, fsH = Math.min(3, W / 70), maxC = Math.max(30, Math.floor((W - 2 * pad) / (fsH * 0.95 * 0.47)));
@@ -1080,6 +1084,10 @@ export function freiraumPlan(
   for (const h of houses) for (const q of h.bars) out.push(`<polygon points="${pts(q)}" fill="#3b3b3b" stroke="#3b3b3b" stroke-width="0.2"/>`);
   // Wege (gestrichelt): je Straße der kürzeste öffentliche Weg in die Mitte, ausgedünnt
   for (const pa of paths) out.push(`<polyline points="${pa.filter((_, i) => i % 3 === 0 || i === pa.length - 1).map((p) => `${X(p.x)},${Y(p.y)}`).join(' ')}" fill="none" stroke="#8a5a2b" stroke-width="0.7" stroke-dasharray="1.5 1"/>`);
+  for (const h of heads) {
+    const q = [[-4, -h.d / 2], [4, -h.d / 2], [4, h.d / 2], [-4, h.d / 2]].map(([u, v]) => ({ x: h.c.x + u * h.t.x + v * h.n.x, y: h.c.y + u * h.t.y + v * h.n.y }));
+    out.push(`<polygon points="${q.map((p) => `${X(p.x)},${Y(p.y)}`).join(' ')}" fill="#f2c14e" fill-opacity="0.85" stroke="#b08a2a" stroke-width="0.4"/><text x="${X(h.c.x + (h.d / 2 - 2) * h.n.x)}" y="${Y(h.c.y + (h.d / 2 - 2) * h.n.y)}" font-size="2.4" text-anchor="middle" dominant-baseline="middle" fill="#3a2f12">${h.name}</text>`);
+  }
   for (const ga of gates) { const a = ga[0], b = ga[ga.length - 1]; out.push(`<line x1="${X(a.x)}" y1="${Y(a.y)}" x2="${X(b.x)}" y2="${Y(b.y)}" stroke="#f2c14e" stroke-width="2.2"/>`); const c = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; out.push(`<text x="${X(c.x)}" y="${Y(c.y)}" font-size="2.2" text-anchor="middle" font-family="sans-serif" fill="#123" stroke="#fff" stroke-width="0.4" paint-order="stroke">Durchgang EG</text>`); }
   for (const h of houses) {
     const q = h.bars[0];
