@@ -1307,12 +1307,52 @@ function sideUFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: numbe
 /** Abzug für ein Ensemble, das der Generator nicht in Abschnitte teilen kann */
 const SEG_PENALTY = 0.15;
 
+/**
+ * Mittellinie eines offenen Laufs aus seinen Körpern (Schenkel verschiedener Tiefe): je Körper die Achse (Mitte zwischen der
+ * längsten Kante und der Gegenkante), Knie = Schnitt benachbarter Achsen, Enden = äußerste Projektion des ersten/letzten Körpers.
+ * Die Punkte des Ensembles taugen dafür nicht – ihr Knie liegt in der Mitte der Gehrung, bei verschiedenen Tiefen schief.
+ */
+export function barAxes(bars: V[][]): V[] | null {
+  const ax = bars.map((q) => {
+    let a = q[0], b = q[1];
+    for (let k = 0; k < q.length; k++) if (dist(q[k], q[(k + 1) % q.length]) > dist(a, b)) { a = q[k]; b = q[(k + 1) % q.length]; }
+    const u = norm(sub(b, a));
+    const n = { x: -u.y, y: u.x };
+    const offs = q.map((v) => dot(sub(v, a), n));
+    const lo = Math.min(...offs), hi = Math.max(...offs);
+    const o = add(a, mul(n, (lo + hi) / 2));
+    const ts = q.map((v) => dot(sub(v, o), u));
+    return { o, u, t0: Math.min(...ts), t1: Math.max(...ts) };
+  });
+  const cut = (A: (typeof ax)[number], B: (typeof ax)[number]): V | null => {
+    const den = A.u.x * B.u.y - A.u.y * B.u.x;
+    if (Math.abs(den) < 0.05) return null;
+    const w = sub(B.o, A.o);
+    const t = (w.x * B.u.y - w.y * B.u.x) / den;
+    return add(A.o, mul(A.u, t));
+  };
+  const knees: V[] = [];
+  for (let i = 0; i + 1 < ax.length; i++) {
+    const c = cut(ax[i], ax[i + 1]);
+    if (!c) return null;
+    knees.push(c);
+  }
+  if (!knees.length) return null;
+  // Enden: das von der Nachbarecke abgewandte Ende des ersten und letzten Körpers
+  const end = (A: (typeof ax)[number], knee: V) => {
+    const tk = dot(sub(knee, A.o), A.u);
+    return add(A.o, mul(A.u, Math.abs(A.t0 - tk) > Math.abs(A.t1 - tk) ? A.t0 : A.t1));
+  };
+  const pts = [end(ax[0], knees[0]), ...knees, end(ax[ax.length - 1], knees[knees.length - 1])];
+  return pts.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y)) && pts.slice(1).every((p, i) => dist(p, pts[i]) > 2) ? pts : null;
+}
+
 /** lässt sich das Haus wie im Generator (ensembleLayout) in Abschnitte teilen – Winkel, U und Ringe; gemerkt je Mittellinie */
 const segCache = new Map<string, boolean>();
 function segmentable(h: EnsembleHouse): boolean {
   if (h.kind === 'point' || h.kind === 'polygon' || h.points.length < 3) return true;
   const w = h.widths?.[0] ?? 12;
-  const key = `${w}|${h.points.map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(';')}`;
+  const key = `${h.widths?.join(',') ?? w}|${h.points.map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(';')}`;
   let ok = segCache.get(key);
   if (ok === undefined) {
     const pts = h.points;
@@ -1322,11 +1362,23 @@ function segmentable(h: EnsembleHouse): boolean {
     // die kürzt Schenkel an freien Enden (Winkel 21 + 18 m bei 12 m Tiefe: nur der Eckabschnitt 14 + 12,5 m, ein Drittel weniger
     // Fläche, Prüfstand „klein“ 15.12.2026); verliert sie mehr als 8 % der Länge, gilt das Haus als nicht so baubar
     const len = (q: V[]) => q.slice(1).reduce((t, p, i) => t + dist(p, q[i]), 0);
-    const plain = segmentRun(run, closed, w, DEFAULT_BLOCK_PLAN_CONFIG);
-    const kept = segmentRun(run, closed, w, DEFAULT_BLOCK_PLAN_CONFIG, undefined, { keepEnds: true });
+    // Schenkel verschiedener Tiefe wie im Generator: Achsen aus den Körpern, Teilung mit Tiefen je Seite, bei Längenverlust mit einer
+    const ws = !closed && h.widths && h.widths.length === pts.length - 1 && h.bars.length === h.widths.length && h.widths.some((x) => Math.abs(x - h.widths![0]) > 0.05) ? [...h.widths] : undefined;
+    const axes = ws ? barAxes(h.bars) : null;
+    const r = axes ?? run;
     const longest = (bs: SegBlock[]) => Math.max(...bs.map((bl) => len(bl.centerline)));
-    const blocks = kept?.length && (!plain?.length || (kept.length >= plain.length && longest(kept) <= longest(plain) * 1.4 + 0.5)) ? kept : plain;
-    ok = !!blocks?.length && (closed || blocks.reduce((t, bl) => t + len(bl.centerline), 0) >= 0.92 * len(run));
+    const total = (bs: SegBlock[] | null | undefined) => (bs ?? []).reduce((t, bl) => t + len(bl.centerline), 0);
+    const split = (o: { widths?: number[] }) => {
+      const plain = segmentRun(r, closed, w, DEFAULT_BLOCK_PLAN_CONFIG, undefined, o);
+      const kept = segmentRun(r, closed, w, DEFAULT_BLOCK_PLAN_CONFIG, undefined, { ...o, keepEnds: true });
+      return kept?.length && (!plain?.length || (kept.length >= plain.length && longest(kept) <= longest(plain) * 1.4 + 0.5)) ? kept : plain;
+    };
+    let blocks = split(axes ? { widths: ws } : {});
+    if (axes && (!blocks?.length || total(blocks) < 0.92 * len(r))) {
+      const b1 = split({});
+      if (b1?.length && total(b1) > total(blocks)) blocks = b1;
+    }
+    ok = !!blocks?.length && (closed || total(blocks) >= 0.92 * len(r));
     if (segCache.size > 20000) segCache.clear();
     segCache.set(key, ok);
   }
@@ -1748,8 +1800,8 @@ export function scoreBuildings(inp: Pick<EnsembleInput, 'target'> & { zone?: V[]
   const err = Math.abs(gfa - T) / T;
   const target = err + Math.max(0, err - TARGET_SOFT);
   detail.ziel = target;
-  const lage = siteTerms(sb, fl, detail);
-  const raum = space ? siteSpace(sb, fl, detail) : 0;
+  const lage = siteTerms(sb, fl, detail, true);
+  const raum = space ? siteSpace(sb, fl, detail, false, true) : 0;
   // keine zu kleinen Häuser (Nutzer 14.12.2026): vier frei, auf großen Zonen eines je 3000 m² (Blockrand mit Fugen)
   const free = Math.max(4, inp.zone ? Math.round(Math.abs(polygonArea(inp.zone)) / 3000) : 4);
   const many = Math.max(0, sb.length - free) * HOUSE_MALUS;
@@ -1771,7 +1823,7 @@ function scoreState(inp: EnsembleInput, s: Pick<State, 'houses' | 'gfa'>, f: num
   const cap = rem > 0 ? freeAfter * cell * cell * REST_COVER * f : 0;
   const target = over + Math.max(0, rem - cap) / T;
   detail.ziel = target;
-  let lage = siteTerms(sb, fl, detail);
+  let lage = siteTerms(sb, fl, detail, true);
   // Straßen und Ecken fassen die folgenden Häuser noch – nicht vorzeitig bestrafen (der Kopf ginge sonst im Strahl verloren)
   // E9 (Stummel) erst am fertigen Ensemble: im Strahl verdrängte es sonst ganze Zweige ohne Winkel
   for (const k of ['B1', 'B5', 'E9']) if (detail[k]) { lage -= detail[k]; delete detail[k]; }
@@ -2224,7 +2276,7 @@ export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): 
       e.score += W;
       continue;
     }
-    e.score += siteSpace(e.houses.map(asSiteBuilding), e.houses.map((h) => h.floors), e.detail);
+    e.score += siteSpace(e.houses.map(asSiteBuilding), e.houses.map((h) => h.floors), e.detail, false, true);
     bestFull = Math.min(bestFull, e.score);
   }
   finals.sort((a, b) => a.score - b.score);

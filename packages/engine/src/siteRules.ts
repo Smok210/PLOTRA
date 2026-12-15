@@ -597,6 +597,12 @@ export function siteBound(): number {
   return ACTIVE_BOUND;
 }
 
+/**
+ * Regeln aus den Jury-Runden der Ensemble-Suche (15.12.2026): sie bewerten Kompositionen aus ganzen Häusern. Im Generator sind
+ * Gebäude Abschnitte, deren Abstände und Höhen die Teilung bestimmt – dort verschoben sie die Wahl (Büro-Erschließung, UG-Rampe, D6)
+ */
+const ENSEMBLE_ONLY = new Set(['E8', 'E11', 'E12', 'E13', 'C11', 'C12']);
+
 /** Zählwerk für den Prüflauf: wie oft `siteTerms` gerechnet bzw. durch die Schranke gespart wurde */
 export const siteStats = { computed: 0, skipped: 0, ms: 0, space: 0, spaceMs: 0 };
 
@@ -604,13 +610,13 @@ export const siteStats = { computed: 0, skipped: 0, ms: 0, space: 0, spaceMs: 0 
  * Lageglieder S1 (≥ 0, Malus) eines Layouts mit `floors` Geschossen je Gebäude. `detail` sammelt die Werte je Regel (Prüflauf).
  * Rechnet nur über Gebäudeteile und die Tabellen des Kontexts; keine Polygon-Operationen.
  */
-export function siteTerms(buildings: readonly SiteBuilding[], floors: readonly number[], detail?: Record<string, number>): number {
+export function siteTerms(buildings: readonly SiteBuilding[], floors: readonly number[], detail?: Record<string, number>, ensemble = false): number {
   const c = ACTIVE;
   if (!c || !buildings.length) return 0;
   const t0 = performance.now();
   let sum = 0;
   const add = (id: string, x: number) => {
-    if (!(x > 0) || !c.active.includes(id)) return;
+    if (!(x > 0) || !c.active.includes(id) || (!ensemble && ENSEMBLE_ONLY.has(id))) return;
     const r = RULE.get(id)!;
     const v = r.weight * ACTIVE_FACTORS[r.group] * Math.min(1, x);
     sum += v;
@@ -1125,7 +1131,7 @@ const SPACE_CACHE = new WeakMap<object, SpaceGeom>();
  * Freiraum- und Lichtglieder S2 (≥ 0, Malus) für ein Layout. Der Rasterteil hängt nur von der Lage ab und wird je Gebäudeliste
  * gemerkt; Hofabstände und Licht hängen von den Geschossen ab und sind billig.
  */
-export function siteSpace(buildings: readonly SiteBuilding[], floors: readonly number[], detail?: Record<string, number>, cachedOnly = false): number {
+export function siteSpace(buildings: readonly SiteBuilding[], floors: readonly number[], detail?: Record<string, number>, cachedOnly = false, ensemble = false): number {
   const c = ACTIVE;
   if (!c || !buildings.length) return 0;
   // Endbewertung: Layouts außerhalb der Spitzengruppe bekommen die Schranke statt einer Rasterrechnung (wie S1)
@@ -1133,7 +1139,7 @@ export function siteSpace(buildings: readonly SiteBuilding[], floors: readonly n
   const t0 = performance.now();
   let sum = 0;
   const add = (id: string, x: number) => {
-    if (!(x > 0) || !c.active.includes(id)) return;
+    if (!(x > 0) || !c.active.includes(id) || (!ensemble && ENSEMBLE_ONLY.has(id))) return;
     const r = RULE.get(id)!;
     const v = r.weight * ACTIVE_FACTORS[r.group] * Math.min(1, x);
     sum += v;

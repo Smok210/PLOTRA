@@ -27,7 +27,7 @@ const DEEP_LINE_MAX = 18.5;
 const POINT_MAX_RATIO = 1.8;
 import { decomposePolygon } from './decompose.js';
 import { type SiteBuilding, DOMINANT_RADIUS, siteContext, siteSpace, siteTerms, spaceBound, withSite, type SiteContext } from './siteRules.js';
-import { ensembleSearch, scoreBuildings, type Ensemble, type EnsembleResult } from './ensemble.js';
+import { ensembleSearch, scoreBuildings, type Ensemble, type EnsembleResult, barAxes } from './ensemble.js';
 import { protectedRadius, solitaireCompositions, type SolitaireComposition, type SolitaireTree } from './solitaer.js';
 import { buildingTotals } from './statistics.js';
 import { DEFAULT_INPUTS, DEFAULT_UNIT_DISTRIBUTION } from './defaults.js';
@@ -1537,46 +1537,6 @@ function scoreZoneResult(r: ZoneResult, frame: ZoneFrame, inputs: GenerateOnParc
  * Ensemble als gewählte Anordnung des Generators (Mittellinien → Abschnitte); null, wenn ein Haus nicht segmentierbar ist.
  * Häuser, die im Ensemble aneinanderstoßen (Anbau, Blockrand), bilden einen Gebäudekomplex (`groups`, sonst -1).
  */
-/**
- * Mittellinie eines offenen Laufs aus seinen Körpern (Schenkel verschiedener Tiefe): je Körper die Achse (Mitte zwischen der
- * längsten Kante und der Gegenkante), Knie = Schnitt benachbarter Achsen, Enden = äußerste Projektion des ersten/letzten Körpers.
- * Die Punkte des Ensembles taugen dafür nicht – ihr Knie liegt in der Mitte der Gehrung, bei verschiedenen Tiefen schief.
- */
-function barAxes(bars: V[][]): V[] | null {
-  const ax = bars.map((q) => {
-    let a = q[0], b = q[1];
-    for (let k = 0; k < q.length; k++) if (dist(q[k], q[(k + 1) % q.length]) > dist(a, b)) { a = q[k]; b = q[(k + 1) % q.length]; }
-    const u = norm(sub(b, a));
-    const n = { x: -u.y, y: u.x };
-    const offs = q.map((v) => dot(sub(v, a), n));
-    const lo = Math.min(...offs), hi = Math.max(...offs);
-    const o = add(a, mul(n, (lo + hi) / 2));
-    const ts = q.map((v) => dot(sub(v, o), u));
-    return { o, u, t0: Math.min(...ts), t1: Math.max(...ts) };
-  });
-  const cut = (A: (typeof ax)[number], B: (typeof ax)[number]): V | null => {
-    const den = A.u.x * B.u.y - A.u.y * B.u.x;
-    if (Math.abs(den) < 0.05) return null;
-    const w = sub(B.o, A.o);
-    const t = (w.x * B.u.y - w.y * B.u.x) / den;
-    return add(A.o, mul(A.u, t));
-  };
-  const knees: V[] = [];
-  for (let i = 0; i + 1 < ax.length; i++) {
-    const c = cut(ax[i], ax[i + 1]);
-    if (!c) return null;
-    knees.push(c);
-  }
-  if (!knees.length) return null;
-  // Enden: das von der Nachbarecke abgewandte Ende des ersten und letzten Körpers
-  const end = (A: (typeof ax)[number], knee: V) => {
-    const tk = dot(sub(knee, A.o), A.u);
-    return add(A.o, mul(A.u, Math.abs(A.t0 - tk) > Math.abs(A.t1 - tk) ? A.t0 : A.t1));
-  };
-  const pts = [end(ax[0], knees[0]), ...knees, end(ax[ax.length - 1], knees[knees.length - 1])];
-  return pts.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y)) && pts.slice(1).every((p, i) => dist(p, pts[i]) > 2) ? pts : null;
-}
-
 function ensembleLayout(e: Ensemble, cfg: GlobalInputs['blockPlanConfig'], inputs: GenerateOnParcelInputs, north: V, depth: number): { layout: ScoredLayout; groups: number[] } | null {
   type Run = { pts: V[]; width: number; floors: number; point: boolean; widths?: number[] };
   const runs: Run[] = [];
