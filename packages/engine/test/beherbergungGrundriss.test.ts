@@ -197,7 +197,8 @@ describe('Treppenhaus und Restflächen', () => {
         }
         expect(unreachableOnFloor(lays).flat(), 'erreichbar').toEqual([]);
         const ext = Math.hypot(fp.points[1].x - fp.points[0].x, fp.points[1].y - fp.points[0].y) * fp.width;
-        const used = lays.flatMap((L) => L.rooms).reduce((s, x) => s + x.area, 0) + fits.reduce((s, f) => s + area(f.items[0]!.ring), 0);
+        // Kern samt Installationsschacht zwischen Kern und Fassade (Stück ohne Zugang, 15.12.2026)
+        const used = lays.flatMap((L) => L.rooms).reduce((s, x) => s + x.area, 0) + fits.reduce((s, f) => s + area(f.items[0]!.ring) + f.items.filter((i) => i.kind === 'schacht' && !i.ring.every((p) => pointInRing(p, f.items[0]!.ring))).reduce((t, i) => t + area(i.ring), 0), 0);
         expect(ext - used, 'Restfläche').toBeLessThan(0.03 * ext);
       });
 });

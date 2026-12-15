@@ -3165,6 +3165,59 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
         }
     }
   }
+  // Kern quer über dem Mittelflur (Nutzer 15.12.2026, Hotel-L: „Der Kern erschließt gar nichts“ – die Wohntypologie setzt den Kern
+  // mittig über die ganze Gebäudetiefe; Treppe, Aufzug und Durchgang passen in 5,35 m nicht nebeneinander, der Flur lief in den
+  // Aufzugsschacht): bei Hotel/Wohnheim rückt der Kern neben den Flur in das Zimmerband – auf die Seite ohne einmündenden Querflur,
+  // sonst die tiefere; der Flur läuft an ihm vorbei, die Kerntür liegt an der Flurseite
+  if (!lg) {
+    const fnsAll = Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]);
+    const fnL = fnsAll.find((fn) => !!lodgingSpec(fn));
+    if (fnL && fnsAll.every((fn) => fn === 'commercial' || !!lodgingSpec(fn))) {
+      const cw = lodgingSpec(fnL)!.corridor;
+      for (const c of layout.cores) {
+        const st = c.strip;
+        const acc = mgCorridor && mgCorridor.strip === st ? fl(mgCorridor) : { y0: -cw / 2, y1: cw / 2 };
+        if (!(c.y0 < acc.y0 + 0.3 && c.y1 > acc.y1 - 0.3)) continue;
+        // nur Kerne, die neben dem Flur Vorraum, Treppenraum und Aufzug fassen (beide Seiten ≥ 4,5 m); schmale Kerne bleiben quer
+        // (sonst läge der Aufzug hinter dem Treppenraum)
+        if (Math.min(c.x1 - c.x0, c.y1 - c.y0) < 4.5) continue;
+        const [i0, i1] = yIn(st);
+        const h = c.y1 - c.y0;
+        const joinSides = (input.coveredRuns?.length ? coveredJoins(st, cw) : []).filter((jn) => jn.xc + cw / 2 > c.x0 - 3 && jn.xc - cw / 2 < c.x1 + 3).map((jn) => jn.ySide);
+        const opts = ([1, -1] as const)
+          .map((sd) => ({ sd, room: sd > 0 ? i1 - acc.y1 : acc.y0 - i0 }))
+          .filter((o) => o.room >= h - 1e-6)
+          .sort((a, b) => Number(joinSides.includes(a.sd)) - Number(joinSides.includes(b.sd)) || b.room - a.room);
+        const o = opts[0];
+        if (!o) continue;
+        // am Flur (Zugang zuerst); nur ein Reststreifen unter 1,2 m zur Fassade gehört zum Kern, ein tieferer wird Nebenraum mit Fenster
+        // (Nutzer 15.12.2026: Kern nicht größer als nötig)
+        if (o.sd > 0) { c.y0 = acc.y1; c.y1 = acc.y1 + h; if (i1 - c.y1 < 1.2) c.y1 = i1; }
+        else { c.y1 = acc.y0; c.y0 = acc.y0 - h; if (c.y0 - i0 < 1.2) c.y0 = i0; }
+        // längs des Flurs höchstens 5,2 m (Nutzer 15.12.2026: „nur so groß wie den anderen“ – Wohnkern 6,75 m ergab einen übergroßen Vorraum)
+        const CORE_MAX_X = 5.2;
+        if (c.x1 - c.x0 > CORE_MAX_X) { const m = (c.x0 + c.x1) / 2; c.x0 = m - CORE_MAX_X / 2; c.x1 = m + CORE_MAX_X / 2; }
+      }
+      // schmaler Kern neben dem Flur (Punkthaus: 2,8 m längs des Flurs, Aufzug hinter der Treppe nur durch den Treppenraum erreichbar):
+      // längs des Flurs auf 4,8 m verbreitern – Treppenraum und daneben Vorraum mit Aufzug (kompakter Kern, zwei Streifen)
+      const CORE_MIN_X = 4.8;
+      for (const c of layout.cores) {
+        const st = c.strip;
+        const acc = mgCorridor && mgCorridor.strip === st ? fl(mgCorridor) : { y0: -cw / 2, y1: cw / 2 };
+        const beside = c.y0 >= acc.y1 - 0.05 || c.y1 <= acc.y0 + 0.05;
+        if (!beside || c.x1 - c.x0 >= CORE_MIN_X - 1e-6 || c.y1 - c.y0 < 4.5) continue;
+        const need = CORE_MIN_X - (c.x1 - c.x0);
+        const xa = st.startFace, xb = st.len - st.endFace;
+        const others = layout.cores.filter((o) => o !== c && o.strip === st && o.y0 < c.y1 && o.y1 > c.y0);
+        const roomL = Math.min(c.x0 - xa, ...others.filter((o) => o.x1 <= c.x0 + 1e-6).map((o) => c.x0 - o.x1));
+        const roomR = Math.min(xb - c.x1, ...others.filter((o) => o.x0 >= c.x1 - 1e-6).map((o) => o.x0 - c.x1));
+        if (roomL + roomR < need) continue;
+        const dl = Math.min(roomL, Math.max(need / 2, need - roomR));
+        c.x0 -= dl;
+        c.x1 += need - dl;
+      }
+    }
+  }
   const allTiles = layout.tiles.flat();
   const aptTiles = joinCornerWalls(shrinkTiles(layout.tiles, cfg.unitSeparatingWallThickness, layout.cores, cfg.shaftWallThickness), strips, t, cfg.unitSeparatingWallThickness, layout.cores, cfg.shaftWallThickness);
   layout.apt = aptTiles; // geschrumpfte Wohnungsgeometrie (Kennzahlen/Wandprüfungen) – unabhängig von der Darstellung
@@ -3819,11 +3872,14 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
   // der Fassadenwohnungen); gibt es dort keine Kachel, zeigt die Seite auf eine Fassade und wird bis an deren Außenkante
   // geführt (onX*/onY* – diese Kante entfällt dann in der Kontur, keine Doppellinie). So treffen sich Trennwände und
   // Kernkontur von selbst und liegen in Flucht, weil beide auf derselben Kachelgrenze sitzen.
+  const lodgingOnlyCores = (() => { const fns = Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]); return fns.some((fn) => !!lodgingSpec(fn)) && fns.every((fn) => fn === 'commercial' || !!lodgingSpec(fn)); })();
   const coreVisRect = (c: (typeof layout.cores)[number]) => {
     const si = strips.indexOf(c.strip);
     const wo = cfg.outerWallThickness + 1e-3;
     // Skelettbau: Kerne genau im Konstruktionsraster (die Kacheln der generischen Teilung gelten für das Büro nicht)
-    const here = officeSkeleton ? [] : layout.tiles.flat().filter((t) => t.strip === c.strip);
+    // Hotel/Wohnheim ebenso: die Wohnungskacheln gelten nicht (Kern neben den Flur gerückt, Nutzer 15.12.2026 – sonst zöge die Kachelkante
+    // den Kern quer über den Flur)
+    const here = officeSkeleton || lodgingOnlyCores ? [] : layout.tiles.flat().filter((t) => t.strip === c.strip);
     const ovX = (t: Piece) => Math.min(t.x1, c.x1) - Math.max(t.x0, c.x0) > 1e-3;
     const ovY = (t: Piece) => Math.min(t.y1, c.y1) - Math.max(t.y0, c.y0) > 1e-3;
     const front = here.filter((t) => t.y0 >= c.y1 - 1e-3 && ovX(t)).map((t) => t.y0);

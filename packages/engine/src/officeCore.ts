@@ -331,10 +331,19 @@ export function compactCoreFit(core: readonly V[], door: V): OfficeCoreFit | nul
     const R = (ua: number, ub: number, va: number, vb: number) => rect(ua, ub, Math.min(V0(va), V0(vb)), Math.max(V0(va), V0(vb)));
     const PV = (u: number, v: number) => P(u, V0(v));
     const vs0 = v1 - sw, vw0 = vs0 - IW; // Treppe [vs0, v1], Wand [vw0, vs0], Vorraum [t, vw0]
-    items.push({ kind: 'wand', ring: R(t, u1, vw0, vs0) });
+    const wallAt = items.length; // Wand zwischen Vorraum und Treppenraum: wird unten mit der Öffnung der Treppenraumtür eingesetzt
     const liftAtEnd = du < L / 2;
     if (vw0 - t >= SHAFT_W && l - SHAFT_D - IW >= MOVE) {
-      const la = liftAtEnd ? u1 - SHAFT_D : t, lb = liftAtEnd ? u1 : t + SHAFT_D;
+      // Vorraum nur so lang wie nötig (Bewegungsfläche + Treppenraumtür, Nutzer 15.12.2026: „Aufzugsvorraum zu groß“): der Rest hinter dem
+      // Aufzug wird Installationsschacht (braucht keinen Zugang)
+      const VOR_MAX = 2.6;
+      const spare = l - SHAFT_D - IW - VOR_MAX;
+      const ab = spare >= IW + 0.6 ? spare : 0; // Schacht samt Wand
+      const la = liftAtEnd ? u1 - SHAFT_D - ab : t + ab, lb = la + SHAFT_D;
+      if (ab) {
+        items.push({ kind: 'wand', ring: liftAtEnd ? R(lb, lb + IW, t, vw0) : R(la - IW, la, t, vw0) });
+        items.push({ kind: 'schacht', ring: liftAtEnd ? R(lb + IW, u1, t, vw0) : R(t, la - IW, t, vw0), label: 'S' });
+      }
       const vm = (t + vw0) / 2;
       const cu = (la + lb) / 2;
       const car = [PV(cu - CAR_D / 2, vm - CAR_W / 2), PV(cu + CAR_D / 2, vm - CAR_W / 2), PV(cu + CAR_D / 2, vm + CAR_W / 2), PV(cu - CAR_D / 2, vm + CAR_W / 2)];
@@ -355,8 +364,17 @@ export function compactCoreFit(core: readonly V[], door: V): OfficeCoreFit | nul
     lines.push([PV(s0 + 0.15, q0), PV(s1 + LANDING / 2, q0), PV(s1 + LANDING / 2, q1), PV(s0 + 0.3, q1)]);
     items.push({ kind: 'treppe', ring: R(t, u1, vs0, v1), label: 'TR', lines });
     items.push({ kind: 'podest', ring: R(s0, s1, mid - EYE / 2, mid + EYE / 2) });
-    const dd = Math.min(Math.max(du, t + 0.1 + STAIR_DOOR / 2), s0 - 0.05 - STAIR_DOOR / 2 > t + 0.1 + STAIR_DOOR / 2 ? s0 - 0.05 - STAIR_DOOR / 2 : u1 - 0.1 - STAIR_DOOR / 2);
+    // Tür auf das Podest an dem Ende, an dem die Flurtür liegt (Kern neben dem Flur, Flurtür bei u = L: sonst lag die Tür hinter dem Aufzug)
+    const lo = t + 0.1 + STAIR_DOOR / 2, hi = u1 - 0.1 - STAIR_DOOR / 2;
+    const dd = du <= L / 2
+      ? Math.min(Math.max(du, lo), s0 - 0.05 - STAIR_DOOR / 2 > lo ? s0 - 0.05 - STAIR_DOOR / 2 : hi)
+      : Math.max(Math.min(du, hi), s1 + 0.05 + STAIR_DOOR / 2 < hi ? s1 + 0.05 + STAIR_DOOR / 2 : lo);
     const h = dd - STAIR_DOOR / 2;
+    // Nutzer 15.12.2026 („Türen kollidieren mit einer Wand“): die Wand bekommt die Öffnung der T30-RS-Tür
+    const wl: OfficeCoreItem[] = [];
+    if (h - t > 0.02) wl.push({ kind: 'wand', ring: R(t, h, vw0, vs0) });
+    if (u1 - (h + STAIR_DOOR) > 0.02) wl.push({ kind: 'wand', ring: R(h + STAIR_DOOR, u1, vw0, vs0) });
+    items.splice(wallAt, 0, ...wl);
     const arc: V[] = [];
     for (let k = 0; k <= 8; k++) { const ph = (k / 8) * (Math.PI / 2); arc.push(PV(h + STAIR_DOOR * Math.cos(ph), vs0 + STAIR_DOOR * Math.sin(ph))); }
     items.push({ kind: 'tuer', ring: [], lines: [[PV(h, vs0), PV(h, vs0 + STAIR_DOOR)], arc] });

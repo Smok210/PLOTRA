@@ -750,6 +750,20 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
       fit ??= compactCoreFit(c, pts[0]!);
       if (!fit) continue;
       coreFits.push(fit);
+      // Türen des Kernmusters an der Kernaußenkante (Treppenraumtür zum Flur, Nutzer 15.12.2026: „Türen kollidieren mit einer Wand“):
+      // liegt dahinter ein Flur, bekommt die Kernwand dort die Öffnung (T30-RS); sonst verschiebt sich die Tür in die Wand zum Vorraum
+      for (const it of fit.items) {
+        if (it.kind !== 'tuer' || !it.lines?.[0] || !it.lines[1]?.length) continue;
+        const hinge = it.lines[0][0]!, shut = it.lines[1][0]!;
+        const m = mul(add(hinge, shut), 0.5);
+        const ed = sub(shut, hinge), el = len(ed) || 1;
+        const nrm = { x: -ed.y / el, y: ed.x / el };
+        const outP = [add(m, mul(nrm, 0.45)), add(m, mul(nrm, -0.45))].find((p) => !pointInRing(p, c));
+        if (!outP) continue; // Tür im Kerninneren (Vorraum → Treppe)
+        if (doors.some((x) => x.kind === 'treppenhaus' && len(sub(x.at, m)) < 0.9)) continue;
+        if (!rooms.some((r) => r.kind === 'corridor' && pointInRing(outP, r.ring))) continue;
+        doors.push({ at: rp(m), dir: mul(ed, 1 / el), width: r4(el), into: rp(outP), kind: 'treppenhaus' });
+      }
       // Flurtür auf eine Türkante des Kerns (Vorraum) schieben, wenn sie daneben liegt (Stirnseite: sonst auf der Treppenraumwand)
       for (const p of pts) {
         if (fit.doorSpans.some((sp) => onSpan(p, sp))) continue;
@@ -808,7 +822,7 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
         const perim = q.reduce((t, a, k) => t + len(sub(q[(k + 1) % q.length]!, a)), 0);
         if ((2 * A) / perim < 0.9) continue; // schmaler Streifen (Breite < 1,8 m): bleibt Wandzone
         // Tür: längste gemeinsame Kante mit einem Flur, sonst mit einem Kern
-        let best: { at: V; dir: V; into: V; L: number; core: boolean } | null = null;
+        let best: { at: V; dir: V; into: V; L: number; core: boolean; score: number } | null = null;
         for (let k = 0; k < q.length; k++) {
           const a = q[k]!, b = q[(k + 1) % q.length]!;
           const d = sub(b, a), L = len(d);
@@ -816,13 +830,35 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
           const e = mul(d, 1 / L), out = { x: e.y, y: -e.x };
           const m = add(mul(add(a, b), 0.5), mul(out, 0.35));
           const hall = rooms.find((r) => r.kind === 'corridor' && pointInRing(m, r.ring));
-          const core = !hall && coreQ.some((c) => pointInRing(m, c));
-          if (!hall && !core) continue;
-          const score = (hall ? 100 : 0) + L;
-          if (!best || score > (best.core ? 0 : 100) + best.L) best = { at: mul(add(a, b), 0.5), dir: e, into: add(mul(add(a, b), 0.5), mul(out, -0.6)), L, core };
+          // Kern nur über seinen Vorraum (Nutzer 15.12.2026: keine Tür in Treppenraum oder Schacht); sonst Nebenraum daneben (Lager hinter Lager)
+          const core = !hall && coreQ.some((c) => pointInRing(m, c)) && coreFits.some((f) => f.items.some((it) => it.kind === 'vorraum' && pointInRing(m, it.ring)));
+          const side = !hall && !core && rooms.some((r) => r.kind === 'service' && pointInRing(m, r.ring));
+          if (!hall && !core && !side) continue;
+          const score = (hall ? 100 : side ? 50 : 0) + L;
+          if (!best || score > best.score) best = { at: mul(add(a, b), 0.5), dir: e, into: add(mul(add(a, b), 0.5), mul(out, -0.6)), L, core, score };
         }
-        // ohne Tür zu Flur oder Kern (Keil am Gelenk, Ecke hinter Zimmern) bleibt das Stück Wand-/Schachtzone wie bisher
-        if (!best) continue;
+        // ohne Tür zu Flur, Nebenraum oder Kernvorraum: grenzt das Stück an einen Kern (Streifen zwischen Kern und Fassade, Punkthaus
+        // 15.12.2026), wird es Installationsschacht des Kerns (geschlossen, keine Tür in Treppenraum oder Aufzug); sonst bleibt es
+        // Wand-/Schachtzone wie bisher
+        if (!best) {
+          // Kontakt: eine Kante des Stücks liegt höchstens 0,4 m (Kernwand) vor dem Kern, auf mindestens 1,5 m Länge
+          const touchCore = (bas: readonly V[]) => q.some((a0, k) => {
+            const b0 = q[(k + 1) % q.length]!;
+            const L0 = len(sub(b0, a0));
+            if (L0 < 1.5) return false;
+            const n0 = { x: (b0.y - a0.y) / L0, y: -(b0.x - a0.x) / L0 };
+            return [0.25, 0.5, 0.75].every((tt) => { const m0 = add(a0, mul(sub(b0, a0), tt)); return pointInRing(add(m0, mul(n0, 0.4)), bas) || pointInRing(add(m0, mul(n0, -0.4)), bas); });
+          });
+          for (const f of coreFits) {
+            const bas = f.items.find((it) => it.kind === 'basis');
+            if (!bas || !touchCore(bas.ring)) continue;
+            f.items.push({ kind: 'schacht', ring: q.map(rp), label: 'S' });
+            zones.push({ quad: q, facade: facadeOf(q) });
+            allQuads.push(q);
+            break;
+          }
+          continue;
+        }
         const fac = facadeOf(q);
         const unit = bi * 1000 + 900 + rooms.filter((r) => r.unit >= bi * 1000 + 900).length;
         rooms.push({ ring: q.map(rp), kind: 'service', unit, workplaces: 0, area: r4(A), window: fac.length > 0 });
