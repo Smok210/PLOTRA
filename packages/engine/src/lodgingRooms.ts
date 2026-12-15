@@ -716,7 +716,13 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
             for (let k = furniture.length - 1; k >= 0; k--) if (pointInRing(furniture[k]!.at, rm.ring)) furniture.splice(k, 1);
             for (let k = windows.length - 1; k >= 0; k--) if (pointInRing(windows[k]!.at, rm.ring)) windows.splice(k, 1);
           }
-          rooms.push({ ring: q.map(rp), kind: 'corridor', unit: bi * 1000, workplaces: 0, area: r4(areaOf(q)), window: false });
+          // schmaler Spalt (unter 1,5 m²): dem angrenzenden Flur zuschlagen statt eines eigenen „Flur 0,4 m²“ (Browserprüfung 16.12.2026)
+          const host = areaOf(q) < 1.5 ? rooms.find((rm) => rm.kind === 'corridor' && (() => { try { return polygonClipping.union(PQ(rm.ring), PQ(q)).length === 1; } catch { return false; } })()) : undefined;
+          const merged = host ? polygonClipping.union(PQ(host.ring), PQ(q)) : null;
+          if (host && merged && merged[0]!.length === 1) {
+            host.ring = merged[0]![0]!.slice(0, -1).map(([x, y]) => rp({ x, y }));
+            host.area = r4(areaOf(host.ring));
+          } else rooms.push({ ring: q.map(rp), kind: 'corridor', unit: bi * 1000, workplaces: 0, area: r4(areaOf(q)), window: false });
           zones.push({ quad: q, facade: [] });
           allQuads.push(q);
         }
