@@ -17,6 +17,8 @@ const FORMS: Record<string, { poly: P[]; floors: number }> = {
   U: { poly: R([[0, 0], [60, 0], [60, 40], [60 - D, 40], [60 - D, D], [D, D], [D, 40], [0, 40]]), floors: 5 },
   Achteck: { poly: Array.from({ length: 8 }, (_, i) => ({ x: 16 * Math.cos((i * Math.PI) / 4 + Math.PI / 8), y: 16 * Math.sin((i * Math.PI) / 4 + Math.PI / 8) })), floors: 5 },
   Turm: { poly: R([[-17, -17], [17, -17], [17, 17], [-17, 17]]), floors: 14 },
+  // schlanke Türme (unabhängige Prüfung 16.12.): Büro mit Kern 13,8 m, Hotel/Wohnheim mit flacheren Zimmern um den Zentralkern
+  Turm30: { poly: R([[-15, -15], [15, -15], [15, 15], [-15, 15]]), floors: 24 },
 };
 /** Mindest-NUF/BGF je Nutzung (Wohnen 70 %, Büro 65 %, Hotel 54 %, Wohnheim 47 %; Türme mit Zentralkern 4 Punkte darunter) */
 const MIN_EFF: Record<string, number> = { apartments: 0.7, office: 0.65, hotel: 0.54, student: 0.47 };

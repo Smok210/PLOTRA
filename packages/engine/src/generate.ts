@@ -2798,6 +2798,12 @@ function resegment(
   const fns = template?.floorFunctionIds ?? [];
   const openPlan = fns.length > 0 && fns.every((id) => id === 'commercial' || !!officeSpec(id) || !!lodgingSpec(id)) && fns.some((id) => id !== 'commercial');
   let segs = segmentRun(ring, closed, width, global.blockPlanConfig, gables, { laubengang: lg, ...(widths?.length ? { widths } : {}), north: rotate({ x: 0, y: 1 }, -rotationDeg), ...(galleryCourt?.length ? { galleryCourt } : {}), knotCoreD, ...(keepEnds ? { keepEnds: true } : {}), ...(openPlan ? { openPlan: true, noKnots: true } : {}) });
+  // Hotel/Wohnheim-Turm mit Zentralkern unter 34 m (unabhängige Prüfung 16.12.): die Spänner-Teilung des Rings braucht längere Seiten –
+  // dann wie beim Büro ein Ring aus Gliedern (skeletonRun), die Zimmer ordnet floorplan.ts einbündig zum Kern
+  if (!segs && closed && sides >= 1 && fns.length > 0 && fns.every((id) => id === 'commercial' || !!lodgingSpec(id)) && fns.some((id) => !!lodgingSpec(id))) {
+    const sk = skeletonRun(pts, closed, width, gables, Array.from({ length: sides }, (_, k) => wOf(k)));
+    if (sk) return segBlocksToSpecs(sk, floors, (p) => p, true).map((b) => ({ ...template, ...b, floorFunctionIds: template?.floorFunctionIds }));
+  }
   if (!segs) return null;
   // Dok. 81 §18: gerader Laubengang im Hochhaus bis 30 m, wo das Land Weg C kennt – ab 40 m Abschnitte mit zwei Treppenräumen
   if (!closed && ring.length === 2 && hochhaus && !!global.blockPlanConfig.hochhausWegC && ffh + (floors - 2) * fh <= HOCHHAUS_C_MAX_M + 1e-9 && segs.length && segs.every((b) => b.laubengang && !b.corner)) {
@@ -3220,6 +3226,8 @@ export function centralCoreFootprint(b: Building, fp: Footprint | undefined): Fo
   } else {
     const room = (lsp!.use === "hotel" ? 16.5 : 15.5) / 2 - lsp!.corridor / 2;
     w = Math.round((room + lsp!.corridor) * 100) / 100;
+    // schlanker Turm 28–30,4 m (unabhängige Prüfung 16.12.): Zimmer flacher (bis 6,3 m + Flur), der Kern behält seine 12,1 m
+    if (m - 2 * w < 12.1 - 1e-6) w = Math.max(w - 1.5, Math.floor(((m - 12.1) / 2) * 100) / 100);
     if (m - 2 * w < 12.1 - 1e-6 || M - 2 * w > 26 + 1e-6) return null;
   }
   const h = w / 2;
