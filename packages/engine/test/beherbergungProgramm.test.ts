@@ -4,7 +4,7 @@ import { DEFAULT_UNIT_DISTRIBUTION } from '../src/index.js';
 import { lodgingBlockLayouts } from '../src/lodgingRooms.js';
 import { lodgingCategoryOf, lodgingProgramFit, type LodgingLayoutIn } from '../src/lodgingProgram.js';
 import { confirmEdges, guessUse, parseProgramTable, programSums, suggestEdges } from '../src/program.js';
-import { programMassing } from '../src/zoning.js';
+import { programFloors, programMassing, stackProgram } from '../src/zoning.js';
 import { generateOnParcel } from '../src/generate.js';
 import type { Building, Zone } from '../src/types.js';
 import { HOTEL, WOHNHEIM } from './fixtures/raumprogramme.js';
@@ -70,6 +70,10 @@ describe('Raumprogramm Hotel/Wohnheim', () => {
       const r = generateOnParcel({ generativeZone: zoneOf(P([[0, 0], [90, 0], [90, 60], [0, 60]])), inputs: { use, groundFloorUse: 'apartments', targetNia: programSums(p).nuf, parkingSolution: [], plannedParking: false, ...mm.inputs } as never, seed: 5 });
       const bs = r.plotraObjects.filter((o): o is Building => o.type === 'building');
       expect(bs.length).toBeGreaterThan(0);
+      // Stapelung: Hotelzimmer nie im EG (dort Lobby/Frühstück), Wohnheimzimmer dürfen
+      const st = stackProgram({ ...p, nutzung: use }, programFloors(bs));
+      const groundGuests = p.rooms.filter((x) => x.raumart === 'GASTZIMMER' && st.floorOf[x.id] === 0).length;
+      if (use === 'hotel') expect(groundGuests).toBe(0);
       const first = lodgingProgramFit(p, []);
       const lays: LodgingLayoutIn[] = [];
       for (const b of bs) {

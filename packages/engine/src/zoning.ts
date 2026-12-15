@@ -126,6 +126,9 @@ export function stackProgram(p: Program, floors: StackFloor[], fixed: Record<str
   });
   bereiche.sort((a, b) => (a.wish === null ? 1 : 0) - (b.wish === null ? 1 : 0) || (a.wish ?? 0) - (b.wish ?? 0) || a.entrance - b.entrance || b.blocks.reduce((s, x) => s + x.area, 0) - a.blocks.reduce((s, x) => s + x.area, 0));
   const room = (k: number) => floors[k]!.nuf - load[k]!;
+  // Hotel (16.12.2026): das EG trägt Lobby, Frühstück und Küche – Gästezimmer nur in den Obergeschossen (Wohnheim: Zimmer auch im EG)
+  const guestOnly = (ids: string[]) => p.nutzung === 'hotel' && n > 1 && ids.every((id) => byId.get(id)?.raumart === 'GASTZIMMER');
+  const allowed = (ids: string[], k: number) => !(guestOnly(ids) && floors[k]!.index === 0);
   // Nachbarschaften (soll/muss, auch Vorschläge) zu schon gesetzten Räumen je Geschoss
   const linksTo = (ids: string[], k: number) => {
     const set = new Set(ids);
@@ -147,7 +150,7 @@ export function stackProgram(p: Program, floors: StackFloor[], fixed: Record<str
     // ganzer Bereich in ein Geschoss, wenn er passt
     let bestK = -1, bestS = Infinity;
     for (let k = 0; k < n; k++) {
-      if (room(k) + 1e-6 < total) continue;
+      if (room(k) + 1e-6 < total || !allowed(ids, k)) continue;
       const s = (wishK !== null ? Math.abs(k - wishK) * 10 : k * 0.5) - linksTo(ids, k) * 2 + (room(k) - total) / Math.max(1, floors[k]!.nuf) * 0.2;
       if (s < bestS) (bestS = s), (bestK = k);
     }
@@ -159,9 +162,9 @@ export function stackProgram(p: Program, floors: StackFloor[], fixed: Record<str
     let home = wishK ?? [...Array(n).keys()].sort((a, c) => room(c) - room(a))[0]!;
     for (const b of B.blocks) {
       const order = [...Array(n).keys()].sort((a, c) => Math.abs(a - home) - Math.abs(c - home) || a - c);
-      const k = order.find((j) => room(j) + 1e-6 >= b.area);
+      const k = order.find((j) => room(j) + 1e-6 >= b.area && allowed(b.ids, j));
       if (k === undefined) {
-        const most = [...Array(n).keys()].sort((a, c) => room(c) - room(a))[0]!;
+        const most = [...Array(n).keys()].filter((j) => allowed(b.ids, j)).sort((a, c) => room(c) - room(a))[0] ?? [...Array(n).keys()].sort((a, c) => room(c) - room(a))[0]!;
         place(b, most);
         unplaced.push(...b.ids);
       } else {
