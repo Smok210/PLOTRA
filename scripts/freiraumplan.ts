@@ -632,7 +632,7 @@ export function freiraumPlan(
     if (bestTip && bestA >= 150) {
       const v = bestTip as P;
       let cxT = 0, cyT = 0, nT = 0;
-      for (let k = 0; k < N; k++) if (g[k] === 1 && dB[k] >= 3 && !reserve[k] && Math.hypot(at(k).x - v.x, at(k).y - v.y) < 24) { const p = at(k); cxT += p.x; cyT += p.y; nT++; reserve[k] = 1; }
+      for (let k = 0; k < N; k++) if (g[k] === 1 && dB[k] >= 3 && !reserve[k] && Math.hypot(at(k).x - v.x, at(k).y - v.y) < 24) { const p = at(k); cxT += p.x; cyT += p.y; nT++; reserve[k] = 1; noSwale[k] = 1; }
       const c = { x: cxT / nT, y: cyT / nT };
       for (let k = 0; k < N; k++) { if (!reserve[k] || Math.hypot(at(k).x - c.x, at(k).y - c.y) > 9) continue; const p = at(k); if (dB[k] >= 3 && dE[k] >= 2 && ideaTrees.every((q) => Math.hypot(q.x - p.x, q.y - p.y) >= 6)) ideaTrees.push(p); }
       ideaLabels.push({ p: { x: c.x, y: c.y - 4 }, t: 'Spitzgarten' });
