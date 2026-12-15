@@ -32,7 +32,7 @@ export const DOOR_FRAME_M = 0.075;
  */
 export const WINDOW_RATIO = 0.125;
 /** Aufenthaltsräume (rules.json habitable; die Küche zählt nicht, sie darf mit Lüftung fensterlos sein) */
-export const HABITABLE = new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'SCHLAFEN', 'ZIMMER']);
+export const HABITABLE = new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'SCHLAFEN', 'ZIMMER', 'GASTZIMMER']);
 
 export type OpeningOp = Extract<PlanOp, { op: 'window.move' | 'window.resize' | 'window.add' | 'window.remove' | 'window.set' | 'door.set' | 'door.rehost' }>;
 const OPENING_OPS = new Set(['window.move', 'window.resize', 'window.add', 'window.remove', 'window.set', 'door.set', 'door.rehost']);

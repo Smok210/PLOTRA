@@ -48,7 +48,7 @@ export interface FacadeOpening {
 }
 
 /** Raumtypen, deren Fenster das Fensterformat (Dok. 94 §4) annehmen: Aufenthaltsräume ohne Arbeitsfläche unter dem Fenster */
-const FORMAT_ROOMS: ReadonlySet<string> = new Set(['WOHNEN', 'ESSEN', 'SCHLAFEN', 'ZIMMER', 'SCHALTZIMMER']);
+const FORMAT_ROOMS: ReadonlySet<string> = new Set(['WOHNEN', 'ESSEN', 'SCHLAFEN', 'ZIMMER', 'GASTZIMMER', 'SCHALTZIMMER']);
 /**
  * Nimmt das Fenster das Fensterformat an? Nur Fenster mit üblicher Brüstung (0,6 bis 1,05 m), nicht zum Laubengang; ist der Raum
  * bekannt, nur Aufenthaltsräume ohne Küche. Bäder (hohe Brüstung) und Küchen bleiben wie im Grundriss.

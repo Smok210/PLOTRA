@@ -28,8 +28,8 @@ import { HABITABLE } from './planOpening.js';
 
 // ---- Hausregeln (Mindestmaße je Raumart, lichte Fläche m² bzw. lichte Breite m) ----
 // angelehnt an die Raumgrößen des Generators (packages/floorplan core/roomCaps.ts) und die Bewegungsflächen; keine Landesregel
-const MIN_AREA: Record<string, number> = { WOHNEN: 14, WOHNKUECHE: 14, ESSEN: 6, KUECHE: 4, SCHLAFEN: 8, ZIMMER: 6, BAD: 2.5, WC: 1, DIELE: 1.5, FLUR: 1.5, ABSTELL: 0.5, HWR: 1 };
-const MIN_WIDTH: Record<string, number> = { WOHNEN: 3, WOHNKUECHE: 3, ESSEN: 2.1, KUECHE: 1.5, SCHLAFEN: 2.4, ZIMMER: 2.1, BAD: 1.2, WC: 0.9, DIELE: 1, FLUR: 0.9, ABSTELL: 0.6, HWR: 0.9 };
+const MIN_AREA: Record<string, number> = { WOHNEN: 14, WOHNKUECHE: 14, ESSEN: 6, KUECHE: 4, SCHLAFEN: 8, ZIMMER: 6, BAD: 2.5, WC: 1, DIELE: 1.5, FLUR: 1.5, ABSTELL: 0.5, HWR: 1, GASTZIMMER: 10, BUERO: 8 };
+const MIN_WIDTH: Record<string, number> = { WOHNEN: 3, WOHNKUECHE: 3, ESSEN: 2.1, KUECHE: 1.5, SCHLAFEN: 2.4, ZIMMER: 2.1, BAD: 1.2, WC: 0.9, DIELE: 1, FLUR: 0.9, ABSTELL: 0.6, HWR: 0.9, GASTZIMMER: 2.6, BUERO: 2.4 };
 export const roomMinArea = (type: string): number => MIN_AREA[type] ?? 1;
 export const roomMinWidth = (type: string): number => MIN_WIDTH[type] ?? 0.8;
 /** Sanitärräume: am Ziel Nähe zum Schacht bzw. zu einem bisherigen Nassraum (sonst Hinweis) */

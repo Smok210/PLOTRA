@@ -26,7 +26,9 @@ export const NEW_DOOR = { width: 0.885, height: 2.135, clearWidth: 0.81, clearHe
 /** kleiner als das wird ein neuer Raum Abstellraum statt Zimmer */
 export const SMALL_ROOM_M2 = 4;
 /** Namen neuer Räume, solange der Aufrufer keinen mitgibt (die Variante führt deutsche Raumnamen) */
-export const DEFAULT_ROOM_LABEL: Record<string, string> = { ZIMMER: 'Zimmer', ABSTELL: 'Abstellraum', SCHLAFEN: 'Schlafen', KUECHE: 'Küche', BAD: 'Bad', WC: 'WC', HWR: 'HWR', FLUR: 'Flur', DIELE: 'Diele', ESSEN: 'Essen', WOHNEN: 'Wohnen', WOHNKUECHE: 'Wohnküche' };
+export const DEFAULT_ROOM_LABEL: Record<string, string> = { ZIMMER: 'Zimmer', ABSTELL: 'Abstellraum', SCHLAFEN: 'Schlafen', KUECHE: 'Küche', BAD: 'Bad', WC: 'WC', HWR: 'HWR', FLUR: 'Flur', DIELE: 'Diele', ESSEN: 'Essen', WOHNEN: 'Wohnen', WOHNKUECHE: 'Wohnküche',
+  // Büro und Beherbergung (Dok. 121)
+  GASTZIMMER: 'Hotelzimmer', BUERO: 'Büro', BESPRECHUNG: 'Besprechung', TEEKUECHE: 'Teeküche', KOMBIZONE: 'Kombizone', COPY: 'Kopierraum', FOYER: 'Foyer', NEBENRAUM: 'Nebenraum' };
 /** Pfeiler zwischen Tür und Wandende (wie MIN_PIER_M in planEdit.ts) */
 const PIER_M = 0.115;
 

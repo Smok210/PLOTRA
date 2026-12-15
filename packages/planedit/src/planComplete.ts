@@ -46,7 +46,7 @@ export interface CompleteResult {
 
 /** Raumarten, durch die eine neue Tür führen darf (Erschließung), mit Vorrang (kleiner = besser) */
 const PASS_RANK: Readonly<Record<string, number>> = { FLUR: 0, DIELE: 0, WOHNEN: 1, ESSEN: 1, WOHNKUECHE: 1, KUECHE: 2 };
-const PRIVATE = new Set(['SCHLAFEN', 'ZIMMER']);
+const PRIVATE = new Set(['SCHLAFEN', 'ZIMMER', 'GASTZIMMER']);
 const STEP_M = 0.125;
 /** Runden je Stufe (jede Runde wendet die bisherigen Operationen neu an) */
 const MAX_ROUNDS = 12;
@@ -248,15 +248,15 @@ const FURNITURE_ROOMS: Readonly<Record<string, ReadonlySet<string>>> = {
   wc: WET_ROOMS, waschtisch: WET_ROOMS, handwaschbecken: WET_ROOMS, dusche: WET_ROOMS, badewanne: WET_ROOMS,
   waschmaschine: new Set(['BAD', 'HWR', 'KUECHE', 'WOHNKUECHE', 'ABSTELL']),
   kuechenzeile: KITCHEN_ROOMS, kochinsel: KITCHEN_ROOMS,
-  'bett-einzel': new Set(['SCHLAFEN', 'ZIMMER', 'WOHNEN']), 'bett-doppel': new Set(['SCHLAFEN', 'ZIMMER', 'WOHNEN']),
+  'bett-einzel': new Set(['SCHLAFEN', 'ZIMMER', 'GASTZIMMER', 'WOHNEN']), 'bett-doppel': new Set(['SCHLAFEN', 'ZIMMER', 'GASTZIMMER', 'WOHNEN']),
   // Wohnmöbel nur in Wohn- und Aufenthaltsräumen (nach Tausch oder Versetzen stehen gebliebene Esstische im Schlafzimmer, Sofas im Abstellraum)
   esstisch: new Set(['WOHNEN', 'ESSEN', 'WOHNKUECHE', 'KUECHE']),
-  sofa: new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'ZIMMER']), sessel: new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'ZIMMER', 'SCHLAFEN']),
+  sofa: new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'ZIMMER']), sessel: new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'ZIMMER', 'SCHLAFEN', 'GASTZIMMER']),
   couchtisch: new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'ZIMMER']),
   ecksofa: new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'ZIMMER']), sitzgruppe: new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'ZIMMER']),
-  bartresen: KITCHEN_ROOMS, nachttisch: new Set(['SCHLAFEN', 'ZIMMER']),
-  schreibtisch: new Set(['ZIMMER', 'SCHLAFEN', 'WOHNEN', 'WOHNKUECHE', 'ESSEN']),
-  kleiderschrank: new Set(['SCHLAFEN', 'ZIMMER', 'DIELE', 'FLUR', 'WOHNEN', 'ABSTELL'])
+  bartresen: KITCHEN_ROOMS, nachttisch: new Set(['SCHLAFEN', 'ZIMMER', 'GASTZIMMER']),
+  schreibtisch: new Set(['ZIMMER', 'SCHLAFEN', 'GASTZIMMER', 'WOHNEN', 'WOHNKUECHE', 'ESSEN']),
+  kleiderschrank: new Set(['SCHLAFEN', 'ZIMMER', 'GASTZIMMER', 'DIELE', 'FLUR', 'WOHNEN', 'ABSTELL'])
 };
 
 export interface AutoFinishOptions {

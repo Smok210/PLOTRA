@@ -35,6 +35,11 @@ export const FURNISH_PROGRAMMES: Readonly<Record<string, readonly (readonly Item
     [{ keys: BED2 }, { keys: WARDROBE }],
     [{ keys: ['bett-140', 'bett-90'] }, { keys: ['schrank-120', 'schrank-100', 'schrank-80'], optional: true }]
   ],
+  // Hotelzimmer (Dok. 121, 16.12.2026): Doppelbett, Schreibtisch, Schrank, Sessel – nicht das Wohn-Schlafzimmer
+  GASTZIMMER: [
+    [{ keys: ['bett-180', 'bett-160', 'bett-140'] }, { keys: ['schreibtisch-120', 'schreibtisch-100'] }, { keys: ['schrank-120', 'schrank-100', 'schrank-80'] }, { keys: ['sessel'], optional: true }],
+    [{ keys: ['bett-140', 'bett-90'] }, { keys: ['schreibtisch-100'], optional: true }, { keys: ['schrank-100', 'schrank-80'], optional: true }]
+  ],
   ZIMMER: [[{ keys: ['bett-90'] }, { keys: ['schrank-120', 'schrank-100', 'schrank-80'] }, { keys: ['schreibtisch-120', 'schreibtisch-100'], optional: true }]],
   WOHNEN: [[{ keys: ['sofa-240', 'sofa-200', 'sofa-160'] }, { keys: ['tisch-4', 'tisch-2'], optional: true, gaps: DINING_GAPS }, { keys: ['sessel'], optional: true }]],
   WOHNKUECHE: [[{ keys: KITCHEN }, { keys: ['tisch-4', 'tisch-2'], gaps: DINING_GAPS }, { keys: ['sofa-200', 'sofa-160'], optional: true }]],

@@ -9,7 +9,7 @@ import { PAL } from '../palette.gen';
 export const ROOM_FILL: Record<string, string> = {
   // Codes der detaillierten Grundrisse
   WOHNEN: PAL.roomLiving, ESSEN: PAL.roomLiving, WOHNKUECHE: PAL.roomLiving, KUECHE: PAL.roomKitchen,
-  SCHLAFEN: PAL.roomSleeping, ZIMMER: PAL.roomSleeping,
+  SCHLAFEN: PAL.roomSleeping, ZIMMER: PAL.roomSleeping, GASTZIMMER: PAL.roomSleeping,
   BAD: PAL.roomBath, WC: PAL.roomBath, WCC: PAL.roomBath, WCD: PAL.roomBath, WCW: PAL.roomBath,
   DIELE: PAL.roomHall, DIELE_MITTELZONE: PAL.roomHall, FLUR: PAL.roomHall,
   ABSTELL: PAL.roomStorage, HWR: PAL.roomStorage, FREISITZ: PAL.roomOutdoor,

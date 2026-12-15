@@ -3,7 +3,7 @@
 // Browsertest 19.11.: nach einer Teilung zeigten schmale Räume nur „20,1 m²“ ohne Namen.
 
 /** Kürzel, wenn auch der kurze Name nicht passt */
-export const SHORT_LABEL: Record<string, string> = { ABSTELL: 'Abst.', HWR: 'HWR', WC: 'WC', BAD: 'Bad', DIELE: 'Diele', FLUR: 'Flur', KUECHE: 'Küche', ZIMMER: 'Zi.', SCHLAFEN: 'Schl.', WOHNEN: 'Wohn.', WOHNKUECHE: 'Wohnk.', ESSEN: 'Essen' };
+export const SHORT_LABEL: Record<string, string> = { ABSTELL: 'Abst.', HWR: 'HWR', WC: 'WC', BAD: 'Bad', DIELE: 'Diele', FLUR: 'Flur', KUECHE: 'Küche', ZIMMER: 'Zi.', GASTZIMMER: 'Gastz.', SCHLAFEN: 'Schl.', WOHNEN: 'Wohn.', WOHNKUECHE: 'Wohnk.', ESSEN: 'Essen' };
 
 /** Prüfung, ob Zeilen dieser Breite (Zeichen) in Schriftgröße `size` und `lines` Zeilen hoch in den Raum passen */
 export type LabelFits = (text: string, size: number, lines: number) => boolean;

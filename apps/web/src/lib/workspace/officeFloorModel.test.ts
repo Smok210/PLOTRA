@@ -120,7 +120,7 @@ describe('Büromöbel im Editor', () => {
 
 // Hotel und Wohnheim (Dok. 121, 15.12.2026): Zimmergrundrisse im selben Editor-Format
 describe('Beherbergungsgeschoss als Grundriss', () => {
-  for (const [use, roomType, bed] of [['hotel', 'SCHLAFEN', 'bett-doppel'], ['student', 'ZIMMER', 'bett-einzel']] as const)
+  for (const [use, roomType, bed] of [['hotel', 'GASTZIMMER', 'bett-doppel'], ['student', 'ZIMMER', 'bett-einzel']] as const)
     it(use, () => {
       const b = regen(P([[0, 0], [60, 0], [60, 16.5], [0, 16.5]]), use);
       const vs = officePlansOf(b, 1);
