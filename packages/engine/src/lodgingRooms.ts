@@ -34,13 +34,16 @@ const DOOR = 0.885;
 const DOOR_BF = 1.01;
 const CORE_DOOR = 1.01;
 
-export type LodgingRoomType = 'hotel' | 'hotel-bf' | 'student' | 'student-bf' | 'service';
+export type LodgingRoomType = 'hotel' | 'hotel-bf' | 'student' | 'student-bf' | 'service' | 'hotel-suite' | 'student-double';
 /** Bad am Flur: Achsbreite × Tiefe (m) je Zimmertyp */
 export const LODGING_BATH: Record<Exclude<LodgingRoomType, 'service'>, { w: number; d: number }> = {
   hotel: { w: 1.9, d: 2.4 },
   'hotel-bf': { w: 2.4, d: 2.65 },
   student: { w: 1.65, d: 2.2 },
   'student-bf': { w: 2.3, d: 2.5 },
+  // Zimmermix (16.12.2026): Suite bzw. Zweier-Apartment aus zwei Regelachsen, Bad wie das Regelzimmer, etwas breiter
+  'hotel-suite': { w: 2.2, d: 2.4 },
+  'student-double': { w: 1.9, d: 2.2 },
 };
 /** Mindestfläche Wohnheimzimmer (BW VwV StuWo Nr. 6.3; Dok. 123) */
 export const STUDENT_ROOM_MIN = 12;
@@ -104,7 +107,8 @@ export function lodgingModule(f: Frame, type: LodgingRoomType, mirror: boolean, 
     return { rooms, doors, windows, furniture, findings };
   }
   const bf = type === 'hotel-bf' || type === 'student-bf';
-  const student = type === 'student' || type === 'student-bf';
+  const student = type === 'student' || type === 'student-bf' || type === 'student-double';
+  const pair = type === 'hotel-suite' || type === 'student-double';
   const bath = LODGING_BATH[type];
   const bw = Math.min(bath.w, W - (bf ? 1.6 : 1.1));
   const bd = Math.min(bath.d, D - 2.8);
@@ -134,7 +138,31 @@ export function lodgingModule(f: Frame, type: LodgingRoomType, mirror: boolean, 
   }
   // Zimmer (v ∈ [bd, vf])
   const Dr = vf - bd;
-  if (student) {
+  if (pair && W >= 5.6) {
+    // Zimmermix (16.12.2026): zwei Achsen. Suite: Schlafbereich (Doppelbett 1,80, Schrank) auf der Badseite, Wohnbereich mit Sofa,
+    // Couchtisch und Sessel am Fenster der anderen Hälfte, Schreibtisch. Zweier-Apartment (Wohnheim): zwei Einzelbetten und zwei
+    // Schreibtische, gemeinsame Pantry – Bewegungsflächen wie im Regelzimmer
+    const h = W / 2;
+    if (!student) {
+      const vc = bd + Math.max(1.0, Dr * 0.45);
+      put('bett-doppel', T2, vc, inU, 1.8, 2.0);
+      put('nachttisch', T2, vc - 1.2, inU, 0.45, 0.4);
+      put('nachttisch', T2, vc + 1.2, inU, 0.45, 0.4);
+      put('schreibtisch', h - 0.7, vf, outV, 1.2, 0.6);
+      put('stuhl', h - 0.7, vf - 0.95, inV, 0.45, 0.45);
+      put('sofa', W - T2, bd + Math.max(1.4, Dr * 0.55), outU, 2.0, 0.9);
+      put('couchtisch', W - T2 - 1.5, bd + Math.max(1.4, Dr * 0.55), outU, 0.6, 0.6);
+      put('sessel', W - T2 - 0.9, vf, outV, 0.8, 0.8);
+    } else {
+      put('bett-einzel', T2 + 0.45, bd + 0.05, inV, 0.9, 2.0);
+      put('bett-einzel', W - T2 - 0.45, bd + 0.05, inV, 0.9, 2.0);
+      put('schreibtisch', h - 0.7, vf, outV, 1.2, 0.6);
+      put('stuhl', h - 0.7, vf - 0.95, inV, 0.45, 0.45);
+      put('schreibtisch', h + 0.7, vf, outV, 1.2, 0.6);
+      put('stuhl', h + 0.7, vf - 0.95, inV, 0.45, 0.45);
+      if (areaOf(main) < 2 * STUDENT_ROOM_MIN * 0.75 - 1e-6) findings.push({ kind: 'asrArea', at: P(W / 2, bd + Dr / 2), room: 1 });
+    }
+  } else if (student) {
     // Einzelbett längs der Trennwand, Kopf an der Badwand; Schreibtisch am Fenster; Schrank gegenüber
     put('bett-einzel', T2 + 0.45, bd + 0.05, inV, 0.9, 2.0);
     put('schreibtisch', W - T2 - 0.7, vf, outV, 1.2, 0.6);
@@ -168,7 +196,10 @@ type LodgingMeshLike = MeshLike & { properties: MeshLike['properties'] & { corri
  * Grundrisse eines Beherbergungsgeschosses je Abschnitt (Editor: je Abschnitt eine Variante). Leer, wenn das Geschoss keine Zimmermodule
  * hat (Lobby, andere Nutzung).
  */
-export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor0: number, outline?: ReadonlyMap<number, readonly V[]>): Map<number, OfficeLayout> {
+/** Zimmermix eines Hauses (Gebäudeeigenschaft lodgingMix): Anteil der Zimmer, die paarweise zu Suiten bzw. Zweier-Apartments werden */
+export interface LodgingMix { pairs?: number }
+
+export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor0: number, outline?: ReadonlyMap<number, readonly V[]>, mix?: LodgingMix): Map<number, OfficeLayout> {
   // Hotel-Erdgeschoss (Lobby-Fläche ohne Module): Raster des ersten Zimmergeschosses als Vorlage (Lobby, Frühstück, WC, Küche, Gepäck)
   const lobby = meshDatas.some((m) => m.properties.type === 'room' && m.properties.floorIndex === floor0 && m.properties.unitTypeName === 'Lobby');
   const tpl = lobby ? Math.min(...meshDatas.filter((m) => m.properties.type === 'room' && m.properties.corridorDir !== undefined).map((m) => m.properties.floorIndex)) : floor0;
@@ -261,6 +292,32 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
     const sideKey = (x: { f: Frame }) => `${Math.round(Math.atan2(x.f.n.y, x.f.n.x) * 10)}:${Math.round(cross(x.f.ex, x.f.o) * 2)}`;
     const groups = new Map<string, typeof sorted>();
     for (const x of sorted) groups.set(sideKey(x), [...(groups.get(sideKey(x)) ?? []), x]);
+    // Zimmermix (16.12.2026): je Zimmerreihe benachbarte Regelzimmer gleicher Tiefe zu Suiten (Hotel) bzw. Zweier-Apartments (Wohnheim)
+    // zusammenlegen – vom Reihenende her, nie barrierefreie, schräge oder Nebenraum-Module. Anteil = Zimmer in Paaren / alle Zimmer
+    const paired = new Set<Module>();
+    const share = Math.max(0, Math.min(0.6, mix?.pairs ?? 0));
+    if (share > 0 && !lobby && floor0 !== 0)
+      for (const [key, g] of groups) {
+        g.sort((a, b) => dot(a.f.o, a.f.ex) - dot(b.f.o, b.f.ex));
+        const rect = (x: { m: Module; f: Frame }) => Math.abs(areaOf(x.m.quad) - x.f.W * x.f.D) < 0.1;
+        const rooms = g.filter((x) => x.m.kind === 'Room').length;
+        let want = Math.round((share * rooms) / 2);
+        const out: typeof g = [];
+        for (let i = g.length - 1; i >= 0; i--) {
+          const b = g[i]!, a = g[i - 1];
+          if (want > 0 && a && a.m.kind === 'Room' && b.m.kind === 'Room' && rect(a) && rect(b) && Math.abs(a.f.D - b.f.D) < 0.05 && dot(sub(b.f.o, a.f.o), a.f.ex) > 0 &&
+            Math.abs(dot(sub(b.f.o, a.f.o), a.f.ex) - a.f.W) < 0.05 && Math.abs(dot(sub(b.f.o, a.f.o), a.f.n)) < 0.05 && a.f.W + b.f.W >= 5.6) {
+            const W = a.f.W + b.f.W;
+            const q = [a.f.o, add(a.f.o, mul(a.f.ex, W)), add(add(a.f.o, mul(a.f.ex, W)), mul(a.f.n, a.f.D)), add(a.f.o, mul(a.f.n, a.f.D))];
+            const m: Module = { ...a.m, quad: q };
+            paired.add(m);
+            out.unshift({ m, f: { ...a.f, W } });
+            want--;
+            i--;
+          } else out.unshift(b);
+        }
+        groups.set(key, out);
+      }
     if (lobby) {
       const r = lobbyFloor([...groups.values()], coreQ, bi === blocks[0], inAny, facadeOf, wcLeft);
       for (const x of r.zones) zones.push(x);
@@ -287,6 +344,7 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
         zones.push({ quad: q, facade: fac });
         const facade = !inAny(add(at(f, f.W / 2, f.D), mul(f.n, 0.3)), m.quad);
         let t = lodgingRoomType(m.kind, m.use);
+        if (paired.has(m)) t = m.use === 'student' ? 'student-double' : 'hotel-suite';
         // Tür muss am Flur liegen (vor einem Kern endet der Flur): sonst gespiegelt, damit der Vorraum am Flur liegt
         const hallAt = (x: ReturnType<typeof lodgingModule>) => { const d = x.doors[0]; return !d || halls.some((h) => pointInRing(add(d.at, mul(f.n, -0.3)), h)); };
         // schräges Modul (Fächer am Knick, Trapez): Rechteck über dem Flurrand, danach auf das Modul beschnitten; das Bad muss ganz

@@ -7,7 +7,7 @@
   import { lodgingFindings, officeFindings, plannedOffice, plannedRooms, useOf, useRows } from '@plotra/engine/uses';
   import type { BuildingObject } from '../../lib/types';
   import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
-  import { officeFitOutOf, planCheckSummary } from '../../lib/workspace/officeFloorModel';
+  import { lodgingMixOf, officeFitOutOf, planCheckSummary } from '../../lib/workspace/officeFloorModel';
   import { programPlanOf } from '../../lib/program/programPlan';
   import { officeWings } from '@plotra/engine/officeRooms';
 
@@ -59,6 +59,15 @@
   const WING_LABEL = ['East wing', 'North-east wing', 'North wing', 'North-west wing', 'West wing', 'South-west wing', 'South wing', 'South-east wing'];
   const wingLabel = (angle: number) => t(WING_LABEL[Math.round((((angle + (building.transformation.rotation ?? 0)) % 360) + 360) % 360 / 45) % 8]!);
   let perWing = $state(false);
+  // Zimmermix (16.12.2026): Anteil der Zimmer, die paarweise zu Suiten bzw. Zweier-Apartments werden (Grundrisse im Plan)
+  const mix = $derived(lodgingMixOf(building));
+  const setMix = (v: number) =>
+    ws.update(building.id, (o) => {
+      const b = o as BuildingObject;
+      const { lodgingMix: _, ...rest } = b.properties as BuildingObject['properties'] & { lodgingMix?: number };
+      b.properties = (v > 0 ? { ...rest, lodgingMix: v } : rest) as BuildingObject['properties'];
+      return b;
+    });
   // Prüfung der Grundrisse (16.12.2026): Arbeitsplätze bzw. Zimmer und Befunde nach ASR über alle Geschosse
   const check = $derived(planCheckSummary(building));
   const CHECK_TEXT: Record<string, string> = {
@@ -87,6 +96,19 @@
         {#if planned.get(r.use)}
           {@const p = planned.get(r.use)!}
           <span class="lead">{t('{n} barrier-free', { n: p.bf })} · {t('escape route ≤ {m} m', { m: Math.round(p.routeMax) })}</span>
+          <div class="fit">
+            <SegmentedControl
+              label={t(r.use === 'student' ? 'Double apartments' : 'Suites')}
+              stretch
+              value={String(mix)}
+              onchange={(v) => setMix(Number(v))}
+              options={[
+                { value: '0', label: t('None') },
+                { value: '0.2', label: '20 %' },
+                { value: '0.4', label: '40 %' }
+              ]}
+            />
+          </div>
         {/if}
         {#if office.get(r.use)}
           {@const o = office.get(r.use)!}

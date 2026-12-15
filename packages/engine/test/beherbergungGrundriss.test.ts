@@ -138,3 +138,33 @@ describe('Hotel und Wohnheim auf Vielecken', () => {
         expect(rooms, 'Zimmer').toBeGreaterThanOrEqual(min);
       });
 });
+
+// Zimmermix (16.12.2026): Anteil der Zimmer paarweise als Suite (Hotel) bzw. Zweier-Apartment (Wohnheim)
+describe('Zimmermix: Suiten und Zweier-Apartments', () => {
+  for (const use of ['hotel', 'student'])
+    for (const [form, poly] of [['Zeile 60', FORMS['Zeile 60']!], ['Winkel', FORMS.Winkel!], ['U', FORMS.U!]] as const)
+      it(`${form} · ${use}`, () => {
+        for (const b of regen(poly, use)) {
+          const base = [...lodgingBlockLayouts(b.detailing.meshDatas, 1).values()];
+          const lays = [...lodgingBlockLayouts(b.detailing.meshDatas, 1, undefined, { pairs: 0.3 }).values()];
+          expect(unreachableOnFloor(lays).flat(), 'erreichbar').toEqual([]);
+          const kind = use === 'hotel' ? 'guest' : 'student';
+          const n0 = base.flatMap((L) => L.rooms).filter((r) => r.kind === kind).length;
+          /** Paar = Suite (Sofa im Zimmer) bzw. Zweier-Apartment (zwei Betten) */
+          const isPair = (L: OfficeLayout, r: OfficeLayout['rooms'][number]) => L.furniture.filter((f) => f.type === (use === 'hotel' ? 'sofa' : 'bett-einzel') && pointInRing(f.at, r.ring)).length >= (use === 'hotel' ? 1 : 2);
+          const big = lays.flatMap((L) => L.rooms.filter((r) => r.kind === kind && isPair(L, r)));
+          expect(big.length, 'Paare').toBeGreaterThan(0);
+          expect(lays.flatMap((L) => L.rooms).filter((r) => r.kind === kind).length).toBe(n0 - big.length);
+          for (const L of lays) {
+            for (const r of L.rooms.filter((x) => x.kind === kind && isPair(L, x))) {
+              const inR = (t: string) => L.furniture.filter((f) => f.type === t && pointInRing(f.at, r.ring)).length;
+              if (use === 'hotel') { expect(inR('bett-doppel')).toBe(1); expect(inR('sofa')).toBe(1); }
+              else { expect(inR('bett-einzel')).toBe(2); expect(inR('schreibtisch')).toBe(2); }
+              const bath = L.rooms.find((x) => x.unit === r.unit && x.kind === 'bath')!;
+              for (const t of ['wc', 'waschtisch', 'dusche']) expect(L.furniture.filter((f) => f.type === t && pointInRing(f.at, bath.ring)).length, t).toBe(1);
+            }
+            for (const f of L.furniture) expect(L.rooms.find((rm) => pointInRing(f.at, rm.ring))?.kind, `${f.type} nicht im Flur`).not.toBe('corridor');
+          }
+        }
+      });
+});

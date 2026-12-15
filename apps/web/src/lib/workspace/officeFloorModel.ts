@@ -261,14 +261,15 @@ export function officePlansOf(b: BuildingObject, floor: number, plan?: ProgramPl
   // Staffelgeschoss/Rücksprung (Geschossstapel): Umriss je Abschnitt; die Meshes tragen den Regelgrundriss
   const changed = stackChangedBlocks(b, floor);
   const outline = changed.size ? new Map([...changed].map(([bi, r]) => [bi, r.map(([x, y]) => ({ x, y }))])) : undefined;
-  const key = `${floor}:${fit ? JSON.stringify(fit) : ''}:${outline ? JSON.stringify([...changed]) : ''}`;
+  const pairs = lodgingMixOf(b);
+  const key = `${floor}:${fit ? JSON.stringify(fit) : ''}:${outline ? JSON.stringify([...changed]) : ''}:${pairs}`;
   let per = cache.get(md);
   if (!per) cache.set(md, (per = new Map()));
   if (per.has(key)) return per.get(key)!;
   let out: { blockIndex: number; variant: FpVariant }[] | null = null;
   try {
     let lays = officeBlockLayouts(md as never, floor, fit, outline);
-    if (!lays.size) lays = lodgingBlockLayouts(md as never, floor, outline);
+    if (!lays.size) lays = lodgingLayouts(md, floor, outline, pairs);
     const vs = [...lays].flatMap(([bi, lay]) => { const v = officeVariant(lay, bi, b.id); return v ? [{ blockIndex: officeBlockIndex(bi, floor, floor === 0 || !!outline?.has(bi)), variant: v }] : []; });
     out = vs.length ? vs : null;
   } catch {
@@ -277,6 +278,14 @@ export function officePlansOf(b: BuildingObject, floor: number, plan?: ProgramPl
   per.set(key, out);
   return out;
 }
+/** Zimmermix Hotel/Wohnheim (`properties.lodgingMix`, 16.12.2026): Anteil der Zimmer, die paarweise Suiten bzw. Zweier-Apartments werden */
+export const lodgingMixOf = (b: BuildingObject): number => {
+  const v = (b.properties as { lodgingMix?: unknown }).lodgingMix;
+  return typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(0.6, v)) : 0;
+};
+/** Zimmergrundrisse mit Zimmermix (der vierte Parameter fehlt in älteren Engine-Ständen – dann ohne Mix) */
+const lodgingLayouts = (md: object[], floor: number, outline: ReadonlyMap<number, readonly V[]> | undefined, pairs: number): Map<number, OfficeLayout> =>
+  (lodgingBlockLayouts as unknown as (m: never, f: number, o?: ReadonlyMap<number, readonly V[]>, mix?: { pairs?: number }) => Map<number, OfficeLayout>)(md as never, floor, outline, pairs ? { pairs } : undefined);
 /** Ausbau der Bürogeschosse (`properties.officeFitOut`): je Mieteinheit oder `*` für alle Zellenbüros bzw. Open Space */
 export const officeFitOutOf = (b: BuildingObject): OfficeFitOut | undefined => {
   const v = b.properties.officeFitOut;
@@ -297,7 +306,8 @@ export function planCheckSummary(b: BuildingObject): PlanCheckSummary | null {
   if (!md?.length) return null;
   const fit = officeFitOutOf(b);
   const stack = JSON.stringify((b.properties as { stack?: unknown }).stack ?? null);
-  const key = `${fit ? JSON.stringify(fit) : ''}:${stack}`;
+  const pairs = lodgingMixOf(b);
+  const key = `${fit ? JSON.stringify(fit) : ''}:${stack}:${pairs}`;
   let per = checkCache.get(md);
   if (!per) checkCache.set(md, (per = new Map()));
   if (per.has(key)) return per.get(key)!;
@@ -308,7 +318,7 @@ export function planCheckSummary(b: BuildingObject): PlanCheckSummary | null {
       const changed = stackChangedBlocks(b, floor);
       const outline = changed.size ? new Map([...changed].map(([bi, r]) => [bi, r.map(([x, y]) => ({ x, y }))])) : undefined;
       let lays = officeBlockLayouts(md as never, floor, fit, outline);
-      if (!lays.size) lays = lodgingBlockLayouts(md as never, floor, outline);
+      if (!lays.size) lays = lodgingLayouts(md, floor, outline, pairs);
       if (!lays.size) continue;
       out.floors++;
       for (const L of lays.values()) {
