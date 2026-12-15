@@ -89,7 +89,7 @@ for (const c of runs) {
     const gtop = Object.entries(g.detail as Record<string, number>).filter(([, v]) => v > 0.001).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, v]) => `${k} ${v.toFixed(3)}`).join(', ');
     console.log(`  G ${g.score.toFixed(3)} bisherige Suche [${g.buildings.map((b: any) => b.shape).join(' ')}] · ${gtop}${g.detail.spaces ? ` · Räume ${g.detail.spaces}` : ''}`);
     for (const e of r.ensembles) {
-      const top = Object.entries(e.detail as Record<string, number>).filter(([, v]) => v > 0.001).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, v]) => `${k} ${v.toFixed(3)}`).join(', ');
+      const top = Object.entries(e.detail as Record<string, number>).filter(([, v]) => v > 0.001).sort((a, b) => b[1] - a[1]).slice(0, Number(process.env.TOPN ?? 5)).map(([k, v]) => `${k} ${v.toFixed(3)}`).join(', ');
       console.log(`  ${e.score.toFixed(3)} GFZ ${(e.gfa / area).toFixed(2)} · ${e.houses.map((h: any) => `${h.role.kind}/${h.kind}×${h.floors}${h.area ? `(${h.area.toFixed(0)})` : ''}`).join(' + ')} · ${top}${e.detail.spaces ? ` · Räume ${e.detail.spaces}` : ''}`);
     }
   }

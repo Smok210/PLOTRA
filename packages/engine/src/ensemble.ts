@@ -1829,6 +1829,102 @@ function wrapSlabs(inp: EnsembleInput, e: Pick<Ensemble, 'houses' | 'gfa'>): { h
  * Ziel nachschärfen (Jury 15.12.2026, L-förmig GFZ 1,57): liegt ein Ensemble unter dem Ziel, wird der freie Schenkel eines
  * Winkels um die fehlende Fläche verlängert – innerhalb der bebaubaren Fläche und mit Abstandsflächen zu den Nachbarhäusern.
  */
+/**
+ * Kopf in der Spitze (Wettbewerbsjury 15.12.2026, Darmstadt: „Park als Restkeil ohne Kante – frei stehender Kopfbau 4–5 G an der
+ * Spitze, auf der Straßenflucht, wegen des spitzen Winkels nicht angebaut“): an einer freien spitzen Ecke (25–65°) mit Straße ein
+ * Riegel auf der Flucht, so weit in die Spitze wie möglich; die übrigen Häuser geben die Fläche ab (Geschosse, gierig).
+ */
+function tipHeads(inp: EnsembleInput, e: Pick<Ensemble, 'houses' | 'gfa'>): { houses: EnsembleHouse[]; gfa: number }[] {
+  const out: { houses: EnsembleHouse[]; gfa: number }[] = [];
+  const z = ensureCCW(inp.zone), n = z.length;
+  const streetSeg = (p: V, q: V) => inp.site.edges.some((ed) => ed.kind === 'street' && distPointSegment(mul(add(p, q), 0.5), ed.a, ed.b) < 1);
+  for (let i = 0; i < n; i++) {
+    const T = z[i], A = z[(i - 1 + n) % n], B = z[(i + 1) % n];
+    const ang = interiorAngle(A, T, B);
+    if (ang < 25 || ang > 65) continue;
+    // frei: kein Haus näher als 12 m an der Spitze (der Kopf hält zu den Nachbarn die Abstandsflächen)
+    if (e.houses.some((h) => h.bars.some((q) => distToPolygonBoundary(T, q) < 12 || pointInPolygon(T, q)))) continue;
+    for (const [Q, onStreet] of [[A, streetSeg(A, T)], [B, streetSeg(T, B)]] as [V, boolean][]) {
+      if (!onStreet) continue;
+      for (const fh of [4, 5]) {
+        if (fh < inp.lo - 1 || fh > inp.hi) continue;
+        const d = inp.setback(H(inp, fh));
+        const raw = inp.areaFor(d, true);
+        if (!raw || raw.length < 3) continue;
+        const a = ensureCCW(raw);
+        const u = norm(sub(Q, T));
+        let nn = { x: -u.y, y: u.x };
+        const R = Q === A ? B : A;
+        if (dot(sub(R, T), nn) < 0) nn = mul(nn, -1);
+        const D = depthFor(inp, Math.atan2(u.y, u.x) * (180 / Math.PI));
+        // Flucht = Kante der bebaubaren Fläche an dieser Straße (bündig)
+        const t0 = Math.min(...a.map((p) => dot(sub(p, T), nn)));
+        for (const W of [18, 24]) {
+          let got: V[] | null = null;
+          for (let s0 = 0; s0 < Math.min(80, dist(T, Q) - W) && !got; s0 += 1) {
+            const o = add(T, add(mul(u, s0), mul(nn, t0 + 0.05)));
+            const q = [o, add(o, mul(u, W)), add(o, add(mul(u, W), mul(nn, D))), add(o, mul(nn, D))];
+            if (polygonInside(q, a, 0.1)) got = ensureCCW(q);
+          }
+          if (!got || inp.trees.some((t) => pointInPolygon(t, got!))) continue;
+          const q = got;
+          // ein Riegel auf derselben Flucht, der dem Kopf zu nahe steht, wird von der Spitze her gekürzt (Jury: Fuge ≈ 12 m als Eingang)
+          const houses: EnsembleHouse[] = [];
+          let gfa0 = 0, bad = false;
+          for (const h of e.houses) {
+            const need = d + inp.setback(H(inp, h.floors));
+            const gap0 = Math.min(...h.bars.map((b) => polygonDistance(q, b)));
+            if (gap0 >= need - 0.1) { houses.push({ ...h }); gfa0 += h.area * h.floors; continue; }
+            const b = h.bars[0];
+            const dir = norm(sub(h.points[h.points.length - 1], h.points[0]));
+            if (h.kind !== 'slab' || h.bars.length !== 1 || Math.abs(dot(dir, u)) < 0.98) { bad = true; break; }
+            const sMin = Math.min(...b.map((p) => dot(sub(p, T), u)));
+            const cut = Math.max(...q.map((p) => dot(sub(p, T), u))) + need + 0.3 - sMin;
+            // zuerst verschieben (die Flucht bleibt geschlossen), wenn zur anderen Seite Platz ist
+            const dOwn = inp.setback(H(inp, h.floors));
+            const aOwn = inp.areaFor(dOwn, true);
+            const mb = b.map((p) => add(p, mul(u, cut)));
+            if (aOwn && polygonInside(mb, ensureCCW(aOwn), 0.1) && e.houses.every((o) => o === h || o.bars.every((ob) => polygonDistance(mb, ob) >= dOwn + inp.setback(H(inp, o.floors)) - 0.1))) {
+              const nh = { ...h, bars: [ensureCCW(mb)], points: h.points.map((p) => add(p, mul(u, cut))) };
+              houses.push(nh);
+              gfa0 += nh.area * nh.floors;
+              continue;
+            }
+            const nb = b.map((p) => (dot(sub(p, T), u) < sMin + 0.5 ? add(p, mul(u, cut)) : p));
+            const L = Math.max(...nb.map((p) => dot(sub(p, T), u))) - Math.min(...nb.map((p) => dot(sub(p, T), u)));
+            if (L < 20 || polygonDistance(q, nb) < need - 0.1) { bad = true; break; }
+            const pts = h.points.map((p) => (dot(sub(p, T), u) < sMin + D ? add(p, mul(u, cut)) : p));
+            const nh = { ...h, bars: [ensureCCW(nb)], points: pts, area: polygonArea(nb) };
+            houses.push(nh);
+            gfa0 += nh.area * nh.floors;
+          }
+          if (bad) continue;
+          const m0 = mul(add(q[0], q[3]), 0.5), m1 = mul(add(q[1], q[2]), 0.5);
+          const head: EnsembleHouse = { kind: 'slab', bars: [q], points: [m0, m1], widths: [D], area: polygonArea(q), role: { kind: 'head', id: `spitze@${T.x.toFixed(0)},${T.y.toFixed(0)}`, at: T } as Role, floors: fh };
+          // Fläche abgeben: gierig ein Geschoss weniger bei dem Haus, das dem Ziel am nächsten bringt
+          let gfa = gfa0 + head.area * fh;
+          for (let guard = 0; guard < 12 && gfa > inp.target * (1 + TARGET_SOFT / 2); guard++) {
+            let bi = -1, be = Infinity;
+            houses.forEach((h, j) => {
+              if (h.floors <= Math.max(3, inp.lo - 1)) return;
+              const ee = Math.abs(gfa - h.area - inp.target);
+              if (ee < be) { be = ee; bi = j; }
+            });
+            if (bi < 0) break;
+            houses[bi] = { ...houses[bi], floors: houses[bi].floors - 1 };
+            gfa -= houses[bi].area;
+          }
+          if (Math.abs(gfa - inp.target) > inp.target * TARGET_SOFT) continue;
+          const all = [...houses, head];
+          if (!joinLegal(all.flatMap((h) => h.bars.map((b) => ({ q: b, d: inp.setback(H(inp, h.floors)) }))))) continue;
+          out.push({ houses: all, gfa });
+        }
+      }
+    }
+  }
+  return out;
+}
+
 function stretchLegs(inp: EnsembleInput, e: Pick<Ensemble, 'houses' | 'gfa'>): { houses: EnsembleHouse[]; gfa: number }[] {
   const miss = inp.target - e.gfa;
   if (miss <= inp.target * 0.005) return [];
@@ -2090,7 +2186,7 @@ export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): 
   finals.sort((a, b) => a.score - b.score);
   // Riegel → Winkel für die besten (§12.7): Varianten neben die Vorlagen, dann neu ordnen
   for (const e of finals.slice(0, WRAP_TOP)) {
-    for (const v of [...wrapSlabs(inp, e), ...stretchLegs(inp, e)]) {
+    for (const v of [...wrapSlabs(inp, e), ...stretchLegs(inp, e), ...tipHeads(inp, e)]) {
       const { score, detail } = scoreBuildings(inp, v.houses.map(asSiteBuilding), v.houses.map((h) => h.floors), v.gfa, false);
       finals.push({ houses: v.houses, gfa: v.gfa, score, detail });
     }
