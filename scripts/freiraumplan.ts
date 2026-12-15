@@ -493,8 +493,9 @@ export function freiraumPlan(
         for (const e of [r[0], r[r.length - 1]]) {
           if (Math.hypot(e.x - pc.x, e.y - pc.y) < 25) continue;
           let m = 0;
-          for (let k = 0; k < N; k++) if (g[k] === 1 && Math.hypot(at(k).x - e.x, at(k).y - e.y) < 5.5) { paved[k] = 1; reserve[k] = 1; m++; }
-          if (m * cell * cell < 30) continue;
+          for (let k = 0; k < N; k++) if (g[k] === 1 && Math.hypot(at(k).x - e.x, at(k).y - e.y) < 6.5) { paved[k] = 1; reserve[k] = 1; m++; }
+          for (let k = 0; k < N; k++) if (Math.hypot(at(k).x - e.x, at(k).y - e.y) < 16) noSwale[k] = 1; // keine Mulden am Eingang (Jury B)
+          if (m * cell * cell < 60) continue;
           gatesN++;
           const i2 = e === r[0] ? Math.min(3, r.length - 1) : Math.max(0, r.length - 4), q = r[i2], dl = Math.hypot(q.x - e.x, q.y - e.y) || 1, nx2 = -(q.y - e.y) / dl, ny2 = (q.x - e.x) / dl;
           for (const sg of [1, -1]) { const t = { x: e.x + sg * 4.5 * nx2, y: e.y + sg * 4.5 * ny2 }; const kk = cellOf(t); if (kk >= 0 && g[kk] === 1 && dB[kk] >= 2) ideaTrees.push(t); }
