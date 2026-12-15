@@ -615,11 +615,12 @@ export function freiraumPlan(
     if (okRing > 0.85) {
       ideaPaths.push({ pts: ring, w: 3, main: true });
       markBand(ring, 3, reserve);
-      for (let i = 0; i < 360; i += Math.max(6, Math.round((360 * 6) / (2 * Math.PI * (R + 3.5))))) { const a = (i * Math.PI) / 180; for (const rr of [R + 3.5, R - 3.5]) { const t = { x: c.x + rr * Math.cos(a), y: c.y + rr * Math.sin(a) }; const k = cellOf(t); if (k >= 0 && g[k] === 1 && dB[k] >= 3 && dE[k] >= 2) { ideaTrees.push(t); break; } } } // außen, sonst innen am Ring (Jury B: Ring schließt den Raum)
+      /* gegliedert (Jury B R12): vier Baumgruppen, dazwischen Lücken von ~20° als Blickachsen und Zugänge */
+      for (let i = 0; i < 360; i += Math.max(6, Math.round((360 * 6) / (2 * Math.PI * (R + 3.5))))) { if (i % 90 < 10 || i % 90 > 80) continue; const a = (i * Math.PI) / 180; for (const rr of [R + 3.5, R - 3.5]) { const t = { x: c.x + rr * Math.cos(a), y: c.y + rr * Math.sin(a) }; const k = cellOf(t); if (k >= 0 && g[k] === 1 && dB[k] >= 3 && dE[k] >= 2) { ideaTrees.push(t); break; } } } // außen, sonst innen am Ring (Jury B: Ring schließt den Raum)
       for (let k = 0; k < N; k++) if (g[k] === 1 && Math.hypot(at(k).x - c.x, at(k).y - c.y) < R - 2.5) reserve[k] = 1;
       ringAt = { c, R };
       ideaLabels.push({ p: { x: c.x, y: c.y + R * 0.45 }, t: 'Rundwiese' });
-      ideaText.push(`Die Häuser bilden eine Rundform – der Freiraum antwortet mit einem Ring: ein Weg von ${fmt0(2 * Math.PI * R)} m mit Baumring ({BAEUME} Bäume) um eine runde Wiese`);
+      ideaText.push(`Die Häuser bilden eine Rundform – der Freiraum antwortet mit einem Ring: ein Weg von ${fmt0(2 * Math.PI * R)} m mit vier Baumgruppen ({BAEUME} Bäume) um eine runde Wiese`);
       ideaText.push(`(Ø ${fmt0(2 * R)} m), die frei bleibt. Spiel, Gemeinschaft und Gärten liegen außen am Ring, alle Hauseingänge schließen an ihn an.`);
     } else ideaKind = mSp.sun2h >= 0.75 ? 'obst' : 'anger';
   }
@@ -1259,6 +1260,7 @@ export function freiraumPlan(
   for (let i = 0; i < ideaText.length; i++) ideaText[i] = keptObst >= 10 ? ideaText[i].replace('{BAEUME}', String(ideaKind === 'obst' ? keptObst : keptIdea)) : ideaText[i].replace(/\{BAEUME\} Obstbäume im 12-m-Raster( rings um eine freie Festwiese| auf der Wiese)?/, `ein Obsthain aus ${keptObst} Bäumen`).replace('{BAEUME}', String(keptIdea));
   if (fuge) ideaText.push(`Zur Straße öffnet sich der Hof in einer ${fmt0(fuge.w)} m breiten Fuge: ein Platz von ${fmt0(fuge.d)} m Tiefe ist die Adresse, die Achse dahinter bleibt frei und führt den Blick bis auf die Wiese.`);
   // Ringenden als Köpfe (Städtebaujury A, Ring mit einer Fuge): an beiden Enden der Öffnung ein öffentliches EG
+  let ringGap = 0;
   if (ringAt && !heads.length) {
     const ra = ringAt;
     const builtAt = (rr: number, th: number) => { const k = cellOf({ x: ra.c.x + rr * Math.cos(th), y: ra.c.y + rr * Math.sin(th) }); return k >= 0 && g[k] === 2; };
@@ -1271,6 +1273,7 @@ export function freiraumPlan(
       for (let i = 0; i < 360; i++) { if (!fr[i] || fr[(i + 359) % 360]) continue; let l = 0; while (l < 360 && fr[(i + l) % 360]) l++; if (l > bl) { bl = l; bs0 = i; } }
       if (bs0 >= 0) {
         const d0 = 12;
+        /* lichte Weite: kleinster Abstand zwischen erstem und letztem Körper des Ringhauses */ { const rh = houses.reduce((a, h) => (h.bars.length > a.bars.length ? h : a), houses[0]); if (rh && rh.bars.length >= 4) { const A = rh.bars[0], B = rh.bars[rh.bars.length - 1]; let md = Infinity; for (const p of A) for (let i = 0; i < B.length; i++) md = Math.min(md, segD(p, B[i], B[(i + 1) % B.length])); for (const p of B) for (let i = 0; i < A.length; i++) md = Math.min(md, segD(p, A[i], A[(i + 1) % A.length])); if (md > 5 && md < 200) ringGap = md; } }
         for (const [name, deg, sg] of [['Café', bs0 - 1, -1], ['Kita', bs0 + bl, 1]] as const) {
           const th = ((deg + sg * (4 / rb) * (180 / Math.PI)) * Math.PI) / 180;
           const c0 = { x: ra.c.x + rb * Math.cos(th), y: ra.c.y + rb * Math.sin(th) };
@@ -1392,6 +1395,7 @@ export function freiraumPlan(
   const headLines: string[] = [];
   // Halbsätze aus mehreren Einträgen zu Absätzen fügen (Satzende = neuer Absatz)
   const paras: string[] = [];
+  if (ringGap > 0) { const w = ringGap; ideaText.forEach((t, i) => { ideaText[i] = t.replace(/Die Mitte öffnet sich auf \d+ m nach Süden/, `Die Mitte öffnet sich zwischen den Ringenden auf ${fmt0(w)} m nach Süden`); }); }
   if (play && ringAt) { const ra = ringAt, pl = play; if (Math.hypot(pl.c.x - ra.c.x, pl.c.y - ra.c.y) < ra.R) ideaText.forEach((t, i) => { ideaText[i] = t.replace('Spiel, Gemeinschaft und Gärten liegen außen am Ring', 'Der Spielplatz liegt am sonnigen Rand der Wiese gegenüber der Öffnung, Gemeinschaft und Gärten außen am Ring'); }); }
   for (const t of ideaText) { if (paras.length && !/[.!?]$/.test(paras[paras.length - 1])) paras[paras.length - 1] += ' ' + t; else paras.push(t); }
   for (const t of paras) { let line = ''; for (const w of t.split(' ')) { if (line && (line + ' ' + w).length > maxC) { headLines.push(line); line = w; } else line = line ? line + ' ' + w : w; } if (line) headLines.push(line); }
