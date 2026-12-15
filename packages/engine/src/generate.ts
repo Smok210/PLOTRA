@@ -36,6 +36,7 @@ import { FUGE_ID, KEIL_ID, keilCoreDepth } from './knot.js';
 const KNOT_SEG_FLOORS = 8;
 import { plasticityOf, reliefFromRuns, type Plasticity } from './relief.js';
 import polygonClipping from 'polygon-clipping';
+import { convexHull } from './adoptFloorplan.js';
 import { adjustFloorFunctions, assembleBuilding, segBlocksToSpecs, type AssembledBuilding, type BlockSpec } from './building.js';
 import { PLAN, resolveGlobalInputs, resolveInputs } from './defaults.js';
 import { groundFloorHeightFor } from './groundFloorHeight.js';
@@ -1217,12 +1218,20 @@ function generateZone(
   const variantNo = Math.max(0, Math.floor(inputs.ensembleVariant ?? 0));
   if (variantNo > 0) {
     const r = withSite(site, inputs.volumePriority, fh, () => ensembleOf(polyLocal, inputs, site, alignPolys, trees));
-    const usable = r.ensembles.filter((e) => e.houses.every((h) => h.kind !== 'polygon' && (h.kind === 'point' || h.points.length >= 2)));
-    ensembleVariantPick = usable.length ? usable[(variantNo - 1) % usable.length] : null;
+    // höchstens ein Vieleck (Kopf, 15.12.2026): es entsteht wie im Kopfpfad als Solitär, der Rest des Ensembles dahinter
+    const usable = r.ensembles.filter((e) => e.houses.filter((h) => h.kind === 'polygon').length <= 1 && e.houses.every((h) => h.kind === 'polygon' || h.kind === 'point' || h.points.length >= 2));
+    const pick = usable.length ? usable[(variantNo - 1) % usable.length] : null;
     try {
-      if (ensembleVariantPick) return withSite(site, inputs.volumePriority, fh, () => generateZoneCore(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees));
+      if (pick?.houses.some((h) => h.kind === 'polygon')) {
+        const hr = withSite(site, inputs.volumePriority, fh, () => ensembleWithHead(pick, polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees));
+        if (hr) return hr;
+      } else if (pick) {
+        ensembleVariantPick = pick;
+        return withSite(site, inputs.volumePriority, fh, () => generateZoneCore(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees));
+      }
     } finally {
       ensembleVariantPick = null;
+      ensembleHead = null;
       ensembleComplex.clear();
     }
   }
@@ -1283,6 +1292,158 @@ const zoneViolations = (r: ZoneResult) => (r.messages.some((m) => /still violate
 
 /** gewählte Komposition der laufenden Zone (inputs.ensembleVariant), nur während generateZone gesetzt */
 let ensembleVariantPick: Ensemble | null = null;
+/** Kopf der gewählten Variante (Kennung) und die Häuser des Rests, die an ihn stoßen (Index) – sie bilden mit ihm einen Komplex */
+let ensembleHead: { id: string; touch: Set<number> } | null = null;
+
+/**
+ * Ensemble mit Vieleck-Kopf (E4, 15.12.2026): der Kopf entsteht wie im Kopfpfad (solitaireZone mit festem Umriss, Fächerteilung),
+ * der Rest des Ensembles als Anordnung dahinter mit dem Kopf als stehendem Gebäude; Arme, die an den Kopf stoßen, bilden mit ihm
+ * einen Komplex (Brandwand statt Abstandsfläche).
+ */
+function ensembleWithHead(
+  e: Ensemble,
+  polyLocal: V[],
+  inputs: GenerateOnParcelInputs,
+  global: GlobalInputs,
+  frame: ZoneFrame,
+  rng: Rng,
+  existing: SetbackBuilding[],
+  alignPolys: V[][],
+  heightRefs: { polygon: V[]; height: number }[],
+  variation: number,
+  gradRng: Rng | undefined,
+  trees: SolitaireTree[],
+): ZoneResult | null {
+  const hi = e.houses.findIndex((h) => h.kind === 'polygon');
+  const headH = e.houses[hi];
+  const zone = cleanPolygon(ensureCCW(polyLocal));
+  const zoneArea = polygonArea(zone);
+  const T = inputs.targetFloorAreaRatio * zoneArea;
+  const rules = resolveSetbackRules(inputs.setbackRules);
+  const headInputs = { ...inputs, averageNumberOfFloorsMin: headH.floors, averageNumberOfFloorsMax: headH.floors, solitaireBuildings: true };
+  const hrng = createRng((hashString(headH.bars[0].map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(';')) ^ 0x4b6f7066) >>> 0);
+  const rest = { ...e, houses: e.houses.filter((_, i) => i !== hi) };
+  const touch = new Set(rest.houses.map((h, i) => (h.bars.some((q) => polygonDistance(q, headH.bars[0]) < 0.3) ? i : -1)).filter((i) => i >= 0));
+  // Der Generator baut die Arme als Rechtecke um ihre Mittellinie; eine schräge Stirn ragt dann in den Kopf. Umrisse in dieser
+  // Reihenfolge (der erste, den die Fächerteilung annimmt): (1) konvexer Kopf über den Keil zwischen den Armen bis dorthin, wo ihre
+  // Innenseiten zwei Abstandstiefen auseinanderstehen, die Arme gekürzt, ihre Stirnen auf seinem Rand; (2) Kopf bis an die Stirnen
+  // gefüllt, ohne die Arme; (3) wie gesucht
+  const headPoly = ensureCCW(headH.bars[0]);
+  const options: { poly: V[]; rest: Ensemble }[] = [];
+  {
+    const ring = (pp: V[]) => [...pp.map((v) => [v.x, v.y] as [number, number]), [pp[0].x, pp[0].y] as [number, number]];
+    const A0 = polygonArea(headPoly);
+    const inZone = (g: V[]) => g.every((v: V) => pointInPolygon(v, zone) || distToPolygonBoundary(v, zone) < 0.5);
+    // Arme am Kopf: Scheibe mit zwei Punkten, Kopfende k, Richtung u vom Kopf weg, Breite w
+    const arms = rest.houses
+      .map((h, i) => ({ h, i }))
+      .filter(({ h, i }) => touch.has(i) && h.kind === 'slab' && h.points.length === 2)
+      .map(({ h, i }) => {
+        const k = polygonDistance([h.points[0]], headPoly) <= polygonDistance([h.points[1]], headPoly) ? 0 : 1;
+        const p0 = h.points[k], p1 = h.points[1 - k];
+        const L = dist(p0, p1);
+        const u = mul(sub(p1, p0), 1 / L), n = { x: -u.y, y: u.x };
+        const w = h.widths?.[0] ?? 12;
+        const rect = (s0: number): V[] => {
+          const a = add(p0, mul(u, s0));
+          return [add(a, mul(n, -w / 2)), add(p1, mul(n, -w / 2)), add(p1, mul(n, w / 2)), add(a, mul(n, w / 2))];
+        };
+        return { i, k, p0, p1, L, u, n, w, rect };
+      });
+    if (arms.length && arms.length === touch.size) {
+      const rects = arms.map((m) => m.rect(0));
+      const dSet = Math.max(rules.minDepth ?? 3, (rules.factor ?? 0.4) * Math.max(...arms.map((m) => heightOf(rest.houses[m.i].floors, inputs))));
+      // Keil: je Arm der Punkt seiner Innenseite, ab dem der andere Arm 2 Abstandstiefen entfernt ist
+      const wedge: V[] = [];
+      for (const m of arms)
+        for (const o of arms) {
+          if (m === o) continue;
+          const oq = o.rect(0);
+          const side = [-1, 1].map((sg) => (t: number) => add(add(m.p0, mul(m.u, t)), mul(m.n, (sg * m.w) / 2)));
+          const inner = polygonDistance([side[0](m.L)], oq) < polygonDistance([side[1](m.L)], oq) ? side[0] : side[1];
+          if (polygonDistance([inner(0)], oq) >= 2 * dSet) continue;
+          for (let t = 0.5; t <= m.L; t += 0.5)
+            if (polygonDistance([inner(t)], oq) >= 2 * dSet) {
+              wedge.push(inner(t));
+              break;
+            }
+        }
+      // (1) konvexer Kopf, Arme gekürzt: Kopfende jedes Arms so weit vor, dass er die Hülle nicht mehr überdeckt
+      if (process.env.DBG_K) console.log('wedge', wedge.length, arms.length);
+      if (wedge.length) {
+        const s0 = arms.map(() => 0);
+        let H: V[] = [];
+        for (let it = 0; it < 4; it++) {
+          H = convexHull([...headPoly, ...wedge, ...arms.flatMap((m, j) => [m.rect(s0[j])[0], m.rect(s0[j])[3]])]);
+          let moved = false;
+          arms.forEach((m, j) => {
+            while (s0[j] < m.L - 6 && polygonArea(clipPolygon(ensureCCW(m.rect(s0[j])), ensureCCW(H))) > 0.3) {
+              s0[j] += 0.25;
+              moved = true;
+            }
+          });
+          if (!moved) break;
+        }
+        const ok = arms.every((m, j) => m.L - s0[j] >= 6 && polygonArea(clipPolygon(ensureCCW(m.rect(s0[j])), ensureCCW(H))) <= 0.3);
+        if (process.env.DBG_K) console.log('H', ok, s0, arms.map((m) => m.L.toFixed(1)), (polygonArea(H) / A0).toFixed(2), inZone(H), dSet);
+        if (ok && polygonArea(H) <= 1.8 * A0 && inZone(H)) {
+          const houses = rest.houses.map((h, i) => {
+            const j = arms.findIndex((m) => m.i === i);
+            if (j < 0) return h;
+            const m = arms[j];
+            const q = m.rect(s0[j]);
+            const pts = [...h.points];
+            pts[m.k] = add(m.p0, mul(m.u, s0[j]));
+            return { ...h, points: pts, bars: [q], area: polygonArea(q) };
+          });
+          options.push({ poly: ensureCCW(H), rest: { ...rest, houses } });
+        }
+      }
+      // (2) bis an die Stirnen gefüllt, die Arme abgezogen
+      const near = rects.flatMap((r) => r.filter((v) => polygonDistance([v], headPoly) < 4));
+      const res = polygonClipping.difference([ring(ensureCCW(convexHull([...headPoly, ...near])))], ...rects.map((r) => [ring(ensureCCW(r))]));
+      const g = res.map((pg) => pg[0].slice(0, -1).map(([x, y]) => ({ x, y }))).sort((u, v) => polygonArea(v) - polygonArea(u))[0];
+      if (g && g.length >= 3 && polygonArea(g) >= 0.7 * A0 && polygonArea(g) <= 1.6 * A0 && inZone(g)) options.push({ poly: ensureCCW(g), rest });
+    }
+    options.push({ poly: headPoly, rest });
+  }
+  // der Kopf ohne die Abstandsflächen seiner Arme: sie stehen noch nicht, er wird allein gesetzt
+  let headRes: ZoneResult | null = null;
+  let restPick = rest;
+  for (const o of options) {
+    headRes = solitaireZone({ zone, genZone: zone, inputs: headInputs, global, frame, rng: hrng, variation: 0, rules, existing, alignPolys, obstacles: [], trees, T: polygonArea(o.poly) * headH.floors, gradRng, forms: 'polygon', maxBuilds: 1, bare: true, polygons: [o.poly] });
+    if (process.env.DBG_K) console.log('opt', o.poly.length, polygonArea(o.poly).toFixed(0), !!headRes);
+    if (headRes) {
+      restPick = o.rest;
+      break;
+    }
+  }
+  if (!headRes) return null;
+  const heads = headRes.objects.filter((o): o is Building => o.type === 'building');
+  if (heads.length !== 1) return null;
+  const gHead = zoneGfa(headRes);
+  const solid = buildingSolid(heads[0]);
+  if (!solid) return null;
+  const toLocal = (p: V): V => rotate(sub(p, frame.position), -frame.rotation);
+  const hid = heads[0].id;
+  const headLocal: SetbackBuilding = { id: hid, ...(touch.size ? { complex: hid } : {}), parts: solid.parts.map((q) => ({ ...q, quad: q.quad.map(toLocal) })) };
+  if (touch.size) heads[0].properties = { ...heads[0].properties, complexId: hid } as Building['properties'];
+  const headExtra: HeadExtra = { buildings: heads, unitAreas: headRes.head?.unitAreas ?? [], quads: headRes.head?.quads ?? [] };
+  const restInputs = { ...inputs, targetFloorAreaRatio: Math.max(0.2, (T - gHead) / zoneArea) };
+  ensembleVariantPick = restPick;
+  ensembleHead = { id: hid, touch };
+  const rows = generateZoneCore(polyLocal, restInputs, global, frame, rng, [...existing, headLocal], alignPolys, heightRefs, variation, gradRng, trees, undefined, headExtra);
+  if (!rows.objects.some((o) => o.type === 'building')) return null;
+  return {
+    objects: [...headRes.objects, ...rows.objects],
+    messages: [
+      { message: `Urban design variant: a polygonal head building with ${headH.floors} storeys and ${rest.houses.length} building(s) of the ensemble.` },
+      ...rows.messages.filter((m) => !/target FAR/.test(m.message)),
+      ...(Math.abs(gHead + zoneGfa(rows) - T) / Math.max(1, T) > 0.03 ? [{ message: `With the head building the zone reaches a FAR of ${((gHead + zoneGfa(rows)) / zoneArea).toFixed(2)} (target ${inputs.targetFloorAreaRatio.toFixed(2)}).` }] : []),
+    ],
+    ok: true,
+  };
+}
 
 /** Prüflauf der Ensemble-Suche (Dok. 121 §9 E1–E3, R4): erhält je Zone die Rollen und die besten Ensembles als Umrisse */
 type EnsembleSink = (zone: V[], r: EnsembleResult, generator: { score: number; detail: Record<string, number>; buildings: SiteBuilding[] }) => void;
@@ -1934,6 +2095,10 @@ function generateZoneCore(
   const fromEnsemble = ensembleVariantPick ? ensembleLayout(ensembleVariantPick, cfg, inputs, north, depth.slab) : null;
   ensembleComplex.clear();
   fromEnsemble?.groups.forEach((g, i) => g >= 0 && ensembleComplex.set(String(i), `ensemble-${g}`));
+  // an den Kopf stoßende Häuser (und ihre Gruppe) gehören zum Komplex des Kopfs
+  const headGroups = new Set(ensembleHead ? [...ensembleHead.touch].map((i) => fromEnsemble?.groups[i] ?? -1).filter((g) => g >= 0) : []);
+  const toHead = (i: number) => !!ensembleHead && (ensembleHead.touch.has(i) || headGroups.has(fromEnsemble?.groups[i] ?? -1));
+  if (ensembleHead && fromEnsemble) fromEnsemble.layout.buildings.forEach((_, i) => toHead(i) && ensembleComplex.set(String(i), ensembleHead!.id));
   let picked = fromEnsemble ? fromEnsemble.layout : choose(allowed, noneSelected);
   if (picked === 'empty' && !noneSelected) {
     const all = new Set<Shape>(['point', 'slab', 'L', 'U', 'O']);
@@ -2036,6 +2201,11 @@ function generateZoneCore(
     fromEnsemble.groups.forEach((g, i) => { if (g >= 0 && !firstOf.has(g)) firstOf.set(g, ids[i]); });
     fromEnsemble.groups.forEach((g, i) => g >= 0 && ensembleComplex.set(ids[i], firstOf.get(g)!));
     fromEnsemble.groups.forEach((g, i) => g >= 0 && ensembleComplex.set(String(i), firstOf.get(g)!));
+    fromEnsemble.layout.buildings.forEach((_, i) => {
+      if (!toHead(i)) return;
+      ensembleComplex.set(ids[i], ensembleHead!.id);
+      ensembleComplex.set(String(i), ensembleHead!.id);
+    });
   }
   // height accent (Hochpunkt): per click with probability = strength; without variation only from strength 0.5 on
   const strength = Math.max(0, Math.min(1, inputs.heightAccent ?? 0));

@@ -8,8 +8,9 @@
  *
  * Alles in Zonenkoordinaten. Der Aufrufer setzt den Lagekontext mit `withSite`.
  */
-import { add, clipPolygon, dist, distPointSegment, dot, ensureCCW, interiorAngle, mul, pointInPolygon, polygonArea, polygonDistance, polygonInside, sub, type V } from './geometry.js';
+import { add, clipPolygon, dist, distPointSegment, dot, ensureCCW, interiorAngle, mul, norm, pointInPolygon, polygonArea, polygonDistance, polygonInside, sub, type V } from './geometry.js';
 import { distToPolygonBoundary, insetPolygon } from './geometry.js';
+import polygonClipping from 'polygon-clipping';
 import { freeIntervals, type SolitaireTree } from './solitaer.js';
 import { FREE, siteSpace, siteTerms, spaceBound, type SiteBuilding, type SiteContext } from './siteRules.js';
 
@@ -218,6 +219,44 @@ function wallRects(q: V[], d: number): V[][] {
     const o = { x: (e.y / L) * d, y: (-e.x / L) * d };
     return [a, b, add(b, o), add(a, o)];
   });
+}
+
+/**
+ * Anbau zulässig (HBO § 6 Abs. 3 u. ä.): die Abstandsflächen zweier Wände verschiedener Häuser eines Komplexes überdecken sich nur,
+ * wenn die Wände mehr als 75° zueinander stehen; Wände, vor denen (0,5 m) ein anderes Haus steht, sind innen (Brandwand)
+ */
+function convexHull(pts: V[]): V[] {
+  const P = [...pts].sort((a, b) => a.x - b.x || a.y - b.y);
+  if (P.length < 3) return P;
+  const cr = (o: V, a: V, b: V) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const lo: V[] = [], up: V[] = [];
+  for (const p of P) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 1e-9) lo.pop(); lo.push(p); }
+  for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 1e-9) up.pop(); up.push(p); }
+  return [...lo.slice(0, -1), ...up.slice(0, -1)];
+}
+
+function boxesMeet(p: V[], q: V[]): boolean {
+  let ax0 = Infinity, ax1 = -Infinity, ay0 = Infinity, ay1 = -Infinity, bx0 = Infinity, bx1 = -Infinity, by0 = Infinity, by1 = -Infinity;
+  for (const v of p) { ax0 = Math.min(ax0, v.x); ax1 = Math.max(ax1, v.x); ay0 = Math.min(ay0, v.y); ay1 = Math.max(ay1, v.y); }
+  for (const v of q) { bx0 = Math.min(bx0, v.x); bx1 = Math.max(bx1, v.x); by0 = Math.min(by0, v.y); by1 = Math.max(by1, v.y); }
+  return ax0 < bx1 && bx0 < ax1 && ay0 < by1 && by0 < ay1;
+}
+
+function joinLegal(bodies: { q: V[]; d: number }[]): boolean {
+  const cos75 = Math.cos((75 * Math.PI) / 180);
+  const walls = bodies.flatMap((b, i) =>
+    wallRects(b.q, b.d)
+      .map((r) => ({ i, r, u: norm(sub(r[1], r[0])), m: add(mul(add(r[0], r[1]), 0.5), mul(norm(sub(r[3], r[0])), 0.5)) }))
+      .filter((w) => !bodies.some((o, j) => j !== w.i && pointInPolygon(w.m, ensureCCW(o.q)))),
+  );
+  for (let a = 0; a < walls.length; a++)
+    for (let b = a + 1; b < walls.length; b++) {
+      const A = walls[a], B = walls[b];
+      if (A.i === B.i || Math.abs(dot(A.u, B.u)) < cos75) continue;
+      if (!boxesMeet(A.r, B.r)) continue;
+      if (polygonArea(clipPolygon(ensureCCW(A.r), ensureCCW(B.r))) > 0.5) return false;
+    }
+  return true;
 }
 
 function barRect(deg: number, t: number, w: number, s0: number, s1: number): V[] {
@@ -663,7 +702,7 @@ function headArmFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: num
       const a = ensureCCW(raw);
       if (!q.every((p) => pointInPolygon(p, a) || distToPolygonBoundary(p, a) < 0.3)) continue;
       // Arme: je Straße an der Spitze ein Riegel in der Flucht, vom Kopf weg
-      const arms: { deg: number; t: number; w: number; s0: number; dir: number; max: number; id: number; ea: number; eb: number }[] = [];
+      const arms: { deg: number; t: number; w: number; s0: number; dir: number; max: number; id: number; ea: number; eb: number; fb: number }[] = [];
       for (const [ei, e] of inp.site.edges.entries()) {
         if (e.kind !== 'street' || dist(e.a, head.at!) + dist(e.b, head.at!) > e.length + 60) continue;
         const deg = e.dirDeg, w = depthFor(inp, deg), dA = dirOf(deg), nA = nrmOf(deg);
@@ -706,24 +745,56 @@ function headArmFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: num
         }
         const s0 = dir < 0 ? Math.min(ea, eb) : Math.max(ea, eb);
         const max = dir < 0 ? s0 - Math.min(...ss) - 0.1 : Math.max(...ss) - s0 - 0.1;
-        if (max >= SLAB_MIN) arms.push({ deg, t, w, s0, dir, max, id: ei, ea, eb });
+        if (max >= SLAB_MIN) arms.push({ deg, t, w, s0, dir, max, id: ei, ea, eb, fb });
       }
       // die kurze Straße zwischen zwei Armen fasst der Kopf selbst: die zwei längsten Arme
       arms.sort((m, n) => n.max - m.max).splice(2);
       if (arms.length !== 2) continue;
       const need = (inp.target - hArea * fH) / f;
+      // spitzer Winkel zwischen den Armen (Wände ≤ 75°, HBO § 6 Abs. 3): ihre Abstandsflächen überdeckten sich im Keil vor dem Kopf –
+      // dann baut nur ein Arm an, der andere steht frei, so weit vom Kopf und vom ersten Arm, dass sich die Flächen nicht treffen
+      const acute = Math.abs(Math.cos(((arms[0].deg - arms[1].deg) * Math.PI) / 180)) > Math.cos((75 * Math.PI) / 180);
+      const d = inp.setback(H(inp, f)), dH = inp.setback(H(inp, fH));
+      // Anbau mit gerader Stirn (rechteckig wie im Generator): der Kopf wächst bis an die Stirn und an der inneren Ecke ein Stück
+      // rechtwinklig vom Arm weg (Innenecke 90°, HBO § 6 Abs. 3) – je Anbau die kleinste Erweiterung, die zulässig ist
+      const ca = a.reduce((s0, p) => add(s0, mul(p, 1 / a.length)), { x: 0, y: 0 });
+      const joint = (attached: number[], kx: number): V[] => {
+        const pts: V[] = [...q];
+        for (const k of attached) {
+          const m = arms[k], dA = dirOf(m.deg), nA = nrmOf(m.deg);
+          const P = (sv: number, tv: number) => add(mul(dA, sv), mul(nA, tv));
+          const ta = m.t - m.w / 2, tb = m.t + m.w / 2;
+          const inner = Math.abs(dot(ca, nA) - ta) < Math.abs(dot(ca, nA) - tb) ? ta : tb;
+          const outer = inner === ta ? tb : ta;
+          pts.push(P(m.fb, outer), P(m.fb, inner), P(m.fb, inner + Math.sign(inner - outer) * kx));
+        }
+        return ensureCCW(convexHull(pts));
+      };
+      for (const freeK of acute ? [1, 0] : [-1]) {
+      // die kleinste zulässige Erweiterung des Kopfs genügt
+      const found = out.length;
+      for (const kx of [0, 3, 6, 9]) {
+      if (out.length > found) break;
       for (const r of [0.5, 0.35, 0.65]) {
-        const needA = need;
+        const attached = freeK === -1 ? [0, 1] : [1 - freeK];
+        let q2 = joint(attached, kx);
+        const hA2 = polygonArea(q2);
+        if (hA2 > 1.5 * hArea || !q2.every((p) => pointInPolygon(p, a) || distToPolygonBoundary(p, a) < 0.3)) continue;
+        const needA = (inp.target - hA2 * fH) / f;
         let L = [needA * r / arms[0].w, needA * (1 - r) / arms[1].w];
         if (L.some((l, k) => l < SLAB_MIN || l > arms[k].max)) continue;
+        let shift = 0;
         const mk = (L: number[]) =>
           arms.map((m, k) => {
             const dA = dirOf(m.deg), nA = nrmOf(m.deg);
             const P = (sv: number, tv: number) => add(mul(dA, sv), mul(nA, tv));
-            const far = m.s0 + m.dir * L[k];
+            const free = k === freeK;
+            const s0 = free ? m.s0 + m.dir * shift : m.fb;
+            const ea = s0, eb = s0;
+            const far = s0 + m.dir * L[k];
             const ta = m.t - m.w / 2, tb = m.t + m.w / 2;
             // Stirn am Kopf (ea, eb), gerades Ende draußen; gegen den Uhrzeigersinn geordnet wie barRect
-            return m.dir < 0 ? [P(far, ta), P(m.ea, ta), P(m.eb, tb), P(far, tb)] : [P(m.ea, ta), P(far, ta), P(far, tb), P(m.eb, tb)];
+            return m.dir < 0 ? [P(far, ta), P(ea, ta), P(eb, tb), P(far, tb)] : [P(ea, ta), P(far, ta), P(far, tb), P(eb, tb)];
           });
         // schräge Stirn: Fläche weicht vom Rechteck ab – Längen einmal nachführen
         let bars = mk(L);
@@ -731,10 +802,30 @@ function headArmFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: num
         L = [L[0] - over * r, L[1] - over * (1 - r)];
         if (L.some((l) => l < SLAB_MIN)) continue;
         bars = mk(L);
-        if (!bars.every((b) => polygonInside(b, a, 0.2)) || polygonDistance(bars[0], bars[1]) < 1 || bars.some((b) => polygonArea(clipPolygon(ensureCCW(b), ensureCCW(q))) > 1)) continue;
+        if (freeK >= 0) {
+          // frei: so weit vom Kopf (und vom angebauten Arm), dass sich die Abstandsflächen nicht treffen
+          const room = arms[freeK].max - L[freeK];
+          const clear = () => polygonDistance(bars[freeK], q2) >= d + dH && polygonDistance(bars[freeK], bars[1 - freeK]) >= 2 * d;
+          while (shift <= room && !clear()) {
+            shift += 1;
+            bars = mk(L);
+          }
+          if (shift > room) continue;
+        }
+        // angebaute Arme: die Ecke an der Fuge nicht spitz (Abstandsflächen im Komplex)
+        // die Hülle kann über die Ecke eines Arms greifen: Arme abziehen (größtes Stück)
+        if (attached.some((k) => polygonArea(clipPolygon(ensureCCW(bars[k]), q2)) > 0.3)) {
+          const ring = (pp: V[]) => [...pp.map((v) => [v.x, v.y] as [number, number]), [pp[0].x, pp[0].y] as [number, number]];
+          const res = polygonClipping.difference([ring(q2)], ...attached.map((k) => [ring(ensureCCW(bars[k]))]));
+          const g = res.map((pg) => pg[0].slice(0, -1).map(([x, y]) => ({ x, y }))).sort((u, v) => polygonArea(v) - polygonArea(u))[0];
+          if (!g || g.length < 3) continue;
+          q2 = ensureCCW(g);
+        }
+        if (!bars.every((b) => polygonInside(b, a, 0.2)) || polygonDistance(bars[0], bars[1]) < 1 || bars.some((b) => polygonArea(clipPolygon(ensureCCW(b), ensureCCW(q2))) > 1)) continue;
         if (bars.some((b) => inp.trees.some((tr) => pointInPolygon(tr, b)))) continue;
-        const c = q.reduce((s0, p) => add(s0, mul(p, 1 / q.length)), { x: 0, y: 0 });
-        const houses: EnsembleHouse[] = [{ kind: 'polygon', bars: [q], points: [c], area: hArea, role: head, floors: fH }];
+        if (!joinLegal([{ q: q2, d: dH }, ...bars.filter((_, k) => k !== freeK).map((b) => ({ q: b, d }))])) continue;
+        const c = q2.reduce((s0, p) => add(s0, mul(p, 1 / q2.length)), { x: 0, y: 0 });
+        const houses: EnsembleHouse[] = [{ kind: 'polygon', bars: [q2], points: [c], area: hA2, role: head, floors: fH }];
         bars.forEach((b, k) => {
           const m = arms[k];
           const e = inp.site.edges[m.id];
@@ -742,6 +833,8 @@ function headArmFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: num
         });
         const gfa = houses.reduce((t, h) => t + h.area * h.floors, 0);
         if (Math.abs(gfa - inp.target) <= inp.target * TARGET_SOFT) out.push({ houses, gfa });
+      }
+      }
       }
     }
   }

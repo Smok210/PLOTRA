@@ -694,7 +694,8 @@ export function checkSetbacks(
   const groupOf = new Map(buildings.map((b) => [b.id, b.group ?? b.id]));
   const sameBuilding = (x: string, y: string) => x === y || (groupOf.get(x) ?? x) === (groupOf.get(y) ?? y);
   // Teile eines Gebäudekomplexes (complex, ohne mergeComplexes übergeben) gelten wie Flügel desselben Gebäudes
-  const complexOf = new Map(buildings.map((b) => [b.id, b.complex ?? b.id]));
+  // auch Bestand mit Komplex (Kopf einer Ensemble-Variante, an den neue Arme stoßen, 15.12.2026)
+  const complexOf = new Map([...buildings, ...existing.filter((b) => b.complex)].map((b) => [b.id, b.complex ?? b.id]));
   const oneBody = (x: string, y: string) => x === y || (complexOf.has(x) && complexOf.get(x) === complexOf.get(y));
   const cosExempt = Math.cos((rules.exemptAngleDeg * Math.PI) / 180);
   const plots = new Map<string, SetbackPlot | null>();
@@ -716,11 +717,12 @@ export function checkSetbacks(
     } else areas.push(a);
   }
   // Brandwand im Komplex: eine Wand, vor der (0,5 m) ein anderer Teil desselben Komplexes steht, ist innen
+  const bodies = [...buildings, ...existing.filter((b) => b.complex)];
   if (buildings.some((b) => b.complex))
     for (let i = areas.length - 1; i >= 0; i--) {
       const a = areas[i];
       const m = add(mul(add(a.polygon[0], a.polygon[1]), 0.5), mul(a.normal, 0.5));
-      if (buildings.some((b) => oneBody(b.id, a.buildingId) && b.parts.some((p) => pointInPolygon(m, p.quad)))) {
+      if (bodies.some((b) => oneBody(b.id, a.buildingId) && b.parts.some((p) => pointInPolygon(m, p.quad)))) {
         a.notes = ['boundary'];
         exempt.push(a);
         areas.splice(i, 1);
@@ -802,15 +804,27 @@ export function checkSetbacks(
     const plotsUsed = [...new Set(buildings.map((b) => plotFor(b.id)).filter((p): p is SetbackPlot => !!p))];
     // Grenzbebauung: a neighbour's wall on our neighbour edge (firewall) throws no area onto our plot
     const onOurBoundary = (e: SetbackArea) => plotsUsed.some((p) => (boundaryOk(p) ? onEdgeInto(e, p) : !!edgesOf(p)?.length && onEdgeInto(e, p, 0.8, edgesOf(p))));
+    // Brandwand des Bestands an einen Teil seines Komplexes (Kopf mit Armen): innen
+    const innerWall = (e: SetbackArea) => {
+      if (!complexOf.has(e.buildingId)) return false;
+      const m = add(mul(add(e.polygon[0], e.polygon[1]), 0.5), mul(e.normal, 0.5));
+      return buildings.some((b) => oneBody(b.id, e.buildingId) && b.parts.some((p) => pointInPolygon(m, p.quad)));
+    };
     context = setbackAreas(existing, rules).filter(
       (e) =>
         !onOurBoundary(e) &&
+        !innerWall(e) &&
         (plotsUsed.some((p) => overlapArea(e.polygon, p.polygon) > tolArea) ||
           areas.some((a) => overlapArea(a.polygon, e.polygon) > tolArea) ||
           buildings.some((b) => b.parts.some((p) => overlapArea(e.polygon, p.quad) > tolArea))),
     );
     for (const e of context) {
       for (const a of areas) {
+        if (oneBody(a.buildingId, e.buildingId)) {
+          // Wände desselben Komplexes über Eck (> 75°) dürfen sich überdecken
+          const da = norm(sub(a.polygon[1], a.polygon[0])), de = norm(sub(e.polygon[1], e.polygon[0]));
+          if (Math.abs(dot(da, de)) < cosExempt || dot(a.normal, e.normal) > 0.9) continue;
+        }
         const ov = overlapArea(a.polygon, e.polygon);
         if (ov > tolArea) {
           for (const X of [a, e]) if (!X.issues.includes('overlap')) X.issues.push('overlap');
@@ -820,6 +834,7 @@ export function checkSetbacks(
       }
       for (const b of buildings)
         for (const p of b.parts) {
+          if (oneBody(b.id, e.buildingId) && Math.abs(dot(norm(sub(e.polygon[1], e.polygon[0])), norm(sub(p.quad[1], p.quad[0])))) < cosExempt) continue;
           const ov = overlapArea(e.polygon, p.quad);
           if (ov > tolArea) {
             if (!e.issues.includes('building')) e.issues.push('building');
