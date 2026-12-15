@@ -36,6 +36,9 @@ describe('Parkhaus, Technik und Hallen mit Grundriss', () => {
             expect(spots, 'Stellplätze').toBeGreaterThan(area / 34);
             expect(l.rooms.some((r) => r.name === 'Treppenhaus')).toBe(true);
             expect(l.doors.some((d) => d.kind === 'treppenhaus')).toBe(true);
+            // Rettungsweg: jeder Platz höchstens 35 m Luftlinie vom nächsten Treppenhaus
+            const cs = l.rooms.filter((r) => r.name === 'Treppenhaus').map((r) => ({ x: r.ring.reduce((t, p) => t + p.x, 0) / 4, y: r.ring.reduce((t, p) => t + p.y, 0) / 4 }));
+            for (const m of l.furniture) expect(Math.min(...cs.map((c) => Math.hypot(c.x - m.at.x, c.y - m.at.y))), 'Rettungsweg').toBeLessThan(35);
           } else {
             expect(l.rooms.length).toBeGreaterThanOrEqual(small ? 1 : 2);
             if (!small && (kind === 'logistics' || kind === 'production')) for (const k of ['Büro', 'WC', 'Sozialraum']) expect(l.rooms.some((r) => r.name === k), k).toBe(true);

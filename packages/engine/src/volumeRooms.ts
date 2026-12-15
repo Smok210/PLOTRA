@@ -66,11 +66,25 @@ function parkingDeck(poly: readonly V[], floor: number, floors: number): OfficeL
     let q: V[] | null = null;
     for (let s = 0; s <= 12 && !q; s += 0.25) { const t = f.rect(c0[0] + sx * s, c0[1] + sx * s, c0[2], c0[3]); if (inside(t, P)) q = t; }
     if (!q) continue;
-    if (cores.length && Math.hypot(centroidOf(q).x - centroidOf(cores[0]!).x, centroidOf(q).y - centroidOf(cores[0]!).y) < 30) continue;
+    if (cores.some((o) => Math.hypot(centroidOf(q!).x - centroidOf(o).x, centroidOf(q!).y - centroidOf(o).y) < 30)) continue;
     cores.push(q);
-    if (cores.length >= (L > 40 ? 2 : 1)) break;
+    if (cores.length >= (L > 40 ? (D > 40 ? 4 : 2) : 1)) break;
   }
   if (!cores.length) return null;
+  // langes Deck (Rettungsweg ≤ 30 m zum Treppenraum, MGarVO § 15): weitere Treppenhäuser an der Längswand, höchstens 55 m auseinander
+  if (L > 50) {
+    const n = Math.ceil(L / 50) - 1;
+    for (let k = 1; k <= n; k++) {
+      const xc = x0 + (L * k) / (n + 1);
+      const sides: [number, number][] = [[y0, y0 + CORE.d], [y1 - CORE.d, y1]];
+      // tiefe Decks (über 40 m): an beiden Längswänden, sonst abwechselnd
+      const pick = D > 40 ? sides : k % 2 ? sides.slice(0, 1) : sides.slice(1);
+      for (const [c, d] of pick) {
+        const q = f.rect(xc - CORE.w / 2, xc + CORE.w / 2, c, d);
+        if (inside(q, P)) cores.push(q);
+      }
+    }
+  }
   // Rampe an der Längsseite in der Mitte (jedes Deck außer einem eingeschossigen)
   // Rampe: der Garagenlöser liest die erste Kante als Stirnseite; beide Fahrrichtungen und beide Längsseiten probieren, die mit den
   // meisten Plätzen gilt (ohne passende Lage: Deck ohne Rampe, Zufahrt von außen)
@@ -80,17 +94,18 @@ function parkingDeck(poly: readonly V[], floor: number, floors: number): OfficeL
     for (const [c, d] of [[y1 - RAMP.w, y1], [y0, y0 + RAMP.w]] as const) {
       const q = f.rect(xm - RAMP.l / 2, xm + RAMP.l / 2, c, d);
       if (!inside(q, P)) continue;
-      cands.push([q[3]!, q[0]!, q[1]!, q[2]!], [q[1]!, q[2]!, q[3]!, q[0]!], [q[0]!, q[3]!, q[2]!, q[1]!], [q[2]!, q[1]!, q[0]!, q[3]!]);
+      cands.push([q[3]!, q[0]!, q[1]!, q[2]!], [q[1]!, q[2]!, q[3]!, q[0]!]);
     }
   }
+  // Rechenzeit (Deck 120 × 60 m: 5–7 s je Lauf): bis 3.000 m² gilt die Rampenlage mit den meisten Plätzen, darüber die erste mit Plätzen
+  const quick = polygonArea(P) > 3000;
   let ramp: V[] | null = null;
-  let lay = garageLayout([...P], cores, null, SPOT);
-  let bestN = -1;
+  let lay: ReturnType<typeof garageLayout> | null = null;
   for (const q of cands) {
     const l = garageLayout([...P], cores, q, SPOT);
-    if (l.spots.length > bestN) { bestN = l.spots.length; ramp = q; lay = l; }
+    if (l.spots.length > 0 && (!lay || l.spots.length > lay.spots.length)) { ramp = q; lay = l; if (quick) break; }
   }
-  if (cands.length && bestN <= 0) { ramp = null; lay = garageLayout([...P], cores, null, SPOT); }
+  if (!lay) lay = garageLayout([...P], cores, null, SPOT);
   const rooms: OfficeRoom[] = [];
   const doors: OfficeDoor[] = [];
   const furniture: OfficeFurniture[] = [];
