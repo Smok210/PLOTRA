@@ -11,7 +11,7 @@
 import { add, clipPolygon, dist, distPointSegment, dot, ensureCCW, interiorAngle, mul, norm, pointInPolygon, polygonArea, polygonDistance, polygonInside, sub, type V } from './geometry.js';
 import { distToPolygonBoundary, insetPolygon } from './geometry.js';
 import polygonClipping from 'polygon-clipping';
-import { segmentRun } from './segmentation.js';
+import { segmentRun, type SegBlock } from './segmentation.js';
 import { mitredParts } from './layout.js';
 import { DEFAULT_BLOCK_PLAN_CONFIG } from './defaults.js';
 import { freeIntervals, type SolitaireTree } from './solitaer.js';
@@ -1318,7 +1318,15 @@ function segmentable(h: EnsembleHouse): boolean {
     const pts = h.points;
     const closed = pts.length > 3 && dist(pts[0], pts[pts.length - 1]) < 0.6;
     const run = closed ? pts.slice(0, -1) : pts;
-    ok = !!(segmentRun(run, closed, w, DEFAULT_BLOCK_PLAN_CONFIG)?.length || segmentRun(run, closed, w, DEFAULT_BLOCK_PLAN_CONFIG, undefined, { keepEnds: true })?.length);
+    // wie ensembleLayout: gehaltene Länge (keepEnds), solange kein Abschnitt über 40 % gedehnt wird, sonst die normale Teilung –
+    // die kürzt Schenkel an freien Enden (Winkel 21 + 18 m bei 12 m Tiefe: nur der Eckabschnitt 14 + 12,5 m, ein Drittel weniger
+    // Fläche, Prüfstand „klein“ 15.12.2026); verliert sie mehr als 8 % der Länge, gilt das Haus als nicht so baubar
+    const len = (q: V[]) => q.slice(1).reduce((t, p, i) => t + dist(p, q[i]), 0);
+    const plain = segmentRun(run, closed, w, DEFAULT_BLOCK_PLAN_CONFIG);
+    const kept = segmentRun(run, closed, w, DEFAULT_BLOCK_PLAN_CONFIG, undefined, { keepEnds: true });
+    const longest = (bs: SegBlock[]) => Math.max(...bs.map((bl) => len(bl.centerline)));
+    const blocks = kept?.length && (!plain?.length || (kept.length >= plain.length && longest(kept) <= longest(plain) * 1.4 + 0.5)) ? kept : plain;
+    ok = !!blocks?.length && (closed || blocks.reduce((t, bl) => t + len(bl.centerline), 0) >= 0.92 * len(run));
     if (segCache.size > 20000) segCache.clear();
     segCache.set(key, ok);
   }

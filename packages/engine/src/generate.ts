@@ -1560,6 +1560,9 @@ function ensembleLayout(e: Ensemble, cfg: GlobalInputs['blockPlanConfig'], input
     const longest = (bs: SegBlock[]) => Math.max(...bs.map((bl) => polylineLength(bl.centerline)));
     const blocks = kept && (!plain || (kept.length >= plain.length && longest(kept) <= longest(plain) * 1.4 + 0.5)) ? kept : plain;
     if (!blocks?.length) return null;
+    // kürzt die Teilung das Haus um mehr als 8 % (Schenkel an freien Enden, Winkel 21 + 18 m → Eckabschnitt 14 + 12,5 m), baut der
+    // Generator die Variante nicht verstümmelt, sondern fällt auf die eigene Suche zurück (Ensemble: segmentable, 15.12.2026)
+    if (!closed && blocks.reduce((t, bl) => t + polylineLength(bl.centerline), 0) < 0.92 * polylineLength(run)) return null;
     const shape: Shape = r.point ? 'point' : closed ? 'O' : pts.length === 2 ? 'slab' : pts.length === 3 ? 'L' : 'U';
     buildings.push(makeBuilding(shape, pts, closed, r.width, blocks));
     floors.push(r.floors);
