@@ -3205,6 +3205,10 @@ export function centralCoreFootprint(b: Building, fp: Footprint | undefined): Fo
   if (fl.length < 2) return null;
   if (q.length >= 5) return compactCoreFootprint(q, fl);
   if (q.length !== 4) return null;
+  // schiefes Viereck (Drachen, Trapez – Zufallsprüfung 16.12.2026: zwei Riegel planten 34 %): wie ein kompaktes Vieleck. Büro erst ab
+  // 750 m²: kleinere Vierecke trugen als Großraum ohne Ring mehr Plätze (634 m²: 39 statt 26)
+  const quadArea = Math.abs(q.reduce((t, p, i) => t + p.x * q[(i + 1) % 4]!.y - q[(i + 1) % 4]!.x * p.y, 0) / 2);
+  if ((quadArea >= 750 || !fl.slice(1).every((f) => !!officeSpec(f.functionId)?.workplaces)) && q.some((p, i) => { const a = { x: q[(i + 1) % 4]!.x - p.x, y: q[(i + 1) % 4]!.y - p.y }, c = { x: q[(i + 3) % 4]!.x - p.x, y: q[(i + 3) % 4]!.y - p.y }; return Math.abs(a.x * c.x + a.y * c.y) > 0.2 * Math.hypot(a.x, a.y) * Math.hypot(c.x, c.y); })) return compactCoreFootprint(q, fl);
   const top = fl.slice(0, -1).reduce((t, f) => t + f.height, 0);
   if (top <= 22 + 1e-6) return null;
   const office = fl.slice(1).every((f) => !!officeSpec(f.functionId));

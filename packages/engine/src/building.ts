@@ -453,7 +453,8 @@ function centralCoreRing(spec: BuildingSpec): V[] | null {
   if (!(spec.properties as { centralCore?: boolean } | undefined)?.centralCore) return null;
   const pts = spec.points;
   // kompaktes Vieleck (generate.compactCoreFootprint): Kern = größtes Rechteck im inneren Vieleck, mindestens 7 m
-  if (pts.length > 5 && dist(pts[0]!, pts[pts.length - 1]!) < 1e-3 && !spec.widths?.some((x) => Math.abs(x - spec.width) > 1e-6)) {
+  const skewQuad = pts.length === 5 && [0, 1, 2, 3].some((i) => { const a = sub(pts[(i + 1) % 4]!, pts[i]!), b = sub(pts[(i + 3) % 4]!, pts[i]!); return Math.abs(a.x * b.x + a.y * b.y) > 0.2 * Math.hypot(a.x, a.y) * Math.hypot(b.x, b.y); });
+  if ((pts.length > 5 || skewQuad) && dist(pts[0]!, pts[pts.length - 1]!) < 1e-3 && !spec.widths?.some((x) => Math.abs(x - spec.width) > 1e-6)) {
     const inner = insetPolygon(pts.slice(0, -1), spec.width / 2);
     return inner ? innerCoreRect(inner.polygon, 7) : null;
   }
@@ -1180,7 +1181,8 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
   });
   if (k8 && blocks.length) {
     // Vieleck-Zentralkern: der Zwischenraum zwischen Kern und Ring-Innenseite ist Flur (Vorraum am Kern)
-    const innerRing = spec.points.length > 5 ? insetPolygon(spec.points.slice(0, -1), spec.width / 2)?.polygon.map(rel) ?? null : null;
+    const skewQuad = spec.points.length === 5 && [0, 1, 2, 3].some((i) => { const a = sub(spec.points[(i + 1) % 4]!, spec.points[i]!), b = sub(spec.points[(i + 3) % 4]!, spec.points[i]!); return Math.abs(a.x * b.x + a.y * b.y) > 0.2 * Math.hypot(a.x, a.y) * Math.hypot(b.x, b.y); });
+    const innerRing = spec.points.length > 5 || skewQuad ? insetPolygon(spec.points.slice(0, -1), spec.width / 2)?.polygon.map(rel) ?? null : null;
     meshDatas.push(...centralCoreMeshes(k8.map(rel), spec, blocks[0]!.numberOfFloors, innerRing));
   }
   const building: Building = {
