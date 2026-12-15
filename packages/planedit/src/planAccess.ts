@@ -11,7 +11,7 @@ import { fpModelToBuilding, type PtM } from './floorPlanDto.js';
 import type { PlanEditResult, PlanIssue } from './planEdit.js';
 import type { PlanOp } from './planEditTypes.js';
 
-export type AccessIssueCode = 'BF-ZIMMER' | 'BF-WC';
+export type AccessIssueCode = 'BF-ZIMMER' | 'BF-WC' | 'ASR-FLAECHE';
 
 /** Anteil barrierefreier Zimmer je Geschoss (MBeVO § 12) */
 export const BF_ROOM_SHARE = 0.1;
@@ -23,6 +23,7 @@ export const BF_BATH_WIDTH = 2.2;
 export const BF_WC_WIDTH = 2.15;
 export const BF_WC_AREA = 4.5;
 
+const ASR_FIRST_M2 = 8, ASR_NEXT_M2 = 6;
 const OFFICE_TYPES: ReadonlySet<string> = new Set(['BUERO', 'KOMBIZONE', 'BESPRECHUNG', 'TEEKUECHE', 'COPY']);
 
 function inRing(p: PtM, ring: readonly PtM[]): boolean {
@@ -55,7 +56,8 @@ const ROOM_OPS = (o: PlanOp) => o.op.startsWith('wall.') || o.op === 'node.move'
 
 export function checkAccessibility(res: PlanEditResult, ops: readonly PlanOp[]): PlanIssue[] {
   const parts = res.parts;
-  if (!parts || !ops.some(ROOM_OPS)) return [];
+  const roomOps = ops.some(ROOM_OPS), furnOps = ops.some((o) => o.op.startsWith('furniture.'));
+  if (!parts || (!roomOps && !furnOps)) return [];
   const polys = res.variant.units.flatMap((u) => u.rooms).filter((r) => r.polygon.length >= 3);
   const out: PlanIssue[] = [];
   for (const part of parts) {
@@ -64,6 +66,17 @@ export function checkAccessibility(res: PlanEditResult, ops: readonly PlanOp[]):
       const c = fpModelToBuilding(part.frame, r.at);
       return polys.find((x) => x.type === r.type && inRing(c, x.polygon))?.polygon ?? null;
     };
+    // Büro: Grundfläche je Arbeitsplatz (ASR A1.2: 8 m² für den ersten, 6 m² für jeden weiteren Arbeitsplatz im Raum)
+    for (const r of part.rooms) {
+      if (r.type !== 'BUERO') continue;
+      const n = part.furniture.filter((f) => f.roomId === r.id && f.type === 'schreibtisch').length;
+      const need = n > 0 ? ASR_FIRST_M2 + (n - 1) * ASR_NEXT_M2 : 0;
+      if (n > 0 && r.areaM2 < need - 0.05) {
+        const params = { n, a: Math.round(r.areaM2 * 10) / 10, need };
+        out.push({ id: r.id, code: 'ASR-FLAECHE', severity: 'hint', message_de: `${params.a} m² für ${n} Arbeitsplätze – nach ASR A1.2 sind ${need} m² nötig (8 m² + 6 m² je weiteren Platz).`, text: '{a} m² for {n} workplaces – ASR A1.2 needs {need} m² (8 m² plus 6 m² for each further workplace).', params });
+      }
+    }
+    if (!roomOps) continue;
     // Hotel und Wohnheim
     const byUnit = new Map<string, (typeof part.rooms)[number][]>();
     for (const r of part.rooms) if (r.unitId) byUnit.set(r.unitId, [...(byUnit.get(r.unitId) ?? []), r]);

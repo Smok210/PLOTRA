@@ -12,7 +12,7 @@ import { officeBlockLayouts, type OfficeFitOut, type OfficeLayout, type OfficeRo
 import { lodgingBlockLayouts } from '@plotra/engine/lodgingRooms';
 import type { ProgramPlanResult } from '@plotra/engine/programPlan';
 import { derivedKey } from './derivedKey';
-import type { FpDraw, FpModel, FpModelDoor, FpModelFurniture, FpModelRoom, FpModelWall, FpModelWindow, FpUnit, FpVariant, PtM } from './floorPlanDto';
+import type { FpDraw, FpFinding, FpModel, FpModelDoor, FpModelFurniture, FpModelRoom, FpModelWall, FpModelWindow, FpUnit, FpVariant, PtM } from './floorPlanDto';
 import { faceSeed, graphAndFaces, type Face } from '../planGraph/faces';
 import { furnitureShapes } from './planFurniture';
 import type { BuildingObject } from '../types';
@@ -213,6 +213,15 @@ export function officeVariant(lay: OfficeLayout, block: number, buildingKey: str
   // Umriss = äußerer Rand aller Flächen (nicht das achsparallele Rechteck um die Wände: das deckte bei Winkeln und gedrehten
   // Abschnitten Nachbarabschnitte weiß ab)
   const outline: PtM[] = ring(outerRing(rs.map((r) => r.f.axis as Pt[])));
+  // Kennzahlen und ASR-Befunde aus dem Generator (Parität Wohnen: Planblatt zeigt Fläche, Einheiten und Befunde, nicht 0 / „A“)
+  const nuf = Math.round(units.reduce((t, u) => t + u.woflvM2, 0) * 100) / 100;
+  const bgf = Math.round(Math.abs(outline.reduce((t, p, i) => { const q = outline[(i + 1) % outline.length]!; return t + p.x * q.y - q.x * p.y; }, 0)) / 2 * 100) / 100;
+  const findings: FpFinding[] = lay.findings.map((f) => {
+    const id = rs.find((r) => r.k === f.room);
+    const refs = id ? [roomOf.get(id)!] : [];
+    const [title, message, hard] = OFFICE_FINDING[f.kind] ?? [String(f.kind), String(f.kind), false];
+    return { severity: hard ? 'hard' : 'warning', category: f.kind === 'noAccess' || f.kind === 'unitNoCore' ? 'law' : 'norm', title, message, refs };
+  });
   return {
     key: derivedKey(`buero:${buildingKey}:${block}`, model),
     rank: 1,
@@ -227,13 +236,22 @@ export function officeVariant(lay: OfficeLayout, block: number, buildingKey: str
     shafts: [],
     circulation: [],
     drawing,
-    metrics: { bgfM2: 0, wohnflaecheM2: 0, effizienz: 0, wohnungen: 0, mix: {} },
-    grade: 'A',
-    findings: [],
-    conform: true,
+    metrics: { bgfM2: bgf, wohnflaecheM2: nuf, effizienz: bgf > 0 ? Math.round((nuf / bgf) * 1000) / 1000 : 0, wohnungen: units.length, mix: {} },
+    grade: findings.some((f) => f.severity === 'hard') ? 'C' : findings.length ? 'B' : 'A',
+    findings,
+    conform: !findings.some((f) => f.severity === 'hard'),
     model: [model]
   };
 }
+
+/** Befunde der Büroplanung (ASR A1.2, A3.4, MBO § 36): Titel, Text, harter Befund */
+const OFFICE_FINDING: Record<OfficeLayout['findings'][number]['kind'], [string, string, boolean]> = {
+  noSight: ['Sichtverbindung fehlt', 'Arbeitsraum ohne Fenster nach außen (ASR A3.4).', false],
+  asrArea: ['Grundfläche zu klein', 'Weniger als 8 m² für den ersten und 6 m² für jeden weiteren Arbeitsplatz (ASR A1.2).', false],
+  asrMove: ['Bewegungsfläche zu klein', 'Am Arbeitsplatz fehlen 1,50 m² Bewegungsfläche mit 1,00 m Tiefe (ASR A1.2).', false],
+  noAccess: ['Raum nicht erreichbar', 'Der Raum hat keinen Zugang vom Flur.', true],
+  unitNoCore: ['Kein Treppenraum', 'Die Mieteinheit erreicht keinen Treppenraum über einen notwendigen Flur (MBO § 36).', true]
+};
 
 const cache = new WeakMap<object, Map<string, { blockIndex: number; variant: FpVariant }[] | null>>();
 const progCache = new WeakMap<ProgramPlanResult, Map<string, { blockIndex: number; variant: FpVariant }[] | null>>();

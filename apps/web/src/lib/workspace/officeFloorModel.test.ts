@@ -239,3 +239,78 @@ describe('Barrierefreiheit nach der Bearbeitung', () => {
     expect(tested).toBeGreaterThan(0);
   });
 });
+
+describe('Editor-Automatik im Bürogeschoss (Parität Wohnen)', () => {
+  it('Automatik lässt Schreibtische, Sitzgruppen, Empfang und Pantry stehen', async () => {
+    const { autoFinish } = await import('@plotra/planedit/planComplete');
+    const b = regen(P([[0, 0], [60, 0], [60, 20], [0, 20]]));
+    const kept = new Map<string, number>();
+    for (const { variant } of officePlansOf(b, 1)!) {
+      const md = parseFpModel(variant)![0]!;
+      for (const r of md.rooms) {
+        const furn = md.furniture.filter((f) => f.roomId === r.id && ['schreibtisch', 'sitzgruppe', 'bartresen', 'kuechenzeile', 'esstisch'].includes(f.type));
+        if (!furn.length || furn.every((f) => kept.has(`${f.type}@${r.type}`))) continue;
+        // Raum zählt als bearbeitet: vorher Nebenraum, jetzt wieder seine Art
+        const prev = [{ op: 'room.set' as const, id: r.id, type: 'NEBENRAUM' }];
+        const next = [{ op: 'room.set' as const, id: r.id, type: r.type }];
+        let n = 0;
+        const ops = autoFinish(variant, prev, next, { newId: (q) => `${q}-t${n++}`, labelOf: (t) => t });
+        const removed = new Set(ops.filter((o) => o.op === 'furniture.remove').map((o) => (o as { id: string }).id));
+        for (const f of furn) {
+          expect(removed.has(f.id), `${f.type} in ${r.type}`).toBe(false);
+          kept.set(`${f.type}@${r.type}`, (kept.get(`${f.type}@${r.type}`) ?? 0) + 1);
+        }
+      }
+    }
+    console.log([...kept.keys()].join(', '));
+    expect([...kept.keys()].some((k) => k.startsWith('schreibtisch@BUERO'))).toBe(true);
+  }, 120_000);
+});
+
+describe('Belichtung im Bürogeschoss (ASR A3.4)', () => {
+  it('berechnete Büroräume sind belichtet; Fenster entfernt → Befund dunkel', async () => {
+    const { roomDaylight } = await import('@plotra/planedit/planOpening');
+    const { checkPlanEdit } = await import('./planEdit');
+    const b = regen(P([[0, 0], [60, 0], [60, 13.5], [0, 13.5]]));
+    let tested = 0;
+    for (const { variant } of officePlansOf(b, 1)!) {
+      const md = parseFpModel(variant)![0]!;
+      const offices = md.rooms.filter((r) => r.type === 'BUERO');
+      for (const r of offices) expect(roomDaylight(md as never, r.id).ratio, `Büro ${r.id}`).toBeGreaterThanOrEqual(0.125 - 1e-6);
+      const r = offices[0];
+      if (!r) continue;
+      const wins = md.windows.filter((w) => w.roomId === r.id);
+      if (!wins.length) continue;
+      tested++;
+      const ops = wins.map((w) => ({ op: 'window.remove' as const, id: w.id }));
+      const codes = checkPlanEdit(applyPlanOps(variant, ops), ops).map((i) => i.code);
+      expect(codes.some((c) => c === 'RAUM-FENSTER' || c === 'RAUM-BELICHTUNG'), codes.join(',')).toBe(true);
+    }
+    expect(tested).toBeGreaterThan(0);
+  }, 120_000);
+});
+
+describe('ASR A1.2 im Editor', () => {
+  it('Generator-Büros ohne Flächenbefund; zusätzlicher Schreibtisch in kleinem Büro → ASR-FLAECHE', async () => {
+    const { checkPlanEdit } = await import('./planEdit');
+    const b = regen(P([[0, 0], [60, 0], [60, 13.5], [0, 13.5]]));
+    let tested = 0;
+    for (const { variant } of officePlansOf(b, 1)!) {
+      const md = parseFpModel(variant)![0]!;
+      const desk = md.furniture.find((f) => f.type === 'schreibtisch');
+      const room = desk ? md.rooms.find((r) => r.id === desk.roomId && r.type === 'BUERO') : null;
+      if (!desk || !room) continue;
+      const touch = [{ op: 'room.set' as const, id: room.id, label: 'Büro' }];
+      expect(checkPlanEdit(applyPlanOps(variant, touch), touch).filter((i) => i.code === 'ASR-FLAECHE'), 'Generator-Büro').toEqual([]);
+      const n = md.furniture.filter((f) => f.roomId === room.id && f.type === 'schreibtisch').length;
+      const more = Math.ceil((room.areaM2 - 8) / 6) + 2 - n;
+      const ops = Array.from({ length: Math.max(1, more) }, (_, k) => ({ op: 'furniture.add' as const, id: `asr${k}`, type: 'schreibtisch', w: desk.w, d: desk.d, t: desk.t, offset: desk.offset, rotation: desk.rotation, refWallId: desk.refWallId }));
+      const iss = checkPlanEdit(applyPlanOps(variant, ops as never), ops as never).filter((i) => i.code === 'ASR-FLAECHE');
+      expect(iss.length, `Büro ${room.areaM2} m² mit ${n + ops.length} Plätzen`).toBe(1);
+      tested++;
+      break;
+    }
+    expect(tested).toBe(1);
+  }, 120_000);
+});
+

@@ -242,7 +242,9 @@ export function completePlan(base: FpVariant, ops: readonly PlanOp[], opts: Comp
 
 const WET_ROOMS = new Set(['BAD', 'WC']);
 
-const KITCHEN_ROOMS = new Set(['KUECHE', 'WOHNKUECHE', 'WOHNEN', 'ESSEN']);
+const KITCHEN_ROOMS = new Set(['KUECHE', 'WOHNKUECHE', 'WOHNEN', 'ESSEN', 'TEEKUECHE', 'ZIMMER', 'GASTZIMMER']);
+// Büro und Beherbergung (Dok. 121): Arbeits- und Aufenthaltsräume, in denen Generator und Standardeinrichtung Tische und Sitzgruppen stellen
+const OFFICE_SEATING = ['BUERO', 'KOMBIZONE', 'BESPRECHUNG', 'FOYER', 'TEEKUECHE', 'SPEISEN', 'GRUPPENRAUM'];
 /** Raumarten, in denen ein Möbeltyp stehen darf (fehlt = überall) */
 const FURNITURE_ROOMS: Readonly<Record<string, ReadonlySet<string>>> = {
   wc: WET_ROOMS, waschtisch: WET_ROOMS, handwaschbecken: WET_ROOMS, dusche: WET_ROOMS, badewanne: WET_ROOMS,
@@ -250,12 +252,12 @@ const FURNITURE_ROOMS: Readonly<Record<string, ReadonlySet<string>>> = {
   kuechenzeile: KITCHEN_ROOMS, kochinsel: KITCHEN_ROOMS,
   'bett-einzel': new Set(['SCHLAFEN', 'ZIMMER', 'GASTZIMMER', 'WOHNEN']), 'bett-doppel': new Set(['SCHLAFEN', 'ZIMMER', 'GASTZIMMER', 'WOHNEN']),
   // Wohnmöbel nur in Wohn- und Aufenthaltsräumen (nach Tausch oder Versetzen stehen gebliebene Esstische im Schlafzimmer, Sofas im Abstellraum)
-  esstisch: new Set(['WOHNEN', 'ESSEN', 'WOHNKUECHE', 'KUECHE']),
+  esstisch: new Set(['WOHNEN', 'ESSEN', 'WOHNKUECHE', 'KUECHE', 'SPEISEN', 'TEEKUECHE', 'GRUPPENRAUM', 'BESPRECHUNG']),
   sofa: new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'ZIMMER']), sessel: new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'ZIMMER', 'SCHLAFEN', 'GASTZIMMER']),
   couchtisch: new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'ZIMMER']),
-  ecksofa: new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'ZIMMER']), sitzgruppe: new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'ZIMMER']),
-  bartresen: KITCHEN_ROOMS, nachttisch: new Set(['SCHLAFEN', 'ZIMMER', 'GASTZIMMER']),
-  schreibtisch: new Set(['ZIMMER', 'SCHLAFEN', 'GASTZIMMER', 'WOHNEN', 'WOHNKUECHE', 'ESSEN']),
+  ecksofa: new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'ZIMMER']), sitzgruppe: new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'ZIMMER', 'GASTZIMMER', ...OFFICE_SEATING]),
+  bartresen: new Set([...KITCHEN_ROOMS, 'FOYER', 'SPEISEN']), nachttisch: new Set(['SCHLAFEN', 'ZIMMER', 'GASTZIMMER']),
+  schreibtisch: new Set(['ZIMMER', 'SCHLAFEN', 'GASTZIMMER', 'WOHNEN', 'WOHNKUECHE', 'ESSEN', ...OFFICE_SEATING]),
   kleiderschrank: new Set(['SCHLAFEN', 'ZIMMER', 'GASTZIMMER', 'DIELE', 'FLUR', 'WOHNEN', 'ABSTELL'])
 };
 

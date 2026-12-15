@@ -31,8 +31,9 @@ export const DOOR_FRAME_M = 0.075;
  * packages/floorplan/src/data/state-profiles.json, windowAreaRatio). Die Server-Prüfung rechnet mit dem Landesprofil des Standorts.
  */
 export const WINDOW_RATIO = 0.125;
-/** Aufenthaltsräume (rules.json habitable; die Küche zählt nicht, sie darf mit Lüftung fensterlos sein) */
-export const HABITABLE = new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'SCHLAFEN', 'ZIMMER', 'GASTZIMMER']);
+/** Aufenthaltsräume (rules.json habitable; die Küche zählt nicht, sie darf mit Lüftung fensterlos sein). Büro: Arbeitsraum mit
+ *  Sichtverbindung nach außen (ASR A3.4); Kombizone (innen) und Besprechung (kein Dauerarbeitsplatz) nicht */
+export const HABITABLE = new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'SCHLAFEN', 'ZIMMER', 'GASTZIMMER', 'BUERO']);
 
 export type OpeningOp = Extract<PlanOp, { op: 'window.move' | 'window.resize' | 'window.add' | 'window.remove' | 'window.set' | 'door.set' | 'door.rehost' }>;
 const OPENING_OPS = new Set(['window.move', 'window.resize', 'window.add', 'window.remove', 'window.set', 'door.set', 'door.rehost']);
