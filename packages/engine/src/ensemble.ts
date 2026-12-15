@@ -450,10 +450,12 @@ function blockFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: numbe
       const m = mul(add(p, q), 0.5), dg = (Math.atan2(q.y - p.y, q.x - p.x) * 180) / Math.PI;
       return inp.site.edges.some((e) => e.kind === 'street' && distPointSegment(m, e.a, e.b) < d + 3 && Math.abs(norm180(dg) - norm180(e.dirDeg)) % 180 < 5);
     };
+    // Straßenblock (Jury 15.12.2026, lang-quer): beide Enden einer langen Straßenkante, nach hinten offen
+    for (const i of cs) if (isCorner[(i + 1) % n] && dist(a[i], a[(i + 1) % n]) > 2 * SLAB_MAX && onStreet(a[i], a[(i + 1) % n])) runs.push([i, (i + 1) % n]);
     // kürzen: alle Schenkel gleich, oder nur die abseits der Straßen (Straßenecke bleibt fest, der Block öffnet sich nach hinten)
     for (const run of runs) for (const open of [0.75, 1]) for (const keepStreet of [false, true]) for (const midGap of [Math.max(G, H(inp, f) + 1), 0]) {
-      // geschlossen nur ab 4 G. und an mindestens zwei Straßen (Jury 15.12.2026: sonst vorstädtisch bzw. offene Winkel besser)
-      if (!midGap && (f < 4 || run.filter((i) => onStreet(a[i], a[(i + 1) % n])).length + (onStreet(a[(run[0] - 1 + n) % n], a[run[0]]) ? 1 : 0) < 2)) continue;
+      // geschlossen nur ab 4 G. und an mindestens zwei Straßen (Straßenblock aus zwei Ecken: an seiner einen Straße) (Jury 15.12.2026: sonst vorstädtisch bzw. offene Winkel besser)
+      if (!midGap && run.length > 2 && (f < 4 || run.filter((i) => onStreet(a[i], a[(i + 1) % n])).length + (onStreet(a[(run[0] - 1 + n) % n], a[run[0]]) ? 1 : 0) < 2)) continue;
       const build = (scale: number): { houses: EnsembleHouse[]; gfa: number } | null => {
         const houses: EnsembleHouse[] = [];
         for (const i of run) {

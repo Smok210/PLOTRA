@@ -127,6 +127,9 @@ const CELL = 2;
 /** Rand des Rasters um die Zone (m) */
 const RASTER_MARGIN = 8;
 export const FREE = 1, BLOCKED = 0, OUTSIDE = 2;
+/** außen, aber von einem Nachbarhaus gefasst (bis NB_FRAME hinter der Grenze): zählt für die Fassung eines Raums halb */
+export const FRAMED = 3;
+const NB_FRAME = 12;
 /** Nachbarn als Hindernisse für den Licht-Ersatz (C6): höchstens so weit (m) von der Zone */
 const SOLID_REACH = 40;
 /** Breitengrad, solange die Engine keinen kennt (Mitte Deutschlands) */
@@ -436,6 +439,22 @@ function buildSiteContext(inp: SiteContextInput): SiteContext {
         freeCells++;
       }
     }
+  }
+  // Rand vor Nachbarhäusern (Jury 15.12.2026, lang-quer): ein Hof, der sich zum Nachbarn öffnet, ist dort gefasst
+  // je Nachbar nur die Zellen in seinem um NB_FRAME erweiterten Rahmen
+  for (const nb of inp.neighbours) {
+    if (nb.polygon.length < 3) continue;
+    let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+    for (const p of nb.polygon) { bx0 = Math.min(bx0, p.x); by0 = Math.min(by0, p.y); bx1 = Math.max(bx1, p.x); by1 = Math.max(by1, p.y); }
+    const i0 = Math.max(0, Math.floor((bx0 - NB_FRAME - x0) / CELL)), i1 = Math.min(nx - 1, Math.floor((bx1 + NB_FRAME - x0) / CELL));
+    const j0 = Math.max(0, Math.floor((by0 - NB_FRAME - y0) / CELL)), j1 = Math.min(ny - 1, Math.floor((by1 + NB_FRAME - y0) / CELL));
+    for (let j = j0; j <= j1; j++)
+      for (let i = i0; i <= i1; i++) {
+        const k = j * nx + i;
+        if (free[k] !== OUTSIDE) continue;
+        const c = { x: x0 + (i + 0.5) * CELL, y: y0 + (j + 0.5) * CELL };
+        if (pointInPolygon(c, nb.polygon) || distToPolygonBoundary(c, nb.polygon) <= NB_FRAME) free[k] = FRAMED;
+      }
   }
   const raster: SiteRaster = { x0, y0, nx, ny, cell: CELL, free, freeCells };
 
@@ -1241,7 +1260,7 @@ function spaceGeom(r: SiteRaster, buildings: readonly SiteBuilding[]): SpaceGeom
   seen.fill(0, 0, N);
   const stack = buf('stack', N);
   // Kern der Hauptfläche auch fern vom Zonenrand: Streifen am Rand sind Vorzone bzw. Abstandsfläche, sie verbinden nichts
-  const D0 = chamfer(g, nx, ny, cell, (v) => v === BLOCKED || v === OUTSIDE, buf('d0', N));
+  const D0 = chamfer(g, nx, ny, cell, (v) => v === BLOCKED || v === OUTSIDE || v === FRAMED, buf('d0', N));
   const isCore = (k: number) => g[k] === FREE && D0[k] >= EDGE_CORE;
   let coreAll = 0;
   for (let k = 0; k < N; k++) if (isCore(k)) coreAll++;
@@ -1362,10 +1381,10 @@ function roomsOf(g: Uint8Array, D: Float32Array, nx: number, ny: number, cell: n
     const i = k % nx, j = (k / nx) | 0;
     e.n++;
     // Rand des Raums: an Häusern (gefasst) oder am Zonenrand (offen)
-    if (i > 0) { const v = g[k - 1]; if (v === BLOCKED) e.b++; else if (v === OUTSIDE) e.o++; }
-    if (i < nx - 1) { const v = g[k + 1]; if (v === BLOCKED) e.b++; else if (v === OUTSIDE) e.o++; }
-    if (j > 0) { const v = g[k - nx]; if (v === BLOCKED) e.b++; else if (v === OUTSIDE) e.o++; }
-    if (j < ny - 1) { const v = g[k + nx]; if (v === BLOCKED) e.b++; else if (v === OUTSIDE) e.o++; }
+    if (i > 0) { const v = g[k - 1]; if (v === BLOCKED) e.b++; else if (v === OUTSIDE) e.o++; else if (v === FRAMED) { e.b += 0.5; e.o += 0.5; } }
+    if (i < nx - 1) { const v = g[k + 1]; if (v === BLOCKED) e.b++; else if (v === OUTSIDE) e.o++; else if (v === FRAMED) { e.b += 0.5; e.o += 0.5; } }
+    if (j > 0) { const v = g[k - nx]; if (v === BLOCKED) e.b++; else if (v === OUTSIDE) e.o++; else if (v === FRAMED) { e.b += 0.5; e.o += 0.5; } }
+    if (j < ny - 1) { const v = g[k + nx]; if (v === BLOCKED) e.b++; else if (v === OUTSIDE) e.o++; else if (v === FRAMED) { e.b += 0.5; e.o += 0.5; } }
     if (i < e.lo[j]) e.lo[j] = i;
     if (i > e.hi[j]) e.hi[j] = i;
   }
