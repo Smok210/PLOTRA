@@ -896,19 +896,28 @@ export function freiraumPlan(
         fuge = { w: wF, d: D };
         // Köpfe an der Fuge: öffentliches EG auf ganzer Haustiefe zum Platz (Städtebaujury A: „Kopfbau mit Café, Kita, Gemeinschaftsraum fasst den Adressplatz“)
         (['Café', 'Kita'] as const).forEach((name, i) => { const sg = i ? 1 : -1; heads.push({ c: { x: base.x + (dd / 2) * nn.x + sg * (wF / 2 + 4) * t.x, y: base.y + (dd / 2) * nn.y + sg * (wF / 2 + 4) * t.y }, t, n: nn, d: dd, name }); });
-        {
-          const u0 = wF / 2 + 3, u1 = wF / 2 + 21, v0 = dd + 1, v1 = dd + 23;
+        /* Kita-Garten hinter dem Kita-Kopf; steht dort ein Flügel, auf der anderen Seite der Fuge (Café und Kita tauschen) */
+        for (const sg of [1, -1]) {
+          if (kitaG) break;
+          const ts = { x: sg * t.x, y: sg * t.y };
+          const u0 = wF / 2 + 3, v0 = dd + 1;
+          let u1 = wF / 2 + 21, v1 = dd + 23;
+          /* der Garten endet vor den Häusern (u-foermig: das Rechteck lag halb im Nachbarflügel) */
+          const hitB = (uA: number, uB: number, vA: number, vB: number) => { for (let uu = uA; uu <= uB; uu += 0.5) for (let vv = vA; vv <= vB; vv += 0.5) if (built({ x: base.x + vv * nn.x + uu * ts.x, y: base.y + vv * nn.y + uu * ts.y })) return true; return false; };
+          while (u1 - u0 > 12 && hitB(u0, u1 + 1, v0, v1)) u1 -= 1;
+          while (v1 - v0 > 12 && hitB(u0, u1 + 1, v0, v1 + 1)) v1 -= 1;
           let m2 = 0;
-          const inR = (p: P) => { const a = (p.x - base.x) * nn.x + (p.y - base.y) * nn.y, b = (p.x - base.x) * t.x + (p.y - base.y) * t.y; return a >= v0 - 3 && a <= v1 + 3 && b >= u0 - 3 && b <= u1 + 3; };
+          const inR = (p: P) => { const a = (p.x - base.x) * nn.x + (p.y - base.y) * nn.y, b = (p.x - base.x) * ts.x + (p.y - base.y) * ts.y; return a >= v0 - 3 && a <= v1 + 3 && b >= u0 - 3 && b <= u1 + 3; };
           const pathHit = ideaPaths.some((pa) => pa.pts.some(inR)) || paths.some((pa) => pa.some(inR));
           for (let k = 0; k < N && !pathHit; k++) {
             if (g[k] !== 1) continue;
-            const p = at(k), a = (p.x - base.x) * nn.x + (p.y - base.y) * nn.y, b = (p.x - base.x) * t.x + (p.y - base.y) * t.y;
+            const p = at(k), a = (p.x - base.x) * nn.x + (p.y - base.y) * nn.y, b = (p.x - base.x) * ts.x + (p.y - base.y) * ts.y;
             if (a >= v0 && a <= v1 && b >= u0 && b <= u1 && !axis[k] && !reserve[k]) { reserve[k] = 1; noSwale[k] = 1; kitaCell[k] = 1; m2 += cell * cell; }
           }
           if (m2 >= 200) {
-            kitaG = { q: [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(([u, v]) => ({ x: base.x + v * nn.x + u * t.x, y: base.y + v * nn.y + u * t.y })), m2 };
+            kitaG = { q: [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(([u, v]) => ({ x: base.x + v * nn.x + u * ts.x, y: base.y + v * nn.y + u * ts.y })), m2 };
             for (const arr of [ideaTrees, obstTrees]) for (let i = arr.length - 1; i >= 0; i--) { const k = cellOf(arr[i]); if (k >= 0 && kitaCell[k]) arr.splice(i, 1); }
+            if (sg < 0) heads.forEach((hd) => { if (hd.name === 'Café' || hd.name === 'Kita') hd.name = hd.name === 'Café' ? 'Kita' : 'Café'; });
           } else kitaCell.fill(0);
         }
         address = { x: base.x + (D / 2) * nn.x, y: base.y + (D / 2) * nn.y };
