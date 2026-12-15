@@ -36,7 +36,13 @@ export const RESIZABLE: Readonly<Record<string, { min: number; step: number }>> 
   badewanne: { min: 1.4, step: 0.1 },
   waschtisch: { min: 0.4, step: 0.1 },
   handwaschbecken: { min: 0.35, step: 0.05 },
-  wc: { min: 0.35, step: 0.05 }
+  wc: { min: 0.35, step: 0.05 },
+  // Büro (Dok. 121): Besprechungstisch, Stehtisch, Kopierer, Fokusbox, Urinal
+  konferenztisch: { min: 1.2, step: 0.2 },
+  stehtisch: { min: 0.6, step: 0.1 },
+  kopierer: { min: 0.5, step: 0.1 },
+  fokusbox: { min: 0.9, step: 0.1 },
+  urinal: { min: 0.35, step: 0.05 }
 };
 /** Möbel, die vor einem niedrigen Fenster enden (Arbeitsplatte, hohe Schränke); Betten, Sofas, Tische dürfen davor stehen */
 const STOP_AT_LOW_WINDOW = new Set(['kuechenzeile', 'kochinsel', 'kleiderschrank', 'einbauschrank', 'regal', 'bartresen']);

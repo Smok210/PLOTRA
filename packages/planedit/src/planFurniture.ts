@@ -277,8 +277,15 @@ export function furnitureShapes(type: string, w: number, d: number, joins?: Shap
     }
     case 'stehtisch':
       out.length = 0;
-      out.push(circle(0, d / 2, Math.min(w, d) / 2, 20));
-      for (let k = 0; k < 3; k++) { const a = (2 * Math.PI * k) / 3 + Math.PI / 2; out.push(circle(Math.cos(a) * (Math.min(w, d) / 2 + 0.25), d / 2 + Math.sin(a) * (Math.min(w, d) / 2 + 0.25), 0.17, 12)); }
+      {
+        // Hocker ringsum nur, wenn sie im Möbelmaß Platz haben (Tisch ≥ Ø 0,40 m); sonst nur die Tischplatte
+        const R = Math.min(w, d) / 2, tr = R - 0.42;
+        if (tr < 0.2) out.push(circle(0, d / 2, R, 20));
+        else {
+          out.push(circle(0, d / 2, tr, 20));
+          for (let k = 0; k < 3; k++) { const a = (2 * Math.PI * k) / 3 + Math.PI / 2; out.push(circle(Math.cos(a) * (tr + 0.25), d / 2 + Math.sin(a) * (tr + 0.25), 0.17, 12)); }
+        }
+      }
       break;
     case 'konferenztisch': {
       // Besprechungstisch mit Stühlen ringsum (auch an den Kopfenden ab 1,80 m Länge)

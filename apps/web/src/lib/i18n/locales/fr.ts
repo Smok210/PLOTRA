@@ -5975,5 +5975,8 @@ const dict: Record<string, string> = {
   "{n} workplaces without a view to the outside (ASR A3.4)": "{n} postes sans vue sur l’extérieur (ASR A3.4)",
   "{n} rooms without access from the corridor": "{n} pièces sans accès depuis le couloir",
   "{n} tenant units without direct stair access": "{n} lots locatifs sans accès direct à l’escalier",
+  "No barrier-free room in this section ({total} rooms; at least 10 % need a bathroom ≥ 2.20 m wide).": "Aucune chambre accessible dans cette section ({total} chambres ; au moins 10 % doivent avoir une salle d’eau ≥ 2,20 m de large).",
+  "Only {p} % barrier-free rooms in this section (at least 10 % per floor).": "Seulement {p} % de chambres accessibles dans cette section (au moins 10 % par étage).",
+  "No barrier-free WC in this section (at least 2.15 m clear width, 1.50 × 1.50 m turning space).": "Aucun WC accessible dans cette section (largeur libre d’au moins 2,15 m, aire de rotation 1,50 × 1,50 m).",
 };
 export default dict;

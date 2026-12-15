@@ -16,6 +16,7 @@ import { opFailure, restoreOpFailure } from './planGraph/ops.js';
 import { applyOpeningOp, checkOpenings, isOpeningOp, lightRoomsOf, markLightRoom, mergeOpeningOps, type OpeningIssueCode } from './planOpening.js';
 import { applyBalconyOp, finishBalconies, isBalconyOp } from './planBalcony.js';
 import { checkFacades, type FacadeIssueCode } from './planFacade.js';
+import { checkAccessibility, type AccessIssueCode } from './planAccess.js';
 import { adjustOpenings, openingState, slideDoors, turnDoors, type OpeningState, type PlanAdjustment as OpeningAdjustment } from './planAdjust.js';
 import { carryFurniture, carryState, newHits, obstacles, type CarryState } from './planCarry.js';
 import { clearDoorSwings, doorFit, doorTriggered, relocateBlocked, swingClear } from './planFit.js';
@@ -60,7 +61,7 @@ export interface PlanEditResult {
 
 export interface PlanIssue {
   id: string;
-  code: 'MOEBEL-AUSSERHALB' | 'TUER-PFEILER' | 'TUER-AUSSERHALB' | 'RAUM-ZUGANG' | 'RAUM-DURCHGANG' | OpeningIssueCode | FacadeIssueCode | ClearanceCode;
+  code: 'MOEBEL-AUSSERHALB' | 'TUER-PFEILER' | 'TUER-AUSSERHALB' | 'RAUM-ZUGANG' | 'RAUM-DURCHGANG' | OpeningIssueCode | FacadeIssueCode | ClearanceCode | AccessIssueCode;
   message_de: string;
   /** Hinweis (zwischen Mindest- und Empfehlungswert) statt Fehler; fehlt = Fehler */
   severity?: 'error' | 'hint';
@@ -1275,6 +1276,8 @@ export function checkPlanEdit(res: PlanEditResult, ops: readonly PlanOp[], opts:
   out.push(...checkOpenings(res, ops, out));
   // Fassaden: Schlafraumfenster zur Galerie, Rettungsfenster je Wohnung (planFacade.ts)
   out.push(...checkFacades(res, ops, { state: opts.state ?? null }, out));
+  // Barrierefreiheit: BF-Zimmerquote (Hotel, Wohnheim) und BF-WC (Büro) nach Raumänderungen (planAccess.ts)
+  out.push(...checkAccessibility(res, ops));
   return out;
 }
 

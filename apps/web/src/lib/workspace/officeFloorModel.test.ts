@@ -193,3 +193,49 @@ describe('Abschnittsnummern der Büro-Bearbeitung', () => {
     expect(eg.map(officeSourceBlock)).toEqual(og1.map(officeSourceBlock));
   });
 });
+
+// Barrierefreiheit nach der Bearbeitung (16.12.2026, planAccess.ts): berechneter Plan ohne Befund, nach Umwidmen der BF-Bäder Befund
+describe('Barrierefreiheit nach der Bearbeitung', () => {
+  it('Hotel: BF-Zimmer entfernt → Befund BF-ZIMMER', async () => {
+    const { checkPlanEdit, applyPlanOps: apply } = await import('./planEdit');
+    const { minWidth } = await import('@plotra/planedit/planAccess');
+    const b = regen(P([[0, 0], [90, 0], [90, 16.5], [0, 16.5]]), 'hotel');
+    let tested = 0;
+    for (const { variant } of officePlansOf(b, 1)!) {
+      const md = parseFpModel(variant)![0]!;
+      const guests = md.rooms.filter((r) => r.type === 'GASTZIMMER');
+      const polys = variant.units.flatMap((u) => u.rooms).filter((r) => r.type === 'BAD');
+      const bfBaths = md.rooms.filter((r) => r.type === 'BAD' && polys.some((p) => p.areaM2 > 0 && Math.abs(p.areaM2 - r.areaM2) < 0.05 && minWidth(p.polygon) >= 2.18));
+      if (guests.length - bfBaths.length < 8 || !bfBaths.length) continue;
+      tested++;
+      // nur umbenennen (Raumänderung, Quote bleibt): kein Befund
+      const keep = apply(variant, [{ op: 'room.set', id: guests[0]!.id, label: 'Zimmer 1' }]);
+      expect(checkPlanEdit(keep, [{ op: 'room.set', id: guests[0]!.id, label: 'Zimmer 1' }]).filter((i) => i.code === 'BF-ZIMMER')).toEqual([]);
+      // die barrierefreien Bäder werden Nebenräume: kein BF-Zimmer mehr im Abschnitt
+      const ops = bfBaths.map((r) => ({ op: 'room.set' as const, id: r.id, type: 'NEBENRAUM' }));
+      const res = apply(variant, ops);
+      const iss = checkPlanEdit(res, ops).filter((i) => i.code === 'BF-ZIMMER');
+      expect(iss.length).toBe(1);
+      expect(iss[0]!.severity).toBeUndefined();
+    }
+    expect(tested).toBeGreaterThan(0);
+  });
+  it('Büro: barrierefreies WC umgewidmet → Befund BF-WC', async () => {
+    const { checkPlanEdit, applyPlanOps: apply } = await import('./planEdit');
+    const b = regen(P([[0, 0], [60, 0], [60, 13.5], [0, 13.5]]));
+    let tested = 0;
+    for (const { variant } of officePlansOf(b, 1)!) {
+      const md = parseFpModel(variant)![0]!;
+      const wcs = md.rooms.filter((r) => r.type === 'WC');
+      if (!wcs.length) continue;
+      tested++;
+      const ren = [{ op: 'room.set' as const, id: wcs[0]!.id, label: 'WC' }];
+      expect(checkPlanEdit(apply(variant, ren), ren).filter((i) => i.code === 'BF-WC'), 'berechneter Kern hat ein BF-WC').toEqual([]);
+      const big = wcs.filter((r) => r.areaM2 >= 4.4);
+      const ops = big.map((r) => ({ op: 'room.set' as const, id: r.id, type: 'NEBENRAUM' }));
+      if (ops.length === wcs.length) continue;
+      expect(checkPlanEdit(apply(variant, ops), ops).filter((i) => i.code === 'BF-WC').length).toBe(1);
+    }
+    expect(tested).toBeGreaterThan(0);
+  });
+});
