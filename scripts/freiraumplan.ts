@@ -516,10 +516,40 @@ export function freiraumPlan(
     // kleiner Hof: ein gemeinsamer Garten – Beete, ein langer Tisch, Kleinkinderspiel; keine Mulde in der Mitte
     ideaTitle = 'Gartenhof';
     let n = 0;
-    for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 5 && dE[k] >= 2 && sunH[k] >= 2) { const p = at(k); if (beds.every((b) => Math.hypot(b.x - p.x, b.y - p.y) >= 4.5) && n < 14) { beds.push(p); reserve[k] = 1; n++; } }
+    for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 5 && dE[k] >= 2 && sunH[k] >= 2) { const p = at(k); if (beds.every((b) => Math.hypot(b.x - p.x, b.y - p.y) >= 4.5) && n < Math.max(14, Math.ceil((0.3 * mSp.area) / 20))) { beds.push(p); reserve[k] = 1; noSwale[k] = 1; n++; } } // ≥ 30 % der Mitte (Jury B, Typregel Gartenhof)
     ideaLabels.push({ p: { x: mSp.centre.x, y: mSp.centre.y + 6 }, t: 'Gemeinschaftsgarten' });
     ideaText.push(`Der Hof ist mit ${fmt0(mSp.area)} m² zu klein für Weite – er wird ein gemeinsamer Nutzgarten: ${n} Hochbeete, ein langer Tisch, Kleinkinderspiel.`);
     ideaText.push('Die Hausgemeinschaft gärtnert zusammen; der Garten ersetzt den Abstandsrasen und gibt dem kleinen Ort eine eigene Nutzung.');
+  }
+  // Gemeinschaftsgarten im sonnigen Randraum (Jury B, Typregel Quartiersweg/Anger: „sonnige Randräume ab 300 m² als Gemeinschaftsgarten“)
+  let commGarden: { c: P; n: number; area: number } | null = null;
+  if (ideaKind !== 'gartenhof' && ideaKind !== 'kette' && mitteId !== undefined) {
+    let bestId = -1, bestSun = 0;
+    for (const [id, kd] of kindOf) {
+      if (kd !== 'rand' || sizes.get(id)! * cell * cell < 300) continue;
+      let sun = 0;
+      for (let k = 0; k < N; k++) if (label[k] === id && sunH[k] >= 2 && dB[k] >= 5 && dE[k] >= 2 && !reserve[k]) sun++;
+      if (sun * cell * cell >= 120 && sun > bestSun) { bestSun = sun; bestId = id; }
+    }
+    if (bestId >= 0) {
+      const ra = sizes.get(bestId)! * cell * cell;
+      const cap = Math.min(12, Math.max(4, Math.round((0.3 * ra) / 20)));
+      let n = 0, cx = 0, cy = 0;
+      // als ein Garten: Beete um den Schwerpunkt der sonnigen Fläche, nicht über den Randraum verstreut
+      const cand: number[] = [];
+      for (let k = 0; k < N; k++) if (label[k] === bestId && sunH[k] >= 2 && dB[k] >= 5 && dE[k] >= 2 && !reserve[k]) cand.push(k);
+      const mc = cand.reduce((t, k) => ({ x: t.x + at(k).x / cand.length, y: t.y + at(k).y / cand.length }), { x: 0, y: 0 });
+      const seed = at(cand.reduce((b, k) => (Math.hypot(at(k).x - mc.x, at(k).y - mc.y) < Math.hypot(at(b).x - mc.x, at(b).y - mc.y) ? k : b)));
+      cand.sort((a, b) => Math.hypot(at(a).x - seed.x, at(a).y - seed.y) - Math.hypot(at(b).x - seed.x, at(b).y - seed.y));
+      for (const k of cand) { if (n >= cap) break; const p = at(k); if (beds.every((b) => Math.hypot(b.x - p.x, b.y - p.y) >= 4.5)) { beds.push(p); n++; cx += p.x; cy += p.y; } }
+      if (n >= 4) {
+        const c = { x: cx / n, y: cy / n };
+        for (let k = 0; k < N; k++) if (label[k] === bestId && Math.hypot(at(k).x - c.x, at(k).y - c.y) < 9) { reserve[k] = 1; noSwale[k] = 1; }
+        for (let i = ideaTrees.length - 1; i >= 0; i--) if (Math.hypot(ideaTrees[i].x - c.x, ideaTrees[i].y - c.y) < 7) ideaTrees.splice(i, 1);
+        ideaLabels.push({ p: { x: c.x, y: c.y + 5 }, t: 'Gemeinschaftsgarten' });
+        commGarden = { c, n, area: ra };
+      } else beds.splice(beds.length - n, n);
+    }
   }
   if (ideaKind === 'kette' && mSp) {
     // Hofkette: die Mitte und die großen Randräume als Folge eigener Höfe, durch Wege verbunden
@@ -677,6 +707,7 @@ export function freiraumPlan(
     }
   }
   if (extras.length) ideaText.push(...extras);
+  if (commGarden) ideaText.push(`Der sonnige Randraum (${fmt0(commGarden.area)} m²) wird Gemeinschaftsgarten: ${commGarden.n} Hochbeete und ein Tisch – Nutzung statt Abstandsgrün.`);
   // Adressplatz (Jury B, Runde 3: „Quartiersbezug an den Rändern“): am Zugang der längsten erreichten Straße ein kleiner
   // gepflasterter Vorplatz mit zwei Bäumen und Bank – die Adresse des Ensembles; daneben Vorgärten vor den Straßenfassaden
   let address: P | null = null;
@@ -1015,6 +1046,15 @@ export function freiraumPlan(
       for (let k = hit; k >= 0; k = par3[k]) { pa.push(at(k)); for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const m = k + dj * nx + di; if (m >= 0 && m < N) net[m] = 1; } }
       if (pa.length > 2) hofWege.push(pa);
     }
+  }
+  // Feuerwehr geht vor: Beete auf Aufstellflächen entfallen; bleiben im Gemeinschaftsgarten unter 4, entfällt er
+  for (let i = beds.length - 1; i >= 0; i--) if (fireArea.some((a) => Math.abs(a.x - beds[i].x) < 8 && Math.abs(a.y - beds[i].y) < 5.5)) beds.splice(i, 1);
+  if (commGarden) {
+    const cg = commGarden as { c: P; n: number; area: number };
+    const left = beds.filter((b) => Math.hypot(b.x - cg.c.x, b.y - cg.c.y) < 16).length;
+    const ti = ideaText.findIndex((t) => t.includes('wird Gemeinschaftsgarten'));
+    if (left < 4) { for (let i = beds.length - 1; i >= 0; i--) if (Math.hypot(beds[i].x - cg.c.x, beds[i].y - cg.c.y) < 16) beds.splice(i, 1); if (ti >= 0) ideaText.splice(ti, 1); const li = ideaLabels.findIndex((l) => l.t === 'Gemeinschaftsgarten'); if (li >= 0) ideaLabels.splice(li, 1); }
+    else if (ti >= 0) ideaText[ti] = ideaText[ti].replace(`${cg.n} Hochbeete`, `${left} Hochbeete`);
   }
   // Bäume nicht auf Wegen, Zufahrten, Aufstellflächen, Gemeinschaftsfläche
   for (let i = trees.length - 1; i >= 0; i--) {
