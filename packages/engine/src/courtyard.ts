@@ -36,7 +36,7 @@ function simplify(P: V[], n: number): V[] {
 }
 
 /** Ring-Mittellinie (geschlossen, erster Punkt am Ende wiederholt) und Tiefe, oder null, wenn kein Hof von COURT_MIN entsteht */
-export function courtyardRing(poly: V[], o: { courtMin?: number } = {}): PolylineFootprint | null {
+export function courtyardRing(poly: V[], o: { courtMin?: number; depths?: readonly number[] } = {}): PolylineFootprint | null {
   const P0 = ensureCCW(poly);
   // kurze Kanten (Rundbau) zusammenfassen; Rundbau (Dok. 121 §17, 15.12.2026): Visvalingam lässt bei 24 Ecken ungleiche Schenkel
   // (< MIN_LEG) stehen – zweite Fassung mit gleichmäßig über den Umfang verteilten Ecken (regelmäßiges Achteck/Sechseck)
@@ -63,10 +63,10 @@ function evenly(P: V[], n: number): V[] {
   return out.sort((a, b) => a - b).map((i) => P[i]!);
 }
 
-function ringOf(P: V[], o: { courtMin?: number }): PolylineFootprint | null {
+function ringOf(P: V[], o: { courtMin?: number; depths?: readonly number[] }): PolylineFootprint | null {
   // Büro (Dok. 121, Lichthof 12–24 m): breiterer Hof; Mindesttiefe 11 m bleibt
   const courtMin = o.courtMin ?? COURT_MIN;
-  for (const d of DEPTHS) {
+  for (const d of o.depths ?? DEPTHS) {
     // Hof: Umriss um d nach innen; mindestens courtMin breit (um weitere courtMin/2 versetzt besteht er noch)
     const court = insetPolygon(P, d);
     if (!court || court.polygon.length < 3 || !insetPolygon(court.polygon, courtMin / 2)) continue;

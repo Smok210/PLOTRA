@@ -3438,7 +3438,8 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
     const ringResult = (): ComputeResult | null => {
       // Büro ohne Wohngeschosse: Lichthof ≥ 12 m (ASR A3.4 Sichtverbindung, Dok. 121) – ein 6-m-Schacht taugt nicht als Hof
       const officeOnly = b.detailing?.type === 'basic' && (b.detailing.floors ?? []).length > 0 && (b.detailing.floors ?? []).every((f) => !hasDwellings(f.functionId) && (!!officeSpec(f.functionId) || f.functionId === 'commercial')) && (b.detailing.floors ?? []).some((f) => !!officeSpec(f.functionId));
-      const ring = courtyardRing(polyIn, officeOnly ? { courtMin: 12 } : {});
+      // Büro (vierte Paritätsprüfung 16.12.2026): tiefere Ringe zuerst (16,5 m; 18,5 m kostete Arbeitsplätze), damit der Hof nicht größer als nötig wird
+      const ring = courtyardRing(polyIn, officeOnly ? { courtMin: 12, depths: [16.5, 15, 13.5, 12.5, 12, 11] } : {});
       // am Verbund angeschlossen: jede Sehne zum Nachbarteil liegt im gebauten Streifen der Linie (Rechteck je Segment, nicht über
       // das Ende hinaus)
       const attached = (fp: PolylineFootprint, closed = false): boolean =>
