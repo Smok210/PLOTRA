@@ -843,7 +843,15 @@ export function siteTerms(buildings: readonly SiteBuilding[], floors: readonly n
       n++;
       let k = 0;
       for (let j = 0; j < buildings.length; j++) if (j !== i && quads[i].some((qa) => quads[j].some((qb) => polygonDistance(qa, qb) < 1))) k++;
-      pen += k === 0 ? 1 : k === 1 ? 0.4 : 0;
+      // an einer spitzen Spitze (≤ 75°) darf nur ein Arm anbauen (HBO § 6 Abs. 3: die Abstandsflächen beider Arme träfen sich
+      // im Keil vor dem Kopf) – dort ist ein angebautes Haus das Gelenk
+      const q0 = quads[i][0];
+      let cx = 0, cy = 0;
+      for (const p of q0) { cx += p.x / q0.length; cy += p.y / q0.length; }
+      const cc = { x: cx, y: cy };
+      const tip = c.triggers.filter((t) => t.kind !== 'streetCorner').sort((x, y) => dist(x.at, cc) - dist(y.at, cc))[0];
+      const acute = !!tip && tip.angle <= 75 && dist(tip.at, cc) <= TRIGGER_REACH / Math.max(0.35, Math.sin((tip.angle * Math.PI) / 360));
+      pen += k === 0 ? 1 : k === 1 && !acute ? 0.4 : 0;
     });
     if (n) add('A9', pen / n);
   }
