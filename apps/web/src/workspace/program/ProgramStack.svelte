@@ -29,7 +29,7 @@
   const massing = $derived(programMassing(p));
   const massingLine = $derived(
     t('{form}, {d} m deep, {n} storeys, about {a} m² NIA per floor', {
-      form: massing.depth >= 18 ? t('Open plan') : massing.depth >= 15 ? t('Combi office (three-bay)') : t('Double-loaded (two-bay)'),
+      form: massing.lodging ? t('Guest room floors with central corridor') : massing.depth >= 18 ? t('Open plan') : massing.depth >= 15 ? t('Combi office (three-bay)') : t('Double-loaded (two-bay)'),
       d: formatNumber(massing.depth, 1),
       n: massing.floors,
       a: formatNumber(massing.plateNuf, 0)

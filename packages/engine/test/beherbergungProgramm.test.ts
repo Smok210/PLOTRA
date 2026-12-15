@@ -3,7 +3,10 @@ import { regenerateBuilding } from '../src/generate.js';
 import { DEFAULT_UNIT_DISTRIBUTION } from '../src/index.js';
 import { lodgingBlockLayouts } from '../src/lodgingRooms.js';
 import { lodgingCategoryOf, lodgingProgramFit, type LodgingLayoutIn } from '../src/lodgingProgram.js';
-import { confirmEdges, guessUse, parseProgramTable, suggestEdges } from '../src/program.js';
+import { confirmEdges, guessUse, parseProgramTable, programSums, suggestEdges } from '../src/program.js';
+import { programMassing } from '../src/zoning.js';
+import { generateOnParcel } from '../src/generate.js';
+import type { Building, Zone } from '../src/types.js';
 import { HOTEL, WOHNHEIM } from './fixtures/raumprogramme.js';
 
 /** Raumprogramm Hotel/Wohnheim (Dok. 121 §15.Ω, 16.12.2026): Import erkennt Zimmerarten und Nutzung, Soll-Ist gegen die Zimmergrundrisse */
@@ -53,5 +56,31 @@ describe('Raumprogramm Hotel/Wohnheim', () => {
       // Lobby bzw. Eingang im EG gefunden
       expect(res.places.find((x) => x.raumart === 'FOYER')?.ist).not.toBeNull();
       if (use === 'hotel') expect(res.places.find((x) => /Frühstück/.test(x.name))?.ist).not.toBeNull();
+    });
+
+  // Baukörper aus dem Programm (wie Büro M1–M5): Zimmerzahl im Plan nahe dem Soll
+  const zoneOf = (poly: { x: number; y: number }[]): Zone =>
+    ({ id: 'z', type: 'zone', footprint: { type: 'polygon', polygon: poly }, transformation: { position: { x: 0, y: 0 }, rotation: 0 }, properties: { type: 'generative-zone', isLocked: false, isVisible: true } }) as unknown as Zone;
+  for (const [name, rows] of [['Hotel', HOTEL], ['Wohnheim', WOHNHEIM]] as const)
+    it(`${name}: Baukörper aus dem Programm – Zimmer im Plan ≈ Soll`, () => {
+      const p = confirmEdges(suggestEdges(parseProgramTable(rows as never).program));
+      const use = guessUse(p.rooms);
+      const mm = programMassing({ ...p, nutzung: use });
+      expect(mm.lodging).toBe(true);
+      const r = generateOnParcel({ generativeZone: zoneOf(P([[0, 0], [90, 0], [90, 60], [0, 60]])), inputs: { use, groundFloorUse: 'apartments', targetNia: programSums(p).nuf, parkingSolution: [], plannedParking: false, ...mm.inputs } as never, seed: 5 });
+      const bs = r.plotraObjects.filter((o): o is Building => o.type === 'building');
+      expect(bs.length).toBeGreaterThan(0);
+      const first = lodgingProgramFit(p, []);
+      const lays: LodgingLayoutIn[] = [];
+      for (const b of bs) {
+        const md = (b.detailing as { meshDatas?: never[] }).meshDatas ?? [];
+        for (let floor = 0; floor < 8; floor++) for (const [block, layout] of lodgingBlockLayouts(md, floor, undefined, { pairs: first.pairShare })) lays.push({ buildingId: b.id, floor, block, layout });
+      }
+      const res = lodgingProgramFit(p, lays);
+      const soll = res.counts.reduce((s, c) => s + c.soll, 0), ist = res.counts.reduce((s, c) => s + c.ist, 0);
+      console.log(`${name} Baukörper: ${bs.length} Haus, ${mm.floors} G, Zimmer Soll ${soll} / Ist ${ist} (${res.counts.map((c) => `${c.category} ${c.soll}/${c.ist}`).join(', ')}), erfüllt ${(res.share * 100).toFixed(0)} %`);
+      expect(ist).toBeGreaterThanOrEqual(soll * 0.85);
+      expect(ist).toBeLessThanOrEqual(soll * 1.4);
+      for (const c of res.counts) expect(c.ist, c.category).toBeGreaterThanOrEqual(Math.min(c.soll, 1));
     });
 });

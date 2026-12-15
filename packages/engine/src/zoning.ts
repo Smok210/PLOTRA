@@ -393,6 +393,8 @@ export interface ProgramMassing {
   /** Regelgeschoss-NUF, die der Körper anstrebt */
   plateNuf: number;
   shapes: ('slab' | 'L' | 'U' | 'O')[];
+  /** Zimmergeschoss (Hotel/Wohnheim) statt Bürokörper */
+  lodging?: boolean;
   /** Generator-Vorgaben (Formen, Tiefen, Geschosszahl) */
   inputs: Record<string, unknown>;
 }
@@ -407,6 +409,45 @@ export interface ProgramMassing {
  */
 export function programMassing(p: Program): ProgramMassing {
   const nuf = programSums(p).nuf;
+  // Hotel/Wohnheim (16.12.2026): Mittelflur-Zimmergeschoss 16,5 m (Zimmer 6,5 m + Flur 1,8 m + Bad je Seite), Riegel/Winkel,
+  // 3–6 Geschosse (Beherbergung > 12 Betten ist Sonderbau; über 22 m Hochhaus – vermeiden); Lobby/Frühstück im EG
+  if (p.nutzung === 'hotel' || p.nutzung === 'student') {
+    // Fläche nach Zimmermodulen statt Programm-m²: ein Modul (Zimmer + Bad, Raster des Generators) hat ≈ 25 m² (Hotel) bzw.
+    // 23 m² (Wohnheim); Suiten/Zweier-Apartments belegen zwei Module. Das Hotel-EG trägt Lobby/Frühstück statt Zimmer
+    const hotel = p.nutzung === 'hotel';
+    let modules = 0, common = 0;
+    for (const r of p.rooms) {
+      if (r.raumart === 'GASTZIMMER') modules += r.anzahl * (/suite|familien|zweier|wg|zweibett/i.test(r.name) ? 2 : 1);
+      else common += r.anzahl * r.flaecheM2;
+    }
+    const roomNia = modules * (hotel ? 25 : 23);
+    const roomFloors = Math.max(2, Math.min(hotel ? 5 : 6, Math.round(roomNia / 650)));
+    const floors = Math.min(6, roomFloors + (hotel ? 1 : 0));
+    const target = Math.round((roomNia + common) * 1.05);
+    const shapes: ProgramMassing['shapes'] = roomNia > 4500 ? ['slab', 'L', 'U'] : ['slab', 'L'];
+    return {
+      organisation: 'zellen',
+      depth: 16.5,
+      floors,
+      plateNuf: Math.round(target / floors),
+      shapes,
+      lodging: true,
+      inputs: {
+        pointHouseBuildings: false,
+        slabBuildings: true,
+        lShapedBuildings: shapes.includes('L'),
+        uShapedBuildings: shapes.includes('U'),
+        oShapedBuildings: false,
+        slabDepth: 16.5,
+        lDepth: 16.5,
+        uDepth: 16.5,
+        averageNumberOfFloorsMin: floors,
+        averageNumberOfFloorsMax: floors,
+        targetNia: target,
+        keepFloors: true,
+      },
+    };
+  }
   let cell = 0, team = 0, open = 0;
   for (const r of p.rooms) {
     if (r.raumart !== 'BUERO') continue;
