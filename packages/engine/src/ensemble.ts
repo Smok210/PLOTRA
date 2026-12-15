@@ -2215,16 +2215,16 @@ function rimFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: number 
       if (L - t0 - t1 < 12) continue;
       const p = add(a[i], mul(u, t0)), q = sub(a[(i + 1) % n], mul(u, t1));
       if (threeStreets && !oneReflex) {
-        // längste Straße geteilt: Kopf 14 m an der Straßenecke, Tor 26 m, Riegel bis zum Flächenziel
+        // längste Straße geteilt: Kopf 14 m an der Straßenecke (+2 G, Jury A: Spitze betonen), Tor 15 m, Riegel bis zum Flächenziel
         const longest = [...Array(n).keys()].filter(isStreet).every((k) => inw(k).L <= L);
         const tipAtQ = isStreet((i + 1) % n), tipAtP = isStreet((i - 1 + n) % n);
         if (longest && (tipAtQ || tipAtP) && L - t0 - t1 > 60) {
           const s0 = tipAtQ ? q : p, dirIn = tipAtQ ? mul(u, -1) : u;
-          const k0 = s0, k1 = add(s0, mul(dirIn, 14)), r0 = add(s0, mul(dirIn, 40));
-          const rest = Math.max(20, L - t0 - t1 - 40);
+          const k0 = s0, k1 = add(s0, mul(dirIn, 14)), r0 = add(s0, mul(dirIn, 29));
+          const rest = Math.max(20, L - t0 - t1 - 29);
           const r1 = add(r0, mul(dirIn, rest));
           const mk = (x: V, y: V) => ensureCCW([x, y, add(y, mul(nrm, w)), add(x, mul(nrm, w))]);
-          houses.push({ kind: 'slab', bars: [mk(k0, k1)], points: [k0, k1], widths: [w], area: 14 * w, floors: f, role: { kind: 'street', id: `rand-kopf${i}`, deg: 0, at: k0 } } as unknown as EnsembleHouse);
+          houses.push({ kind: 'slab', bars: [mk(k0, k1)], points: [k0, k1], widths: [w], area: 14 * w, floors: Math.min(inp.hi, f + 2), role: { kind: 'street', id: `rand-kopf${i}`, deg: 0, at: k0 } } as unknown as EnsembleHouse);
           houses.push({ kind: 'slab', bars: [mk(r0, r1)], points: [r0, r1], widths: [w], area: rest * w, floors: f, role: { kind: 'street', id: `rand-riegel${i}`, deg: 0, at: r0 } } as unknown as EnsembleHouse);
           continue;
         }
