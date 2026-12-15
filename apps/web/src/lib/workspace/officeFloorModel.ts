@@ -383,7 +383,7 @@ const HARD_KINDS = new Set(['noAccess', 'unitNoCore']);
  * Varianten eines Büro- bzw. Hotel-/Wohnheimhauses gerankt (16.12.2026, wie die Wohnvarianten): zuerst ohne harte Befunde (Zugang,
  * Treppenraum), dann wenige Befunde (ASR A1.2/A3.4), dann viele Arbeitsplätze bzw. Zimmer. null ohne Grundrisse.
  */
-export function planVariantRanking(b: BuildingObject): PlanVariantRank[] | null {
+export function planVariantRanking(b: BuildingObject, wing?: string): PlanVariantRank[] | null {
   const base = planCheckSummary(b);
   if (!base) return null;
   const office = base.workplaces > 0;
@@ -393,7 +393,14 @@ export function planVariantRanking(b: BuildingObject): PlanVariantRank[] | null 
   const out: Omit<PlanVariantRank, 'rank'>[] = [];
   for (const v of values) {
     const props = { ...(b.properties as Record<string, unknown>) };
-    if (office) {
+    if (office && wing) {
+      // ein Flügel (Abschnitt): übrige Flügel wie gewählt, dieser mit der Variante – Kennzahlen des ganzen Hauses
+      const fit: Record<string, string> = { ...(officeFitOutOf(b) ?? {}) };
+      if (v === 'auto') delete fit[`w:${wing}`];
+      else fit[`w:${wing}`] = v as string;
+      delete props.officeFitOut;
+      if (Object.keys(fit).length) props.officeFitOut = fit;
+    } else if (office) {
       delete props.officeFitOut;
       if (v !== 'auto') props.officeFitOut = { '*': v };
     } else {

@@ -375,3 +375,22 @@ describe('3D-Fassade aus dem Büro-/Hotelgrundriss (16.12.2026)', () => {
     }
   }, 120_000);
 });
+
+describe('Varianten je Abschnitt (Flügel) beim Büro', () => {
+  it('Winkel: je Flügel eigene Rangfolge, die Variante eines Flügels ändert nur dessen Plätze', async () => {
+    const { officeWings } = await import('@plotra/engine/officeRooms');
+    const b = regen(P([[0, 0], [50, 0], [50, 45], [34, 45], [34, 16], [0, 16]])) as never as { detailing: { meshDatas: never } };
+    const ws = officeWings(b.detailing.meshDatas);
+    expect(ws.length).toBeGreaterThan(1);
+    const all = planVariantRanking(b as never)!;
+    for (const w of ws) {
+      const r = planVariantRanking(b as never, w.wing)!;
+      expect(new Set(r.map((x) => x.rank))).toEqual(new Set([1, 2, 3]));
+      expect(r.find((x) => x.rank === 1)!.hard).toBe(0);
+      // Flügelvariante liegt zwischen den Hausvarianten (nur ein Teil des Hauses wechselt)
+      const open = r.find((x) => x.value === 'open')!.workplaces, cells = r.find((x) => x.value === 'cells')!.workplaces;
+      expect(open).toBeLessThanOrEqual(all.find((x) => x.value === 'open')!.workplaces);
+      expect(cells).toBeGreaterThanOrEqual(all.find((x) => x.value === 'cells')!.workplaces);
+    }
+  }, 300_000);
+});

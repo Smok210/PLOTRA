@@ -76,6 +76,17 @@
   const FIT_LABEL: Record<string, string> = { auto: 'By depth', cells: 'Cellular', open: 'Open-plan' };
   const variantLabel = (v: string | number) => (typeof v === 'string' ? t(FIT_LABEL[v] ?? v) : v ? `${Math.round(v * 100)} %` : t('None'));
   const isCurrent = (v: string | number) => (typeof v === 'string' ? (fit['*'] ?? 'auto') === v && !Object.keys(fit).some((k) => k !== '*') : Math.abs(mix - v) < 0.005);
+  // Empfehlung je Flügel (Varianten je Abschnitt wie beim Wohnen): erst auf Wunsch, je Flügel drei Rechnungen über alle Geschosse
+  const wingBest = $derived.by(() => {
+    const m = new Map<string, string | number>();
+    if (!perWing || wings.length < 2) return m;
+    for (const w of wings) {
+      const r = planVariantRanking(building, w.wing);
+      const best = r?.find((x) => x.rank === 1);
+      if (best) m.set(w.wing, best.value);
+    }
+    return m;
+  });
   const applyVariant = (v: string | number) => (typeof v === 'string' ? setFit('*', v) : setMix(v));
   const CHECK_TEXT: Record<string, string> = {
     asrArea: '{n} rooms below the minimum floor area (ASR A1.2 / room minimum)',
@@ -143,7 +154,7 @@
               {#if perWing}
                 {#each wings as w (w.wing)}
                   <div class="wing">
-                    <span class="wing-name">{wingLabel(w.angle)} <span class="hk-num">{formatNumber(w.area, 0)} m²</span></span>
+                    <span class="wing-name">{wingLabel(w.angle)} <span class="hk-num">{formatNumber(w.area, 0)} m²</span>{#if wingBest.get(w.wing)} <span class="muted">· {t('recommended')}: {variantLabel(wingBest.get(w.wing)!)}</span>{/if}</span>
                     <SegmentedControl
                       label={wingLabel(w.angle)}
                       stretch
