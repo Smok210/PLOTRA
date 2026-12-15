@@ -12,6 +12,7 @@ import { officeBlockLayouts, type OfficeFitOut, type OfficeLayout, type OfficeRo
 import { lodgingBlockLayouts, lodgingCorridorQuads } from '@plotra/engine/lodgingRooms';
 import { houseBlockLayouts } from '@plotra/engine/houseRooms';
 import { volumeLayout, type VolumeKind } from '@plotra/engine/volumeRooms';
+import { volumeJob, volumeTick } from '../engine/volumeJobs.svelte';
 import type { ProgramPlanResult } from '@plotra/engine/programPlan';
 import { derivedKey } from './derivedKey';
 import type { FpDraw, FpFinding, FpModel, FpModelDoor, FpModelFurniture, FpModelRoom, FpModelWall, FpModelWindow, FpUnit, FpVariant, PtM } from './floorPlanDto';
@@ -354,6 +355,13 @@ function volumeLayoutsOf(b: BuildingObject, floor: number): Map<number, OfficeLa
   const kind = fl[floor]?.functionId as VolumeKind | undefined;
   if (!kind) return new Map();
   const key = `${JSON.stringify(b.footprint.polygon)}:${kind}:${floor}:${fl.length}`;
+  // Parkdecks (Garagenlöser, Sekunden) im Hintergrund; die Ableitung hängt am Eintreffen (volumeTick)
+  if (kind === 'parking' && !volumeCache.has(key)) {
+    volumeTick();
+    const r = volumeJob({ key, poly: b.footprint.polygon, kind, floor, floors: fl.length });
+    if (r === undefined) return new Map();
+    if (r !== 'local') { volumeCache.set(key, r); }
+  }
   if (!volumeCache.has(key)) {
     if (volumeCache.size > 200) volumeCache.delete(volumeCache.keys().next().value!);
     let lay: OfficeLayout | null = null;
