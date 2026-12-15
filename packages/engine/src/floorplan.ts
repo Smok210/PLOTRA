@@ -486,7 +486,7 @@ function officeKnotLanes(strips: readonly Strip[], st: Strip, y0: number, y1: nu
  * - Stützen 30 × 30 cm im Achsabstand 8,10 m längs; quer in der Fassadenebene und an den Grenzen der Arbeitszonen zu Flur bzw.
  *   Mittelzone (Spannweiten 4–8 m, Flachdecke); keine Stützen in Kernen.
  */
-function officeSkeletonOf(strips: readonly Strip[], yIn: (st: Strip) => [number, number], ringHalf: 'stair' | 'sanitary' | null = null, coreless = false): { cores: { strip: Strip; x0: number; x1: number; y0: number; y1: number; san?: boolean }[]; columns: { strip: Strip; x0: number; x1: number; y0: number; y1: number }[] } {
+function officeSkeletonOf(strips: readonly Strip[], yIn: (st: Strip) => [number, number], ringHalf: 'stair' | 'sanitary' | null = null, coreless = false, hochhaus = false): { cores: { strip: Strip; x0: number; x1: number; y0: number; y1: number; san?: boolean }[]; columns: { strip: Strip; x0: number; x1: number; y0: number; y1: number }[] } {
   type R = { strip: Strip; x0: number; x1: number; y0: number; y1: number; san?: boolean };
   const cores: R[] = [];
   const columns: R[] = [];
@@ -606,7 +606,9 @@ function officeSkeletonOf(strips: readonly Strip[], yIn: (st: Strip) => [number,
     // ASR A4.1) → Kern über zwei Felder
     const [i0k, i1k] = [Z[k]!.i0, Z[k]!.i1];
     const served = ((b - a) * (i1k - i0k)) / Math.max(1, add.length + mine.length);
-    const bays = served > OFFICE_CORE_SERVES ? 2 : 1;
+    // Hochhaus (Nutzer 15.12.2026): zwei Felder – Sicherheitstreppenraum, Feuerwehraufzug + Aufzug mit Vorraum und die WC-Anlage mit
+    // eigenem Vorraum (officeCore.hochhausCoreFit, flach)
+    const bays = hochhaus || served > OFFICE_CORE_SERVES ? 2 : 1;
     for (const x of add) {
       // auf das Konstruktionsraster (Achsfeld ab dem Strip-Anfang)
       let xc = xa + Math.round((x - xa - OFFICE_BAY / 2) / OFFICE_BAY) * OFFICE_BAY + OFFICE_BAY / 2;
@@ -3092,7 +3094,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     const link = !input.startGable && !input.endGable && turns === 0 && !!input.mitre?.start && !!input.mitre?.end && strips.length === 1;
     const step = link ? Math.max(1, Math.floor((2 * OFFICE_CORE_REACH) / Math.max(1, strips[0]!.len))) : 1;
     ringLink = link && input.blockIndex % step !== 0;
-    const sk = officeSkeletonOf(strips, yIn, ringHalf, ringLink);
+    const sk = officeSkeletonOf(strips, yIn, ringHalf, ringLink, hochhaus);
     layout.cores.push(...sk.cores);
     columns.push(...sk.columns);
   } else if (synthCores) {
@@ -3165,6 +3167,8 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
         }
     }
   }
+  /** Hochhauskern Hotel/Wohnheim (officeCore.hochhausCoreFit 6,80 × 6,05 m innen nach Trimmen, Achsmaß mit Reserve) */
+  const HH_CORE_X = 7.0, HH_CORE_D = 6.3, HH_CORE_XF = 9.9;
   // Kern quer über dem Mittelflur (Nutzer 15.12.2026, Hotel-L: „Der Kern erschließt gar nichts“ – die Wohntypologie setzt den Kern
   // mittig über die ganze Gebäudetiefe; Treppe, Aufzug und Durchgang passen in 5,35 m nicht nebeneinander, der Flur lief in den
   // Aufzugsschacht): bei Hotel/Wohnheim rückt der Kern neben den Flur in das Zimmerband – auf die Seite ohne einmündenden Querflur,
@@ -3182,7 +3186,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
         // (sonst läge der Aufzug hinter dem Treppenraum)
         if (Math.min(c.x1 - c.x0, c.y1 - c.y0) < 4.5) continue;
         const [i0, i1] = yIn(st);
-        const h = c.y1 - c.y0;
+        const h = Math.max(c.y1 - c.y0, hochhaus ? HH_CORE_D : 0);
         const joinSides = (input.coveredRuns?.length ? coveredJoins(st, cw) : []).filter((jn) => jn.xc + cw / 2 > c.x0 - 3 && jn.xc - cw / 2 < c.x1 + 3).map((jn) => jn.ySide);
         const opts = ([1, -1] as const)
           .map((sd) => ({ sd, room: sd > 0 ? i1 - acc.y1 : acc.y0 - i0 }))
@@ -3195,18 +3199,37 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
         if (o.sd > 0) { c.y0 = acc.y1; c.y1 = acc.y1 + h; if (i1 - c.y1 < 1.2) c.y1 = i1; }
         else { c.y1 = acc.y0; c.y0 = acc.y0 - h; if (c.y0 - i0 < 1.2) c.y0 = i0; }
         // längs des Flurs höchstens 5,2 m (Nutzer 15.12.2026: „nur so groß wie den anderen“ – Wohnkern 6,75 m ergab einen übergroßen Vorraum)
-        const CORE_MAX_X = 5.2;
+        const CORE_MAX_X = hochhaus ? HH_CORE_X : 5.2;
         if (c.x1 - c.x0 > CORE_MAX_X) { const m = (c.x0 + c.x1) / 2; c.x0 = m - CORE_MAX_X / 2; c.x1 = m + CORE_MAX_X / 2; }
       }
       // schmaler Kern neben dem Flur (Punkthaus: 2,8 m längs des Flurs, Aufzug hinter der Treppe nur durch den Treppenraum erreichbar):
       // längs des Flurs auf 4,8 m verbreitern – Treppenraum und daneben Vorraum mit Aufzug (kompakter Kern, zwei Streifen)
-      const CORE_MIN_X = 4.8;
+      const CORE_MIN_X = hochhaus ? HH_CORE_X : 4.8;
       for (const c of layout.cores) {
         const st = c.strip;
         const acc = mgCorridor && mgCorridor.strip === st ? fl(mgCorridor) : { y0: -cw / 2, y1: cw / 2 };
-        const beside = c.y0 >= acc.y1 - 0.05 || c.y1 <= acc.y0 + 0.05;
-        if (!beside || c.x1 - c.x0 >= CORE_MIN_X - 1e-6 || c.y1 - c.y0 < 4.5) continue;
-        const need = CORE_MIN_X - (c.x1 - c.x0);
+        // Hochhaus: auch ein Kern, der nur in den Flur hineinragt (Wohnheimflur 2,5 m breiter als der Flur der Teilung), zählt als neben dem Flur
+        const am = (acc.y0 + acc.y1) / 2;
+        const lowSide = c.y1 <= acc.y0 + 0.05 || (hochhaus && c.y1 <= am && c.y0 < acc.y0);
+        const beside = c.y0 >= acc.y1 - 0.05 || lowSide || (hochhaus && c.y0 >= am && c.y1 > acc.y1);
+        if (!beside || c.y1 - c.y0 < 4.5) continue;
+        // Hochhaus (Nutzer 15.12.2026): Sicherheitstreppenraum + Vorraum ≥ 6 m² + Feuerwehraufzug und zweiter Aufzug brauchen
+        // 7,0 × 6,3 m – ein längerer Kern (Wohn-Hochhauskern 9,4 m) wird gekürzt, ein flacherer zur Fassade hin vertieft
+        let minX = CORE_MIN_X;
+        if (hochhaus) {
+          const [j0, j1] = yIn(st);
+          // schmales Zimmerband (< 6,3 m neben dem Flur): flacher Hochhauskern, länger längs des Flurs
+          if ((!lowSide ? j1 - acc.y1 : acc.y0 - j0) < 6.1) minX = HH_CORE_XF;
+          if (c.x1 - c.x0 > minX + 0.4) { const m = (c.x0 + c.x1) / 2; c.x0 = m - minX / 2; c.x1 = m + minX / 2; }
+          const [i0, i1] = [j0, j1];
+          // an den Flur rücken (Kern an der Fassade ließe einen Flurstich bis zur Kerntür), mindestens 6,3 m tief; Rest unter 1,2 m zur
+          // Fassade gehört zum Kern
+          const hh0 = Math.max(c.y1 - c.y0, HH_CORE_D);
+          if (!lowSide) { c.y0 = acc.y1; c.y1 = Math.min(i1, c.y0 + hh0); if (i1 - c.y1 < 1.2) c.y1 = i1; }
+          else { c.y1 = acc.y0; c.y0 = Math.max(i0, c.y1 - hh0); if (c.y0 - i0 < 1.2) c.y0 = i0; }
+        }
+        if (c.x1 - c.x0 >= minX - 1e-6) continue;
+        const need = minX - (c.x1 - c.x0);
         const xa = st.startFace, xb = st.len - st.endFace;
         const others = layout.cores.filter((o) => o !== c && o.strip === st && o.y0 < c.y1 && o.y1 > c.y0);
         const roomL = Math.min(c.x0 - xa, ...others.filter((o) => o.x1 <= c.x0 + 1e-6).map((o) => c.x0 - o.x1));

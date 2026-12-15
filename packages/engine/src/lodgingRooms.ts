@@ -15,8 +15,8 @@
 import polygonClipping, { type MultiPolygon } from 'polygon-clipping';
 import { clipPolygon } from './geometry.js';
 import { convexHull } from './adoptFloorplan.js';
-import { compactCoreFit, officeCoreFit, type OfficeCoreFit } from './officeCore.js';
-import { boxQuads, clipToOutline, fitFurniture, planarWalls, smokeSections, pointInRing, type MeshLike, type OfficeDoor, type OfficeFurniture, type OfficeLayout, type OfficeRoom, type OfficeRoomFinding, type OfficeWindow, type V } from './officeRooms.js';
+import { compactCoreFit, hochhausCoreFit, officeCoreFit, type OfficeCoreFit } from './officeCore.js';
+import { boxQuads, clipToOutline, isHochhausMeshes, fitFurniture, planarWalls, smokeSections, pointInRing, type MeshLike, type OfficeDoor, type OfficeFurniture, type OfficeLayout, type OfficeRoom, type OfficeRoomFinding, type OfficeWindow, type V } from './officeRooms.js';
 
 const sub = (a: V, b: V): V => ({ x: a.x - b.x, y: a.y - b.y });
 const add = (a: V, b: V): V => ({ x: a.x + b.x, y: a.y + b.y });
@@ -352,6 +352,7 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
   const lobby = meshDatas.some((m) => m.properties.type === 'room' && m.properties.floorIndex === floor0 && m.properties.unitTypeName === 'Lobby');
   const tpl = lobby ? Math.min(...meshDatas.filter((m) => m.properties.type === 'room' && m.properties.corridorDir !== undefined).map((m) => m.properties.floorIndex)) : floor0;
   const floor = Number.isFinite(tpl) ? tpl : floor0;
+  const hh = isHochhausMeshes(meshDatas);
   const mods: Module[] = [];
   const corr = new Map<number, V[][]>();
   const cores = new Map<number, V[][]>();
@@ -740,7 +741,8 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
       const c = ccw([...coreQ[ci]!]);
       if (c.length !== 4) continue;
       const onSpan = (p: V, [a, b]: [V, V]) => { const d = sub(b, a), L = len(d) || 1; const t = dot(sub(p, a), d) / (L * L); return t >= -0.02 && t <= 1.02 && Math.abs(cross(d, sub(p, a))) / L < 0.3; };
-      let fit: OfficeCoreFit | null = null;
+      // Hochhaus: Sicherheitstreppenraum + Vorraum + Feuerwehraufzug (Nutzer 15.12.2026)
+      let fit: OfficeCoreFit | null = hh ? hochhausCoreFit(c, pts[0]!) : null;
       for (const turn of [false, true])
         for (const front of [0, 1] as const) {
           if (fit) break;

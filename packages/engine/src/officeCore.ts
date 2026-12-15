@@ -34,7 +34,7 @@ export interface OfficeCoreItem {
 }
 export interface OfficeCoreFit {
   /** Durchgangskern (Vorraum quer) oder Randkern (Vorraum an der Vorderseite) */
-  pattern: 'durchgang' | 'rand' | 'eck' | 'sanitaer';
+  pattern: 'durchgang' | 'rand' | 'eck' | 'sanitaer' | 'hochhaus';
   items: OfficeCoreItem[];
   /** Kanten des Kernumrisses, an denen Treppenhaustüren liegen dürfen (am Vorraum) */
   doorSpans: [V, V][];
@@ -413,4 +413,199 @@ export function compactCoreFit(core: readonly V[], door: V): OfficeCoreFit | nul
   items.push({ kind: 'treppe', ring: rect(sa, sb, t, v1), label: 'TR', lines });
   items.push({ kind: 'podest', ring: rect(s0, s1, mid - EYE / 2, mid + EYE / 2) });
   return { pattern: 'rand', items, doorSpans: [[P(0, 0), P(L, 0)], [P(0, W), P(L, W)], [P(0, 0), P(0, W)], [P(L, 0), P(L, W)]] };
+}
+
+/** Mindestmaße des Hochhauskerns (Achsmaß, mit Kernwänden): längs der Flurseite und Tiefe */
+export const HH_CORE_L = 6.8, HH_CORE_W = 6.05;
+/** flacher Hochhauskern (schmales Zimmerband, z. B. Schaft eines T): Treppe längs, daneben zwei Aufzüge, davor durchgehender Vorraum */
+export const HH_CORE_L_FLACH = 9.6, HH_CORE_W_FLACH = 4.9;
+/** Vorraum des Sicherheitstreppenraums / Feuerwehraufzugs: Tiefe (Abstand Flurtür – Schachttüren ≥ 3 m, MHHR 6.1.1.4) */
+const HH_VOR_D = 3.0;
+
+/**
+ * Hochhauskern für Hotel/Wohnheim/Büro (Nutzer 15.12.2026: „Für Häuser oberhalb der Hochhausgrenze sollten ebenfalls Kerne entwickelt
+ * werden“; Dok. 123 §4, MHHR 04/2008 i. d. F. 02/2012):
+ * - innenliegender Sicherheitstreppenraum (MHHR 4.2.1/4.2.3, bis 60 m einer genügt): Treppenraum quer an der fernen Stirn, Zugang nur
+ *   über den Vorraum (T30-RS), Druckbelüftung (Kennzeichnung);
+ * - Vorraum ≥ 6 m² für Sicherheitstreppenraum und Feuerwehraufzug zugleich (MHHR 6.1.3), an der Flurseite, Flurtür T30-RS; Tiefe 3,00 m
+ *   → Abstand Flurtür – Schachttüren ≥ 3 m (MHHR 6.1.1.4);
+ * - hinter dem Vorraum Feuerwehraufzug (Fahrkorb 1,10 × 2,10 m, krankentragengeeignet, MHHR 6.1.1.6) und ein zweiter Aufzug,
+ *   Schächte licht 1,80 × 2,60 m, Wände 20 cm;
+ * - Rest an der Stirn der Flurtür und hinter den Aufzügen: Installationsschacht.
+ * `door`: Lage der Flurtür (bestimmt die Flurseite und die Stirn des Treppenraums: die ferne). null, wenn der Kern zu klein ist
+ * (< 6,80 × 6,05 m) oder nicht rechtwinklig.
+ */
+export function hochhausCoreFit(core: readonly V[], door: V, opts: { sanitary?: boolean } = {}): OfficeCoreFit | null {
+  if (core.length !== 4) return null;
+  // Rahmen: v = 0 ist die Kante, an der die Flurtür liegt
+  let best = -1, bd = Infinity;
+  for (let k = 0; k < 4; k++) {
+    const a = core[k]!, b = core[(k + 1) % 4]!;
+    const d = sub(b, a), L = len(d) || 1;
+    const tt = Math.max(0, Math.min(1, ((door.x - a.x) * d.x + (door.y - a.y) * d.y) / (L * L)));
+    const dist = len(sub(door, { x: a.x + d.x * tt, y: a.y + d.y * tt }));
+    if (dist < bd) { bd = dist; best = k; }
+  }
+  let o = core[best]!, e = core[(best + 1) % 4]!;
+  const L = len(sub(e, o));
+  let U = { x: (e.x - o.x) / L, y: (e.y - o.y) / L };
+  const c2 = core[(best + 2) % 4]!;
+  let Vn = { x: -U.y, y: U.x };
+  if ((c2.x - o.x) * Vn.x + (c2.y - o.y) * Vn.y < 0) Vn = { x: -Vn.x, y: -Vn.y };
+  const W = (c2.x - o.x) * Vn.x + (c2.y - o.y) * Vn.y;
+  if (Math.abs((core[(best + 3) % 4]!.x - o.x) * U.x + (core[(best + 3) % 4]!.y - o.y) * U.y) > 0.05) return null; // nicht rechtwinklig
+  if (L < HH_CORE_L - 1e-6 || W < HH_CORE_W_FLACH - 1e-6) return null;
+  if (W < HH_CORE_W - 1e-6) return L >= HH_CORE_L_FLACH - 1e-6 ? hochhausFlach(o, e, U, Vn, L, W, door, !!opts.sanitary) : null;
+  // Treppenraum an der Stirn fern der Flurtür: liegt die Tür in der ersten Hälfte, Rahmen spiegeln
+  const du0 = (door.x - o.x) * U.x + (door.y - o.y) * U.y;
+  if (du0 < L / 2) { o = e; U = { x: -U.x, y: -U.y }; e = core[best]!; }
+  const P = (u: number, v: number): V => ({ x: r4(o.x + U.x * u + Vn.x * v), y: r4(o.y + U.y * u + Vn.y * v) });
+  const rect = (ua: number, ub: number, va: number, vb: number): V[] => [P(ua, va), P(ub, va), P(ub, vb), P(ua, vb)];
+  const t = WALL, u1 = L - t, v1 = W - t;
+  const items: OfficeCoreItem[] = [{ kind: 'basis', ring: rect(t, u1, t, v1) }];
+  // Sicherheitstreppenraum quer (Läufe längs v), Podest an der Flurseite
+  const sa = t, sb = t + STAIR_W, s0 = t + LANDING, s1 = s0 + TREADS * TREAD;
+  const mid = (sa + sb) / 2;
+  const lines: V[][] = [];
+  for (let k = 0; k <= TREADS; k++) lines.push([P(sa, s0 + k * TREAD), P(mid - EYE / 2, s0 + k * TREAD)], [P(mid + EYE / 2, s0 + k * TREAD), P(sb, s0 + k * TREAD)]);
+  const q0 = (sa + mid) / 2, q1 = (mid + sb) / 2;
+  lines.push([P(q1, s0 + 0.15), P(q1, s1 + LANDING / 2), P(q0, s1 + LANDING / 2), P(q0, s0 + 0.3)]);
+  items.push({ kind: 'treppe', ring: rect(sa, sb, t, v1), label: 'STR', lines });
+  items.push({ kind: 'podest', ring: rect(mid - EYE / 2, mid + EYE / 2, s0, s1) });
+  // Treppenraumwand F90 mit T30-RS-Tür zum Vorraum (auf dem Podest an der Flurseite)
+  const wa = sb, wb = sb + FW;
+  const d0 = t + 0.15, d1 = d0 + STAIR_DOOR;
+  items.push({ kind: 'wand', ring: rect(wa, wb, d1, v1) });
+  const arc: V[] = [];
+  for (let k = 0; k <= 8; k++) { const ph = (k / 8) * (Math.PI / 2); arc.push(P(wa - STAIR_DOOR * Math.sin(ph), d0 + STAIR_DOOR * Math.cos(ph))); }
+  items.push({ kind: 'tuer', ring: [], lines: [[P(wa, d0), P(wa - STAIR_DOOR, d0)], [P(wa, d1), ...arc.slice(1)]] });
+  // Vorraum an der Flurseite, dahinter zwei Aufzüge (Feuerwehraufzug zuerst, am Treppenraum)
+  const va = wb, vbU = Math.min(u1, va + 2 * SHAFT_W + IW);
+  const vD = t + HH_VOR_D;
+  items.push({ kind: 'vorraum', ring: rect(va, vbU, t, vD), label: 'Vorraum FA/STR' });
+  const ls = vD + IW, le = ls + SHAFT_D;
+  const gaps: [number, number][] = [];
+  const shafts: [number, number, string][] = [[va, va + SHAFT_W, 'FA'], [va + SHAFT_W + IW, va + 2 * SHAFT_W + IW, 'A']];
+  for (const [a, b, lab] of shafts) {
+    const cu = (a + b) / 2;
+    gaps.push([cu - LIFT_DOOR / 2, cu + LIFT_DOOR / 2]);
+    const car = [P(cu - CAR_W / 2, ls + 0.15), P(cu + CAR_W / 2, ls + 0.15), P(cu + CAR_W / 2, ls + 0.15 + CAR_D), P(cu - CAR_W / 2, ls + 0.15 + CAR_D)];
+    items.push({ kind: 'aufzug', ring: rect(a, b, ls, le), label: lab, lines: [car.concat([car[0]!]), [car[0]!, car[2]!], [car[1]!, car[3]!]] });
+    items.push({ kind: 'bewegung', ring: [], lines: [[P(cu - MOVE / 2, vD - MOVE), P(cu + MOVE / 2, vD - MOVE), P(cu + MOVE / 2, vD), P(cu - MOVE / 2, vD), P(cu - MOVE / 2, vD - MOVE)]] });
+  }
+  // Wand Vorraum/Schächte mit Schachttüren, Wand zwischen den Schächten
+  let cur = va;
+  for (const [g0, g1] of gaps) { if (g0 - cur > 0.02) items.push({ kind: 'wand', ring: rect(cur, g0, vD, ls) }); cur = g1; }
+  if (vbU - cur > 0.02) items.push({ kind: 'wand', ring: rect(cur, vbU, vD, ls) });
+  items.push({ kind: 'wand', ring: rect(va + SHAFT_W, va + SHAFT_W + IW, ls, le) });
+  // hinter den Aufzügen bis zur Rückwand und an der Stirn der Flurtür: Installationsschacht
+  if (v1 - le > IW + 0.4) {
+    items.push({ kind: 'wand', ring: rect(va, vbU, le, le + IW) });
+    items.push({ kind: 'schacht', ring: rect(va, vbU, le + IW, v1), label: 'S' });
+  }
+  const spans: [V, V][] = [[P(va, 0), P(vbU, 0)]];
+  let rest0 = vbU;
+  // Büro: WC-Anlage mit eigenem Vorraum im Rest (nicht über den Vorraum des Feuerwehraufzugs, MHHR 6.1.3)
+  if (opts.sanitary && u1 - vbU - IW >= 4.4) {
+    const w0 = vbU + IW, w1 = u1 - w0 > 7.2 ? w0 + 6.0 : u1;
+    items.push({ kind: 'wand', ring: rect(vbU, w0, t, v1) });
+    const lv = t + 1.8;
+    items.push({ kind: 'vorraum', ring: rect(w0, w1, t, lv), label: 'Vorraum WC' });
+    const mid2 = (w0 + w1) / 2;
+    items.push({ kind: 'wand', ring: rect(w0, Math.max(w0, mid2 - 0.45 - IW / 2 - 0.9), lv, lv + IW) });
+    items.push({ kind: 'wand', ring: rect(mid2 - IW / 2 - 0.45, mid2 + IW / 2 + 0.45, lv, lv + IW) });
+    items.push({ kind: 'wand', ring: rect(Math.min(w1, mid2 + 0.45 + IW / 2 + 0.9), w1, lv, lv + IW) });
+    items.push({ kind: 'wand', ring: rect(mid2 - IW / 2, mid2 + IW / 2, lv + IW, v1) });
+    items.push({ kind: 'wc', ring: rect(w0, mid2 - IW / 2, lv + IW, v1), label: 'WC D' }, { kind: 'wc', ring: rect(mid2 + IW / 2, w1, lv + IW, v1), label: 'WC H' });
+    spans.push([P(w0 + 0.1, 0), P(w1 - 0.1, 0)]);
+    rest0 = w1 - IW;
+  }
+  if (u1 - rest0 > IW + 0.4) {
+    items.push({ kind: 'wand', ring: rect(rest0, rest0 + IW, t, v1) });
+    items.push({ kind: 'schacht', ring: rect(rest0 + IW, u1, t, v1), label: 'S' });
+  }
+  return { pattern: 'hochhaus', items, doorSpans: spans };
+}
+
+/**
+ * Flacher Hochhauskern (Zimmerband < 6 m tief): an der Rückseite Sicherheitstreppenraum längs (Läufe parallel zum Flur), daneben
+ * Feuerwehraufzug und Aufzug; davor über die ganze Länge der Vorraum (≥ 1,80 m tief, ≥ 6 m²). Flurtür am Treppenende, Schachttüren am
+ * anderen Ende (≥ 3 m Abstand, MHHR 6.1.1.4), Treppenraumtür vom Vorraum auf das Podest.
+ */
+function hochhausFlach(o0: V, e0: V, U0: V, Vn: V, L: number, W: number, door: V, sanitary: boolean): OfficeCoreFit | null {
+  let o = o0, U = U0;
+  // Treppe am Ende der Flurtür (kurzer Weg Flur → Vorraum → Treppenraum), Aufzüge am anderen Ende
+  const du0 = (door.x - o.x) * U.x + (door.y - o.y) * U.y;
+  if (du0 > L / 2) { o = e0; U = { x: -U.x, y: -U.y }; }
+  const P = (u: number, v: number): V => ({ x: r4(o.x + U.x * u + Vn.x * v), y: r4(o.y + U.y * u + Vn.y * v) });
+  const rect = (ua: number, ub: number, va: number, vb: number): V[] => [P(ua, va), P(ub, va), P(ub, vb), P(ua, vb)];
+  const t = WALL, u1 = L - t, v1 = W - t;
+  const back = Math.max(STAIR_W, SHAFT_D);
+  const vr1 = v1 - back - FW; // Vorraum v ∈ [t, vr1]
+  if (vr1 - t < 1.8 - 1e-6) return null;
+  const items: OfficeCoreItem[] = [{ kind: 'basis', ring: rect(t, u1, t, v1) }];
+  // Treppenraum längs an der Rückseite: Podest am Anfang (u klein), Läufe längs u
+  const sa = v1 - back, sb = v1;
+  const s0 = t + LANDING, s1 = s0 + TREADS * TREAD;
+  const su1 = s1 + LANDING;
+  const mid = (sa + sb) / 2;
+  const lines: V[][] = [];
+  for (let k = 0; k <= TREADS; k++) lines.push([P(s0 + k * TREAD, sa), P(s0 + k * TREAD, mid - EYE / 2)], [P(s0 + k * TREAD, mid + EYE / 2), P(s0 + k * TREAD, sb)]);
+  const q0 = (sa + mid) / 2, q1 = (mid + sb) / 2;
+  lines.push([P(s0 + 0.15, q0), P(s1 + LANDING / 2, q0), P(s1 + LANDING / 2, q1), P(s0 + 0.3, q1)]);
+  items.push({ kind: 'treppe', ring: rect(t, su1, sa, sb), label: 'STR', lines });
+  items.push({ kind: 'podest', ring: rect(s0, s1, mid - EYE / 2, mid + EYE / 2) });
+  // Wand Vorraum | Treppenraum mit Tür am Podest (u ∈ [t+0.15, …])
+  const d0 = t + 0.15, d1 = d0 + STAIR_DOOR;
+  items.push({ kind: 'wand', ring: rect(d1, su1, vr1, sa) });
+  const arc: V[] = [];
+  for (let k = 0; k <= 8; k++) { const ph = (k / 8) * (Math.PI / 2); arc.push(P(d0 + STAIR_DOOR * Math.cos(ph), vr1 - STAIR_DOOR * Math.sin(ph))); }
+  items.push({ kind: 'tuer', ring: [], lines: [[P(d0, vr1), P(d0, vr1 - STAIR_DOOR)], [P(d1, vr1), ...arc.slice(1)]] });
+  // Wand Treppenraum | Aufzüge, dann zwei Schächte an der Rückseite
+  items.push({ kind: 'wand', ring: rect(su1, su1 + FW, vr1, v1) });
+  const a0 = su1 + FW;
+  if (a0 + 2 * SHAFT_W + IW > u1 + 1e-6) return null;
+  const la = v1 - SHAFT_D; // Schachtvorderkante
+  const gaps: [number, number][] = [];
+  const shafts: [number, number, string][] = [[a0, a0 + SHAFT_W, 'FA'], [a0 + SHAFT_W + IW, a0 + 2 * SHAFT_W + IW, 'A']];
+  for (const [a, b, lab] of shafts) {
+    const cu = (a + b) / 2;
+    gaps.push([cu - LIFT_DOOR / 2, cu + LIFT_DOOR / 2]);
+    const car = [P(cu - CAR_W / 2, v1 - 0.15 - CAR_D), P(cu + CAR_W / 2, v1 - 0.15 - CAR_D), P(cu + CAR_W / 2, v1 - 0.15), P(cu - CAR_W / 2, v1 - 0.15)];
+    items.push({ kind: 'aufzug', ring: rect(a, b, la, v1), label: lab, lines: [car.concat([car[0]!]), [car[0]!, car[2]!], [car[1]!, car[3]!]] });
+    items.push({ kind: 'bewegung', ring: [], lines: [[P(cu - MOVE / 2, la - IW - MOVE), P(cu + MOVE / 2, la - IW - MOVE), P(cu + MOVE / 2, la - IW), P(cu - MOVE / 2, la - IW), P(cu - MOVE / 2, la - IW - MOVE)]] });
+  }
+  const sEnd = a0 + 2 * SHAFT_W + IW;
+  let cur = a0;
+  for (const [g0, g1] of gaps) { if (g0 - cur > 0.02) items.push({ kind: 'wand', ring: rect(cur, g0, la - IW, la) }); cur = g1; }
+  if (sEnd - cur > 0.02) items.push({ kind: 'wand', ring: rect(cur, sEnd, la - IW, la) });
+  items.push({ kind: 'wand', ring: rect(a0 + SHAFT_W, a0 + SHAFT_W + IW, la, v1) });
+  // Vorraum vorn über die ganze Länge bis zum Ende der Schächte; Rest an der Stirn: Installationsschacht
+  const vEnd = u1 - sEnd > IW + 0.4 ? sEnd : u1;
+  const spans: [V, V][] = [[P(t, 0), P(Math.min(a0, t + 3), 0)]];
+  // Büro (zweites Achsfeld): WC-Anlage mit eigenem Vorraum hinter einer Wand – nicht über den Vorraum des Feuerwehraufzugs (MHHR 6.1.3:
+  // Vorraum nur zu Flur, Treppenraum und Aufzug); Flurtür in den WC-Vorraum, WC D | WC H an der Rückseite, Rest Putzraum/Schacht
+  let sanEnd = vEnd;
+  if (sanitary && u1 - (sEnd + IW) >= 4.4) {
+    const w0 = sEnd + IW, w1 = u1;
+    items.push({ kind: 'wand', ring: rect(sEnd, w0, t, v1) });
+    const lobbyD = Math.min(vr1 - t, 1.8);
+    const lv = t + lobbyD;
+    items.push({ kind: 'vorraum', ring: rect(w0, w1, t, lv), label: 'Vorraum WC' });
+    const mid2 = (w0 + w1) / 2;
+    items.push({ kind: 'wand', ring: rect(w0, Math.max(w0, mid2 - 0.45 - IW / 2 - 0.9), lv, lv + IW) });
+    items.push({ kind: 'wand', ring: rect(mid2 - IW / 2 - 0.45, mid2 + IW / 2 + 0.45, lv, lv + IW) });
+    items.push({ kind: 'wand', ring: rect(Math.min(w1, mid2 + 0.45 + IW / 2 + 0.9), w1, lv, lv + IW) });
+    items.push({ kind: 'wand', ring: rect(mid2 - IW / 2, mid2 + IW / 2, lv + IW, v1) });
+    items.push({ kind: 'wc', ring: rect(w0, mid2 - IW / 2, lv + IW, v1), label: 'WC D' }, { kind: 'wc', ring: rect(mid2 + IW / 2, w1, lv + IW, v1), label: 'WC H' });
+    spans.push([P(w0 + 0.1, 0), P(w1 - 0.1, 0)]);
+    sanEnd = u1;
+  }
+  // Vorraum reicht unter den Schächten bis an ihre Türwand
+  items.push({ kind: 'vorraum', ring: [P(t, t), P(vEnd, t), P(vEnd, la - IW), P(a0, la - IW), P(a0, vr1), P(t, vr1)], label: 'Vorraum FA/STR' });
+  if (vEnd < u1 && sanEnd < u1) {
+    items.push({ kind: 'wand', ring: rect(sEnd, sEnd + IW, t, v1) });
+    items.push({ kind: 'schacht', ring: rect(sEnd + IW, u1, t, v1), label: 'S' });
+  }
+  return { pattern: 'hochhaus', items, doorSpans: spans };
 }

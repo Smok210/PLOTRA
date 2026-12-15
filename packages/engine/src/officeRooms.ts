@@ -15,7 +15,7 @@
  */
 import type { OfficeForm, OfficeZoneKind } from './office.js';
 import { clipPolygon } from './geometry.js';
-import { officeCoreFit, CORE_THROUGH_MIN, type OfficeCoreFit } from './officeCore.js';
+import { hochhausCoreFit, officeCoreFit, CORE_THROUGH_MIN, type OfficeCoreFit } from './officeCore.js';
 
 export type V = { x: number; y: number };
 
@@ -293,7 +293,7 @@ export function asrBasins(perSex: number): number {
 /** Herren: mindestens ein Drittel der Plätze als Toilette, der Rest Urinale (ASR A4.1 Nr. 5.2) */
 export const asrMenWc = (places: number): number => Math.max(1, Math.ceil(places / 3));
 
-export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: readonly V[][], grid = OFFICE_GRID, neighbours: readonly OfficeNeighbour[] = [], cells?: ReadonlyMap<number, readonly PlannedCell[]>, axes: readonly V[] = [], sanitary: readonly boolean[] = [], fitOut?: OfficeFitOut, centre?: V, floorSanitary = false, foyer = false): OfficeLayout {
+export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: readonly V[][], grid = OFFICE_GRID, neighbours: readonly OfficeNeighbour[] = [], cells?: ReadonlyMap<number, readonly PlannedCell[]>, axes: readonly V[] = [], sanitary: readonly boolean[] = [], fitOut?: OfficeFitOut, centre?: V, floorSanitary = false, foyer = false, hochhaus = false): OfficeLayout {
   const zonesIn = applyFitOut(zonesIn0, fitOut, centre);
   const { inset, coreQ, nbQ } = prepareZones(zonesIn, cores, neighbours);
   /** Sanitärkern (Blockrand-Ecke ohne Treppe) je Eintrag von coreQ */
@@ -1000,7 +1000,18 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
       const ab = len(sub(c[1]!, c[0]!)), bc = len(sub(c[2]!, c[1]!));
       const cands: OfficeCoreFit[] = [];
       const san = !!coreSan[ci];
-      if (san || Math.max(ab, bc) < 7) {
+      if (hochhaus && !san) {
+        // Hochhaus (Nutzer 15.12.2026, MHHR): Sicherheitstreppenraum, Vorraum ≥ 6 m² mit Feuerwehraufzug und Aufzug, WC-Anlage mit
+        // eigenem Vorraum – Flurseite: beide Langseiten probieren
+        const sides = ab >= bc ? [[c[0]!, c[1]!], [c[2]!, c[3]!]] : [[c[1]!, c[2]!], [c[3]!, c[0]!]];
+        for (const [p, q] of sides)
+          for (const tt of [0.2, 0.8]) {
+            const f = hochhausCoreFit(c, add(p!, mul(sub(q!, p!), tt)), { sanitary: true });
+            if (f) cands.push(f);
+          }
+      }
+      if (cands.length) { /* Hochhauskern */ }
+      else if (san || Math.max(ab, bc) < 7) {
         // Blockrand-Ecke (Eck- bzw. Sanitärkern): alle vier Lagen des Vorraums probieren, die mit den meisten erreichten Einheiten gilt
         for (const turn of [false, true])
           for (const front of [0, 1] as const) {
@@ -1033,6 +1044,20 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
       }
     }
     if (fit) coreFits.push(fit);
+    // Hochhauskern: jeder Vorraum (Feuerwehraufzug/Treppenraum, WC) braucht seine Flurtür, auch wenn dieselbe Einheit schon eine hat
+    if (fit?.pattern === 'hochhaus')
+      for (const [p, q] of fit.doorSpans) {
+        const m = mul(add(p, q), 0.5);
+        if ([...best.values()].some((x) => len(sub(x.at, m)) < len(sub(q, p)) / 2 + 0.2)) continue;
+        const d = unit(sub(q, p));
+        const cen = centroid(c);
+        let nrm = { x: d.y, y: -d.x };
+        if ((m.x - cen.x) * nrm.x + (m.y - cen.y) * nrm.y < 0) nrm = mul(nrm, -1);
+        const into = add(m, mul(nrm, 0.6));
+        const r = rooms.find((x) => pointInRing(into, x.ring));
+        if (!r || r.kind === 'wc' || r.kind === 'bath' || r.kind === 'kitchen' || r.kind === 'storage' || r.kind === 'service') continue;
+        best.set(-1000 - fit.doorSpans.indexOf([p, q] as never) - best.size, { at: rp(m), dir: d, into: rp(into), score: 0 });
+      }
     // Einheiten ohne Tür am Vorraum: wie bisher an der Kernkante
     for (const [u, x] of coreDoors(c, null)) if (!best.has(u)) best.set(u, x);
     for (const x of best.values()) doors.push({ at: x.at, dir: x.dir, width: CORE_DOOR, into: x.into, kind: 'treppenhaus' });
@@ -1314,6 +1339,23 @@ export function boxQuads(positions: readonly number[]): V[][] {
   return out;
 }
 
+/**
+ * Hochhaus (MBO § 2 Abs. 4 Nr. 1): Fußboden eines Geschosses mit Aufenthaltsräumen mehr als 22 m über Gelände – aus den Geschossflächen
+ * der Meshes (tiefster Punkt der GFA-Fläche je Geschoss über dem Erdgeschoss)
+ */
+export function isHochhausMeshes(meshDatas: readonly MeshLike[]): boolean {
+  const lvl = new Map<number, number>();
+  for (const m of meshDatas) {
+    if (m.properties.type !== 'GFA' || m.properties.floorIndex < 0) continue;
+    const p = m.mesh.positions;
+    let z = Infinity;
+    for (let i = 2; i < p.length; i += 3) z = Math.min(z, p[i]!);
+    if (Number.isFinite(z)) lvl.set(m.properties.floorIndex, Math.min(lvl.get(m.properties.floorIndex) ?? Infinity, z));
+  }
+  if (lvl.size < 2) return false;
+  const base = lvl.get(0) ?? Math.min(...lvl.values());
+  return Math.max(...lvl.values()) - base > 22 + 1e-6;
+}
 export interface MeshLike { properties: { type: string; unitTypeName?: string; floorIndex: number; unitIndex?: number; blockIndex: number; officeForm?: string; officeAxis?: number; useId?: string }; mesh: { positions: number[] } }
 
 /** Zonen und Kerne eines Bürogeschosses aus den Meshes des Gebäudes (Abschnitte `blocks`, sonst alle) */
@@ -1358,6 +1400,7 @@ export function officeBlockLayouts(meshDatas: readonly MeshLike[], floor: number
   const centre = zonesCentre([...per.values()].flatMap((o) => o.zones.filter((z) => z.kind === 'Work')));
   // Sanitärkerne irgendwo im Geschoss (Blockrand: Sanitärecken in der anderen Ringhälfte) – dann keine WC-Zellen zusätzlich
   const floorSanitary = [...per.values()].some((o) => o.sanitary.some(Boolean));
+  const hh = isHochhausMeshes(meshDatas);
   for (const bi of blocks) {
     const own = per.get(bi)!;
     const neighbours: OfficeNeighbour[] = [];
@@ -1367,7 +1410,7 @@ export function officeBlockLayouts(meshDatas: readonly MeshLike[], floor: number
       for (const c of o.cores) neighbours.push({ quad: c, draw: false });
     }
     const axes = own.columns.map((c) => mul(c.reduce((q, p) => add(q, p), { x: 0, y: 0 }), 1 / c.length));
-    const lay = officeFloorLayout(own.zones, own.cores, OFFICE_GRID, neighbours, undefined, axes, own.sanitary, fitOut, centre, floorSanitary, floor === 0 && bi === blocks[0]);
+    const lay = officeFloorLayout(own.zones, own.cores, OFFICE_GRID, neighbours, undefined, axes, own.sanitary, fitOut, centre, floorSanitary, floor === 0 && bi === blocks[0], hh);
     if (own.columns.length) lay.columns = own.columns;
     if (lay.rooms.length) out.set(bi, lay);
   }

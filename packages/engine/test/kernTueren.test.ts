@@ -35,6 +35,7 @@ const add = (a: V, b: V): V => ({ x: a.x + b.x, y: a.y + b.y });
 const sub = (a: V, b: V): V => ({ x: a.x - b.x, y: a.y - b.y });
 const mul = (a: V, k: number): V => ({ x: a.x * k, y: a.y * k });
 const len = (a: V) => Math.hypot(a.x, a.y);
+const ringArea = (r: V[]) => Math.abs(r.reduce((s, a, k) => { const b = r[(k + 1) % r.length]!; return s + a.x * b.y - b.x * a.y; }, 0)) / 2;
 const near = (p: V, ring: V[], d: number) => ring.some((a, k) => { const b = ring[(k + 1) % ring.length]!; const e = sub(b, a), L = len(e) || 1; const t = Math.max(0, Math.min(1, ((p.x - a.x) * e.x + (p.y - a.y) * e.y) / (L * L))); return len(sub(p, add(a, mul(e, t)))) < d; });
 
 function checkLayout(L: OfficeLayout, tag: string): void {
@@ -89,6 +90,55 @@ describe('Prüfstand Kerntüren (Nutzer 15.12.2026)', () => {
       it(`${form} · ${use}`, () => {
         for (const b of regen(poly, use)) for (const [bi, L] of lodgingBlockLayouts(b.detailing.meshDatas, 1)) checkLayout(L, `${form} ${use} ${b.id}:${bi}`);
       });
+  // Hochhaus (Nutzer 15.12.2026: „Für Häuser oberhalb der Hochhausgrenze sollten ebenfalls Kerne entwickelt werden“; MHHR):
+  // 9 Geschosse (oberster Fußboden 26,2 m) – jeder Kern ist ein Hochhauskern mit Sicherheitstreppenraum, Vorraum ≥ 6 m², Feuerwehraufzug
+  for (const use of ['hotel', 'student'])
+    for (const form of ['Zeile 60', 'Winkel', 'Punkthaus', 'U', 'T'])
+      it(`Hochhaus ${form} · ${use}`, () => {
+        const bs = regen(FORMS[form]!, use, 9);
+        let n = 0;
+        for (const b of bs)
+          for (const [bi, L] of lodgingBlockLayouts(b.detailing.meshDatas, 2)) {
+            const tag = `HH ${form} ${use} ${b.id}:${bi}`;
+            checkLayout(L, tag);
+            for (const f of (L as OfficeLayout & { coreFits?: OfficeCoreFit[] }).coreFits ?? []) {
+              n++;
+              expect(f.pattern, `${tag}: Hochhauskern`).toBe('hochhaus');
+              const vor = f.items.find((x) => x.kind === 'vorraum')!;
+              expect(ringArea(vor.ring), `${tag}: Vorraum ≥ 6 m²`).toBeGreaterThanOrEqual(6);
+              expect(f.items.filter((x) => x.kind === 'aufzug').map((x) => x.label), `${tag}: Feuerwehraufzug + Aufzug`).toEqual(['FA', 'A']);
+              // Flurtür führt in den Vorraum, nicht in den Treppenraum (Sicherheitstreppenraum nur über den Vorraum)
+              const basis = f.items.find((x) => x.kind === 'basis')!.ring;
+              const cd = L.doors.filter((d) => d.kind === 'treppenhaus' && near(d.at, basis, 0.4));
+              expect(cd.length, `${tag}: Flurtür`).toBeGreaterThan(0);
+              for (const d of cd) {
+                const inward = add(d.at, mul(sub(d.at, d.into), 0.4 / (len(sub(d.at, d.into)) || 1)));
+                expect(pointInRing(inward, vor.ring), `${tag}: Flurtür in den Vorraum`).toBe(true);
+              }
+            }
+          }
+        expect(n, `${form}: Kerne gezeichnet`).toBeGreaterThan(0);
+      });
+  for (const [form, poly] of Object.entries({ Zeile: R(60, 13.5), Winkel: P([[0, 0], [45, 0], [45, 40], [31.5, 40], [31.5, 13.5], [0, 13.5]]), Punkt: R(30, 24) }))
+    it(`Hochhaus ${form} · Büro`, () => {
+      let n = 0;
+      for (const b of regen(poly, 'office', 9))
+        for (const [bi, L] of officeBlockLayouts(b.detailing.meshDatas, 2)) {
+          const tag = `HH ${form} Büro ${b.id}:${bi}`;
+          checkLayout(L, tag);
+          for (const f of (L as OfficeLayout & { coreFits?: OfficeCoreFit[] }).coreFits ?? []) {
+            if (f.items.some((x) => x.kind === 'wc') && !f.items.some((x) => x.kind === 'treppe')) continue; // Sanitärkern
+            // Eckkern im Knoten: zusätzlicher notwendiger Treppenraum (MHHR 4.2.1 – ein Sicherheitstreppenraum genügt)
+            if (f.pattern !== 'hochhaus') continue;
+            n++;
+            const vors = f.items.filter((x) => x.kind === 'vorraum');
+            expect(ringArea(vors.find((x) => x.label === 'Vorraum FA/STR')!.ring), `${tag}: Vorraum ≥ 6 m²`).toBeGreaterThanOrEqual(6);
+            // jeder Vorraum hat eine Flurtür
+            for (const v of vors) expect(L.doors.some((d) => d.kind === 'treppenhaus' && pointInRing(add(d.at, mul(sub(d.at, d.into), 0.4 / (len(sub(d.at, d.into)) || 1))), v.ring)), `${tag}: Flurtür ${v.label}`).toBe(true);
+          }
+        }
+      expect(n).toBeGreaterThan(0);
+    });
   for (const [form, poly] of Object.entries({ Zeile: R(60, 13.5), Winkel: P([[0, 0], [45, 0], [45, 40], [31.5, 40], [31.5, 13.5], [0, 13.5]]), Punkt: R(30, 24), U: P([[0, 0], [60, 0], [60, 40], [46.5, 40], [46.5, 13.5], [13.5, 13.5], [13.5, 40], [0, 40]]) }))
     it(`${form} · Büro`, () => {
       for (const b of regen(poly, 'office', 4)) for (const [bi, L] of officeBlockLayouts(b.detailing.meshDatas, 1)) checkLayout(L, `${form} Büro ${b.id}:${bi}`);
