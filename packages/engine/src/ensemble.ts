@@ -15,7 +15,7 @@ import { segmentRun, type SegBlock } from './segmentation.js';
 import { mitredParts } from './layout.js';
 import { DEFAULT_BLOCK_PLAN_CONFIG } from './defaults.js';
 import { freeIntervals, type SolitaireTree } from './solitaer.js';
-import { FREE, siteSpace, siteTerms, spaceBound, type SiteBuilding, type SiteContext } from './siteRules.js';
+import { FREE, mainEnclosed, siteSpace, siteTerms, spaceBound, type SiteBuilding, type SiteContext } from './siteRules.js';
 
 export type RoleKind = 'head' | 'street' | 'corner' | 'firewall' | 'fill' | 'rand';
 export interface Role {
@@ -2119,6 +2119,64 @@ function tipHeads(inp: EnsembleInput, e: Pick<Ensemble, 'houses' | 'gfa'>): { ho
   return out;
 }
 
+/**
+ * Hakenende (Jury A 15.12.2026, spitze): ein Riegel knickt an einem Ende mit einem kurzen Schenkel (12–15 m) zur Mitte ab und
+ * fasst eine offene Seite, ohne sie zu schließen
+ */
+function hookEnds(inp: EnsembleInput, e: Pick<Ensemble, 'houses' | 'gfa'>): { houses: EnsembleHouse[]; gfa: number }[] {
+  if (!(inp.allowed.L || !(inp.allowed.point || inp.allowed.slab || inp.allowed.U))) return [];
+  const out: { houses: EnsembleHouse[]; gfa: number }[] = [];
+  const all = e.houses.flatMap((h) => h.bars.flat());
+  const c = mul(all.reduce((a, p) => add(a, p), { x: 0, y: 0 }), 1 / Math.max(1, all.length));
+  let enc0: number | undefined;
+  e.houses.forEach((h, hi) => {
+    if (h.kind !== 'slab' || h.bars.length !== 1 || h.points.length !== 2) return;
+    const p0 = h.points[0], p1 = h.points[1], len = dist(p0, p1);
+    if (len < 30) return;
+    const u = mul(sub(p1, p0), 1 / len);
+    let n = { x: -u.y, y: u.x };
+    if (dot(sub(c, p0), n) < 0) n = mul(n, -1);
+    const w = h.widths?.[0] ?? depthFor(inp, 0);
+    const P = (sv: number, tv: number) => add(p0, add(mul(u, sv), mul(n, tv)));
+    const area = inp.areaFor(inp.setback(H(inp, h.floors)), false);
+    if (!area) return;
+    const a = ensureCCW(area);
+    for (const atEnd of [false, true])
+      for (const L of [12, 15]) {
+        const sa = atEnd ? len - w : 0, sb = atEnd ? len : w;
+        const leg = ensureCCW([P(sa, w / 2), P(sb, w / 2), P(sb, w / 2 + L), P(sa, w / 2 + L)]);
+        if (!polygonInside(leg, a, 0.1) || inp.trees.some((t) => pointInPolygon(t, leg))) continue;
+        // nicht auf der Südseite der Mitte (Azimut 120–240° verschattet sie; Jury A 15.12.2026: 135–225°, spitze braucht den Rand)
+        const lc = mul(leg.reduce((x, p) => add(x, p), { x: 0, y: 0 }), 1 / leg.length), dl = sub(lc, c), rl = Math.hypot(dl.x, dl.y) || 1;
+        if (dot(dl, inp.site.sun.south) / rl > Math.cos((60 * Math.PI) / 180)) continue;
+        const sk = atEnd ? len - w / 2 : w / 2;
+        const pts = atEnd ? [p0, P(sk, 0), P(sk, w / 2 + L)] : [P(sk, w / 2 + L), P(sk, 0), p1];
+        const nh: EnsembleHouse = { ...h, kind: 'L', bars: atEnd ? [h.bars[0], leg] : [leg, h.bars[0]], points: pts, widths: [w, w], area: h.area + w * L };
+        const houses = e.houses.map((o, j) => (j === hi ? nh : o));
+        let gfa = e.gfa + w * L * h.floors;
+        for (let guard = 0; guard < 8 && gfa > inp.target * (1 + TARGET_SOFT / 2); guard++) {
+          let bi = -1, be = Infinity;
+          houses.forEach((o, j) => {
+            if (o.floors <= Math.max(3, inp.lo)) return;
+            const ee = Math.abs(gfa - o.area - inp.target);
+            if (ee < be) { be = ee; bi = j; }
+          });
+          if (bi < 0) break;
+          houses[bi] = { ...houses[bi], floors: houses[bi].floors - 1 };
+          gfa -= houses[bi].area;
+        }
+        if (Math.abs(gfa - inp.target) > inp.target * TARGET_SOFT) continue;
+        if (houses.some((o, j) => j !== hi && o.bars.some((q) => polygonDistance(q, leg) < inp.setback(H(inp, houses[hi].floors)) + inp.setback(H(inp, o.floors)) - 0.1))) continue;
+        if (!joinLegal(houses.flatMap((x) => x.bars.map((q) => ({ q, d: inp.setback(H(inp, x.floors)) }))))) continue;
+        // nur wenn der Haken die Mitte deutlich besser fasst (Jury A: Fassung + 5 Punkte)
+        enc0 ??= mainEnclosed(e.houses.map(asSiteBuilding));
+        if (mainEnclosed(houses.map(asSiteBuilding)) < enc0 + 0.05) continue;
+        out.push({ houses, gfa });
+      }
+  });
+  return out;
+}
+
 function stretchLegs(inp: EnsembleInput, e: Pick<Ensemble, 'houses' | 'gfa'>): { houses: EnsembleHouse[]; gfa: number }[] {
   const miss = inp.target - e.gfa;
   if (miss <= inp.target * 0.005) return [];
@@ -2395,7 +2453,7 @@ export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): 
   for (const e of finals.slice(0, WRAP_TOP)) {
     const opens = courtOpenings(inp, e);
     if (bigCourt && opens.length) closedPen.add(e);
-    for (const v of [...wrapSlabs(inp, e), ...stretchLegs(inp, e), ...tipHeads(inp, e)]) {
+    for (const v of [...wrapSlabs(inp, e), ...stretchLegs(inp, e), ...tipHeads(inp, e), ...hookEnds(inp, e)]) {
       const { score, detail } = scoreBuildings(inp, v.houses.map(asSiteBuilding), v.houses.map((h) => h.floors), v.gfa, false);
       finals.push({ houses: v.houses, gfa: v.gfa, score, detail });
     }

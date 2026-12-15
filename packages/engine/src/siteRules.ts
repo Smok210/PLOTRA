@@ -1446,6 +1446,14 @@ function zoneConvexity(ring: V[]): number {
   return h > 0 ? Math.max(0.3, Math.min(1, Math.abs(polygonArea(ring)) / h)) : 1;
 }
 
+/** gefasster Anteil der größten Mitte (0…1), für Endvarianten, die nur übernommen werden, wenn sie die Mitte besser fassen */
+export function mainEnclosed(buildings: readonly SiteBuilding[]): number {
+  const c = ACTIVE;
+  if (!c || !buildings.length) return 0;
+  const g = spaceGeom(c.raster, buildings);
+  return g.rooms.length ? g.rooms[0].enclosed : 0;
+}
+
 function spaceGeom(r: SiteRaster, buildings: readonly SiteBuilding[]): SpaceGeom {
   const { nx, ny, x0, y0, cell } = r;
   const N = nx * ny;
