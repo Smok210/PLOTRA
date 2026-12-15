@@ -1058,8 +1058,9 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
         if (!r || r.kind === 'wc' || r.kind === 'bath' || r.kind === 'kitchen' || r.kind === 'storage' || r.kind === 'service') continue;
         best.set(-1000 - fit.doorSpans.indexOf([p, q] as never) - best.size, { at: rp(m), dir: d, into: rp(into), score: 0 });
       }
-    // Einheiten ohne Tür am Vorraum: wie bisher an der Kernkante
-    for (const [u, x] of coreDoors(c, null)) if (!best.has(u)) best.set(u, x);
+    // Einheiten ohne Tür am Vorraum: wie bisher an der Kernkante – nicht beim Hochhauskern (Sicherheitstreppenraum nur über den
+    // Vorraum; die Kante träfe Schacht oder WC, Zentralkern K8: die Einheiten erreichen ihn über den Ringflur)
+    if (fit?.pattern !== 'hochhaus') for (const [u, x] of coreDoors(c, null)) if (!best.has(u)) best.set(u, x);
     for (const x of best.values()) doors.push({ at: x.at, dir: x.dir, width: CORE_DOOR, into: x.into, kind: 'treppenhaus' });
   }
 

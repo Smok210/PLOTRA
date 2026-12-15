@@ -3179,6 +3179,35 @@ function badCorners(b: Building): V[] {
     .map((x) => x.centerline[1]!);
 }
 
+/** K8: Ring-Footprint um den Zentralkern für ein massives rechteckiges Büro-Hochhaus (oberster Fußboden > 22 m), sonst null */
+export function centralCoreFootprint(b: Building, fp: Footprint | undefined): Footprint | null {
+  if (fp?.type !== 'polygon') return null;
+  let q = fp.polygon.slice();
+  if (q.length === 5 && Math.hypot(q[0]!.x - q[4]!.x, q[0]!.y - q[4]!.y) < 1e-3) q = q.slice(0, 4);
+  if (q.length !== 4) return null;
+  const fl = b.detailing?.type === 'basic' ? b.detailing.floors ?? [] : [];
+  if (fl.length < 2) return null;
+  const top = fl.slice(0, -1).reduce((t, f) => t + f.height, 0);
+  if (top <= 22 + 1e-6) return null;
+  if (!fl.slice(1).every((f) => !!officeSpec(f.functionId))) return null;
+  for (let i = 0; i < 4; i++) {
+    const a = { x: q[(i + 1) % 4]!.x - q[i]!.x, y: q[(i + 1) % 4]!.y - q[i]!.y }, c = { x: q[(i + 3) % 4]!.x - q[i]!.x, y: q[(i + 3) % 4]!.y - q[i]!.y };
+    if (Math.abs(a.x * c.x + a.y * c.y) > 0.02 * Math.hypot(a.x, a.y) * Math.hypot(c.x, c.y)) return null;
+  }
+  const s0 = Math.hypot(q[1]!.x - q[0]!.x, q[1]!.y - q[0]!.y), s1 = Math.hypot(q[2]!.x - q[1]!.x, q[2]!.y - q[1]!.y);
+  const m = Math.min(s0, s1), M = Math.max(s0, s1);
+  // Lease Span 8,10–12,15 m; Kern mindestens 2 Felder (16,2 m) breit und höchstens 4 Felder lang
+  const w = Math.min(12.15, (m - 16.2) / 2);
+  if (w < 8.1 - 1e-6 || M - 2 * w > 32.4 + 1e-6) return null;
+  const h = w / 2;
+  const unit = (p: { x: number; y: number }) => { const l = Math.hypot(p.x, p.y) || 1; return { x: p.x / l, y: p.y / l }; };
+  const ring = q.map((p, i) => {
+    const a = unit({ x: q[(i + 1) % 4]!.x - p.x, y: q[(i + 1) % 4]!.y - p.y }), c = unit({ x: q[(i + 3) % 4]!.x - p.x, y: q[(i + 3) % 4]!.y - p.y });
+    return { x: Math.round((p.x + h * (a.x + c.x)) * 1000) / 1000, y: Math.round((p.y + h * (a.y + c.y)) * 1000) / 1000 };
+  });
+  return { type: 'polyline', points: [...ring, ring[0]!], width: Math.round(w * 1000) / 1000, alignment: 'center' } as Footprint;
+}
+
 export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResult {
   let b = req.building;
   const global = resolveGlobalInputs(req.userProjectDefaults);
@@ -3186,6 +3215,19 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
   const cp = opts.changedParameter;
   let fpIn = (opts.editedFootprint ?? b.footprint) as Footprint;
   let polygonFallback: (() => ComputeResult | null) | null = null;
+  // Hochhaus-Zentralkern K8 (Dok. 121 Kernmuster): massives rechteckiges Büro-Hochhaus mit 32–52 m Seitenlänge → Ring in Bürotiefe
+  // (8,10–12,15 m, einbündig) um einen Zentralkern; der Kern selbst entsteht in building.ts (properties.centralCore)
+  {
+    const k8 = centralCoreFootprint(b, fpIn);
+    if (k8) {
+      fpIn = k8;
+      b = { ...b, properties: { ...(b.properties ?? { isLocked: false, isVisible: true }), centralCore: true } as Building['properties'] };
+    } else if ((b.properties as { centralCore?: boolean } | undefined)?.centralCore && fpIn?.type === 'polygon') {
+      const { centralCore: _c, ...rest } = b.properties as Building['properties'] & { centralCore?: boolean };
+      void _c;
+      b = { ...b, properties: rest as Building['properties'] };
+    }
+  }
   if (fpIn?.type === 'polygon') {
     const polyIn = fpIn.polygon;
     // Polygon-Gebäude (Dok. 68 §5.2): riegelartige Umrisse werden zum Liniengebäude (Mittellinie, Tiefe je Schenkel)

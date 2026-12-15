@@ -161,3 +161,28 @@ describe('Hochhaus über 60 m: zwei Kerne', () => {
         }
     });
 });
+
+// Hochhaus-Zentralkern K8 (Dok. 121): massives Büro-Hochhaus 40 × 40 m → Ring in Bürotiefe um zwei Hochhauskern-Hälften, Ringflur am
+// Kern, Büros zur Fassade; jede Kerntür im Vorraum
+describe('Büro-Hochhaus mit Zentralkern K8', () => {
+  for (const [w, h] of [[40, 40], [40, 48], [36, 36]] as const)
+    it(`${w} × ${h} m, 12 Geschosse`, () => {
+      const bs = regen(R(w, h), 'office', 12);
+      expect(bs.length).toBe(1);
+      const b = bs[0];
+      expect(b.properties.centralCore).toBe(true);
+      const lays = officeBlockLayouts(b.detailing.meshDatas, 3);
+      const fits = [...lays.values()].flatMap((L) => (L as OfficeLayout & { coreFits?: OfficeCoreFit[] }).coreFits ?? []);
+      expect(fits.length).toBe(2);
+      for (const f of fits) expect(f.pattern).toBe('hochhaus');
+      for (const [bi, L] of lays) checkLayout(L, `K8 ${w}x${h}:${bi}`);
+      for (const L of lays.values()) expect(L.findings.filter((f) => f.kind !== 'asrMove')).toEqual([]);
+      // Bruttofläche je Geschoss = ganze Platte (Kern eingeschlossen)
+      const gfa = b.detailing.meshDatas.filter((m: any) => m.properties.type === 'GFA' && m.properties.floorIndex === 3).reduce((t: number, m: any) => t + m.properties.grossFloorArea, 0);
+      expect(Math.abs(gfa - w * h) / (w * h)).toBeLessThan(0.03);
+    });
+  it('unter der Hochhausgrenze und Hotel: kein Zentralkern', () => {
+    expect(regen(R(40, 40), 'office', 5)[0].properties.centralCore).toBeUndefined();
+    expect(regen(R(40, 40), 'hotel', 12)[0].properties.centralCore).toBeUndefined();
+  });
+});

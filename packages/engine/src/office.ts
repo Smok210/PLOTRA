@@ -44,10 +44,15 @@ export function officeForm(innerDepth: number): OfficeForm {
 }
 
 /** Zonen quer zur Achse (y0 < y1, von y0 nach y1) */
-export function officeZones(y0: number, y1: number): { form: OfficeForm; zones: { y0: number; y1: number; kind: OfficeZoneKind }[] } {
+export function officeZones(y0: number, y1: number, einbund = 0): { form: OfficeForm; zones: { y0: number; y1: number; kind: OfficeZoneKind }[] } {
   const D = y1 - y0;
   const form = officeForm(D);
   const z = (a: number, b: number, kind: OfficeZoneKind) => ({ y0: a, y1: b, kind });
+  // Einbund am Zentralkern (Hochhaus K8, Dok. 121): Büros zur Fassade, Flur 1,80 m an der Kernseite (einbund > 0: Kern bei y1)
+  if (einbund) {
+    const c = 1.8;
+    return { form: '2B', zones: einbund > 0 ? [z(y0, y1 - c, 'Work'), z(y1 - c, y1, 'Corridor')] : [z(y0, y0 + c, 'Corridor'), z(y0 + c, y1, 'Work')] };
+  }
   if (form === '2B' || D < 9) {
     // Zweibund: Zellen beidseitig, Flur 1,80 m mittig
     const c = 1.8;

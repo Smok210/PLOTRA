@@ -459,17 +459,17 @@ function stripTurn(strips: readonly Strip[], k: number): { sign: number; next: S
  * Seite der Drehung bis zu dessen Flur bzw. Mittelzone (sonst endete der Flur des zweiten Arms an einer Bürozone). Bereiche längs (x im
  * Strip) mit der Zonenart des Arms; null, wenn y0…y1 nicht die Arbeitszone auf der Drehseite ist.
  */
-function officeKnotLanes(strips: readonly Strip[], st: Strip, y0: number, y1: number, yIn: (st: Strip) => [number, number]): { x0: number; x1: number; kind: OfficeZoneKind }[] | null {
+function officeKnotLanes(strips: readonly Strip[], st: Strip, y0: number, y1: number, yIn: (st: Strip) => [number, number], eb = 0): { x0: number; x1: number; kind: OfficeZoneKind }[] | null {
   const k = strips.indexOf(st);
   const turn = stripTurn(strips, k);
   if (!turn) return null;
   const [j0, j1] = yIn(st);
-  const zs = officeZones(j0, j1).zones;
+  const zs = officeZones(j0, j1, eb).zones;
   const tz = turn.sign > 0 ? zs[zs.length - 1]! : zs[0]!;
   if (Math.abs(tz.y0 - y0) > 1e-6 || Math.abs(tz.y1 - y1) > 1e-6) return null;
   const cx = st.len - turn.next.w / 2;
   const [n0, n1] = yIn(turn.next);
-  return officeZones(n0, n1).zones
+  return officeZones(n0, n1, eb).zones
     .filter((q) => q.kind !== 'Work')
     .map((q) => {
       const a = cx - turn.sign * q.y0, b = cx - turn.sign * q.y1;
@@ -486,11 +486,11 @@ function officeKnotLanes(strips: readonly Strip[], st: Strip, y0: number, y1: nu
  * - Stützen 30 × 30 cm im Achsabstand 8,10 m längs; quer in der Fassadenebene und an den Grenzen der Arbeitszonen zu Flur bzw.
  *   Mittelzone (Spannweiten 4–8 m, Flachdecke); keine Stützen in Kernen.
  */
-function officeSkeletonOf(strips: readonly Strip[], yIn: (st: Strip) => [number, number], ringHalf: 'stair' | 'sanitary' | null = null, coreless = false, hochhaus = false, minCores = 1): { cores: { strip: Strip; x0: number; x1: number; y0: number; y1: number; san?: boolean }[]; columns: { strip: Strip; x0: number; x1: number; y0: number; y1: number }[] } {
+function officeSkeletonOf(strips: readonly Strip[], yIn: (st: Strip) => [number, number], ringHalf: 'stair' | 'sanitary' | null = null, coreless = false, hochhaus = false, minCores = 1, eb = 0): { cores: { strip: Strip; x0: number; x1: number; y0: number; y1: number; san?: boolean }[]; columns: { strip: Strip; x0: number; x1: number; y0: number; y1: number }[] } {
   type R = { strip: Strip; x0: number; x1: number; y0: number; y1: number; san?: boolean };
   const cores: R[] = [];
   const columns: R[] = [];
-  const Z = strips.map((st) => { const [i0, i1] = yIn(st); return { i0, i1, ...officeZones(i0, i1) }; });
+  const Z = strips.map((st) => { const [i0, i1] = yIn(st); return { i0, i1, ...officeZones(i0, i1, eb) }; });
   const midOf = (k: number) => {
     const m = Z[k]!.zones.find((z) => z.kind === 'Middle');
     return m && m.y1 - m.y0 >= 3 * OFFICE_AXIS - 1e-6 ? m : null;
@@ -564,7 +564,7 @@ function officeSkeletonOf(strips: readonly Strip[], yIn: (st: Strip) => [number,
         endCore = cx;
       } else if (ringHalf === 'sanitary') {
         // Sanitärecke: WC D/H und Schacht im inneren Eckfeld, kein Treppenraum (zählt nicht für den Rettungsweg)
-        const lanes = officeKnotLanes(strips, st, ...((): [number, number] => { const zs = Z[k]!.zones; const tz = turn.sign > 0 ? zs[zs.length - 1]! : zs[0]!; return [tz.y0, tz.y1]; })(), yIn) ?? [];
+        const lanes = officeKnotLanes(strips, st, ...((): [number, number] => { const zs = Z[k]!.zones; const tz = turn.sign > 0 ? zs[zs.length - 1]! : zs[0]!; return [tz.y0, tz.y1]; })(), yIn, eb) ?? [];
         const lane0 = Math.min(...lanes.map((l) => l.x0), cx);
         const x0 = st.len - turn.next.w;
         const zs = Z[k]!.zones;
@@ -572,7 +572,7 @@ function officeSkeletonOf(strips: readonly Strip[], yIn: (st: Strip) => [number,
         if (lane0 - x0 >= 4 * OFFICE_AXIS - 1e-6) mine.push({ strip: st, x0, x1: lane0, y0: tz.y0, y1: tz.y1, san: true });
       } else {
         // Zweibund: inneres Eckfeld zwischen Innenecke und dem Gang des folgenden Arms
-        const lanes = officeKnotLanes(strips, st, ...((): [number, number] => { const zs = Z[k]!.zones; const tz = turn.sign > 0 ? zs[zs.length - 1]! : zs[0]!; return [tz.y0, tz.y1]; })(), yIn) ?? [];
+        const lanes = officeKnotLanes(strips, st, ...((): [number, number] => { const zs = Z[k]!.zones; const tz = turn.sign > 0 ? zs[zs.length - 1]! : zs[0]!; return [tz.y0, tz.y1]; })(), yIn, eb) ?? [];
         const lane0 = Math.min(...lanes.map((l) => l.x0), cx);
         const x0 = st.len - turn.next.w; // Innenecke (rechter Winkel)
         const zs = Z[k]!.zones;
@@ -3094,6 +3094,15 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
   let ringLink = false;
   /** Blockrand-Ringhälfte des Skelettbaus (Sanitär- bzw. Treppenhälfte) */
   let officeRingHalf: 'stair' | 'sanitary' | null = null;
+  /**
+   * Hochhaus-Zentralkern K8 (Dok. 121, BuildingProperties.centralCore): der Ring um den Kern hat keine eigenen Kerne, Büros liegen
+   * einbündig zur Fassade, der Flur an der Kernseite (Innenseite der Drehung, beim Ringglied die Seite der Gehrung). 0 = sonst
+   */
+  let officeEinbund = 0;
+  if (officeSkeleton && input.cfg.centralCore) {
+    const tr = strips.map((_, k) => stripTurn(strips, k)).find((x) => !!x);
+    officeEinbund = tr ? tr.sign : Math.sign(input.mitre?.end ?? input.mitre?.start ?? 1) || 1;
+  }
   if (officeSkeleton) {
     layout.cores.length = 0;
     // Blockrand (Dok. 121, Referenz 14.12.2026): Ringhälften ohne Giebel mit zwei Innenecken – jede zweite Hälfte trägt Sanitärecken
@@ -3103,9 +3112,9 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     // läuft ringsum durch – ein Kern nur in jedem `step`-ten Glied, so dass der Rettungsweg über die Flure der Nachbarglieder reicht
     const link = !input.startGable && !input.endGable && turns === 0 && !!input.mitre?.start && !!input.mitre?.end && strips.length === 1;
     const step = link ? Math.max(1, Math.floor((2 * OFFICE_CORE_REACH) / Math.max(1, strips[0]!.len))) : 1;
-    ringLink = link && input.blockIndex % step !== 0;
-    officeRingHalf = ringHalf;
-    const sk = officeSkeletonOf(strips, yIn, ringHalf, ringLink, hochhaus, hochhaus && topFloorFFL > 60 + 1e-9 ? 2 : 1);
+    ringLink = (link && input.blockIndex % step !== 0) || !!officeEinbund;
+    officeRingHalf = officeEinbund ? null : ringHalf;
+    const sk = officeSkeletonOf(strips, yIn, officeRingHalf, ringLink, hochhaus, hochhaus && topFloorFFL > 60 + 1e-9 ? 2 : 1, officeEinbund);
     layout.cores.push(...sk.cores);
     columns.push(...sk.columns);
   } else if (synthCores) {
@@ -3634,7 +3643,10 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     const units: { st: Strip; x0: number; x1: number; form: string; zones: { y0: number; y1: number; kind: OfficeZoneKind }[] }[] = [];
     for (const st of strips) {
       const [i0, i1] = yIn(st);
-      const { form, zones } = officeZones(i0, i1);
+      const oz = officeZones(i0, i1, officeEinbund);
+      // Einbund am Zentralkern: über 7,5 m tiefe Fassadenzone als Open Space (Zellen wären 9–10 m tief)
+      const form = officeEinbund && i1 - i0 - 1.8 > 7.5 ? 'OS' : oz.form;
+      const zones = oz.zones;
       const xa = st.startFace;
       const xb = st.len - st.endFace;
       // Mieteinheiten je Strip nach der Flächengrenze (≤ 400 m²); ob eine Einheit einen Treppenraum erreicht, prüft noCore
@@ -3704,7 +3716,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
       // Knoten eines Winkels (Skelettbau): Gänge und Mittelzone des folgenden Arms laufen durch die Arbeitszone auf der Drehseite
       const knotted = parts.flatMap((z) => {
         if (z.kind !== 'Work') return [z];
-        const lanes = officeKnotLanes(strips, u.st, z.y0, z.y1, yIn);
+        const lanes = officeKnotLanes(strips, u.st, z.y0, z.y1, yIn, officeEinbund);
         if (!lanes?.length) return [z];
         const out: typeof parts = [];
         let x = z.x0;
@@ -3718,7 +3730,19 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
         if (z.x1 - x > 0.05) out.push({ ...z, x0: x, x1: z.x1 });
         return out;
       });
-      for (const z of knotted)
+      // Einbund am Zentralkern (K8): der Strip besitzt die Ecke an seinem Ende – sein Flur endet am Flur des nächsten Arms, die Ecke
+      // wird Eckbüro (sonst liefe jeder Flur bis zur Fassade und zerschnitte das Eckfeld)
+      const kTurn = officeEinbund ? stripTurn(strips, strips.indexOf(u.st)) : null;
+      const xCut = kTurn ? u.st.len - kTurn.next.w + 1.8 : Infinity;
+      const corr = u.zones.find((q) => q.kind === 'Corridor');
+      const zoned = !kTurn || !corr ? knotted : knotted.flatMap((z) => {
+        if (z.x1 <= xCut + 0.05) return [z];
+        if (z.kind === 'Corridor') return z.x0 >= xCut - 0.05 ? [] : [{ ...z, x1: xCut }];
+        // Eckbüro über die ganze Tiefe (Fassadenzone und Flurband)
+        const full = { ...z, y0: Math.min(z.y0, corr.y0), y1: Math.max(z.y1, corr.y1) };
+        return z.x0 >= xCut - 0.05 ? [{ ...full }] : [{ ...z, x1: xCut }, { ...full, x0: xCut }];
+      });
+      for (const z of zoned)
         for (const t of minusCores(u.st, z.x0, z.x1, z.y0, z.y1)) {
           plan.tiles.push([t]);
           plan.apt.push((shrunk[ui] ?? []).map((q) => inter(t, q)).filter((q): q is Piece => !!q));

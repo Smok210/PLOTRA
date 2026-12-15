@@ -441,7 +441,60 @@ export function keepNoiseTypes(
   return new Set(changed.filter((_, j) => j >= k || !best || best.mask & (1 << j)));
 }
 
+/**
+ * Zentralkern K8 (Dok. 121 Kernmuster, Hochhaus ab 22 m, Platte etwa 40 × 40 m): Innenrechteck eines geschlossenen rechteckigen Rings
+ * mit `properties.centralCore` (Weltkoordinaten), sonst null.
+ */
+function centralCoreRing(spec: BuildingSpec): V[] | null {
+  if (!(spec.properties as { centralCore?: boolean } | undefined)?.centralCore) return null;
+  const pts = spec.points;
+  if (pts.length !== 5 || dist(pts[0]!, pts[4]!) > 1e-3 || spec.widths?.some((x) => Math.abs(x - spec.width) > 1e-6)) return null;
+  const q = pts.slice(0, 4);
+  for (let i = 0; i < 4; i++) {
+    const a = sub(q[(i + 1) % 4]!, q[i]!), b = sub(q[(i + 3) % 4]!, q[i]!);
+    if (Math.abs(a.x * b.x + a.y * b.y) > 0.02 * Math.hypot(a.x, a.y) * Math.hypot(b.x, b.y)) return null;
+  }
+  const h = spec.width / 2;
+  const inner = q.map((p, i) => {
+    const a = norm(sub(q[(i + 1) % 4]!, p)), b = norm(sub(q[(i + 3) % 4]!, p));
+    return { x: p.x + h * (a.x + b.x), y: p.y + h * (a.y + b.y) };
+  });
+  return Math.min(dist(inner[0]!, inner[1]!), dist(inner[1]!, inner[2]!)) >= 12 ? inner : null;
+}
+
+/**
+ * Körper des Zentralkerns: zwei Hochhauskerne (Sicherheitstreppenraum, Vorraum, Feuerwehraufzug, Aufzug, WC, Schacht –
+ * officeCore.hochhausCoreFit) als Hälften quer zur kürzeren Seite, Türen zum Ringflur; dazu die Bruttofläche je Geschoss.
+ */
+function centralCoreMeshes(c: V[], spec: BuildingSpec, floors: number): MeshData[] {
+  const e0 = sub(c[1]!, c[0]!), e1 = sub(c[2]!, c[1]!);
+  const mid = (a: V, b: V): V => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  // teilen über die kürzere Seite: jede Hälfte ist halb so tief und so lang wie die längere Seite
+  const halves: V[][] = Math.hypot(e0.x, e0.y) <= Math.hypot(e1.x, e1.y)
+    ? [[c[0]!, mid(c[0]!, c[1]!), mid(c[3]!, c[2]!), c[3]!], [mid(c[0]!, c[1]!), c[1]!, c[2]!, mid(c[3]!, c[2]!)]]
+    : [[c[0]!, c[1]!, mid(c[1]!, c[2]!), mid(c[0]!, c[3]!)], [mid(c[0]!, c[3]!), mid(c[1]!, c[2]!), c[2]!, c[3]!]];
+  const top = spec.firstFloorHeight + Math.max(0, floors - 1) * spec.floorHeight;
+  const area = (r: V[]) => Math.abs(signedArea(r));
+  const box = (r: V[], z0: number, z1: number) => ({
+    positions: [...r.flatMap((p) => [round(p.x, 3), round(p.y, 3), z0]), ...r.flatMap((p) => [round(p.x, 3), round(p.y, 3), z1])],
+    indices: [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7],
+  });
+  const base = { grossInternalArea: 0, netInternalArea: 0, footprintArea: 0, facadeArea: 0, numberOfFloors: floors, unitIndex: -1, unitTypeName: null, buildingId: spec.id, blockIndex: 0 };
+  const out: MeshData[] = halves.map((r) => ({
+    properties: { ...base, type: 'staircase', grossFloorArea: 0, grossInternalArea: round(area(r) * floors, 2), footprintArea: round(area(r), 3), floorIndex: -1, centralCore: true },
+    mesh: box(r, 0, top),
+  }) as unknown as MeshData);
+  for (let f = 0; f < floors; f++) {
+    const z = f === 0 ? 0 : spec.firstFloorHeight + (f - 1) * spec.floorHeight;
+    out.push({ properties: { ...base, type: 'GFA', grossFloorArea: round(area(c), 2), floorIndex: f, centralCore: true }, mesh: box(c, z, z + 0.05) } as unknown as MeshData);
+  }
+  return out;
+}
+
 function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, mixLeave = false): AssembledBuilding {
+  // Hochhaus-Zentralkern K8 (Dok. 121): geschlossener rechteckiger Ring um den Kern – Abschnitte ohne eigene Kerne (floorplan.ts)
+  const k8 = centralCoreRing(spec);
+  if (k8) spec = { ...spec, cfg: { ...spec.cfg, centralCore: true } };
   const center: V = spec.position
     ? { x: spec.position.x, y: spec.position.y }
     : (() => {
@@ -1063,6 +1116,7 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
       ...(bs.sunSides ? { sunSides: bs.sunSides } : {}),
     });
   });
+  if (k8 && blocks.length) meshDatas.push(...centralCoreMeshes(k8.map(rel), spec, blocks[0]!.numberOfFloors));
   const building: Building = {
     id: spec.id,
     type: 'building',

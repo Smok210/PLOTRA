@@ -364,6 +364,8 @@ export interface AreaSpan {
 }
 
 export interface BlockPlanConfig {
+  /** Hochhaus-Zentralkern K8 (Dok. 121): Büroring ohne eigene Kerne, einbündig zum Kern (BuildingProperties.centralCore) */
+  centralCore?: boolean;
   outerWallThickness: number;
   coreSeparatingWallThickness: number;
   shaftWallThickness: number;
