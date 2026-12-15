@@ -707,7 +707,9 @@ export function freiraumPlan(
   const axis = new Uint8Array(N);
   const axisCore = new Uint8Array(N); // Mittelstreifen der Achse: hier keine Bäume (die Fugenkanten tragen die Baumgruppe)
   let fuge: { w: number; d: number } | null = null;
-  const heads: { c: P; t: P; n: P; d: number; name: string }[] = []; // Fugenköpfe mit öffentlichem EG (Städtebaujury A)
+  const kitaCell = new Uint8Array(N);
+  const heads: { c: P; t: P; n: P; d: number; name: string }[] = [];
+  let kitaG: { q: P[]; m2: number } | null = null; // Außenspielfläche der Kita (Städtebaujury A: eingezäunt, hinter dem Kopf, nicht auf Platz und Achse) // Fugenköpfe mit öffentlichem EG (Städtebaujury A)
   if (address && streetOf.length && mSp && mSp.framed >= 0.6) {
     let bi = 0;
     streetOf.forEach((st, i) => { if (Math.hypot(st.b.x - st.a.x, st.b.y - st.a.y) > Math.hypot(streetOf[bi].b.x - streetOf[bi].a.x, streetOf[bi].b.y - streetOf[bi].a.y)) bi = i; });
@@ -744,6 +746,21 @@ export function freiraumPlan(
         fuge = { w: wF, d: D };
         // Köpfe an der Fuge: öffentliches EG auf ganzer Haustiefe zum Platz (Städtebaujury A: „Kopfbau mit Café, Kita, Gemeinschaftsraum fasst den Adressplatz“)
         (['Café', 'Kita'] as const).forEach((name, i) => { const sg = i ? 1 : -1; heads.push({ c: { x: base.x + (dd / 2) * nn.x + sg * (wF / 2 + 4) * t.x, y: base.y + (dd / 2) * nn.y + sg * (wF / 2 + 4) * t.y }, t, n: nn, d: dd, name }); });
+        {
+          const u0 = wF / 2 + 3, u1 = wF / 2 + 21, v0 = dd + 1, v1 = dd + 23;
+          let m2 = 0;
+          const inR = (p: P) => { const a = (p.x - base.x) * nn.x + (p.y - base.y) * nn.y, b = (p.x - base.x) * t.x + (p.y - base.y) * t.y; return a >= v0 - 3 && a <= v1 + 3 && b >= u0 - 3 && b <= u1 + 3; };
+          const pathHit = ideaPaths.some((pa) => pa.pts.some(inR)) || paths.some((pa) => pa.some(inR));
+          for (let k = 0; k < N && !pathHit; k++) {
+            if (g[k] !== 1) continue;
+            const p = at(k), a = (p.x - base.x) * nn.x + (p.y - base.y) * nn.y, b = (p.x - base.x) * t.x + (p.y - base.y) * t.y;
+            if (a >= v0 && a <= v1 && b >= u0 && b <= u1 && !axis[k]) { reserve[k] = 1; noSwale[k] = 1; kitaCell[k] = 1; m2 += cell * cell; }
+          }
+          if (m2 >= 200) {
+            kitaG = { q: [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(([u, v]) => ({ x: base.x + v * nn.x + u * t.x, y: base.y + v * nn.y + u * t.y })), m2 };
+            for (const arr of [ideaTrees, obstTrees]) for (let i = arr.length - 1; i >= 0; i--) { const k = cellOf(arr[i]); if (k >= 0 && kitaCell[k]) arr.splice(i, 1); }
+          } else kitaCell.fill(0);
+        }
         address = { x: base.x + (D / 2) * nn.x, y: base.y + (D / 2) * nn.y };
         for (const arr of [ideaTrees, obstTrees]) for (let i = arr.length - 1; i >= 0; i--) { const k = cellOf(arr[i]); if (k >= 0 && axisCore[k]) arr.splice(i, 1); }
         // Baumgruppe an beiden Fugenkanten des Platzes (Jury: „leeres Pflasterrechteck“), Achse bleibt frei
@@ -1028,6 +1045,7 @@ export function freiraumPlan(
   for (let i = 0; i < ideaText.length; i++) ideaText[i] = keptObst >= 10 ? ideaText[i].replace('{BAEUME}', String(ideaKind === 'obst' ? keptObst : keptIdea)) : ideaText[i].replace(/\{BAEUME\} Obstbäume im 12-m-Raster( rings um eine freie Festwiese| auf der Wiese)?/, `ein Obsthain aus ${keptObst} Bäumen`).replace('{BAEUME}', String(keptIdea));
   if (fuge) ideaText.push(`Zur Straße öffnet sich der Hof in einer ${fmt0(fuge.w)} m breiten Fuge: ein Platz von ${fmt0(fuge.d)} m Tiefe ist die Adresse, die Achse dahinter bleibt frei und führt den Blick bis auf die Wiese.`);
   if (heads.length) ideaText.push('Die beiden Köpfe an der Fuge haben ein öffentliches Erdgeschoss – Café und Kita öffnen sich auf den Platz und machen ihn zum Treffpunkt des Viertels; die Wohnungen beginnen erst darüber.');
+  if (kitaG) ideaText.push(`Die Kita hat ihren eingezäunten Garten (${fmt0(kitaG.m2)} m²) im Hof gleich hinter dem Kopf – neben der Achse, nicht auf dem Platz.`);
   if (swales.length > 1 && rills.length) ideaText.push(`Regenwasser als Zug: ${rills.length} offene ${rills.length === 1 ? 'Rinne führt' : 'Rinnen führen'} das Dachwasser von den Fassaden durch ${swales.length - 1} ${swales.length === 2 ? 'Mulde' : 'Mulden'} in eine Senke, ohne Wege zu queren.`);
   // Leittext auf Planbreite umbrechen
   const pad = 14, W = nx * cell + 2 * pad, fsH = Math.min(3, W / 70), maxC = Math.max(30, Math.floor((W - 2 * pad) / (fsH * 0.95 * 0.47)));
@@ -1084,6 +1102,7 @@ export function freiraumPlan(
   for (const h of houses) for (const q of h.bars) out.push(`<polygon points="${pts(q)}" fill="#3b3b3b" stroke="#3b3b3b" stroke-width="0.2"/>`);
   // Wege (gestrichelt): je Straße der kürzeste öffentliche Weg in die Mitte, ausgedünnt
   for (const pa of paths) out.push(`<polyline points="${pa.filter((_, i) => i % 3 === 0 || i === pa.length - 1).map((p) => `${X(p.x)},${Y(p.y)}`).join(' ')}" fill="none" stroke="#8a5a2b" stroke-width="0.7" stroke-dasharray="1.5 1"/>`);
+  if (kitaG) out.push(`<polygon points="${kitaG.q.map((p) => `${X(p.x)},${Y(p.y)}`).join(' ')}" fill="#e9dfb0" fill-opacity="0.9" stroke="#8a6d1d" stroke-width="0.5" stroke-dasharray="1.5 1"/><text x="${X(kitaG.q.reduce((t, p) => t + p.x, 0) / 4)}" y="${Y(kitaG.q.reduce((t, p) => t + p.y, 0) / 4)}" font-size="2.6" text-anchor="middle" dominant-baseline="middle" fill="#3a2f12">Kita-Garten ${Math.round(kitaG.m2)} m²</text>`);
   for (const h of heads) {
     const q = [[-4, -h.d / 2], [4, -h.d / 2], [4, h.d / 2], [-4, h.d / 2]].map(([u, v]) => ({ x: h.c.x + u * h.t.x + v * h.n.x, y: h.c.y + u * h.t.y + v * h.n.y }));
     out.push(`<polygon points="${q.map((p) => `${X(p.x)},${Y(p.y)}`).join(' ')}" fill="#f2c14e" fill-opacity="0.85" stroke="#b08a2a" stroke-width="0.4"/><text x="${X(h.c.x + (h.d / 2 - 2) * h.n.x)}" y="${Y(h.c.y + (h.d / 2 - 2) * h.n.y)}" font-size="2.4" text-anchor="middle" dominant-baseline="middle" fill="#3a2f12">${h.name}</text>`);
