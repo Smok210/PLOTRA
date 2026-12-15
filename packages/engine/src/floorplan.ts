@@ -3117,7 +3117,9 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
   let officeEinbund = 0;
   if (officeSkeleton && input.cfg.centralCore) {
     const tr = strips.map((_, k) => stripTurn(strips, k)).find((x) => !!x);
-    officeEinbund = tr ? tr.sign : Math.sign(input.mitre?.end ?? input.mitre?.start ?? 1) || 1;
+    // Ringglied: Seite der stärkeren Gehrung – an einer leicht eingeknickten Ecke (frei gezeichnet) dreht die schwächere Gehrung andersherum,
+    // der Flur lag dann an der Fassade (Zufallsprüfung 16.12.2026)
+    officeEinbund = tr ? tr.sign : Math.sign((input.mitre?.end ?? 0) + (input.mitre?.start ?? 0)) || Math.sign(input.mitre?.end ?? input.mitre?.start ?? 1) || 1;
   }
   if (officeSkeleton) {
     layout.cores.length = 0;

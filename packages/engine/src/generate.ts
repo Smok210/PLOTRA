@@ -3249,18 +3249,28 @@ export function centralCoreFootprint(b: Building, fp: Footprint | undefined): Fo
 function compactCoreFootprint(q0: V[], fl: { height: number; functionId: string }[]): Footprint | null {
   // Rundbau: auf acht gleichmäßig verteilte Ecken (Ringglieder ≥ 3 m)
   const q = ensureCCW(q0.length > 8 ? Array.from({ length: 8 }, (_, i) => q0[Math.round((i * q0.length) / 8) % q0.length]!) : q0);
-  // konvex und kompakt (Seitenverhältnis des umschließenden Rechtecks ≤ 1,35)
+  // konvex und kompakt (Seitenverhältnis des umschließenden Rechtecks ≤ 1,6; Büro bis 46 m – Zufallsprüfung 16.12.2026: frei gezeichnete
+  // Vielecke 25–45 m wurden in Riegel mit 30–40 % ungeplantem Rest zerlegt; Hotel/Wohnheim bis 37 m, darüber trägt die Zerlegung mehr Zimmer)
   for (let i = 0; i < q.length; i++) {
     const a = q[i]!, b = q[(i + 1) % q.length]!, c = q[(i + 2) % q.length]!;
-    if ((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x) < -1e-6) return null;
+    // leicht eingeknickte Ecken (frei gezeichnet, bis 15°) gelten noch als konvex
+    if ((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x) < -Math.sin((15 * Math.PI) / 180) * Math.hypot(b.x - a.x, b.y - a.y) * Math.hypot(c.x - b.x, c.y - b.y) - 1e-6) return null;
   }
-  const xs = q.map((p) => p.x), ys = q.map((p) => p.y);
-  const bw = Math.max(...xs) - Math.min(...xs), bh = Math.max(...ys) - Math.min(...ys);
+  // umschließendes Rechteck in der Lage mit der kleinsten Fläche (frei gezeichnete, gedrehte Vielecke, Zufallsprüfung 16.12.2026)
+  let bw = Infinity, bh = Infinity;
+  for (let i = 0; i < q.length; i++) {
+    const a = q[i]!, b = q[(i + 1) % q.length]!, L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const u = { x: (b.x - a.x) / L, y: (b.y - a.y) / L };
+    const us = q.map((p) => p.x * u.x + p.y * u.y), vs = q.map((p) => -p.x * u.y + p.y * u.x);
+    const w0 = Math.max(...us) - Math.min(...us), h0 = Math.max(...vs) - Math.min(...vs);
+    if (w0 * h0 < bw * bh - 1e-6) { bw = w0; bh = h0; }
+  }
   const top = fl.slice(0, -1).reduce((t, f) => t + f.height, 0);
   const hh = top > 22 + 1e-6;
+  const lodging = !fl.slice(1).every((f) => !!officeSpec(f.functionId)?.workplaces);
   // schlankes Hochhaus-Vieleck Ø 21–23 (Achteck Ø 24 über Eck, 16.12.2026: lief als Punkthaus, 96-m²-Kern neben vier Büros, 28 % NUF)
   // (nur Büro: 6 m Ring tragen 4,5-m-Zellen + Flur, für Zimmer mit Bad zu flach)
-  if (Math.max(bw, bh) / Math.min(bw, bh) > 1.35 || Math.min(bw, bh) < (hh && fl.slice(1).every((f) => !!officeSpec(f.functionId)?.workplaces) ? 21 : 23) || Math.max(bw, bh) > 37) return null;
+  if (Math.max(bw, bh) / Math.min(bw, bh) > 1.6 || Math.min(bw, bh) < (hh && fl.slice(1).every((f) => !!officeSpec(f.functionId)?.workplaces) ? 21 : 23) || Math.max(bw, bh) > (lodging ? 37 : 46)) return null;
   // Handel/Gastro (offene Fläche) und Gemeinbedarf behalten ihre Riegel
   const office = fl.slice(1).every((f) => !!officeSpec(f.functionId)?.workplaces);
   const lsp = office ? null : lodgingSpec(fl[1]!.functionId);
@@ -3276,7 +3286,7 @@ function compactCoreFootprint(q0: V[], fl: { height: number; functionId: string 
   for (let w = std; w >= lo - 1e-6; w = w - 0.25 < lo - 1e-6 && w > lo + 1e-6 ? lo : Math.round((w - 0.25) * 100) / 100) {
     const inner = insetPolygon(q, w);
     const mid = insetPolygon(q, w / 2);
-    if (!inner || !mid || inner.polygon.length < 3 || mid.polygon.length !== q.length) continue;
+      if (!inner || !mid || inner.polygon.length < 3 || mid.polygon.length !== q.length) continue;
     if (!innerCoreRect(inner.polygon, coreMin)) continue;
     const ring = mid.polygon.map((p) => ({ x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000 }));
     if (ring.some((p, i) => Math.hypot(ring[(i + 1) % ring.length]!.x - p.x, ring[(i + 1) % ring.length]!.y - p.y) < 3)) continue;
@@ -3296,7 +3306,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
   // (8,10–12,15 m, einbündig) um einen Zentralkern; der Kern selbst entsteht in building.ts (properties.centralCore)
   {
     const k8 = centralCoreFootprint(b, fpIn);
-    if (k8) {
+      if (k8) {
       fpIn = k8;
       b = { ...b, properties: { ...(b.properties ?? { isLocked: false, isVisible: true }), centralCore: true } as Building['properties'] };
     } else if ((b.properties as { centralCore?: boolean } | undefined)?.centralCore && fpIn?.type === 'polygon') {

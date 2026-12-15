@@ -1238,7 +1238,24 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
   // ASR A1.2 vor dem Befund (unabhängige Prüfung 16.12.: beschnittene Zellen an Dreieck/Keil mit zwei Plätzen auf 11 m²): so viele
   // Arbeitsplätze, wie die Fläche trägt (8 m² + 6 m² je weiterem); überzählige Schreibtische samt Stuhl entfallen
   for (const r of rooms) {
-    if (r.kind === 'open' || !r.workplaces) continue;
+    if (!r.workplaces) continue;
+    // Großraum (Ring um einen Zentralkern, Zufallsprüfung 16.12.2026: Trapez-Glieder mit dichter Tischreihe): höchstens ein Platz je
+    // 8 m²; überzählige Tische fallen zuerst fern vom Fenster weg
+    if (r.kind === 'open') {
+      const allowed = Math.floor((r.area + 1e-6) / 8);
+      if (r.workplaces <= allowed) continue;
+      const desks = furniture.filter((m) => m.type === 'schreibtisch' && pointInRing(m.at, r.ring));
+      const winD = (p: V) => Math.min(...windows.map((w) => Math.hypot(w.at.x - p.x, w.at.y - p.y)), 99);
+      desks.sort((a, b) => winD(a.at) - winD(b.at));
+      for (const d of desks.slice(allowed)) {
+        const chair = furniture.findIndex((m) => m.type === 'stuhl' && Math.hypot(m.at.x - d.at.x, m.at.y - d.at.y) < 1.3);
+        if (chair >= 0) furniture.splice(chair, 1);
+        const k = furniture.indexOf(d);
+        if (k >= 0) furniture.splice(k, 1);
+      }
+      r.workplaces = Math.min(r.workplaces, allowed);
+      continue;
+    }
     // Zelle unter 8 m² (Spitze am Dreieck: 6,5 m²): kein Arbeitsplatz, Lager
     if (r.area + 1e-6 < 8) {
       for (const d of furniture.filter((m) => (m.type === 'schreibtisch' || m.type === 'stuhl' || m.type === 'sideboard') && pointInRing(m.at, r.ring))) furniture.splice(furniture.indexOf(d), 1);

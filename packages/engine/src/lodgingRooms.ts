@@ -763,7 +763,7 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
           r.rooms[0].name = ['Lager', 'Wäsche', 'Technik'][darkN++ % 3]!;
         }
         // Wohnheim: Reststücke ab 2,4 m Breite als Gemeinschaftsraum mit Küche und Esstisch
-        else if (t === 'service' && m.use === 'student' && (f.W >= 2.4 || (floorOffice.has(m) && f.W >= 1.8))) {
+        else if (t === 'service' && m.use === 'student' && r.rooms[0] && (f.W >= 2.4 || (floorOffice.has(m) && f.W >= 1.8))) {
           r.rooms[0]!.kind = 'common';
           r.furniture.length = 0;
           const kw = Math.min(f.D - 1.8, 3.0);
