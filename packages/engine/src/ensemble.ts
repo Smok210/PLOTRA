@@ -11,6 +11,9 @@
 import { add, clipPolygon, dist, distPointSegment, dot, ensureCCW, interiorAngle, mul, norm, pointInPolygon, polygonArea, polygonDistance, polygonInside, sub, type V } from './geometry.js';
 import { distToPolygonBoundary, insetPolygon } from './geometry.js';
 import polygonClipping from 'polygon-clipping';
+import { segmentRun } from './segmentation.js';
+import { mitredParts } from './layout.js';
+import { DEFAULT_BLOCK_PLAN_CONFIG } from './defaults.js';
 import { freeIntervals, type SolitaireTree } from './solitaer.js';
 import { FREE, siteSpace, siteTerms, spaceBound, type SiteBuilding, type SiteContext } from './siteRules.js';
 
@@ -865,17 +868,42 @@ function ringFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: number
   // Drei- und Vierecke nur mit spitzen Ecken (offener Ring, Jury 15.12.2026) – sonst tragen sie Winkel
   const zAcute = z.some((p, i) => interiorAngle(z[(i - 1 + zn) % zn], p, z[(i + 1) % zn]) <= 75);
   if ((zn < 5 && !zAcute) || zn < 3 || !z.every((_, i) => zOk(i))) return out;
-  for (let f = inp.lo; f <= inp.hi; f++) {
+  for (let f = inp.lo; f <= inp.hi; f++) for (const dec of [0, 1, 2]) {
     const d = inp.setback(H(inp, f));
     const raw = inp.areaFor(d, false);
     if (!raw || raw.length < 3) continue;
     // kurze Kanten (< 8 m, z. B. am Straßenende) zusammenlegen: sonst ein schmaler Keil im Ring
-    const a = ensureCCW(raw);
+    let a = ensureCCW(raw);
     for (let guard = 0; guard < 20 && a.length > Math.min(5, raw.length); guard++) {
       const m = a.length;
       const k = a.findIndex((p, i) => dist(p, a[(i + 1) % m]) < 8);
       if (k < 0) break;
       a.splice((k + 1) % m, 1);
+    }
+    // runde Flächen (viele flache Ecken ≥ 130°): wahlweise jede zweite Ecke – ein Ring mit halb so vielen, doppelt so langen
+    // Seiten und Ecken um 108°, den die Segmentierung mit Knoten teilen kann (zwischen 144°-Knicken von 14 m nicht, 15.12.2026)
+    if (dec) {
+      const m = a.length;
+      const flat = (j: number, arr: V[]) => interiorAngle(arr[(j - 1 + arr.length) % arr.length], arr[j], arr[(j + 1) % arr.length]) >= 130;
+      if (m < 6 || (dec === 2 && (m < 8 || !a.every((_, j) => flat(j, a))))) continue;
+      if (dec === 2) a = a.filter((_, j) => j % 2 === 0);
+      else {
+        // oder nur kurze Seiten (< 18 m) wegschneiden: der Endpunkt mit dem stumpferen Winkel entfällt (Sehne, bleibt in der Fläche)
+        let cut = false;
+        for (let guard = 0; guard < 6 && a.length > 5; guard++) {
+          const q = a.length;
+          // nur Seiten auf einem Bogen (beide Ecken flach ≥ 130°)
+          // entfernbar: eine Bogenecke, deren Nachbarn ebenfalls auf dem Bogen liegen (die Ecken am Bogenende bleiben, wie sie sind)
+          const angAt = (j: number) => interiorAngle(a[(j - 1 + q) % q], a[j], a[(j + 1) % q]);
+          const free = (j: number) => flat(j, a) && flat((j - 1 + q) % q, a) && flat((j + 1) % q, a);
+          const k = a.findIndex((p, j) => dist(p, a[(j + 1) % q]) < 18 && (free(j) || free((j + 1) % q)));
+          if (k < 0) break;
+          const k1 = (k + 1) % q;
+          a.splice(free(k) && (!free(k1) || angAt(k) > angAt(k1)) ? k : k1, 1);
+          cut = true;
+        }
+        if (!cut) continue;
+      }
     }
  // spitze Ecken (35–75°) abfasen: die Fase wird eine Pflichtfuge – der Ring bleibt dort offen, an stumpfen Ecken angebaut
     const chamfer = new Set<V>();
@@ -903,7 +931,7 @@ function ringFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: number
     const street = (k: number) => inp.site.edges.some((e) => e.kind === 'street' && distPointSegment(mul(add(a[k], a[(k + 1) % n]), 0.5), e.a, e.b) < d + 3);
     if (a.some((p, i) => {
       const ang = interiorAngle(a[(i - 1 + n) % n], p, a[(i + 1) % n]);
-      return ang <= 75 || (ang <= 120 && !street(i) && !street((i - 1 + n) % n) && n >= 5 && !zAcute);
+      return ang <= 75 || (ang <= 120 && !dec && !street(i) && !street((i - 1 + n) % n) && n >= 5 && !zAcute);
     })) continue;
     const w = inp.depth;
     let inner = insetPolygon(a, w);
@@ -976,21 +1004,58 @@ function ringFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: number
           const onSt = ks.some(street);
           houses.push({ kind: points.length > 3 ? 'U' : points.length === 3 ? 'L' : 'slab', bars, points, widths: bars.map(() => w), area, role: onSt ? { kind: 'street', id: `ring@${M.x.toFixed(0)},${M.y.toFixed(0)}`, deg: 0, at: M } : { kind: 'fill', id: `ring@${M.x.toFixed(0)},${M.y.toFixed(0)}` }, floors: f });
         }
-        if (houses.some((h) => h.bars.some((q) => inp.trees.some((t) => pointInPolygon(t, q))))) continue;
-        let gfa = houses.reduce((t, h) => t + h.area * f, 0);
-        // unter dem Ziel: gierig einzelne Ringhäuser ein Geschoss höher (die Straßenseite zuerst bei Gleichstand)
-        for (;;) {
-          let bi = -1;
-          for (let i = 0; i < houses.length; i++) {
-            if (houses[i].floors !== f || f >= inp.hi) continue;
-            const e = Math.abs(gfa + houses[i].area - inp.target);
-            if (e < Math.abs(gfa - inp.target) && (bi < 0 || e < Math.abs(gfa + houses[bi].area - inp.target) - 1 || (Math.abs(e - Math.abs(gfa + houses[bi].area - inp.target)) <= 1 && houses[i].role.kind === 'street'))) bi = i;
+        // Bogen (Halbrund, Rund): ein Ringhaus, das der Generator nicht teilen kann (kurze Läufe zwischen flachen Knicken), mit
+        // vereinfachter Mittellinie – die flachsten Knicke entfallen (Sehnen, bleiben in der Fläche), bis es sich teilen lässt
+        const houses0 = houses;
+        const simple = [...houses];
+        for (let hi = 0; hi < simple.length; hi++) {
+          const h = simple[hi];
+          if (segmentable(h)) continue;
+          let pts = [...h.points];
+          let got: EnsembleHouse | null = null;
+          while (pts.length > 4 && !got) {
+            let bj = -1, bt = Infinity;
+            // die Knicke neben den Enden bleiben (die Stirn gegenüber dem Nachbarhaus ändert sich nicht)
+            for (let j = 2; j < pts.length - 2; j++) {
+              const t = 180 - interiorAngle(pts[j - 1], pts[j], pts[j + 1]);
+              if (t < bt) { bt = t; bj = j; }
+            }
+            if (bj < 0 || bt > 45) break;
+            pts = pts.filter((_, j) => j !== bj);
+            // die Gehrung der neuen, schärferen Knicke ragt außen über die Fläche: die Mittellinie schrittweise zur Mitte rücken
+            // (verschoben, nicht gestaucht: gleiche Längen – die Segmentierung hängt an ihnen) quer zur längsten Seite, nach innen
+            const cA = a.reduce((t, p) => add(t, mul(p, 1 / a.length)), { x: 0, y: 0 });
+            let li = 0;
+            for (let j = 1; j + 1 < pts.length; j++) if (dist(pts[j], pts[j + 1]) > dist(pts[li], pts[li + 1])) li = j;
+            const lu = norm(sub(pts[li + 1], pts[li]));
+            let ln = { x: -lu.y, y: lu.x };
+            if (dot(sub(cA, pts[li]), ln) < 0) ln = mul(ln, -1);
+            for (const sh of [0, 1, 2, 3, 4]) {
+              const pp = pts.map((p) => add(p, mul(ln, sh)));
+              const bars = mitredParts(pp, false, w).map((p) => ensureCCW(p.quad));
+              const cand: EnsembleHouse = { ...h, kind: pp.length > 3 ? 'U' : pp.length === 3 ? 'L' : 'slab', bars, points: pp, widths: bars.map(() => w), area: bars.reduce((t, q) => t + polygonArea(q), 0) };
+              if (bars.every((q) => polygonInside(q, a, 0.3)) && joinLegal(bars.map((q) => ({ q, d }))) && segmentable(cand)) { got = cand; break; }
+            }
           }
-          if (bi < 0) break;
-          houses[bi] = { ...houses[bi], floors: f + 1 };
-          gfa += houses[bi].area;
+          if (got) simple[hi] = got;
         }
-        if (Math.abs(gfa - inp.target) <= inp.target * TARGET_SOFT * 2) out.push({ houses, gfa });
+        for (const houses of simple.some((h, hi) => h !== houses0[hi]) ? [houses0, simple] : [houses0]) {
+          if (houses.some((h) => h.bars.some((q) => inp.trees.some((t) => pointInPolygon(t, q))))) continue;
+          let gfa = houses.reduce((t, h) => t + h.area * f, 0);
+          // unter dem Ziel: gierig einzelne Ringhäuser ein Geschoss höher (die Straßenseite zuerst bei Gleichstand)
+          for (;;) {
+            let bi = -1;
+            for (let i = 0; i < houses.length; i++) {
+              if (houses[i].floors !== f || f >= inp.hi) continue;
+              const e = Math.abs(gfa + houses[i].area - inp.target);
+              if (e < Math.abs(gfa - inp.target) && (bi < 0 || e < Math.abs(gfa + houses[bi].area - inp.target) - 1 || (Math.abs(e - Math.abs(gfa + houses[bi].area - inp.target)) <= 1 && houses[i].role.kind === 'street'))) bi = i;
+            }
+            if (bi < 0) break;
+            houses[bi] = { ...houses[bi], floors: f + 1 };
+            gfa += houses[bi].area;
+          }
+          if (Math.abs(gfa - inp.target) <= inp.target * TARGET_SOFT * 2) out.push({ houses, gfa });
+        }
       }
     }
   }
@@ -1237,6 +1302,27 @@ function sideUFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: numbe
     }
   }
   return out;
+}
+
+/** Abzug für ein Ensemble, das der Generator nicht in Abschnitte teilen kann */
+const SEG_PENALTY = 0.15;
+
+/** lässt sich das Haus wie im Generator (ensembleLayout) in Abschnitte teilen – Winkel, U und Ringe; gemerkt je Mittellinie */
+const segCache = new Map<string, boolean>();
+function segmentable(h: EnsembleHouse): boolean {
+  if (h.kind === 'point' || h.kind === 'polygon' || h.points.length < 3) return true;
+  const w = h.widths?.[0] ?? 12;
+  const key = `${w}|${h.points.map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(';')}`;
+  let ok = segCache.get(key);
+  if (ok === undefined) {
+    const pts = h.points;
+    const closed = pts.length > 3 && dist(pts[0], pts[pts.length - 1]) < 0.6;
+    const run = closed ? pts.slice(0, -1) : pts;
+    ok = !!(segmentRun(run, closed, w, DEFAULT_BLOCK_PLAN_CONFIG)?.length || segmentRun(run, closed, w, DEFAULT_BLOCK_PLAN_CONFIG, undefined, { keepEnds: true })?.length);
+    if (segCache.size > 20000) segCache.clear();
+    segCache.set(key, ok);
+  }
+  return ok;
 }
 
 function rowFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: number }[] {
@@ -2023,6 +2109,11 @@ export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): 
       e.score += W;
       continue;
     }
+    // Grundriss möglich (15.12.2026): ein Winkel, U oder Ring, den der Generator nicht in Abschnitte teilen kann (zu kurze Läufe
+    // zwischen stumpfen Knicken), baut er nicht – die Variante fällt dann auf die eigene Anordnung des Generators zurück. Ein fester
+    // Abzug statt Ausschluss: eine teilbare Figur, die fast so gut ist, gewinnt (Rund: zwei U); ist keine nahe (Halbrund), bleibt
+    // es beim Rückfall, der dort besser ist als ein schwaches Ensemble
+    if (!e.houses.every(segmentable)) e.score += SEG_PENALTY;
     // Abstandsflächen (HBO § 6 Abs. 3, Jury 15.12.2026): Wände, die höchstens 75° zueinander stehen, dürfen sich mit ihren
     // Abstandsflächen nicht treffen – auch nicht innerhalb eines Hauses (spitze Innenecke eines Rings oder Winkels)
     if (!joinLegal(e.houses.flatMap((h) => h.bars.map((q) => ({ q, d: inp.setback(H(inp, h.floors)) }))))) {
