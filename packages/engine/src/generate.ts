@@ -3571,7 +3571,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       }
       // Büro/Beherbergung (Dok. 121 §17): dicker Winkel, T oder U ohne Hof – an den einspringenden Ecken in Vierecke teilen, jedes Teil
       // mit eigener Typologie (Geschossplatte, Ring mit Lichthof, Riegelpaar)
-      if (noDwellings && !opts.attach?.length) {
+      if (!opts.attach?.length) {
         const rp = rectPieces(fpIn.polygon);
         if (rp && rp.pieces.length > 1) {
           for (const chords of [rp.chords, []]) {
