@@ -461,7 +461,8 @@ function blockFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: numbe
           const fw = (q: V) => inp.site.edges.some((e) => e.kind === 'firewall' && distPointSegment(mul(add(P, q), 0.5), e.a, e.b) < 0.5);
           // geteilte Kante zu kurz für zwei Schenkel mit Fuge: die Winkel stoßen in der Mitte aneinander (Gelenk)
           const leg = (len: number, shared: boolean, wall: boolean, street: boolean) =>
-            wall || (shared && (len - G) / 2 < LEG_MIN) ? (shared ? len / 2 : len) : Math.max(Math.min(BLOCK_LEG, shared ? (len - G) / 2 : open * len - G / 2), Math.min(SLAB_MAX, shared ? (len - G) / 2 : open * len - G / 2) * (keepStreet && street ? 1 : scale));
+            // geschlossen (midGap 0): an geteilten Kanten bis SLAB_MAX × 2 stoßen die Winkel in der Mitte aneinander
+            wall || (shared && (len - G) / 2 < LEG_MIN) || (!midGap && shared && len / 2 <= SLAB_MAX) ? (shared ? len / 2 : len) : Math.max(Math.min(BLOCK_LEG, shared ? (len - G) / 2 : open * len - G / 2), Math.min(SLAB_MAX, shared ? (len - G) / 2 : open * len - G / 2) * (keepStreet && street ? 1 : scale));
           const h = cornerFigure(inp, P, nx, pv, leg(dist(P, nx), inRun(i + 1), fw(nx), onStreet(P, nx)), leg(dist(P, pv), inRun(i - 1), fw(pv), onStreet(P, pv)));
           if (!h) return null;
           const Z = inp.zone.reduce((m, z) => (dist(z, P) < dist(m, P) ? z : m));
