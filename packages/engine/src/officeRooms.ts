@@ -932,6 +932,20 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
         const uc = U(u + 1.4 + sg / 2);
         furniture.push({ type: 'sitzgruppe', back: rp(at(f, uc, f.D / 2 - sd / 2)), rotation: r4(degOf(f.ex)), w: sg, d: sd, at: rp(at(f, uc, f.D / 2)) });
       }
+      // kurzes Stück (Mittelzone zwischen zwei Kernen, 2,7 × 6,2 m, Formvergleich 15.12.2026: blieb leer): Stehtisch und Sideboard an der
+      // kernfernen Stirnwand, der Durchgang quer zur Zone bleibt ≥ 1,2 m frei
+      else if (len >= 2.4 && f.D >= 3.6) {
+        const uw = U(f.L - INNER_WALL / 2), sg = U(f.L) > U(u) ? -1 : 1;
+        atEnd('sideboard', uw, sg as 1 | -1, f.D / 2 - 0.9, Math.min(1.4, f.D / 2 - 0.6), 0.45);
+        furniture.push({ type: 'stehtisch', back: rp(at(f, U(f.L - INNER_WALL / 2 - 0.15 - 0.35), f.D / 2 + 0.9 - 0.35)), rotation: r4(degOf(f.ex)), w: 0.7, d: 0.7, at: rp(at(f, U(f.L - INNER_WALL / 2 - 0.15 - 0.35), f.D / 2 + 0.9)) });
+      }
+      // schmales Stück (Tiefe unter 3 m, quer zwischen Kernen, 6,2 × 2,7 m): Sideboard an der Wand gegenüber dem Durchgang und ein
+      // Stehtisch in der Mitte, beide hinter dem Durchgang (≥ 1,0 m seitlich frei)
+      else if (f.D >= 2.2 && len >= 4.5) {
+        atWall('sideboard', U(f.L - INNER_WALL / 2 - 0.15 - 0.8), dv, 1.6, 0.45);
+        const su = U(f.L - INNER_WALL / 2 - 0.15 - 2.4);
+        furniture.push({ type: 'stehtisch', back: rp(at(f, su, f.D / 2 - 0.35)), rotation: r4(degOf(f.ex)), w: 0.7, d: 0.7, at: rp(at(f, su, f.D / 2)) });
+      }
       // Ruhezone: Fokusboxen am kernfernen Ende, an der Wand gegenüber dem Durchgang
       if (len >= 9 && f.D >= 2.4) {
         const nb = Math.min(3, Math.floor((len - 6) / 1.3));
@@ -1190,6 +1204,7 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
   const coreless = new Set([...new Set(rooms.map((r) => r.unit))].filter((u) => !rooms.some((r, i) => r.unit === u && reached.has(i))));
   for (const u of coreless) { const i = rooms.findIndex((r) => r.unit === u); findings.push({ kind: 'unitNoCore', at: centroid(rooms[i]!.ring), room: i }); }
   fitFurniture(rooms, furniture);
+  addCabinets(rooms, furniture, doors);
   rooms.forEach((r, i) => {
     if (!r.workplaces) return;
     const c = centroid(r.ring);
@@ -1233,6 +1248,55 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
 }
 
 const centroid = (r: readonly V[]): V => mul(r.reduce((s, p) => add(s, p), { x: 0, y: 0 }), 1 / r.length);
+/** Konvexe Vielecke überlappen (Trennachsensatz, 2 cm Spiel) */
+function convexOverlap(a: readonly V[], b: readonly V[]): boolean {
+  for (const P of [a, b])
+    for (let i = 0; i < P.length; i++) {
+      const p = P[i]!, q = P[(i + 1) % P.length]!;
+      const n = { x: q.y - p.y, y: p.x - q.x }, L = len(n);
+      if (L < 1e-9) continue;
+      const proj = (R: readonly V[]) => R.map((v) => dot(v, n) / L);
+      const pa = proj(a), pb = proj(b);
+      if (Math.max(...pa) <= Math.min(...pb) + 0.02 || Math.max(...pb) <= Math.min(...pa) + 0.02) return false;
+    }
+  return true;
+}
+/**
+ * Aktenschrank je Arbeitsplatz in Einzel- und Doppelbüros (Formvergleich 15.12.2026: Büros trugen nur Tisch und Stuhl, Wohnungen sind
+ * vollständig eingerichtet): Sideboard 1,2 (sonst 0,8) × 0,45 m an derselben Wand neben dem Tisch, zur Raummitte hin; nur wenn es ganz im Raum liegt,
+ * nichts überdeckt und nicht im Aufschlag einer Tür steht
+ */
+function addCabinets(rooms: readonly OfficeRoom[], furniture: OfficeFurniture[], doors: readonly OfficeDoor[]): void {
+  const CW0 = 1.2, CD = 0.45;
+  const rects = furniture.map((x) => furnRect(x));
+  // Aufschlag jeder Tür: Quadrat Türbreite × (Türbreite + 0,3 m) zu beiden Seiten der Wand (Drehrichtung unbekannt)
+  const swings = doors.flatMap((d) => {
+    const e = unit(d.dir), n = { x: -e.y, y: e.x }, h = d.width / 2 + 0.05, dp = d.width + 0.3;
+    return [1, -1].map((sg) => [add(d.at, mul(e, -h)), add(d.at, mul(e, h)), add(add(d.at, mul(e, h)), mul(n, sg * dp)), add(add(d.at, mul(e, -h)), mul(n, sg * dp))]);
+  });
+  for (const r of rooms) {
+    if (r.kind !== 'single' && r.kind !== 'double') continue;
+    const desks = furniture.filter((x) => x.type === 'schreibtisch' && pointInRing(x.at, r.ring));
+    for (const x of desks) {
+      const rad = (x.rotation * Math.PI) / 180;
+      const e = { x: Math.cos(rad), y: Math.sin(rad) };
+      const l = { x: -e.y, y: e.x };
+      // schiefe bzw. enge Zellen (Vieleck): ersatzweise ein schmaler Schrank 0,8 m
+      for (const [sg, CW] of [[1, CW0], [-1, CW0], [1, 0.8], [-1, 0.8]] as const) {
+        const back = add(x.back, mul(e, sg * (x.w / 2 + 0.1 + CW / 2)));
+        const c: OfficeFurniture = { type: 'sideboard', back: rp(back), rotation: x.rotation, w: CW, d: CD, at: rp(add(back, mul(l, CD / 2))) };
+        const q = furnRect(c);
+        const shrink = q.map((p) => add(p, mul(sub(c.at, p), 0.04)));
+        if (!shrink.every((p) => pointInRing(p, r.ring))) continue;
+        if (rects.some((o) => convexOverlap(q, o))) continue;
+        if (swings.some((w) => convexOverlap(q, w))) continue;
+        furniture.push(c);
+        rects.push(q);
+        break;
+      }
+    }
+  }
+}
 export function furnRect(x: OfficeFurniture): V[] {
   const rad = (x.rotation * Math.PI) / 180;
   const e = { x: Math.cos(rad), y: Math.sin(rad) };

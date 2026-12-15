@@ -23,7 +23,7 @@ const inside = (p: P, ring: P[]) => { let c = false; for (let i = 0, j = ring.le
 function measure(form: { poly: P[]; floors: number }, use: string) {
   const b0 = { id: 'b', type: 'building', footprint: { type: 'polygon', polygon: form.poly }, detailing: { type: 'basic', floors: Array.from({ length: form.floors }, (_, i) => ({ height: i === 0 ? 4.5 : use === 'office' ? 3.5 : 3.0, functionId: use })), niaToGfaRatio: 0.75 }, transformation: { position: { x: 0, y: 0, z: 0 }, rotation: 0 }, targets: { targetUnitDistribution: structuredClone(DEFAULT_UNIT_DISTRIBUTION) }, properties: { isLocked: false, isVisible: true } };
   const r = regenerateBuilding({ building: b0, blockPlanGenerationParamsList: [], options: { changedParameter: 'reference_line', editedFootprint: { type: 'polygon', polygon: form.poly } } } as never) as unknown as { plotraObjects: any[] };
-  let gfa = 0, nia = 0, units = 0, unitArea = 0, rooms = 0, furnished = 0, simple = 0;
+  let gfa = 0, nia = 0, units = 0, unitArea = 0, rooms = 0, furnished = 0, simple = 0, cellDesks = 0, cabinets = 0;
   const findings: string[] = [];
   for (const b of r.plotraObjects.filter((o) => o.type === 'building')) {
     if (b.detailing.type !== 'detailed') { simple++; continue; }
@@ -35,12 +35,17 @@ function measure(form: { poly: P[]; floors: number }, use: string) {
       rooms += main.length;
       furnished += main.filter((x) => L.furniture.some((m) => inside(m.at, x.ring))).length;
       if (use === 'office') units += L.workplaces;
-      else units += L.rooms.filter((x) => x.kind === 'guest' || x.kind === 'student').length;
+      // Zellenbüros: Aktenschrank je Arbeitsplatz (Dok. 121 §15.Ω, 15.12.2026)
+      for (const c of L.rooms.filter((x) => x.kind === 'single' || x.kind === 'double')) {
+        cellDesks += L.furniture.filter((m) => m.type === 'schreibtisch' && inside(m.at, c.ring)).length;
+        cabinets += L.furniture.filter((m) => m.type === 'sideboard' && inside(m.at, c.ring)).length;
+      }
+      if (use !== 'office') units += L.rooms.filter((x) => x.kind === 'guest' || x.kind === 'student').length;
       // asrMove (Bewegungsfläche) ist ein weicher Hinweis, der beim Wohnen keine Entsprechung im Generator hat
       for (const x of L.findings) if (x.kind !== 'asrMove') findings.push(x.kind);
     }
   }
-  return { eff: gfa ? (use === 'apartments' ? unitArea : nia) / gfa : 0, gfa, units, rooms, furnished, simple, findings };
+  return { eff: gfa ? (use === 'apartments' ? unitArea : nia) / gfa : 0, gfa, units, rooms, furnished, simple, findings, cellDesks, cabinets };
 }
 
 describe('Formvergleich Wohnen/Büro/Hotel/Wohnheim (Dok. 121 §15.Ω)', () => {
@@ -55,6 +60,7 @@ describe('Formvergleich Wohnen/Büro/Hotel/Wohnheim (Dok. 121 §15.Ω)', () => {
         if (u !== 'apartments') {
           expect(m.furnished, `${u}: jeder Aufenthaltsraum möbliert`).toBe(m.rooms);
           expect(m.findings, `${u}: keine Befunde`).toEqual([]);
+          expect(m.cabinets, `${u}: Aktenschrank je Zellenarbeitsplatz`).toBeGreaterThanOrEqual(Math.floor(m.cellDesks * 0.8));
         }
       }
     }, 600_000);
