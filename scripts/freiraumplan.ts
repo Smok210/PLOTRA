@@ -1566,7 +1566,9 @@ export function freiraumPlan(
     if (play && Math.hypot(play.c.x - s.centre.x, play.c.y - s.centre.y) < play.r + 3) s.centre = { x: s.centre.x, y: play.c.y + play.r + 4 };
     // ringförmige Vorzone: Schwerpunkt liegt im Hof – Etikett dort weglassen
     if (s.kind === 'vorzone') { const ci = Math.floor((s.centre.x - x0) / cell), cj = Math.floor((s.centre.y - y0) / cell); if (ci < 0 || cj < 0 || ci >= nx || cj >= ny || keyOf(cj * nx + ci) !== 'vorzone') continue; }
-    const t = s.kind === 'vorzone' ? `${NAME[s.kind]} ${fmt(s.area)} m²` : `${NAME[s.kind]} ${fmt(s.area)} m² · Ø ${fmt(s.dia)} m · ${Math.round(s.sun2h * 100)} % ≥ 2 h`;
+    /* schmaler langer Randraum (Fahnenstiel): ist der Wohnweg zur Straße, kein Aufenthaltsraum */
+    const lane = s.kind === 'rand' && s.dia <= 10 && s.area / (s.dia * s.dia) >= 3;
+    const t = lane ? `Wohnweg ${fmt(s.area)} m²` : s.kind === 'vorzone' ? `${NAME[s.kind]} ${fmt(s.area)} m²` : `${NAME[s.kind]} ${fmt(s.area)} m² · Ø ${fmt(s.dia)} m · ${Math.round(s.sun2h * 100)} % ≥ 2 h`;
     out.push(`<text x="${X(s.centre.x)}" y="${Y(s.centre.y)}" font-size="2.6" text-anchor="middle" font-family="sans-serif" fill="#123" stroke="#fff" stroke-width="0.5" paint-order="stroke">${t}</text>`);
   }
   const m = spaces.find((s) => s.kind === 'mitte');
