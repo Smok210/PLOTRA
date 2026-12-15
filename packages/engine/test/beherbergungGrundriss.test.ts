@@ -87,3 +87,24 @@ describe('Hotel-Erdgeschoss', () => {
       for (const L of all) expect(unreachableRooms(L)).toEqual([]);
     });
 });
+
+// Wohnheim-Erdgeschoss (16.12.2026): Eingang mit Briefkästen und Waschküche mit Waschmaschinen am Treppenhaus, erreichbar
+describe('Wohnheim-Erdgeschoss', () => {
+  for (const [name, poly] of Object.entries(FORMS).filter(([n]) => ['Zeile 60', 'Zeile 90', 'Winkel'].includes(n)))
+    it(name, () => {
+      let entry = 0, laundry = 0, wm = 0;
+      const bs = regen(poly, 'student');
+      for (const b of bs)
+        for (const [, L] of lodgingBlockLayouts(b.detailing.meshDatas, 0)) {
+          expect(unreachableRooms(L)).toEqual([]);
+          for (const r of L.rooms) {
+            if (r.name === 'Eingang / Briefkästen') { entry++; expect(r.kind).toBe('lobby'); }
+            if (r.name === 'Waschküche') { laundry++; wm += L.furniture.filter((f) => f.type === 'waschmaschine' && pointInRing(f.at, r.ring)).length; }
+          }
+        }
+      // je Gebäude einmal
+      expect(entry).toBe(bs.length);
+      expect(laundry).toBe(bs.length);
+      expect(wm).toBeGreaterThanOrEqual(3 * bs.length);
+    });
+});

@@ -270,6 +270,15 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
       furniture.push(...r.furniture);
     }
     let clipped = false;
+    // Wohnheim-Erdgeschoss (16.12.2026): Eingang mit Briefkästen und Waschküche in den Fassadenmodulen nächst dem Treppenhaus des
+    // ersten Abschnitts, die übrigen Module bleiben Zimmer
+    const special = new Map<Module, 'entry' | 'laundry'>();
+    if (!lobby && floor0 === 0 && bi === blocks[0] && own.some((m) => m.use === 'student')) {
+      const cc = coreQ.map(centroid);
+      const cand = sorted.filter((x) => x.m.kind === 'Room' && x.f.W >= 2.4 && !inAny(add(at(x.f, x.f.W / 2, x.f.D), mul(x.f.n, 0.3)), x.m.quad))
+        .map((x) => ({ x, d: Math.min(...cc.map((c) => len(sub(centroid(x.m.quad), c)))) })).sort((a, b) => a.d - b.d);
+      if (cc.length && cand.length >= 6) { special.set(cand[0]!.x.m, 'entry'); special.set(cand[1]!.x.m, 'laundry'); }
+    }
     for (const g of lobby ? [] : groups.values()) {
       g.sort((a, b) => dot(a.f.o, a.f.ex) - dot(b.f.o, b.f.ex));
       g.forEach(({ m, f }, i) => {
@@ -285,6 +294,8 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
         const sh = ccw([...m.quad]);
         const skew = Math.abs(areaOf(sh)) < f.W * f.D - 0.1;
         const bathIn = (x: ReturnType<typeof lodgingModule>) => !skew || x.rooms.filter((rm) => rm.kind === 'bath').every((rm) => rm.ring.every((p) => pointInRing(p, sh) || nearRing(p, sh)));
+        const sp = special.get(m);
+        if (sp) t = 'service';
         let r = lodgingModule(f, t, i % 2 === 1, m.unit, facade);
         if (!hallAt(r) || !bathIn(r)) { const r2 = lodgingModule(f, t, i % 2 === 0, m.unit, facade); if (hallAt(r2) && (bathIn(r2) || !bathIn(r))) r = r2; }
         /** Modul auf sein schräges Viereck beschneiden (Räume, Fenster; fehlt das Fenster, eines mittig auf der Fassadenkante) */
@@ -321,6 +332,22 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
           r.furniture.length = 0;
           const kw = Math.min(f.D - 1.8, 3.0);
           r.furniture.push(...lodgingFurn(f, [['kuechenzeile', T2, 1.2 + kw / 2, 'u', kw, 0.6], ['esstisch', f.W / 2 + 0.3, f.D - TF - 0.9 - 0.6, 'v-', 1.2, 0.8]]));
+        }
+        if (sp && r.rooms[0]) {
+          const rm = r.rooms[0];
+          r.furniture.length = 0;
+          if (sp === 'entry') {
+            rm.kind = 'lobby';
+            rm.name = 'Eingang / Briefkästen';
+            if (r.doors[0]) r.doors[0].width = Math.max(r.doors[0].width, 1.26);
+            r.furniture.push(...lodgingFurn(f, [['regal', T2, Math.min(f.D / 2, 2.0), 'u', Math.min(2.0, f.D - 1.5), 0.4], ['sitzgruppe', f.W / 2, f.D - TF - 0.9, 'v-', 1.6, 0.8]]));
+          } else {
+            rm.kind = 'service';
+            rm.name = 'Waschküche';
+            const n = Math.max(1, Math.min(6, Math.floor((f.D - 1.6) / 0.65)));
+            r.furniture.push(...lodgingFurn(f, Array.from({ length: n }, (_, k) => ['waschmaschine', T2, 1.2 + 0.3 + k * 0.65, 'u', 0.6, 0.6] as [string, number, number, 'u', number, number])));
+            if (f.W >= 2.8) r.furniture.push(...lodgingFurn(f, [['esstisch', f.W - T2, f.D / 2, 'u-', 1.2, 0.8]]));
+          }
         }
         const off = rooms.length;
         rooms.push(...r.rooms);
