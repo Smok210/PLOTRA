@@ -805,6 +805,37 @@ export function freiraumPlan(
       }
     }
   }
+  /* Gelenkplatz (Jury B R16, l-foermig/z-form): an einer einspringenden Ecke des Grundstücks, die in der Mitte liegt, ein kleiner
+     gepflasterter Platz, der die beiden Arme der Mitte bindet – Bank, zwei Bäume, die Wege kreuzen dort */
+  let gelenk: P | null = null;
+  /* nicht beim Quartiersweg (hat seinen Platz an der Kreuzung) und nicht beim Rundweg */
+  if (mitteId !== undefined && ideaKind !== 'rund' && ideaKind !== 'weg' && !ideaLabels.some((l) => l.t === 'Quartiersplatz')) {
+    const sA = zone.reduce((t, p, i) => t + p.x * zone[(i + 1) % zone.length].y - zone[(i + 1) % zone.length].x * p.y, 0);
+    for (let i = 0; i < zone.length; i++) {
+      const a = zone[(i - 1 + zone.length) % zone.length], b = zone[i], c = zone[(i + 1) % zone.length];
+      const cr = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
+      if (cr * sA >= 0) continue; /* nur einspringende Ecken */
+      const u1 = { x: a.x - b.x, y: a.y - b.y }, u2 = { x: c.x - b.x, y: c.y - b.y };
+      const l1 = Math.hypot(u1.x, u1.y) || 1, l2 = Math.hypot(u2.x, u2.y) || 1;
+      const ang = Math.acos(Math.max(-1, Math.min(1, (u1.x * u2.x + u1.y * u2.y) / (l1 * l2)))) * 180 / Math.PI;
+      if (ang > 135 || Math.min(l1, l2) < 15) continue;
+      /* Winkelhalbierende zeigt ins Innere (bei einspringender Ecke weg von beiden Kanten) */
+      let bis = { x: -(u1.x / l1 + u2.x / l2), y: -(u1.y / l1 + u2.y / l2) };
+      const bl = Math.hypot(bis.x, bis.y) || 1; bis = { x: bis.x / bl, y: bis.y / bl };
+      const pc = { x: b.x + 11 * bis.x, y: b.y + 11 * bis.y };
+      const kc = cellOf(pc);
+      if (kc < 0 || label[kc] !== mitteId) continue;
+      let n = 0;
+      for (let k = 0; k < N; k++) if (g[k] === 1 && Math.hypot(at(k).x - pc.x, at(k).y - pc.y) < 6) { paved[k] = 1; noSwale[k] = 1; n++; }
+      if (n * cell * cell < 60) continue;
+      for (const sg of [-1, 1]) { const q = { x: pc.x + 7.5 * sg * bis.y, y: pc.y - 7.5 * sg * bis.x }; const k = cellOf(q); if (k >= 0 && g[k] === 1) ideaTrees.push(q); }
+      for (let j = ideaTrees.length - 3; j >= 0; j--) if (Math.hypot(ideaTrees[j].x - pc.x, ideaTrees[j].y - pc.y) < 6.5) ideaTrees.splice(j, 1);
+      ideaLabels.push({ p: { x: pc.x, y: pc.y + 1 }, t: 'Gelenkplatz' });
+      gelenk = pc;
+      extras.push(`Wo die Mitte um die Ecke geht, bindet ein kleiner Platz (${fmt0(n * cell * cell)} m²) mit Bank und Baumpaar beide Arme – die Wege kreuzen dort.`);
+      break;
+    }
+  }
   if (extras.length) ideaText.push(...extras);
   if (commGarden) ideaText.push(`Der sonnige Randraum (${fmt0(commGarden.area)} m²) wird Gemeinschaftsgarten: ${commGarden.n} Hochbeete und ein Tisch – Nutzung statt Abstandsgrün.`);
   // Adressplatz (Jury B, Runde 3: „Quartiersbezug an den Rändern“): am Zugang der längsten erreichten Straße ein kleiner
@@ -977,7 +1008,7 @@ export function freiraumPlan(
     let relax = false;
     // Fassadenpunkte > 50 m von der Straße brauchen eine FW-Aufstellfläche davor: dort kein Spielplatz (raute: Spielplatz verstellte die Zufahrt)
     const farPts: P[] = streets.length ? houses.flatMap((h) => h.bars.flatMap((q) => q.filter((p) => Math.min(...streets.map((st) => segD(p, st.a, st.b))) > 50))) : [];
-    const okPlay = (k: number) => { if (relax) return true; const p = at(k); if (streetOpen && Math.hypot(p.x - streetOpen.c.x, p.y - streetOpen.c.y) < streetOpen.r + r + 4) return false; if (farPts.some((f) => Math.hypot(f.x - p.x, f.y - p.y) < 16 + r)) return false; /* nicht im Durchgang (u-foermig, Jury B R12) */ if (gates.some((ga) => ga.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < r + 10))) return false; for (const [dx, dy] of [[r + 1.5, 0], [-r - 1.5, 0], [0, r + 1.5], [0, -r - 1.5], [0, 0], [0.7 * r, 0.7 * r], [-0.7 * r, 0.7 * r], [0.7 * r, -0.7 * r], [-0.7 * r, -0.7 * r]]) { const m = cellOf({ x: p.x + dx, y: p.y + dy }); if (m >= 0 && (reserve[m] || (fuge && axis[m]))) return false; } return true; };
+    const okPlay = (k: number) => { if (relax) return true; const p = at(k); if (streetOpen && Math.hypot(p.x - streetOpen.c.x, p.y - streetOpen.c.y) < streetOpen.r + r + 4) return false; if (gelenk && Math.hypot(p.x - gelenk.x, p.y - gelenk.y) < r + 8) return false; if (farPts.some((f) => Math.hypot(f.x - p.x, f.y - p.y) < 16 + r)) return false; /* nicht im Durchgang (u-foermig, Jury B R12) */ if (gates.some((ga) => ga.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < r + 10))) return false; for (const [dx, dy] of [[r + 1.5, 0], [-r - 1.5, 0], [0, r + 1.5], [0, -r - 1.5], [0, 0], [0.7 * r, 0.7 * r], [-0.7 * r, 0.7 * r], [0.7 * r, -0.7 * r], [-0.7 * r, -0.7 * r]]) { const m = cellOf({ x: p.x + dx, y: p.y + dy }); if (m >= 0 && (reserve[m] || (fuge && axis[m]))) return false; } return true; };
     for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= (ideaKind === 'obst' ? 5 : 8) + r && dE[k] >= r + 6 && !onPath[k] && !paved[k] && okPlay(k)) { /* Obstwiese: Spiel an den Rand der Wiese, nicht in die Mitte (siebeneck, Jury B R12) */ const pk = at(k); if (ideaKind === 'obst' && address && Math.hypot(pk.x - address.x, pk.y - address.y) < 24 + r) continue; const sc = (ideaKind === 'obst' ? -0.08 * dB[k] + (address ? 0.02 * Math.hypot(pk.x - address.x, pk.y - address.y) : 0) : 0.02 * Math.min(dB[k], 20)) + sunH[k] - (ideaKind === 'obst' ? 0 : 0.04) * Math.hypot(pk.x - ref.x, pk.y - ref.y) * (sunTerrace ? 8 : playHint ? 3 : 1); if (sc > bs) { bs = sc; best = k; } }
     if (best < 0) for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 4 + r && dE[k] >= r + 3 && !paved[k] && okPlay(k)) { const sc = sunH[k] + 0.02 * dB[k] - ((ideaKind === 'anger' || sunTerrace) && playHint ? 0.12 * Math.hypot(at(k).x - playHint.x, at(k).y - playHint.y) : 0); if (sc > bs) { bs = sc; best = k; } }
     // Rundhof: außen am Ring, abseits von Öffnung und Adresse – nie auf der Rundwiese (Ring mit einer Fuge, Jury B R10)
