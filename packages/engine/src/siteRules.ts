@@ -823,7 +823,8 @@ export function siteTerms(buildings: readonly SiteBuilding[], floors: readonly n
       const sysDirs = (c.systems.length ? c.systems : [0]).flatMap((s0) => [dirOf(s0), dirOf(s0 + 90)]);
       let loose = 0;
       for (const p of info) {
-        const atTrigger = c.triggers.some((t) => dist(t.at, p.cc) <= TRIGGER_REACH + p.span);
+        // an einer spitzen Spitze steht ein Körper weiter von ihr ab (wie A1: Reichweite mit dem Winkel)
+        const atTrigger = c.triggers.some((t) => dist(t.at, p.cc) <= TRIGGER_REACH / (t.kind === 'streetCorner' ? 1 : Math.max(0.35, Math.sin((t.angle * Math.PI) / 360))) + p.span);
         const family = info.some((o) => o !== p && Math.abs(o.area - p.area) <= 0.15 * p.area && sysDirs.some((u) => Math.abs(dot(sub(o.cc, p.cc), { x: -u.y, y: u.x })) <= FAMILY_TOL));
         if (!atTrigger && !family) loose++;
       }
