@@ -48,3 +48,21 @@ export function unreachableRooms(lay: OfficeLayout): number[] {
   }
   return R.flatMap((_, i) => (seen.has(i) ? [] : [i]));
 }
+
+/**
+ * Erreichbarkeit über das ganze Geschoss (Ringglieder ohne eigenen Kern, 16.12.2026): alle Abschnitte zusammen, Flure verschiedener
+ * Abschnitte hängen über gemeinsame Kanten zusammen. Liefert je Abschnitt die unerreichbaren Räume.
+ */
+export function unreachableOnFloor(lays: readonly OfficeLayout[]): number[][] {
+  const rooms = lays.flatMap((L) => L.rooms);
+  const doors = lays.flatMap((L) => L.doors);
+  const merged = { rooms, doors } as unknown as OfficeLayout;
+  const all = new Set(unreachableRooms(merged));
+  const out: number[][] = [];
+  let off = 0;
+  for (const L of lays) {
+    out.push(L.rooms.flatMap((_, i) => (all.has(off + i) ? [i] : [])));
+    off += L.rooms.length;
+  }
+  return out;
+}

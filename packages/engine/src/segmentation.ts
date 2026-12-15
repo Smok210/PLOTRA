@@ -37,6 +37,8 @@ export interface SegBlock {
 export const STRAIGHT_MAX_DEG = 2;
 /** flache Knicke bis hierher (Drehung, Grad) werden Gelenke statt Eckabschnitte (SD v3: Knick-Median 22,5°, Dok. 68 §3.1) */
 export const GELENK_MAX_DEG = 20;
+/** Büro-Ring (skeletonRun): Ecken mit höchstens dieser Drehung werden Gelenke mit Gehrung */
+export const OFFICE_JOINT_MAX_DEG = 65;
 
 /**
  * Knotenmodul (Dok. 69 §10): stumpfe Ecken mit 12–60° Abweichung vom rechten Winkel plant der Generator rechtwinklig und dreht den
@@ -300,6 +302,28 @@ export function skeletonRun(pts: V[], closed: boolean, width: number, gables = {
   if (!closed) runs.push({ pts: ring, ws: Array.from({ length: sides }, (_, k) => wOf(k)), start: gables.start, end: gables.end });
   else {
     if (n < 3) return null;
+    // stumpfe Ecken (Sechseck, Achteck, Rundbau: Drehung ≤ 65°) werden Gelenke mit Gehrung – jeder Schenkel ein gerader Lauf; Eckzonen zweier
+    // Schenkel überlappten dort sonst (16.12.2026)
+    const turn = (v: number): number => {
+      const a = ring[(v - 1 + n) % n]!, p = ring[v]!, c = ring[(v + 1) % n]!;
+      const d1 = { x: p.x - a.x, y: p.y - a.y }, d2 = { x: c.x - p.x, y: c.y - p.y };
+      return (Math.atan2(d1.x * d2.y - d1.y * d2.x, d1.x * d2.x + d1.y * d2.y) * 180) / Math.PI;
+    };
+    const joints = Array.from({ length: n }, (_, v) => v).filter((v) => Math.abs(turn(v)) <= OFFICE_JOINT_MAX_DEG);
+    if (joints.length >= 2) {
+      const out: SegBlock[] = [];
+      for (let k = 0; k < joints.length; k++) {
+        const from = joints[k]!, to = joints[(k + 1) % joints.length]! + (k + 1 === joints.length ? n : 0);
+        const pts: V[] = [];
+        const ws: number[] = [];
+        for (let v = from; v <= to; v++) pts.push(ring[v % n]!);
+        for (let v = from; v < to; v++) ws.push(wOf(v));
+        let L = 0;
+        for (let i = 1; i < pts.length; i++) L += dist(pts[i - 1]!, pts[i]!);
+        out.push({ centerline: pts, widths: ws, corner: pts.length > 2, startGable: false, endGable: false, typologyId: GENERIC_ID, length: L, mitre: { start: turn(from % n) / 2, end: turn(to % n) / 2 } });
+      }
+      return out;
+    }
     const mid = (k: number): V => ({ x: (ring[k % n]!.x + ring[(k + 1) % n]!.x) / 2, y: (ring[k % n]!.y + ring[(k + 1) % n]!.y) / 2 });
     // höchstens drei Ecken je Lauf (16.12.2026: Achteck/Rundbau mit vier Ecken je Hälfte ergab überlappende Kerne und Knotenflure):
     // Ring an den Mitten der Seiten cuts[0], cuts[1], … geteilt, gleichmäßig verteilt

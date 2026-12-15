@@ -84,7 +84,7 @@ export interface OfficeZoneFrame {
 }
 export interface OfficeWall { a: V; b: V; t: number; kind: 'aussen' | 'kern' | 'innen' | 'virtuell' }
 /** Flächen anderer Abschnitte (Zonen, Kerne): keine Fassade dort; `draw` – die Fugenwand gehört diesem Abschnitt (sonst offene Kante) */
-export interface OfficeNeighbour { quad: V[]; draw: boolean }
+export interface OfficeNeighbour { quad: V[]; draw: boolean; /** Zone des Nachbarabschnitts (Flur: Übergang ohne Tür, Ringglied ohne Kern) */ kind?: OfficeZoneKind }
 export interface OfficeDoor { at: V; dir: V; width: number; into: V; kind: 'innen' | 'treppenhaus'; /** Rauchschutztür im Flur (MBO §36 Abs. 4, Rauchabschnitte ≤ 30 m) */ smoke?: boolean }
 export interface OfficeWindow { at: V; dir: V; width: number }
 /** Möbel: Mitte der Rückseite, Drehung (Grad) der Längsrichtung; die Tiefe zeigt links der Längsrichtung (wie FpModelFurniture) */
@@ -1051,7 +1051,9 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
   // Erreichbarkeit: Räume über Türen verbunden (Tür auf einer Kante beider Räume); Start = Flure und Räume an der Treppenhaustür
   const onEdge = (p: V, ring: readonly V[]) => ring.some((q0, k) => { const q1 = ring[(k + 1) % ring.length]!; const e = sub(q1, q0), L = len(e); if (L < 1e-6) return false; const t = dot(sub(p, q0), e) / (L * L); return t > -0.01 && t < 1.01 && Math.abs(cross(e, sub(p, q0))) / L < 0.2; });
   // Start nur an Treppenhaustüren (vorher zählte jeder Flur als Start – ein abgeschnittener Flur galt als erreichbar)
-  const starts = () => rooms.flatMap((r, i) => (doors.some((d) => d.kind === 'treppenhaus' && onEdge(d.at, r.ring)) ? [i] : []));
+  // Ringglied ohne eigenen Kern (floorplan.ts officeSkeletonOf coreless): der Flur geht an der Fuge in den Flur des Nachbarglieds über
+  const nbHalls = cores.length ? [] : neighbours.filter((n) => n.kind === 'Corridor' || n.kind === 'Middle').map((n) => n.quad);
+  const starts = () => rooms.flatMap((r, i) => (doors.some((d) => d.kind === 'treppenhaus' && onEdge(d.at, r.ring)) || (r.kind === 'corridor' && nbHalls.some((q) => sharedLen(r.ring, q) >= 1)) ? [i] : []));
   const reach = (): Set<number> => {
     const reached = new Set<number>(starts());
     const queue = [...reached];
@@ -1128,11 +1130,13 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     r.workplaces = 0;
     r.window = false;
   });
-  // was danach noch unerreichbar und kleiner als 1 m² ist (Zwickel an der Fuge zum Nachbarabschnitt): entfällt
+  // was danach noch unerreichbar und kleiner als 1 m² oder schmaler als 1,5 m ist (Zwickel an der Fuge zum Nachbarabschnitt, Streifen
+  // zwischen Kern und Gehrung): entfällt
   {
     const got1 = reach();
+    const thin = (r: OfficeRoom) => { let m = 0; for (let k = 0; k < r.ring.length; k++) m = Math.max(m, len(sub(r.ring[(k + 1) % r.ring.length]!, r.ring[k]!))); return r.area / Math.max(m, 1e-6) < 1.5; };
     for (let i = rooms.length - 1; i >= 0; i--) {
-      if (got1.has(i) || rooms[i]!.area >= 1 || rooms[i]!.workplaces) continue;
+      if (got1.has(i) || rooms[i]!.workplaces || (rooms[i]!.area >= 1 && !thin(rooms[i]!))) continue;
       rooms.splice(i, 1);
       for (let k = findings.length - 1; k >= 0; k--) {
         if (findings[k]!.room === i) findings.splice(k, 1);
@@ -1353,7 +1357,7 @@ export function officeBlockLayouts(meshDatas: readonly MeshLike[], floor: number
     const neighbours: OfficeNeighbour[] = [];
     for (const [bj, o] of per) {
       if (bj === bi) continue;
-      for (const z of o.zones) neighbours.push({ quad: z.quad, draw: bi < bj });
+      for (const z of o.zones) neighbours.push({ quad: z.quad, draw: bi < bj, kind: z.kind });
       for (const c of o.cores) neighbours.push({ quad: c, draw: false });
     }
     const axes = own.columns.map((c) => mul(c.reduce((q, p) => add(q, p), { x: 0, y: 0 }), 1 / c.length));

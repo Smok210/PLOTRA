@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { regenerateBuilding } from '../src/generate.js';
 import { DEFAULT_UNIT_DISTRIBUTION } from '../src/index.js';
 import { furnRect, officeBlockLayouts, pointInRing } from '../src/officeRooms.js';
-import { unreachableRooms } from './support/officeAccess.js';
+import { clipPolygon } from '../src/geometry.js';
+import { unreachableOnFloor, unreachableRooms } from './support/officeAccess.js';
 
 const P = (a: number[][]) => a.map(([x, y]) => ({ x: x!, y: y! }));
 const R = (w: number, h: number) => P([[0, 0], [w, 0], [w, h], [0, h]]);
@@ -70,17 +71,40 @@ describe('Büro-Erdgeschoss mit Foyer', () => {
 // als der Ring mit Lichthof: Zeilen. Alle Räume erreichbar, Arbeitsplätze vorhanden, Möbel nicht im Flur.
 describe('Büro auf Vielecken', () => {
   const ngon = (n: number, r: number) => Array.from({ length: n }, (_, k) => ({ x: r * Math.cos((2 * Math.PI * k) / n), y: r * Math.sin((2 * Math.PI * k) / n) }));
-  for (const [name, poly] of [['Fünfeck Ø 48', ngon(5, 24)], ['Sechseck Ø 40', ngon(6, 20)], ['Sechseck Ø 48', ngon(6, 24)], ['Achteck Ø 44', ngon(8, 22)]] as const)
+  for (const [name, poly] of [['Fünfeck Ø 48', ngon(5, 24)], ['Sechseck Ø 40', ngon(6, 20)], ['Sechseck Ø 48', ngon(6, 24)], ['Achteck Ø 44', ngon(8, 22)], ['Rundbau Ø 50', ngon(32, 25)]] as const)
     it(name, () => {
       const b0 = { id: 'b', type: 'building', footprint: { type: 'polygon', polygon: poly }, detailing: { type: 'basic', floors: Array.from({ length: 4 }, (_, i) => ({ height: i === 0 ? 4.5 : 3.5, functionId: 'office' })), niaToGfaRatio: 0.75 }, transformation: { position: { x: 0, y: 0, z: 0 }, rotation: 0 }, targets: { targetUnitDistribution: structuredClone(DEFAULT_UNIT_DISTRIBUTION) }, properties: { isLocked: false, isVisible: true } };
       const r = regenerateBuilding({ building: b0, blockPlanGenerationParamsList: [], options: { changedParameter: 'reference_line', editedFootprint: { type: 'polygon', polygon: poly } } } as never) as { plotraObjects: { type: string; detailing: { meshDatas: unknown[] } }[] };
       let ap = 0;
-      for (const b of r.plotraObjects.filter((o) => o.type === 'building'))
-        for (const [, L] of officeBlockLayouts(b.detailing.meshDatas as never, 1)) {
+      for (const b of r.plotraObjects.filter((o) => o.type === 'building')) {
+        const lays = [...officeBlockLayouts(b.detailing.meshDatas as never, 1).values()];
+        expect(unreachableOnFloor(lays).flat(), 'erreichbar').toEqual([]);
+        // keine überlappenden Räume (stumpfe Ecken: Gehrung statt Eckknoten)
+        const rings = lays.flatMap((L) => L.rooms.map((rm) => rm.ring));
+        let ov = 0;
+        for (let i = 0; i < rings.length; i++) for (let j = i + 1; j < rings.length; j++) ov += overlap(rings[i]!, rings[j]!);
+        expect(ov, 'Überlappung m²').toBeLessThan(2);
+        for (const L of lays) {
           ap += L.workplaces;
-          expect(unreachableRooms(L), 'erreichbar').toEqual([]);
+          expect(L.findings.filter((f) => f.kind === 'unitNoCore' || f.kind === 'noAccess'), 'Zugang').toEqual([]);
           for (const x of L.furniture) expect(L.rooms.find((rm) => pointInRing(x.at, rm.ring))?.kind, `${x.type} nicht im Flur`).not.toBe('corridor');
         }
+        // Kerne: Rettungsweg ≤ 35 m, nicht mehr als nötig (≤ 1 je 600 m² Geschossfläche + 1)
+        const cores = (b.detailing.meshDatas as { properties: { type: string; floorIndex?: number } }[]).filter((m) => m.properties.type === 'staircase' && m.properties.floorIndex === 1).length;
+        expect(cores, 'Kerne').toBeLessThanOrEqual(Math.ceil(Math.abs(areaOf(poly)) / 600) + 1);
+      }
       expect(ap).toBeGreaterThan(15);
     });
 });
+
+function areaOf(r: readonly { x: number; y: number }[]): number {
+  return r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]!; return s + p.x * q.y - q.x * p.y; }, 0) / 2;
+}
+function overlap(A: { x: number; y: number }[], B: { x: number; y: number }[]): number {
+  const ccw = (r: { x: number; y: number }[]) => (areaOf(r) < 0 ? [...r].reverse() : r);
+  const b = ccw(B);
+  // Clip braucht ein konvexes Clip-Polygon
+  if (!b.every((p, i) => { const q = b[(i + 1) % b.length]!, t = b[(i + 2) % b.length]!; return (q.x - p.x) * (t.y - q.y) - (q.y - p.y) * (t.x - q.x) >= -1e-6; })) return 0;
+  const c = clipPolygon(ccw(A), b);
+  return c.length >= 3 ? Math.abs(areaOf(c)) : 0;
+}

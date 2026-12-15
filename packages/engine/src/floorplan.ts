@@ -477,7 +477,7 @@ function officeKnotLanes(strips: readonly Strip[], st: Strip, y0: number, y1: nu
  * - Stützen 30 × 30 cm im Achsabstand 8,10 m längs; quer in der Fassadenebene und an den Grenzen der Arbeitszonen zu Flur bzw.
  *   Mittelzone (Spannweiten 4–8 m, Flachdecke); keine Stützen in Kernen.
  */
-function officeSkeletonOf(strips: readonly Strip[], yIn: (st: Strip) => [number, number], ringHalf: 'stair' | 'sanitary' | null = null): { cores: { strip: Strip; x0: number; x1: number; y0: number; y1: number; san?: boolean }[]; columns: { strip: Strip; x0: number; x1: number; y0: number; y1: number }[] } {
+function officeSkeletonOf(strips: readonly Strip[], yIn: (st: Strip) => [number, number], ringHalf: 'stair' | 'sanitary' | null = null, coreless = false): { cores: { strip: Strip; x0: number; x1: number; y0: number; y1: number; san?: boolean }[]; columns: { strip: Strip; x0: number; x1: number; y0: number; y1: number }[] } {
   type R = { strip: Strip; x0: number; x1: number; y0: number; y1: number; san?: boolean };
   const cores: R[] = [];
   const columns: R[] = [];
@@ -580,7 +580,8 @@ function officeSkeletonOf(strips: readonly Strip[], yIn: (st: Strip) => [number,
     const add: number[] = [];
     const a = startCore ?? xa, b = endCore ?? xb;
     const d = b - a;
-    if (ringHalf === 'sanitary') add.push(...(chainCores.get(k) ?? []));
+    if (coreless) { /* Ringglied ohne eigenen Kern */ }
+    else if (ringHalf === 'sanitary') add.push(...(chainCores.get(k) ?? []));
     else if (startCore === null && endCore === null) {
       const n = Math.max(1, Math.ceil(d / (2 * OFFICE_CORE_REACH) - 1e-9));
       for (let j = 0; j < n; j++) add.push(a + ((j + 0.5) * d) / n);
@@ -3063,12 +3064,19 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
   const officeSkeleton = (generic || officeAll) && Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]).some((fn) => !!officeSpec(fn));
   /** Stützen des Skelettbaus (Dok. 121 „Skelettbau“): Rechtecke je Strip */
   const columns: { strip: Strip; x0: number; x1: number; y0: number; y1: number }[] = [];
+  /** Ringglied ohne eigenen Kern (Büro-Vieleck): trägt trotzdem den Zonenplan */
+  let ringLink = false;
   if (officeSkeleton) {
     layout.cores.length = 0;
     // Blockrand (Dok. 121, Referenz 14.12.2026): Ringhälften ohne Giebel mit zwei Innenecken – jede zweite Hälfte trägt Sanitärecken
     const turns = strips.reduce((n, _, k) => n + (stripTurn(strips, k) ? 1 : 0), 0);
     const ringHalf = !input.startGable && !input.endGable && turns >= 2 ? (input.blockIndex % 2 === 1 ? 'sanitary' : 'stair') : null;
-    const sk = officeSkeletonOf(strips, yIn, ringHalf);
+    // Ringglied (Vieleck/Rundbau, segmentation.ts skeletonRun: gerader Lauf mit Gehrung an beiden Enden, 16.12.2026): die Geschossplatte
+    // läuft ringsum durch – ein Kern nur in jedem `step`-ten Glied, so dass der Rettungsweg über die Flure der Nachbarglieder reicht
+    const link = !input.startGable && !input.endGable && turns === 0 && !!input.mitre?.start && !!input.mitre?.end && strips.length === 1;
+    const step = link ? Math.max(1, Math.floor((2 * OFFICE_CORE_REACH) / Math.max(1, strips[0]!.len))) : 1;
+    ringLink = link && input.blockIndex % step !== 0;
+    const sk = officeSkeletonOf(strips, yIn, ringHalf, ringLink);
     layout.cores.push(...sk.cores);
     columns.push(...sk.columns);
   } else if (synthCores) {
@@ -3513,7 +3521,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     const lobby = !!lspec && f === 0 && lspec.lobby;
     const lplan = lspec && !lobby && (!generic || layout.cores.length > 0) ? lodgingPlan(lspec) : null;
     const ospec = officeSpec(fn);
-    const oplan = ospec && (!generic || layout.cores.length > 0) ? officePlan(ospec) : null;
+    const oplan = ospec && (!generic || layout.cores.length > 0 || ringLink) ? officePlan(ospec) : null;
     const commercial = !hasDwellings(fn) && !lplan && !oplan;
     let pieces: Piece[][];
     let types: (UnitType | 'Commercial' | ModuleKind | 'Lobby' | OfficeZoneKind | null)[];
