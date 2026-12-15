@@ -1078,6 +1078,14 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
     out.set(bi, { rooms, walls, doors, windows, furniture, findings, workplaces: 0, ...(coreFits.length ? { coreFits } : {}) });
   }
   resolveOverlaps(out);
+  // Möbel außerhalb jedes Raums (Zufallsprüfung 16.12.2026: Küchenzeile eines beschnittenen Gemeinschaftsraums am vereinfachten Hofring):
+  // entfernen; dem Gemeinschaftsraum ohne Küchenzeile eine an einer freien Wand
+  for (const L of out.values()) {
+    for (let i = L.furniture.length - 1; i >= 0; i--) if (!L.rooms.some((r) => pointInRing(L.furniture[i]!.at, r.ring))) L.furniture.splice(i, 1);
+    for (const r of L.rooms)
+      if (r.kind === 'common' && !L.furniture.some((m) => m.type === 'kuechenzeile' && pointInRing(m.at, r.ring)))
+        placeAlongWalls(r.ring, L.furniture, L.doors, L.windows, 'kuechenzeile', 2.4, 0.6, 1.2) || placeAlongWalls(r.ring, L.furniture, L.doors, L.windows, 'kuechenzeile', 1.8, 0.6, 1.0);
+  }
   return out;
 }
 

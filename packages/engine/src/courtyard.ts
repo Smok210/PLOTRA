@@ -45,6 +45,16 @@ export function courtyardRing(poly: V[], o: { courtMin?: number; depths?: readon
     const r = ringOf(P, o);
     if (r) return r;
   }
+  // frei gezeichnetes Vieleck mit einer kurzen Kante (Zufallsprüfung 16.12.2026: 8,2-m-Kante am 50-m-Achteck, Ringglied unter MIN_LEG –
+  // statt Ring ein Riegel mit 47 % Planfläche): die Ecke mit der kleinsten Flächenwirkung weglassen, solange die Fläche um höchstens
+  // 4 % abweicht
+  const A0 = Math.abs(polygonArea(P0));
+  for (let n = P0.length - 1; n >= 5 && P0.length <= MAX_VERTICES; n--) {
+    const S = simplify(P0, n);
+    if (Math.abs(Math.abs(polygonArea(S)) - A0) > 0.04 * A0) break;
+    const r = ringOf(S, o);
+    if (r) return r;
+  }
   return null;
 }
 
