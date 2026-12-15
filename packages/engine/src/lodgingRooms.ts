@@ -573,9 +573,10 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
             fitFurniture(r.rooms.map((x) => ({ ...x })), test);
             // ebenso, wenn vom Bad nur ein Splitter bleibt (Keil an der Gehrung, Wohnheim-Ring 16.12.2026)
             const bath = r.rooms.find((x) => x.kind === 'bath');
-            // … oder der Wohnraum unter 9 m² fällt (Keil an einer einseitigen Gehrung: 0,9 m an der Fassade, Winkel 120°, 16.12.2026)
+            // … oder der Wohnraum unter 9 m² fällt (Keil an einer einseitigen Gehrung: 0,9 m an der Fassade, Winkel 120°, 16.12.2026);
+            // Wohnheimzimmer unter 12 m² sind unzulässig (BW VwV StuWo) – dann Gemeinschaftsraum statt Befund (Formvergleich 15.12.2026)
             const main = r.rooms.find((x) => x.kind === 'student' || x.kind === 'guest');
-            if (!bath || bath.area < 1.8 || !test.some((x) => x.type.startsWith('bett')) || !main || main.area < 9) { t = 'service'; r = lodgingModule(f, t, false, m.unit, facade); clipMod(r); }
+            if (!bath || bath.area < 1.8 || !test.some((x) => x.type.startsWith('bett')) || !main || main.area < (main.kind === 'student' ? STUDENT_ROOM_MIN : 9)) { t = 'service'; r = lodgingModule(f, t, false, m.unit, facade); clipMod(r); }
           }
           // Wohnheimzimmer nach dem Beschnitt unter der Mindestfläche: Befund (BW VwV StuWo)
           r.rooms.forEach((rm, k) => { if (rm.kind === 'student' && rm.area < STUDENT_ROOM_MIN - 1e-6 && !r.findings.some((x) => x.room === k)) r.findings.push({ kind: 'roomArea', at: rp(centroid(rm.ring)), room: k }); });
@@ -890,6 +891,9 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
       }
     }
     const walls = planarWalls(rooms, zones, coreQ, nb, doors);
+    // Gemeinschaftsraum, in dem nach dem Beschnitt keine Küche und kein Tisch Platz fand (Keil am Vieleck, 6,4 m², Formvergleich
+    // 15.12.2026): Lager statt eines leeren Aufenthaltsraums
+    for (const rm of rooms) if (rm.kind === 'common' && !furniture.some((x) => pointInRing(x.at, rm.ring))) { rm.kind = 'service'; rm.name = 'Lager'; }
     out.set(bi, { rooms, walls, doors, windows, furniture, findings, workplaces: 0, ...(coreFits.length ? { coreFits } : {}) });
   }
   return out;

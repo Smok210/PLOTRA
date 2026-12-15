@@ -2290,7 +2290,7 @@ function solitaireZone(c: {
         ...(nonRes ? { lichthof: { courtMin: Math.max(12, rules.enabled ? 2 * setbackDepth(H(f), rules) : 0.8 * H(f)),
           // Hochhaus (oberster Fußboden > 22 m): auch der massive Turm mit Zentralkern K8 (Büro: Ring 8,10–12,15 m, Kern ≤ 32,4 m;
           // Hotel/Wohnheim: Zimmer + Flur, Kern 12,1–26 m)
-          ...(f >= 2 && H(f - 1) > 22 ? { tower: lodgingS ? { min: 2 * (lodgingS.use === 'hotel' ? 9.15 : 8.75) + 12.1, max: 26, ring: lodgingS.use === 'hotel' ? 9.15 : 8.75 } : { min: 32.4, max: 32.4, ring: 12.15 } } : {}) } } : {}),
+          ...(f >= 2 && H(f - 1) > 22 ? { tower: lodgingS ? { min: 2 * (lodgingS.use === 'hotel' ? 9.15 : 8.75) + 12.1, max: 16, ring: lodgingS.use === 'hotel' ? 9.15 : 8.75 } : { min: 32.4, max: 32.4, ring: 12.15 } } : {}) } } : {}),
       }),
     );
   }

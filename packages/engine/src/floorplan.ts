@@ -3570,7 +3570,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
             // Bandmitte bemessen, sonst lägen innen zu schmale Zimmer (Wohnheim < 12 m², Vieleck-Ring 16.12.2026)
             const tq = lodgingLink ? Math.tan(((input.mitre?.start ?? 0) * Math.PI) / 180) + Math.tan(((input.mitre?.end ?? 0) * Math.PI) / 180) : 0;
             const scale = tq && st.len > 1 ? Math.max(0.5, Math.min(1.5, (st.len - ((y0 + y1) / 2) * tq) / st.len)) : undefined;
-            segs.push({ len: shallow ? 0 : c0 - x, coreSide, st, x0: x, y0, y1, side, ...(shallow ? { realLen: c0 - x } : {}), ...(scale !== undefined ? { scale } : {}) });
+            segs.push({ len: shallow ? 0 : c0 - x, coreSide, st, x0: x, y0, y1, side, depth: y1 - y0, ...(shallow ? { realLen: c0 - x } : {}), ...(scale !== undefined ? { scale } : {}) });
           }
           x = Math.max(x, c1);
         }
@@ -3595,7 +3595,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
         for (const b of byp) {
           const cw = a1 - a0;
           const ny0 = side > 0 ? y0 : y0 + cw, ny1 = side > 0 ? y1 - cw : y1;
-          if (b.x1 - b.x0 > 0.5) segs.push({ len: b.x1 - b.x0, coreSide: null, st, x0: b.x0, y0: ny0, y1: ny1, side });
+          if (b.x1 - b.x0 > 0.5) segs.push({ len: b.x1 - b.x0, coreSide: null, st, x0: b.x0, y0: ny0, y1: ny1, side, depth: ny1 - ny0 });
         }
       }
     }

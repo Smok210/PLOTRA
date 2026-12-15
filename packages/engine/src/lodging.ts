@@ -52,16 +52,32 @@ export interface LodgingSegment {
    * Zimmerzahl und Achsen werden in der Bandmitte bemessen, die Breiten danach auf die Mittellinie umgerechnet. Fehlt = 1.
    */
   scale?: number;
+  /** Tiefe des Zimmerbands (m): in flachen Bändern werden die Zimmer breiter, damit der Wohnraum die Mindestfläche hält */
+  depth?: number;
+}
+
+/**
+ * Mindestbreite eines Zimmers einer Strecke (Formvergleich 15.12.2026: am Achteck Ø 32 m fielen Regelzimmer im flachen Ringband auf 11,8 m²):
+ * Wohnraum ≈ Achse × Bandtiefe − Abzug (Bad und Wände im Band, gemessen: Hotel 3,0 m², Wohnheim 1,3 m²) ≥ 12 m² mit 0,1 m² Reserve;
+ * höchstens 1,25 Regelachsen
+ */
+const ROOM_MIN = 12.1;
+const BAND_LOSS: Record<string, number> = { hotel: 3.0, student: 1.3 };
+function minWidthFor(s: LodgingSegment, spec: LodgingSpec): number {
+  if (!s.depth || s.depth <= 0) return 0;
+  return Math.min(spec.axis * 1.25, (ROOM_MIN + (BAND_LOSS[spec.use] ?? 3.0)) / s.depth);
 }
 
 /** Zimmerzahl einer Strecke bei Regelachse: Breite bleibt zwischen 0,85 und 1,3 Achsen */
-function roomsFor(len: number, axis: number): number {
+function roomsFor(len: number, axis: number, minW = 0): number {
   if (len < axis * 0.8) return 0;
   let n = Math.max(1, Math.round(len / axis));
   if (len / n < axis * 0.85 && n > 1) n--;
   while (len / n > axis * 1.3) n++;
   // nie unter 0,85 Achsen teilen (3,86 m bei Achse 2,90 → ein breites Zimmer statt zwei mit 1,93 m)
   if (n > 1 && len / n < axis * 0.85 - 1e-6) n--;
+  // Mindestbreite aus der Bandtiefe (minWidthFor): lieber ein Zimmer weniger als Zimmer unter der Mindestfläche
+  while (minW && n > 1 && len / n < minW - 1e-6) n--;
   return n;
 }
 
@@ -77,7 +93,7 @@ export function divideLodging(segs: readonly LodgingSegment[], spec: LodgingSpec
 }
 
 function divideAtAxis(segs: readonly LodgingSegment[], spec: LodgingSpec): { widths: number[]; kinds: ModuleKind[] }[] {
-  const n = segs.map((s) => roomsFor(s.len, spec.axis));
+  const n = segs.map((s) => roomsFor(s.len, spec.axis, minWidthFor(s, spec)));
   const need = () => Math.ceil(n.reduce((a, b) => a + b, 0) * spec.bfShare - 1e-9);
   const bf = segs.map(() => 0);
   /** passt ein weiteres BF-Zimmer bei m Zimmern der Strecke? */
