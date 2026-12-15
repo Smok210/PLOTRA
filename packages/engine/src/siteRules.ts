@@ -555,6 +555,22 @@ export interface SiteBuilding {
   parts: { quad: V[]; dir: V }[];
 }
 
+/** angebaute Häuser (Abstand < 0,3 m) bilden eine Gruppe – ein Haus mit gestaffelter Höhe (Jury A 15.12.2026: Eckbau betont) */
+export function attachedGroups(quads: readonly (readonly V[][])[]): number[] {
+  const n = quads.length;
+  const g = Array.from({ length: n }, (_, i) => i);
+  const find = (i: number): number => (g[i] === i ? i : (g[i] = find(g[i])));
+  /* Hüllkasten zuerst: freistehende Häuser (der Normalfall) kosten keine Polygonabstände */
+  const box = quads.map((qs) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const q of qs) for (const p of q) { if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y; } return [x0, y0, x1, y1]; });
+  for (let i = 0; i < n; i++)
+    for (let j = i + 1; j < n; j++) {
+      const a0 = box[i], b0 = box[j];
+      if (a0[0] > b0[2] + 0.3 || b0[0] > a0[2] + 0.3 || a0[1] > b0[3] + 0.3 || b0[1] > a0[3] + 0.3) continue;
+      if (find(i) !== find(j) && quads[i].some((a) => quads[j].some((b) => polygonDistance(a as V[], b as V[]) < 0.3))) g[find(i)] = find(j);
+    }
+  return g.map((_, i) => find(i));
+}
+
 let ACTIVE: SiteContext | null = null;
 let ACTIVE_FACTORS: Record<RuleGroup, number> = GROUP_FACTORS.targets;
 let ACTIVE_BOUND = 0;
@@ -886,7 +902,10 @@ export function siteTerms(buildings: readonly SiteBuilding[], floors: readonly n
 
   // E8 kein zu kleines Haus: Grundfläche unter SMALL_HOUSE m² bzw. unter 40 % des Medians der Häuser (ab zwei Häusern)
   if (buildings.length >= 2) {
-    const areas = quads.map((qs) => qs.reduce((s0, q) => s0 + Math.abs(polygonArea(q)), 0));
+    const own = quads.map((qs) => qs.reduce((s0, q) => s0 + Math.abs(polygonArea(q)), 0));
+    /* angebaute Teile zählen mit ihrem Haus (Gruppe) */
+    const grp = attachedGroups(quads);
+    const areas = own.map((_, i) => own.reduce((t, a, j) => (grp[j] === grp[i] ? t + a : t), 0));
     const sorted = [...areas].sort((a, b) => a - b);
     // zwei Häuser (15.12.2026): Median wäre das größere – ein üblicher Riegel neben einem großen Winkel galt als zu klein
     const med = sorted[(sorted.length - 1) >> 1];
@@ -1069,7 +1088,12 @@ export function siteTerms(buildings: readonly SiteBuilding[], floors: readonly n
   }
 
   // E3 Typologien
-  add('E3', ramp('E3', new Set(buildings.map((b) => b.shape)).size));
+  {
+    /* angebaute Teile (Eckhaus + Schenkel) sind ein Winkel, keine drei Typologien */
+    const grp = attachedGroups(quads);
+    const shapeOf = (i: number) => (grp.filter((x) => x === grp[i]).length > 1 ? 'L' : buildings[i].shape);
+    add('E3', ramp('E3', new Set(buildings.map((_, i) => shapeOf(i))).size));
+  }
 
   // C7 Zeilenschar: ≥ 3 Riegel gleicher Richtung (±3°) und Länge (±15 %)
   const slabs = buildings.filter((b) => b.shape === 'slab' && b.points.length === 2).map((b) => ({ deg: ((Math.atan2(b.points[1].y - b.points[0].y, b.points[1].x - b.points[0].x) * 180) / Math.PI + 360) % 180, L: dist(b.points[0], b.points[1]) }));

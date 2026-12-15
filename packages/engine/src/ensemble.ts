@@ -15,7 +15,7 @@ import { segmentRun, type SegBlock } from './segmentation.js';
 import { mitredParts } from './layout.js';
 import { DEFAULT_BLOCK_PLAN_CONFIG } from './defaults.js';
 import { freeIntervals, type SolitaireTree } from './solitaer.js';
-import { FREE, mainEnclosed, siteSpace, siteTerms, spaceBound, type SiteBuilding, type SiteContext } from './siteRules.js';
+import { FREE, attachedGroups, mainEnclosed, siteSpace, siteTerms, spaceBound, type SiteBuilding, type SiteContext } from './siteRules.js';
 
 export type RoleKind = 'head' | 'street' | 'corner' | 'firewall' | 'fill' | 'rand';
 export interface Role {
@@ -1899,7 +1899,7 @@ export function scoreBuildings(inp: Pick<EnsembleInput, 'target'> & { zone?: V[]
   const raum = space ? siteSpace(sb, fl, detail, false, true) : 0;
   // keine zu kleinen Häuser (Nutzer 14.12.2026): vier frei, auf großen Zonen eines je 3000 m² (Blockrand mit Fugen)
   const free = Math.max(4, inp.zone ? Math.round(Math.abs(polygonArea(inp.zone)) / 3000) : 4);
-  const many = Math.max(0, sb.length - free) * HOUSE_MALUS;
+  const many = Math.max(0, new Set(attachedGroups(sb.map((b) => b.parts.map((p) => p.quad)))).size - free) * HOUSE_MALUS;
   if (many) detail.haeuser = many;
   return { score: target + lage + raum + many, detail };
 }
@@ -2173,6 +2173,61 @@ function hookEnds(inp: EnsembleInput, e: Pick<Ensemble, 'houses' | 'gfa'>): { ho
         if (mainEnclosed(houses.map(asSiteBuilding)) < enc0 + 0.05) continue;
         out.push({ houses, gfa });
       }
+  });
+  return out;
+}
+
+/**
+ * Eckbau betont (Jury A 15.12.2026, eckgrundstueck): ein rechtwinkliger Winkel an einer Ecke wird Eckhaus + zwei angebaute
+ * Schenkel (eine Gruppe, `attachedGroups`); das Eckhaus steht ein bis zwei Geschosse höher, die übrigen Häuser geben die Fläche ab
+ */
+function cornerAccents(inp: EnsembleInput, e: Pick<Ensemble, 'houses' | 'gfa'>): { houses: EnsembleHouse[]; gfa: number }[] {
+  const out: { houses: EnsembleHouse[]; gfa: number }[] = [];
+  e.houses.forEach((h, hi) => {
+    if (h.kind !== 'L' || h.role.kind !== 'corner' || h.bars.length !== 2 || h.points.length !== 3 || h.bars.some((q) => q.length !== 4)) return;
+    const [A, K, B] = h.points;
+    const uA = norm(sub(A, K)), uB = norm(sub(B, K));
+    if (Math.abs(dot(uA, uB)) > 0.1) return;
+    const wA = h.widths?.[0] ?? 12, wB = h.widths?.[1] ?? 12;
+    const over = h.bars.findIndex((q) => pointInPolygon(K, ensureCCW(q)));
+    if (over < 0) return;
+    const uO = over === 0 ? uA : uB, wO = over === 0 ? wA : wB, wX = over === 0 ? wB : wA;
+    const q = h.bars[over];
+    const sK = (p: V) => dot(sub(p, K), uO);
+    const knee = ensureCCW(q.map((p) => (sK(p) > wX / 2 ? add(p, mul(uO, wX / 2 - sK(p))) : p)));
+    const rest = ensureCCW(q.map((p) => (sK(p) < wX / 2 ? add(p, mul(uO, wX / 2 - sK(p))) : p)));
+    const endO = over === 0 ? A : B, endX = over === 0 ? B : A;
+    if (dist(endO, K) - wX / 2 < LEG_MIN) return;
+    const other = h.bars[1 - over];
+    for (const up of [1, 2]) {
+      const fk = Math.min(inp.hi + 1, h.floors + up);
+      if (fk <= h.floors) continue;
+      const hk: EnsembleHouse = { ...h, kind: 'point', bars: [knee], points: [K], widths: [wO], area: polygonArea(knee), floors: fk };
+      const ho: EnsembleHouse = { ...h, kind: 'slab', bars: [rest], points: [add(K, mul(uO, wX / 2)), endO], widths: [wO], area: polygonArea(rest), floors: h.floors };
+      const hx: EnsembleHouse = { ...h, kind: 'slab', bars: [other], points: [add(K, mul(norm(sub(endX, K)), wO / 2)), endX], widths: [wX], area: polygonArea(other), floors: h.floors };
+      const houses = [...e.houses.slice(0, hi), hk, ho, hx, ...e.houses.slice(hi + 1)];
+      let gfa = houses.reduce((t, x) => t + x.area * x.floors, 0);
+      for (let guard = 0; guard < 8 && gfa > inp.target * (1 + TARGET_SOFT / 2); guard++) {
+        let bj = -1, be = Infinity;
+        houses.forEach((o, j) => {
+          if (o === hk || o.floors <= Math.max(3, inp.lo)) return;
+          const ee = Math.abs(gfa - o.area - inp.target);
+          if (ee < be) { be = ee; bj = j; }
+        });
+        if (bj < 0) break;
+        houses[bj] = { ...houses[bj], floors: houses[bj].floors - 1 };
+        gfa -= houses[bj].area;
+      }
+      /* feiner: ein Schenkel ein Geschoss niedriger, wenn das näher ans Ziel führt (Jury A: Schenkel niedriger als die Ecke) */
+      for (const leg of [ho, hx]) {
+        const j = houses.indexOf(leg);
+        if (j < 0 || leg.floors <= Math.max(3, inp.lo)) continue;
+        if (Math.abs(gfa - leg.area - inp.target) < Math.abs(gfa - inp.target)) { houses[j] = { ...leg, floors: leg.floors - 1 }; gfa -= leg.area; }
+      }
+      if (Math.abs(gfa - inp.target) > inp.target * TARGET_SOFT) continue;
+      if (!joinLegal(houses.flatMap((x) => x.bars.map((qq) => ({ q: qq, d: inp.setback(H(inp, x.floors)) }))))) continue;
+      out.push({ houses, gfa });
+    }
   });
   return out;
 }
@@ -2537,6 +2592,34 @@ export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): 
       ensembles.push(e);
     }
   ensembles.sort((a, b) => a.score - b.score);
+  // Ecke betonen, nicht umbauen (Jury A 15.12.2026): am gewählten Ensemble wird ein Eckwinkel an einer rechtwinkligen Ecke zweier
+  // Straßen Eckhaus (+1/+2 G) mit niedrigeren Schenkeln – nur wenn die Mitte dabei höchstens 3 Punkte Fassung verliert und das
+  // Eckhaus nicht südlich der Mitte steht; höchstens eine Ecke
+  if (ensembles[0]) {
+    const e0 = ensembles[0];
+    const sq = inp.site.triggers.filter((t) => t.kind === 'streetCorner' && t.streets >= 2 && t.angle >= 80 && t.angle <= 100);
+    if (sq.length) {
+      const all = e0.houses.flatMap((h) => h.bars.flat());
+      const c = mul(all.reduce((a, p) => add(a, p), { x: 0, y: 0 }), 1 / Math.max(1, all.length));
+      const enc0 = mainEnclosed(e0.houses.map(asSiteBuilding));
+      let pick: { houses: EnsembleHouse[]; gfa: number; kf: number } | null = null;
+      for (const v of cornerAccents(inp, e0)) {
+        const k = v.houses.find((h) => h.kind === 'point' && h.role.kind === 'corner' && !e0.houses.includes(h));
+        if (!k || !sq.some((t) => dist(t.at, k.points[0]) <= 25)) continue;
+        if (mainEnclosed(v.houses.map(asSiteBuilding)) < enc0 - 0.03) continue;
+        /* Jury A: kein Eckhaus südlich der Mitte (es nähme ihr die Sonne) */
+        const dl = sub(k.points[0], c), rl = Math.hypot(dl.x, dl.y) || 1;
+        if (dot(dl, inp.site.sun.south) / rl > Math.cos((45 * Math.PI) / 180)) continue;
+        /* ein Geschoss Betonung vor zwei, dann nah am Ziel */
+        if (!pick || k.floors < pick.kf || (k.floors === pick.kf && Math.abs(v.gfa - inp.target) < Math.abs(pick.gfa - inp.target))) pick = { ...v, kf: k.floors };
+      }
+      if (pick) {
+        const { score, detail } = scoreBuildings(inp, pick.houses.map(asSiteBuilding), pick.houses.map((h) => h.floors), pick.gfa, false);
+        const sc = score + siteSpace(pick.houses.map(asSiteBuilding), pick.houses.map((h) => h.floors), detail, false, true);
+        ensembles[0] = { houses: pick.houses, gfa: pick.gfa, score: sc, detail: { ...detail, eckbetont: 1 } };
+      }
+    }
+  }
   const near = (e: Ensemble) => (Math.abs(e.gfa / inp.target - 1) <= 0.05 ? 0 : 1);
   const rest = ensembles.slice(1).sort((a, b) => near(a) - near(b) || a.score - b.score);
   ensembles.splice(1, rest.length, ...rest);
