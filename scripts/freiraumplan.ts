@@ -747,6 +747,8 @@ export function freiraumPlan(
       for (const sg of [-1, 1]) { const q = { x: c.x + sg * 4.5 * t.x, y: c.y + sg * 4.5 * t.y }; const k = cellOf(q); if (k >= 0 && g[k] === 1 && dB[k] >= 2.5) ideaTrees.push(q); }
     }
   }
+  // Angerplatz (Jury B, Typregel Anger): Spiel und Gemeinschaft am Hofzugang, die Wiese bleibt zusammenhängend frei
+  if (ideaKind === 'anger' && address && !playHint) playHint = address;
   // Fugenplatz (Jury B, Nachprüfung gross: „die Fuge ist kein Ort“): liegt die Adresse in einer Öffnung zwischen zwei Häusern
   // (10–30 m breit), wird die Fuge in voller Breite bis 20 m hinter die Bauflucht gepflastert; dahinter bleibt eine Blickachse
   // zur Mitte frei von Mulden, Rinnen und Bäumen, die freie Wiese reicht bis an den Platz
@@ -840,12 +842,13 @@ export function freiraumPlan(
     let relax = false;
     const okPlay = (k: number) => { if (relax) return true; const p = at(k); for (const [dx, dy] of [[r + 1.5, 0], [-r - 1.5, 0], [0, r + 1.5], [0, -r - 1.5], [0, 0], [0.7 * r, 0.7 * r], [-0.7 * r, 0.7 * r], [0.7 * r, -0.7 * r], [-0.7 * r, -0.7 * r]]) { const m = cellOf({ x: p.x + dx, y: p.y + dy }); if (m >= 0 && (reserve[m] || (fuge && axis[m]))) return false; } return true; };
     for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 8 + r && dE[k] >= r + 6 && !onPath[k] && !paved[k] && okPlay(k)) { const pk = at(k); const sc = (ideaKind === 'obst' ? -0.08 * dB[k] : 0.02 * Math.min(dB[k], 20)) + sunH[k] - (ideaKind === 'obst' ? 0 : 0.04) * Math.hypot(pk.x - ref.x, pk.y - ref.y) * (playHint ? 3 : 1); if (sc > bs) { bs = sc; best = k; } }
-    if (best < 0) for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 4 + r && dE[k] >= r + 3 && !paved[k] && okPlay(k)) { const sc = sunH[k] + 0.02 * dB[k]; if (sc > bs) { bs = sc; best = k; } }
+    if (best < 0) for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 4 + r && dE[k] >= r + 3 && !paved[k] && okPlay(k)) { const sc = sunH[k] + 0.02 * dB[k] - (ideaKind === 'anger' && playHint ? 0.12 * Math.hypot(at(k).x - playHint.x, at(k).y - playHint.y) : 0); if (sc > bs) { bs = sc; best = k; } }
     // kleine Mitte: Kleinkinderspiel ≥ 1 m von der Grenze
     if (best < 0) for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 3 + r && dE[k] >= r + 1 && okPlay(k)) { const sc = sunH[k] + 0.02 * dB[k]; if (sc > bs) { bs = sc; best = k; } }
     // Idee lässt keinen Platz: am Rand der freigehaltenen Fläche, so nah am Rand wie möglich
-    if (best < 0 && !(ideaKind === 'obst' || ideaKind === 'rund')) { relax = true; for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 4 + r && dE[k] >= r + 3 && !paved[k]) { const sc = sunH[k] - 0.05 * dB[k]; if (sc > bs) { bs = sc; best = k; } } }
+    if (best < 0 && !(ideaKind === 'obst' || ideaKind === 'rund')) { relax = true; for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 4 + r && dE[k] >= r + 3 && !paved[k]) { const sc = sunH[k] - 0.05 * dB[k] - (ideaKind === 'anger' && playHint ? 0.12 * Math.hypot(at(k).x - playHint.x, at(k).y - playHint.y) : 0); if (sc > bs) { bs = sc; best = k; } } }
     if (best >= 0) play = { c: at(best), r };
+    if (play && ideaKind === 'anger' && playHint && Math.hypot(play.c.x - playHint.x, play.c.y - playHint.y) < 40) { ideaLabels.push({ p: { x: play.c.x, y: play.c.y - play.r - 3 }, t: 'Angerplatz' }); ideaText.push('Spiel und Gemeinschaft bilden am Hofzugang den Angerplatz – wer ankommt, ist gleich mittendrin; die Wiese dahinter bleibt ganz frei.'); }
     // ohne Platz in der Mitte: Kleinkinderspiel (r 4 m) im besten besonnten Freiraum außerhalb der Vorzone
     if (best < 0) {
       const r2 = 4;
