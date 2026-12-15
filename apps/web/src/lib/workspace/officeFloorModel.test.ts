@@ -139,3 +139,14 @@ describe('Beherbergungsgeschoss als Grundriss', () => {
       }
     });
 });
+
+describe('Hotel-Erdgeschoss als Grundriss', () => {
+  it('Lobby, Frühstück, WC im Editor-Format', () => {
+    const b = regen(P([[0, 0], [60, 0], [60, 16.5], [0, 16.5]]), 'hotel');
+    const vs = officePlansOf(b, 0);
+    expect(vs?.length).toBeGreaterThan(0);
+    const all = JSON.stringify(vs);
+    for (const l of ['Lobby / Rezeption', 'Frühstück', 'Frühstücksküche', 'WC D', 'WC H']) expect(all, l).toContain(`"label":"${l}"`);
+    for (const { variant } of vs!) expect(parseFpModel(variant), 'Modell lesbar').not.toBeNull();
+  });
+});

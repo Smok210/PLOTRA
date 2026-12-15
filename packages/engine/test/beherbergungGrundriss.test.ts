@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { regenerateBuilding } from '../src/generate.js';
 import { DEFAULT_UNIT_DISTRIBUTION } from '../src/index.js';
 import { lodgingBlockLayouts, STUDENT_ROOM_MIN } from '../src/lodgingRooms.js';
-import { pointInRing } from '../src/officeRooms.js';
+import { pointInRing, type OfficeLayout } from '../src/officeRooms.js';
 import { unreachableRooms } from './support/officeAccess.js';
 
 const P = (a: number[][]) => a.map(([x, y]) => ({ x: x!, y: y! }));
@@ -61,4 +61,22 @@ describe('Prüfstand Zimmergrundrisse Beherbergung', () => {
         }
         expect(modules).toBeGreaterThan(0);
       });
+});
+
+// Hotel-Erdgeschoss (15.12.2026): Lobby mit Rezeption, Frühstücksraum mit Tischen, Frühstücksküche, Gäste-WC D/H – erreichbar
+describe('Hotel-Erdgeschoss', () => {
+  for (const [name, poly] of Object.entries(FORMS).filter(([n]) => ['Zeile 60', 'Punkthaus', 'Zeile 90'].includes(n)))
+    it(name, () => {
+      const all: OfficeLayout[] = [];
+      for (const b of regen(poly, 'hotel')) all.push(...lodgingBlockLayouts(b.detailing.meshDatas, 0).values());
+      expect(all.length).toBeGreaterThan(0);
+      const rooms = all.flatMap((L) => L.rooms);
+      expect(rooms.some((r) => r.kind === 'lobby'), 'Lobby').toBe(true);
+      const fr = rooms.find((r) => r.kind === 'breakfast');
+      expect(fr, 'Frühstücksraum').toBeTruthy();
+      expect(all.flatMap((L) => L.furniture).filter((f) => f.type === 'esstisch').length, 'Tische').toBeGreaterThanOrEqual(6);
+      expect(rooms.some((r) => r.kind === 'kitchen'), 'Frühstücksküche').toBe(true);
+      expect(rooms.filter((r) => r.kind === 'wc').length, 'WC D/H').toBe(2);
+      for (const L of all) expect(unreachableRooms(L)).toEqual([]);
+    });
 });

@@ -29,7 +29,7 @@ export interface OfficeZoneIn {
 
 export type OfficeRoomKind = 'single' | 'double' | 'open' | 'meeting' | 'kitchen' | 'copy' | 'wc' | 'kombi' | 'corridor' | 'storage' | 'program' | 'reserve'
   // Beherbergung (lodgingRooms.ts): Hotelzimmer, Wohnheimzimmer, Bad/Sanitärzelle, Etagenoffice, Gemeinschaftsraum
-  | 'guest' | 'student' | 'bath' | 'service' | 'common';
+  | 'guest' | 'student' | 'bath' | 'service' | 'common' | 'lobby' | 'breakfast';
 
 export interface OfficeRoom {
   ring: V[];

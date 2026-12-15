@@ -167,7 +167,11 @@ type LodgingMeshLike = MeshLike & { properties: MeshLike['properties'] & { corri
  * Grundrisse eines Beherbergungsgeschosses je Abschnitt (Editor: je Abschnitt eine Variante). Leer, wenn das Geschoss keine Zimmermodule
  * hat (Lobby, andere Nutzung).
  */
-export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor: number): Map<number, OfficeLayout> {
+export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor0: number): Map<number, OfficeLayout> {
+  // Hotel-Erdgeschoss (Lobby-Fläche ohne Module): Raster des ersten Zimmergeschosses als Vorlage (Lobby, Frühstück, WC, Küche, Gepäck)
+  const lobby = meshDatas.some((m) => m.properties.type === 'room' && m.properties.floorIndex === floor0 && m.properties.unitTypeName === 'Lobby');
+  const tpl = lobby ? Math.min(...meshDatas.filter((m) => m.properties.type === 'room' && m.properties.corridorDir !== undefined).map((m) => m.properties.floorIndex)) : floor0;
+  const floor = Number.isFinite(tpl) ? tpl : floor0;
   const mods: Module[] = [];
   const corr = new Map<number, V[][]>();
   const cores = new Map<number, V[][]>();
@@ -186,6 +190,8 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
   if (!mods.length) return out;
   linkCorridors(mods, corr);
   jointCorridors(corr);
+  /** Gäste-WC Damen/Herren über alle Abschnitte des Erdgeschosses (reicht der erste nicht, folgt das zweite im nächsten) */
+  const wcLeft = { n: 2 };
   const blocks = [...new Set(mods.map((m) => m.block))].sort((a, b) => a - b);
   const allQuads = [...mods.map((m) => m.quad), ...[...corr.values()].flat(), ...[...cores.values()].flat().map((c) => trimCore(c, [...mods.map((m) => m.quad), ...[...corr.values()].flat()]))];
   const inAny = (p: V, skip?: readonly V[]) => allQuads.some((q) => q !== skip && pointInRing(p, q));
@@ -219,7 +225,15 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
     const sideKey = (x: { f: Frame }) => `${Math.round(Math.atan2(x.f.n.y, x.f.n.x) * 10)}:${Math.round(cross(x.f.ex, x.f.o) * 2)}`;
     const groups = new Map<string, typeof sorted>();
     for (const x of sorted) groups.set(sideKey(x), [...(groups.get(sideKey(x)) ?? []), x]);
-    for (const g of groups.values()) {
+    if (lobby) {
+      const r = lobbyFloor([...groups.values()], coreQ, bi === blocks[0], inAny, facadeOf, wcLeft);
+      for (const x of r.zones) zones.push(x);
+      rooms.push(...r.rooms);
+      doors.push(...r.doors);
+      windows.push(...r.windows);
+      furniture.push(...r.furniture);
+    }
+    for (const g of lobby ? [] : groups.values()) {
       g.sort((a, b) => dot(a.f.o, a.f.ex) - dot(b.f.o, b.f.ex));
       g.forEach(({ m, f }, i) => {
         const q = ccw([...m.quad]);
@@ -402,4 +416,116 @@ function jointCorridors(corr: Map<number, V[][]>): void {
       done.add(key);
       corr.set(e1.h.b, [...(corr.get(e1.h.b) ?? []), ccw(q)]);
     }
+}
+
+/**
+ * Hotel-Erdgeschoss (Dok. 121 §2.1, 15.12.2026) auf dem Raster der Zimmergeschosse: zusammenhängende Modulreihen an einer Flurseite werden
+ * Räume. Im ersten Abschnitt: längste Fassadenreihe → Frühstücksraum (Tische zu viert, Buffet), Reihe am Kern → Lobby mit Rezeption und
+ * Sitzgruppe; Einzelmodule am Kern → WC Damen/Herren, neben dem Frühstück → Frühstücksküche, übrige → Gepäck/Büro/Lager. Weitere Abschnitte:
+ * längste Reihe → Tagungsraum.
+ */
+function lobbyFloor(groups: { m: Module; f: Frame }[][], coreQ: readonly V[][], first: boolean, inAny: (p: V, skip?: readonly V[]) => boolean, facadeOf: (q: V[]) => number[], wcLeft: { n: number }): { rooms: OfficeRoom[]; doors: OfficeDoor[]; windows: OfficeWindow[]; furniture: OfficeFurniture[]; zones: { quad: V[]; facade: number[] }[] } {
+  const rooms: OfficeRoom[] = [], doors: OfficeDoor[] = [], windows: OfficeWindow[] = [], furniture: OfficeFurniture[] = [];
+  const zones: { quad: V[]; facade: number[] }[] = [];
+  // zusammenhängende Läufe je Flurseite
+  type Run = { f: Frame; u0: number; u1: number; mods: { m: Module; f: Frame }[]; facade: boolean; core: number };
+  const runs: Run[] = [];
+  const coreC = coreQ.map(centroid);
+  for (const g0 of groups) {
+    const g = [...g0].sort((a, b) => dot(a.f.o, a.f.ex) - dot(b.f.o, b.f.ex));
+    let cur: Run | null = null;
+    for (const x of g) {
+      const f0 = g[0]!.f;
+      const u = dot(sub(x.f.o, f0.o), f0.ex);
+      if (cur && u - cur.u1 < 0.5 && Math.abs(x.f.D - cur.f.D) < 0.3) { cur.u1 = u + x.f.W; cur.mods.push(x); continue; }
+      cur = { f: f0, u0: u, u1: u + x.f.W, mods: [x], facade: false, core: Infinity };
+      runs.push(cur);
+    }
+  }
+  for (const r of runs) {
+    const D = r.mods[0]!.f.D;
+    r.facade = !inAny(add(at(r.f, (r.u0 + r.u1) / 2, D), mul(r.f.n, 0.3)), r.mods[0]!.m.quad);
+    r.core = Math.min(...coreC.map((c) => Math.min(len(sub(at(r.f, r.u0, 0), c)), len(sub(at(r.f, r.u1, 0), c)))));
+  }
+  const used = new Set<Run>();
+  const room = (r: Run, u0: number, u1: number, kind: OfficeRoom['kind'], name: string, unit: number) => {
+    const D = r.mods[0]!.f.D;
+    const q = ccw([at(r.f, u0, 0), at(r.f, u1, 0), at(r.f, u1, D), at(r.f, u0, D)].map(rp));
+    rooms.push({ ring: q, kind, unit, workplaces: 0, area: r4(areaOf(q)), window: r.facade, name });
+    zones.push({ quad: q, facade: facadeOf(q) });
+    if (r.facade) for (let u = u0 + 1.8; u < u1 - 0.9; u += 3.6) windows.push({ at: rp(at(r.f, Math.min(u, u1 - 1.0), D)), dir: r.f.ex, width: Math.min(2.4, u1 - u0 - 0.6) });
+    return { D, q };
+  };
+  const put = (f: Frame, type: string, u: number, v: number, dep: V, w: number, d: number) => {
+    const back = rp(at(f, u, v));
+    const dir = { x: dep.y, y: -dep.x };
+    furniture.push({ type, back, rotation: r4((Math.atan2(dir.y, dir.x) * 180) / Math.PI), w, d, at: rp(add(back, mul(dep, d / 2))) });
+  };
+  const door = (f: Frame, u: number, width: number) => doors.push({ at: rp(at(f, u, 0)), dir: f.ex, width, into: rp(at(f, u, 1)), kind: 'innen' });
+  let unit = 1;
+  // 1. Frühstücksraum bzw. Tagungsraum: längste Fassadenreihe
+  const big = runs.filter((r) => r.facade && r.u1 - r.u0 >= 7).sort((a, b) => b.u1 - b.u0 - (a.u1 - a.u0))[0];
+  if (big) {
+    used.add(big);
+    const { D } = room(big, big.u0, big.u1, first ? 'breakfast' : 'meeting', first ? 'Frühstück' : 'Tagungsraum', unit++);
+    const f = big.f, L = big.u1 - big.u0;
+    door(f, big.u0 + Math.min(1.5, L / 4), DOOR_BF);
+    if (L > 12) door(f, big.u1 - 1.5, DOOR_BF);
+    if (first) {
+      // Buffet an der Flurwand in der Mitte, Tische zu viert in Reihen parallel zur Fassade
+      put(f, 'bartresen', big.u0 + L / 2, T2, f.n, Math.min(4.2, L - 4), 0.9);
+      const rows = D >= 6.2 ? [D - TF - 0.25 - 0.95, D - TF - 0.25 - 0.95 - 2.3] : [D - TF - 0.25 - 0.95];
+      for (const vc of rows) {
+        if (vc - 0.95 < 1.9) continue;
+        for (let u = big.u0 + 1.0 + 0.6; u + 0.6 <= big.u1 - 0.9; u += 2.1) put(f, 'esstisch', u, vc - 0.95, f.n, 1.2, 1.9);
+      }
+    } else {
+      const tw = Math.min(L - 2.4, 8);
+      put(f, 'konferenztisch', big.u0 + L / 2, D / 2 - 1.15, f.n, tw, 2.3);
+    }
+  }
+  // 2. Lobby mit Rezeption: Reihe nächst einem Kern (im ersten Abschnitt)
+  const near = runs.filter((r) => !used.has(r)).sort((a, b) => a.core - b.core);
+  if (first && near.length) {
+    const r = near.find((x) => x.u1 - x.u0 >= 5) ?? near[0]!;
+    used.add(r);
+    const { D } = room(r, r.u0, r.u1, 'lobby', 'Lobby / Rezeption', unit++);
+    const f = r.f, L = r.u1 - r.u0;
+    // offen zum Flur: breite Öffnung (zweiflüglig)
+    door(f, r.u0 + L / 2, Math.min(2.0, L - 1));
+    // Rezeptionstresen an der Stirnwand zum Kern, Sitzgruppe am Fenster
+    const coreEnd = coreC.length && len(sub(at(f, r.u0, 0), coreC[0]!)) < len(sub(at(f, r.u1, 0), coreC[0]!)) ? 0 : 1;
+    const ue = coreEnd === 0 ? r.u0 + T2 : r.u1 - T2;
+    put(f, 'bartresen', ue, D / 2, coreEnd === 0 ? f.ex : mul(f.ex, -1), Math.min(3.0, D - 2), 1.1);
+    if (L >= 4) put(f, 'sitzgruppe', r.u0 + L / 2 + (coreEnd === 0 ? 0.8 : -0.8), D - TF - 0.1, mul(f.n, -1), Math.min(3.2, L - 2.5), 2.2);
+  }
+  // 3. Einzelmodule: WC D/H am Kern, Küche neben dem Frühstück, sonst Gepäck/Büro/Lager
+  const singles = runs.filter((r) => !used.has(r)).flatMap((r) => r.mods.map((x) => ({ x, core: Math.min(...coreC.map((c) => len(sub(centroid(x.m.quad), c)))), r })));
+  singles.sort((a, b) => a.core - b.core);
+  const names = ['Gepäck', 'Büro', 'Lager', 'Personal'];
+  const kitchen = first && !!big;
+  let k = 0;
+  const bigC = big ? centroid(big.mods.map((x) => centroid(x.m.quad))) : null;
+  const byBig = bigC ? [...singles].sort((a, b) => len(sub(centroid(a.x.m.quad), bigC)) - len(sub(centroid(b.x.m.quad), bigC))) : [];
+  const kitchenMod = kitchen ? byBig.find((s) => s.x.f.W >= 2.4) : undefined;
+  for (const s of singles) {
+    const f = s.x.f, W = f.W, D = f.D;
+    const q = ccw(s.x.m.quad.map(rp));
+    const facade = !inAny(add(at(f, W / 2, D), mul(f.n, 0.3)), s.x.m.quad);
+    let kind: OfficeRoom['kind'], name: string;
+    if (s === kitchenMod) { kind = 'kitchen'; name = 'Frühstücksküche'; }
+    else if (wcLeft.n > 0 && W >= 1.8) { kind = 'wc'; name = wcLeft.n === 2 ? 'WC D' : 'WC H'; wcLeft.n--; }
+    else { kind = 'service'; name = names[k++ % names.length]!; }
+    rooms.push({ ring: q, kind, unit: unit++, workplaces: 0, area: r4(areaOf(q)), window: facade, name });
+    zones.push({ quad: q, facade: facadeOf(q) });
+    if (facade) windows.push({ at: rp(at(f, W / 2, D)), dir: f.ex, width: r4(Math.max(0.9, W - 0.9)) });
+    door(f, W / 2, DOOR);
+    if (kind === 'kitchen') { const kw = Math.min(D - 1.6, 3.6); put(f, 'kuechenzeile', T2, 1.4 + kw / 2, f.ex, kw, 0.6); put(f, 'regal', W - T2, D / 2 + 0.5, mul(f.ex, -1), Math.min(2, D - 2.5), 0.4); }
+    else if (kind === 'wc') {
+      const n = Math.max(1, Math.min(3, Math.floor((D - 2.2) / 1.0)));
+      for (let j = 0; j < n; j++) put(f, 'wc', T2, D - TF - 0.5 - j * 1.0, f.ex, 0.4, 0.6);
+      put(f, 'waschtisch', W - T2, 1.2, mul(f.ex, -1), 0.6, 0.45);
+    } else if (W >= 1.6) put(f, 'regal', T2, D / 2, f.ex, Math.min(2.0, D - 1.5), 0.4);
+  }
+  return { rooms, doors, windows, furniture, zones };
 }
