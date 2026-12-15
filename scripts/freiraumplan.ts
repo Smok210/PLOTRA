@@ -701,6 +701,50 @@ export function freiraumPlan(
       for (const sg of [-1, 1]) { const q = { x: c.x + sg * 4.5 * t.x, y: c.y + sg * 4.5 * t.y }; const k = cellOf(q); if (k >= 0 && g[k] === 1 && dB[k] >= 2.5) ideaTrees.push(q); }
     }
   }
+  // Fugenplatz (Jury B, Nachprüfung gross: „die Fuge ist kein Ort“): liegt die Adresse in einer Öffnung zwischen zwei Häusern
+  // (10–30 m breit), wird die Fuge in voller Breite bis 20 m hinter die Bauflucht gepflastert; dahinter bleibt eine Blickachse
+  // zur Mitte frei von Mulden, Rinnen und Bäumen, die freie Wiese reicht bis an den Platz
+  const axis = new Uint8Array(N);
+  let fuge: { w: number; d: number } | null = null;
+  if (address && streetOf.length && mSp && mSp.framed >= 0.6) {
+    let bi = 0;
+    streetOf.forEach((st, i) => { if (Math.hypot(st.b.x - st.a.x, st.b.y - st.a.y) > Math.hypot(streetOf[bi].b.x - streetOf[bi].a.x, streetOf[bi].b.y - streetOf[bi].a.y)) bi = i; });
+    const st = streetOf[bi], Ls = Math.hypot(st.b.x - st.a.x, st.b.y - st.a.y) || 1;
+    const t = { x: (st.b.x - st.a.x) / Ls, y: (st.b.y - st.a.y) / Ls };
+    let nn = { x: -t.y, y: t.x };
+    const s0 = (address.x - st.a.x) * t.x + (address.y - st.a.y) * t.y;
+    const base0 = { x: st.a.x + s0 * t.x, y: st.a.y + s0 * t.y };
+    if ((mSp.centre.x - base0.x) * nn.x + (mSp.centre.y - base0.y) * nn.y < 0) nn = { x: -nn.x, y: -nn.y };
+    const free = (p: P) => { const k = cellOf(p); return k >= 0 && g[k] === 1; };
+    const built = (p: P) => { const k = cellOf(p); return k >= 0 && g[k] === 2; };
+    const probe = { x: base0.x + 6 * nn.x, y: base0.y + 6 * nn.y };
+    let lft = 0, rgt = 0;
+    while (lft < 40 && free({ x: probe.x - lft * t.x, y: probe.y - lft * t.y })) lft += 0.5;
+    while (rgt < 40 && free({ x: probe.x + rgt * t.x, y: probe.y + rgt * t.y })) rgt += 0.5;
+    const wF = lft + rgt;
+    if (lft < 40 && rgt < 40 && wF >= 10 && wF <= 30 && built({ x: probe.x - (lft + 1) * t.x, y: probe.y - (lft + 1) * t.y }) && built({ x: probe.x + (rgt + 1) * t.x, y: probe.y + (rgt + 1) * t.y })) {
+      const base = { x: base0.x + ((rgt - lft) / 2) * t.x, y: base0.y + ((rgt - lft) / 2) * t.y };
+      // Tiefe der Häuser neben der Fuge
+      let dd = 6;
+      while (dd < 40 && (built({ x: base.x + dd * nn.x - (wF / 2 + 1) * t.x, y: base.y + dd * nn.y - (wF / 2 + 1) * t.y }) || built({ x: base.x + dd * nn.x + (wF / 2 + 1) * t.x, y: base.y + dd * nn.y + (wF / 2 + 1) * t.y }))) dd += 0.5;
+      const D = dd + 20;
+      let n = 0;
+      for (let k = 0; k < N; k++) {
+        if (g[k] !== 1) continue;
+        const p = at(k), a = (p.x - base.x) * nn.x + (p.y - base.y) * nn.y, b = (p.x - base.x) * t.x + (p.y - base.y) * t.y;
+        if (a < 0) continue;
+        if (a <= D && Math.abs(b) <= wF / 2 && !reserve[k]) { paved[k] = 1; n++; }
+        if (a <= 90 && Math.abs(b) <= wF / 2 + 2) { axis[k] = 1; noSwale[k] = 1; }
+      }
+      if (n * cell * cell >= 100) {
+        fuge = { w: wF, d: D };
+        address = { x: base.x + (D / 2) * nn.x, y: base.y + (D / 2) * nn.y };
+        for (const arr of [ideaTrees, obstTrees]) for (let i = arr.length - 1; i >= 0; i--) { const k = cellOf(arr[i]); if (k >= 0 && axis[k]) arr.splice(i, 1); }
+        // zwei Bäume an den hinteren Ecken des Platzes, außerhalb der Achse
+        for (const sg of [-1, 1]) { const q = { x: base.x + (D - 3) * nn.x + sg * (wF / 2 + 3) * t.x, y: base.y + (D - 3) * nn.y + sg * (wF / 2 + 3) * t.y }; const k = cellOf(q); if (k >= 0 && g[k] === 1 && !axis[k]) ideaTrees.push(q); }
+      }
+    }
+  }
   if (!ideaTitle) { ideaTitle = 'Gemeinschaftsgarten'; ideaText.push('Kleiner Hof: ein gemeinsamer Garten mit Spiel und Sitzplatz.'); }
 
   // Nutzungen (Jury 15.12.2026: „Freiraumkonzept“): Mietergärten vor den EG-Fassaden an der Mitte/Randräumen (bis 4 m, besonnt),
@@ -723,9 +767,9 @@ export function freiraumPlan(
     const mc = { x: mx / Math.max(1, mn), y: my / Math.max(1, mn) };
     const ref = playHint ?? mc;
     let relax = false;
-    const okPlay = (k: number) => { if (relax) return true; const p = at(k); for (const [dx, dy] of [[r + 1.5, 0], [-r - 1.5, 0], [0, r + 1.5], [0, -r - 1.5], [0, 0], [0.7 * r, 0.7 * r], [-0.7 * r, 0.7 * r], [0.7 * r, -0.7 * r], [-0.7 * r, -0.7 * r]]) { const m = cellOf({ x: p.x + dx, y: p.y + dy }); if (m >= 0 && reserve[m]) return false; } return true; };
-    for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 8 + r && dE[k] >= r + 6 && !onPath[k] && okPlay(k)) { const pk = at(k); const sc = sunH[k] + 0.02 * Math.min(dB[k], 20) - 0.04 * Math.hypot(pk.x - ref.x, pk.y - ref.y) * (playHint ? 3 : 1); if (sc > bs) { bs = sc; best = k; } }
-    if (best < 0) for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 4 + r && dE[k] >= r + 3 && okPlay(k)) { const sc = sunH[k] + 0.02 * dB[k]; if (sc > bs) { bs = sc; best = k; } }
+    const okPlay = (k: number) => { if (relax) return true; const p = at(k); for (const [dx, dy] of [[r + 1.5, 0], [-r - 1.5, 0], [0, r + 1.5], [0, -r - 1.5], [0, 0], [0.7 * r, 0.7 * r], [-0.7 * r, 0.7 * r], [0.7 * r, -0.7 * r], [-0.7 * r, -0.7 * r]]) { const m = cellOf({ x: p.x + dx, y: p.y + dy }); if (m >= 0 && (reserve[m] || (fuge && axis[m]))) return false; } return true; };
+    for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 8 + r && dE[k] >= r + 6 && !onPath[k] && !paved[k] && okPlay(k)) { const pk = at(k); const sc = sunH[k] + 0.02 * Math.min(dB[k], 20) - 0.04 * Math.hypot(pk.x - ref.x, pk.y - ref.y) * (playHint ? 3 : 1); if (sc > bs) { bs = sc; best = k; } }
+    if (best < 0) for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 4 + r && dE[k] >= r + 3 && !paved[k] && okPlay(k)) { const sc = sunH[k] + 0.02 * dB[k]; if (sc > bs) { bs = sc; best = k; } }
     // kleine Mitte: Kleinkinderspiel ≥ 1 m von der Grenze
     if (best < 0) for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 3 + r && dE[k] >= r + 1 && okPlay(k)) { const sc = sunH[k] + 0.02 * dB[k]; if (sc > bs) { bs = sc; best = k; } }
     // Idee lässt keinen Platz: am Rand der freigehaltenen Fläche, so nah am Rand wie möglich
@@ -848,7 +892,8 @@ export function freiraumPlan(
           { let hit = false; for (const [dx, dy] of [[0, 0], [rx, 0], [-rx, 0], [0, ry], [0, -ry]]) { const m = cellOf({ x: p.x + dx, y: p.y + dy }); if (m >= 0 && paved[m]) hit = true; } if (hit) continue; }
           if ((ideaKind === 'anger' || ideaKind === 'gartenhof' || ideaKind === 'rund' || ideaKind === 'obst') && reserve[k]) continue;
           if (svc.some((v) => Math.abs(v.c.x - p.x) < v.w / 2 + rx + 1 && Math.abs(v.c.y - p.y) < v.h / 2 + ry + 1)) continue;
-          if (address && Math.hypot(address.x - p.x, address.y - p.y) < 10 + rx) continue; // ganze Mulde vom Adressplatz weg, nicht nur ihre Mitte
+          if (address && Math.hypot(address.x - p.x, address.y - p.y) < 10 + rx) continue;
+          if (fuge && [[rx, 0], [-rx, 0], [0, ry], [0, -ry]].some(([dx, dy]) => { const m = cellOf({ x: p.x + dx, y: p.y + dy }); return m >= 0 && !!axis[m]; })) continue; // ganze Mulde vom Adressplatz weg, nicht nur ihre Mitte
           if (noSwale[k] || (ideaKind === 'anger' && label[k] === mitteId && (sunH[k] >= 2 || dB[k] > rx + 8))) continue;
           if (ideaPaths.some((ip) => ip.pts.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < rx + 3))) continue;
           if (fireArea.some((a) => Math.hypot(a.x - p.x, a.y - p.y) < rx + 8) || fireRoutes.some((r) => r.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < rx + 2.5))) continue;
@@ -891,6 +936,7 @@ export function freiraumPlan(
       if (r && r.length > 1 && r.length * cell < 25) { rills.push(smooth(r, 1)); spouts++; }
     }
   }
+  if (fuge) for (let i = rills.length - 1; i >= 0; i--) if (rills[i].some((p) => { const k = cellOf(p); return k >= 0 && !!axis[k]; })) rills.splice(i, 1);
   // Hofwege (Jury: Durchgänge enden im Rasen): vom Spielplatz bzw. der Mitte zu jedem Zugang und zu jedem Hofzugang an den
   // Fassaden (= Hauseingang hofseitig); kürzeste Wege über freie Flächen, nicht durch Gärten, Mulden, Spielplatz
   const hofWege: P[][] = [];
@@ -934,7 +980,7 @@ export function freiraumPlan(
   for (let i = trees.length - 1; i >= 0; i--) {
     const t = trees[i];
     const near = (pts: P[], d: number) => pts.some((q) => Math.hypot(q.x - t.x, q.y - t.y) < d);
-    if (hofWege.some((pa) => near(pa, 2.5)) || fireRoutes.some((r) => near(r, 3)) || fireArea.some((a) => Math.abs(a.x - t.x) < 7.5 && Math.abs(a.y - t.y) < 5) || (terrace && Math.abs(terrace.c.x - t.x) < 6.5 && Math.abs(terrace.c.y - t.y) < 4.5) || ideaPaths.some((ip) => near(ip.pts, ip.w / 2 + 1.5))) trees.splice(i, 1);
+    if ((() => { const k = cellOf(t); return k >= 0 && !!axis[k]; })() || hofWege.some((pa) => near(pa, 2.5)) || fireRoutes.some((r) => near(r, 3)) || fireArea.some((a) => Math.abs(a.x - t.x) < 7.5 && Math.abs(a.y - t.y) < 5) || (terrace && Math.abs(terrace.c.x - t.x) < 6.5 && Math.abs(terrace.c.y - t.y) < 4.5) || ideaPaths.some((ip) => near(ip.pts, ip.w / 2 + 1.5))) trees.splice(i, 1);
   }
   // Rinnen queren keine Wege, Plätze und Durchgänge (Jury B, Runde 4): eine Rinne, die das täte, entfällt
   {
@@ -971,6 +1017,7 @@ export function freiraumPlan(
     ideaText.splice(0, 2, `Die Mitte ist zu ${Math.round(mSp.sun2h * 100)} % besonnt und zu knapp für ein Baumraster: sie bleibt eine offene Sonnenwiese für Liegen, Spiel und Feste,`, `${keptObst ? `${keptObst} Obstbäume am Rand spenden Schatten` : 'Schatten spenden die Bäume am Rand'}.`);
   }
   for (let i = 0; i < ideaText.length; i++) ideaText[i] = keptObst >= 10 ? ideaText[i].replace('{BAEUME}', String(ideaKind === 'obst' ? keptObst : keptIdea)) : ideaText[i].replace(/\{BAEUME\} Obstbäume im 12-m-Raster( rings um eine freie Festwiese| auf der Wiese)?/, `ein Obsthain aus ${keptObst} Bäumen`).replace('{BAEUME}', String(keptIdea));
+  if (fuge) ideaText.push(`Zur Straße öffnet sich der Hof in einer ${fmt0(fuge.w)} m breiten Fuge: ein Platz von ${fmt0(fuge.d)} m Tiefe ist die Adresse, die Achse dahinter bleibt frei und führt den Blick bis auf die Wiese.`);
   if (swales.length > 1 && rills.length) ideaText.push(`Regenwasser als Zug: ${rills.length} offene ${rills.length === 1 ? 'Rinne führt' : 'Rinnen führen'} das Dachwasser von den Fassaden durch ${swales.length - 1} ${swales.length === 2 ? 'Mulde' : 'Mulden'} in eine Senke, ohne Wege zu queren.`);
   // Leittext auf Planbreite umbrechen
   const pad = 14, W = nx * cell + 2 * pad, fsH = Math.min(3, W / 70), maxC = Math.max(30, Math.floor((W - 2 * pad) / (fsH * 0.95 * 0.47)));
