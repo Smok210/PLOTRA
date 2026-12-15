@@ -577,14 +577,16 @@ export function freiraumPlan(
     let dMax = 0; for (let k = 0; k < N; k++) if (label[k] === mitteId) dMax = Math.max(dMax, dB[k]);
     const festR = Math.max(16, 0.6 * dMax);
     let n = 0;
-    for (let k = 0; k < N; k++) {
-      if (label[k] !== mitteId || dB[k] < 7 || dB[k] > festR || dE[k] < 3 || sunH[k] < 2) continue;
-      const p = at(k);
-      const gx = (p.x - mSp.centre.x) * mu.x + (p.y - mSp.centre.y) * mu.y, gy = -(p.x - mSp.centre.x) * mu.y + (p.y - mSp.centre.y) * mu.x;
-      if (Math.abs(gx / 12 - Math.round(gx / 12)) > 0.05 || Math.abs(gy / 12 - Math.round(gy / 12)) > 0.05) continue;
-      if (ideaTrees.every((q) => Math.hypot(q.x - p.x, q.y - p.y) >= 8)) { ideaTrees.push(p); n++; }
+    // Gitterpunkte direkt setzen (12 m, bei kleiner Mitte 9 m), gedreht nach der Achse der Mitte
+    for (const step of [12, 9]) {
+      if (n >= 8) break;
+      for (let a = -12; a <= 12; a++) for (let b = -12; b <= 12; b++) {
+        const p = { x: mSp.centre.x + a * step * mu.x - b * step * mu.y, y: mSp.centre.y + a * step * mu.y + b * step * mu.x };
+        const k = cellOf(p);
+        if (k < 0 || label[k] !== mitteId || dB[k] < 6 || dB[k] > festR || dE[k] < 3 || sunH[k] < 2) continue;
+        if (ideaTrees.every((q) => Math.hypot(q.x - p.x, q.y - p.y) >= step - 1)) { ideaTrees.push(p); n++; }
+      }
     }
-    ideaLabels.push({ p: { x: mSp.centre.x, y: mSp.centre.y + 6 }, t: 'Obstwiese' });
     for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] > festR + 2) reserve[k] = 1;
     ideaText.push(`Die Mitte ist zu ${Math.round(mSp.sun2h * 100)} % besonnt – genug für eine Obstwiese: {BAEUME} Obstbäume im 12-m-Raster rings um eine freie Festwiese.`);
     ideaText.push('Ernte, Blüte und Schatten im Sommer gehören allen; die Wiese bleibt begehbar, Spiel und Tisch stehen unter den Bäumen, die Festwiese bleibt frei.');
@@ -641,7 +643,7 @@ export function freiraumPlan(
     }
     if (openLen >= 15) {
       const c = { x: ox / (openLen / cell), y: oy / (openLen / cell) };
-      for (let i = ideaTrees.length - 1; i >= 0; i--) if (Math.hypot(ideaTrees[i].x - c.x, ideaTrees[i].y - c.y) < openLen / 2) ideaTrees.splice(i, 1);
+      for (let i = ideaTrees.length - 1; i >= 0; i--) if (Math.hypot(ideaTrees[i].x - c.x, ideaTrees[i].y - c.y) < Math.min(openLen / 2, 14)) ideaTrees.splice(i, 1);
       for (let k = 0; k < N; k++) if (label[k] === mitteId && Math.hypot(at(k).x - c.x, at(k).y - c.y) < Math.min(openLen / 2, 14)) reserve[k] = 1;
       ideaLabels.push({ p: { x: c.x, y: c.y + 3 }, t: 'Südöffnung' });
       extras.push(`Die Mitte öffnet sich auf ${fmt0(openLen)} m nach Süden: dort keine Bäume, nur flache Mulden, damit Sonne und Blick tief in den Hof reichen.`);
@@ -930,7 +932,8 @@ export function freiraumPlan(
   out.push(`<rect x="0" y="0" width="${W.toFixed(1)}" height="${(pad - 2 + fs * 1.6 + ideaText.length * fs * 1.3).toFixed(1)}" fill="#fff" fill-opacity="0.92"/>`);
   out.push(`<text x="${pad}" y="${(pad - 2).toFixed(1)}" font-size="${(fs * 1.5).toFixed(2)}" font-family="serif" font-weight="bold" fill="#3a2a10">Leitidee: ${ideaTitle}</text>`);
   const keptIdea = ideaTrees.filter((t) => trees.includes(t)).length;
-  for (let i = 0; i < ideaText.length; i++) ideaText[i] = ideaText[i].replace('{BAEUME}', String(keptIdea));
+  // kleine Mitte: kein Raster, sondern ein Obsthain (ehrlich zählen, Jury: Text darf nicht mehr versprechen als der Plan)
+  for (let i = 0; i < ideaText.length; i++) ideaText[i] = keptIdea >= 10 ? ideaText[i].replace('{BAEUME}', String(keptIdea)) : ideaText[i].replace('{BAEUME} Obstbäume im 12-m-Raster rings um eine freie Festwiese', `ein Obsthain aus ${keptIdea} Bäumen am Rand einer freien Festwiese`);
   ideaText.forEach((t, i) => out.push(`<text x="${pad}" y="${(pad - 2 + fs * 1.6 + i * fs * 1.3).toFixed(1)}" font-size="${(fs * 0.95).toFixed(2)}" font-family="serif" font-style="italic" fill="#3a2a10">${t}</text>`));
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${(W * 5).toFixed(0)}" height="${(Hh * 5).toFixed(0)}" viewBox="0 0 ${W.toFixed(1)} ${Hh.toFixed(1)}"><rect width="100%" height="100%" fill="#fff"/>${out.join('')}</svg>`;
   return { spaces, svg, free, zoneArea, access, uses, idea: { kind: ideaKind, title: ideaTitle, text: ideaText } };
