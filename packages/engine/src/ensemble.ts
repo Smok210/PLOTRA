@@ -9,7 +9,7 @@
  * Alles in Zonenkoordinaten. Der Aufrufer setzt den Lagekontext mit `withSite`.
  */
 import { add, clipPolygon, dist, distPointSegment, dot, ensureCCW, interiorAngle, mul, pointInPolygon, polygonArea, polygonDistance, polygonInside, sub, type V } from './geometry.js';
-import { distToPolygonBoundary } from './geometry.js';
+import { distToPolygonBoundary, insetPolygon } from './geometry.js';
 import { freeIntervals, type SolitaireTree } from './solitaer.js';
 import { FREE, siteSpace, siteTerms, spaceBound, type SiteBuilding, type SiteContext } from './siteRules.js';
 
@@ -627,6 +627,83 @@ function closureFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: num
  * – lang: Straßenriegel, daran nach hinten Flügel im Takt (Kamm), Höfe zwischen den Flügeln.
  * Geschosse und Anzahl bzw. Flügellänge nach dem Ziel; die Teile sind eigene Häuser (Riegel), am Kamm stoßen sie an.
  */
+/**
+ * Rundling (15.12.2026, Rundgrundstück): eine Fläche ohne Ecken (alle Innenwinkel über 120°) trägt keinen Winkel. Der Ring
+ * folgt ihrer Kontur – je Kante ein auf Gehrung geschnittenes Trapez –, zwei bis vier Fugen (weggelassene Kanten) teilen ihn
+ * in gebogene Häuser um einen runden Hof. Die Fugen liegen abseits der Straße.
+ */
+function ringFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: number }[] {
+  const any = inp.allowed.point || inp.allowed.slab || inp.allowed.L || !!inp.allowed.U;
+  if (any && !inp.allowed.L && !inp.allowed.U) return [];
+  const out: { houses: EnsembleHouse[]; gfa: number }[] = [];
+  // Vorprüfung an der Zone (billig): eine Ecke ≤ 120° zwischen zwei Kanten über 8 m – dann trägt die Fläche Winkel, kein Ring
+  const z = ensureCCW(inp.zone), zn = z.length;
+  if (zn < 5 || z.some((p, i) => interiorAngle(z[(i - 1 + zn) % zn], p, z[(i + 1) % zn]) <= 120 && dist(p, z[(i + 1) % zn]) > 8 && dist(p, z[(i - 1 + zn) % zn]) > 8)) return out;
+  for (let f = inp.lo; f <= inp.hi; f++) {
+    const d = inp.setback(H(inp, f));
+    const raw = inp.areaFor(d, false);
+    if (!raw || raw.length < 5) continue;
+    // kurze Kanten (< 8 m, z. B. am Straßenende) zusammenlegen: sonst ein schmaler Keil im Ring
+    const a = ensureCCW(raw);
+    for (let guard = 0; guard < 20 && a.length > 5; guard++) {
+      const m = a.length;
+      const k = a.findIndex((p, i) => dist(p, a[(i + 1) % m]) < 8);
+      if (k < 0) break;
+      a.splice((k + 1) % m, 1);
+    }
+    const n = a.length;
+    if (a.some((p, i) => interiorAngle(a[(i - 1 + n) % n], p, a[(i + 1) % n]) <= 120)) continue;
+    const w = inp.depth;
+    const inner = insetPolygon(a, w);
+    if (!inner || inner.polygon.length !== n || inner.edgeSource.some((e, i) => e !== i)) continue;
+    const b = inner.polygon;
+    // Hof: Abstand der gegenüberliegenden Fassaden ≥ 2 × Abstandsfläche
+    if (Math.sqrt(polygonArea(b) / Math.PI) * 2 < 2 * d) continue;
+    const quad = (k: number) => [a[k], a[(k + 1) % n], b[(k + 1) % n], b[k]];
+    const street = (k: number) => inp.site.edges.some((e) => e.kind === 'street' && distPointSegment(mul(add(a[k], a[(k + 1) % n]), 0.5), e.a, e.b) < d + 3);
+    for (const gaps of [2, 3, 4]) {
+      if (n < gaps * 2 + 1) continue;
+      for (let off = 0; off < n; off++) {
+        const drop = new Set(Array.from({ length: gaps }, (_, g) => (off + Math.round((g * n) / gaps)) % n));
+        if ([...drop].some((k) => street(k) || street((k + 1) % n) || street((k - 1 + n) % n))) continue;
+        // Fuge = weggelassene Kante, mindestens so breit wie die Abstandsfläche beider Häuser
+        if ([...drop].some((k) => dist(b[k], b[(k + 1) % n]) < 2 * d)) continue;
+        const houses: EnsembleHouse[] = [];
+        let k = (Math.max(...drop) + 1) % n;
+        for (let g = 0; g < gaps; g++) {
+          const ks: number[] = [];
+          while (!drop.has(k)) { ks.push(k); k = (k + 1) % n; }
+          k = (k + 1) % n;
+          if (!ks.length) continue;
+          const bars = ks.map(quad);
+          const mid = (p: V, q: V) => mul(add(p, q), 0.5);
+          const points = [mid(a[ks[0]], b[ks[0]]), ...ks.map((j) => mid(a[(j + 1) % n], b[(j + 1) % n]))];
+          const area = bars.reduce((t, q) => t + polygonArea(q), 0);
+          const M = points[points.length >> 1];
+          const onSt = ks.some(street);
+          houses.push({ kind: points.length > 3 ? 'U' : points.length === 3 ? 'L' : 'slab', bars, points, widths: bars.map(() => w), area, role: onSt ? { kind: 'street', id: `ring@${M.x.toFixed(0)},${M.y.toFixed(0)}`, deg: 0, at: M } : { kind: 'fill', id: `ring@${M.x.toFixed(0)},${M.y.toFixed(0)}` }, floors: f });
+        }
+        if (houses.some((h) => h.bars.some((q) => inp.trees.some((t) => pointInPolygon(t, q))))) continue;
+        let gfa = houses.reduce((t, h) => t + h.area * f, 0);
+        // unter dem Ziel: gierig einzelne Ringhäuser ein Geschoss höher (die Straßenseite zuerst bei Gleichstand)
+        for (;;) {
+          let bi = -1;
+          for (let i = 0; i < houses.length; i++) {
+            if (houses[i].floors !== f || f >= inp.hi) continue;
+            const e = Math.abs(gfa + houses[i].area - inp.target);
+            if (e < Math.abs(gfa - inp.target) && (bi < 0 || e < Math.abs(gfa + houses[bi].area - inp.target) - 1 || (Math.abs(e - Math.abs(gfa + houses[bi].area - inp.target)) <= 1 && houses[i].role.kind === 'street'))) bi = i;
+          }
+          if (bi < 0) break;
+          houses[bi] = { ...houses[bi], floors: f + 1 };
+          gfa += houses[bi].area;
+        }
+        if (Math.abs(gfa - inp.target) <= inp.target * TARGET_SOFT * 2) out.push({ houses, gfa });
+      }
+    }
+  }
+  return out;
+}
+
 function rowFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: number }[] {
   const any = inp.allowed.point || inp.allowed.slab || inp.allowed.L || !!inp.allowed.U;
   if (any && !inp.allowed.slab) return [];
@@ -1344,7 +1421,7 @@ export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): 
     push(s.houses, s.gfa);
   }
   // offener Block aus Winkeln (§12.14) und Blockschluss zwischen Brandwänden (§12.17): geometrisch gesetzt
-  for (const v of [...blockFigures(inp), ...closureFigures(inp), ...rowFigures(inp)]) {
+  for (const v of [...blockFigures(inp), ...closureFigures(inp), ...rowFigures(inp), ...ringFigures(inp)]) {
     const { score, detail } = scoreBuildings(inp, v.houses.map(asSiteBuilding), v.houses.map((h) => h.floors), v.gfa, false);
     finals.push({ houses: v.houses, gfa: v.gfa, score, detail });
   }
