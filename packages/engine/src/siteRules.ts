@@ -601,7 +601,18 @@ export function siteBound(): number {
  * Regeln aus den Jury-Runden der Ensemble-Suche (15.12.2026): sie bewerten Kompositionen aus ganzen Häusern. Im Generator sind
  * Gebäude Abschnitte, deren Abstände und Höhen die Teilung bestimmt – dort verschoben sie die Wahl (Büro-Erschließung, UG-Rampe, D6)
  */
-const ENSEMBLE_ONLY = new Set(['E8', 'E11', 'E12', 'E13', 'C11', 'C12']);
+const ENSEMBLE_ONLY = new Set(['A9', 'B7', 'C8', 'C9', 'C10', 'C11', 'C12', 'D5', 'E6', 'E7', 'E8', 'E9', 'E10', 'E11', 'E12', 'E13']);
+/** Gewichte/Rampen, die der Generator behält (Stand vor der Ensemble-Schärfung 5e7b8034; dort grün: Höhenverlauf, Höhenstaffelung, UG) */
+const GENERATOR_RULE = new Map<string, SiteRule>(
+  [
+    { id: 'B1', weight: 0.05, ramp: { at: 0.25, width: 0.45 } },
+    { id: 'B5', weight: 0.02 },
+    { id: 'E3', weight: 0.01, ramp: { at: 3, width: 1 } },
+  ].map((o) => {
+    const r = SITE_RULES.find((x) => x.id === o.id)!;
+    return [o.id, { ...r, weight: o.weight, ...(o.ramp ? { ramp: { ...r.ramp!, ...o.ramp } } : {}) } as SiteRule];
+  }),
+);
 
 /** Zählwerk für den Prüflauf: wie oft `siteTerms` gerechnet bzw. durch die Schranke gespart wurde */
 export const siteStats = { computed: 0, skipped: 0, ms: 0, space: 0, spaceMs: 0 };
@@ -617,12 +628,12 @@ export function siteTerms(buildings: readonly SiteBuilding[], floors: readonly n
   let sum = 0;
   const add = (id: string, x: number) => {
     if (!(x > 0) || !c.active.includes(id) || (!ensemble && ENSEMBLE_ONLY.has(id))) return;
-    const r = RULE.get(id)!;
+    const r = (!ensemble && GENERATOR_RULE.get(id)) || RULE.get(id)!;
     const v = r.weight * ACTIVE_FACTORS[r.group] * Math.min(1, x);
     sum += v;
     if (detail) detail[id] = (detail[id] ?? 0) + v;
   };
-  const ramp = (id: string, x: number) => rampOf(RULE.get(id)!, x);
+  const ramp = (id: string, x: number) => rampOf((!ensemble && GENERATOR_RULE.get(id)) || RULE.get(id)!, x);
   const quads = buildings.map((b) => b.parts.map((p) => p.quad));
 
   // Abdeckung einer Kante durch parallele Fassaden bis `reach` (m) davor: Intervalle entlang der Kante
@@ -1140,12 +1151,12 @@ export function siteSpace(buildings: readonly SiteBuilding[], floors: readonly n
   let sum = 0;
   const add = (id: string, x: number) => {
     if (!(x > 0) || !c.active.includes(id) || (!ensemble && ENSEMBLE_ONLY.has(id))) return;
-    const r = RULE.get(id)!;
+    const r = (!ensemble && GENERATOR_RULE.get(id)) || RULE.get(id)!;
     const v = r.weight * ACTIVE_FACTORS[r.group] * Math.min(1, x);
     sum += v;
     if (detail) detail[id] = (detail[id] ?? 0) + v;
   };
-  const ramp = (id: string, x: number) => rampOf(RULE.get(id)!, x);
+  const ramp = (id: string, x: number) => rampOf((!ensemble && GENERATOR_RULE.get(id)) || RULE.get(id)!, x);
   const heightOf = (f: number) => ACTIVE_FH.first + (Math.max(1, f) - 1) * ACTIVE_FH.floor;
 
   let g = SPACE_CACHE.get(buildings);

@@ -199,19 +199,19 @@ describe('Figur statt Streuung (F1, Dok. 121 §12)', () => {
   it('Hof ohne Abzug (C8), Streuung mit Insel in der Mitte belastet (C9)', () => {
     withSite(ctx, 'targets', fh, () => {
       const ring: Record<string, number> = {}, scatter: Record<string, number> = {};
-      siteSpace([blk(-48, -33, 96, 12), blk(-48, 21, 96, 12), blk(-48, -21, 12, 42), blk(36, -21, 12, 42)], [4, 4, 4, 4], ring);
-      siteSpace([blk(-45, -30, 25, 12), blk(-5, -30, 25, 12), blk(-45, -5, 12, 25), blk(-15, -2, 25, 12), blk(25, -5, 12, 25), blk(-5, 20, 25, 12)], [4, 4, 4, 4, 4, 4], scatter);
+      siteSpace([blk(-48, -33, 96, 12), blk(-48, 21, 96, 12), blk(-48, -21, 12, 42), blk(36, -21, 12, 42)], [4, 4, 4, 4], ring, false, true);
+      siteSpace([blk(-45, -30, 25, 12), blk(-5, -30, 25, 12), blk(-45, -5, 12, 25), blk(-15, -2, 25, 12), blk(25, -5, 12, 25), blk(-5, 20, 25, 12)], [4, 4, 4, 4, 4, 4], scatter, false, true);
       expect(ring.C8 ?? 0).toBe(0);
       // die Streuung hat ein Haus als Insel in der Mitte (C9, Nutzer 14.12.2026)
-      siteTerms([blk(-45, -30, 25, 12), blk(-5, -30, 25, 12), blk(-45, -5, 12, 25), blk(-15, -2, 25, 12), blk(25, -5, 12, 25), blk(-5, 20, 25, 12)], [4, 4, 4, 4, 4, 4], scatter);
+      siteTerms([blk(-45, -30, 25, 12), blk(-5, -30, 25, 12), blk(-45, -5, 12, 25), blk(-15, -2, 25, 12), blk(25, -5, 12, 25), blk(-5, 20, 25, 12)], [4, 4, 4, 4, 4, 4], scatter, true);
       expect(scatter.C9).toBeGreaterThan(0);
     });
   });
   it('Häuser im Innern als Schar (E6): quer zueinander belastet, parallel nicht', () => {
     withSite(ctx, 'targets', fh, () => {
       const par: Record<string, number> = {}, cross: Record<string, number> = {};
-      siteTerms([blk(-30, -5, 30, 12), blk(-30, 15, 30, 12)], [4, 4], par);
-      siteTerms([blk(-30, -5, 30, 12), blk(10, -5, 12, 30)], [4, 4], cross);
+      siteTerms([blk(-30, -5, 30, 12), blk(-30, 15, 30, 12)], [4, 4], par, true);
+      siteTerms([blk(-30, -5, 30, 12), blk(10, -5, 12, 30)], [4, 4], cross, true);
       expect(par.E6 ?? 0).toBe(0);
       expect(cross.E6).toBeGreaterThan(0);
     });
@@ -219,8 +219,8 @@ describe('Figur statt Streuung (F1, Dok. 121 §12)', () => {
   it('Punkthaus nur als Familie oder am Auslöser (E7)', () => {
     withSite(ctx, 'targets', fh, () => {
       const lone: Record<string, number> = {}, family: Record<string, number> = {};
-      siteTerms([blk(-40, -30, 80, 12), blk(-10, 5, 20, 20, 'point')], [5, 5], lone);
-      siteTerms([blk(-40, -30, 80, 12), blk(-35, 5, 20, 20, 'point'), blk(15, 5, 20, 20, 'point')], [5, 5, 5], family);
+      siteTerms([blk(-40, -30, 80, 12), blk(-10, 5, 20, 20, 'point')], [5, 5], lone, true);
+      siteTerms([blk(-40, -30, 80, 12), blk(-35, 5, 20, 20, 'point'), blk(15, 5, 20, 20, 'point')], [5, 5, 5], family, true);
       expect(lone.E7).toBeGreaterThan(0);
       expect(family.E7 ?? 0).toBe(0);
     });
@@ -230,8 +230,8 @@ describe('Figur statt Streuung (F1, Dok. 121 §12)', () => {
     expect(fw.edges.some((e) => e.kind === 'firewall')).toBe(true);
     withSite(fw, 'targets', fh, () => {
       const open: Record<string, number> = {}, built: Record<string, number> = {};
-      siteTerms([blk(-40, -34, 80, 12)], [5], open);
-      siteTerms([blk(-50, -34, 90, 12), blk(-49.95, -22, 12, 57)], [5, 5], built);
+      siteTerms([blk(-40, -34, 80, 12)], [5], open, true);
+      siteTerms([blk(-50, -34, 90, 12), blk(-49.95, -22, 12, 57)], [5, 5], built, true);
       expect(open.B7).toBeGreaterThan(0.04);
       expect(built.B7 ?? 0).toBeLessThan(open.B7);
     });
