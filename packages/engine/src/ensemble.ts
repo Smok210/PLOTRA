@@ -859,26 +859,50 @@ function ringFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: number
   const zOk = (i: number) => {
     const p = z[i], pr = z[(i - 1 + zn) % zn], nx = z[(i + 1) % zn];
     const ang = interiorAngle(pr, p, nx);
-    return ang > 120 || dist(p, nx) <= 8 || dist(p, pr) <= 8 || (ang > 75 && (zStreet(pr, p) || zStreet(p, nx)));
+    return ang > 120 || dist(p, nx) <= 8 || dist(p, pr) <= 8 || (ang > 75 && (zStreet(pr, p) || zStreet(p, nx))) || (ang > 35 && ang <= 75);
   };
-  if (zn < 5 || !z.every((_, i) => zOk(i))) return out;
+  // Drei- und Vierecke nur mit spitzen Ecken (offener Ring, Jury 15.12.2026) – sonst tragen sie Winkel
+  const zAcute = z.some((p, i) => interiorAngle(z[(i - 1 + zn) % zn], p, z[(i + 1) % zn]) <= 75);
+  if ((zn < 5 && !zAcute) || zn < 3 || !z.every((_, i) => zOk(i))) return out;
   for (let f = inp.lo; f <= inp.hi; f++) {
     const d = inp.setback(H(inp, f));
     const raw = inp.areaFor(d, false);
-    if (!raw || raw.length < 5) continue;
+    if (!raw || raw.length < 3) continue;
     // kurze Kanten (< 8 m, z. B. am Straßenende) zusammenlegen: sonst ein schmaler Keil im Ring
     const a = ensureCCW(raw);
-    for (let guard = 0; guard < 20 && a.length > 5; guard++) {
+    for (let guard = 0; guard < 20 && a.length > Math.min(5, raw.length); guard++) {
       const m = a.length;
       const k = a.findIndex((p, i) => dist(p, a[(i + 1) % m]) < 8);
       if (k < 0) break;
       a.splice((k + 1) % m, 1);
     }
+ // spitze Ecken (35–75°) abfasen: die Fase wird eine Pflichtfuge – der Ring bleibt dort offen, an stumpfen Ecken angebaut
+    const chamfer = new Set<V>();
+    const faseEnd = new Map<V, V>();
+    for (let guard = 0; guard < 6; guard++) {
+      const m = a.length;
+      const k = a.findIndex((p, j) => {
+        const g = interiorAngle(a[(j - 1 + m) % m], p, a[(j + 1) % m]);
+        return g > 35 && g <= 75 && !chamfer.has(p);
+      });
+      if (k < 0) break;
+      const P = a[k], A = a[(k - 1 + m) % m], B = a[(k + 1) % m];
+      const g = interiorAngle(A, P, B);
+      // Fase so, dass die innere Kante (nach Einzug w) mindestens zwei Abstandsflächen breit ist
+      const c = (2 * d + 2 * inp.depth / Math.tan(((180 - (180 - g) / 2) * DEG) / 2)) / (2 * Math.sin((g * DEG) / 2)) + 2;
+      if (c > dist(P, A) / 2 || c > dist(P, B) / 2) { chamfer.add(P); continue; }
+      const p0 = add(P, mul(norm(sub(A, P)), c)), p1 = add(P, mul(norm(sub(B, P)), c));
+      a.splice(k, 1, p0, p1);
+      chamfer.add(p0);
+      chamfer.add(p1);
+      faseEnd.set(p0, p1);
+    }
     let n = a.length;
+    const fase = (k: number) => faseEnd.get(a[k]) === a[(k + 1) % n];
     const street = (k: number) => inp.site.edges.some((e) => e.kind === 'street' && distPointSegment(mul(add(a[k], a[(k + 1) % n]), 0.5), e.a, e.b) < d + 3);
     if (a.some((p, i) => {
       const ang = interiorAngle(a[(i - 1 + n) % n], p, a[(i + 1) % n]);
-      return ang <= 75 || (ang <= 120 && !street(i) && !street((i - 1 + n) % n));
+      return ang <= 75 || (ang <= 120 && !street(i) && !street((i - 1 + n) % n) && n >= 5 && !zAcute);
     })) continue;
     const w = inp.depth;
     let inner = insetPolygon(a, w);
@@ -901,10 +925,10 @@ function ringFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: number
     // Hof: Abstand der gegenüberliegenden Fassaden ≥ 2 × Abstandsfläche
     if (Math.sqrt(polygonArea(b) / Math.PI) * 2 < 2 * d) continue;
     const quad = (k: number) => [a[k], a[(k + 1) % n], b[(k + 1) % n], b[k]];
-    const forced = angs.map((g, i) => (g > 75 ? -1 : street((i - 1 + n) % n) ? i : (i - 1 + n) % n)).filter((k) => k >= 0);
-    if (forced.some((k) => street(k))) continue;
-    for (const gaps of [2, 3, 4]) {
-      if (n < gaps * 2 + 1 || forced.length > gaps) continue;
+    const forced = [...angs.map((g, i) => (g > 75 ? -1 : street((i - 1 + n) % n) ? i : (i - 1 + n) % n)).filter((k) => k >= 0), ...a.map((_, k) => (fase(k) ? k : -1)).filter((k) => k >= 0)];
+    if (forced.some((k) => street(k) && !fase(k))) continue;
+    for (const gaps of forced.length === 1 && chamfer.size ? [1, 2, 3, 4] : [2, 3, 4]) {
+      if (n < gaps * 2 + 1 - (chamfer.size ? gaps : 0) || forced.length > gaps) continue;
       for (let off = 0; off < (forced.length ? 1 : n); off++) {
         const drop = new Set(forced.length ? forced : Array.from({ length: gaps }, (_, g) => (off + Math.round((g * n) / gaps)) % n));
         // zusätzliche Fugen gleichmäßig zwischen den Pflichtfugen (die längsten Abschnitte zuerst)
