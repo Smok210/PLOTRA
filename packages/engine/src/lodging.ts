@@ -162,8 +162,14 @@ export function assignService(div: { widths: number[]; kinds: ModuleKind[] }[], 
   const rooms = div.reduce((s, d) => s + d.kinds.filter((k) => k !== 'Service').length, 0);
   // Hotel: je Abschnitt (Treppenhaus) ab 10 Zimmern ein Etagenoffice
   if (rooms < 10 && spec.servicePerRoom === 0) return;
-  const svc = () => div.reduce((s, d, i) => s + d.kinds.reduce((t, k, j) => t + (k === 'Service' && d.widths[j]! >= 2.4 ? d.widths[j]! * depth[i]! : 0), 0), 0);
-  const svcCount = () => div.reduce((s, d) => s + d.kinds.filter((k, j) => k === 'Service' && d.widths[j]! >= 2.4).length, 0);
+  // Wohnheim: kleine Abschnitte (Vieleck-Ring mit 2 Zimmern je Abschnitt: jedes zweite Zimmer wurde Gemeinschaftsraum) bekommen keinen
+  // eigenen – der Gemeinschaftsraum wird je Geschoss vergeben (lodgingRooms, officeBlocks)
+  if (spec.servicePerRoom > 0 && rooms < 6) return;
+  // Breite an der Strecke (Vieleck-Fächer: Trapezmodule sind an der Flurkante 2,2 m schmal, nach außen breiter – Achteck Ø 24 machte
+  // sonst jedes zweite Wohnheimzimmer zum Gemeinschaftsraum, weil keines mitzählte)
+  const svcW = 1.8;
+  const svc = () => div.reduce((s, d, i) => s + d.kinds.reduce((t, k, j) => t + (k === 'Service' && d.widths[j]! >= svcW ? d.widths[j]! * depth[i]! : 0), 0), 0);
+  const svcCount = () => div.reduce((s, d) => s + d.kinds.filter((k, j) => k === 'Service' && d.widths[j]! >= svcW).length, 0);
   const needArea = spec.servicePerRoom * rooms;
   // Kandidaten: Regelzimmer an Kernenden zuerst (erste/letzte Stelle einer Strecke mit Kern), dann beliebige Regelzimmer
   const cands: [number, number, number][] = [];

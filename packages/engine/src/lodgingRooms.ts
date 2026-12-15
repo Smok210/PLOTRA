@@ -459,13 +459,15 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
   const blocks = [...new Set(mods.map((m) => m.block))].sort((a, b) => a - b);
   // Etagenoffice im Hotel je Geschoss (nicht je Abschnitt: Ringe und lange Zeilen haben Abschnitte mit 3–9 Zimmern): ab 10 Zimmern eines,
   // ab 30 zwei – in den Abschnitten mit den meisten Zimmern, das zweite in einem anderen Abschnitt
+  // Wohnheim ebenso der Gemeinschaftsraum (≈ 1 m² je Bewohner, ein Raum je angefangene 24 Zimmer), wenn die Abschnitte zu klein für einen
+  // eigenen sind (assignService)
   const officeBlocks = new Set<number>();
-  {
-    const hotel = mods.filter((m) => m.use === 'hotel');
-    const n = hotel.filter((m) => m.kind !== 'Service').length;
-    const have = hotel.filter((m) => m.kind === 'Service' && !m.dark && areaOf(m.quad) >= 8).length;
-    const want = (n >= 30 ? 2 : n >= 10 ? 1 : 0) - have;
-    const byBlock = blocks.map((b) => ({ b, n: hotel.filter((m) => m.block === b && m.kind === 'Room').length })).filter((x) => x.n >= 2).sort((x, y) => y.n - x.n);
+  for (const use of ['hotel', 'student']) {
+    const ms = mods.filter((m) => m.use === use);
+    const n = ms.filter((m) => m.kind !== 'Service').length;
+    const have = ms.filter((m) => m.kind === 'Service' && !m.dark && areaOf(m.quad) >= 8).length;
+    const want = (use === 'hotel' ? (n >= 30 ? 2 : n >= 10 ? 1 : 0) : n >= 6 ? Math.ceil(n / 24) : 0) - have;
+    const byBlock = blocks.filter((b) => !officeBlocks.has(b)).map((b) => ({ b, n: ms.filter((m) => m.block === b && m.kind !== 'Service').length })).filter((x) => x.n >= 2).sort((x, y) => y.n - x.n);
     for (const x of byBlock.slice(0, Math.max(0, want))) officeBlocks.add(x.b);
   }
   // Vorraumstücke am Vieleck-Zentralkern (building.coreGapQuads) beschneiden den Kern nicht: sie überdecken seine Ecken, wo das
@@ -613,13 +615,15 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
     // Etagenoffice): im gewählten Abschnitt (officeBlocks) wird das Regelzimmer nächst dem Kern Etagenoffice (Wäsche, Reinigung)
     const floorOffice = new Set<Module>();
     if (!lobby && floor0 !== 0) {
-      const all = [...groups.values()].flat().filter((x) => x.m.use === 'hotel');
+      const all = [...groups.values()].flat().filter((x) => x.m.use === 'hotel' || x.m.use === 'student');
       const rect = (x: { m: Module; f: Frame }) => Math.abs(areaOf(x.m.quad) - x.f.W * x.f.D) < 0.1;
-      const free = all.filter((x) => x.m.kind === 'Room' && !paired.has(x.m) && !x.m.corner && x.f.W >= 1.8 && areaOf(x.m.quad) >= 8);
+      // Regelzimmer zuerst; nur barrierefreie im Abschnitt (Rundbau Ø 28: je Abschnitt ein Regel- und ein BF-Zimmer, die Hälfte BF): eines davon
+      const free0 = all.filter((x) => x.m.kind !== 'Service' && !paired.has(x.m) && !x.m.corner && x.f.W >= 1.8 && areaOf(x.m.quad) >= 8);
+      const free = free0.some((x) => x.m.kind === 'Room') ? free0.filter((x) => x.m.kind === 'Room') : free0;
       // Vieleck: Module sind Trapeze (Flurkante ab 1,8 m) – dann auch ein schräges Modul
       const regs = free.some(rect) ? free.filter(rect) : free;
       const cc = coreQ.length ? coreQ.map(centroid) : [...(cores.get(bi) ?? [])].map(centroid);
-      if (officeBlocks.has(bi) && regs.length >= 2 && cc.length) {
+      if (officeBlocks.has(bi) && regs.length >= 1 && cc.length) {
         const byCore = regs.map((x) => ({ x, d: Math.min(...cc.map((c) => len(sub(centroid(x.m.quad), c)))) })).sort((a, b) => a.d - b.d);
         floorOffice.add(byCore[0]!.x.m);
       }
@@ -754,12 +758,12 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
           if (main && main.area < (main.kind === 'guest' ? HOTEL_ROOM_MIN : 9) - 1e-6) { t = 'service'; r = lodgingModule(f, t, false, m.unit, facade); if (skew) clipMod(r); }
         }
         // Nebenraum ohne Fenster (verdeckte Strecke am Querflur): Lager, Wäsche, Technik im Wechsel – kein Aufenthaltsraum
-        if (floorOffice.has(m) && r.rooms[0]) r.rooms[0].name = 'Etagenoffice';
+        if (floorOffice.has(m) && r.rooms[0] && m.use === 'hotel') r.rooms[0].name = 'Etagenoffice';
         else if (t === 'service' && !facade && r.rooms[0] && !sp) {
           r.rooms[0].name = ['Lager', 'Wäsche', 'Technik'][darkN++ % 3]!;
         }
         // Wohnheim: Reststücke ab 2,4 m Breite als Gemeinschaftsraum mit Küche und Esstisch
-        else if (t === 'service' && m.use === 'student' && f.W >= 2.4) {
+        else if (t === 'service' && m.use === 'student' && (f.W >= 2.4 || (floorOffice.has(m) && f.W >= 1.8))) {
           r.rooms[0]!.kind = 'common';
           r.furniture.length = 0;
           const kw = Math.min(f.D - 1.8, 3.0);
