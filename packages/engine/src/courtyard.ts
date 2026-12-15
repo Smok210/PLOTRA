@@ -412,3 +412,46 @@ export function outerWing(poly: V[], d: number): V[] | null {
   for (let k = 0; k + 1 < pts.length; k++) if (dist(pts[k]!, pts[k + 1]!) < 8) return null;
   return pts.map((q) => ({ x: Math.round(q.x * 1000) / 1000, y: Math.round(q.y * 1000) / 1000 }));
 }
+
+/**
+ * Mittige Flügel in den Vierecken einer Teilung (Dok. 121 §17, Hotel/Wohnheim am dicken T): je Teil eine Mittellinie längs der langen
+ * Seite (Tiefe d); stößt ein Teil quer an ein anderes, wird seine Linie bis an dessen Flügelfassade verlängert – die Flügel bleiben
+ * verbunden, statt durch den Rest der Tiefe getrennt. null, wenn ein Teil kein Rechteck oder schmaler als d ist.
+ */
+export function pieceWings(pieces: V[][], d: number): { a: V; b: V; joints: { start?: number; end?: number }; covered: { a: V; b: V }[] }[] | null {
+  const lines: { a: V; b: V; u: V; c: V; joints: { start?: number; end?: number }; covered: { a: V; b: V }[] }[] = [];
+  for (const q of pieces) {
+    if (q.length !== 4) return null;
+    const e0 = sub(q[1]!, q[0]!), e1 = sub(q[2]!, q[1]!);
+    if (Math.abs(dot(norm(e0), norm(e1))) > 0.02) return null;
+    const [L, W, u] = Math.hypot(e0.x, e0.y) >= Math.hypot(e1.x, e1.y) ? [Math.hypot(e0.x, e0.y), Math.hypot(e1.x, e1.y), norm(e0)] : [Math.hypot(e1.x, e1.y), Math.hypot(e0.x, e0.y), norm(e1)];
+    if (W < d - 0.01) return null;
+    const c = mul(add(add(q[0]!, q[1]!), add(q[2]!, q[3]!)), 0.25);
+    lines.push({ a: add(c, mul(u, -L / 2)), b: add(c, mul(u, L / 2)), u, c, joints: {}, covered: [] });
+  }
+  // quer anstoßende Enden bis an die Fassade des anderen Flügels
+  for (const li of lines) {
+    for (const lj of lines) {
+      if (li === lj || Math.abs(dot(li.u, lj.u)) > 0.1) continue;
+      const nj = { x: -lj.u.y, y: lj.u.x };
+      for (const end of ['a', 'b'] as const) {
+        const p = li[end];
+        const off = dot(sub(p, lj.c), nj); // Abstand des Endes von der Mittellinie des anderen
+        const along = dot(sub(p, lj.c), lj.u);
+        const half = dist(lj.a, lj.b) / 2;
+        if (Math.abs(along) > half + 0.01 || Math.abs(off) <= d / 2 + 0.01) continue;
+        // nur, wenn das Ende zum anderen Flügel zeigt und das Teil an ihn grenzt (Abstand ≤ halbe Teiltiefe + Rand)
+        const other = end === 'a' ? li.b : li.a;
+        if (Math.abs(dot(sub(other, lj.c), nj)) <= Math.abs(off)) continue;
+        if (Math.abs(off) > 40) continue;
+        li[end] = add(p, mul(nj, -Math.sign(off) * (Math.abs(off) - d / 2)));
+        // Fuge am Ende (rechtwinklig) und verdeckte Strecke an der Fassade des anderen Flügels: dort läuft der Flur als Querflur ein
+        li.joints[end === 'a' ? 'start' : 'end'] = 0;
+        const q = li[end], ni = { x: -li.u.y, y: li.u.x };
+        lj.covered.push({ a: add(q, mul(ni, -d / 2)), b: add(q, mul(ni, d / 2)) });
+      }
+    }
+  }
+  const r = (v: V): V => ({ x: Math.round(v.x * 1000) / 1000, y: Math.round(v.y * 1000) / 1000 });
+  return lines.map((l) => ({ a: r(l.a), b: r(l.b), joints: l.joints, covered: l.covered.map((c) => ({ a: r(c.a), b: r(c.b) })) }));
+}

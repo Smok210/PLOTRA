@@ -4,7 +4,7 @@
  */
 import { isBigPointBlock, isDeepPointBlock, isEckkernLgId, UNIT_SIZES, type UnitType } from './typologies.js';
 import { signedArea } from './geometry.js';
-import { outerWing, rectPieces, courtyardBars, courtyardL, courtyardRing, courtyardU, mitreSplit, taperPieces, triangleCut } from './courtyard.js';
+import { outerWing, pieceWings, rectPieces, courtyardBars, courtyardL, courtyardRing, courtyardU, mitreSplit, taperPieces, triangleCut } from './courtyard.js';
 import { polygonToLine } from './polygonLine.js';
 import { HOCHHAUS_ABOVE_M, HOCHHAUS_C_MAX_M } from './coreDepth.js';
 import { isPointBlock } from './floorplan.js';
@@ -3586,6 +3586,20 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       }
       if (!opts.attach?.length) {
         const rp = rectPieces(fpIn.polygon);
+        // Hotel/Wohnheim: mittige, verbundene Flügel je Teil (dickes T: Stamm bis an die Fassade des Querbalkens)
+        if (lodgingOnly && rp && rp.pieces.length > 1) {
+          for (const d of [13.5, 12.5, 12]) {
+            const wings = pieceWings(rp.pieces, d);
+            if (!wings) continue;
+            const parts = wings.map((w) => {
+              const u = norm(sub(w.b, w.a)), nn = { x: -u.y * d / 2, y: u.x * d / 2 };
+              return { kind: 'line' as const, polygon: [add(w.a, nn), add(w.b, nn), sub(w.b, nn), sub(w.a, nn)], line: { type: 'polyline', points: [w.a, w.b], width: d, alignment: 'center', ...(Object.keys(w.joints).length ? { joints: w.joints } : {}), ...(w.covered.length ? { covered: w.covered } : {}) } as PolylineFootprint };
+            });
+            const rc = complexOf({ parts, chords: [], jogs: [], runs: [] });
+            if (rc.plotraObjects.every((o) => o.type !== 'building' || (o as Building).detailing?.type === 'detailed'))
+              return { ...rc, messages: [{ message: `This outline is too deep for rooms on both sides, so it was divided at its inner corners into ${parts.length} connected wings.` }, ...(rc.messages ?? [])] };
+          }
+        }
         if (rp && rp.pieces.length > 1) {
           for (const chords of [rp.chords, []]) {
             const rc = complexOf({ parts: rp.pieces.map((q) => ({ kind: 'fan' as const, polygon: q })), chords, jogs: [], runs: [] });
