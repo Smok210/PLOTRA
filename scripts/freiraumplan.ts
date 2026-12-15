@@ -1297,10 +1297,10 @@ export function freiraumPlan(
   if (swales.some((w) => w.flat)) { const ri = ideaText.findIndex((t) => t.startsWith('Regenwasser als Zug')); if (ri >= 0) ideaText[ri] = ideaText[ri].replace('in eine Senke', 'in die Flutwiese – eine 20 cm flache Rasenmulde, die nach Starkregen kurz Wasser hält und sonst Wiese ist'); }
   if (uses.swaleNeed > 0 && uses.swale < 0.9 * uses.swaleNeed) ideaText.push(`Was nicht in Mulden passt (${fmt0(uses.swaleNeed - uses.swale)} m² Muldenfläche), nimmt eine Rigole unter dem Hauptweg auf – unsichtbar, ohne Freifläche zu kosten.`);
   // Gartenhof (Jury B, Typregel Gartenhof): ein Baum je ~150 m² Mitte, mindestens drei – Schatten über Tisch und Beeten
-  // alle anderen Typen (Jury B, R9: eckgrundstueck 5 Bäume auf 2.400 m²): ein Baum je ~250 m² Mitte, an den Wegen, nie auf der freien Wiese
+  // alle anderen Typen (Jury B, R9: eckgrundstueck 5 Bäume auf 2.400 m²): ein Baum je ~180 m² Mitte (R12: 250 reichte nicht), an den Wegen, nie auf der freien Wiese
   if (mSp && mitteId !== undefined) {
     const gh = ideaKind === 'gartenhof';
-    const want = gh ? Math.max(3, Math.round(mSp.area / 150)) : Math.round(mSp.area / 250);
+    const want = gh ? Math.max(3, Math.round(mSp.area / 150)) : Math.round(mSp.area / 180);
     const inMitte = trees.filter((t) => { const m = cellOf(t); return m >= 0 && label[m] === mitteId; }).length;
     const cand: number[] = [];
     for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 4 && dE[k] >= 2.5 && !onPath[k] && !paved[k] && !garden[k] && (gh || !reserve[k])) cand.push(k);
