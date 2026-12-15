@@ -1898,6 +1898,53 @@ function scoreState(inp: EnsembleInput, s: Pick<State, 'houses' | 'gfa'>, f: num
  * besser gefasst“): je Riegel an Straße oder als Füllung ein Winkel gleicher Grundfläche auf derselben Flucht, zweiter Schenkel
  * zur Zonenmitte, neben den übrigen Häusern (Abstandsflächen). Je Riegel die zwei mit der passendsten Fläche.
  */
+/**
+ * Hoföffnung (Freiraumjury B, Runde 6, gross: „der Block kehrt der Stadt den Rücken“): im geschlossenen Block wird der Riegel an
+ * der längsten Straße in der Mitte um 18 m geöffnet (Fuge) oder an einem Ende gekürzt – Hof und Adresse liegen im Blick der Straße.
+ * Die fehlende Fläche tragen zusätzliche Geschosse der übrigen Häuser (niedrigste zuerst, höchstens `hi`).
+ */
+function courtOpenings(inp: EnsembleInput, e: { houses: EnsembleHouse[]; gfa: number }): { houses: EnsembleHouse[]; gfa: number }[] {
+  if (e.houses.length < 4 || e.houses.filter((h) => h.role.kind === 'corner').length < 3) return [];
+  const streets = inp.site.edges.filter((x) => x.kind === 'street');
+  if (!streets.length) return [];
+  const main = streets.reduce((b, x) => (x.length > b.length ? x : b));
+  const GAP = 18;
+  const out: { houses: EnsembleHouse[]; gfa: number }[] = [];
+  e.houses.forEach((h, i) => {
+    if (h.kind !== 'slab' || h.points.length !== 2) return;
+    const [a, b] = h.points;
+    const L = dist(a, b), w = h.widths?.[0] ?? depthFor(inp, 0);
+    // an der Hauptstraße: Achse parallel und nah
+    const md = mul(add(a, b), 0.5);
+    if (distPointSegment(md, main.a, main.b) > inp.setback(H(inp, h.floors)) + w + 4) return;
+    const u = norm(sub(b, a));
+    const mu = norm(sub(main.b, main.a));
+    if (Math.abs(u.x * mu.y - u.y * mu.x) > 0.2) return;
+    const parts: V[][] = [];
+    if ((L - GAP) / 2 >= SLAB_MIN) parts.push([a, add(a, mul(u, (L - GAP) / 2))], [add(b, mul(u, -(L - GAP) / 2)), b]);
+    const variants: V[][][] = parts.length ? [parts] : [];
+    if (L - GAP >= SLAB_MIN) variants.push([[a, add(a, mul(u, L - GAP))]], [[add(a, mul(u, GAP)), b]]);
+    for (const segs of variants) {
+      const pieces: EnsembleHouse[] = segs.map((pts, k) => {
+        const bars = mitredParts(pts, false, w).map((q) => ensureCCW(q.quad));
+        return { ...h, role: { ...h.role, id: `${h.role.id}~hof${k}` }, points: pts, bars, widths: [w], area: bars.reduce((t, q) => t + polygonArea(q), 0) };
+      });
+      if (pieces.some((x) => x.bars.length !== 1)) continue;
+      const houses = [...e.houses.slice(0, i), ...pieces, ...e.houses.slice(i + 1)].map((x) => ({ ...x }));
+      let gfa = houses.reduce((t, x) => t + x.area * x.floors, 0);
+      for (let guard = 0; guard < 40 && gfa < inp.target; guard++) {
+        const c = houses.filter((x) => x.role.kind !== 'head' && x.floors < inp.hi).sort((p, q) => p.floors - q.floors || q.area - p.area)[0];
+        if (!c) break;
+        c.floors++;
+        gfa += c.area;
+      }
+      if (Math.abs(gfa - inp.target) > inp.target * TARGET_SOFT) continue;
+      out.push({ houses, gfa });
+    }
+  });
+  return out;
+}
+
 function wrapSlabs(inp: EnsembleInput, e: Pick<Ensemble, 'houses' | 'gfa'>): { houses: EnsembleHouse[]; gfa: number }[] {
   const out: { houses: EnsembleHouse[]; gfa: number }[] = [];
   const any = inp.allowed.point || inp.allowed.slab || inp.allowed.L || !!inp.allowed.U;
@@ -2309,7 +2356,7 @@ export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): 
   finals.sort((a, b) => a.score - b.score);
   // Riegel → Winkel für die besten (§12.7): Varianten neben die Vorlagen, dann neu ordnen
   for (const e of finals.slice(0, WRAP_TOP)) {
-    for (const v of [...wrapSlabs(inp, e), ...stretchLegs(inp, e), ...tipHeads(inp, e)]) {
+    for (const v of [...wrapSlabs(inp, e), ...stretchLegs(inp, e), ...tipHeads(inp, e), ...courtOpenings(inp, e)]) {
       const { score, detail } = scoreBuildings(inp, v.houses.map(asSiteBuilding), v.houses.map((h) => h.floors), v.gfa, false);
       finals.push({ houses: v.houses, gfa: v.gfa, score, detail });
     }
