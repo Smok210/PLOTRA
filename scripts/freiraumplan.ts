@@ -274,6 +274,7 @@ export function freiraumPlan(
   const paved = new Uint8Array(N); // Platzflächen
   const noSwale = new Uint8Array(N); // Südöffnung, Adressplatz: keine Mulden, keine Senke (Jury B, Runde 4)
   const ideaTrees: P[] = [];
+  const obstTrees: P[] = [];
   const ideaPaths: { pts: P[]; w: number; main?: boolean }[] = [];
   const ideaLabels: { p: P; t: string }[] = [];
   const beds: P[] = [];
@@ -585,7 +586,7 @@ export function freiraumPlan(
         const p = { x: mSp.centre.x + a * step * mu.x - b * step * mu.y, y: mSp.centre.y + a * step * mu.y + b * step * mu.x };
         const k = cellOf(p);
         if (k < 0 || label[k] !== mitteId || dB[k] < 6 || dB[k] > festR || dE[k] < 3 || sunH[k] < 2) continue;
-        if (ideaTrees.every((q) => Math.hypot(q.x - p.x, q.y - p.y) >= step - 1)) { ideaTrees.push(p); n++; }
+        if (ideaTrees.every((q) => Math.hypot(q.x - p.x, q.y - p.y) >= step - 1)) { ideaTrees.push(p); obstTrees.push(p); n++; }
       }
     }
     for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] > festR + 2) reserve[k] = 1;
@@ -696,12 +697,12 @@ export function freiraumPlan(
     // kleine Mitte: Kleinkinderspiel ≥ 1 m von der Grenze
     if (best < 0) for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 3 + r && dE[k] >= r + 1 && okPlay(k)) { const sc = sunH[k] + 0.02 * dB[k]; if (sc > bs) { bs = sc; best = k; } }
     // Idee lässt keinen Platz: am Rand der freigehaltenen Fläche, so nah am Rand wie möglich
-    if (best < 0) { relax = true; for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 4 + r && dE[k] >= r + 3 && !paved[k]) { const sc = sunH[k] - 0.05 * dB[k]; if (sc > bs) { bs = sc; best = k; } } }
+    if (best < 0 && !(ideaKind === 'obst' || ideaKind === 'rund')) { relax = true; for (let k = 0; k < N; k++) if (label[k] === mitteId && dB[k] >= 4 + r && dE[k] >= r + 3 && !paved[k]) { const sc = sunH[k] - 0.05 * dB[k]; if (sc > bs) { bs = sc; best = k; } } }
     if (best >= 0) play = { c: at(best), r };
     // ohne Platz in der Mitte: Kleinkinderspiel (r 4 m) im besten besonnten Freiraum außerhalb der Vorzone
     if (best < 0) {
       const r2 = 4;
-      for (let k = 0; k < N; k++) { const kd = kindAt(k); if ((kd === 'mitte' || kd === 'rand' || kd === 'rest') && dB[k] >= 2 + r2 && dE[k] >= r2 + 1 && !paved[k] && !onPath[k]) { const sc = sunH[k] + 0.02 * dB[k]; if (sc > bs) { bs = sc; best = k; } } }
+      for (let k = 0; k < N; k++) { const kd = kindAt(k); if ((kd === 'mitte' || kd === 'rand' || kd === 'rest') && dB[k] >= 2 + r2 && dE[k] >= r2 + 1 && !paved[k] && !onPath[k] && !reserve[k]) { const sc = sunH[k] + 0.02 * dB[k]; if (sc > bs) { bs = sc; best = k; } } }
       if (best >= 0) play = { c: at(best), r: r2 };
     }
   }
@@ -749,7 +750,7 @@ export function freiraumPlan(
   };
   let units = 0;
   const occ = new Uint8Array(N);
-  for (let k = 0; k < N; k++) if (paved[k] || reserve[k] || (address && Math.hypot(at(k).x - address.x, at(k).y - address.y) < 10)) occ[k] = 1;
+  for (let k = 0; k < N; k++) if (paved[k] || reserve[k] || (address && Math.hypot(at(k).x - address.x, at(k).y - address.y) < 14)) occ[k] = 1;
   const fits = (k: number, w: number, h: number) => { const i0 = k % nx, j0 = (k / nx) | 0, rw = Math.ceil(w / 2 / cell), rh = Math.ceil(h / 2 / cell); for (let dj = -rh; dj <= rh; dj++) for (let di = -rw; di <= rw; di++) { const i = i0 + di, j = j0 + dj; if (i < 0 || j < 0 || i >= nx || j >= ny) return false; const m = j * nx + i; if (g[m] !== 1 || occ[m] || garden[m] || dB[m] < 0.5) return false; } return true; };
   const near = (hq: P[][], need: (k: number) => boolean, w = 0, h = 0) => {
     let best = -1, bd = Infinity;
@@ -904,10 +905,11 @@ export function freiraumPlan(
   }
   // Rinnen queren keine Wege, Plätze und Durchgänge (Jury B, Runde 4): eine Rinne, die das täte, entfällt
   {
-    const way: P[] = [...hofWege.flat(), ...paths.flat(), ...ideaPaths.flatMap((x) => x.pts), ...gates.flat()];
+    const lines: P[][] = [...hofWege, ...paths, ...ideaPaths.map((x) => x.pts), ...gates];
+    const crosses = (p: P) => lines.some((l) => l.some((a, i) => i > 0 && segD(p, l[i - 1], a) < 1.5));
     for (let i = rills.length - 1; i >= 0; i--) {
       const r = rills[i];
-      const hit = r.some((p, j) => { if (j < 2 || j > r.length - 3) return false; const k = cellOf(p); return (k >= 0 && (paved[k] || garden[k])) || way.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 1.2); });
+      const hit = r.some((p, j) => { if (j < 2 || j > r.length - 3) return false; const k = cellOf(p); return (k >= 0 && (paved[k] || garden[k] || onPath[k])) || crosses(p); });
       if (hit) rills.splice(i, 1);
     }
   }
@@ -928,7 +930,14 @@ export function freiraumPlan(
     }
   }
   // kleine Mitte: kein Raster, sondern ein Obsthain (ehrlich zählen, Jury: Text darf nicht mehr versprechen als der Plan)
-  for (let i = 0; i < ideaText.length; i++) ideaText[i] = keptIdea >= 10 ? ideaText[i].replace('{BAEUME}', String(keptIdea)) : ideaText[i].replace('{BAEUME} Obstbäume im 12-m-Raster rings um eine freie Festwiese', `ein Obsthain aus ${keptIdea} Bäumen am Rand einer freien Festwiese`);
+  const keptObst = obstTrees.filter((t) => trees.includes(t)).length;
+  let festA = 0; if (ideaKind === 'obst') for (let k = 0; k < N; k++) if (reserve[k] && label[k] === mitteId) festA += cell * cell;
+  if (ideaKind === 'obst' && festA < 400) for (let i = 0; i < ideaText.length; i++) ideaText[i] = ideaText[i].replace(' rings um eine freie Festwiese', ' auf der Wiese').replace(', die Festwiese bleibt frei', '').replace(' am Rand einer freien Festwiese', '');
+  if (ideaKind === 'obst' && keptObst < 6 && mSp) {
+    ideaTitle = ideaTitle.replace('Obstwiese', 'Sonnenwiese');
+    ideaText.splice(0, 2, `Die Mitte ist zu ${Math.round(mSp.sun2h * 100)} % besonnt und zu knapp für ein Baumraster: sie bleibt eine offene Sonnenwiese für Liegen, Spiel und Feste,`, `${keptObst ? `${keptObst} Obstbäume am Rand spenden Schatten` : 'Schatten spenden die Bäume am Rand'}.`);
+  }
+  for (let i = 0; i < ideaText.length; i++) ideaText[i] = keptObst >= 10 ? ideaText[i].replace('{BAEUME}', String(ideaKind === 'obst' ? keptObst : keptIdea)) : ideaText[i].replace(/\{BAEUME\} Obstbäume im 12-m-Raster( rings um eine freie Festwiese| auf der Wiese)?/, `ein Obsthain aus ${keptObst} Bäumen`).replace('{BAEUME}', String(keptIdea));
   if (swales.length > 1 && rills.length) ideaText.push(`Regenwasser als Zug: ${rills.length} offene Rinnen führen das Dachwasser von den Fassaden durch ${swales.length - 1} Mulden in eine Senke, ohne Wege zu queren.`);
   // Leittext auf Planbreite umbrechen
   const pad = 14, W = nx * cell + 2 * pad, fsH = Math.min(3, W / 70), maxC = Math.max(30, Math.floor((W - 2 * pad) / (fsH * 0.95 * 0.47)));
