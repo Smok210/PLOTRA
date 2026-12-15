@@ -12,6 +12,7 @@
  * a monopitch roof reaches Hw + D. Not modelled: Baulast, 16 m privilege, Gewerbegebiete, dormers, sloped terrain,
  * the § 6 Abs. 5 relief for GK 1/2.
  */
+import polygonClipping from 'polygon-clipping';
 import { add, centroid, clipPolygon, dist, dot, ensureCCW, mul, norm, perp, pointInPolygon, polygonArea, sub, type V } from './geometry.js';
 import { profileHeightAt, profileRise, roofChain, roofProfile } from './roofProfile.js';
 import type { Roof } from './types.js';
@@ -982,6 +983,30 @@ export function floorsForDepth(depth: number, rules: SetbackRules, first: number
  * Inset with an individual distance per edge (edges of the CCW polygon), mitred. Returns null when an edge collapses
  * or flips – callers then fall back to a uniform inset.
  */
+/**
+ * Rückfall zu insetPolygonVar für Flächen, deren Einzug zerfällt (Fahnengrundstück: der schmale Zugang verschwindet): die Zone ohne
+ * die Randstreifen je Kante (Tiefe wie depthOf), das größte Stück (15.12.2026)
+ */
+export function insetPolygonClip(polyIn: V[], depthOf: (a: V, b: V) => number): V[] | null {
+  const P = ensureCCW(polyIn);
+  const n = P.length;
+  if (n < 3) return null;
+  const ring = (pp: V[]) => [...pp.map((v) => [v.x, v.y] as [number, number]), [pp[0].x, pp[0].y] as [number, number]];
+  const strips = P.map((a, i) => {
+    const b = P[(i + 1) % n];
+    const d = norm(sub(b, a));
+    const o = mul({ x: -d.y, y: d.x }, depthOf(a, b));
+    return [ring([a, b, add(b, o), add(a, o)])];
+  });
+  try {
+    const res = polygonClipping.difference([ring(P)], ...strips);
+    const big = res.map((pg) => pg[0].slice(0, -1).map(([x, y]) => ({ x, y }))).sort((u, v) => polygonArea(v) - polygonArea(u))[0];
+    return big && big.length >= 3 && polygonArea(big) > 1 ? ensureCCW(big) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function insetPolygonVar(polyIn: V[], depthOf: (a: V, b: V) => number): V[] | null {
   const P = ensureCCW(polyIn);
   const n = P.length;

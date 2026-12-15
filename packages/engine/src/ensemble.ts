@@ -851,8 +851,15 @@ function ringFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: number
   if (any && !inp.allowed.L && !inp.allowed.U) return [];
   const out: { houses: EnsembleHouse[]; gfa: number }[] = [];
   // Vorprüfung an der Zone (billig): eine Ecke ≤ 120° zwischen zwei Kanten über 8 m – dann trägt die Fläche Winkel, kein Ring
+  // Ausnahme (Halbrund, 15.12.2026): Ecken über 75° am Ende einer Straßenkante – der Ring knickt dort wie ein Winkel (Innenecke > 75°)
   const z = ensureCCW(inp.zone), zn = z.length;
-  if (zn < 5 || z.some((p, i) => interiorAngle(z[(i - 1 + zn) % zn], p, z[(i + 1) % zn]) <= 120 && dist(p, z[(i + 1) % zn]) > 8 && dist(p, z[(i - 1 + zn) % zn]) > 8)) return out;
+  const zStreet = (p: V, q: V) => inp.site.edges.some((e) => e.kind === 'street' && distPointSegment(mul(add(p, q), 0.5), e.a, e.b) < 1);
+  const zOk = (i: number) => {
+    const p = z[i], pr = z[(i - 1 + zn) % zn], nx = z[(i + 1) % zn];
+    const ang = interiorAngle(pr, p, nx);
+    return ang > 120 || dist(p, nx) <= 8 || dist(p, pr) <= 8 || (ang > 75 && (zStreet(pr, p) || zStreet(p, nx)));
+  };
+  if (zn < 5 || !z.every((_, i) => zOk(i))) return out;
   for (let f = inp.lo; f <= inp.hi; f++) {
     const d = inp.setback(H(inp, f));
     const raw = inp.areaFor(d, false);
@@ -865,21 +872,52 @@ function ringFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: number
       if (k < 0) break;
       a.splice((k + 1) % m, 1);
     }
-    const n = a.length;
-    if (a.some((p, i) => interiorAngle(a[(i - 1 + n) % n], p, a[(i + 1) % n]) <= 120)) continue;
+    let n = a.length;
+    const street = (k: number) => inp.site.edges.some((e) => e.kind === 'street' && distPointSegment(mul(add(a[k], a[(k + 1) % n]), 0.5), e.a, e.b) < d + 3);
+    if (a.some((p, i) => {
+      const ang = interiorAngle(a[(i - 1 + n) % n], p, a[(i + 1) % n]);
+      return ang <= 75 || (ang <= 120 && !street(i) && !street((i - 1 + n) % n));
+    })) continue;
     const w = inp.depth;
-    const inner = insetPolygon(a, w);
-    if (!inner || inner.polygon.length !== n || inner.edgeSource.some((e, i) => e !== i)) continue;
+    let inner = insetPolygon(a, w);
+    // eine Kante, die beim Einzug verschwindet (kurz neben einer Ecke), mit der nächsten zusammenlegen – dann neu einziehen
+    for (let guard = 0; guard < 4 && inner && inner.polygon.length < a.length && a.length > 5; guard++) {
+      const m = a.length;
+      const lost = Array.from({ length: m }, (_, i) => i).find((i) => !inner!.edgeSource.includes(i));
+      if (lost === undefined) break;
+      // den stumpferen Endpunkt entfernen (die spitze Ecke bleibt)
+      const angAt = (i: number) => interiorAngle(a[(i - 1 + m) % m], a[i], a[(i + 1) % m]);
+      a.splice(angAt(lost) > angAt((lost + 1) % m) ? lost : (lost + 1) % m, 1);
+      inner = insetPolygon(a, w);
+    }
+    n = a.length;
+    // Ecken ≤ 75° (Halbrund an der Straße): dort eine Pflichtfuge an der Kante abseits der Straße, sonst wäre die Innenecke spitz
+    const angs = a.map((p, i) => interiorAngle(a[(i - 1 + n) % n], p, a[(i + 1) % n]));
+    if (angs.some((g) => g <= 50)) continue;
+    if (!inner || inner.polygon.length !== a.length || inner.edgeSource.some((e, i) => e !== i)) continue;
     const b = inner.polygon;
     // Hof: Abstand der gegenüberliegenden Fassaden ≥ 2 × Abstandsfläche
     if (Math.sqrt(polygonArea(b) / Math.PI) * 2 < 2 * d) continue;
     const quad = (k: number) => [a[k], a[(k + 1) % n], b[(k + 1) % n], b[k]];
-    const street = (k: number) => inp.site.edges.some((e) => e.kind === 'street' && distPointSegment(mul(add(a[k], a[(k + 1) % n]), 0.5), e.a, e.b) < d + 3);
+    const forced = angs.map((g, i) => (g > 75 ? -1 : street((i - 1 + n) % n) ? i : (i - 1 + n) % n)).filter((k) => k >= 0);
+    if (forced.some((k) => street(k))) continue;
     for (const gaps of [2, 3, 4]) {
-      if (n < gaps * 2 + 1) continue;
-      for (let off = 0; off < n; off++) {
-        const drop = new Set(Array.from({ length: gaps }, (_, g) => (off + Math.round((g * n) / gaps)) % n));
-        if ([...drop].some((k) => street(k) || street((k + 1) % n) || street((k - 1 + n) % n))) continue;
+      if (n < gaps * 2 + 1 || forced.length > gaps) continue;
+      for (let off = 0; off < (forced.length ? 1 : n); off++) {
+        const drop = new Set(forced.length ? forced : Array.from({ length: gaps }, (_, g) => (off + Math.round((g * n) / gaps)) % n));
+        // zusätzliche Fugen gleichmäßig zwischen den Pflichtfugen (die längsten Abschnitte zuerst)
+        for (let guard = 0; forced.length && drop.size < gaps && guard < n; guard++) {
+          const ks = [...drop].sort((x, y) => x - y);
+          let best = -1, len = 0;
+          ks.forEach((k, j) => {
+            const nx = j + 1 < ks.length ? ks[j + 1] : ks[0] + n;
+            if (nx - k > len) { len = nx - k; best = (k + Math.floor((nx - k) / 2)) % n; }
+          });
+          if (best < 0 || len < 3 || street(best) || street((best + 1) % n) || street((best - 1 + n) % n)) break;
+          drop.add(best);
+        }
+        if (forced.length && drop.size !== gaps) continue;
+        if ([...drop].some((k) => !forced.includes(k) && (street(k) || street((k + 1) % n) || street((k - 1 + n) % n)))) continue;
         // Fuge = weggelassene Kante, mindestens so breit wie die Abstandsfläche beider Häuser
         if ([...drop].some((k) => dist(b[k], b[(k + 1) % n]) < 2 * d)) continue;
         const houses: EnsembleHouse[] = [];
@@ -889,9 +927,23 @@ function ringFigures(inp: EnsembleInput): { houses: EnsembleHouse[]; gfa: number
           while (!drop.has(k)) { ks.push(k); k = (k + 1) % n; }
           k = (k + 1) % n;
           if (!ks.length) continue;
-          const bars = ks.map(quad);
+          // an den Fugen rechtwinklig abgeschnitten (kein schräger Giebel), im Ring bleibt die Gehrung
+          const outward = (k: number) => {
+            const e = sub(a[(k + 1) % n], a[k]), L = Math.hypot(e.x, e.y) || 1;
+            return { x: (e.y / L) * w, y: (-e.x / L) * w };
+          };
+          const k0 = ks[0], k1 = ks[ks.length - 1];
+          // nur an stumpfen Ecken; an spitzen (Halbrund an der Straße) bliebe vom Haus zu wenig – dort die schräge Stirn
+          const s0 = angs[k0] > 90 ? add(b[k0], outward(k0)) : a[k0];
+          const s1 = angs[(k1 + 1) % n] > 90 ? add(b[(k1 + 1) % n], outward(k1)) : a[(k1 + 1) % n];
+          const bars = ks.map((k) => {
+            const q = quad(k);
+            if (k === k0) q[0] = s0;
+            if (k === k1) q[1] = s1;
+            return q;
+          });
           const mid = (p: V, q: V) => mul(add(p, q), 0.5);
-          const points = [mid(a[ks[0]], b[ks[0]]), ...ks.map((j) => mid(a[(j + 1) % n], b[(j + 1) % n]))];
+          const points = [mid(s0, b[k0]), ...ks.map((j, ji) => (ji === ks.length - 1 ? mid(s1, b[(j + 1) % n]) : mid(a[(j + 1) % n], b[(j + 1) % n])))];
           const area = bars.reduce((t, q) => t + polygonArea(q), 0);
           const M = points[points.length >> 1];
           const onSt = ks.some(street);

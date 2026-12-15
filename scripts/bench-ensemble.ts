@@ -43,6 +43,13 @@ const CASES: { name: string; zone: any; ctx: any[] }[] = [
   { name: 'siebeneck', zone: zone([{ x: 0, y: 0 }, { x: 60, y: -15 }, { x: 115, y: 5 }, { x: 130, y: 55 }, { x: 95, y: 95 }, { x: 30, y: 90 }, { x: -12, y: 45 }], [0, 8, 0, 0, 6, 0, 0]), ctx: [...row(30, 95, 105, 12, 'n')] },
   { name: 'keil-lang', zone: zone([{ x: 0, y: 0 }, { x: 160, y: 0 }, { x: 160, y: 60 }, { x: 0, y: 25 }], [8, 0, 0, 0]), ctx: [] },
   { name: 'innen-eck', zone: zone([{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 40 }, { x: 45, y: 40 }, { x: 45, y: 95 }, { x: 0, y: 95 }], [0, 8, 0, 0, 0, 6]), ctx: [box(55, 50, 40, 12, 12, 'h')] },
+  // Prüfrunde 15.12.2026 (ungesehen): Fahne, stumpfe Ecke, Z-Form, Halbrund, tiefes Trapez, Streifen mit Knick
+  { name: 'fahne', zone: zone([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 30 }, { x: 50, y: 30 }, { x: 50, y: 85 }, { x: -30, y: 85 }, { x: -30, y: 30 }, { x: 0, y: 30 }], [8, 0, 0, 0, 0, 0, 0, 0]), ctx: [box(-30, 2, 26, 22, 10, 'a'), box(16, 2, 30, 22, 10, 'b')] },
+  { name: 'stumpf-eck', zone: zone([{ x: 0, y: 0 }, { x: 90, y: 0 }, { x: 90, y: 60 }, { x: 10, y: 60 }, { x: -35, y: 25 }], [8, 0, 0, 0, 6]), ctx: [box(95, 5, 14, 40, 15, 'o')] },
+  { name: 'z-form', zone: zone([{ x: 0, y: 0 }, { x: 70, y: 0 }, { x: 70, y: 40 }, { x: 110, y: 40 }, { x: 110, y: 90 }, { x: 40, y: 90 }, { x: 40, y: 50 }, { x: 0, y: 50 }], [8, 0, 0, 0, 6, 0, 0, 0]), ctx: [] },
+  { name: 'halbrund', zone: zone([{ x: -50, y: 0 }, { x: 50, y: 0 }, { x: 47.0, y: 17.1 }, { x: 38.3, y: 32.1 }, { x: 25.0, y: 43.3 }, { x: 8.7, y: 49.2 }, { x: -8.7, y: 49.2 }, { x: -25.0, y: 43.3 }, { x: -38.3, y: 32.1 }, { x: -47.0, y: 17.1 }], [8, 0, 0, 0, 0, 0, 0, 0, 0, 0]), ctx: [] },
+  { name: 'trapez-tief', zone: zone([{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 75, y: 100 }, { x: -45, y: 100 }], [8, 0, 0, 0]), ctx: [box(36, 0, 16, 30, 12, 'o'), box(-22, 0, 16, 30, 12, 'w')] },
+  { name: 'knick-streifen', zone: zone([{ x: 0, y: 0 }, { x: 80, y: 0 }, { x: 155, y: -27 }, { x: 167, y: 6 }, { x: 92, y: 33 }, { x: 0, y: 35 }], [8, 8, 0, 0, 0, 0]), ctx: [...row(0, 80, 50, 12, 'n')] },
 ];
 const inputs = { setbackRules: { enabled: true, factor: 0.4, minDepth: 3 }, targetFloorAreaRatio: 1.6, averageNumberOfFloorsMin: 3, averageNumberOfFloorsMax: 7 };
 type Run = { name: string; zone: any; ctx: any[]; req?: any };

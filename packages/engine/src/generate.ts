@@ -76,7 +76,7 @@ import { garageLevels } from './basement.js';
 import { sectionToTower } from './tower.js';
 import { clipHalfPlane, coverageTerm, dropStraightCorners, floorBounds, formKey, generateCandidates, makeBuilding, mitredParts, maxStories, pickDiverse, pickVariant, pointHouseSpec, rankLayouts, scoreLayouts, type Gaps, type Layout, type LayoutBuilding, type ScoredLayout, type Shape } from './layout.js';
 import { buildingSolid, contextSolids, mergeComplexes, roofAdditionParts } from './abstandScenario.js';
-import { areaOfBoundaryWall, checkSetbacks, edgeListed, firewallEdges, insetPolygonVar, partRoof, setbackAreas, resolveSetbackRules, setbackDepth, storeyHeight, streetHalfFor, type SetbackArea, type SetbackBuilding, type SetbackRules } from './abstand.js';
+import { areaOfBoundaryWall, checkSetbacks, edgeListed, firewallEdges, insetPolygonVar, insetPolygonClip, partRoof, setbackAreas, resolveSetbackRules, setbackDepth, storeyHeight, streetHalfFor, type SetbackArea, type SetbackBuilding, type SetbackRules } from './abstand.js';
 import { createRng, hashString, type Rng } from './random.js';
 import { segmentRun, type SegBlock } from './segmentation.js';
 import { carryUserTeilung } from './userTeilung.js';
@@ -1556,7 +1556,10 @@ function ensembleOf(polyLocal: V[], inputs: GenerateOnParcelInputs, site: SiteCo
     trees,
     allowed: { point: !!inputs.pointHouseBuildings, slab: !!inputs.slabBuildings, L: !!inputs.lShapedBuildings, U: !!inputs.uShapedBuildings },
     minKnotDeg: rules.enabled ? rules.exemptAngleDeg : 75,
-    areaFor: (d, flush) => insetPolygonVar(zone, (a, b) => (flush && fwEdges.some((e) => near(a, b, e)) ? 0.05 : rules.enabled ? Math.max(1, d - streetHalfFor(a, b, rules.streets)) : 3)),
+    areaFor: (d, flush) => {
+      const depthOf = (a: V, b: V) => (flush && fwEdges.some((e) => near(a, b, e)) ? 0.05 : rules.enabled ? Math.max(1, d - streetHalfFor(a, b, rules.streets)) : 3);
+      return insetPolygonVar(zone, depthOf) ?? insetPolygonClip(zone, depthOf);
+    },
     headShapes: (() => {
       // Kopfumriss in den Fluchten der Spitze wie im Kopfpfad (headOutlines), Rand der Höchstzahl an Geschossen
       const dHead = rules.enabled ? setbackDepth(inputs.firstFloorHeight + (hi - 1) * inputs.floorHeight, rules) : 3;
