@@ -645,7 +645,7 @@ export function withModelProbe<T>(v: T): T {
  * Achse oder Wandfläche), liegen danach auf derselben Linie der abgebildeten Wand – die Abbildung des Gelenks ist für verschiedene
  * Lagen nicht stetig, ohne das bliebe der Raum offen. null wie bei rectifyModel (Zuordnung oder Lochprüfung misslungen).
  */
-export function rectifyModelByProbe(md: FloorPlanModelDTO, probe: readonly ProbeWall[], before: SkewedVariantLike, after: SkewedVariantLike, snapM = SNAP_T_M): FloorPlanModelDTO | null {
+export function rectifyModelByProbe(md: FloorPlanModelDTO, probe: readonly ProbeWall[], before: SkewedVariantLike, after: SkewedVariantLike, snapM = SNAP_T_M, cornerM = 0.005): FloorPlanModelDTO | null {
   if (probe.length !== md.walls.length || probe.some((p) => !Array.isArray(p) || !p.length || !isXY(p[0]!.a) || !isXY(p[p.length - 1]!.b))) return null;
   const old = segsOf(md);
   const cur = probe.map((p) => ({ a: { ...p![0]!.a }, b: { ...p![p!.length - 1]!.b } }));
@@ -663,7 +663,13 @@ export function rectifyModelByProbe(md: FloorPlanModelDTO, probe: readonly Probe
           const d = segDist2(e, y.a, y.b);
           if (d > y.t / 2 + 0.005) return;
           // Ende an einem Ende der anderen Wand (Ecke): beide Enden bilden denselben Punkt ab, nichts zu tun
+          // cornerM über 1 cm: Eckstoß bis halbe Wandstärke plus cornerM vom Ende (beide Wände rasteten sonst gegenseitig ein)
           if (Math.hypot(e.x - y.a.x, e.y - y.a.y) < 0.005 || Math.hypot(e.x - y.b.x, e.y - y.b.y) < 0.005) return;
+          if (cornerM > 0.01) {
+            const ct = y.t / 2 + cornerM;
+            const mutual = (q: XY): boolean => Math.hypot(e.x - q.x, e.y - q.y) < ct && segDist2(q, w.a, w.b) <= w.t / 2 + cornerM;
+            if (mutual(y.a) || mutual(y.b)) return;
+          }
           const k = (y.virt ? 1 : 0) * 10 + Math.abs(d - y.t / 2);
           if (k < bk) { bk = k; best = j; }
         });
@@ -1164,6 +1170,23 @@ export function rectifyModel(md: FloorPlanModelDTO, before: SkewedVariantLike, a
         }
     return best;
   };
+  // Abstand zum nächsten Wandkörper (negativ: im Wandkörper). Der Raumpunkt im Wandkörper gilt als offener Raum (Fünfeck schief
+  // 15.12.2026: schmale Diele am Knick, ihr Schwerpunkt lag nach dem Setzen in der Innenwand)
+  // die Wände sind schon im Einheitsrahmen (gebäudelokal, m)
+  const bodies = walls.filter((w) => w.thickness > 0).map((w) => ({ a: { x: w.a[0], y: w.a[1] }, b: { x: w.b[0], y: w.b[1] }, h: w.thickness / 2 }));
+  const clear = (q: XY): number => bodies.reduce((m, w) => Math.min(m, segDist2(q, w.a, w.b) - w.h), Infinity);
+  const clearPoint = (ring: readonly XY[], fallback: XY): XY => {
+    const xs = ring.map((q) => q.x), ys = ring.map((q) => q.y);
+    let best = fallback, bd = clear(fallback);
+    for (let x = Math.min(...xs) + 0.05; x < Math.max(...xs); x += 0.1)
+      for (let y = Math.min(...ys) + 0.05; y < Math.max(...ys); y += 0.1) {
+        const q = { x, y };
+        if (!inside(q, ring)) continue;
+        const d = Math.min(clear(q), edgeDist(q, ring));
+        if (d > bd) (bd = d), (best = q);
+      }
+    return best;
+  };
   const cen = (r: readonly XY[]): XY => r.reduce((s, q) => ({ x: s.x + q.x / r.length, y: s.y + q.y / r.length }), { x: 0, y: 0 });
   const pairs: { b: XY[]; a: XY[]; dA: number }[] = [];
   before.units.forEach((u, ui) => u.rooms.forEach((r, ri) => {
@@ -1174,31 +1197,69 @@ export function rectifyModel(md: FloorPlanModelDTO, before: SkewedVariantLike, a
   const rooms = md.rooms.map((r) => {
     const at = B(r.at);
     const pr = pairs.find((x) => x.b.length >= 3 && inside(at, x.b));
-    if (!pr) return { ...r, at: P(freePoint(at)) };
+    if (!pr) {
+      // ohne Raumumriss: der mitgeführte Punkt; liegt er in einem Wandkörper, der nächste freie Punkt daneben (Fünfeck schief: Diele
+      // am Knick, ihr Punkt lag nach dem Setzen in der Innenwand)
+      let q = freePoint(at);
+      if (clear(q) <= 0.03) {
+        let bq = q, bd = clear(q);
+        for (let r0 = 0.1; r0 <= 0.6 && bd <= 0.05; r0 += 0.1)
+          for (let k = 0; k < 16; k++) {
+            const c = { x: q.x + r0 * Math.cos((k * Math.PI) / 8), y: q.y + r0 * Math.sin((k * Math.PI) / 8) };
+            const d = clear(c);
+            if (d > bd) (bd = d), (bq = c);
+          }
+        q = bq;
+      }
+      return { ...r, at: P(q) };
+    }
     const cb = cen(pr.b), ca = cen(pr.a);
     const moved = { x: at.x + ca.x - cb.x, y: at.y + ca.y - cb.y };
     // Schwerpunkt eines L-förmigen Raums liegt in der Kerbe (Nutzer 12.12.2026: Diele um die Kernecke – der Punkt lag im Kern, das
     // Modell galt als offen): dann der Punkt im Raum mit dem größten Abstand zum Rand
-    return { ...r, at: P(inside(moved, pr.a) ? moved : inside(ca, pr.a) ? ca : deepPoint(pr.a, ca)), areaM2: r3(r.areaM2 + pr.dA) };
+    const q0 = inside(moved, pr.a) ? moved : inside(ca, pr.a) ? ca : deepPoint(pr.a, ca);
+    let at1 = clear(q0) > 0.03 ? q0 : clearPoint(pr.a, q0);
+    // liegt er weiterhin in einem Wandkörper: senkrecht heraus auf die Seite des Raumschwerpunkts (sonst die andere)
+    if (clear(at1) <= 0.03) {
+      const w = bodies.find((x) => segDist2(at1, x.a, x.b) < x.h + 0.03);
+      if (w) {
+        const L = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) || 1;
+        const n = { x: -(w.b.y - w.a.y) / L, y: (w.b.x - w.a.x) / L };
+        const sd = (q: XY): number => (q.x - w.a.x) * n.x + (q.y - w.a.y) * n.y;
+        const side = sd(ca) >= sd(at1) ? 1 : -1;
+        for (const sg of [side, -side]) {
+          const q = { x: at1.x + n.x * (sg * (w.h + 0.2) - sd(at1)), y: at1.y + n.y * (sg * (w.h + 0.2) - sd(at1)) };
+          if (clear(q) > 0.05) { at1 = q; break; }
+        }
+      }
+    }
+    return { ...r, at: P(at1), areaM2: r3(r.areaM2 + pr.dA) };
   });
 
   const out: FloorPlanModelDTO = {
     frame: { o: { x: 0, y: 0 }, ox: { x: FRAME_BASE_MM / 1000, y: 0 }, oy: { x: 0, y: FRAME_BASE_MM / 1000 } },
     walls, doors, windows, ...(openings ? { openings } : {}), furniture, balconies, rooms,
   };
+  // Wandenden, die in der rechtwinkligen Fassung an einer Wand lagen und nach dem Setzen knapp davor oder dahinter enden (Fünfeck Ø 34
+  // 16.12.2026: virtuelle Wand Diele/Flur 1,5 cm vor der Außenwand – die Flächen liefen ineinander), längs ihrer Richtung wieder anlegen
+  if (modelClosureIssues(out, md).length) reattachEnds(out, md);
+  // zwei Raumpunkte in einer Fläche, daneben eine Fläche ohne Raum (Fünfeck Ø 34 16.12.2026: Punkt des Flurs lag nach dem Setzen in der
+  // Diele, die Fläche zwischen den Trennwänden blieb leer): den Punkt in die leere Fläche
+  if (modelClosureIssues(out, md).length) refillFaces(out);
   // Dok. 56 G3: das zurückgedrehte Modell muss geschlossen sein (Lochprüfung auf dem Modell). Sonst bleibt es im rechtwinkligen Rahmen
   // (nicht bearbeitbar, der Plan wird aus der Zeichnung gezeigt)
   if (modelClosureIssues(out, md).length) return null;
   // Vorsatzschalen: die Keile der Zeichnung als Bauteil – an der nächsten Wand, im Raum der Fläche, in der sie liegen
   const fi = faceIndex(out, 0.005);
   const faceRoom = new Map<number, string>();
-  for (const r of rooms) { const f = fi.find({ x: r.at[0], y: r.at[1] }); if (f >= 0 && !faceRoom.has(f)) faceRoom.set(f, r.id); }
+  // nach reattachEnds/refillFaces gelten Wände und Raumpunkte von out
+  for (const r of out.rooms) { const f = fi.find({ x: r.at[0], y: r.at[1] }); if (f >= 0 && !faceRoom.has(f)) faceRoom.set(f, r.id); }
   const linings: ModelLiningDTO[] = [];
   for (const d of after.drawing ?? []) {
     if (d.art !== 'vorsatz' || d.p.length < 3) continue;
     const c = cen(d.p);
     let wid: string | null = null, bd = Infinity;
-    for (const w of walls) {
+    for (const w of out.walls) {
       if (!(w.thickness > 0)) continue;
       const dd = segDist2(c, { x: w.a[0], y: w.a[1] }, { x: w.b[0], y: w.b[1] }) - w.thickness / 2;
       if (dd < bd) { bd = dd; wid = w.id; }
@@ -1213,7 +1274,7 @@ export function rectifyModel(md: FloorPlanModelDTO, before: SkewedVariantLike, a
     linings.push({ id: `v${linings.length + 1}`, wallId: wid, roomId, poly: d.p.map(P), areaM2: r3(area) });
   }
   // Flächen aus dem Modell (Fläche zwischen den Wandkörpern, ohne Vorsatzschalen): Ausgleichsräume ergeben sich aus den Wänden
-  out.rooms = rooms.map((r) => {
+  out.rooms = out.rooms.map((r) => {
     const f = fi.find({ x: r.at[0], y: r.at[1] });
     // Erschließung (Podest und Stichflur in einer Fläche) behält ihre Fläche
     if (f < 0 || r.unitId === null) return r;
@@ -1643,6 +1704,123 @@ function faceIndex(md: FloorPlanModelDTO, tolM: number): { find: (q: XY) => numb
       return a;
     },
   };
+}
+
+/**
+ * Raumpunkte, die sich mit einem anderen Wohnungsraum eine Fläche teilen, in eine Fläche ohne Raumpunkt (höchstens 3 m entfernt, über
+ * 1 m²) setzen – an ihre tiefste Stelle. `md` im Einheitsrahmen (m), Räume werden ersetzt.
+ */
+function refillFaces(md: FloorPlanModelDTO): void {
+  const union = clipUnion(wallBodiesMm(md, 0.005));
+  const holes: Vec2[][] = union.flatMap((p) => p.holes ?? []);
+  if (!holes.length) return;
+  const at = (r: (typeof md.rooms)[number]): Vec2 => { const q = modelToBuilding(md.frame, r.at); return { x: Math.round(q.x * 1000), y: Math.round(q.y * 1000) }; };
+  const faceOf = (q: Vec2): number => {
+    let hi = -1;
+    holes.forEach((h, i) => { if (pipMm(q, h) && (hi < 0 || ringAreaMm2(h) < ringAreaMm2(holes[hi]!))) hi = i; });
+    return hi;
+  };
+  const unitRooms = md.rooms.filter((r) => r.unitId !== null && r.type !== 'SCHACHT');
+  const used = new Map<number, string[]>();
+  for (const r of md.rooms) { const f = faceOf(at(r)); if (f >= 0) used.set(f, [...(used.get(f) ?? []), r.id]); }
+  const empty = holes.map((_, i) => i).filter((i) => !used.has(i) && ringAreaMm2(holes[i]!) > 1e6);
+  if (!empty.length) return;
+  const dSeg = (q: Vec2, a: Vec2, b: Vec2): number => segDist2({ x: q.x, y: q.y }, { x: a.x, y: a.y }, { x: b.x, y: b.y });
+  const dRing = (q: Vec2, h: readonly Vec2[]): number => h.reduce((m, a, k) => Math.min(m, dSeg(q, a, h[(k + 1) % h.length]!)), Infinity);
+  const deep = (h: readonly Vec2[]): Vec2 => {
+    const xs = h.map((q) => q.x), ys = h.map((q) => q.y);
+    let best = h[0]!, bd = -1;
+    for (let x = Math.min(...xs); x <= Math.max(...xs); x += 100)
+      for (let y = Math.min(...ys); y <= Math.max(...ys); y += 100) {
+        const q = { x, y };
+        if (!pipMm(q, h)) continue;
+        const d = dRing(q, h);
+        if (d > bd) (bd = d), (best = q);
+      }
+    return best;
+  };
+  const rooms = [...md.rooms];
+  for (const [, ids] of used) {
+    const inFace = ids.filter((id) => unitRooms.some((r) => r.id === id));
+    if (inFace.length < 2) continue;
+    // der Raum, der der nächsten leeren Fläche am nächsten liegt, zieht um
+    let pick: { id: string; f: number; d: number } | null = null;
+    for (const id of inFace)
+      for (const f of empty) {
+        const d = dRing(at(rooms.find((r) => r.id === id)!), holes[f]!);
+        if (d < 3000 && (!pick || d < pick.d)) pick = { id, f, d };
+      }
+    if (!pick) continue;
+    const q = deep(holes[pick.f]!);
+    const k = rooms.findIndex((r) => r.id === pick!.id);
+    rooms[k] = { ...rooms[k]!, at: [q.x / 1000, q.y / 1000] as ModelPt };
+    empty.splice(empty.indexOf(pick.f), 1);
+    if (!empty.length) break;
+  }
+  md.rooms = rooms;
+}
+
+/** höchstens so weit (m) wird ein Wandende längs seiner Richtung an seine frühere Nachbarwand gelegt (reattachEnds) */
+const REATTACH_M = 0.3;
+
+/**
+ * Wandenden wieder anlegen (rectifyModel): ein Ende, das in `ref` an Wand j lag (Abstand d0 ≤ halbe Stärke), jetzt aber mehr als 1 cm
+ * davon entfernt ist, gleitet längs der eigenen Wandrichtung auf denselben Abstand d0 zu j – höchstens REATTACH_M weit und nur, wenn
+ * es danach im Bereich von j liegt. Enden am selben Punkt gleiten mit. `md` im Einheitsrahmen (Meter).
+ */
+function reattachEnds(md: FloorPlanModelDTO, ref: FloorPlanModelDTO): void {
+  if (ref.walls.length !== md.walls.length) return;
+  const A = segsOf(ref);
+  const B = segsOf(md);
+  md.walls.forEach((w, i) => {
+    for (const end of ['a', 'b'] as const) {
+      let best: { s: number } | null = null;
+      let attached = false;
+      A.forEach((o, j) => {
+        if (j === i) return;
+        const d0 = segDist2(A[i]![end], o.a, o.b);
+        if (d0 > o.t / 2 + 0.005) return;
+        const E = B[i]![end];
+        const other = end === 'a' ? B[i]!.b : B[i]!.a;
+        const L = Math.hypot(E.x - other.x, E.y - other.y);
+        if (L < 0.2) return;
+        const u = { x: (E.x - other.x) / L, y: (E.y - other.y) / L };
+        const J = B[j]!;
+        const LJ = Math.hypot(J.b.x - J.a.x, J.b.y - J.a.y);
+        if (LJ < 0.05) return;
+        const n = { x: -(J.b.y - J.a.y) / LJ, y: (J.b.x - J.a.x) / LJ };
+        const nu = n.x * u.x + n.y * u.y;
+        if (Math.abs(nu) < 0.3) return;
+        const f0 = n.x * (E.x - J.a.x) + n.y * (E.y - J.a.y);
+        // Abweichung vom früheren Abstand (die Flächenbildung braucht die Enden auf der Achse bzw. Fläche wie vorher)
+        if (Math.abs(segDist2(E, J.a, J.b) - d0) <= 0.01) { attached = true; return; }
+        // gleicher Abstand d0 auf der Seite, auf der das Ende liegt (oder lag)
+        const sideRef = Math.sign(n.x * (A[i]![end].x - A[j]!.a.x) + n.y * (A[i]![end].y - A[j]!.a.y)) || Math.sign(f0) || 1;
+        const s = (sideRef * d0 - f0) / nu;
+        if (Math.abs(s) > REATTACH_M) return;
+        const Q = { x: E.x + u.x * s, y: E.y + u.y * s };
+        const tq = ((Q.x - J.a.x) * (J.b.x - J.a.x) + (Q.y - J.a.y) * (J.b.y - J.a.y)) / (LJ * LJ);
+        if (tq < -0.02 || tq > 1.02) return;
+        if (!best || Math.abs(s) < Math.abs(best.s)) best = { s };
+      });
+      const bs = best as { s: number } | null;
+      if (!bs || attached) continue;
+      const E = B[i]![end];
+      const other = end === 'a' ? B[i]!.b : B[i]!.a;
+      const L = Math.hypot(E.x - other.x, E.y - other.y);
+      const Q = { x: E.x + ((E.x - other.x) / L) * bs.s, y: E.y + ((E.y - other.y) / L) * bs.s };
+      // Enden am selben Punkt (Ecke, Knick) gleiten mit
+      md.walls.forEach((x, k) => {
+        for (const e2 of ['a', 'b'] as const) {
+          const P0 = B[k]![e2];
+          if (Math.hypot(P0.x - E.x, P0.y - E.y) < 0.002) {
+            (x as { a: ModelPt; b: ModelPt })[e2] = [Math.round(Q.x * 1e4) / 1e4, Math.round(Q.y * 1e4) / 1e4] as ModelPt;
+            B[k]![e2] = Q;
+          }
+        }
+      });
+    }
+  });
 }
 
 /**

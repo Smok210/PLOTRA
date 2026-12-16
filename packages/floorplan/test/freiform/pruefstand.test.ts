@@ -17,7 +17,7 @@ const clean = process.env.FREIFORM_CLEAN;
 
 const sel = process.env.FREIFORM;
 const withPlans = process.env.FREIFORM_PLANS === '1';
-const shapes = (process.env.FREIFORM_SET === 'weit' ? FREIFORMEN_WEIT : FREIFORMEN).filter(([n]) => !sel || sel.split(',').some((s) => n.includes(s)));
+const shapes = (process.env.FREIFORM_SET === 'weit' ? FREIFORMEN_WEIT : FREIFORMEN).filter(([n]) => !sel || (process.env.FREIFORM_EXACT ? n === sel : sel.split(',').some((s) => n.includes(s))));
 
 function building(poly: { x: number; y: number }[]) {
   return { id: 'ff', type: 'building', footprint: { type: 'polygon', polygon: poly }, detailing: { type: 'basic', floors: Array.from({ length: 5 }, (_, i) => ({ height: i === 0 ? 3.5 : 3, functionId: 'apartments' })), niaToGfaRatio: 0.8 }, transformation: { position: { x: 0, y: 0, z: 0 }, rotation: 0 }, targets: { targetUnitDistribution: structuredClone(DEFAULT_UNIT_DISTRIBUTION) }, properties: { isLocked: false, isVisible: true } };
@@ -86,10 +86,10 @@ describe.skipIf(!sel && !withPlans && !process.env.FREIFORM_SET)('Prüfstand Fre
               trace = `${(g as { typologyId?: string }).typologyId ?? ''} → ${sc.stage} | ${sc.runs.map((x) => `${x.stage}${x.delivered ? `✓${x.share.toFixed(2)}` : `✗(${x.notice.slice(0, 60)})`}`).join(' ')}`;
               why = sc.runs.map((x) => `${x.stage}:${x.notice.slice(0, process.env.FREIFORM_LONG ? 600 : 70)}`).join(' | ');
             }
-            if (process.env.FREIFORM_TIME) console.log(`FT | ${name.padEnd(28)} | ${kinds[bs.indexOf(b)]} ${i} | ${ok ? 'ok' : '--'} | ${((cpuMs() - tb) / 1000).toFixed(1)} s | ${trace}`);
+            if (process.env.FREIFORM_TIME) console.log(`FT | ${name.padEnd(28)} | ${kinds[bs.indexOf(b)]} ${i} | ${ok ? 'ok' : '--'} | ${((cpuMs() - tb) / 1000).toFixed(1)} s | st=${(variant as { skewStage?: number } | undefined)?.skewStage} | ${trace}`);
             if (ok && clean && variant) {
-              const hits = planDefects(variant as never);
-              dumpPlan(`${name}_${kinds[bs.indexOf(b)]}_${i}`, variant as never, hits);
+              const hits = planDefects(variant as never, b.footprint?.type === 'polygon' ? b.footprint.polygon : undefined, (g as { fanArm?: { polygon?: { x: number; y: number }[] } }).fanArm?.polygon);
+              dumpPlan(`${name}_${kinds[bs.indexOf(b)]}_${i}`, variant as never, hits, (g as { fanArm?: { polygon?: unknown } }).fanArm?.polygon);
               console.log(`FC | ${name.padEnd(28)} | ${kinds[bs.indexOf(b)]} ${i} ${(g as { typologyId?: string }).typologyId ?? 'Arm'} | ${defectSummary(hits)}${clean === '2' ? ' | ' + hits.map((h) => `${h.kind}@${h.at.x.toFixed(1)},${h.at.y.toFixed(1)} ${h.note}`).join('; ') : ''}`);
             }
             if (ok) planned++;

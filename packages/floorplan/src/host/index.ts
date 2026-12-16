@@ -12,18 +12,19 @@ import stateProfilesJson from '@/data/state-profiles.json';
 import { generateSync, newCaches, type GenerateSyncOptions, type PipelineCaches } from '@/gen/pipeline';
 import { bundledAttributionText, loadBundledData } from '@/rules';
 import { hash64Hex } from '@/core';
+import { offsetPolygon, polygonArea } from '@/geom';
 import { planToBuilding, type BlockFrame } from './adapter';
 import { SKEW_UNSAFE, variantToDTO, type FloorPlanVariantDTO, type SkewStage } from './dto';
 import { checkPlanDTO, countByRule, unitHoles, type DtoRuleId, type DtoViolation } from './dtoChecks';
 import { checkSkewVariant, skewDTOAll, type SkewBend, type SkewOptions, type SkewRules } from './skew';
 import { checkSkewVariant as checkSkewVariantLegacy, skewDTOAll as skewDTOAllLegacy } from './skewLegacy';
-import { clipModelAtParty, clipWallAtParty, markModelSkew, singleCoreWalls, withModelProbe, type FloorPlanModelDTO } from './model';
+import { clipModelAtParty, clipWallAtParty, markModelSkew, modelToBuilding, singleCoreWalls, withModelProbe, type FloorPlanModelDTO } from './model';
 import { extendLiftWalls, fitLiftsToSlantedWalls, mergeLandings } from './landing';
 import { skewModelVariant } from './skewModel';
 import { settleVariantFurniture } from './furnitureSettle';
 import { knotDTOAll } from './knot';
 import { knotCheck, placeFugeDTO, placeKeilDTO, type FugeFrame, type KeilFrame, type KnotProfile } from './keil';
-import { placeFanArmDTO, type FanArmFrame } from './windmill';
+import { chamferVariant, flushCoreWalls, placeFanArmDTO, roomsFollowModel, type FanArmFrame } from './windmill';
 
 /** Prüfung nach dem Setzen am Knoten (Dok. 70 §7): Regeln des Profils wie beim Zurückdrehen schiefer Ecken, Räume höchstens 15 % kleiner */
 function knotRulesOf(profile: KnotProfile | undefined) {
@@ -361,7 +362,7 @@ export function placeDTO<T>(dto: T, frame: BlockFrame, skew?: readonly SkewBend[
   if ((frame as KeilFrame).keil) return withMergedLandings(placeKeilDTO(dto, frame as KeilFrame, knotCheckOf((frame as KeilFrame).profile)));
   if ((frame as FugeFrame).fuge) return withMergedLandings(placeFugeDTO(dto, frame as FugeFrame, knotCheckOf((frame as FugeFrame).profile)));
   const placed = placeDTOPlain(dto, frame);
-  return withMergedLandings(skew?.length ? markModelSkew(skewPlaced(placed, skew), placed, skew) : placed);
+  return withMergedLandings(skew?.length ? modelRooms(markModelSkew(skewPlaced(placed, skew), placed, skew)) : placed);
 }
 
 /** Podest und Stichflur je Treppenhaus als eine Fläche, Aufzugswand zur Treppe bis an die Treppenhauswand (landing.ts), dann Möbel aus den
@@ -369,7 +370,32 @@ export function placeDTO<T>(dto: T, frame: BlockFrame, skew?: readonly SkewBend[
 function withMergedLandings<T>(dto: T): T {
   const d = dto as unknown as { variants?: FloorPlanVariantDTO[] };
   if (!Array.isArray(d.variants)) return dto;
-  return { ...(dto as object), variants: d.variants.map((v) => (Array.isArray(v?.circulation) && Array.isArray(v?.cores) ? fitLiftsToSlantedWalls(extendLiftWalls(mergeLandings(v))) : v)).map((v) => (Array.isArray(v?.model) ? { ...v, model: v.model.map(singleCoreWalls) } : v)).map(settleVariantFurniture) } as T;
+  return { ...(dto as object), variants: d.variants.map((v) => (Array.isArray(v?.circulation) && Array.isArray(v?.cores) ? fitLiftsToSlantedWalls(extendLiftWalls(mergeLandings(v))) : v)).map((v) => (Array.isArray(v?.model) ? { ...v, model: v.model.map(singleCoreWalls).map(flushCoreWalls) } : v)).map(dropRoomSlivers).map((v) => chamferVariant(v as never) as FloorPlanVariantDTO).map(settleVariantFurniture) } as T;
+}
+
+/** Raumteile schmaler als 2 · SLIVER_MM (mm) entfallen (dropRoomSlivers) */
+const SLIVER_MM = 60;
+
+/**
+ * Schmale Ausläufer der Raumumrisse (Rechteck 30 × 26, 16.12.2026: die Wohnküche lief 7,5 cm breit und 6,5 m lang zwischen zwei
+ * Wänden weiter): Öffnung des Umrisses um SLIVER_MM – Teile unter 12 cm Breite fallen weg, alles andere bleibt, wie es ist.
+ */
+function dropRoomSlivers(v: FloorPlanVariantDTO): FloorPlanVariantDTO {
+  if (!Array.isArray(v?.units)) return v;
+  type Q = { x: number; y: number };
+  const fix = (poly: Q[]): Q[] => {
+    if (!Array.isArray(poly) || poly.length < 4) return poly;
+    const outer = poly.map((q) => ({ x: Math.round(q.x * 1000), y: Math.round(q.y * 1000) }));
+    const a0 = polygonArea({ outer });
+    if (!(a0 > 0)) return poly;
+    const opened = offsetPolygon({ outer }, -SLIVER_MM).flatMap((g) => offsetPolygon(g, SLIVER_MM));
+    if (opened.length !== 1 || opened[0]!.holes?.length) return poly;
+    const a1 = polygonArea(opened[0]!);
+    // nur ein Ausläufer: Fläche verliert mehr als 0,02 m², aber höchstens 10 %
+    if (a0 - a1 < 20_000 || a1 < 0.9 * a0) return poly;
+    return opened[0]!.outer.map((q) => ({ x: q.x / 1000, y: q.y / 1000 }));
+  };
+  return { ...v, units: v.units.map((u) => ({ ...u, rooms: (u.rooms ?? []).map((r) => ({ ...r, polygon: fix(r.polygon as Q[]) as typeof r.polygon })) })) };
 }
 
 
@@ -564,6 +590,45 @@ function skewTryModel(v: unknown, skew: readonly SkewBend[], rules: SkewRules | 
     },
   ];
   return { after };
+}
+
+/**
+ * Stufen 1/2: das Modell folgt dem zurückgedrehten Plan (rectifyModel), die Raumumrisse kommen aus dem Plan – an offenen Übergängen
+ * (virtuelle Wand) lagen sie auf verschiedenen Kantenlinien (Winkel + stumpfer Knick 15.12.2026: Diele und Wohnen 0,6 m² doppelt).
+ * Die Umrisse folgen danach den Modellwänden.
+ */
+function pointInRing(q: { x: number; y: number }, poly: readonly { x: number; y: number }[]): boolean {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i]!;
+    const b = poly[j]!;
+    if (a.y > q.y !== b.y > q.y && q.x < ((b.x - a.x) * (q.y - a.y)) / (b.y - a.y) + a.x) c = !c;
+  }
+  return c;
+}
+
+function modelRooms<T>(placed: T): T {
+  const vs = (placed as unknown as { variants?: Record<string, unknown>[] }).variants ?? [];
+  type R = { polygon: { x: number; y: number }[] };
+  for (const v of vs) {
+    const st = (v as { skewStage?: number }).skewStage;
+    if (st !== 1 && st !== 2) continue;
+    const rooms = ((v.units as { rooms?: R[] }[] | undefined) ?? []).flatMap((u) => u.rooms ?? []);
+    const keep = rooms.map((r) => r.polygon);
+    roomsFollowModel(v);
+    const fresh = rooms.map((r) => r.polygon);
+    rooms.forEach((r, i) => (r.polygon = keep[i]!));
+    // je Raum: jeder Raumpunkt des Modells liegt danach weiter in einem Raum (Leipziger 1 B0: Flur außerhalb), sonst der alte Umriss
+    const models = (v.model as FloorPlanModelDTO[] | undefined) ?? [];
+    const pts = models.flatMap((md) => md.rooms.map((r) => modelToBuilding(md.frame, r.at))).filter((q) => rooms.some((x) => pointInRing(q, x.polygon)));
+    const ok = (): boolean => pts.every((q) => rooms.some((x) => pointInRing(q, x.polygon)));
+    rooms.forEach((r, i) => {
+      if (fresh[i] === keep[i]) return;
+      r.polygon = fresh[i]!;
+      if (!ok()) r.polygon = keep[i]!;
+    });
+  }
+  return placed;
 }
 
 /** Kennzeichen der Stufe je Variante (maschinenlesbar, FloorPlanVariantDTO.skewStage) */

@@ -84,6 +84,8 @@ export interface FugeSpec {
  */
 export type EdgeWarp = ((p: P) => P) & {
   split?: { rows: number[]; cols: number[] };
+  /** Strecken (Plattenkoordinaten), an denen Linien geteilt werden – Kanten einer stückweise linearen Abbildung (fanBend) */
+  cuts?: [P, P][];
   cutRows?: number[];
   /** Abbildung für alles außer der Randwand selbst (Räume, Innenwände): nur waagrecht, damit Wände an der Tür gerade bleiben */
   interior?: (p: P) => P;
@@ -421,6 +423,34 @@ function splitAt(pts: P[], closed: boolean, rows: number[], cols: number[]): P[]
     for (const c of cols) if ((a.x - c) * (b.x - c) < 0) ts.push((c - a.x) / (b.x - a.x));
     ts.sort((x, y) => x - y);
     for (const t of ts) if (t > 1e-6 && t < 1 - 1e-6) out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+  }
+  return out;
+}
+
+/** Kanten an Strecken teilen (Schnittpunkte einfügen) */
+export function cutAt(pts: P[], closed: boolean, cuts: readonly [P, P][] | undefined): P[] {
+  if (!cuts?.length) return pts;
+  const out: P[] = [];
+  const n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const a = pts[i]!;
+    out.push(a);
+    if (!closed && i === n - 1) break;
+    const b = pts[(i + 1) % n]!;
+    const ts: number[] = [];
+    for (const [c, d] of cuts) {
+      const r = { x: b.x - a.x, y: b.y - a.y };
+      const s2 = { x: d.x - c.x, y: d.y - c.y };
+      const den = r.x * s2.y - r.y * s2.x;
+      if (Math.abs(den) < 1e-12) continue;
+      const t = ((c.x - a.x) * s2.y - (c.y - a.y) * s2.x) / den;
+      const u = ((c.x - a.x) * r.y - (c.y - a.y) * r.x) / den;
+      // Kante um 0,4 m verlängert (Wandflächen reichen über den Umriss)
+      const ext = 0.4 / (Math.hypot(s2.x, s2.y) || 1);
+      if (t > 1e-6 && t < 1 - 1e-6 && u > -ext && u < 1 + ext) ts.push(t);
+    }
+    ts.sort((x, y) => x - y);
+    for (const t of ts) out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
   }
   return out;
 }
@@ -1066,7 +1096,7 @@ export function placeWarped(v: Record<string, unknown>, toR: (q: P) => P, fromR:
   };
   const full = (q: P): P => fromR(warp(toR(q)));
   const plain = (q: P): P => fromR(toR(q));
-  const dens = (pts: P[], closed: boolean): P[] => (warp.split ? splitAt(pts, closed, warp.split.rows, warp.split.cols) : densify(pts, closed));
+  const dens = (pts: P[], closed: boolean): P[] => cutAt(warp.split ? splitAt(pts, closed, warp.split.rows, warp.split.cols) : densify(pts, closed), closed, warp.cuts);
   const mapFor = (pts: P[]): ((p: P) => P) => (warp.interior && !warp.isEdge?.(pts) ? warp.interior : warp);
   const mapR = (pts: P[], closed: boolean, f: (p: P) => P): P[] => (warp.poly ? warp.poly(pts, closed) : simplify(dens(pts, closed).map(f), closed));
   const mapPts = (pts: P[], closed: boolean): P[] => mapR(pts.map(toR), closed, warp.interior ?? warp).map(fromR);
@@ -1243,7 +1273,7 @@ export function splitModelWallsAt(md: FloorPlanModelDTO, col: number, colOf: (p:
  * wie die Zeichnung (`full`; Kernwände mit `plain`, wenn der Kern starr bleibt), T-Stöße und durchlaufende Linien werden geschlossen,
  * Türen/Fenster/Möbel/Räume folgen der gesetzten Variante. Gelingt das nicht, bleibt das Modell rechtwinklig (nicht bearbeitbar).
  */
-export function knotModelToBuilding(v0: Record<string, unknown>, after: Record<string, unknown>, plain: (q: P) => P, full: (q: P) => P, coreStatic: boolean | ((a: P, b: P) => boolean), seg?: (a: P, b: P, kind: string) => [P, P], rigidOpenings = false, snapM?: number): void {
+export function knotModelToBuilding(v0: Record<string, unknown>, after: Record<string, unknown>, plain: (q: P) => P, full: (q: P) => P, coreStatic: boolean | ((a: P, b: P) => boolean), seg?: (a: P, b: P, kind: string) => [P, P], rigidOpenings = false, snapM?: number, cornerM?: number): void {
   const src = v0.model as FloorPlanModelDTO[] | undefined;
   const placed = after.model as FloorPlanModelDTO[] | undefined;
   if (!Array.isArray(src) || !Array.isArray(placed) || src.length !== placed.length) return;
@@ -1275,7 +1305,9 @@ export function knotModelToBuilding(v0: Record<string, unknown>, after: Record<s
       }
       return [{ a: full(a), b: full(b) }];
     });
-    const moved = rectifyModelByProbe(md, probe, before, afterLike, snapM);
+    // knapper Fang zuerst; schließt das Modell nicht (Fünfeck Ø 34 15.12.2026: Innenwand endet 83 cm neben der Querwand, das Modell blieb
+    // rechtwinklig und lag quer über den Räumen), ein weiterer Fang
+    const moved = rectifyModelByProbe(md, probe, before, afterLike, snapM, cornerM) ?? (snapM !== undefined && snapM < 1.2 ? rectifyModelByProbe(md, probe, before, afterLike, 1.2, cornerM) : null);
     return moved ? { ...moved, skew: { rectified: false, bends: [], stage: 3 } } : md;
   });
 }

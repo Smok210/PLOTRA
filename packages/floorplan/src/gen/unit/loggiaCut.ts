@@ -48,6 +48,25 @@ function facadePiece(q: Rect, side: BoxSide, edge: number, depth: number): { pie
   }
 }
 
+/** rects edge-connected (shared edge piece > 0) */
+function connected(rs: readonly Rect[]): boolean {
+  if (rs.length <= 1) return true;
+  const touch = (a: Rect, b: Rect): boolean => {
+    const ox = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
+    const oy = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+    return (ox > 0 && oy === 0) || (oy > 0 && ox === 0);
+  };
+  const seen = new Set<number>([0]);
+  const todo = [0];
+  while (todo.length) {
+    const i = todo.pop()!;
+    rs.forEach((b, j) => {
+      if (!seen.has(j) && touch(rs[i]!, b)) (seen.add(j), todo.push(j));
+    });
+  }
+  return seen.size === rs.length;
+}
+
 /** the room depth perpendicular to the facade */
 const depthOf = (q: Rect, side: BoxSide): number => (side === 'S' || side === 'N' ? q.y1 - q.y0 : q.x1 - q.x0);
 
@@ -108,6 +127,9 @@ export function loggiaCutVariant(d: UnitDerivation, ctx: SlotContext, params: Un
           for (const cut of cands) {
             const rects = [...r.rects.slice(0, qi), ...cut.rest, ...r.rects.slice(qi + 1)];
             if (area(rects, params.wall) < params.room(type, ctx.rooms).minA) continue;
+            // der Raum bleibt zusammenhängend (Punkthaus tief 15.12.2026: L-Wohnküche, der Einschnitt nahm das Verbindungsstück – das
+            // zweite Rechteck hing nur noch über Eck, im Plan blieb eine leere Zelle)
+            if (!connected(rects)) continue;
             const loggiaArea = area([cut.piece], 0);
             if (loggiaArea < params.freisitz.minArea) continue;
             // partial cut: the column (loggia + room behind) first, then the loggia off the column – one cut per step

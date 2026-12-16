@@ -13,6 +13,7 @@ import { add, centroid, cleanPolygon, clipPolygon, dist, distToPolygonBoundary, 
 import { UNIT_SIZES, type UnitType } from './typologies.js';
 import { coreParams, DOOR_ZONE, pinwheelCores, transformCore, type PinwheelCoreLayout } from './pinwheelCore.js';
 import { crossDivision } from './fanCross.js';
+import { fiveDivision } from './fanFive.js';
 
 export interface FanUnit {
   polygon: V[];
@@ -44,6 +45,10 @@ export interface FanUnit {
     entryEdge?: 'x' | 'y';
     /** weitere Türlagen zum Probieren (Kreuzteilung), die erste wie entryEdge/entry */
     entries?: { edge: 'x' | 'y'; t0: number; t1: number }[];
+    /** Fünfspänner (fanFive.ts): der Streifen vor einer Kernseite endet bei x = coreLen an einer Trennwand (keine Fassade) */
+    rightWall?: true;
+    /** abgeknickte Trennwände (Fünfspänner): Abschnitte nach dem Knick, Weltkoordinaten – Trennwand, keine Fassade */
+    party?: [V, V][];
   };
 }
 
@@ -202,6 +207,9 @@ export function fanDivision(poly: V[], mix: { name: string; percentage: number }
   // kostete bei großen Umrissen Sekunden
   const fourFits = ringArea <= (4 * PINWHEEL_MAX_NET * 1.1) / FAN_NET_RATIO;
   if (fourFits && (opts.preferFour || bestN!.n === 4 || Math.abs(g4 - ringArea) / ringArea <= bestN!.score + PINWHEEL_SCORE_SLACK)) {
+    // Fünfeck: fünf Wohnungen um den Kern, eine je Spitze (fanFive.ts, Nutzer 15.12.2026) – vor Kreuz und Windmühle
+    const f5 = fiveDivision(P, c, mix, floorHeights);
+    if (f5) return f5;
     // Kreuzteilung (Dok. 69 §15, Referenzen SD v3: Trennwände senkrecht zur Fassade, Ausgleich innen) vor der Windmühle
     const cx = crossDivision(P, c, mix, floorHeights);
     if (cx) return cx;
