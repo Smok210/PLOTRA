@@ -474,7 +474,8 @@ function groundVariant(bl: GroundFloorPlan['blocks'][number], upper: FpVariant, 
         if (lineDist(a, o.a, o.b).d > o.thickness / 2 + 0.08 && Math.abs(cross(od, sub(a, o.a))) / oL > o.thickness / 2 + 0.08) continue;
         if (Math.abs(cross(od, sub(a, o.a))) / oL > o.thickness / 2 + 0.08) continue;
         const ta = ((o.a[0] - a[0]) * u[0] + (o.a[1] - a[1]) * u[1]), tb = ((o.b[0] - a[0]) * u[0] + (o.b[1] - a[1]) * u[1]);
-        const lo = Math.max(0, Math.min(ta, tb) - o.thickness / 2), hi = Math.min(L, Math.max(ta, tb) + o.thickness / 2);
+        // (genau bis zum Wandende: sonst bleibt zwischen Schachtwand und Wandkopf eine Lücke)
+        const lo = Math.max(0, Math.min(ta, tb)), hi = Math.min(L, Math.max(ta, tb));
         if (hi - lo > 0.02) cov.push([lo, hi]);
       }
       cov.sort((x, y) => x[0] - y[0]);
