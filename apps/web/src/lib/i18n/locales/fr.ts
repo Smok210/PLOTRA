@@ -6019,6 +6019,12 @@ const dict: Record<string, string> = {
   'Halls, car parks and plant buildings keep their drawn outline as one volume.': 'Halles, parkings et bâtiments techniques conservent leur contour dessiné comme un seul volume.',
   'spaces (count)': 'places',
   'areas (count)': 'locaux',
-  "Office point house: four office units around the core. All units of a floor are edited together in the plan editor; moving a partition wall changes both units.": "Immeuble de bureaux compact : quatre unités de bureaux autour du noyau. Toutes les unités d’un étage se modifient ensemble dans l’éditeur de plans ; déplacer une cloison modifie les deux unités."
+  "Office point house: four office units around the core. All units of a floor are edited together in the plan editor; moving a partition wall changes both units.": "Immeuble de bureaux compact : quatre unités de bureaux autour du noyau. Toutes les unités d’un étage se modifient ensemble dans l’éditeur de plans ; déplacer une cloison modifie les deux unités.",
+  "Buildings join the neighbours' fire walls on the plot boundary.": "Les bâtiments s'adossent aux murs coupe-feu des voisins en limite de parcelle.",
+  "Head building: a polygonal point house with {f} storeys marks the {a}° tip of the plot.": 'Bâtiment de tête : un plot polygonal de {f} niveaux marque la pointe de {a}° de la parcelle.',
+  "With the head building the zone reaches a FAR of {g} (target {t}).": 'Avec le bâtiment de tête, la zone atteint un COS de {g} (objectif {t}).',
+  "Behind it, free-standing corner buildings follow the street lines.": 'Derrière, des bâtiments d’angle isolés suivent les alignements des rues.',
+  "Urban design variant": 'Variante urbaine',
+  "Lays out the zone as an urban composition: perimeter block, corner buildings and courtyards along the streets. Each click shows the next composition.": 'Organise la zone en composition urbaine : îlot périphérique, bâtiments d’angle et cours le long des rues. Chaque clic affiche la composition suivante.',
 };
 export default dict;

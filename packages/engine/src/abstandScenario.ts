@@ -2,7 +2,7 @@
  * Abstandsflächen check for a whole scenario: buildings → solids (per block, with the block's
  * height), plot per building = the site boundary containing it, else the generative zone containing it.
  */
-import { checkSetbacks, partRoof, resolveSetbackRules, type SetbackBuilding, type SetbackCheck, type SetbackPlot, type SetbackRules } from './abstand.js';
+import { checkSetbacks, firewallEdges, partRoof, resolveSetbackRules, type SetbackBuilding, type SetbackCheck, type SetbackPlot, type SetbackRules } from './abstand.js';
 import { blockHeight } from './floorplan.js';
 import { profileRise, roofProfile } from './roofProfile.js';
 import { mitredParts } from './layout.js';
@@ -194,5 +194,10 @@ export function scenarioSetbackCheck(objects: PlotraObject[], rulesIn?: Partial<
     return sites.find((p) => pointInPolygon(c, p.polygon)) ?? generative.find((p) => pointInPolygon(c, p.polygon)) ?? null;
   };
   const existing = contextSolids(context, [...sites, ...generative].map((p) => p.polygon));
+  // Anbau an Brandwände der Nachbarn (Dok. 121 K1, Vorgabe): wie im Generator je Grundstück aus den Nachbarhäusern
+  if (existing.length) for (const pl of [...sites, ...generative]) if (!pl.boundaryBuilding) {
+    const fw = firewallEdges(pl.polygon, pl.streets, existing);
+    if (fw.length) pl.boundaryEdges = fw.map(({ a, b }) => ({ a, b }));
+  }
   return { ...checkSetbacks(solids, plotOf, rules, 0.5, existing), rules };
 }

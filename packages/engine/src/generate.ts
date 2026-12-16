@@ -8,7 +8,7 @@ import { compactBars, outerWing, pieceWings, rectPieces, courtyardBars, courtyar
 import { lineOutline, polygonToLine } from './polygonLine.js';
 import { HOCHHAUS_ABOVE_M, HOCHHAUS_C_MAX_M } from './coreDepth.js';
 import { isPointBlock } from './floorplan.js';
-import { fanDivision, type FanDivision } from './fan.js';
+import { fanDivision, isCompactOutline, type FanDivision } from './fan.js';
 import { officeFanLayouts } from './officeFan.js';
 /** Punkthaus aus dem Umriss bis zu dieser Kantenlänge (m): Kreuzteilung statt vier Feldern um den Kern */
 const SMALL_POINT_MAX = 17.5;
@@ -31,7 +31,9 @@ const DEEP_LINE_MAX = 18.5;
 /** Punkthaus bis Länge ≤ 1,8 × Tiefe (wie floorplan.isPointBlock) */
 const POINT_MAX_RATIO = 1.8;
 import { decomposePolygon } from './decompose.js';
-import { protectedRadius, solitaireCompositions, type SolitaireTree } from './solitaer.js';
+import { type SiteBuilding, DOMINANT_RADIUS, siteContext, siteSpace, siteTerms, spaceBound, withSite, type SiteContext } from './siteRules.js';
+import { ensembleSearch, scoreBuildings, type Ensemble, type EnsembleResult, barAxes } from './ensemble.js';
+import { protectedRadius, solitaireCompositions, type SolitaireComposition, type SolitaireTree } from './solitaer.js';
 import { buildingTotals } from './statistics.js';
 import { DEFAULT_INPUTS, DEFAULT_UNIT_DISTRIBUTION } from './defaults.js';
 import { FUGE_ID, KEIL_ID, keilCoreDepth } from './knot.js';
@@ -46,6 +48,7 @@ import { officeSpec, zoneNufByFloor } from './office.js';
 
 /** Gebäudetiefe für Beherbergung mit Mittelflur (Dok. 121 §2.1: Zweibund ≈ 15–19 m) */
 const LODGING_DEPTH = [14, 19] as const;
+import { convexHull } from './adoptFloorplan.js';
 import { adjustFloorFunctions, assembleBuilding, segBlocksToSpecs, type AssembledBuilding, type BlockSpec } from './building.js';
 import { PLAN, resolveGlobalInputs, resolveInputs } from './defaults.js';
 import { hallKind, hallObjects, planHallSite } from './halls.js';
@@ -79,14 +82,15 @@ import {
   sub,
   v,
   type V,
+  interiorAngle,
 } from './geometry.js';
 import { planGarageNet, NET_ARRANGEMENT, planGarageSized, garageSizeProps, planSurfaceParking, RAMP_SLOPE, type GaragePlan } from './garage.js';
 import { garageLevels } from './basement.js';
 import { sectionToTower } from './tower.js';
 import { innerCoreRect } from './coreRect.js';
-import { coverageTerm, dropStraightCorners, floorBounds, formKey, generateCandidates, mitredParts, maxStories, OFFICE_POINT, officeCompactTerm, pickDiverse, pickVariant, pointHouseSpec, rankLayouts, scoreLayouts, type Gaps, type Layout, type LayoutBuilding, type ScoredLayout, type Shape } from './layout.js';
+import { coverageTerm, dropStraightCorners, floorBounds, formKey, generateCandidates, mitredParts, maxStories, OFFICE_POINT, officeCompactTerm, pickDiverse, pickVariant, pointHouseSpec, rankLayouts, scoreLayouts, type Gaps, type Layout, type LayoutBuilding, type ScoredLayout, type Shape, clipHalfPlane, makeBuilding } from './layout.js';
 import { buildingSolid, contextSolids, mergeComplexes, roofAdditionParts } from './abstandScenario.js';
-import { checkSetbacks, insetPolygonVar, partRoof, setbackAreas, resolveSetbackRules, setbackDepth, storeyHeight, streetHalfFor, type SetbackBuilding, type SetbackRules } from './abstand.js';
+import { areaOfBoundaryWall, checkSetbacks, edgeListed, firewallEdges, insetPolygonVar, insetPolygonClip, partRoof, setbackAreas, resolveSetbackRules, setbackDepth, storeyHeight, streetHalfFor, type SetbackArea, type SetbackBuilding, type SetbackRules } from './abstand.js';
 import { createRng, hashString, type Rng } from './random.js';
 import { OFFICE_JOINT_MAX_DEG, segmentRun, skeletonRun, type SegBlock } from './segmentation.js';
 import { carryUserTeilung } from './userTeilung.js';
@@ -133,6 +137,9 @@ import type {
   Zone,
   BlockPlanConfig,
 } from './types.js';
+
+/** in Browser, Worker und Node vorhanden; die Engine baut ohne DOM- und Node-Typen (tsconfig lib ES2022, types []) */
+declare function structuredClone<T>(value: T): T;
 
 /** Raumprogramm Hotel/Wohnheim: Zimmerachsen und Zimmermix als Gebäudeeigenschaften (bleiben beim Neuberechnen) */
 const lodgingProps = (inputs: { lodgingAxis?: number; lodgingBfAxis?: number; lodgingMix?: number }): Record<string, number> => ({
@@ -706,8 +713,25 @@ const heightOf = (floors: number, inputs: GenerateOnParcelInputs) => storeyHeigh
 const joinedByGarage = (inputs: GenerateOnParcelInputs) =>
   !!inputs.setbackRules?.overlapSameBuilding && (inputs.parkingSolution ?? []).some((p) => p === 'undergroundParking' || p === 'underCourtyardParking');
 
+/** Gebäudekomplexe der gewählten Ensemble-Variante (Kennung bzw. Index → Komplex), nur während einer Zone gesetzt */
+const ensembleComplex = new Map<string, string>();
+/** Gruppe für die Abstandsflächen (Tiefgarage verbindet alle) und Komplex eines Ensembles (aneinanderstoßende Häuser) */
+const withGroup = <T extends { id: string }>(inputs: GenerateOnParcelInputs, x: T): T & { group?: string; complex?: string } => {
+  const c = ensembleComplex.get(x.id);
+  const y = c ? { ...x, complex: c } : x;
+  return joinedByGarage(inputs) ? { ...y, group: 'garage' } : y;
+};
+
 /** floor area of one section (block) per storey */
-const sectionAreaOf = (b: LayoutBuilding, k: number) => polylineLength(b.blocks[k].centerline) * b.width;
+// Tiefe je Seite des Abschnitts (Schenkel verschiedener Tiefe, 15.12.2026), sonst die Gebäudetiefe
+const sectionAreaOf = (b: LayoutBuilding, k: number) => {
+  const bl = b.blocks[k];
+  const cl = bl.centerline;
+  if (!bl.widths?.length || bl.widths.every((x) => x === b.width)) return polylineLength(cl) * b.width;
+  let a = 0;
+  for (let j = 1; j < cl.length; j++) a += dist(cl[j - 1], cl[j]) * (bl.widths[Math.min(j - 1, bl.widths.length - 1)] ?? b.width);
+  return a;
+};
 
 /**
  * The layout as solids, one part per section piece with the section's own height. Exact outline pieces (mitred at the
@@ -720,15 +744,48 @@ function setbackSolids(l: ScoredLayout, inputs: GenerateOnParcelInputs, sections
   const solids = l.buildings.map((b, i) => {
     const parts: SetbackBuilding['parts'] = [];
     const own: number[] = [];
-    b.blocks.forEach((bl, k) => {
-      const h = heightOf(sections?.[i]?.[k] ?? l.floors[i], inputs);
-      for (const p of mitredParts(bl.centerline, false, bl.widths?.length ? bl.widths : b.width)) {
-        parts.push({ quad: p.quad, height: h, roof: partRoof(inputs.roof, p.quad) });
-        own.push(k);
+    // Abschnitte, die an einem Knick der Mittellinie aneinanderstoßen (stumpfer Knick, Jury 15.12.2026): gemeinsam auf Gehrung
+    // schneiden wie das Gebäude selbst – rechtwinklige Enden je Abschnitt ließen außen einen Keil mit Wänden, die sich gegenüberstehen
+    const chain: { pts: V[]; ws: number[]; own: number[] } | null = (() => {
+      if (b.blocks.length < 2) return null;
+      const pts: V[] = [], ws: number[] = [], own: number[] = [];
+      let bent = false;
+      for (const [k, bl] of b.blocks.entries()) {
+        const c = bl.centerline;
+        if (c.length < 2) return null;
+        if (pts.length) {
+          if (dist(pts[pts.length - 1], c[0]) > 0.05) return null;
+          const a0 = pts[pts.length - 2], a1 = pts[pts.length - 1], c1 = c[1];
+          const u = norm(sub(a1, a0)), v = norm(sub(c1, c[0]));
+          if (Math.abs(u.x * v.y - u.y * v.x) > 0.05) bent = true;
+        } else pts.push(c[0]);
+        for (let j = 1; j < c.length; j++) {
+          if (dist(pts[pts.length - 1], c[j]) < 1e-6) continue;
+          const wl = bl.widths?.length ? bl.widths[Math.min(j - 1, bl.widths.length - 1)] : b.width;
+          pts.push(c[j]);
+          ws.push(wl);
+          own.push(k);
+        }
       }
-    });
+      return bent && pts.length === ws.length + 1 ? { pts, ws, own } : null;
+    })();
+    if (chain) {
+      mitredParts(chain.pts, false, chain.ws).forEach((p, j) => {
+        const k = chain.own[j];
+        parts.push({ quad: p.quad, height: heightOf(sections?.[i]?.[k] ?? l.floors[i], inputs), roof: partRoof(inputs.roof, p.quad) });
+        own.push(k);
+      });
+    } else
+      b.blocks.forEach((bl, k) => {
+        const h = heightOf(sections?.[i]?.[k] ?? l.floors[i], inputs);
+        for (const p of mitredParts(bl.centerline, false, bl.widths?.length ? bl.widths : b.width)) {
+          parts.push({ quad: p.quad, height: h, roof: partRoof(inputs.roof, p.quad) });
+          own.push(k);
+        }
+      });
     owner.push(own);
-    return { id: String(i), ...(group ? { group } : {}), parts };
+    const c = ensembleComplex.get(String(i));
+    return { id: String(i), ...(group ? { group } : {}), ...(c ? { complex: c } : {}), parts };
   });
   return { solids, owner };
 }
@@ -774,6 +831,8 @@ function chooseWithSetbacks(
   const MAX_CHECKED = 40;
   const { lo, hi } = floorBounds(inputs);
   if (hi <= 0) return null;
+  // Lageglieder (Dok. 121 S1/S2) nur für Wohnen (Dok. 125 Stufe 1)
+  const dwellings = hasDwellings(inputs.use);
   // Height caps are searched only within the band: a cap = the setback depth for that storey count. A deeper cap insets
   // the zone more (smaller footprint), a shallower cap less (bigger footprint, fewer legal storeys). The best cap toward
   // the target wins; the band is hard, so no cap above `hi` is tried (that used to yield 7/8 storeys on a 4–6 band).
@@ -790,9 +849,11 @@ function chooseWithSetbacks(
       // only a note since 20.11.2026 (user), not a reason to step back. Building lines (Fluchten) of the neighbours:
       // street facades step back to them.
       // Grenzbebauung: neighbour edges need no distance either
+      // Anbau an Brandwände (Dok. 121 K1, Vorgabe): an Nachbarkanten mit einem Nachbarhaus auf der Grenze rückt die Zone nicht ein
+      const onFirewall = (a: V, b: V) => !!rules.boundaryEdges?.length && edgeListed(a, b, rules.boundaryEdges);
       const varInset =
-        rules.streets?.length || rules.boundaryBuilding
-          ? insetPolygonVar(genZone, (a, b) => (streetHalfFor(a, b, rules.streets) > 0 ? align(a, b) : rules.boundaryBuilding ? 0 : Math.max(d, align(a, b))))
+        rules.streets?.length || rules.boundaryBuilding || rules.boundaryEdges?.length
+          ? insetPolygonVar(genZone, (a, b) => (streetHalfFor(a, b, rules.streets) > 0 ? align(a, b) : rules.boundaryBuilding || onFirewall(a, b) ? 0 : Math.max(d, align(a, b))))
           : null;
       const uni = varInset ? null : insetPolygon(genZone, d);
       const insetPoly = varInset ?? uni?.polygon ?? null;
@@ -822,7 +883,7 @@ function chooseWithSetbacks(
       // the generator: when that layout could not keep its Abstandsflächen (courtyard areas overlapping, areas off
       // the plot) the result was this broken layout, although the next ones would have fitted. So the search goes on
       // down the list until enough feasible layouts are known.
-      const ranked0 = rankLayouts(ls, zoneArea, capped, noneFlag);
+      const ranked0 = spaceRerank(rankLayouts(ls, zoneArea, capped, noneFlag));
       // mit Variation (Klick auf „Generieren“): je Form zuerst ihr bestes Layout prüfen (Dok. 66) – sonst füllen
       // Abwandlungen der bestbewerteten Form die wenigen Prüfplätze, und der Pool kennt nur eine Form
       const ranked = variation > 0 ? diversityFirst(ranked0) : ranked0;
@@ -833,7 +894,10 @@ function chooseWithSetbacks(
         // a miss that the user is told about (more than 5 % below the target) counts double: otherwise the preference
         // for few storeys (coverage term) picked a layout 10 % short over one that reaches the target a storey higher
         const shortfall = Math.max(0, 0.95 * T - x.gfa) / Math.max(T, 1);
-        return Math.abs(x.gfa - T) / Math.max(T, 1) + shortfall + 0.004 * x.buildings.length + coverageTerm(inputs, avgF, S / zoneArea, lo, hi) + officeCompactTerm(x, x.floors, inputs) + penalty;
+        // Lageglieder (Dok. 121 S1) mit den Geschossen nach der Abstandsprüfung (höchster Abschnitt je Gebäude); geeicht nur für
+        // Wohnen – andere Nutzungen wie auf wt/nutzungen ohne sie (Dok. 125 Stufe 1, nutzungsgewichtet erst in Stufe 2)
+        const fl = x.blockFloors ? x.blockFloors.map((b, i) => (b.length ? Math.max(...b) : x.floors[i])) : x.floors;
+        return Math.abs(x.gfa - T) / Math.max(T, 1) + shortfall + 0.004 * x.buildings.length + coverageTerm(inputs, avgF, S / zoneArea, lo, hi) + officeCompactTerm(x, x.floors, inputs) + penalty + (dwellings ? siteTerms(x.buildings, fl) + siteSpace(x.buildings, fl, undefined, true) : 0);
       };
       let feasibleCount = 0;
       const ofCap: { l: ScoredLayout; score: number; rem: number }[] = [];
@@ -932,6 +996,25 @@ function chooseWithSetbacks(
  * Reihenfolge: je Form (formKey) zuerst die zwei bestbewerteten Layouts (scheitert das beste an den Abstandsflächen, kommt
  * ein Geschwister derselben Form noch dran, Review 21.11.2026), danach der Rest in der alten Reihenfolge.
  */
+/** so viele der bestbewerteten Layouts je Höhenstufe bekommen Freiraum und Licht (S2) vor der Abstandsprüfung (Dok. 121 §11.5) */
+const SPACE_TOP = 6;
+
+/**
+ * Spitzengruppe umsortieren (Dok. 121 §11.5): die besten SPACE_TOP bekommen Freiraum- und Lichtglieder (S2) zum Score und werden
+ * unter sich neu geordnet; der Rest bleibt dahinter. Die Zahl der Abstandsprüfungen ändert sich nicht, sie treffen bessere Kandidaten.
+ */
+function spaceRerank(ranked: ScoredLayout[]): ScoredLayout[] {
+  if (ranked.length < 2) return ranked;
+  // Schranke: wer schon ohne S2 um mehr als dessen Gewichtssumme hinter dem besten liegt, kann ihn nicht überholen
+  const W = spaceBound();
+  if (W <= 0) return ranked;
+  const n = Math.min(SPACE_TOP, ranked.findIndex((l) => l.score > ranked[0].score + W) >>> 0 || 1);
+  const head = ranked.slice(0, Math.max(1, Math.min(SPACE_TOP, n))).map((l, i) => ({ l, i, s: l.score + siteSpace(l.buildings, l.floors) }));
+  if (head.every((x) => x.s === x.l.score)) return ranked;
+  head.sort((a, b) => a.s - b.s || a.i - b.i);
+  return [...head.map((x) => x.l), ...ranked.slice(head.length)];
+}
+
 function diversityFirst(ranked: ScoredLayout[], perForm = 2): ScoredLayout[] {
   const count = new Map<string, number>();
   const rounds: ScoredLayout[][] = Array.from({ length: perForm }, () => []);
@@ -1062,6 +1145,15 @@ interface ZoneResult {
   objects: PlotraObject[];
   messages: ComputeMessage[];
   ok: boolean;
+  /** nur beim Kopf der Zone (K2, solitaireZone bare): Wohnungsflächen und Grundriss (Zonenkoordinaten) für Stellplätze des Rests */
+  head?: { unitAreas: number[]; quads: V[][] };
+}
+
+/** Kopf der Zone (K2), den der Rest bei Stellplätzen mitzählt: eine gemeinsame Tiefgarage bzw. ein Stellplatzbedarf je Zone */
+interface HeadExtra {
+  buildings: Building[];
+  unitAreas: number[];
+  quads: V[][];
 }
 
 function allowedShapes(inputs: GenerateOnParcelInputs): { allowed: Set<Shape>; noneSelected: boolean } {
@@ -1191,8 +1283,86 @@ function generateZone(
   variation = 0,
   gradRng?: Rng,
   trees: SolitaireTree[] = [],
+  farMaxHeight = 0,
 ): ZoneResult {
-  if (!officeSpec(inputs.use) || inputs.solitaireBuildings) return generateZoneOne(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees);
+  // Grundstückskontext (Dok. 121 §11 S0, Schritt R1): einmal je Zone gebaut und gemerkt; noch ohne Wirkung auf die Wahl
+  const site = siteContext({
+    zone: polyLocal,
+    streets: inputs.setbackRules?.enabled ? inputs.setbackRules.streets : inputs.accessStreets,
+    boundaryEdges: inputs.setbackRules?.boundaryEdges,
+    neighbours: heightRefs,
+    farMaxHeight,
+    trees,
+    reserved: inputs.reservedAreas,
+    north: rotate({ x: 0, y: 1 }, -frame.rotation),
+    far: inputs.targetFloorAreaRatio,
+    floorHeight: inputs.floorHeight,
+    firstFloorHeight: inputs.firstFloorHeight,
+  });
+  siteContextSink?.(site);
+  const fh = { first: inputs.firstFloorHeight, floor: inputs.floorHeight };
+  // Variante (Dok. 121 E4): Ensemble-Suche nur auf Anfrage, die gewählte Komposition ersetzt die Anordnung der Zone
+  const variantNo = Math.max(0, Math.floor(inputs.ensembleVariant ?? 0));
+  if (variantNo > 0) {
+    const r = withSite(site, inputs.volumePriority, fh, () => ensembleOf(polyLocal, inputs, site, alignPolys, trees, existing));
+    // höchstens ein Vieleck (Kopf, 15.12.2026): es entsteht wie im Kopfpfad als Solitär, der Rest des Ensembles dahinter
+    const usable = r.ensembles.filter((e) => e.houses.filter((h) => h.kind === 'polygon').length <= 1 && e.houses.every((h) => h.kind === 'polygon' || h.kind === 'point' || h.points.length >= 2));
+    // die gewählte Variante, sonst die nächste, deren Übernahme die Abstandsflächen einhält (höchstens drei Versuche)
+    const violates = (z: ZoneResult) => z.messages.some((m) => /still violate the setback rules/.test(m.message));
+    // Ersatz zuerst aus den nicht angebotenen Ensembles (4., 5.), damit keine Variante die einer anderen wiederholt
+    const shown = Math.min(ENSEMBLE_SHOWN, usable.length);
+    const first = (variantNo - 1) % shown;
+    const order = [first, ...usable.map((_, i) => i).filter((i) => i >= shown), ...Array.from({ length: shown - 1 }, (_, k) => (first + 1 + k) % shown)];
+    const T = inputs.targetFloorAreaRatio * polygonArea(polyLocal);
+    const gfaOf = (z: ZoneResult) => z.objects.reduce((s, o) => s + (o.type === 'building' ? (buildingTotals(o as Building).gfa ?? 0) : 0), 0);
+    let fallback: ZoneResult | null = null;
+    let fbGap = Infinity;
+    for (let j = 0; j < Math.min(3, order.length); j++) {
+      const pick = usable[order[j]];
+      let out: ZoneResult | null = null;
+      try {
+        if (pick.houses.some((h) => h.kind === 'polygon')) out = withSite(site, inputs.volumePriority, fh, () => ensembleWithHead(pick, polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees));
+        else {
+          ensembleVariantPick = pick;
+          out = withSite(site, inputs.volumePriority, fh, () => generateZoneCore(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees));
+        }
+      } finally {
+        ensembleVariantPick = null;
+        ensembleHead = null;
+        ensembleComplex.clear();
+      }
+      if (!out) continue;
+      // übernommen, wenn rechtmäßig und höchstens 5 % unter dem Ziel (der Generator senkt nach der eigenen Teilung manchmal
+      // zwei Geschosse, die die übrigen Häuser nicht auffangen: trapez-tief V3 1,40); sonst das nächste, am Ende das beste
+      const gap = violates(out) ? Infinity : T > 0 ? Math.max(0, 1 - gfaOf(out) / T) : 0;
+      if (gap <= 0.05) return out;
+      if (!fallback || gap < fbGap) { fallback = out; fbGap = gap; }
+    }
+    if (fallback) return fallback;
+  }
+  const ens = ensembleSink ? withSite(site, inputs.volumePriority, fh, () => ensembleOf(polyLocal, inputs, site, alignPolys, trees, existing)) : null;
+  const res = withSite(site, inputs.volumePriority, fh, () => generateZoneDepths(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees, site));
+  // Prüflauf: die Wahl der bisherigen Suche mit derselben Bewertung wie die Ensembles (Eichung, Dok. 121 §11.15)
+  if (ensembleSink && ens) ensembleSink(polyLocal, ens, withSite(site, inputs.volumePriority, fh, () => scoreZoneResult(res, frame, inputs, inputs.targetFloorAreaRatio * polygonArea(cleanPolygon(ensureCCW(polyLocal))))));
+  return res;
+}
+
+/** Büro (wt/nutzungen): dieselbe Zone in mehreren Bürotiefen; sonst eine Rechnung (Dok. 125 Stufe 1: unter dem Grundstückskontext) */
+function generateZoneDepths(
+  polyLocal: V[],
+  inputs: GenerateOnParcelInputs,
+  global: GlobalInputs,
+  frame: ZoneFrame,
+  rng: Rng,
+  existing: SetbackBuilding[],
+  alignPolys: V[][],
+  heightRefs: { polygon: V[]; height: number }[],
+  variation: number,
+  gradRng: Rng | undefined,
+  trees: SolitaireTree[],
+  site: SiteContext,
+): ZoneResult {
+  if (!officeSpec(inputs.use) || inputs.solitaireBuildings) return generateZoneSited(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees, site);
   // Büro: dieselbe Zone in mehreren Bürotiefen planen; gewählt wird nach Abstandsflächen, dann Flächenziel (BGF) – gleichwertige
   // Tiefen (≤ 3 % schlechter) wechseln beim Durchklicken der Varianten
   // Vorgabe (Programm: Zellen 13,5 / Kombi 16,2 / Open Space 18,9; ohne Programm Kombi) auf die nächste Bürotiefe gerundet; sie gewinnt bei
@@ -1204,7 +1374,7 @@ function generateZone(
   const gfa = (r: ZoneResult) => r.objects.reduce((s2, o) => s2 + (o.type === 'building' ? (buildingTotals(o as Building).gfa ?? 0) : 0), 0);
   const viol = (r: ZoneResult) => (r.messages.some((m) => /still violate the setback rules/.test(m.message)) ? 1 : 0);
   const runs = depths.map((d) => {
-    const r = generateZoneOne(polyLocal, { ...inputs, slabDepth: d, lDepth: d, uDepth: d, oDepth: d }, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees);
+    const r = generateZoneSited(polyLocal, { ...inputs, slabDepth: d, lDepth: d, uDepth: d, oDepth: d }, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees, site);
     const ok = r.ok && r.objects.some((o) => o.type === 'building');
     return { r, ok, v: viol(r), e: T > 0 ? Math.abs(gfa(r) - T) / T : 0 };
   });
@@ -1217,20 +1387,36 @@ function generateZone(
   return (near.includes(runs[0]!) ? runs[0]! : best).r;
 }
 
-function generateZoneOne(
+function generateZoneSited(
   polyLocal: V[],
   inputs: GenerateOnParcelInputs,
   global: GlobalInputs,
   frame: ZoneFrame,
   rng: Rng,
-  existing: SetbackBuilding[] = [],
-  alignPolys: V[][] = [],
-  heightRefs: { polygon: V[]; height: number }[] = [],
-  variation = 0,
-  gradRng?: Rng,
-  trees: SolitaireTree[] = [],
+  existing: SetbackBuilding[],
+  alignPolys: V[][],
+  heightRefs: { polygon: V[]; height: number }[],
+  variation: number,
+  gradRng: Rng | undefined,
+  trees: SolitaireTree[],
+  site: SiteContext,
 ): ZoneResult {
-  const base = generateZoneCore(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees);
+  // Kopf-Komposition (Dok. 121 K2): Punkthaus in der Spitze, dahinter die übrigen Bauformen. Zuerst gerechnet: trifft sie das Ziel
+  // auf HEAD_TARGET_SLACK ohne Verstöße, entfällt die Rechnung ohne Kopf (ersetzen statt hinzufügen, Laufzeit §7); sonst gewinnt sie,
+  // wenn sie das Ziel höchstens HEAD_TARGET_SLACK schlechter trifft als die beste ohne Kopf
+  // Kopf nur, wo ein Hochpunkt passt (Dok. 121 A4: nicht im Einzelhausgebiet), und vorerst nur für Wohnen (Dok. 125 Stufe 1)
+  const head = inputs.solitaireBuildings || headExcluded(inputs) || !site.density.highPoint || !hasDwellings(inputs.use) ? null : headComposition(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees);
+  const T0 = inputs.targetFloorAreaRatio * polygonArea(ensureCCW(polyLocal));
+  const errOf = (r: ZoneResult) => Math.abs(zoneGfa(r) - T0) / Math.max(1, T0);
+  let base: ZoneResult;
+  if (head && !zoneViolations(head) && errOf(head) <= HEAD_TARGET_SLACK) base = head;
+  else {
+    base = generateZoneCore(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees);
+    if (head) {
+      const nb = zoneViolations(base), nh = zoneViolations(head);
+      if (!base.ok || !base.objects.some((o) => o.type === 'building') || nh < nb || (nh === nb && errOf(head) <= errOf(base) + HEAD_TARGET_SLACK)) base = head;
+    }
+  }
   if (!inputs.lShapedBuildings) return base;
   // erst nach der Planung an den Zonenkanten (ihr Zufallsstrom bleibt unverändert): der frei stehende Winkelbau
   const side: ZoneSide = { mode: 'wings' };
@@ -1246,6 +1432,704 @@ function generateZoneOne(
   if (variation > 0 && viol(alt) === viol(base) && ea <= eb + 0.03 && rng.next() < 0.5) return alt;
   return base;
 }
+const zoneGfa = (r: ZoneResult) => r.objects.reduce((s, o) => s + (o.type === 'building' ? (buildingTotals(o as Building).gfa ?? 0) : 0), 0);
+const zoneViolations = (r: ZoneResult) => (r.messages.some((m) => /still violate the setback rules/.test(m.message)) ? 1 : 0);
+
+/** gewählte Komposition der laufenden Zone (inputs.ensembleVariant), nur während generateZone gesetzt */
+let ensembleVariantPick: Ensemble | null = null;
+/** Kopf der gewählten Variante (Kennung) und die Häuser des Rests, die an ihn stoßen (Index) – sie bilden mit ihm einen Komplex */
+let ensembleHead: { id: string; touch: Set<number> } | null = null;
+
+/**
+ * Ensemble mit Vieleck-Kopf (E4, 15.12.2026): der Kopf entsteht wie im Kopfpfad (solitaireZone mit festem Umriss, Fächerteilung),
+ * der Rest des Ensembles als Anordnung dahinter mit dem Kopf als stehendem Gebäude; Arme, die an den Kopf stoßen, bilden mit ihm
+ * einen Komplex (Brandwand statt Abstandsfläche).
+ */
+function ensembleWithHead(
+  e: Ensemble,
+  polyLocal: V[],
+  inputs: GenerateOnParcelInputs,
+  global: GlobalInputs,
+  frame: ZoneFrame,
+  rng: Rng,
+  existing: SetbackBuilding[],
+  alignPolys: V[][],
+  heightRefs: { polygon: V[]; height: number }[],
+  variation: number,
+  gradRng: Rng | undefined,
+  trees: SolitaireTree[],
+): ZoneResult | null {
+  const hi = e.houses.findIndex((h) => h.kind === 'polygon');
+  const headH = e.houses[hi];
+  const zone = cleanPolygon(ensureCCW(polyLocal));
+  const zoneArea = polygonArea(zone);
+  const T = inputs.targetFloorAreaRatio * zoneArea;
+  const rules = resolveSetbackRules(inputs.setbackRules);
+  const headInputs = { ...inputs, averageNumberOfFloorsMin: headH.floors, averageNumberOfFloorsMax: headH.floors, solitaireBuildings: true };
+  const hrng = createRng((hashString(headH.bars[0].map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(';')) ^ 0x4b6f7066) >>> 0);
+  const rest = { ...e, houses: e.houses.filter((_, i) => i !== hi) };
+  const touch = new Set(rest.houses.map((h, i) => (h.bars.some((q) => polygonDistance(q, headH.bars[0]) < 0.3) ? i : -1)).filter((i) => i >= 0));
+  // Der Generator baut die Arme als Rechtecke um ihre Mittellinie; eine schräge Stirn ragt dann in den Kopf. Umrisse in dieser
+  // Reihenfolge (der erste, den die Fächerteilung annimmt): (1) konvexer Kopf über den Keil zwischen den Armen bis dorthin, wo ihre
+  // Innenseiten zwei Abstandstiefen auseinanderstehen, die Arme gekürzt, ihre Stirnen auf seinem Rand; (2) Kopf bis an die Stirnen
+  // gefüllt, ohne die Arme; (3) wie gesucht
+  const headPoly = ensureCCW(headH.bars[0]);
+  const options: { poly: V[]; rest: Ensemble }[] = [];
+  {
+    const ring = (pp: V[]) => [...pp.map((v) => [v.x, v.y] as [number, number]), [pp[0].x, pp[0].y] as [number, number]];
+    const A0 = polygonArea(headPoly);
+    const inZone = (g: V[]) => g.every((v: V) => pointInPolygon(v, zone) || distToPolygonBoundary(v, zone) < 0.5);
+    // Arme am Kopf: Scheibe mit zwei Punkten, Kopfende k, Richtung u vom Kopf weg, Breite w
+    const arms = rest.houses
+      .map((h, i) => ({ h, i }))
+      .filter(({ h, i }) => touch.has(i) && h.kind === 'slab' && h.points.length === 2)
+      .map(({ h, i }) => {
+        const k = polygonDistance([h.points[0]], headPoly) <= polygonDistance([h.points[1]], headPoly) ? 0 : 1;
+        const p0 = h.points[k], p1 = h.points[1 - k];
+        const L = dist(p0, p1);
+        const u = mul(sub(p1, p0), 1 / L), n = { x: -u.y, y: u.x };
+        const w = h.widths?.[0] ?? 12;
+        const rect = (s0: number): V[] => {
+          const a = add(p0, mul(u, s0));
+          return [add(a, mul(n, -w / 2)), add(p1, mul(n, -w / 2)), add(p1, mul(n, w / 2)), add(a, mul(n, w / 2))];
+        };
+        return { i, k, p0, p1, L, u, n, w, rect };
+      });
+    if (arms.length && arms.length === touch.size) {
+      const rects = arms.map((m) => m.rect(0));
+      const dSet = Math.max(rules.minDepth ?? 3, (rules.factor ?? 0.4) * Math.max(...arms.map((m) => heightOf(rest.houses[m.i].floors, inputs))));
+      // Keil: je Arm der Punkt seiner Innenseite, ab dem der andere Arm 2 Abstandstiefen entfernt ist
+      const wedge: V[] = [];
+      for (const m of arms)
+        for (const o of arms) {
+          if (m === o) continue;
+          const oq = o.rect(0);
+          const side = [-1, 1].map((sg) => (t: number) => add(add(m.p0, mul(m.u, t)), mul(m.n, (sg * m.w) / 2)));
+          const inner = polygonDistance([side[0](m.L)], oq) < polygonDistance([side[1](m.L)], oq) ? side[0] : side[1];
+          if (polygonDistance([inner(0)], oq) >= 2 * dSet) continue;
+          for (let t = 0.5; t <= m.L; t += 0.5)
+            if (polygonDistance([inner(t)], oq) >= 2 * dSet) {
+              wedge.push(inner(t));
+              break;
+            }
+        }
+      // (1) konvexer Kopf, Arme gekürzt: Kopfende jedes Arms so weit vor, dass er die Hülle nicht mehr überdeckt
+      if (wedge.length) {
+        const s0 = arms.map(() => 0);
+        let H: V[] = [];
+        for (let it = 0; it < 4; it++) {
+          H = convexHull([...headPoly, ...wedge, ...arms.flatMap((m, j) => [m.rect(s0[j])[0], m.rect(s0[j])[3]])]);
+          let moved = false;
+          arms.forEach((m, j) => {
+            while (s0[j] < m.L - 6 && polygonArea(clipPolygon(ensureCCW(m.rect(s0[j])), ensureCCW(H))) > 0.3) {
+              s0[j] += 0.25;
+              moved = true;
+            }
+          });
+          if (!moved) break;
+        }
+        const ok = arms.every((m, j) => m.L - s0[j] >= 6 && polygonArea(clipPolygon(ensureCCW(m.rect(s0[j])), ensureCCW(H))) <= 0.3);
+        if (ok && polygonArea(H) <= 1.8 * A0 && inZone(H)) {
+          const houses = rest.houses.map((h, i) => {
+            const j = arms.findIndex((m) => m.i === i);
+            if (j < 0) return h;
+            const m = arms[j];
+            const q = m.rect(s0[j]);
+            const pts = [...h.points];
+            pts[m.k] = add(m.p0, mul(m.u, s0[j]));
+            return { ...h, points: pts, bars: [q], area: polygonArea(q) };
+          });
+          options.push({ poly: ensureCCW(H), rest: { ...rest, houses } });
+        }
+      }
+      // (2) bis an die Stirnen gefüllt, die Arme abgezogen
+      const near = rects.flatMap((r) => r.filter((v) => polygonDistance([v], headPoly) < 4));
+      const res = polygonClipping.difference([ring(ensureCCW(convexHull([...headPoly, ...near])))], ...rects.map((r) => [ring(ensureCCW(r))]));
+      const g = res.map((pg) => pg[0].slice(0, -1).map(([x, y]) => ({ x, y }))).sort((u, v) => polygonArea(v) - polygonArea(u))[0];
+      if (g && g.length >= 3 && polygonArea(g) >= 0.7 * A0 && polygonArea(g) <= 1.6 * A0 && inZone(g)) options.push({ poly: ensureCCW(g), rest });
+    }
+    options.push({ poly: headPoly, rest });
+  }
+  // der Kopf ohne die Abstandsflächen seiner Arme: sie stehen noch nicht, er wird allein gesetzt
+  let headRes: ZoneResult | null = null;
+  let restPick = rest;
+  for (const o of options) {
+    headRes = solitaireZone({ zone, genZone: zone, inputs: headInputs, global, frame, rng: hrng, variation: 0, rules, existing, alignPolys, obstacles: [], trees, T: polygonArea(o.poly) * headH.floors, gradRng, forms: 'polygon', maxBuilds: 1, bare: true, polygons: [o.poly] });
+    if (headRes) {
+      restPick = o.rest;
+      break;
+    }
+  }
+  if (!headRes) return null;
+  const heads = headRes.objects.filter((o): o is Building => o.type === 'building');
+  if (heads.length !== 1) return null;
+  const gHead = zoneGfa(headRes);
+  const solid = buildingSolid(heads[0]);
+  if (!solid) return null;
+  const toLocal = (p: V): V => rotate(sub(p, frame.position), -frame.rotation);
+  const hid = heads[0].id;
+  const headLocal: SetbackBuilding = { id: hid, ...(touch.size ? { complex: hid } : {}), parts: solid.parts.map((q) => ({ ...q, quad: q.quad.map(toLocal) })) };
+  if (touch.size) heads[0].properties = { ...heads[0].properties, complexId: hid } as Building['properties'];
+  const headExtra: HeadExtra = { buildings: heads, unitAreas: headRes.head?.unitAreas ?? [], quads: headRes.head?.quads ?? [] };
+  const restInputs = { ...inputs, targetFloorAreaRatio: Math.max(0.2, (T - gHead) / zoneArea) };
+  ensembleVariantPick = restPick;
+  ensembleHead = { id: hid, touch };
+  const rows = generateZoneCore(polyLocal, restInputs, global, frame, rng, [...existing, headLocal], alignPolys, heightRefs, variation, gradRng, trees, undefined, headExtra);
+  if (!rows.objects.some((o) => o.type === 'building')) return null;
+  return {
+    objects: [...headRes.objects, ...rows.objects],
+    messages: [
+      { message: `Urban design variant: a polygonal head building with ${headH.floors} storeys and ${rest.houses.length} building(s) of the ensemble.` },
+      ...rows.messages.filter((m) => !/target FAR/.test(m.message)),
+      ...(Math.abs(gHead + zoneGfa(rows) - T) / Math.max(1, T) > 0.03 ? [{ message: `With the head building the zone reaches a FAR of ${((gHead + zoneGfa(rows)) / zoneArea).toFixed(2)} (target ${inputs.targetFloorAreaRatio.toFixed(2)}).` }] : []),
+    ],
+    ok: true,
+  };
+}
+
+/** Prüflauf der Ensemble-Suche (Dok. 121 §9 E1–E3, R4): erhält je Zone die Rollen und die besten Ensembles als Umrisse */
+type EnsembleSink = (zone: V[], r: EnsembleResult, generator: { score: number; detail: Record<string, number>; buildings: SiteBuilding[] }) => void;
+let ensembleSink: EnsembleSink | null = null;
+export function setEnsembleSink(fn: EnsembleSink | null): void {
+  ensembleSink = fn;
+}
+
+/** Gebäude eines Zonenergebnisses als Lagegebäude (Zonenrahmen) mit `scoreBuildings` bewertet */
+function scoreZoneResult(r: ZoneResult, frame: ZoneFrame, inputs: GenerateOnParcelInputs, target: number): { score: number; detail: Record<string, number>; buildings: SiteBuilding[] } {
+  const toLocal = (p: V): V => rotate(sub(p, frame.position), -frame.rotation);
+  const sb: SiteBuilding[] = [];
+  const fl: number[] = [];
+  let gfa = 0;
+  for (const o of r.objects) {
+    if (o.type !== 'building') continue;
+    const b = o as Building;
+    const solid = buildingSolid(b);
+    if (!solid) continue;
+    const quads = solid.parts.filter((x) => (x.base ?? 0) < 0.5).map((x) => x.quad.map(toLocal));
+    if (!quads.length) continue;
+    const H = Math.max(...solid.parts.map((x) => x.height));
+    fl.push(Math.max(1, Math.round((H - inputs.firstFloorHeight) / inputs.floorHeight) + 1));
+    gfa += buildingTotals(b).gfa ?? 0;
+    const w = toWorldFn({ position: b.transformation.position, rotation: b.transformation.rotation ?? 0 } as ZoneFrame);
+    const f = b.footprint;
+    const pts = f.type === 'polyline' ? f.points.map((p) => toLocal(w(p))) : [];
+    const closed = f.type === 'polyline' && pts.length > 3 && dist(pts[0], pts[pts.length - 1]) < 0.5;
+    const shape = f.type === 'polygon' ? 'polygon' : closed ? 'O' : pts.length === 2 ? 'slab' : pts.length === 3 ? 'L' : 'U';
+    sb.push({ shape, points: pts, closed, parts: quads.map((q) => ({ quad: q, dir: norm(sub(q[1], q[0])) })) });
+  }
+  return { ...scoreBuildings({ target }, sb, fl, gfa), buildings: sb };
+}
+
+/**
+ * Ensemble als gewählte Anordnung des Generators (Mittellinien → Abschnitte); null, wenn ein Haus nicht segmentierbar ist.
+ * Häuser, die im Ensemble aneinanderstoßen (Anbau, Blockrand), bilden einen Gebäudekomplex (`groups`, sonst -1).
+ */
+function ensembleLayout(e: Ensemble, cfg: GlobalInputs['blockPlanConfig'], inputs: GenerateOnParcelInputs, north: V, depth: number): { layout: ScoredLayout; groups: number[] } | null {
+  type Run = { pts: V[]; width: number; floors: number; point: boolean; widths?: number[] };
+  const runs: Run[] = [];
+  const TOL = 0.6;
+  for (const h of e.houses) {
+    if (h.kind === 'point') {
+      // Punkthaus: Mittellinie längs der längeren Seite des Körpers
+      const q = h.bars[0];
+      if (!q || q.length < 4) return null;
+      const a = dist(q[0], q[1]) >= dist(q[1], q[2]);
+      const m0 = a ? mul(add(q[0], q[3]), 0.5) : mul(add(q[0], q[1]), 0.5);
+      const m1 = a ? mul(add(q[1], q[2]), 0.5) : mul(add(q[3], q[2]), 0.5);
+      runs.push({ pts: [m0, m1], width: Math.min(dist(q[0], q[1]), dist(q[1], q[2])), floors: h.floors, point: true });
+    } else {
+      // Schenkel verschiedener Tiefe (Fahne, 15.12.2026): Tiefen je Seite an die Teilung, sonst baut der Generator alle Schenkel mit
+      // der ersten Tiefe, der breitere ragt über die Abstandsfläche und verliert Geschosse
+      const ws = h.widths && h.widths.length === h.points.length - 1 && h.bars.length === h.widths.length && h.widths.some((x) => Math.abs(x - h.widths![0]) > 0.05) ? [...h.widths] : undefined;
+      const axes = ws ? barAxes(h.bars) : null;
+      runs.push(axes ? { pts: axes, width: ws![0], floors: h.floors, point: false, widths: ws } : { pts: [...h.points], width: h.widths?.[0] ?? depth, floors: h.floors, point: false });
+    }
+  }
+  // aneinanderstoßende Häuser (Anbau, Blockrand) bilden einen Gebäudekomplex: bei den Abstandsflächen ein Baukörper
+  const root = e.houses.map((_, i) => i);
+  const find = (i: number): number => (root[i] === i ? i : (root[i] = find(root[i])));
+  for (let i = 0; i < e.houses.length; i++)
+    for (let j = i + 1; j < e.houses.length; j++)
+      if (e.houses[i].bars.some((p) => e.houses[j].bars.some((q) => polygonDistance(p, q) < 0.3))) root[find(i)] = find(j);
+  const size = new Map<number, number>();
+  e.houses.forEach((_, i) => size.set(find(i), (size.get(find(i)) ?? 0) + 1));
+  const groups = e.houses.map((_, i) => ((size.get(find(i)) ?? 0) > 1 ? find(i) : -1));
+  const buildings: LayoutBuilding[] = [];
+  const floors: number[] = [];
+  for (const r of runs) {
+    const closed = r.pts.length > 3 && dist(r.pts[0], r.pts[r.pts.length - 1]) < TOL;
+    const pts = closed ? [...r.pts.slice(0, -1), r.pts[0]] : r.pts;
+    const opts = { laubengang: laubengangFor(r.width, inputs.laubengang), north, ...(r.widths && !closed ? { widths: r.widths } : {}) };
+    // Länge des Ensembles behalten (Schenkel nicht aufs Abschnittsraster kürzen) – nur ohne gedehnte Abschnitte: die gehaltene
+    // Länge darf Abschnitte höchstens um 40 % dehnen (ein Eckabschnitt über den ganzen 41-m-Winkel gab Wohnungen von 180 m²)
+    const run = closed ? pts.slice(0, -1) : pts;
+    const longest = (bs: SegBlock[]) => Math.max(...bs.map((bl) => polylineLength(bl.centerline)));
+    const total = (bs: SegBlock[] | null | undefined) => (bs ?? []).reduce((t, bl) => t + polylineLength(bl.centerline), 0);
+    const split = (o: typeof opts) => {
+      const plain = segmentRun(run, closed, r.width, cfg, undefined, o);
+      const kept = segmentRun(run, closed, r.width, cfg, undefined, { ...o, keepEnds: true });
+      return kept && (!plain || (kept.length >= plain.length && longest(kept) <= longest(plain) * 1.4 + 0.5)) ? kept : plain;
+    };
+    let blocks = split(opts);
+    // mit Tiefen je Seite kürzer geteilt (Baulücke: 47 → 40 m): dann wie bisher mit einer Tiefe
+    if ('widths' in opts && (!blocks?.length || total(blocks) < 0.92 * polylineLength(run))) {
+      const { widths: _w, ...one } = opts as typeof opts & { widths?: number[] };
+      const b1 = split(one as typeof opts);
+      if (b1?.length && total(b1) > total(blocks)) blocks = b1;
+    }
+    if (!blocks?.length) return null;
+    // kürzt die Teilung das Haus um mehr als 8 % (Schenkel an freien Enden, Winkel 21 + 18 m → Eckabschnitt 14 + 12,5 m), baut der
+    // Generator die Variante nicht verstümmelt, sondern fällt auf die eigene Suche zurück (Ensemble: segmentable, 15.12.2026)
+    if (!closed && blocks.reduce((t, bl) => t + polylineLength(bl.centerline), 0) < 0.92 * polylineLength(run)) return null;
+    const shape: Shape = r.point ? 'point' : closed ? 'O' : pts.length === 2 ? 'slab' : pts.length === 3 ? 'L' : 'U';
+    buildings.push(makeBuilding(shape, pts, closed, r.width, blocks));
+    floors.push(r.floors);
+  }
+  return { layout: { buildings, floors, gfa: e.gfa, score: e.score }, groups };
+}
+
+/** Ensemble-Suche für eine Zone mit den Eingaben des Generators (noch ohne Grundrisse, E4) */
+function ensembleOf(polyLocal: V[], inputs: GenerateOnParcelInputs, site: SiteContext, alignPolys: V[][], trees: SolitaireTree[], existing: SetbackBuilding[] = []): EnsembleResult {
+  const zone = cleanPolygon(ensureCCW(polyLocal));
+  const rules = resolveSetbackRules(inputs.setbackRules);
+  const { lo, hi } = floorBounds(inputs);
+  const fwEdges = rules.boundaryEdges ?? [];
+  const near = (a: V, b: V, e: { a: V; b: V }) => Math.min(dist(a, e.a) + dist(b, e.b), dist(a, e.b) + dist(b, e.a)) < 2;
+  return ensembleSearch({
+    zone,
+    site,
+    depth: inputs.slabDepth > 0 ? inputs.slabDepth : 13,
+    target: inputs.targetFloorAreaRatio * polygonArea(zone),
+    lo,
+    hi,
+    fh: { first: inputs.firstFloorHeight, floor: inputs.floorHeight },
+    setback: (Hm) => (rules.enabled ? setbackDepth(Hm, rules) : 3),
+    streets: rules.streets ?? [],
+    neighbours: alignPolys,
+    // Abstandsflächen der Nachbarhäuser, die in die Zone reichen (trapez-tief V3, 15.12.2026: ohne sie stellte die Suche einen
+    // Riegel an die Nachbarfläche, der Generator senkte ihn danach um zwei Geschosse); Wände auf einer Brandwandkante zählen nicht
+    blocked: rules.enabled && existing.length
+      ? setbackAreas(existing, rules)
+          .filter((a) => !fwEdges.some((e) => distPointSegment(mul(add(a.polygon[0], a.polygon[1]), 0.5), e.a, e.b) < 0.6))
+          .map((a) => a.polygon)
+          .filter((q) => q.some((p) => pointInPolygon(p, zone)) || zone.some((p) => pointInPolygon(p, q)))
+      : [],
+    trees,
+    allowed: { point: !!inputs.pointHouseBuildings, slab: !!inputs.slabBuildings, L: !!inputs.lShapedBuildings, U: !!inputs.uShapedBuildings },
+    minKnotDeg: rules.enabled ? rules.exemptAngleDeg : 75,
+    areaFor: (d, flush) => {
+      const depthOf = (a: V, b: V) => (flush && fwEdges.some((e) => near(a, b, e)) ? 0.05 : rules.enabled ? Math.max(1, d - streetHalfFor(a, b, rules.streets)) : 3);
+      return insetPolygonVar(zone, depthOf) ?? insetPolygonClip(zone, depthOf);
+    },
+    headShapes: (() => {
+      // Kopfumriss in den Fluchten der Spitze wie im Kopfpfad (headOutlines), Rand der Höchstzahl an Geschossen
+      const dHead = rules.enabled ? setbackDepth(inputs.firstFloorHeight + (hi - 1) * inputs.floorHeight, rules) : 3;
+      const { tips, side } = zoneTips(zone, rules, dHead);
+      if (!tips.length) return [];
+      const t = tips[0];
+      return headOutlines(t.lines, norm(add(t.uA, t.uB)), side);
+    })(),
+  }, { keep: ENSEMBLE_KEEP });
+}
+/** Ensembles für die Varianten: drei werden angeboten, zwei weitere sind Ersatz, wenn die Übernahme scheitert (Verstoß, Fehlbetrag) */
+const ENSEMBLE_KEEP = 5;
+const ENSEMBLE_SHOWN = 3;
+
+/** Prüflauf (Dok. 121 §11.9): erhält den Grundstückskontext jeder Zone */
+let siteContextSink: ((c: SiteContext) => void) | null = null;
+export function setSiteContextSink(fn: ((c: SiteContext) => void) | null): void {
+  siteContextSink = fn;
+}
+
+/** Spitzen unter diesem Innenwinkel (Grad) bekommen ein Punkthaus als Kopf (Dok. 121 K2; Darmstadt 54°) */
+const HEAD_MAX_DEG = 65;
+/** gekappte Spitze: Kappkante höchstens so lang (m) */
+const HEAD_TRUNC_MAX = 25;
+/** Halbmesser des Kopfs (m): Vieleck mit ≈ 22 m Durchmesser */
+const HEAD_RADIUS = 11;
+/** gemerkte Köpfe je Zone (höchstens 16, älteste zuerst verworfen) */
+const HEAD_CACHE = new Map<string, ZoneResult | null>();
+/**
+ * so viel darf die Kopf-Komposition das Ziel schlechter treffen als die beste ohne Kopf (Dok. 121 §6): der Hochpunkt braucht
+ * ringsum seine Abstandsfläche und kostet Dichte (Darmstadt: GFZ 1,86 statt 2,0); trifft sie das Ziel so genau, wird die
+ * Rechnung ohne Kopf gespart
+ */
+const HEAD_TARGET_SLACK = 0.08;
+
+/**
+ * Kopf-Komposition (Dok. 121 K2, Nutzer 14.12.2026: „polygonales Punkthaus an der Spitze und zwei Zeilen oder Winkelbauten“): die
+ * spitzeste Ecke der Zone (< HEAD_MAX_DEG) wird quer zur Winkelhalbierenden abgetrennt. In die Spitze kommt ein Vieleck mit
+ * Fächerteilung (solitaireZone, nur Vielecke) als Hochpunkt mit der Höchstzahl an Geschossen, im Rest die gewählten Bauformen wie
+ * sonst (generateZoneCore) mit der übrigen Ziel-BGF. Der Schnitt ist für beide Teile eine Grundstückskante: jeder rückt um seine
+ * Abstandsfläche ein, die Flächen beider bleiben getrennt. Einmal je Zone und nur bei einer Spitze (Laufzeit, Dok. 121 §7).
+ */
+function headComposition(
+  polyLocal: V[],
+  inputs: GenerateOnParcelInputs,
+  global: GlobalInputs,
+  frame: ZoneFrame,
+  rng: Rng,
+  existing: SetbackBuilding[],
+  alignPolys: V[][],
+  heightRefs: { polygon: V[]; height: number }[],
+  variation: number,
+  gradRng: Rng | undefined,
+  trees: SolitaireTree[],
+): ZoneResult | null {
+  const zone = cleanPolygon(ensureCCW(polyLocal));
+  const n = zone.length;
+  if (n < 3) return null;
+  const zoneArea = polygonArea(zone);
+  const { hi } = floorBounds(inputs);
+  if (hi < 2) return null;
+  const rules = resolveSetbackRules(inputs.setbackRules);
+  const H = inputs.firstFloorHeight + (hi - 1) * inputs.floorHeight;
+  const d = rules.enabled ? setbackDepth(H, rules) : 3;
+  const { tips, side } = zoneTips(zone, rules, d);
+  if (!tips.length) return null;
+  // Hochpunkt gehört an die Straße: die Spitze mit den meisten Straßenkanten, dann die spitzere (sortiert in zoneTips)
+  const { apex: V0, uA, uB, ang, c0, lines } = tips[0];
+  const bis = norm(add(uA, uB));
+  // Schnitt hinter dem Kopf mit seiner eigenen Fläche
+  const sCut = c0 + HEAD_RADIUS + d;
+  const headZone = clipHalfPlane(zone, V0, mul(bis, -1), -sCut);
+  if (!headZone || polygonArea(headZone) > 0.6 * zoneArea) return null;
+  // eigener Zufallsstrom: der Hauptstrom der Zone bleibt unverändert (gleiche Ergebnisse ohne Kopf)
+  const hrng = createRng((hashString(zone.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(';')) ^ 0x4b6f7066) >>> 0);
+  const headInputs = { ...inputs, averageNumberOfFloorsMin: hi, averageNumberOfFloorsMax: hi, solitaireBuildings: true };
+  const T = inputs.targetFloorAreaRatio * zoneArea;
+  // der Kopf hängt nicht vom Zufall ab (Variation 0, eigener Strom): je Zone gemerkt, weitere Klicks rechnen nur den Rest (§7)
+  const key = JSON.stringify([headZone.map((p) => [Math.round(p.x * 10), Math.round(p.y * 10)]), frame, hi, inputs.firstFloorHeight, inputs.floorHeight, inputs.targetFloorAreaRatio, inputs.targetUnitDistribution, inputs.roof, inputs.plasticity, inputs.groundFloorUse, rules, global.blockPlanConfig, existing.map((e) => e.id), trees.length]);
+  let headRes = HEAD_CACHE.get(key);
+  if (headRes === undefined) {
+    // zuerst der Umriss nach den Fluchten der Spitze (Nutzer 14.12.2026: das Vieleck reagiert im Winkel auf Straßenfluchten und
+    // Grenzen), sonst das beste regelmäßige Vieleck
+    const fitted = headOutlines(lines, bis, side);
+    const ok = (r: ZoneResult | null) => !!r && !zoneViolations(r);
+    headRes = fitted.length
+      ? solitaireZone({ zone: headZone, genZone: headZone, inputs: headInputs, global, frame, rng: hrng, variation: 0, rules, existing, alignPolys, obstacles: [], trees, T: polygonArea(fitted[0]) * hi, gradRng, forms: 'polygon', maxBuilds: fitted.length, bare: true, polygons: fitted })
+      : null;
+    if (!ok(headRes))
+      headRes = solitaireZone({ zone: headZone, genZone: headZone, inputs: headInputs, global, frame, rng: hrng, variation: 0, rules, existing, alignPolys, obstacles: [], trees, T: 2 * T * (polygonArea(headZone) / zoneArea), gradRng, forms: 'polygon', maxBuilds: 1, bare: true });
+    if (HEAD_CACHE.size >= 16) HEAD_CACHE.delete(HEAD_CACHE.keys().next().value!);
+    HEAD_CACHE.set(key, headRes);
+  }
+  if (!headRes || zoneViolations(headRes)) return null;
+  headRes = structuredClone(headRes);
+  const heads = headRes.objects.filter((o): o is Building => o.type === 'building');
+  if (heads.length !== 1) return null;
+  const gHead = zoneGfa(headRes);
+  // Rest auf der ganzen Zone, der Kopf als stehendes Gebäude: sein Körper und seine Abstandsflächen bleiben frei (wie bei Nachbarn),
+  // der Rest nutzt auch die Fläche neben dem Kopf
+  const solid = buildingSolid(heads[0]);
+  if (!solid) return null;
+  const toLocal = (p: V): V => rotate(sub(p, frame.position), -frame.rotation);
+  const headLocal: SetbackBuilding = { id: `kopf-${heads[0].id}`, parts: solid.parts.map((q) => ({ ...q, quad: q.quad.map(toLocal) })) };
+  const restFar = Math.max(0.2, (T - gHead) / zoneArea);
+  // Rest mit eigenem Strom (unabhängig davon, ob der Kopf gemerkt war); mit Variation je Klick aus dem Strom der Zone
+  const restRng = createRng(variation > 0 ? Math.floor(rng.next() * 2 ** 31) : hashString(key));
+  // der Rest bleibt unter dem Kopf (Hochpunkt): höchstens ein Geschoss weniger
+  const { lo } = floorBounds(inputs);
+  const restMax = Math.max(lo, hi - 1);
+  const restInputs = { ...inputs, targetFloorAreaRatio: restFar, averageNumberOfFloorsMax: restMax, averageNumberOfFloorsMin: Math.min(inputs.averageNumberOfFloorsMin ?? lo, restMax) };
+  const headExtra: HeadExtra = { buildings: heads, unitAreas: headRes.head?.unitAreas ?? [], quads: headRes.head?.quads ?? [] };
+  const errOf = (g: number) => Math.abs(g - T) / Math.max(1, T);
+  // zuerst zwei frei stehende Winkelbauten (Referenz Nutzer 14.12.2026 Darmstadt: ein Schenkel in der Straßenflucht, Knick frei);
+  // treffen sie das Ziel ohne Verstoß, entfällt die Rechnung mit den übrigen Bauformen (ersetzen statt hinzufügen, §7)
+  let rest = wingRest(zone, restInputs, global, frame, restRng, rules, [...existing, headLocal], alignPolys, trees, T - gHead, gradRng, headExtra);
+  let wings = !!rest;
+  if (!rest || zoneViolations(rest) || errOf(gHead + zoneGfa(rest)) > HEAD_TARGET_SLACK) {
+    const rows = generateZoneCore(polyLocal, restInputs, global, frame, restRng, [...existing, headLocal], alignPolys, heightRefs, variation, gradRng, trees, undefined, headExtra);
+    const okRows = rows.ok && rows.objects.some((o) => o.type === 'building');
+    if (okRows && (!rest || zoneViolations(rest) > zoneViolations(rows) || errOf(gHead + zoneGfa(rows)) < errOf(gHead + zoneGfa(rest)))) {
+      rest = rows;
+      wings = false;
+    }
+  }
+  if (!rest || !rest.objects.some((o) => o.type === 'building')) return null;
+  const floors = (heads[0].detailing as { floors?: unknown[] }).floors?.length ?? hi;
+  return {
+    objects: [...headRes.objects, ...rest.objects],
+    // Meldungen des Rests zum Ziel beziehen sich auf seinen Anteil – ersetzt durch eine zur ganzen Zone
+    messages: [
+      { message: `Head building: a polygonal point house with ${floors} storeys marks the ${Math.round(ang)}° tip of the plot.` },
+      ...(wings ? [{ message: 'Behind it, free-standing corner buildings follow the street lines.' }] : []),
+      // Beschreibung des einzelnen Winkels und Ziel des Rests ersetzt; Stellplätze, Bäume, Höhen bleiben
+      ...rest.messages.filter((m) => !/target FAR|^Free-standing corner building|^One wing follows|^The corner building reaches a FAR/.test(m.message)),
+      ...(Math.abs(gHead + zoneGfa(rest) - T) / Math.max(1, T) > 0.03
+        ? [{ message: `With the head building the zone reaches a FAR of ${((gHead + zoneGfa(rest)) / zoneArea).toFixed(2)} (target ${inputs.targetFloorAreaRatio.toFixed(2)}).` }]
+        : []),
+    ],
+    ok: true,
+  };
+}
+
+/** Spitze einer Zone (Kopf, Dok. 121 K2): Scheitel, Schenkelrichtungen, Winkel, Mindestabstand der Kopfmitte, Straßen, Fluchten */
+interface Tip { apex: V; uA: V; uB: V; ang: number; c0: number; streets: number; lines: [V, V][] }
+
+/**
+ * Spitzen der Zone (< HEAD_MAX_DEG), spitz oder gekappt, und der Rand je Kante (Abstandsfläche der Tiefe d, an Straßen bis zur
+ * Straßenmitte). Für den Kopfpfad und die Rolle „Kopf“ der Ensemble-Suche.
+ */
+function zoneTips(zone: V[], rules: SetbackRules, d: number): { tips: Tip[]; side: (p: V, q: V) => number } {
+  const n = zone.length;
+  const P = (i: number) => zone[((i % n) + n) % n];
+  const angle = (i: number) => interiorAngle(P(i - 1), P(i), P(i + 1));
+  const onStreet = (p: V, q: V) => rules.enabled && streetHalfFor(p, q, rules.streets) > 0;
+  // Rand je Kante: Abstandsfläche des Kopfs, an Straßen nur bis zur Straßenmitte
+  const side = (p: V, q: V) => (rules.enabled ? Math.max(1, d - streetHalfFor(p, q, rules.streets)) : 3);
+  // Spitzen (Nutzer 14.12.2026: Darmstadt „Nordspitze“): eine spitze Ecke oder eine gekappte Spitze – kurze Kante, deren
+  // Nachbarkanten unter weniger als HEAD_MAX_DEG zusammenlaufen. Je Spitze: Scheitel (bei der gekappten der Schnittpunkt der
+  // Nachbarkanten), Richtungen der Schenkel, Mindestabstand der Kopfmitte vom Scheitel und Zahl der Straßenkanten.
+  /** `lines`: die Zonenkanten der Spitze in Umlaufrichtung (Schenkel, ggf. Kappe, Schenkel) – Fluchten für den Umriss des Kopfs */
+  const tips: Tip[] = [];
+  const centre = (ang: number, sA: number, sB: number) => (HEAD_RADIUS + Math.max(sA, sB)) / Math.sin((ang * Math.PI) / 360);
+  for (let i = 0; i < n; i++) {
+    const a = angle(i);
+    if (a > 1 && a < HEAD_MAX_DEG) {
+      const V0 = P(i);
+      tips.push({ apex: V0, uA: norm(sub(P(i - 1), V0)), uB: norm(sub(P(i + 1), V0)), ang: a, c0: centre(a, side(P(i - 1), V0), side(V0, P(i + 1))), streets: +onStreet(P(i - 1), V0) + +onStreet(V0, P(i + 1)), lines: [[P(i - 1), V0], [V0, P(i + 1)]] });
+    }
+    // gekappt: Kante i → i+1 kurz, beide Ecken stumpf, Nachbarkanten laufen zusammen
+    const a2 = angle(i + 1);
+    const conv = a + a2 - 180;
+    if (dist(P(i), P(i + 1)) <= HEAD_TRUNC_MAX && a > 90 && a2 > 90 && conv > 1 && conv < HEAD_MAX_DEG) {
+      const dA = norm(sub(P(i), P(i - 1))), dB = norm(sub(P(i + 2), P(i + 1)));
+      const den = dA.x * dB.y - dA.y * dB.x;
+      if (Math.abs(den) < 1e-6) continue;
+      const w = sub(P(i + 1), P(i - 1));
+      const apex = add(P(i - 1), mul(dA, (w.x * dB.y - w.y * dB.x) / den));
+      const uA = norm(sub(P(i - 1), apex)), uB = norm(sub(P(i + 2), apex));
+      const bis = norm(add(uA, uB));
+      const dTrunc = dot(sub(mul(add(P(i), P(i + 1)), 0.5), apex), bis);
+      if (dTrunc <= 0) continue;
+      const c0 = Math.max(centre(conv, side(P(i - 1), P(i)), side(P(i + 1), P(i + 2))), dTrunc + HEAD_RADIUS + side(P(i), P(i + 1)));
+      tips.push({ apex, uA, uB, ang: conv, c0, streets: +onStreet(P(i - 1), P(i)) + +onStreet(P(i), P(i + 1)) + +onStreet(P(i + 1), P(i + 2)), lines: [[P(i - 1), P(i)], [P(i), P(i + 1)], [P(i + 1), P(i + 2)]] });
+    }
+  }
+  tips.sort((x, y) => y.streets - x.streets || x.ang - y.ang);
+  return { tips, side };
+}
+
+/**
+ * Kein Kopf (Punkthaus), wenn Zeilen oder L-Winkel ausdrücklich gewählt sind, Punkthäuser aber nicht: die Wahl gilt. Ohne Wahl
+ * bzw. nur mit Bauformen, die eine Spitze nicht fassen (U, O – Darmstadt), entsteht der Kopf.
+ */
+function headExcluded(inputs: GenerateOnParcelInputs): boolean {
+  return !inputs.pointHouseBuildings && !!(inputs.slabBuildings || inputs.lShapedBuildings);
+}
+
+/** Zug der Winkel hinter dem Kopf zum Rand (Score-Gewicht, vgl. 3 × Zielabweichung) */
+const WING_EDGE_BIAS = 0.6;
+/** Anteil des ersten Winkels am Rest (Referenz: Eckwinkel 60 m Schenkel, Straßenwinkel 69 m) – der zweite braucht Platz */
+const WING_FIRST_SHARE = 0.42;
+/** so viele Grundrisse für den ersten Winkel (nur Kandidaten, neben denen der zweite Platz hat) */
+const WING_FIRST_TRIES = 3;
+/** der zweite Winkel muss den Rest so genau treffen können (Vorprüfung des ersten) */
+const WING_PAIR_ERR = 0.12;
+/** Zuschlag auf die Abstände zu den stehenden Häusern (m): der Knotenkeil und die Fassadenlage weichen vom Riegel der Auswahl ab */
+const WING_MARGIN = 0.5;
+
+/**
+ * Rest hinter dem Kopf als frei stehende Winkelbauten (Dok. 121 K2, Referenz Nutzer 14.12.2026): nacheinander zwei Winkel
+ * (solitaireZone 'wings': Schenkel an den Bezugsrichtungen – Straßen, Zonenkanten, Nachbarn), die schon gesetzten Häuser als
+ * stehende Gebäude mit ihren Abstandsflächen. Ziel des ersten: gut zwei Fünftel, des zweiten: der Rest. Der letzte plant
+ * Stellplätze und Bäume für alle. null, wenn kein Winkel ohne Verstoß passt.
+ */
+function wingRest(
+  zone: V[],
+  inputs: GenerateOnParcelInputs,
+  global: GlobalInputs,
+  frame: ZoneFrame,
+  rng: Rng,
+  rules: SetbackRules,
+  standing: SetbackBuilding[],
+  alignPolys: V[][],
+  trees: SolitaireTree[],
+  target: number,
+  gradRng: Rng | undefined,
+  head: HeadExtra,
+): ZoneResult | null {
+  const toLocal = (p: V): V => rotate(sub(p, frame.position), -frame.rotation);
+  // Abstandstiefe des Winkels bei den wenigsten Geschossen: höher geht nur, wenn die Prüfung danach frei bleibt (solitaireZone senkt sonst)
+  const { lo } = floorBounds(inputs);
+  const grow = rules.enabled ? setbackDepth(inputs.firstFloorHeight + (lo - 1) * inputs.floorHeight, rules) : 3;
+  // ein Winkel zu den stehenden Häusern: Hindernisse sind ihre Körper und Abstandsflächen, geweitet um die eigene Abstandsfläche des
+  // Winkels (die Flächen dürfen sich nicht überdecken)
+  // Körper und Abstandsflächen der stehenden Häuser: der Winkel hält mit seinem Körper und seinen Abstandsflächen (Tiefe grow) Abstand
+  const softOf = (polys: V[][]) => polys.filter((q) => insideOverlap(zone, q) > 0.5).map((q) => ({ q, g: grow + WING_MARGIN }));
+  const obstaclesOf = (stand: SetbackBuilding[]) =>
+    softOf([...stand.flatMap((e) => e.parts.map((q) => q.quad)), ...(rules.enabled ? setbackAreas(stand, rules).map((x) => x.polygon) : [])]);
+  const place = (stand: SetbackBuilding[], T: number, last: boolean, extra: HeadExtra | undefined, skip: number, builds: number, anchorDeg?: number, accept?: (comp: SolitaireComposition) => boolean) => {
+    const soft = obstaclesOf(stand);
+    const r = solitaireZone({ zone, genZone: zone, inputs, global, frame, rng, variation: 0, rules, existing: stand, alignPolys: [], obstacles: [], soft, trees, T, gradRng, forms: 'wings', maxBuilds: builds, skip, bare: !last, extra, edgeBias: WING_EDGE_BIAS, anchorDeg, accept });
+    if (!r || zoneViolations(r)) return null;
+    const bs = r.objects.filter((o): o is Building => o.type === 'building');
+    return bs.length ? { r, bs } : null;
+  };
+  const asStanding = (bs: Building[], tag: string): SetbackBuilding[] =>
+    bs.map((b) => buildingSolid(b)).filter((x): x is SetbackBuilding => !!x).map((so, i) => ({ id: `kopf-${tag}-${i}`, parts: so.parts.map((q) => ({ ...q, quad: q.quad.map(toLocal) })) }));
+  // Platz für den zweiten neben einem ersten (vor dessen Grundriss): Körper des ersten um seine eigene und die Abstandstiefe des
+  // zweiten geweitet; es muss ein Winkel bleiben, der den Rest bis auf WING_PAIR_ERR trifft
+  const depth = inputs.slabDepth > 0 ? inputs.slabDepth : 13;
+  const H = (n: number) => inputs.firstFloorHeight + Math.max(0, n - 1) * inputs.floorHeight;
+  const { hi } = floorBounds(inputs);
+  const baseObstacles = obstaclesOf(standing);
+  const roomFor = (comp: SolitaireComposition): boolean => {
+    const T2 = target - comp.floors * comp.area;
+    if (T2 <= 0) return false;
+    const d1 = rules.enabled ? setbackDepth(H(comp.floors), rules) : 3;
+    // Körper des ersten und die Abstandsflächen vor seinen Wänden (Tiefe d1, je Kante des Riegels nach außen)
+    const own = comp.bars.flatMap((q) => [q, ...wallRects(q, d1)]);
+    const soft = [...baseObstacles, ...softOf(own)];
+    // nur bei den wenigsten Geschossen (kleinster Rand, die meiste Fläche frei); die Geschosszahl bleibt beim Ziel offen – der Bau prüft
+    const second = solitaireComps({ genZone: zone, inputs, rules, alignPolys: [], obstacles: [], soft, trees, rng, variation: 0, forms: 'wings', edgeBias: WING_EDGE_BIAS, T: T2 }, lo, lo, depth);
+    return second.some((x) => Math.abs(Math.max(lo, Math.min(hi, Math.round(T2 / x.area))) * x.area - T2) / T2 <= WING_PAIR_ERR);
+  };
+  // Reihenfolge: zuerst der Winkel an der längsten Straße (Referenz: Schenkel in der Nordweststraße, Querschenkel nach innen), dann der
+  // Eckwinkel im verbleibenden Platz; passt das nicht, der beste Winkel zuerst
+  const longest = (rules.streets ?? []).filter((x) => x.half > 0).sort((p, q) => Math.hypot(q.b.x - q.a.x, q.b.y - q.a.y) - Math.hypot(p.b.x - p.a.x, p.b.y - p.a.y))[0];
+  const anchor = longest ? (((Math.atan2(longest.b.y - longest.a.y, longest.b.x - longest.a.x) * 180) / Math.PI) % 180 + 180) % 180 : undefined;
+  for (const [share, anchorDeg] of [...(anchor !== undefined ? [[0.5, anchor] as const] : []), [WING_FIRST_SHARE, undefined] as const]) {
+    const first = place(standing, target * share, false, undefined, 0, WING_FIRST_TRIES, anchorDeg, roomFor);
+    if (!first) continue;
+    const g1 = zoneGfa({ ...first.r, objects: first.bs });
+    const extra: HeadExtra = { buildings: [...head.buildings, ...first.bs], unitAreas: [...head.unitAreas, ...(first.r.head?.unitAreas ?? [])], quads: [...head.quads, ...(first.r.head?.quads ?? [])] };
+    const second = place([...standing, ...asStanding(first.bs, 'winkel')], target - g1, true, extra, 0, 4);
+    if (second) return { objects: [...first.r.objects, ...second.r.objects], messages: second.r.messages, ok: true };
+  }
+  return null;
+}
+
+/** Kompositionen des Solitärs je Geschosszahl lo…hi (Rand = Abstandsflächen-Tiefe dieser Geschosse, an Straßen bis zur Straßenmitte) */
+function solitaireComps(
+  c: Pick<Parameters<typeof solitaireZone>[0], 'genZone' | 'inputs' | 'rules' | 'alignPolys' | 'obstacles' | 'soft' | 'trees' | 'rng' | 'variation' | 'forms' | 'edgeBias' | 'anchorDeg' | 'T'>,
+  lo: number,
+  hi: number,
+  depth: number,
+  lichthof?: (f: number) => Parameters<typeof solitaireCompositions>[0]['lichthof'],
+): SolitaireComposition[] {
+  const { inputs, rules } = c;
+  const H = (n: number) => inputs.firstFloorHeight + Math.max(0, n - 1) * inputs.floorHeight;
+  const out: SolitaireComposition[] = [];
+  for (let f = lo; f <= hi; f++) {
+    const d0 = rules.enabled ? setbackDepth(H(f), rules) : 3;
+    const area = insetPolygonVar(c.genZone, (a, b) => Math.max(1, d0 - (rules.enabled ? streetHalfFor(a, b, rules.streets) : 0)));
+    if (!area || area.length < 3) continue;
+    out.push(
+      ...solitaireCompositions({
+        zone: c.genZone,
+        area,
+        depth,
+        target: c.T,
+        lo: f,
+        hi: f,
+        streets: (rules.streets ?? []).map((s) => ({ a: s.a, b: s.b })),
+        neighbours: c.alignPolys,
+        obstacles: c.obstacles,
+        soft: c.soft,
+        trees: c.trees,
+        rng: c.rng,
+        variation: c.variation,
+        minKnotDeg: rules.enabled ? rules.exemptAngleDeg : 75,
+        forms: c.forms,
+        edgeBias: c.edgeBias,
+        anchorDeg: c.anchorDeg,
+        ...(lichthof ? { lichthof: lichthof(f) } : {}),
+      }),
+    );
+  }
+  return out;
+}
+
+/** Rechtecke der Tiefe d vor den Kanten eines Vierecks (nach außen) – Abstandsflächen eines Riegels der Auswahl */
+function wallRects(q: V[], d: number): V[][] {
+  const ccw = signedArea(q) > 0 ? q : [...q].reverse();
+  return ccw.map((a, i) => {
+    const b = ccw[(i + 1) % ccw.length];
+    const e = sub(b, a);
+    const L = Math.hypot(e.x, e.y) || 1;
+    const o = { x: (e.y / L) * d, y: (-e.x / L) * d };
+    return [a, b, add(b, o), add(a, o)];
+  });
+}
+
+/** Grundfläche des Kopfs (m², je Geschoss), Faktoren in dieser Reihenfolge versucht – Darmstadt-Referenz: Fünfeck ≈ 430 m² */
+const HEAD_AREA = 430;
+const HEAD_SCALES = [1, 0.9, 1.1];
+
+/**
+ * Umriss des Kopfs nach den Fluchten der Spitze (Dok. 121 K2, Referenz Nutzer 14.12.2026 Darmstadt: Fünfeck, drei Kanten in den
+ * Fluchten der drei Straßen, Kanten 14–17 m, Innenwinkel 100–113°). Die vorderen Kanten laufen parallel zu den Zonenkanten der
+ * Spitze (`lines`, Umlaufrichtung); an einer spitzen Ecke ohne Kappe kommt eine Front quer zur Winkelhalbierenden dazu. Der übrige
+ * Umlauf verteilt sich gleichmäßig auf die hinteren Kanten (so viele, dass jede Drehung der mittleren vorderen gleicht), alle Kanten
+ * gleich lang bis auf die letzten zwei, die den Umriss schließen. Lage: an den um die Abstandsfläche eingerückten Schenkeln,
+ * hinter der eingerückten Kappe.
+ */
+function headOutlines(lines: [V, V][], bis: V, side: (a: V, b: V) => number): V[][] {
+  const dir = (l: [V, V]) => norm(sub(l[1], l[0]));
+  const angOf = (d: V) => Math.atan2(d.y, d.x);
+  const dirs = lines.map(dir);
+  if (dirs.length === 2) dirs.splice(1, 0, norm(add(dirs[0], dirs[1])));
+  const turn = (a: V, b: V) => {
+    let t = angOf(b) - angOf(a);
+    while (t <= 0) t += 2 * Math.PI;
+    while (t > 2 * Math.PI) t -= 2 * Math.PI;
+    return t;
+  };
+  const t1 = turn(dirs[0], dirs[1]), t2 = turn(dirs[1], dirs[2]);
+  const rest = 2 * Math.PI - t1 - t2;
+  if (rest <= 0) return [];
+  const turns = Math.max(3, Math.round(rest / ((t1 + t2) / 2)));
+  const step = rest / turns;
+  const all = [...dirs];
+  for (let k = 1; k < turns; k++) {
+    const a = angOf(dirs[2]) + k * step;
+    all.push({ x: Math.cos(a), y: Math.sin(a) });
+  }
+  // Längen: alle 1 bis auf die letzten zwei, die den Umriss schließen
+  const m = all.length;
+  let sx = 0, sy = 0;
+  for (let k = 0; k < m - 2; k++) { sx += all[k].x; sy += all[k].y; }
+  const u = all[m - 2], w = all[m - 1];
+  const det = u.x * w.y - u.y * w.x;
+  if (Math.abs(det) < 1e-9) return [];
+  const lu = (-sx * w.y + sy * w.x) / det, lw = (-u.x * sy + u.y * sx) / det;
+  if (!(lu > 0.5 && lu < 1.7 && lw > 0.5 && lw < 1.7)) return [];
+  const lens = [...new Array(m - 2).fill(1), lu, lw];
+  const unit: V[] = [{ x: 0, y: 0 }];
+  for (let k = 0; k < m - 1; k++) unit.push(add(unit[k], mul(all[k], lens[k])));
+  const a1 = polygonArea(unit);
+  // eingerückte Fluchten: Punkt auf der Linie und Innennormale (links der Umlaufrichtung)
+  const inset = lines.map((l) => {
+    const d = dir(l);
+    const nrm = { x: -d.y, y: d.x };
+    return { q: add(l[0], mul(nrm, side(l[0], l[1]))), nrm };
+  });
+  const out: V[][] = [];
+  for (const f of HEAD_SCALES) {
+    const L = Math.sqrt((HEAD_AREA * f) / a1);
+    const poly = unit.map((p) => mul(p, L));
+    // Kante 0 auf dem ersten Schenkel, Kante 2 auf dem letzten: zwei Gleichungen für die Verschiebung t
+    const A = inset[0], B = inset[inset.length - 1];
+    const pa = poly[0], pb = poly[2];
+    const ra = dot(sub(A.q, pa), A.nrm), rb = dot(sub(B.q, pb), B.nrm);
+    const dd = A.nrm.x * B.nrm.y - A.nrm.y * B.nrm.x;
+    if (Math.abs(dd) < 1e-9) continue;
+    let t = { x: (ra * B.nrm.y - rb * A.nrm.y) / dd, y: (A.nrm.x * rb - B.nrm.x * ra) / dd };
+    // hinter der eingerückten Kappe bleiben (sonst längs der Winkelhalbierenden zurück, die Schenkel weiten sich dorthin)
+    if (inset.length === 3) {
+      const C = inset[1];
+      const pen = Math.min(...poly.map((p) => dot(sub(add(p, t), C.q), C.nrm)));
+      const k = dot(bis, C.nrm);
+      if (pen < 0 && k > 1e-6) t = add(t, mul(bis, -pen / k));
+    }
+    const placed = ensureCCW(poly.map((p) => roundPt(add(p, t), 3)));
+    if (isCompactOutline(placed)) out.push(placed);
+  }
+  return out;
+}
+
 interface ZoneSide {
   /** 'wings': nur den frei stehenden Winkelbau rechnen (nach `wings`) und abbrechen */
   mode?: 'wings';
@@ -1267,6 +2151,7 @@ function generateZoneCore(
   /** geschützte Bestandsbäume (Zonenkoordinaten, Radius = Krone + 1,5 m) */
   trees: SolitaireTree[] = [],
   side?: ZoneSide,
+  headExtra?: HeadExtra,
 ): ZoneResult {
   const messages: ComputeMessage[] = [];
   const zone = cleanPolygon(ensureCCW(polyLocal));
@@ -1318,7 +2203,10 @@ function generateZoneCore(
     const c = clipPolygon(ensureCCW(zone), ensureCCW(poly));
     return c.length >= 3 && polygonArea(c) > 0.5;
   };
-  const areaObstacles = rules.enabled && existing.length ? setbackAreas(existing, rules).map((a) => a.polygon).filter(touches) : [];
+  // (Brandwände auf einer Kante, an der angebaut wird – Grenzbebauung bzw. Anbaukante, Dok. 121 K1 –, werfen keine Fläche)
+  const zonePlotL = { polygon: ensureCCW(zone) };
+  const fromBoundary = (a: SetbackArea) => (rules.boundaryBuilding ? areaOfBoundaryWall(a, zonePlotL) : !!rules.boundaryEdges?.length && areaOfBoundaryWall(a, zonePlotL, rules.boundaryEdges));
+  const areaObstacles = rules.enabled && existing.length ? setbackAreas(existing, rules).filter((a) => !fromBoundary(a)).map((a) => a.polygon).filter(touches) : [];
   // Bestandsbäume (DIN 18920) als Hindernisse: Schutzkreis als 12-Eck
   const treeObstacles = trees.map((t) => Array.from({ length: 12 }, (_, k) => ({ x: t.x + t.r * Math.cos((k * Math.PI) / 6), y: t.y + t.r * Math.sin((k * Math.PI) / 6) })));
   const reserved = inputs.reservedAreas ?? [];
@@ -1390,7 +2278,14 @@ function generateZoneCore(
   };
   let chosenTwin: ScoredLayout | null = null;
   let none = noneSelected;
-  let picked = choose(allowed, noneSelected);
+  const fromEnsemble = ensembleVariantPick ? ensembleLayout(ensembleVariantPick, cfg, inputs, north, depth.slab) : null;
+  ensembleComplex.clear();
+  fromEnsemble?.groups.forEach((g, i) => g >= 0 && ensembleComplex.set(String(i), `ensemble-${g}`));
+  // an den Kopf stoßende Häuser (und ihre Gruppe) gehören zum Komplex des Kopfs
+  const headGroups = new Set(ensembleHead ? [...ensembleHead.touch].map((i) => fromEnsemble?.groups[i] ?? -1).filter((g) => g >= 0) : []);
+  const toHead = (i: number) => !!ensembleHead && (ensembleHead.touch.has(i) || headGroups.has(fromEnsemble?.groups[i] ?? -1));
+  if (ensembleHead && fromEnsemble) fromEnsemble.layout.buildings.forEach((_, i) => toHead(i) && ensembleComplex.set(String(i), ensembleHead!.id));
+  let picked = fromEnsemble ? fromEnsemble.layout : choose(allowed, noneSelected);
   if (picked === 'empty' && !noneSelected) {
     const all = new Set<Shape>(['point', 'slab', 'L', 'U', 'O']);
     picked = choose(all, true);
@@ -1486,6 +2381,18 @@ function generateZoneCore(
   const toWorld = toWorldFn(frame);
   const courtyardHint = toWorld(centroid(genZone));
   const ids = best.buildings.map(() => rng.uuid());
+  if (fromEnsemble) {
+    // Komplex = Kennung des ersten Hauses der Gruppe (wie die Teile einer Zerlegung, complexId)
+    const firstOf = new Map<number, string>();
+    fromEnsemble.groups.forEach((g, i) => { if (g >= 0 && !firstOf.has(g)) firstOf.set(g, ids[i]); });
+    fromEnsemble.groups.forEach((g, i) => g >= 0 && ensembleComplex.set(ids[i], firstOf.get(g)!));
+    fromEnsemble.groups.forEach((g, i) => g >= 0 && ensembleComplex.set(String(i), firstOf.get(g)!));
+    fromEnsemble.layout.buildings.forEach((_, i) => {
+      if (!toHead(i)) return;
+      ensembleComplex.set(ids[i], ensembleHead!.id);
+      ensembleComplex.set(String(i), ensembleHead!.id);
+    });
+  }
   // height accent (Hochpunkt): per click with probability = strength; without variation only from strength 0.5 on
   const strength = Math.max(0, Math.min(1, inputs.heightAccent ?? 0));
   const explicitAccent = !!(inputs.accentFloors || inputs.accentDirection || inputs.accentPoint);
@@ -1528,7 +2435,7 @@ function generateZoneCore(
           } as Building),
         )
         .filter((x): x is SetbackBuilding => !!x)
-        .map((x) => (joinedByGarage(inputs) ? { ...x, group: 'garage' } : x)),
+        .map((x) => (withGroup(inputs, x))),
       plotW,
       rules,
       0.5,
@@ -1605,7 +2512,11 @@ function generateZoneCore(
     const counter = emptyCounter();
     return best.buildings.map((b, i) =>
       assembleBuilding({
-        ...((only ? only.has(i) : true) && level !== 'off' ? { properties: { isLocked: false, isVisible: true, plasticity: level, ...lodgingProps(inputs) } } : Object.keys(lodgingProps(inputs)).length ? { properties: { isLocked: false, isVisible: true, ...lodgingProps(inputs) } as Building['properties'] } : {}),
+        ...((only ? only.has(i) : true) && level !== 'off'
+          ? { properties: { isLocked: false, isVisible: true, plasticity: level, ...lodgingProps(inputs), ...(ensembleComplex.has(ids[i]) ? { complexId: ensembleComplex.get(ids[i]) } : {}) } as Building['properties'] }
+          : ensembleComplex.has(ids[i]) || Object.keys(lodgingProps(inputs)).length
+            ? { properties: { isLocked: false, isVisible: true, ...lodgingProps(inputs), ...(ensembleComplex.has(ids[i]) ? { complexId: ensembleComplex.get(ids[i]) } : {}) } as Building['properties'] }
+            : {}),
         id: ids[i],
         points: b.points.map(toWorld),
         width: b.width,
@@ -1646,7 +2557,7 @@ function generateZoneCore(
         assembled
           .map((a) => buildingSolid(a.building)!)
           .filter(Boolean)
-          .map((x) => (joinedByGarage(inputs) ? { ...x, group: 'garage' } : x)),
+          .map((x) => (withGroup(inputs, x))),
         plotW,
         rules,
         0.5,
@@ -1686,7 +2597,7 @@ function generateZoneCore(
         assembled
           .map((a) => buildingSolid(a.building)!)
           .filter(Boolean)
-          .map((x) => (joinedByGarage(inputs) ? { ...x, group: 'garage' } : x)),
+          .map((x) => (withGroup(inputs, x))),
         plotW,
         rules,
         0.5,
@@ -1738,7 +2649,7 @@ function generateZoneCore(
     const violations = () =>
       rules.enabled
         ? checkSetbacks(
-            mergeComplexes(assembled.map((a) => buildingSolid(a.building)!).filter(Boolean)).map((x) => (joinedByGarage(inputs) ? { ...x, group: 'garage' } : x)),
+            mergeComplexes(assembled.map((a) => buildingSolid(a.building)!).filter(Boolean)).map((x) => (withGroup(inputs, x))),
             plotW,
             rules,
             0.5,
@@ -1774,6 +2685,9 @@ function generateZoneCore(
     }
   }
   if (staggerKept) messages.push({ message: 'Section heights were staggered after the neighbouring buildings.' });
+  // Anbau an Brandwände (Dok. 121 K1): melden, wenn ein Gebäude wirklich an einer Anbaukante steht (Wand eines Teils darauf)
+  if (rules.boundaryEdges?.length && best.buildings.some((b) => b.parts.some((pt) => pt.quad.some((u, k) => edgeListed(u, pt.quad[(k + 1) % pt.quad.length], rules.boundaryEdges!, 0.35)))))
+    messages.push({ message: "Buildings join the neighbours' fire walls on the plot boundary." });
   {
     // high-rise limit (SächsBO § 2 (4) Nr. 1): flag sections whose top floor level exceeds 22 m
     const maxN = Math.max(0, ...blockFloors.flat());
@@ -1787,17 +2701,18 @@ function generateZoneCore(
   // parking: demand = units × parking ratio (planZoneParking)
   const blocked = planZoneParking({
     zone, zoneArea, frame, toWorld, inputs, global, rules, rng, objects, messages,
-    buildings: assembled.map((a) => a.building),
-    partQuads: best.buildings.flatMap((b) => b.parts.map((p) => p.quad)),
-    unitAreas: assembled.flatMap((a) => a.plans.flatMap((p) => p.units.map((u) => u.area))),
+    buildings: [...assembled.map((a) => a.building), ...(headExtra?.buildings ?? [])],
+    partQuads: [...best.buildings.flatMap((b) => b.parts.map((p) => p.quad)), ...(headExtra?.quads ?? [])],
+    unitAreas: [...assembled.flatMap((a) => a.plans.flatMap((p) => p.units.map((u) => u.area))), ...(headExtra?.unitAreas ?? [])],
     keepFree: treeObstacles,
-    standing: existing.flatMap((e) => e.parts.map((p) => p.quad)).filter((q) => insideOverlap(zone, q) > 0),
+    // der Kopf ist schon in partQuads (wie ein geplantes Gebäude), nicht noch einmal als Bestand
+    standing: existing.filter((e) => !headExtra || !e.id.startsWith('kopf-')).flatMap((e) => e.parts.map((p) => p.quad)).filter((q) => insideOverlap(zone, q) > 0),
   });
   // trees
-  const footprint = best.buildings.reduce((s, b) => s + b.perFloor, 0);
+  const footprint = best.buildings.reduce((s, b) => s + b.perFloor, 0) + (headExtra?.quads ?? []).reduce((s, q) => s + polygonArea(q), 0);
   const free = zoneArea - footprint;
   const count = Math.max(0, Math.floor(free / PLAN.treeAreaPerTree));
-  for (const p of placeTrees(zone, best.buildings, blocked, count, rng)) {
+  for (const p of placeTrees(zone, best.buildings, [...blocked, ...(headExtra?.quads ?? [])], count, rng)) {
     const t: Tree = {
       id: rng.uuid(),
       type: 'tree',
@@ -2258,6 +3173,24 @@ function solitaireZone(c: {
   gradRng?: Rng;
   /** 'polygon' = Bauform Solitär (nur Vielecke), 'wings' = frei stehender Winkelbau der Bauform L-Winkel (Nutzer 30.11.2026) */
   forms: 'polygon' | 'wings';
+  /** höchstens so viele Kompositionen durchrechnen (Grundriss je Komposition); Vorgabe 10, Kopf der Zone (K2) 1 */
+  maxBuilds?: number;
+  /** nur das Gebäude (Kopf der Zone, K2): ohne Stellplätze und Bäume, Wohnungen und Grundriss in `head` für den Rest */
+  bare?: boolean;
+  /** feste Vieleck-Umrisse (Zonenkoordinaten, in dieser Reihenfolge versucht) statt der regelmäßigen Vielecke – Kopf nach den Fluchten */
+  polygons?: V[][];
+  /** schon gesetzte Gebäude der Zone (Kopf, erster Winkel; K2), die Stellplätze und Bäume mitzählen */
+  extra?: HeadExtra;
+  /** Zug der Winkel zum Rand (solitaer.ts edgeBias) */
+  edgeBias?: number;
+  /** die besten so vielen Kompositionen überspringen (zweite Wahl, Winkel hinter dem Kopf) */
+  skip?: number;
+  /** nur Winkel mit einem Schenkel an dieser Flucht (solitaer.ts anchorDeg) */
+  anchorDeg?: number;
+  /** Flächen, von denen Körper und Abstandsflächen frei bleiben (solitaer.ts soft) */
+  soft?: { q: V[]; g: number }[];
+  /** Vorprüfung je Komposition vor dem Grundriss (zählt nicht zu maxBuilds) */
+  accept?: (comp: SolitaireComposition) => boolean;
 }): ZoneResult | null {
   const { inputs, rules, frame } = c;
   const { lo, hi } = floorBounds(inputs);
@@ -2272,35 +3205,24 @@ function solitaireZone(c: {
   const depth = nonRes
     ? lodgingS ? (inputs.slabDepth >= LODGING_DEPTH[0] && inputs.slabDepth <= LODGING_DEPTH[1] ? inputs.slabDepth : lodgingS.use === 'hotel' ? 16.5 : 15.5) : inputs.slabDepth >= 12 && inputs.slabDepth <= 20 ? inputs.slabDepth : 13.5
     : inputs.slabDepth > 0 ? inputs.slabDepth : 13;
-  const comps: ReturnType<typeof solitaireCompositions> = [];
-  for (let f = lo; f <= hi; f++) {
-    const d0 = rules.enabled ? setbackDepth(H(f), rules) : 3;
-    const area = insetPolygonVar(c.genZone, (a, b) => Math.max(1, d0 - (rules.enabled ? streetHalfFor(a, b, rules.streets) : 0)));
-    if (!area || area.length < 3) continue;
-    comps.push(
-      ...solitaireCompositions({
-        zone: c.genZone,
-        area,
-        depth,
-        target: c.T,
-        lo: f,
-        hi: f,
-        streets: (rules.streets ?? []).map((s) => ({ a: s.a, b: s.b })),
-        neighbours: c.alignPolys,
-        obstacles: c.obstacles,
-        trees: c.trees,
-        rng: c.rng,
-        variation: c.variation,
-        minKnotDeg: rules.enabled ? rules.exemptAngleDeg : 75,
-        forms: c.forms,
-        // gegenüberliegende Hofwände: zweimal die Abstandsflächentiefe dieser Höhe, mindestens 12 m
-        ...(nonRes ? { lichthof: { courtMin: Math.max(12, rules.enabled ? 2 * setbackDepth(H(f), rules) : 0.8 * H(f)),
-          // Hochhaus (oberster Fußboden > 22 m): auch der massive Turm mit Zentralkern K8 (Büro: Ring 8,10–12,15 m, Kern ≤ 32,4 m;
-          // Hotel/Wohnheim: Zimmer + Flur, Kern 12,1–26 m)
-          ...(f >= 2 && H(f - 1) > 22 ? { tower: lodgingS ? { min: 2 * (lodgingS.use === 'hotel' ? 9.15 : 8.75) + 12.1, max: 16, ring: lodgingS.use === 'hotel' ? 9.15 : 8.75 } : { min: 32.4, max: 32.4, ring: 12.15 } } : {}) } } : {}),
-      }),
-    );
-  }
+  const comps: ReturnType<typeof solitaireCompositions> = (c.polygons ?? []).map((polygon, i) => ({
+    kind: 'vieleck' as const,
+    corners: polygon.length,
+    fan4: true,
+    footprint: { type: 'polygon' as const, polygon },
+    bars: [polygon],
+    area: polygonArea(polygon),
+    floors: hi,
+    dirs: [0, 0] as [number, number],
+    sources: ['zone', 'zone'] as [string, string],
+    score: i,
+  }));
+  // Lichthof je Geschosszahl (wt/nutzungen): gegenüberliegende Hofwände zweimal die Abstandsflächentiefe dieser Höhe, mindestens 12 m;
+  // Hochhaus (oberster Fußboden > 22 m) auch der massive Turm mit Zentralkern K8
+  if (!c.polygons) comps.push(...solitaireComps(c, lo, hi, depth, nonRes ? (f) => ({ courtMin: Math.max(12, rules.enabled ? 2 * setbackDepth(H(f), rules) : 0.8 * H(f)),
+            // Hochhaus (oberster Fußboden > 22 m): auch der massive Turm mit Zentralkern K8 (Büro: Ring 8,10–12,15 m, Kern ≤ 32,4 m;
+            // Hotel/Wohnheim: Zimmer + Flur, Kern 12,1–26 m)
+            ...(f >= 2 && H(f - 1) > 22 ? { tower: lodgingS ? { min: 2 * (lodgingS.use === 'hotel' ? 9.15 : 8.75) + 12.1, max: 16, ring: lodgingS.use === 'hotel' ? 9.15 : 8.75 } : { min: 32.4, max: 32.4, ring: 12.15 } } : {}) }) : undefined));
   comps.sort((x, y) => x.score - y.score);
   if (!comps.length) return null;
   // ausdrücklich gewünschter Hochpunkt bzw. deutlicher Höhenverlauf braucht Flügel (das Vieleck hat eine Höhe): Flügel-Kompositionen
@@ -2359,7 +3281,12 @@ function solitaireZone(c: {
     rules.enabled ? checkSetbacks(mergeComplexes(bs.map((b) => buildingSolid(b)!).filter(Boolean)), plotW, rules, 0.5, existingW).violations : 0;
   const gfaOf = (bs: Building[]) => bs.reduce((s, b) => s + (buildingTotals(b).gfa ?? 0), 0);
   let best: { bs: Building[]; comp: (typeof comps)[number]; viol: number; err: number; floors: number } | null = null;
-  for (const comp of comps.slice(0, 10)) {
+  let tried = 0;
+  for (const comp of comps.slice(c.skip ?? 0)) {
+    if (tried >= (c.maxBuilds ?? 10)) break;
+    // vorab (ohne Grundriss) verworfen: z. B. der erste Winkel, neben dem der zweite keinen Platz mehr fände
+    if (c.accept && !c.accept(comp)) continue;
+    tried++;
     const id = c.rng.uuid();
     let f = comp.floors;
     // plastische Fassade nur, wenn ihre Sprünge keine zusätzlichen Abstandsflächen-Verstöße erzeugen (wie bei den übrigen Bauformen)
@@ -2425,6 +3352,7 @@ function solitaireZone(c: {
     const living = floors.filter((f) => !f.functionId || f.functionId === 'apartments').length;
     return fan ? Array.from({ length: living }, () => fan.units.map((u) => u.netArea)).flat() : [];
   });
+  if (c.bare) return { objects, messages, ok: true, head: { unitAreas, quads: best.comp.bars } };
   const parkBlocked = planZoneParking({
     zone: c.zone,
     zoneArea: polygonArea(c.zone),
@@ -2436,15 +3364,15 @@ function solitaireZone(c: {
     rng: c.rng,
     objects,
     messages,
-    buildings: best.bs,
-    partQuads: best.comp.bars,
-    unitAreas,
+    buildings: [...best.bs, ...(c.extra?.buildings ?? [])],
+    partQuads: [...best.comp.bars, ...(c.extra?.quads ?? [])],
+    unitAreas: [...unitAreas, ...(c.extra?.unitAreas ?? [])],
     keepFree: c.trees.map((t) => Array.from({ length: 12 }, (_, k) => ({ x: t.x + t.r * Math.cos((k * Math.PI) / 6), y: t.y + t.r * Math.sin((k * Math.PI) / 6) }))),
-    standing: c.existing.flatMap((e) => e.parts.map((p) => p.quad)).filter((q) => insideOverlap(c.zone, q) > 0),
+    standing: c.existing.filter((e) => !e.id.startsWith('kopf-')).flatMap((e) => e.parts.map((p) => p.quad)).filter((q) => insideOverlap(c.zone, q) > 0),
   });
   // Bäume auf der freien Fläche wie bei den übrigen Bauformen
-  const parts = best.comp.bars.map((quad) => ({ quad, dir: { x: 1, y: 0 } }));
-  const footprint = best.comp.area;
+  const parts = [...best.comp.bars, ...(c.extra?.quads ?? [])].map((quad) => ({ quad, dir: { x: 1, y: 0 } }));
+  const footprint = best.comp.area + (c.extra?.quads ?? []).reduce((s, q) => s + polygonArea(q), 0);
   const count = Math.max(0, Math.floor((polygonArea(c.zone) - footprint) / PLAN.treeAreaPerTree));
   const blocked = [...parkBlocked, ...c.trees.map((t) => Array.from({ length: 8 }, (_, k) => ({ x: t.x + t.r * Math.cos((k * Math.PI) / 4), y: t.y + t.r * Math.sin((k * Math.PI) / 4) })))];
   for (const p of placeTrees(c.zone, [{ parts } as unknown as LayoutBuilding], blocked, count, c.rng))
@@ -2599,6 +3527,11 @@ function generateOnParcelInner(req: GenerateOnParcelRequest): ComputeResult {
   const toLocal = (p: V): V => rotate(sub(p, frame.position), -frame.rotation);
   const localContext = (req.contextBuildings ?? []).map((c) => ({ id: c.id, polygon: c.polygon.map(toLocal), height: c.height }));
   const existing = contextSolids(localContext, [poly]);
+  // Kanten lesen (Dok. 121 K0): Nachbarhäuser mit Brandwand auf der Grenze → dort anbauen (K1, Vorgabe; einmal je Zone)
+  if (inputs.setbackRules?.enabled && !inputs.setbackRules.boundaryBuilding && existing.length) {
+    const fw = firewallEdges(poly, inputs.setbackRules.streets, existing);
+    if (fw.length) inputs.setbackRules = { ...inputs.setbackRules, boundaryEdges: fw.map(({ a, b }) => ({ a, b })) };
+  }
   // gezeichnete Parkplätze (Nutzer 01.12.2026): bleiben stehen und werden wie Hindernisse freigehalten
   inputs.reservedAreas = (req.plotraObjects ?? [])
     .filter((o): o is Parking => o.type === 'parking' && (o as Parking).properties?.drawn === true && o.properties?.isVisible !== false && (o as Parking).footprint?.type === 'polygon')
@@ -2617,6 +3550,16 @@ function generateOnParcelInner(req: GenerateOnParcelRequest): ComputeResult {
   const alignSolids = contextSolids(localContext, [poly], 100);
   const alignPolys = alignSolids.map((e) => e.parts[0].quad);
   const heightRefs = alignSolids.map((e) => ({ polygon: e.parts[0].quad, height: e.parts[0].height }));
+  // Dominante im Umkreis (Dok. 121 A3): nur die Höhe, über einen Begrenzungsrahmen um die Zone
+  let farMaxHeight = 0;
+  {
+    let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+    for (const q of poly) {
+      bx0 = Math.min(bx0, q.x); by0 = Math.min(by0, q.y); bx1 = Math.max(bx1, q.x); by1 = Math.max(by1, q.y);
+    }
+    for (const c of localContext)
+      if (c.height > farMaxHeight && c.polygon.some((q) => q.x > bx0 - DOMINANT_RADIUS && q.x < bx1 + DOMINANT_RADIUS && q.y > by0 - DOMINANT_RADIUS && q.y < by1 + DOMINANT_RADIUS)) farMaxHeight = c.height;
+  }
   // Bestandsbäume (Dok. 69 Schritt 2): ohne den geschätzten Füllwald, nur nahe der Zone
   const trees: SolitaireTree[] =
     inputs.protectTrees === false
@@ -2638,7 +3581,7 @@ function generateOnParcelInner(req: GenerateOnParcelRequest): ComputeResult {
     const messages: ComputeMessage[] = [];
     let any = false;
     for (const p of parts) {
-      const r = generateZone(p, scaled, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees);
+      const r = generateZone(p, scaled, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees, farMaxHeight);
       if (r.ok) any = true;
       objects.push(...r.objects);
       for (const m of r.messages) if (!messages.some((x) => x.message === m.message)) messages.push(m);
@@ -2646,7 +3589,7 @@ function generateOnParcelInner(req: GenerateOnParcelRequest): ComputeResult {
     if (any) return { plotraObjects: objects, messages: messages.filter((m) => m.message !== TOO_SMALL_MESSAGE), success: true };
     return { plotraObjects: [], messages: [{ message: TOO_SMALL_MESSAGE }], success: false };
   }
-  const r = generateZone(poly, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees);
+  const r = generateZone(poly, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees, farMaxHeight);
   return { plotraObjects: r.objects, messages: r.messages, success: r.ok };
 }
 

@@ -6019,6 +6019,12 @@ const dict: Record<string, string> = {
   'Halls, car parks and plant buildings keep their drawn outline as one volume.': 'Naves, aparcamientos y edificios técnicos conservan su contorno dibujado como un solo volumen.',
   'spaces (count)': 'plazas',
   'areas (count)': 'espacios',
-  "Office point house: four office units around the core. All units of a floor are edited together in the plan editor; moving a partition wall changes both units.": "Edificio de oficinas compacto: cuatro unidades de oficina alrededor del núcleo. Todas las unidades de una planta se editan juntas en el editor de planos; mover un tabique modifica ambas unidades."
+  "Office point house: four office units around the core. All units of a floor are edited together in the plan editor; moving a partition wall changes both units.": "Edificio de oficinas compacto: cuatro unidades de oficina alrededor del núcleo. Todas las unidades de una planta se editan juntas en el editor de planos; mover un tabique modifica ambas unidades.",
+  "Buildings join the neighbours' fire walls on the plot boundary.": "Los edificios se adosan a los muros cortafuegos de los vecinos en el lindero.",
+  "Head building: a polygonal point house with {f} storeys marks the {a}° tip of the plot.": 'Edificio de cabecera: una torre poligonal de {f} plantas marca la punta de {a}° de la parcela.',
+  "With the head building the zone reaches a FAR of {g} (target {t}).": 'Con el edificio de cabecera la zona alcanza un índice de edificabilidad de {g} (objetivo {t}).',
+  "Behind it, free-standing corner buildings follow the street lines.": 'Detrás, edificios en ángulo exentos siguen las alineaciones de las calles.',
+  "Urban design variant": 'Variante urbanística',
+  "Lays out the zone as an urban composition: perimeter block, corner buildings and courtyards along the streets. Each click shows the next composition.": 'Ordena la zona como composición urbana: manzana perimetral, edificios en ángulo y patios a lo largo de las calles. Cada clic muestra la siguiente composición.',
 };
 export default dict;

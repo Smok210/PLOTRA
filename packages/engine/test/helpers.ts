@@ -70,6 +70,9 @@ export function buildingQuads(b: Building): V[][] {
 
 /** footprint pieces as drawn (mitred at oblique corners, like the web outline) */
 export function buildingOutline(b: Building): V[][] {
+  // Vieleck (Kopf an der Spitze, Dok. 121 K2): der Umriss selbst
+  const poly = (b.footprint as { type: string; polygon?: V[] }).polygon;
+  if (b.footprint.type === 'polygon' && poly) return [poly.map((p) => add(b.transformation.position, rotate(p, b.transformation.rotation)))];
   const fp = b.footprint as PolylineFootprint;
   const pts = fp.points.map((p) => add(b.transformation.position, rotate(p, b.transformation.rotation)));
   const closed = pts.length > 3 && Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y) < 0.05;

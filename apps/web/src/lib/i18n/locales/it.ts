@@ -6019,6 +6019,12 @@ const dict: Record<string, string> = {
   'Halls, car parks and plant buildings keep their drawn outline as one volume.': 'Capannoni, autosilo ed edifici tecnici mantengono il contorno disegnato come un unico volume.',
   'spaces (count)': 'posti auto',
   'areas (count)': 'locali',
-  "Office point house: four office units around the core. All units of a floor are edited together in the plan editor; moving a partition wall changes both units.": "Edificio per uffici compatto: quattro unità ufficio attorno al nucleo. Tutte le unità di un piano si modificano insieme nell’editor della pianta; spostare una parete divisoria modifica entrambe le unità."
+  "Office point house: four office units around the core. All units of a floor are edited together in the plan editor; moving a partition wall changes both units.": "Edificio per uffici compatto: quattro unità ufficio attorno al nucleo. Tutte le unità di un piano si modificano insieme nell’editor della pianta; spostare una parete divisoria modifica entrambe le unità.",
+  "Buildings join the neighbours' fire walls on the plot boundary.": "Gli edifici si addossano ai muri tagliafuoco dei vicini sul confine del lotto.",
+  "Head building: a polygonal point house with {f} storeys marks the {a}° tip of the plot.": 'Edificio di testata: una torre poligonale di {f} piani segna la punta di {a}° del lotto.',
+  "With the head building the zone reaches a FAR of {g} (target {t}).": "Con l'edificio di testata la zona raggiunge un indice di {g} (obiettivo {t}).",
+  "Behind it, free-standing corner buildings follow the street lines.": 'Dietro, edifici ad angolo isolati seguono gli allineamenti stradali.',
+  "Urban design variant": 'Variante urbanistica',
+  "Lays out the zone as an urban composition: perimeter block, corner buildings and courtyards along the streets. Each click shows the next composition.": 'Dispone la zona come composizione urbana: isolato a corte, edifici ad angolo e cortili lungo le strade. Ogni clic mostra la composizione successiva.',
 };
 export default dict;

@@ -579,6 +579,8 @@ export interface GenerateOnParcelInputs {
   openings?: boolean;
   /** Bauform „Solitär“ (Dok. 69 Schritt 2): ein frei stehender Einzelbaukörper beliebiger Form – Vieleck/Rundbau oder freie Form aus zwei Flügeln */
   solitaireBuildings?: boolean;
+  /** Städtebauliche Variante (Dok. 121 E4): ab 1 die n-te Komposition der Ensemble-Suche statt der üblichen Anordnung */
+  ensembleVariant?: number;
   /** Typologie nach Dichte (Planimetric „Auto typology FAR“): Bauformen aus der Ziel-GFZ (lib/workspace/typologyByDensity.ts); nur App */
   autoTypology?: boolean;
   /** Bestandsbäume schützen (Krone + 1,50 m frei, DIN 18920); Standard an */

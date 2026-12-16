@@ -6019,6 +6019,12 @@ const dict: Record<string, string> = {
   'Halls, car parks and plant buildings keep their drawn outline as one volume.': 'Hallar, parkeringshus och teknikbyggnader behåller sin ritade kontur som en volym.',
   'spaces (count)': 'platser',
   'areas (count)': 'rum',
-  "Office point house: four office units around the core. All units of a floor are edited together in the plan editor; moving a partition wall changes both units.": "Kompakt kontorshus: fyra kontorsenheter runt kärnan. Alla enheter på ett plan redigeras tillsammans i planeditorn; en flyttad skiljevägg ändrar båda enheterna."
+  "Office point house: four office units around the core. All units of a floor are edited together in the plan editor; moving a partition wall changes both units.": "Kompakt kontorshus: fyra kontorsenheter runt kärnan. Alla enheter på ett plan redigeras tillsammans i planeditorn; en flyttad skiljevägg ändrar båda enheterna.",
+  "Buildings join the neighbours' fire walls on the plot boundary.": "Byggnaderna byggs mot grannarnas brandväggar i tomtgränsen.",
+  "Head building: a polygonal point house with {f} storeys marks the {a}° tip of the plot.": 'Huvudbyggnad: ett månghörnigt punkthus med {f} våningar markerar tomtens spets på {a}°.',
+  "With the head building the zone reaches a FAR of {g} (target {t}).": 'Med huvudbyggnaden når zonen ett exploateringstal på {g} (mål {t}).',
+  "Behind it, free-standing corner buildings follow the street lines.": 'Bakom följer fristående vinkelhus gatornas linjer.',
+  "Urban design variant": 'Stadsbyggnadsvariant',
+  "Lays out the zone as an urban composition: perimeter block, corner buildings and courtyards along the streets. Each click shows the next composition.": 'Ordnar zonen som en stadsbyggnadskomposition: kvartersrand, vinkelhus och gårdar längs gatorna. Varje klick visar nästa komposition.',
 };
 export default dict;

@@ -11,6 +11,7 @@
  *   none  – free corner
  * Runs of joined sides become slab (1 side), L (2), U (≥3) or O (closed ring) buildings.
  */
+import { siteBound, siteStats, siteTerms } from './siteRules.js';
 import { PLAN } from './defaults.js';
 import { officeSpec } from './office.js';
 import {
@@ -258,10 +259,37 @@ export function buildingInside(b: LayoutBuilding, zone: V[], obstacles: V[][] = 
   if (!outline.every((p) => polygonInside(p.quad, zone, 0.1))) return false;
   // Obstacles (setback areas and footprints of existing neighbour buildings reaching into the zone); the new
   // building keeps its own setback depth (`clearance`) from them, so the areas do not overlap either
+  // Begrenzungsrechteck-Vorfilter (Dok. 121 §7): Hindernisse weiter als `clearance` vom Teil brauchen weder Schnitt noch Abstand
   return (
     !obstacles.length ||
-    b.parts.every((p) => obstacles.every((o) => clippedArea(o, p.quad) <= 0.5 && (clearance <= 0 || polygonDistance(p.quad, o) >= clearance - 0.05)))
+    b.parts.every((p) => {
+      const pb = boxOf(p.quad);
+      return obstacles.every((o) => {
+        const ob = obstacleBox(o);
+        if (ob.minX > pb.maxX + clearance || ob.maxX < pb.minX - clearance || ob.minY > pb.maxY + clearance || ob.maxY < pb.minY - clearance) return true;
+        return clippedArea(o, p.quad) <= 0.5 && (clearance <= 0 || polygonDistance(p.quad, o) >= clearance - 0.05);
+      });
+    })
   );
+}
+
+type Box = { minX: number; minY: number; maxX: number; maxY: number };
+function boxOf(q: V[]): Box {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const p of q) {
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.y > maxY) maxY = p.y;
+  }
+  return { minX, minY, maxX, maxY };
+}
+/** Hindernisse sind feste Polygone je Zone: Rechteck einmal je Polygon */
+const OBSTACLE_BOX = new WeakMap<V[], Box>();
+function obstacleBox(o: V[]): Box {
+  let b = OBSTACLE_BOX.get(o);
+  if (!b) OBSTACLE_BOX.set(o, (b = boxOf(o)));
+  return b;
 }
 
 /** area of polygon `subject` inside the convex quad `clip` */
@@ -779,7 +807,7 @@ export function cornerCapZones(zoneIn: V[], w: number, gaps: Gaps = DEFAULT_GAPS
 }
 
 /** Teil des Polygons mit dot(x − p, n) ≥ s (Sutherland–Hodgman an einer Geraden). */
-function clipHalfPlane(poly: V[], p: V, nrm: V, s: number): V[] | null {
+export function clipHalfPlane(poly: V[], p: V, nrm: V, s: number): V[] | null {
   const f = (q: V) => dot(sub(q, p), nrm) - s;
   const res: V[] = [];
   for (let i = 0; i < poly.length; i++) {
@@ -865,10 +893,11 @@ function buildTopology(ctx: ZoneCtx, t: Topology, opts: CandidateOptions): Layou
       for (const s of r.sides) if (ctx.angles[s] < 60 || ctx.angles[s] > 120) return null;
       // courtyard
       for (let i = 0; i < n; i++) if (dist(rg[i], rg[(i + 1) % n]) < w + (ctx.gaps.courtyard ?? ctx.gaps.facing)) return null;
+      // Lage vor der Segmentierung prüfen (die Teile hängen nur von den Punkten ab; Hindernisse verwerfen sonst erst danach)
+      if (!buildingInside(makeBuilding('O', [...rg, rg[0]], true, w, []), ctx.zone, ctx.obstacles, ctx.clearance)) return null;
       const blocks = segmentCached(ctx, rg, true, w, opts);
       if (!blocks) return null;
       const b = makeBuilding('O', [...rg, rg[0]], true, w, blocks);
-      if (!buildingInside(b, ctx.zone, ctx.obstacles, ctx.clearance)) return null;
       buildings.push(b);
       continue;
     }
@@ -893,10 +922,10 @@ function buildTopology(ctx: ZoneCtx, t: Topology, opts: CandidateOptions): Layou
       const s = r.sides[i];
       if (dist(rg[s], rg[(s + 1) % n]) < w + (ctx.gaps.courtyard ?? ctx.gaps.facing)) return null;
     }
+    if (!buildingInside(makeBuilding(r.shape, pts, false, w, []), ctx.zone, ctx.obstacles, ctx.clearance)) return null;
     const blocks = segmentCached(ctx, pts, false, w, opts);
     if (!blocks) return null;
     const b = makeBuilding(r.shape, pts, false, w, blocks);
-    if (!buildingInside(b, ctx.zone, ctx.obstacles, ctx.clearance)) return null;
     buildings.push(b);
   }
   for (const p of points) if (p) buildings.push(p);
@@ -1160,6 +1189,11 @@ function scorePass(
   let best: ScoredLayout[] = [];
   let bestScore = Infinity;
   const all: ScoredLayout[] = collect ?? [];
+  // Lageglieder (Dok. 121 §11.4, S1) mit Schranke: erst alle ohne sie bewerten; nur wer damit höchstens um die Summe ihrer
+  // Gewichte hinter dem besten liegt, bekommt sie gerechnet – die übrigen können nicht mehr gewinnen und erhalten die Schranke
+  const W = siteBound();
+  const pre: { l: Layout; floors: number[]; gfa: number; score: number }[] = [];
+  let bestPre = Infinity;
   for (const l of layouts) {
     const per = l.buildings.map((b) => b.perFloor);
     const floors = assignFloors(per, T, lo, hi);
@@ -1182,6 +1216,18 @@ function scorePass(
         score += coverageTerm(inputs, avgF, scr, lo, hi);
     }
     if (noneSelected) score -= 0.02 * (new Set(l.buildings.map((b) => b.shape)).size - 1);
+    pre.push({ l, floors, gfa, score });
+    if (score < bestPre) bestPre = score;
+  }
+  for (const { l, floors, gfa, score: s0 } of pre) {
+    let score = s0;
+    if (W > 0) {
+      if (s0 <= bestPre + W + 1e-9) score += siteTerms(l.buildings, floors);
+      else {
+        score += W;
+        siteStats.skipped++;
+      }
+    }
     score = Math.round(score * 1e6) / 1e6;
     if (variation > 0 || collect) all.push({ ...l, floors, gfa, score });
     if (score < bestScore - 1e-9) {

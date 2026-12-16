@@ -197,6 +197,9 @@ const SERVER_PATTERNS: [RegExp, string, string[]][] = [
   [/^Solitaire as a kinked block of two wings at (\d+)°, (\d+) storeys\.$/, 'Solitaire as a kinked block of two wings at {n}°, {f} storeys.', ['n', 'f']],
   [/^Solitaire as a polygon with (\d+) corners, (\d+) storeys, units around a central core\.$/, 'Solitaire as a polygon with {n} corners, {f} storeys, units around a central core.', ['n', 'f']],
   [/^Solitaire as a round building, (\d+) storeys, units around a central core\.$/, 'Solitaire as a round building, {f} storeys, units around a central core.', ['f']],
+  // Kopf an der spitzen Ecke (Dok. 121 K2)
+  [/^Head building: a polygonal point house with (\d+) storeys marks the (\d+)° tip of the plot\.$/, 'Head building: a polygonal point house with {f} storeys marks the {a}° tip of the plot.', ['f', 'a']],
+  [/^With the head building the zone reaches a FAR of ([\d.]+) \(target ([\d.]+)\)\.$/, 'With the head building the zone reaches a FAR of {g} (target {t}).', ['g', 't']],
   [/^Solitaire as an obtuse corner of two wings at (\d+)°, (\d+) storeys, core in the wedge\.$/, 'Solitaire as an obtuse corner of two wings at {n}°, {f} storeys, core in the wedge.', ['n', 'f']],
   [/^Solitaire as a cube with a light court, (\d+) storeys\.$/, 'Solitaire as a cube with a light court, {f} storeys.', ['f']],
   [/^Solitaire as a high-rise with a central core, (\d+) storeys\.$/, 'Solitaire as a high-rise with a central core, {f} storeys.', ['f']],

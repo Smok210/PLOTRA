@@ -302,11 +302,15 @@ describe('G – rotation and irregular polygons', () => {
     expect(allInside(s)).toBe(true);
   });
   it('G2 triangle → slabs along the longest edges', () => {
-    const r = run([
-      { x: -40, y: -30 },
-      { x: 40, y: -30 },
-      { x: 0, y: 40 },
-    ]);
+    // Zeilen gewählt: ohne Wahl stünde an der spitzen Ecke ein Kopf (Dok. 121 K2, kopf.test.ts)
+    const r = run(
+      [
+        { x: -40, y: -30 },
+        { x: 40, y: -30 },
+        { x: 0, y: 40 },
+      ],
+      { slabBuildings: true },
+    );
     commonChecks(r);
     expect(Math.abs(r.far - 3)).toBeLessThanOrEqual(0.4);
     for (const b of r.buildings) expect((b.footprint as PolylineFootprint).points.length).toBeLessThanOrEqual(3);

@@ -332,8 +332,9 @@ describe('Abstandsflächen der Umgebungsbebauung', () => {
 
   it('the generator keeps the neighbours\' areas free', () => {
     const zone = { ...makeZone(rect(80, 50)), properties: { ...makeZone(rect(80, 50)).properties, streetHalfWidths: [7.5, 0, 0, 0] } };
-    // neighbour west of the zone (zone spans x −40…40), 30 m high, directly at the boundary
-    const ctx = [{ id: 'n', polygon: [{ x: -55, y: -20 }, { x: -40, y: -20 }, { x: -40, y: 20 }, { x: -55, y: 20 }], height: 30 }];
+    // neighbour west of the zone (zone spans x −40…40), 30 m high, 2 m from the boundary (directly on it it would be a
+    // fire wall to build against, Dok. 121 K1 – anbau.test.ts)
+    const ctx = [{ id: 'n', polygon: [{ x: -57, y: -20 }, { x: -42, y: -20 }, { x: -42, y: 20 }, { x: -57, y: 20 }], height: 30 }];
     const r = generateOnParcel({ generativeZone: zone, inputs: { setbackRules: { enabled: true }, targetFloorAreaRatio: 1.5 }, plotraObjects: [], contextBuildings: ctx });
     const blds = r.plotraObjects.filter((o) => o.type === 'building');
     expect(blds.length).toBeGreaterThan(0);

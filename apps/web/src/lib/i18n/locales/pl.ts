@@ -6019,6 +6019,12 @@ const dict: Record<string, string> = {
   'Halls, car parks and plant buildings keep their drawn outline as one volume.': 'Hale, parkingi wielopoziomowe i budynki techniczne zachowują narysowany obrys jako jedną bryłę.',
   'spaces (count)': 'miejsca',
   'areas (count)': 'pomieszczenia',
-  "Office point house: four office units around the core. All units of a floor are edited together in the plan editor; moving a partition wall changes both units.": "Zwarty budynek biurowy: cztery jednostki biurowe wokół trzonu. Wszystkie jednostki kondygnacji edytuje się razem w edytorze rzutu; przesunięcie ściany działowej zmienia obie jednostki."
+  "Office point house: four office units around the core. All units of a floor are edited together in the plan editor; moving a partition wall changes both units.": "Zwarty budynek biurowy: cztery jednostki biurowe wokół trzonu. Wszystkie jednostki kondygnacji edytuje się razem w edytorze rzutu; przesunięcie ściany działowej zmienia obie jednostki.",
+  "Buildings join the neighbours' fire walls on the plot boundary.": "Budynki dobudowano do ścian oddzielenia przeciwpożarowego sąsiadów na granicy działki.",
+  "Head building: a polygonal point house with {f} storeys marks the {a}° tip of the plot.": 'Budynek narożny: wielokątny punktowiec o {f} kondygnacjach wyznacza ostry narożnik działki ({a}°).',
+  "With the head building the zone reaches a FAR of {g} (target {t}).": 'Z budynkiem narożnym strefa osiąga wskaźnik {g} (cel {t}).',
+  "Behind it, free-standing corner buildings follow the street lines.": 'Za nim wolnostojące budynki narożne podążają za liniami ulic.',
+  "Urban design variant": 'Wariant urbanistyczny',
+  "Lays out the zone as an urban composition: perimeter block, corner buildings and courtyards along the streets. Each click shows the next composition.": 'Układa strefę jako kompozycję urbanistyczną: zabudowa obrzeżna, budynki narożne i dziedzińce wzdłuż ulic. Każde kliknięcie pokazuje kolejną kompozycję.',
 };
 export default dict;

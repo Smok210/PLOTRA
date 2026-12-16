@@ -12,6 +12,7 @@
  * a monopitch roof reaches Hw + D. Not modelled: Baulast, 16 m privilege, Gewerbegebiete, dormers, sloped terrain,
  * the § 6 Abs. 5 relief for GK 1/2.
  */
+import polygonClipping from 'polygon-clipping';
 import { add, centroid, clipPolygon, dist, dot, ensureCCW, mul, norm, perp, pointInPolygon, polygonArea, sub, type V } from './geometry.js';
 import { profileHeightAt, profileRise, roofChain, roofProfile } from './roofProfile.js';
 import type { Roof } from './types.js';
@@ -75,6 +76,12 @@ export interface SetbackRules {
    * line (firewall). Per zone: `zone.properties.boundaryBuilding`; the generator passes it here.
    */
   boundaryBuilding?: boolean;
+  /**
+   * Anbaukanten (Dok. 121 K1, Nutzer 14.12.2026: Vorgabe): Nachbarkanten, an denen ein Nachbarhaus mit seiner Brandwand auf der
+   * Grenze steht (`firewallEdges`). Dort gilt die Grenzbebauung wie mit `boundaryBuilding`, aber nur für diese Kanten.
+   * Koordinaten wie das geprüfte Grundstück (im Generator zonenlokal).
+   */
+  boundaryEdges?: { a: V; b: V }[];
   /**
    * Feste Tiefe je Gebäudeklasse statt factor · H (MV § 6 Abs. 5 LBauO M-V: GK 1–3 3 m, GK 4 4 m, GK 5 5 m). Die
    * Gebäudeklasse wird aus der Wandhöhe geschätzt (gkOfWallHeight, ANNAHME: Fußboden oberstes Geschoss = H − 3,00 m).
@@ -401,13 +408,15 @@ export interface SetbackPlot {
   streets?: { a: V; b: V; half: number }[];
   /** Grenzbebauung allowed on the neighbour edges of this plot (see SetbackRules.boundaryBuilding) */
   boundaryBuilding?: boolean;
+  /** Grenzbebauung nur an diesen Nachbarkanten (Anbau an Brandwände, see SetbackRules.boundaryEdges) */
+  boundaryEdges?: { a: V; b: V }[];
 }
 
 /**
  * Does the wall a→b (of a setback area) stand on a neighbour edge (no street) of the plot, facing across it?
  * Both wall ends within `tol` of the same edge, parallel, the area (outward normal `n`) lying outside the plot.
  */
-export function wallOnNeighbourEdge(a: V, b: V, n: V, plot: SetbackPlot, tol = 0.35): boolean {
+export function wallOnNeighbourEdge(a: V, b: V, n: V, plot: SetbackPlot, tol = 0.35, only?: readonly { a: V; b: V }[]): boolean {
   if (dist(a, b) < 1) return false;
   const P = plot.polygon;
   for (let i = 0; i < P.length; i++) {
@@ -415,6 +424,7 @@ export function wallOnNeighbourEdge(a: V, b: V, n: V, plot: SetbackPlot, tol = 0
     const q = P[(i + 1) % P.length];
     const L = dist(p, q);
     if (L < 1) continue;
+    if (only && !edgeListed(p, q, only)) continue;
     const d = norm(sub(q, p));
     const off = (v: V) => Math.abs(dot(sub(v, p), { x: -d.y, y: d.x }));
     const along = (v: V) => dot(sub(v, p), d);
@@ -426,6 +436,75 @@ export function wallOnNeighbourEdge(a: V, b: V, n: V, plot: SetbackPlot, tol = 0
     return !pointInPolygon(mid, P);
   }
   return false;
+}
+
+/** liegt die Kante p→q auf einer der gelisteten Kanten (beide Enden höchstens `tol` von deren Gerade, innerhalb ihrer Länge)? */
+export function edgeListed(p: V, q: V, list: readonly { a: V; b: V }[], tol = 0.1): boolean {
+  return list.some((e) => {
+    const L = dist(e.a, e.b);
+    if (L < 1e-6) return false;
+    const d = norm(sub(e.b, e.a));
+    const off = (v: V) => Math.abs(dot(sub(v, e.a), { x: -d.y, y: d.x }));
+    const al = (v: V) => dot(sub(v, e.a), d);
+    return off(p) <= tol && off(q) <= tol && Math.min(al(p), al(q)) >= -tol && Math.max(al(p), al(q)) <= L + tol;
+  });
+}
+
+/** Anteil einer Nachbarkante, den Brandwände abdecken müssen, damit an ihr angebaut wird (Dok. 121 K1) */
+export const FIREWALL_EDGE_SHARE = 0.5;
+/** Abstand einer Nachbarwand von der Grenze, bis zu dem sie als Brandwand auf der Grenze gilt (m) */
+export const FIREWALL_TOL_M = 1.0;
+/**
+ * Anbaukanten eines Grundstücks (Dok. 121 K0/K1): Nachbarkanten (keine Straße), an denen Wände bestehender Nachbarhäuser auf der
+ * Grenze stehen – parallel (≤ 10°), beide Enden höchstens FIREWALL_TOL_M von der Kante, zusammen mindestens FIREWALL_EDGE_SHARE
+ * der Kantenlänge (Stücke ab 2 m). Einmal je Grundstück; Vorfilter über Begrenzungsrechtecke.
+ */
+export function firewallEdges(polygon: V[], streets: SetbackRules['streets'], existing: readonly SetbackBuilding[], share = FIREWALL_EDGE_SHARE): { a: V; b: V; share: number; height: number }[] {
+  const P = ensureCCW(polygon);
+  const parts = existing.flatMap((e) => e.parts.filter((x) => x.quad.length >= 2 && x.height > 0.5 && (x.base ?? 0) < 0.5));
+  if (!parts.length) return [];
+  const box = parts.map((x) => {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const v of x.quad) { x0 = Math.min(x0, v.x); y0 = Math.min(y0, v.y); x1 = Math.max(x1, v.x); y1 = Math.max(y1, v.y); }
+    return { x0, y0, x1, y1 };
+  });
+  const cosPar = Math.cos((10 * Math.PI) / 180);
+  const out: { a: V; b: V; share: number; height: number }[] = [];
+  for (let i = 0; i < P.length; i++) {
+    const p = P[i], q = P[(i + 1) % P.length];
+    const L = dist(p, q);
+    if (L < 2 || streetHalfFor(p, q, streets) > 0) continue;
+    const d = norm(sub(q, p));
+    const nrm = { x: -d.y, y: d.x };
+    const ex0 = Math.min(p.x, q.x) - FIREWALL_TOL_M, ex1 = Math.max(p.x, q.x) + FIREWALL_TOL_M;
+    const ey0 = Math.min(p.y, q.y) - FIREWALL_TOL_M, ey1 = Math.max(p.y, q.y) + FIREWALL_TOL_M;
+    const iv: [number, number][] = [];
+    let hMax = 0;
+    for (let k = 0; k < parts.length; k++) {
+      const bx = box[k];
+      if (bx.x1 < ex0 || bx.x0 > ex1 || bx.y1 < ey0 || bx.y0 > ey1) continue;
+      const Q = parts[k].quad;
+      for (let j = 0; j < Q.length; j++) {
+        const u = Q[j], v = Q[(j + 1) % Q.length];
+        const l = dist(u, v);
+        if (l < 2 || Math.abs(dot(sub(v, u), d)) / l < cosPar) continue;
+        if (Math.abs(dot(sub(u, p), nrm)) > FIREWALL_TOL_M || Math.abs(dot(sub(v, p), nrm)) > FIREWALL_TOL_M) continue;
+        const s0 = Math.max(0, Math.min(dot(sub(u, p), d), dot(sub(v, p), d)));
+        const s1 = Math.min(L, Math.max(dot(sub(u, p), d), dot(sub(v, p), d)));
+        if (s1 - s0 >= 2) { iv.push([s0, s1]); hMax = Math.max(hMax, parts[k].height); }
+      }
+    }
+    if (!iv.length) continue;
+    iv.sort((x, y) => x[0] - y[0]);
+    let cover = 0, c0 = iv[0][0], c1 = iv[0][1];
+    for (const [s0, s1] of iv.slice(1)) {
+      if (s0 <= c1 + 0.5) c1 = Math.max(c1, s1);
+      else { cover += c1 - c0; c0 = s0; c1 = s1; }
+    }
+    cover += c1 - c0;
+    if (cover >= share * L) out.push({ a: p, b: q, share: Math.round((cover / L) * 100) / 100, height: hMax });
+  }
+  return out;
 }
 
 /** Strips in front of the street edges (outside the plot, depth = half street width). */
@@ -542,7 +621,14 @@ function outsideArea(rect: V[], plot: SetbackPlot): number {
 }
 
 /** A neighbour's area whose wall lies on a neighbour edge of `plot` and points into it (firewall on the boundary). */
-function onEdgeInto(e: SetbackArea, plot: SetbackPlot, tol = 0.8): boolean {
+/**
+ * Fläche einer Nachbarwand, die auf einer Kante des Grundstücks steht, an der angebaut werden darf (Grenzbebauung bzw.
+ * Anbaukante, `only`): sie fällt für dieses Grundstück weg
+ */
+export function areaOfBoundaryWall(e: SetbackArea, plot: SetbackPlot, only?: readonly { a: V; b: V }[]): boolean {
+  return onEdgeInto(e, plot, 0.8, only);
+}
+function onEdgeInto(e: SetbackArea, plot: SetbackPlot, tol = 0.8, only?: readonly { a: V; b: V }[]): boolean {
   const a = e.polygon[0];
   const b = e.polygon[1];
   if (dist(a, b) < 1) return false;
@@ -552,6 +638,7 @@ function onEdgeInto(e: SetbackArea, plot: SetbackPlot, tol = 0.8): boolean {
     const q = P[(i + 1) % P.length];
     const L = dist(p, q);
     if (L < 1) continue;
+    if (only && !edgeListed(p, q, only)) continue;
     const d = norm(sub(q, p));
     const off = (v: V) => Math.abs(dot(sub(v, p), { x: -d.y, y: d.x }));
     if (off(a) > tol || off(b) > tol) continue;
@@ -607,6 +694,10 @@ export function checkSetbacks(
   const areas: SetbackArea[] = [];
   const groupOf = new Map(buildings.map((b) => [b.id, b.group ?? b.id]));
   const sameBuilding = (x: string, y: string) => x === y || (groupOf.get(x) ?? x) === (groupOf.get(y) ?? y);
+  // Teile eines Gebäudekomplexes (complex, ohne mergeComplexes übergeben) gelten wie Flügel desselben Gebäudes
+  // auch Bestand mit Komplex (Kopf einer Ensemble-Variante, an den neue Arme stoßen, 15.12.2026)
+  const complexOf = new Map([...buildings, ...existing.filter((b) => b.complex)].map((b) => [b.id, b.complex ?? b.id]));
+  const oneBody = (x: string, y: string) => x === y || (complexOf.has(x) && complexOf.get(x) === complexOf.get(y));
   const cosExempt = Math.cos((rules.exemptAngleDeg * Math.PI) / 180);
   const plots = new Map<string, SetbackPlot | null>();
   const plotFor = (id: string) => {
@@ -617,13 +708,27 @@ export function checkSetbacks(
     }
     return plots.get(id)!;
   };
+  const edgesOf = (p: SetbackPlot | null) => p?.boundaryEdges ?? rules.boundaryEdges;
   for (const a of all) {
     const pl = plotFor(a.buildingId);
-    if (boundaryOk(pl) && wallOnNeighbourEdge(a.polygon[0], a.polygon[1], a.normal, pl!)) {
+    const be = edgesOf(pl);
+    if (pl && (boundaryOk(pl) ? wallOnNeighbourEdge(a.polygon[0], a.polygon[1], a.normal, pl) : !!be?.length && wallOnNeighbourEdge(a.polygon[0], a.polygon[1], a.normal, pl, 0.35, be))) {
       a.notes = ['boundary'];
       exempt.push(a);
     } else areas.push(a);
   }
+  // Brandwand im Komplex: eine Wand, vor der (0,5 m) ein anderer Teil desselben Komplexes steht, ist innen
+  const bodies = [...buildings, ...existing.filter((b) => b.complex)];
+  if (buildings.some((b) => b.complex))
+    for (let i = areas.length - 1; i >= 0; i--) {
+      const a = areas[i];
+      const m = add(mul(add(a.polygon[0], a.polygon[1]), 0.5), mul(a.normal, 0.5));
+      if (bodies.some((b) => oneBody(b.id, a.buildingId) && b.parts.some((p) => pointInPolygon(m, p.quad)))) {
+        a.notes = ['boundary'];
+        exempt.push(a);
+        areas.splice(i, 1);
+      }
+    }
   for (const a of areas) {
     const plotCCW = plotFor(a.buildingId);
     if (plotCCW) {
@@ -647,7 +752,7 @@ export function checkSetbacks(
       for (const p of b.parts) {
         // own building: only parts the wall does not belong to and that lie in front of it; ein Vorbau steht in der Fläche
         // seiner Außenwand – geprüft wird das eigene Gebäude erst vor seiner Vorderseite
-        const ov = overlapArea(b.id === a.buildingId && a.ownCheck ? a.ownCheck : a.polygon, p.quad);
+        const ov = overlapArea(oneBody(b.id, a.buildingId) && a.ownCheck ? a.ownCheck : a.polygon, p.quad);
         if (ov > tolArea) {
           // with the switch: wings of the same building (or of its group) may stand in its own areas (courtyards)
           if (rules.overlapSameBuilding && sameBuilding(b.id, a.buildingId)) continue;
@@ -656,7 +761,7 @@ export function checkSetbacks(
           if (b.id === a.buildingId && (a.base ?? 0) > 0.01 && p.height <= (a.base ?? 0) + 0.01) continue;
           if (b.id === a.buildingId && (p.base ?? 0) > 0.01) continue;
           if (sameBuilding(b.id, a.buildingId) && (a.wallLength ?? Infinity) <= STEP_WALL) continue;
-          if (b.id === a.buildingId) {
+          if (oneBody(b.id, a.buildingId)) {
             // a wing of the same building standing in front of the wall (e.g. courtyard opposite wall)
             const wallDir = norm(sub(a.polygon[1], a.polygon[0]));
             const partDir = norm(sub(p.quad[1], p.quad[0]));
@@ -675,13 +780,13 @@ export function checkSetbacks(
       if (rules.overlapSameBuilding && sameBuilding(A.buildingId, B.buildingId)) continue;
       // Sprungwände der Plastizität (Loggienleibungen, Vorsprünge) gegeneinander und gegen die Fassaden desselben Gebäudes
       if (sameBuilding(A.buildingId, B.buildingId) && Math.min(A.wallLength ?? Infinity, B.wallLength ?? Infinity) <= STEP_WALL) continue;
-      if (A.buildingId === B.buildingId) {
+      if (oneBody(A.buildingId, B.buildingId)) {
         // Geschossstapel (Dok. 68): Flächen übereinanderliegender Wände desselben Gebäudes sind keine Hofsituation
         if ((A.base ?? 0) > 0.01 || (B.base ?? 0) > 0.01) continue;
-        // walls at > 75° to each other may overlap (inner corners); parallel walls (courtyards) may not
-        const da = norm(sub(A.polygon[1], A.polygon[0]));
-        const db = norm(sub(B.polygon[1], B.polygon[0]));
-        if (Math.abs(dot(da, db)) < cosExempt) continue;
+        // walls at > 75° to each other may overlap (inner corners); parallel walls (courtyards) may not. Maßgeblich ist der
+        // Öffnungswinkel zwischen den Wänden (180° − Winkel der Außennormalen, HBO § 6 Abs. 3): stumpfe Innenecken (Knick 160°,
+        // Kopf 139°) sind ebenso zulässig wie rechte – unzulässig nur Wände, die sich unter höchstens 75° gegenüberstehen
+        if (dot(A.normal, B.normal) > -cosExempt) continue;
         // walls of the same façade line pointing the same way never overlap meaningfully
         if (dot(A.normal, B.normal) > 0.9) continue;
       }
@@ -699,16 +804,27 @@ export function checkSetbacks(
   if (existing.length) {
     const plotsUsed = [...new Set(buildings.map((b) => plotFor(b.id)).filter((p): p is SetbackPlot => !!p))];
     // Grenzbebauung: a neighbour's wall on our neighbour edge (firewall) throws no area onto our plot
-    const onOurBoundary = (e: SetbackArea) => plotsUsed.some((p) => boundaryOk(p) && onEdgeInto(e, p));
+    const onOurBoundary = (e: SetbackArea) => plotsUsed.some((p) => (boundaryOk(p) ? onEdgeInto(e, p) : !!edgesOf(p)?.length && onEdgeInto(e, p, 0.8, edgesOf(p))));
+    // Brandwand des Bestands an einen Teil seines Komplexes (Kopf mit Armen): innen
+    const innerWall = (e: SetbackArea) => {
+      if (!complexOf.has(e.buildingId)) return false;
+      const m = add(mul(add(e.polygon[0], e.polygon[1]), 0.5), mul(e.normal, 0.5));
+      return buildings.some((b) => oneBody(b.id, e.buildingId) && b.parts.some((p) => pointInPolygon(m, p.quad)));
+    };
     context = setbackAreas(existing, rules).filter(
       (e) =>
         !onOurBoundary(e) &&
+        !innerWall(e) &&
         (plotsUsed.some((p) => overlapArea(e.polygon, p.polygon) > tolArea) ||
           areas.some((a) => overlapArea(a.polygon, e.polygon) > tolArea) ||
           buildings.some((b) => b.parts.some((p) => overlapArea(e.polygon, p.quad) > tolArea))),
     );
     for (const e of context) {
       for (const a of areas) {
+        if (oneBody(a.buildingId, e.buildingId)) {
+          // Wände desselben Komplexes über Eck (> 75°) dürfen sich überdecken
+          if (dot(a.normal, e.normal) > -cosExempt) continue;
+        }
         const ov = overlapArea(a.polygon, e.polygon);
         if (ov > tolArea) {
           for (const X of [a, e]) if (!X.issues.includes('overlap')) X.issues.push('overlap');
@@ -718,6 +834,7 @@ export function checkSetbacks(
       }
       for (const b of buildings)
         for (const p of b.parts) {
+          if (oneBody(b.id, e.buildingId) && Math.abs(dot(norm(sub(e.polygon[1], e.polygon[0])), norm(sub(p.quad[1], p.quad[0])))) < cosExempt) continue;
           const ov = overlapArea(e.polygon, p.quad);
           if (ov > tolArea) {
             if (!e.issues.includes('building')) e.issues.push('building');
@@ -865,6 +982,30 @@ export function floorsForDepth(depth: number, rules: SetbackRules, first: number
  * Inset with an individual distance per edge (edges of the CCW polygon), mitred. Returns null when an edge collapses
  * or flips – callers then fall back to a uniform inset.
  */
+/**
+ * Rückfall zu insetPolygonVar für Flächen, deren Einzug zerfällt (Fahnengrundstück: der schmale Zugang verschwindet): die Zone ohne
+ * die Randstreifen je Kante (Tiefe wie depthOf), das größte Stück (15.12.2026)
+ */
+export function insetPolygonClip(polyIn: V[], depthOf: (a: V, b: V) => number): V[] | null {
+  const P = ensureCCW(polyIn);
+  const n = P.length;
+  if (n < 3) return null;
+  const ring = (pp: V[]) => [...pp.map((v) => [v.x, v.y] as [number, number]), [pp[0].x, pp[0].y] as [number, number]];
+  const strips = P.map((a, i) => {
+    const b = P[(i + 1) % n];
+    const d = norm(sub(b, a));
+    const o = mul({ x: -d.y, y: d.x }, depthOf(a, b));
+    return [ring([a, b, add(b, o), add(a, o)])];
+  });
+  try {
+    const res = polygonClipping.difference([ring(P)], ...strips);
+    const big = res.map((pg) => pg[0].slice(0, -1).map(([x, y]) => ({ x, y }))).sort((u, v) => polygonArea(v) - polygonArea(u))[0];
+    return big && big.length >= 3 && polygonArea(big) > 1 ? ensureCCW(big) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function insetPolygonVar(polyIn: V[], depthOf: (a: V, b: V) => number): V[] | null {
   const P = ensureCCW(polyIn);
   const n = P.length;

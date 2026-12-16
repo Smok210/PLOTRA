@@ -17,6 +17,8 @@ export { computeStatistics, buildingTotals, useBreakdown } from './statistics.js
 export * from './uses.js';
 export * from './lodging.js';
 export * from './office.js';
+export { SITE_RULES, GROUP_FACTORS, rampOf, siteContext, siteSpace, siteTerms, withSite, describeSiteContext, siteStats, type SiteContext, type SiteRule } from './siteRules.js';
+export { setSiteContextSink, setEnsembleSink } from './generate.js';
 export { mitreWarp, hasMitre, type Mitre } from './mitre.js';
 export { polygonToLine } from './polygonLine.js';
 export { stackOps, stackParts, hasStack, floorOutlines, footprintOutline, stackAdjustedMeshes, stackedSimpleTotals, type StackOp, type StackPart, type Compass } from './stack.js';
@@ -87,3 +89,4 @@ export * from './halls.js';
 export * from './zoning.js';
 export * from './officeRooms.js';
 export * from './programPlan.js';
+export { ensembleRoles, ensembleSearch, asSiteBuilding, type Ensemble, type EnsembleHouse, type EnsembleResult, type Role } from './ensemble.js';

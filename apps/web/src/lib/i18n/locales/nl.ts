@@ -6019,6 +6019,12 @@ const dict: Record<string, string> = {
   'Halls, car parks and plant buildings keep their drawn outline as one volume.': 'Hallen, parkeergarages en technische gebouwen behouden hun getekende omtrek als één volume.',
   'spaces (count)': 'parkeerplaatsen',
   'areas (count)': 'ruimten',
-  "Office point house: four office units around the core. All units of a floor are edited together in the plan editor; moving a partition wall changes both units.": "Compact kantoorgebouw: vier kantooreenheden rond de kern. Alle eenheden van een verdieping worden samen in de plattegrondeditor bewerkt; een verplaatste scheidingswand verandert beide eenheden."
+  "Office point house: four office units around the core. All units of a floor are edited together in the plan editor; moving a partition wall changes both units.": "Compact kantoorgebouw: vier kantooreenheden rond de kern. Alle eenheden van een verdieping worden samen in de plattegrondeditor bewerkt; een verplaatste scheidingswand verandert beide eenheden.",
+  "Buildings join the neighbours' fire walls on the plot boundary.": "De gebouwen sluiten aan op de brandmuren van de buren op de perceelgrens.",
+  "Head building: a polygonal point house with {f} storeys marks the {a}° tip of the plot.": 'Kopgebouw: een veelhoekig punthuis met {f} bouwlagen markeert de punt van {a}° van het perceel.',
+  "With the head building the zone reaches a FAR of {g} (target {t}).": 'Met het kopgebouw haalt de zone een FSI van {g} (doel {t}).',
+  "Behind it, free-standing corner buildings follow the street lines.": 'Daarachter volgen vrijstaande hoekgebouwen de rooilijnen van de straten.',
+  "Urban design variant": 'Stedenbouwkundige variant',
+  "Lays out the zone as an urban composition: perimeter block, corner buildings and courtyards along the streets. Each click shows the next composition.": 'Deelt de zone in als stedenbouwkundige compositie: gesloten bouwblok, hoekgebouwen en hoven langs de straten. Elke klik toont de volgende compositie.',
 };
 export default dict;
