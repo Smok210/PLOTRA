@@ -655,6 +655,42 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
         }
       }
       rooms[ri]!.workplaces = wp;
+      // Lücken zwischen den Gruppen (Nutzer 16.12.2026: „Möblierung bei Open Space verbessern“): der Abstand für 8 m² je Platz lässt
+      // gut 3 m quer über die Zone leer – dort im Wechsel Stauraum (Regale Rücken an Rücken), Besprechungstisch, Sitzgruppe, Fokusboxen
+      {
+        const occ = DESK_D + MOVE_D;
+        const vTop = Math.min(f.D - 1.0, pairOnly ? 0.6 + DESK_W + 0.6 : rows ? 0.6 + rows * (2 * DESK_W + 0.8) - 0.2 : f.D - 1.0);
+        const kinds = ['storage', 'meeting', 'lounge', 'focus'] as const;
+        let gk = osSpecial;
+        const taken = (u: number) => furniture.some((m) => m.type !== 'schreibtisch' && m.type !== 'stuhl' && pointInRing(m.at, q) && Math.abs(dot(sub(m.at, f.a), f.ex) - u) < 1.2 && dot(sub(m.at, f.a), f.n) < vTop);
+        const fits = (u0: number, u1: number, v0: number, v1: number) => [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].every(([uu, vv]) => pointInRing(at(f, uu!, vv!), q));
+        const centres = groups.filter((uc) => uc - occ >= 0.05);
+        const gaps: number[] = [];
+        for (let k = 0; k + 1 < centres.length; k++) gaps.push((centres[k]! + centres[k + 1]!) / 2);
+        // nach der letzten Gruppe bis zur Stirn
+        const last = centres[centres.length - 1];
+        if (last !== undefined && f.L - (last + occ) >= 2.6) gaps.push((last + occ + f.L) / 2);
+        for (const um of gaps) {
+          const free = centres.reduce((m, uc) => Math.min(m, Math.abs(uc - um) - occ), Infinity);
+          if (free < 1.1 || taken(um)) continue;
+          const span = vTop - 0.6;
+          for (let t = 0; t < kinds.length; t++) {
+            const kind = kinds[(gk + t) % kinds.length]!;
+            const half = kind === 'lounge' ? 1.2 : kind === 'focus' ? 0.6 : kind === 'meeting' ? 0.45 : 0.45;
+            const lenV = kind === 'lounge' ? 2.4 : kind === 'focus' ? 2.5 : kind === 'meeting' ? 1.8 : Math.min(2.4, span);
+            // Stauraum und Tisch brauchen 0,75 m Gang je Seite, Sitzgruppe und Boxen stehen frei mit 0,3 m
+            if (free < half + (kind === 'storage' || kind === 'meeting' ? 0.75 : 0.3) || span < lenV) continue;
+            const vc = 0.6 + span / 2;
+            if (!fits(um - half, um + half, vc - lenV / 2, vc + lenV / 2)) continue;
+            if (kind === 'storage') for (const sgn of [-1, 1] as const) put('regal', um, vc + (sgn * lenV) / 4 - (sgn * lenV) / 4, mul(f.ex, sgn), lenV, 0.45);
+            else if (kind === 'meeting') put('konferenztisch', um - 0.45, vc, f.ex, 1.8, 0.9);
+            else if (kind === 'lounge') put('sitzgruppe', um - 1.2, vc, f.ex, 2.4, 2.4);
+            else for (const o of [-0.65, 0.65]) put('fokusbox', um - 0.6, vc + o, f.ex, 1.2, 1.2);
+            gk = (gk + t + 1) % kinds.length;
+            break;
+          }
+        }
+      }
       // Türen zur Mittelzone bzw. zum Flur: je angefangene 12 m Rückwand eine, dort wo dahinter eine Zone liegt (nicht der Kern)
       const nDoors = Math.max(1, Math.ceil(f.L / 12));
       for (let j = 0; j < nDoors; j++) {
@@ -1627,7 +1663,8 @@ export function officeBlockLayouts(meshDatas: readonly MeshLike[], floor: number
     const trade = tradeUseOf(meshDatas, floor, bi);
     const lay = officeFloorLayout(own.zones, own.cores, OFFICE_GRID, neighbours, undefined, axes, own.sanitary, trade ? { '*': 'open' } : fitOut, centre, floorSanitary, floor === 0 && bi === blocks[0], hh, own.lifts);
     if (trade) tradeFitOut(lay, trade);
-    if (own.columns.length) lay.columns = own.columns;
+    if (own.columns.length) lay.columns = columnsOutOfCorridors(own.columns, lay.rooms);
+    openPlanWalls(lay);
     // Fuge zum Flur eines Abschnitts mit höherer Nummer (dieser Abschnitt zeichnet die Wand): Rauchschutztür über die Flurbreite,
     // sonst endete der Flur an einer Wand (Zentralkern K8: Ringflur über die Abschnittsfuge)
     if (central)
@@ -2391,3 +2428,59 @@ function fillCells(out: Map<number, OfficeLayout>): void {
     }
 }
 
+const segDistance = (p: V, a: V, b: V): number => {
+  const d = sub(b, a), L2 = dot(d, d) || 1;
+  const t = Math.max(0, Math.min(1, dot(sub(p, a), d) / L2));
+  return len(sub(p, add(a, mul(d, t))));
+};
+
+/**
+ * Stützen nicht mitten im Flur (Nutzer 16.12.2026: „Hier stehen Stützen in den Fluren“): liegt die Mitte einer Stütze mehr als 0,3 m
+ * innerhalb eines Flurs, rückt sie senkrecht auf die nächste Flurkante – sie steht dann in der Flurwand. Weiter als 1,0 m wird nicht
+ * verschoben (dann bleibt sie, wo das Raster sie hat).
+ */
+export function columnsOutOfCorridors(columns: readonly V[][], rooms: readonly OfficeRoom[]): V[][] {
+  const halls = rooms.filter((r) => r.kind === 'corridor');
+  return columns.map((c) => {
+    const m = mul(c.reduce((q, p) => add(q, p), { x: 0, y: 0 }), 1 / c.length);
+    const hall = halls.find((r) => pointInRing(m, r.ring) && Math.min(...r.ring.map((a, i) => segDistance(m, a, r.ring[(i + 1) % r.ring.length]!))) > 0.3);
+    if (!hall) return c;
+    let best: V | null = null, bd = Infinity;
+    for (let i = 0; i < hall.ring.length; i++) {
+      const a = hall.ring[i]!, b = hall.ring[(i + 1) % hall.ring.length]!;
+      const d = sub(b, a), L = len(d);
+      if (L < 0.5) continue;
+      const e = mul(d, 1 / L);
+      const t = dot(sub(m, a), e);
+      if (t < 0.15 || t > L - 0.15) continue;
+      const foot = add(a, mul(e, t));
+      const dist = len(sub(m, foot));
+      if (dist < bd) { bd = dist; best = foot; }
+    }
+    if (!best || bd > 1.0) return c;
+    const shift = sub(best, m);
+    return c.map((p) => rp(add(p, shift)));
+  });
+}
+
+/**
+ * Open Space ohne Zwischenwände (Nutzer 16.12.2026): zwischen Open Space und Flur bzw. Open Space derselben Mieteinheit keine Wand
+ * (die Tür dort wird nicht gezeichnet) – der Flur ist dort Verkehrsfläche im offenen Raum. Wände zu Kernen, WC, Teeküche, Besprechung und anderen Einheiten
+ * bleiben, ebenso Rauchschutztüren.
+ */
+export function openPlanWalls(lay: OfficeLayout): void {
+  const open = (r: OfficeRoom | undefined) => !!r && (r.kind === 'open' || r.kind === 'corridor');
+  const roomAt = (p: V) => lay.rooms.find((r) => pointInRing(p, r.ring));
+  for (const w of lay.walls) {
+    if (w.kind !== 'innen') continue;
+    const d = sub(w.b, w.a), L = len(d);
+    if (L < 0.05) continue;
+    const n = { x: (-d.y / L) * (w.t / 2 + 0.2), y: (d.x / L) * (w.t / 2 + 0.2) };
+    // an mehreren Stellen prüfen: die Wand kann an zwei Räume je Seite grenzen
+    const sides = [0.2, 0.5, 0.8].map((t) => { const p = add(w.a, mul(d, t)); return [roomAt(add(p, n)), roomAt(sub(p, n))] as const; });
+    const ok = sides.every(([A, B]) => open(A) && open(B) && A!.unit === B!.unit && (A!.kind === 'open' || B!.kind === 'open'));
+    if (!ok || lay.doors.some((x) => x.smoke && segDistance(x.at, w.a, w.b) < 0.15)) continue;
+    // die Türen bleiben als Durchgänge in den Daten (Erreichbarkeit); gezeichnet wird eine Tür nur in einer festen Wand
+    w.kind = 'virtuell';
+  }
+}

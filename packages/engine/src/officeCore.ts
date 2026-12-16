@@ -46,8 +46,17 @@ const EYE = 0.1;
 const STAIR_W = 2 * RUN_W + EYE; // 2,50
 const LANDING = 1.2;
 const TREAD = 0.27;
-const TREADS = 10; // je Lauf (11 Steigungen à 17 cm)
+const TREADS = 10; // je Lauf (11 Steigungen à 17 cm) – kompakte und Hochhauskerne
 const STAIR_L = 2 * LANDING + TREADS * TREAD; // 5,10
+/**
+ * Büro-Regelkerne (Nutzer 16.12.2026: „das Podest zum Vorraum zu schmal“ – die Tür reichte über das 1,20-m-Podest auf die erste
+ * Stufe): 9 Auftritte je Lauf (10 Steigungen ≤ 18,75 cm bei 3,75 m Geschoss, Schrittmaß ≤ 65 cm, DIN 18065), das Podest an der Tür
+ * nimmt den Gewinn auf (1,47 m) – der Treppenraum bleibt 5,10 m lang, die Kerngrößen unverändert
+ */
+const TREADS_DOOR = 9;
+const LANDING_DOOR = STAIR_L - LANDING - TREADS_DOOR * TREAD;
+/** Abstand der Treppenraumtür von der Ecke (Anschlag) – die Tür liegt ganz auf dem Podest */
+const DOOR_EDGE = 0.15;
 const FW = 0.25; // Treppenraumwand feuerbeständig
 const IW = 0.2; // Schacht- und Kerninnenwand
 const SHAFT_W = 1.8, SHAFT_D = 2.6; // Aufzugsschacht licht
@@ -138,19 +147,19 @@ export function officeCoreFit(core: readonly V[], front: 0 | 1 = 0, turned = fal
   const stair = (ua: number, ub: number, va: number, vb: number, across: boolean) => {
     const lines: V[][] = [];
     if (across) {
-      const s0 = va + LANDING, s1 = s0 + TREADS * TREAD;
+      const s0 = va + LANDING_DOOR, s1 = s0 + TREADS_DOOR * TREAD;
       const mid = (ua + ub) / 2;
       items.push({ kind: 'treppe', ring: rect(ua, ub, va, vb), label: 'TR' });
       items.push({ kind: 'podest', ring: rect(mid - EYE / 2, mid + EYE / 2, s0, s1) });
-      for (let k = 0; k <= TREADS; k++) lines.push([P(ua, s0 + k * TREAD), P(mid - EYE / 2, s0 + k * TREAD)], [P(mid + EYE / 2, s0 + k * TREAD), P(ub, s0 + k * TREAD)]);
+      for (let k = 0; k <= TREADS_DOOR; k++) lines.push([P(ua, s0 + k * TREAD), P(mid - EYE / 2, s0 + k * TREAD)], [P(mid + EYE / 2, s0 + k * TREAD), P(ub, s0 + k * TREAD)]);
       const q0 = (ua + mid) / 2, q1 = (mid + ub) / 2;
       lines.push([P(q0, s0 + 0.15), P(q0, s1 + LANDING / 2), P(q1, s1 + LANDING / 2), P(q1, s0 + 0.3)]);
     } else {
-      const s0 = ua + LANDING, s1 = s0 + TREADS * TREAD;
+      const s0 = ua + LANDING_DOOR, s1 = s0 + TREADS_DOOR * TREAD;
       const mid = (va + vb) / 2;
       items.push({ kind: 'treppe', ring: rect(ua, ub, va, vb), label: 'TR' });
       items.push({ kind: 'podest', ring: rect(s0, s1, mid - EYE / 2, mid + EYE / 2) });
-      for (let k = 0; k <= TREADS; k++) lines.push([P(s0 + k * TREAD, va), P(s0 + k * TREAD, mid - EYE / 2)], [P(s0 + k * TREAD, mid + EYE / 2), P(s0 + k * TREAD, vb)]);
+      for (let k = 0; k <= TREADS_DOOR; k++) lines.push([P(s0 + k * TREAD, va), P(s0 + k * TREAD, mid - EYE / 2)], [P(s0 + k * TREAD, mid + EYE / 2), P(s0 + k * TREAD, vb)]);
       const q0 = (va + mid) / 2, q1 = (mid + vb) / 2;
       lines.push([P(s0 + 0.15, q0), P(s1 + LANDING / 2, q0), P(s1 + LANDING / 2, q1), P(s0 + 0.3, q1)]);
     }
@@ -205,7 +214,7 @@ export function officeCoreFit(core: readonly V[], front: 0 | 1 = 0, turned = fal
     stair(t, t + STAIR_W, t, t + STAIR_L, true);
     if (w - STAIR_L > 0.3) items.push({ kind: 'schacht', ring: rect(t, t + STAIR_W, t + STAIR_L + IW, v1), label: 'S' }), wallU(t, t + STAIR_W, t + STAIR_L, t + STAIR_L + IW);
     const ua = t + STAIR_W;
-    const vd = t + 0.3;
+    const vd = t + DOOR_EDGE;
     wallV(ua, ua + FW, t, v1, [[vd, vd + STAIR_DOOR]]);
     door(ua + FW, vd, 0, 1, 1, 0, STAIR_DOOR);
     const ub = ua + FW;
@@ -232,7 +241,7 @@ export function officeCoreFit(core: readonly V[], front: 0 | 1 = 0, turned = fal
     stair(u, u + STAIR_W, t, t + STAIR_L, true);
     if (w - STAIR_L > 0.3) items.push({ kind: 'schacht', ring: rect(u, u + STAIR_W, t + STAIR_L + IW, v1), label: 'S' }), wallU(u, u + STAIR_W, t + STAIR_L, t + STAIR_L + IW);
     u += STAIR_W;
-    const vd = t + LANDING / 2 - STAIR_DOOR / 2 + 0.6; // Tür am unteren Podest
+    const vd = t + DOOR_EDGE; // Tür ganz auf dem unteren Podest
     wallV(u, u + FW, t, v1, [[vd, vd + STAIR_DOOR]]);
     door(u + FW, vd, 0, 1, 1, 0, STAIR_DOOR);
     u += FW;
@@ -277,7 +286,7 @@ export function officeCoreFit(core: readonly V[], front: 0 | 1 = 0, turned = fal
   items.push({ kind: 'vorraum', ring: rect(t, u1, t, vv) });
   const f1 = nf >= 2 ? Lf : u1;
   // Treppenraum hinter feuerbeständiger Wand mit T30-RS-Tür, daneben der Aufzug
-  const du = t + LANDING / 2 - STAIR_DOOR / 2 + 0.2;
+  const du = t + DOOR_EDGE;
   wallU(t, t + STAIR_L, vv, vv + FW, [[du, du + STAIR_DOOR]]);
   door(du, vv, 1, 0, 0, -1, STAIR_DOOR);
   stair(t, t + STAIR_L, vv + FW, v1, false);

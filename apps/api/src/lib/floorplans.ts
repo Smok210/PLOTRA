@@ -13,6 +13,7 @@ import { reliefDTO } from '@plotra/engine/relief';
 import { reliefPlanModel } from '@plotra/planedit/planRelief';
 import { coverDTO } from '@plotra/engine/decompose';
 import { STAFFEL_BLOCK, STAFFEL_MIX, staffelFanBuilding, staffelMixFor, staffelPlanBuilding } from '@plotra/engine/staffel';
+import { useOf } from '@plotra/engine/uses';
 import crypto from 'node:crypto';
 import type { Ctx } from '../context.js';
 import { nowIso } from './ids.js';
@@ -527,7 +528,10 @@ export class FloorplanService {
     const buildingId = String(req.building.id ?? '');
     const geoms = mod.blocksOfBuilding(req.building).map((g, i) => withComplex(req.building, i, g));
     const userGeoms = req.userBuilding && req.userBuilding !== req.building ? mod.blocksOfBuilding(req.userBuilding).map((g, i) => withComplex(req.userBuilding!, i, g)) : null;
-    const picked = req.blockIndex === undefined ? geoms.map((g, i) => [i, g] as const) : geoms[req.blockIndex] ? [[req.blockIndex, geoms[req.blockIndex]!] as const] : [];
+    // Nutzungsmix (Dok. 125 Stufe 4): Abschnitte ohne Wohngeschoss (Büro, Hotel, Wohnheim) planen die Engine-Zonenpläne, nicht der
+    // Wohnungsgenerator – sonst meldete jeder Büroabschnitt eines gemischten Hauses „kein Grundriss“ (16.12.2026)
+    const living = livingBlocks(req.building);
+    const picked = (req.blockIndex === undefined ? geoms.map((g, i) => [i, g] as const) : geoms[req.blockIndex] ? [[req.blockIndex, geoms[req.blockIndex]!] as const] : []).filter(([i]) => living(i));
     const settings = {
       state: req.project.state, mix: req.project.mix, effort: req.project.effort ?? 'normal', nVariants: 10, safetyMs: this.ctx.cfg.floorplanSafetyMs,
       ...(req.project.windFromDeg !== undefined ? { windFromDeg: req.project.windFromDeg } : {}),
@@ -541,7 +545,8 @@ export class FloorplanService {
     };
     // Staffelgeschoss (Dok. 118): je Abschnitt ein weiterer Block STAFFEL_BLOCK + Abschnitt mit zurückgesprungenem Umriss, den Kernen
     // des Regelgeschosses und größeren Wohnungen; im selben Auftrag (keine eigenen Credits)
-    const staffel = staffelJobs(mod, req, geoms, userGeoms, settings);
+    const staffel0 = staffelJobs(mod, req, geoms, userGeoms, settings);
+    const staffel = { jobs: staffel0.jobs.filter((x) => living(x.blockIndex - STAFFEL_BLOCK)), skipped: staffel0.skipped.filter((x) => living(x.blockIndex - STAFFEL_BLOCK)) };
     const pickedAll: (readonly [number, FloorplanBlockGeometry, Record<string, unknown>])[] = [
       ...(req.blockIndex === undefined || req.blockIndex < STAFFEL_BLOCK ? picked.map(([i, g]) => [i, g, settings] as const) : []),
       ...staffel.jobs.filter((x) => req.blockIndex === undefined || req.blockIndex === x.blockIndex).map((x) => [x.blockIndex, x.geom, x.settings] as const),
@@ -1224,4 +1229,21 @@ export function staffelJobs(mod: FloorplanModule, req: Pick<JobRequest, 'buildin
   // ('covered': das Staffelgeschoss liegt im Grundriss des Nachbarabschnitts – kein eigener Block)
   const skipped = st.skipped.filter((x) => x.reason !== 'no-staffel' && x.reason !== 'covered').map((x) => ({ blockIndex: STAFFEL_BLOCK + x.blockIndex, reason_de: x.reason_de }));
   return { jobs, skipped };
+}
+
+/** Wohngeschoss: ohne Nutzung, Wohnen oder eine Nutzung der Familie Wohnen (Gewerbe-EG zählt nicht) */
+const livingUse = (fn: unknown): boolean => fn == null || fn === '' || fn === 'apartments' || (typeof fn === 'string' && (!useOf(fn) || useOf(fn)!.family === 'wohnen'));
+
+/**
+ * Abschnitte mit Wohnungen: ein Abschnitt, dessen Obergeschosse (bei einem Geschoss: das EG) alle eine andere Nutzung haben, bekommt
+ * keinen Wohnungsgrundriss. Ohne Geschossnutzungen (Baukörper, ältere Gebäude) wie bisher alle.
+ */
+export function livingBlocks(building: Record<string, unknown>): (i: number) => boolean {
+  const blocks = ((building.detailing as { blocks?: { floorFunctionIds?: unknown[] }[] } | undefined)?.blocks ?? []);
+  return (i) => {
+    const fns = blocks[i]?.floorFunctionIds;
+    if (!Array.isArray(fns) || !fns.length) return true;
+    const upper = fns.length > 1 ? fns.slice(1) : fns;
+    return upper.some(livingUse);
+  };
 }

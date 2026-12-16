@@ -192,11 +192,14 @@ export function officeVariant(lay: OfficeLayout, block: number, buildingKey: str
 
   // Kernmuster (engine officeCore.ts): Treppe, Podeste, Aufzüge, Vorraum, WC, Schacht als Kernzeichnung (PlanCoreShapes)
   const M = (p: { x: number; y: number }): PtM => ({ x: r4(p.x), y: r4(p.y) });
-  // Wände im Kern (Treppenraum feuerbeständig, Schächte) schwarz gefüllt; Türen und Bewegungsflächen nur als Linien
+  // Wände im Kern (Treppenraum feuerbeständig, Schächte) weiß mit Kontur wie die übrigen Wände (Nutzer 16.12.2026); Türen und Bewegungsflächen nur als Linien
   const CORE_STYLE: Record<string, FpDraw['s']> = { basis: 'coreBase', vorraum: 'gap', schacht: 'shaft', wand: 'coreWall', treppe: 'escape' };
+  // erst alle Flächen, dann Linien und Beschriftungen: der weiße Vorraum deckte sonst die Treppenraumtür zu (Nutzer 16.12.2026:
+  // „es fehlen die Türen vom Treppenraum zum Vorraum“)
+  for (const fit of lay.coreFits ?? [])
+    for (const it of fit.items) if (it.ring.length >= 3) drawing.push({ s: CORE_STYLE[it.kind] ?? 'core', k: 'poly', p: it.ring.map(M) });
   for (const fit of lay.coreFits ?? [])
     for (const it of fit.items) {
-      if (it.ring.length >= 3) drawing.push({ s: CORE_STYLE[it.kind] ?? 'core', k: 'poly', p: it.ring.map(M) });
       for (const l of it.lines ?? []) drawing.push({ s: 'core', k: 'line', p: l.map(M) });
       if (it.label) {
         const c = it.ring.reduce((q, p) => ({ x: q.x + p.x / it.ring.length, y: q.y + p.y / it.ring.length }), { x: 0, y: 0 });

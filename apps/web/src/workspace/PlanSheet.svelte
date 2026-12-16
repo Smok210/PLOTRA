@@ -224,13 +224,15 @@
       const g = plan.floor === 0 && !busy && !eg ? groundPlansOf(b, ws.objects, effectivePlans(b)) : null;
       // EG eines Hauses ohne Wohnungen im EG (Gewerbe): immer das EG, nie das Obergeschoss (Browserprüfung 11.12.2026)
       // Bürogeschoss (Dok. 121 N3) wie im Einzelhaus
-      const o = !g && !eg && !busy ? officePlansOf(b, plan.floor, programPlanOf(ws.objects), ws.objects) : null;
+      const o = !g && !eg ? officePlansOf(b, plan.floor, programPlanOf(ws.objects), ws.objects) : null;
       const f = fl.includes(plan.floor) || g || eg || o ? plan.floor : (fl[Math.min(1, fl.length - 1)] ?? 0);
       const tf = houseTf(b);
       const hf = extractFloor(b, f, busy ? ws.divisionMeshes.get(b.id) : null);
       // EG mit Gewerbe wie im Einzelhaus (Nutzer 10.12.2026: „Bei Alle Häuser sehe ich das Obergeschoss statt Erdgeschoss“); während
       // der Berechnung die vorläufigen Grundrisse wie im Einzelhaus, auch wenn das EG selbst keine Wohnungen hat
-      const det = eg ? [] : g ? groundItems(b.id, g.variants) : o ? groundItems(b.id, o) : busy ? detailedPlans.previews(b) : !hf || !hf.units.length ? [] : plansOnFloor(b, f);
+      const res = busy ? detailedPlans.previews(b) : !hf || !hf.units.length ? [] : plansOnFloor(b, f);
+      // Nutzungsmix: Büroabschnitte aus dem Zonenplan, die übrigen mit Wohnungsgrundrissen
+      const det = eg ? [] : g ? groundItems(b.id, g.variants) : o ? [...groundItems(b.id, o), ...res.filter((x) => !o.some((y) => officeSourceBlock(y.blockIndex) === x.blockIndex))] : res;
       return { b, fp: hf, tf, det, busy, eg, gp: g?.gp ?? null, done: new Set(det.map((x) => x.blockIndex)) };
     });
   });
@@ -288,10 +290,12 @@
    * dem EG-Plan im Rahmen des Regelgeschosses (groundFloorModel.ts), Abschnittsnummer EG_BLOCK + Abschnitt
    */
   const ground = $derived.by(() => {
-    if (!building || calculating) return null;
-    // Bürogeschoss (Dok. 121 N3): Zellen, Open Space und Nebenräume aus dem Zonenplan als bearbeitbarer Grundriss je Abschnitt
-    const office = plan.floor >= 0 && !(plan.floor === 0 && groundPlansOf(building, ws.objects, effectivePlans(building))) ? officePlansOf(building, plan.floor, programPlanOf(ws.objects), ws.objects) : null;
+    if (!building) return null;
+    // Bürogeschoss (Dok. 121 N3): Zellen, Open Space und Nebenräume aus dem Zonenplan als bearbeitbarer Grundriss je Abschnitt; auch
+    // während die Wohnungsgrundrisse rechnen (Nutzungsmix, 16.12.2026: der Büroflügel verschwand bei „Grundrisse generieren“)
+    const office = plan.floor >= 0 && !(plan.floor === 0 && !calculating && groundPlansOf(building, ws.objects, effectivePlans(building))) ? officePlansOf(building, plan.floor, programPlanOf(ws.objects), ws.objects) : null;
     if (office) return { gp: null, lv: null, owner: null, office: true, plans: groundItems(building.id, office) };
+    if (calculating) return null;
     if (plan.floor > 0) return null;
     if (plan.floor < 0) {
       // UG (basementModel.ts, Nutzer 10.12.2026): 1. UG als Grundriss; Stellplätze und Rampe zeichnet das Blatt zusätzlich
@@ -341,7 +345,8 @@
   const regular = $derived(!hasUnits || !building ? [] : calculating ? detailedPlans.previews(building) : plansOnFloor(building, plan.floor, false).map((x) => ({ blockIndex: x.blockIndex, plan: x.plan, variant: x.base, frozenOnly: x.frozenOnly })));
   // EG: Abschnitte ohne Gewerbe (Wohnungen im EG) zeigen den Regelgrundriss wie bisher – sonst stünde dort nur die Vorschau der
   // Wohnungsumrisse neben den Gewerbeabschnitten (Browserprüfung 10.12.)
-  const detailed = $derived(groundPlans ? (groundGp ? [...groundPlans, ...regular.filter((x) => !groundPlans.some((g) => srcBlock(g.blockIndex) === x.blockIndex))] : groundPlans) : regular);
+  // Nutzungsmix (Dok. 125): Büroabschnitte aus dem Zonenplan, die Wohnabschnitte desselben Geschosses mit ihren Wohnungsgrundrissen
+  const detailed = $derived(groundPlans ? (groundGp || groundOffice ? [...groundPlans, ...regular.filter((x) => !groundPlans.some((g) => srcBlock(g.blockIndex) === x.blockIndex))] : groundPlans) : regular);
   /** Darstellung: 'final' (Ergebnis), 'interim' (Berechnung läuft), 'massing' (nur Umrisse) */
   const mode = $derived(calculating ? (detailed.length ? 'interim' : 'massing') : detailed.length ? 'final' : 'massing');
   // ---- Bearbeiten (Dok. 52 E0/E1): Möbel, Türen und Raumnamen; angezeigt wird Ausgangsfassung + Bearbeitungen ----
