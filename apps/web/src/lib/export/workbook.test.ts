@@ -50,3 +50,25 @@ describe('gestaltete Excel-Datei (30.11.2026)', () => {
     if (process.env.XLSX_OUT) writeFileSync(process.env.XLSX_OUT, bytes);
   });
 });
+
+describe('Blatt Räume (Büro/Hotel, Dok. 121)', () => {
+  it('Räume mit Einheit, Arbeitsplätzen und Summe', async () => {
+    const { roomRows } = await import('./tables');
+    const { DEFAULT_UNIT_DISTRIBUTION, regenerateBuilding } = await import('@plotra/engine');
+    const poly = [[0, 0], [60, 0], [60, 13.5], [0, 13.5]].map(([x, y]) => ({ x: x!, y: y! }));
+    const b0 = {
+      id: 'o', type: 'building', footprint: { type: 'polygon', polygon: poly },
+      detailing: { type: 'basic', floors: Array.from({ length: 3 }, (_, i) => ({ height: i === 0 ? 4.5 : 3.75, functionId: 'office' })), niaToGfaRatio: 0.75 },
+      transformation: { position: { x: 0, y: 0, z: 0 }, rotation: 0 }, targets: { targetUnitDistribution: structuredClone(DEFAULT_UNIT_DISTRIBUTION) }, properties: { isLocked: false, isVisible: true }
+    };
+    const r = regenerateBuilding({ building: b0, blockPlanGenerationParamsList: [], options: { changedParameter: 'reference_line', editedFootprint: { type: 'polygon', polygon: poly } } } as never) as unknown as { plotraObjects: { type: string }[] };
+    const rooms = roomRows(r.plotraObjects as never);
+    expect(rooms.length).toBeGreaterThan(10);
+    const wp = rooms.reduce((a, x) => a + (x.workplaces ?? 0), 0);
+    expect(wp).toBeGreaterThan(10);
+    const sheets = scenarioSheets({ stats: { buildings: [], statisticsZones: [], areas: {} as never, ratios: {} as never, quantities: {} as never } as never, rows: { areas: [], ratios: [], quantities: [] }, units: [], rooms, unitTypes: TYPES, unitColor: () => PAL.fog25, text: { ...TEXT, roomsSheet: 'Räume', room: 'Raum', workplaces: 'Arbeitsplätze' } });
+    const sh = sheets.find((s) => s.name === 'Räume');
+    expect(sh).toBeTruthy();
+    expect(sh!.rows.length).toBe(rooms.length + 5); // Titel, Unterzeile, Leerzeile, Kopf, Summe
+  }, 120_000);
+});

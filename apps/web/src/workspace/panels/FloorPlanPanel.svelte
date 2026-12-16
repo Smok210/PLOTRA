@@ -4,9 +4,11 @@
   // Schritt „Grundrisse“ (Redesign 2026-11-09): Gebäude und Geschoss wählen, Wohnungsteilung lesen und neu aufteilen,
   // Raumzonierung (Stufe 1) prüfen. Vorbereitet, Technik folgt: Möblierung, WoFlV, Tageslicht, Fassade, PDF/DXF.
   import Icon from '../../components/ui/Icon.svelte';
+  import { planFloorFigures } from '../../lib/workspace/officeFloorModel';
   import Button from '../../components/ui/Button.svelte';
   import Toggle from '../../components/ui/Toggle.svelte';
   import Disclosure from '../../components/ui/Disclosure.svelte';
+  import UseFiguresCard from './UseFiguresCard.svelte';
   import DetailedPlansCard from './DetailedPlansCard.svelte';
   import { detailedPlans } from '../../lib/workspace/detailedPlans.svelte';
   import { floorPlansAllowed } from '../../lib/stores/session';
@@ -23,7 +25,7 @@
   import PatternLibrary from './PatternLibrary.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
   import { objectLabel } from '../../lib/workspace/factory';
-  import { extractFloor, hasPlanDivision, pinwheelFan, roomSchema, unitFloors, type Issue, type PlanUnit } from '../../lib/workspace/floorPlan';
+  import { extractFloor, hasPlanDivision, officeFanBuilding, pinwheelFan, roomSchema, unitFloors, type Issue, type PlanUnit } from '../../lib/workspace/floorPlan';
   import { plan } from '../../lib/workspace/planState.svelte';
   import { sectionFocus } from '../../lib/workspace/sectionFocus.svelte';
   import { untrack } from 'svelte';
@@ -103,7 +105,10 @@
     buildings.length > 1
       ? buildings.map((b) => {
           const f = extractFloor(b, plan.floor);
-          return { b, n: f?.units.length ?? 0, nia: (f?.units ?? []).reduce((s, u) => s + u.nia, 0) };
+          const n = f?.units.length ?? 0;
+          // Büro, Hotel/Wohnheim, Reihenhaus: Arbeitsplätze, Zimmer bzw. Häuser statt „0 WE“
+          const g = (n && !(b.detailing.type === 'detailed' && b.detailing.blocks?.some((bl) => (bl as { floorFunctionIds?: string[] }).floorFunctionIds?.[plan.floor] === 'house'))) ? null : planFloorFigures(b, plan.floor);
+          return g ? { b, n: g.n, nia: g.nia, kind: g.kind } : { b, n, nia: (f?.units ?? []).reduce((s, u) => s + u.nia, 0), kind: 'units' as const };
         })
       : []
   );
@@ -113,6 +118,8 @@
   const fp = $derived(building ? extractFloor(building, plan.floor) : null);
   /** Windmühlen-Punkthaus (Dok. 69 §13): eine Wohnung je Grundriss-Block */
   const pinwheel = $derived(!!building && !!pinwheelFan(building));
+  /** Büro-Punkthaus (officeFan.ts): Bürogeschosse statt Wohnungen */
+  const officeFan = $derived(!!building && officeFanBuilding(building));
   const order = $derived(ws.unitAreaSpans.map((a) => a.name));
 
   const mix = $derived.by(() => {
@@ -215,7 +222,7 @@
             <Icon name="building" size={16} />
             <span class="house-name">{objectLabel(h.b)}</span>
             {#if hasEdits(h.b.id)}<span class="edited">{t('Edited')}</span>{/if}
-            <span class="house-n"><span class="hk-num">{h.n}</span> {t('units')}</span>
+            <span class="house-n"><span class="hk-num">{h.n}</span> {h.kind === 'houses' ? t('houses (count)') : h.kind === 'rooms' ? t('rooms (count)') : h.kind === 'workplaces' ? t('WP') : h.kind === 'spaces' ? t('spaces (count)') : h.kind === 'areas' ? t('areas (count)') : t('units')}</span>
             <span class="house-a"><span class="hk-num">{formatNumber(h.nia, 0)}</span> <span class="hk-unit">m²</span></span>
           </button>
         </li>
@@ -253,7 +260,9 @@
   </div>
 
   <DetailedPlansCard {building} projectId={ws.projectId} readOnly={ws.readOnly} {order} />
-  {#if pinwheel}
+  {#if pinwheel && officeFan}
+    <p class="hint">{t('Office point house: four office units around the core. All units of a floor are edited together in the plan editor; moving a partition wall changes both units.')}</p>
+  {:else if pinwheel}
     <!-- Windmühle (Dok. 69 §13): Editor, Fassade aus dem Grundriss und Umweltwerte je Fassade arbeiten mit Hausabschnitten (detailing.blocks) -->
     <p class="hint">{t('Point house as a pinwheel: one floor plan per unit, the four units together form the floor. Each unit can be edited in the plan editor; the facade from the floor plan and facade values in the card “Environment” are not available for point houses yet.')}</p>
   {:else}
@@ -286,6 +295,7 @@
   {/if}
 
   <div class="rules">
+    {#if building}<UseFiguresCard {building} />{/if}
     <div class="lib"><Button size="small" variant="ghost" icon="layout" onclick={() => (libraryOpen = true)}>{t('Floor plan library')}</Button></div>
     {#if !pinwheel}
       <Disclosure id="fp-env" icon="sun" title={t('Environment')} summary={envSummary}>

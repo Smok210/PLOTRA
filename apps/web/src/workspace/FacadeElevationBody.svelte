@@ -17,7 +17,7 @@
 
   let { fr, format, idPrefix, law }: { fr: FacadeReportBuilding; format: 'a3' | 'a4'; idPrefix: string; law: DaylightLaw } = $props();
 
-  const ROOM: Record<string, string> = { WOHNEN: 'Living room', WOHNKUECHE: 'Kitchen-living room', ESSEN: 'Dining', SCHLAFEN: 'Bedroom', ZIMMER: 'Room' };
+  const ROOM: Record<string, string> = { WOHNEN: 'Living room', WOHNKUECHE: 'Kitchen-living room', ESSEN: 'Dining', SCHLAFEN: 'Bedroom', ZIMMER: 'Room', GASTZIMMER: 'Room type · guest room' };
   const below = $derived(fr.daylight.filter((r) => !r.ok).sort((a, b) => a.ratio - b.ratio));
   const multi = $derived(new Set(fr.daylight.map((x) => x.blockIndex)).size > 1);
   const share = $derived(Math.abs(law.ratio - 0.1) < 1e-9 ? t('one tenth') : t('one eighth'));

@@ -37,6 +37,8 @@ export interface SegBlock {
 export const STRAIGHT_MAX_DEG = 2;
 /** flache Knicke bis hierher (Drehung, Grad) werden Gelenke statt Eckabschnitte (SD v3: Knick-Median 22,5°, Dok. 68 §3.1) */
 export const GELENK_MAX_DEG = 20;
+/** Büro-Ring (skeletonRun): Ecken mit höchstens dieser Drehung werden Gelenke mit Gehrung */
+export const OFFICE_JOINT_MAX_DEG = 65;
 
 /**
  * Knotenmodul (Dok. 69 §10): stumpfe Ecken mit 12–60° Abweichung vom rechten Winkel plant der Generator rechtwinklig und dreht den
@@ -281,6 +283,68 @@ function splitOver(r: number, legS: number, legE: number, wS: number, wE: number
  * LG-8 mit der Tiefe der Seite), die Ecken bleiben Spänner-Eckmodule bzw. generisch (Rückfall: Stoß und Laubengang-Eckabschnitt
  * setzen bisher zwei gleich tiefe Laubengang-Arme voraus – Eckgeometrie, Galerieseite und Eckschenkel sind auf eine Tiefe gemessen).
  */
+/**
+ * Büro im Skelettbau (Dok. 121 „Bürotypologien und Skelettbau“, Nutzer 14.12.2026: „in keiner Weise an den Wohngrundrissen
+ * orientieren“): ein Lauf ist eine durchgehende Geschossplatte – ein generischer Abschnitt je offenem Lauf (Riegel, Winkel, U), Kerne,
+ * Stützen und Zonen setzt floorplan.ts nach dem Konstruktionsraster. Ein Hof (geschlossener Ring) wird an zwei gegenüberliegenden
+ * Seiten mittig in zwei Hälften geteilt (Gebäudetrennfuge).
+ */
+export function skeletonRun(pts: V[], closed: boolean, width: number, gables = { start: true, end: true }, widths?: readonly number[]): SegBlock[] | null {
+  const ring = closed && pts.length > 3 && dist(pts[0]!, pts[pts.length - 1]!) < 0.05 ? pts.slice(0, -1) : pts;
+  const n = ring.length;
+  const sides = closed ? n : n - 1;
+  if (sides < 1 || ring.some((p) => !Number.isFinite(p.x) || !Number.isFinite(p.y))) return null;
+  const wOf = (k: number): number => {
+    const v = widths?.[((k % sides) + sides) % sides];
+    return v !== undefined && v > 0 ? v : width;
+  };
+  const runs: { pts: V[]; ws: number[]; start: boolean; end: boolean }[] = [];
+  if (!closed) runs.push({ pts: ring, ws: Array.from({ length: sides }, (_, k) => wOf(k)), start: gables.start, end: gables.end });
+  else {
+    if (n < 3) return null;
+    // stumpfe Ecken (Sechseck, Achteck, Rundbau: Drehung ≤ 65°) werden Gelenke mit Gehrung – jeder Schenkel ein gerader Lauf; Eckzonen zweier
+    // Schenkel überlappten dort sonst (16.12.2026)
+    const turn = (v: number): number => {
+      const a = ring[(v - 1 + n) % n]!, p = ring[v]!, c = ring[(v + 1) % n]!;
+      const d1 = { x: p.x - a.x, y: p.y - a.y }, d2 = { x: c.x - p.x, y: c.y - p.y };
+      return (Math.atan2(d1.x * d2.y - d1.y * d2.x, d1.x * d2.x + d1.y * d2.y) * 180) / Math.PI;
+    };
+    const joints = Array.from({ length: n }, (_, v) => v).filter((v) => Math.abs(turn(v)) <= OFFICE_JOINT_MAX_DEG);
+    if (joints.length >= 2) {
+      const out: SegBlock[] = [];
+      for (let k = 0; k < joints.length; k++) {
+        const from = joints[k]!, to = joints[(k + 1) % joints.length]! + (k + 1 === joints.length ? n : 0);
+        const pts: V[] = [];
+        const ws: number[] = [];
+        for (let v = from; v <= to; v++) pts.push(ring[v % n]!);
+        for (let v = from; v < to; v++) ws.push(wOf(v));
+        let L = 0;
+        for (let i = 1; i < pts.length; i++) L += dist(pts[i - 1]!, pts[i]!);
+        out.push({ centerline: pts, widths: ws, corner: pts.length > 2, startGable: false, endGable: false, typologyId: GENERIC_ID, length: L, mitre: { start: turn(from % n) / 2, end: turn(to % n) / 2 } });
+      }
+      return out;
+    }
+    const mid = (k: number): V => ({ x: (ring[k % n]!.x + ring[(k + 1) % n]!.x) / 2, y: (ring[k % n]!.y + ring[(k + 1) % n]!.y) / 2 });
+    // höchstens drei Ecken je Lauf (16.12.2026: Achteck/Rundbau mit vier Ecken je Hälfte ergab überlappende Kerne und Knotenflure):
+    // Ring an den Mitten der Seiten cuts[0], cuts[1], … geteilt, gleichmäßig verteilt
+    const parts = Math.max(2, Math.ceil(n / 3));
+    const cuts = Array.from({ length: parts }, (_, i) => Math.round((i * n) / parts));
+    for (let i = 0; i < parts; i++) {
+      const c0 = cuts[i]!, c1 = i + 1 < parts ? cuts[i + 1]! : n;
+      const pts: V[] = [mid(c0)];
+      const ws: number[] = [wOf(c0)];
+      for (let k = c0 + 1; k <= c1; k++) { pts.push(ring[k % n]!); ws.push(wOf(k)); }
+      pts.push(mid(c1));
+      runs.push({ pts, ws, start: false, end: false });
+    }
+  }
+  return runs.map((r) => {
+    let L = 0;
+    for (let k = 1; k < r.pts.length; k++) L += dist(r.pts[k - 1]!, r.pts[k]!);
+    return { centerline: r.pts, widths: r.ws, corner: r.pts.length > 2, startGable: r.start, endGable: r.end, typologyId: GENERIC_ID, length: L };
+  });
+}
+
 export function segmentRun(
   pts: V[],
   closed: boolean,
@@ -289,6 +353,7 @@ export function segmentRun(
   gables = { start: true, end: true },
   opts: Parameters<typeof segmentRunCore>[5] = {},
 ): SegBlock[] | null {
+  if (opts.skeleton) return skeletonRun(pts, closed, width, gables, opts.widths);
   const n0 = pts.length;
   const sides0 = closed ? n0 : n0 - 1;
   if (sides0 < 2 || pts.some((p) => !Number.isFinite(p.x) || !Number.isFinite(p.y))) return segmentRunCore(pts, closed, width, cfg, gables, opts);
@@ -506,11 +571,16 @@ function segmentRunCore(
   opts: {
     /** Knotenmodul aus (Teilläufe zwischen Knoten, segmentKnots) */
     noKnots?: boolean;
+    /** Büro/Beherbergung ohne Wohngeschosse (Dok. 121 N2): generische (tiefe) Läufe nur alle ≤ 65 m teilen – ein Abschnitt trägt
+     *  Kerne und Zonenplan selbst (floorplan.ts synthCores), statt 12-m-Platzhaltern ohne Kern */
+    openPlan?: boolean;
     /**
      * gezeichnete Länge behalten (Nutzer 11.12.2026: gezeichnete Gebäude wurden nach dem Fertigstellen beschnitten): Eckschenkel an
      * einem freien Laufende werden nicht auf das gemessene Giebelfenster gekürzt – das Gebäude endet, wo es gezeichnet ist
      */
     keepEnds?: boolean;
+    /** Büro im Skelettbau (Dok. 121, Nutzer 14.12.2026): eine durchgehende Geschossplatte je Lauf statt Wohnabschnitten (skeletonRun) */
+    skeleton?: boolean;
     /** Kerntiefe des Eckkerns im Keil (knot.ts keilCoreDepth nach Geschossen); fehlt = KNOT_CORE_D */
     knotCoreD?: number;
     /** Laubengang für alle Seiten oder je Seite (Index wie `widths`) */
@@ -545,7 +615,7 @@ function segmentRunCore(
   let uniform = true;
   for (let k = 1; k < sides; k++) if (Math.abs(wOf(k) - w0) > 1e-6 || lgOf(k) !== lg0) uniform = false;
   if (!uniform) return segmentRunPerSide(pts, closed, width, cfg, gables, wOf, lgOf, !!opts.keepEnds);
-  const segs = segmentRunUniform(pts, closed, w0, cfg, gables, { laubengang: lg0, ...(opts.north ? { north: opts.north } : {}), ...(opts.galleryCourt ? { galleryCourt: opts.galleryCourt } : {}), ...(opts.keepEnds ? { keepEnds: true } : {}) });
+  const segs = segmentRunUniform(pts, closed, w0, cfg, gables, { laubengang: lg0, ...(opts.north ? { north: opts.north } : {}), ...(opts.galleryCourt ? { galleryCourt: opts.galleryCourt } : {}), ...(opts.keepEnds ? { keepEnds: true } : {}), ...(opts.openPlan ? { openPlan: true } : {}) });
   if (!segs) return null;
   for (const b of segs) {
     b.widths = b.centerline.slice(1).map(() => w0);
@@ -555,7 +625,7 @@ function segmentRunCore(
 }
 
 /** Lauf mit einer Tiefe und einem Laubengang-Schalter für alle Seiten (siehe segmentRun) */
-function segmentRunUniform(pts: V[], closed: boolean, width: number, cfg: BlockPlanConfig, gables: { start: boolean; end: boolean }, opts: { laubengang?: boolean; north?: V; galleryCourt?: readonly (boolean | null | undefined)[]; keepEnds?: boolean }): SegBlock[] | null {
+function segmentRunUniform(pts: V[], closed: boolean, width: number, cfg: BlockPlanConfig, gables: { start: boolean; end: boolean }, opts: { laubengang?: boolean; north?: V; galleryCourt?: readonly (boolean | null | undefined)[]; keepEnds?: boolean; openPlan?: boolean }): SegBlock[] | null {
   const segs = segmentRunWith(pts, closed, width, cfg, gables, opts, false);
   // Regel LG-2d (Prüfung 15.11.2026, Leipziger Zone bei 11,5 m): ab 11 m Tiefe sind die Ecken eines Laubengangs Spänner-Eckmodule.
   // Verlangt eine Seite zwischen zwei Ecken Eckschenkel, die der Generator nicht plant (spaennerLegsPlannable: 32,5-m-Seite mit zwei
@@ -583,7 +653,7 @@ export function spaennerLegsPlannable(cl: readonly V[], width: number): boolean 
 }
 
 /** segmentRun; `lgButt`: Stoß-Ecken eines Laubengangs auch ab 11 m Tiefe (Regel LG-2d) */
-function segmentRunWith(pts: V[], closed: boolean, width: number, cfg: BlockPlanConfig, gables: { start: boolean; end: boolean }, opts: { laubengang?: boolean; north?: V; galleryCourt?: readonly (boolean | null | undefined)[]; keepEnds?: boolean }, lgButtDeep: boolean): SegBlock[] | null {
+function segmentRunWith(pts: V[], closed: boolean, width: number, cfg: BlockPlanConfig, gables: { start: boolean; end: boolean }, opts: { laubengang?: boolean; north?: V; galleryCourt?: readonly (boolean | null | undefined)[]; keepEnds?: boolean; openPlan?: boolean }, lgButtDeep: boolean): SegBlock[] | null {
   // tiefes Punkthaus (typologies.isDeepPointBlock): ein gerader Abschnitt mit zwei Giebeln bleibt ein Abschnitt mit Teilung
   const deepPoint = !closed && pts.length === 2 && gables.start && gables.end && !opts.laubengang && (isDeepPointBlock(width, dist(pts[0]!, pts[1]!)) || isBigPointBlock(width, dist(pts[0]!, pts[1]!)));
   const generic = usesGeneric(width) && !deepPoint;
@@ -865,7 +935,7 @@ function segmentRunWith(pts: V[], closed: boolean, width: number, cfg: BlockPlan
     const lgShort = lg && generic && r < LG_BLOCK.min - 1e-6 && r >= PLAN.minBlockRelaxed - 1e-6 ? 1 : null;
     // (Regel LG-5: Laubengang auch bei 12 m Tiefe zwischen zwei Ecken – der Nutzer hat ihn gewählt; was die verankerte Teilung
     // dort nicht plant, fängt die Rückfallebene der freien Suche an derselben Galerie auf)
-    let cnt = deepPoint ? 1 : (lg ? splitCount(r, generic, true, width) : null) ?? lgShort ?? splitCount(r, generic);
+    let cnt = deepPoint ? 1 : generic && opts.openPlan && !lg ? Math.max(1, Math.ceil(r / 65 - 1e-9)) : ((lg ? splitCount(r, generic, true, width) : null) ?? lgShort ?? splitCount(r, generic));
     if (cnt === null) return null;
     // Regel LG-8 (Prüfung 15.11.2026, Leipziger Zone bei 11,5 m: 43,8 m zwischen zwei Spänner-Ecken als zwei Abschnitte von 21,9 m –
     // keine Wohnungsfolge mit lauter planbaren Feldern, die freie Suche setzte zwei Kerne je Abschnitt, 3D zeigte einen): trägt die

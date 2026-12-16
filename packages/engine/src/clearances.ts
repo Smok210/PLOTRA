@@ -197,6 +197,24 @@ export const CLEARANCE_EPS = 0.005;
 const LAT_EPS = 0.01;
 
 export const clearanceDef = (type: string): ClearanceDef | null => CLEARANCES[type] ?? null;
+/** Arbeitsräume (Büro): Schreibtische nach ASR A1.2 */
+const WORK_ROOMS = new Set(['BUERO', 'KOMBIZONE']);
+/**
+ * Schreibtisch im Büro (Dok. 121/123, ASR A1.2 Nr. 5.3): freie Bewegungsfläche am Arbeitsplatz ≥ 1,5 m² bei ≥ 1,0 m Tiefe
+ * (an einem Tisch ≥ 1,5 m Breite also 1,0 m davor) – statt der Wohnwerte 0,70/1,00 m
+ */
+const ASR_DESK: ClearanceDef = { family: 'desk', dat_de: 'dem Arbeitsplatz', zones: [front({ standard: { min: 1.0 }, BF: { min: 1.5 }, R: { min: 1.5 } }, 'ASR A1.2 Nr. 5.3', BF_MOEBEL)] };
+/** Möbel des Büro- und Beherbergungsgenerators ohne Wohn-Gegenstück */
+const WORK_CLEARANCES: Readonly<Record<string, ClearanceDef>> = {
+  // Besprechung: Stühle wie am Esstisch, dahinter 1,0 m Verkehrsweg (ASR A1.8 Nr. 4.2: Wege ≥ 0,875 m; Raumpilot G 45:381)
+  konferenztisch: { family: 'dining', dat_de: 'dem Besprechungstisch', zones: [], dining: { wall: 0.3, obj: 0.75, chair: 0.5, src: 'ASR A1.8, Raumpilot G 45:381' } },
+  stehtisch: { family: 'coffee', dat_de: 'dem Stehtisch', zones: [] },
+  urinal: { family: 'wc', dat_de: 'dem Urinal', zones: [BAD_VORN({ min: 0.6, rec: 0.75, width: 0.6 }, 'ASR A4.1 Nr. 5.2, VDI 6000-2')], side: { wall: 0.2, obj: SAN_OBJ(0.2, 0.2), src: SIDE_SRC }, doorReveal: REVEAL },
+  empfang: { family: 'desk', dat_de: 'dem Empfangstresen', zones: [front({ standard: { min: 1.0 } }, 'ASR A1.2 Nr. 5.3')] }
+};
+/** Regel eines Möbels im Raum: Schreibtische in Büroräumen nach ASR, sonst Katalog */
+export const clearanceDefIn = (type: string, roomType: string | null | undefined): ClearanceDef | null =>
+  type === 'schreibtisch' && roomType && WORK_ROOMS.has(roomType) ? ASR_DESK : (CLEARANCES[type] ?? WORK_CLEARANCES[type] ?? null);
 
 /* ---------------- Geometrie ---------------- */
 
@@ -309,6 +327,7 @@ const cache = new WeakMap<object, Prepared>();
 function prepare(part: CPart): Prepared {
   const hit = cache.get(part);
   if (hit) return hit;
+  const typeOfRoom = new Map(part.rooms.map((r) => [r.id, r.type] as const));
   const walls: Obstacle[] = [];
   const gapsOf = new Map<string, [number, number][]>();
   for (const g of [...part.doors, ...(part.openings ?? [])]) {
@@ -333,7 +352,7 @@ function prepare(part: CPart): Prepared {
   const bodies: Prepared['bodies'] = new Map();
   for (const f of part.furniture) {
     const fr = furnitureFrame(part, f);
-    if (fr) bodies.set(f.id, { f, fr, ring: frameRect(fr), group: groupOf(f), def: clearanceDef(f.type) });
+    if (fr) bodies.set(f.id, { f, fr, ring: frameRect(fr), group: groupOf(f), def: clearanceDefIn(f.type, f.roomId ? typeOfRoom.get(f.roomId) : null) });
   }
   // Übereck-Küche: aneinanderstoßende Küchenzeilen sind eine Einrichtung (L- und U-Form); parallele Zeilen bleiben getrennt
   const runs = [...bodies.values()].filter((b) => b.def?.family === 'kitchen' || b.def?.family === 'island');
@@ -592,11 +611,14 @@ function measure(prep: Prepared, f: CFurniture, fr: FurnitureFrame, z: ZoneSpec,
   }
   // Gruppe nach dem Zusammenlegen (Übereck-Küche: der Schenkel steht vor der Zeile und begrenzt ihre Fläche nicht)
   const g = prep.bodies.get(f.id)?.group ?? groupOf(f);
+  const asrDesk = prep.bodies.get(f.id)?.def === ASR_DESK;
   for (const b of prep.bodies.values()) {
     if (b.f.id === f.id || b.group === g) continue;
     // Stühle am Esstisch stehen in dessen Bewegungsfläche: Bewegungsflächen dürfen sich überlagern, solange die größere ganz frei
     // bleibt (Nutzerfestlegung 26.11.2026) – gemessen wird bis zur Tischkante, die Stuhlzone prüft der Esstisch selbst
     if (b.def?.family === 'chair' && b.group !== b.f.id && prep.bodies.get(b.group)?.def?.family === 'dining') continue;
+    // Bürostuhl vor dem Schreibtisch: steht in der Bewegungsfläche des Arbeitsplatzes (ASR A1.2 Nr. 5.3 zählt die Sitzfläche mit)
+    if (b.def?.family === 'chair' && asrDesk) continue;
     const s = depth(b.ring);
     // Möbel hinter der nächsten Wand (Nachbarraum) verkürzen die Fläche nicht: sie endet ohnehin an der Wand
     if (s < res.obj && s < res.wall - CLEARANCE_EPS) { res.obj = s; res.objId = b.f.id; }

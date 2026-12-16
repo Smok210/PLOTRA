@@ -6,7 +6,9 @@ import { MITRE_TRANSITION_M } from './mitre.js';
 import { FUGE_ID, KEIL_ID, keilCoreDepth, keilGeom, keilNeighbour, planKnotBlock } from './knot.js';
 import { pushPrism } from './adoptFloorplan.js';
 import { coreContact, isPointBlock, planBlock, type PlanBlockResult, type Teilung } from './floorplan.js';
-import { bbox, dist, norm, perp, polylineLength, rotate, round, roundPt, signedArea, sub, type V } from './geometry.js';
+import { bbox, dist, insetPolygon, norm, perp, polylineLength, rotate, round, roundPt, signedArea, sub, type V } from './geometry.js';
+import { innerCoreRect } from './coreRect.js';
+import { CORE_LOBBY_UNIT, officeSpec } from './office.js';
 import type { SegBlock } from './segmentation.js';
 import { teilungInfeasibleFields } from './teilungCheck.js';
 import {
@@ -34,6 +36,12 @@ import {
 import type { Block, BlockPlanConfig, Building, LineData, MeshData, Roof, TargetUnitDistribution } from './types.js';
 import { blockNoisePlan, mergeSideNoise, type SideNoiseMap } from './noiseDivision.js';
 import { blockSunPlan, type SunSides } from './sunDivision.js';
+
+import { lodgingAxisOf, lodgingBfAxisOf, lodgingSpec as lodgingSpecOf } from './lodging.js';
+/** Zimmerachse des Gebäudes für die Grundrissblöcke (Hotel/Wohnheim, Raumprogramm) */
+// Nebenteil eines zerlegten Hauses (id „…~k“, unabhängige Prüfung 16.12.2026): kein zweites Hotel-Erdgeschoss mit Lobby/Frühstück,
+// das EG hat dort Gästezimmer – Lobby und Frühstück liegen im ersten Teil
+const lodgingAxisIn = (spec: { properties?: unknown; id?: string }): { lodgingAxis?: number; lodgingBfAxis?: number; lodgingNoLobby?: boolean } => { const a = lodgingAxisOf(spec.properties), b = lodgingBfAxisOf(spec.properties); return { ...(a ? { lodgingAxis: a } : {}), ...(b ? { lodgingBfAxis: b } : {}), ...(String(spec.id ?? '').includes('~') ? { lodgingNoLobby: true } : {}) }; };
 
 export interface BlockSpec {
   /** world (evaluation-frame) centreline */
@@ -437,7 +445,120 @@ export function keepNoiseTypes(
   return new Set(changed.filter((_, j) => j >= k || !best || best.mask & (1 << j)));
 }
 
+/**
+ * Zentralkern K8 (Dok. 121 Kernmuster, Hochhaus ab 22 m, Platte etwa 40 × 40 m): Innenrechteck eines geschlossenen rechteckigen Rings
+ * mit `properties.centralCore` (Weltkoordinaten), sonst null.
+ */
+function centralCoreRing(spec: BuildingSpec): V[] | null {
+  if (!(spec.properties as { centralCore?: boolean } | undefined)?.centralCore) return null;
+  const pts = spec.points;
+  // kompaktes Vieleck (generate.compactCoreFootprint): Kern = größtes Rechteck im inneren Vieleck, mindestens 7 m
+  const skewQuad = pts.length === 5 && [0, 1, 2, 3].some((i) => { const a = sub(pts[(i + 1) % 4]!, pts[i]!), b = sub(pts[(i + 3) % 4]!, pts[i]!); return Math.abs(a.x * b.x + a.y * b.y) > 0.2 * Math.hypot(a.x, a.y) * Math.hypot(b.x, b.y); });
+  if ((pts.length > 5 || skewQuad) && dist(pts[0]!, pts[pts.length - 1]!) < 1e-3 && !spec.widths?.some((x) => Math.abs(x - spec.width) > 1e-6)) {
+    const inner = insetPolygon(pts.slice(0, -1), spec.width / 2);
+    // kleines Hotel/Wohnheim-Punkthaus (Ring 6,6 m auf 20–23 m, 16.12.2026): Kern wie das Wohn-Punkthaus ab 6 m (Treppe + Aufzug)
+    return inner ? innerCoreRect(inner.polygon, 7) ?? innerCoreRect(inner.polygon, 6) : null;
+  }
+  if (pts.length !== 5 || dist(pts[0]!, pts[4]!) > 1e-3 || spec.widths?.some((x) => Math.abs(x - spec.width) > 1e-6)) return null;
+  const q = pts.slice(0, 4);
+  for (let i = 0; i < 4; i++) {
+    const a = sub(q[(i + 1) % 4]!, q[i]!), b = sub(q[(i + 3) % 4]!, q[i]!);
+    if (Math.abs(a.x * b.x + a.y * b.y) > 0.02 * Math.hypot(a.x, a.y) * Math.hypot(b.x, b.y)) return null;
+  }
+  const h = spec.width / 2;
+  const inner = q.map((p, i) => {
+    const a = norm(sub(q[(i + 1) % 4]!, p)), b = norm(sub(q[(i + 3) % 4]!, p));
+    return { x: p.x + h * (a.x + b.x), y: p.y + h * (a.y + b.y) };
+  });
+  return Math.min(dist(inner[0]!, inner[1]!), dist(inner[1]!, inner[2]!)) >= 12 ? inner : null;
+}
+
+/**
+ * Körper des Zentralkerns: zwei Hochhauskerne (Sicherheitstreppenraum, Vorraum, Feuerwehraufzug, Aufzug, WC, Schacht –
+ * officeCore.hochhausCoreFit) als Hälften quer zur kürzeren Seite, Türen zum Ringflur; dazu die Bruttofläche je Geschoss.
+ */
+function centralCoreMeshes(c: V[], spec: BuildingSpec, floors: number, innerRing: V[] | null = null): MeshData[] {
+  const e0 = sub(c[1]!, c[0]!), e1 = sub(c[2]!, c[1]!);
+  const mid = (a: V, b: V): V => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  // teilen über die kürzere Seite: jede Hälfte ist halb so tief und so lang wie die längere Seite
+  // kleiner Kern (Vieleck-Solitär, kürzere Seite unter 10 m): ein Kern, nicht geteilt – die Hälften trügen keinen Treppenraum
+  const halves: V[][] = Math.min(Math.hypot(e0.x, e0.y), Math.hypot(e1.x, e1.y)) < 10 ? [c] : Math.hypot(e0.x, e0.y) <= Math.hypot(e1.x, e1.y)
+    ? [[c[0]!, mid(c[0]!, c[1]!), mid(c[3]!, c[2]!), c[3]!], [mid(c[0]!, c[1]!), c[1]!, c[2]!, mid(c[3]!, c[2]!)]]
+    : [[c[0]!, c[1]!, mid(c[1]!, c[2]!), mid(c[0]!, c[3]!)], [mid(c[0]!, c[3]!), mid(c[1]!, c[2]!), c[2]!, c[3]!]];
+  const top = spec.firstFloorHeight + Math.max(0, floors - 1) * spec.floorHeight;
+  const area = (r: V[]) => Math.abs(signedArea(r));
+  const box = (r: V[], z0: number, z1: number) => ({
+    positions: [...r.flatMap((p) => [round(p.x, 3), round(p.y, 3), z0]), ...r.flatMap((p) => [round(p.x, 3), round(p.y, 3), z1])],
+    indices: [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7],
+  });
+  const base = { grossInternalArea: 0, netInternalArea: 0, footprintArea: 0, facadeArea: 0, numberOfFloors: floors, unitIndex: -1, unitTypeName: null, buildingId: spec.id, blockIndex: 0 };
+  // Aufzugsgruppe (Dok. 121 K8: 4–8 Aufzüge): Büro ein Aufzug je ≈ 3500 m² BGF der Obergeschosse, Hotel/Wohnheim je ≈ 90 Zimmer
+  // (≈ 35 m² BGF je Zimmer); je Hälfte die Hälfte, mindestens Feuerwehraufzug + Aufzug
+  const w = spec.width;
+  const plate = (dist(c[0]!, c[1]!) + 2 * w) * (dist(c[1]!, c[2]!) + 2 * w) - area(c);
+  const upper = plate * Math.max(0, floors - 1);
+  const office = !lodgingSpecOf(spec.blocks[0]?.floorFunctionIds?.[1] ?? null);
+  const need = Math.max(4, Math.min(8, Math.ceil(office ? upper / 3500 : upper / 35 / 90)));
+  const lifts = Math.ceil(need / 2);
+  const out: MeshData[] = halves.map((r) => ({
+    properties: { ...base, type: 'staircase', grossFloorArea: 0, grossInternalArea: round(area(r) * floors, 2), footprintArea: round(area(r), 3), floorIndex: -1, centralCore: true, lifts },
+    mesh: box(r, 0, top),
+  }) as unknown as MeshData);
+  for (let f = 0; f < floors; f++) {
+    const z = f === 0 ? 0 : spec.firstFloorHeight + (f - 1) * spec.floorHeight;
+    out.push({ properties: { ...base, type: 'GFA', grossFloorArea: round(area(c), 2), floorIndex: f, centralCore: true }, mesh: box(c, z, z + 0.05) } as unknown as MeshData);
+  }
+  // Vieleck (kompakter Büro-Solitär, Dok. 121 §17.12): Flurstücke zwischen Ring-Innenseite und Kern, je Kante ein Viereck (Strahl vom
+  // Kernmittelpunkt; Kernecken als Zwischenpunkte, damit jedes Stück an genau einer Kernseite liegt)
+  if (innerRing) {
+    const gap = coreGapQuads(innerRing, c);
+    for (let f = 0; f < floors; f++) {
+      const fn = spec.blocks[0]?.floorFunctionIds?.[f] ?? null;
+      const of = !!officeSpec(fn);
+      // Hotel/Wohnheim: Flurstücke ohne Bürozonenform (lodgingRooms liest Corridor-Räume ohne officeForm)
+      if (!of && !lodgingSpecOf(fn)) continue;
+      const z = f === 0 ? 0 : spec.firstFloorHeight + (f - 1) * spec.floorHeight;
+      gap.forEach((q) => {
+        const a = area(q);
+        if (a < 0.5) return;
+        // Vorraum ist gebaute Geschossfläche (BGF) wie der Kern
+        out.push({ properties: { ...base, type: 'GFA', grossFloorArea: round(a, 2), floorIndex: f, centralCore: true }, mesh: box(q, z, z + 0.05) } as unknown as MeshData);
+        out.push({ properties: { ...base, type: 'room', grossInternalArea: round(a, 2), netInternalArea: round(a, 2), floorIndex: f, unitIndex: CORE_LOBBY_UNIT, unitTypeName: 'Corridor', useId: fn, ...(of ? { officeForm: '2B' } : {}), centralCore: true }, mesh: box(q, z, z + spec.floorHeight) } as unknown as MeshData);
+      });
+    }
+  }
+  return out;
+}
+
+/** Zwischenraum zwischen konvexem Vieleck P und dem Rechteck R darin als Vierecke (Strahlen vom Mittelpunkt von R) */
+function coreGapQuads(P0: V[], R: V[]): V[][] {
+  const P = signedArea(P0) < 0 ? [...P0].reverse() : P0;
+  const Rc = signedArea(R) < 0 ? [...R].reverse() : R;
+  const m = { x: Rc.reduce((s, p) => s + p.x, 0) / 4, y: Rc.reduce((s, p) => s + p.y, 0) / 4 };
+  const ang = (p: V) => Math.atan2(p.y - m.y, p.x - m.x);
+  // Strahl m → Richtung d schneidet konvexes Vieleck Q: weitester Schnittpunkt
+  const hit = (Q: V[], d: V): V => {
+    let best = 0;
+    for (let i = 0; i < Q.length; i++) {
+      const a = Q[i]!, b = Q[(i + 1) % Q.length]!;
+      const e = sub(b, a), w = sub(a, m);
+      const den = d.x * e.y - d.y * e.x;
+      if (Math.abs(den) < 1e-12) continue;
+      const t = (w.x * e.y - w.y * e.x) / den, u = (w.x * d.y - w.y * d.x) / den;
+      if (t > 0 && u >= -1e-9 && u <= 1 + 1e-9) best = Math.max(best, t);
+    }
+    return { x: m.x + d.x * best, y: m.y + d.y * best };
+  };
+  const dirs = [...P.map((p) => ang(p)), ...Rc.map((p) => ang(p))].sort((a, b) => a - b).filter((a, i, arr) => i === 0 || a - arr[i - 1]! > 1e-6);
+  const outer = dirs.map((a) => hit(P, { x: Math.cos(a), y: Math.sin(a) }));
+  const inner = dirs.map((a) => hit(Rc, { x: Math.cos(a), y: Math.sin(a) }));
+  return dirs.map((_, i) => { const j = (i + 1) % dirs.length; return [inner[i]!, outer[i]!, outer[j]!, inner[j]!].map((p) => roundPt(p, 3)); });
+}
+
 function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, mixLeave = false): AssembledBuilding {
+  // Hochhaus-Zentralkern K8 (Dok. 121): geschlossener rechteckiger Ring um den Kern – Abschnitte ohne eigene Kerne (floorplan.ts)
+  const k8 = centralCoreRing(spec);
+  if (k8) spec = { ...spec, cfg: { ...spec.cfg, centralCore: true } };
   const center: V = spec.position
     ? { x: spec.position.x, y: spec.position.y }
     : (() => {
@@ -480,7 +601,7 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
         const ffIds = adjustFloorFunctions(bs.floorFunctionIds, floors);
         const plan = planKnotBlock({
           role: bs.typologyId === KEIL_ID ? 'keil' : 'fuge', centerline, width: bw, keil: g, ...(nb ? { side: nb.side, keilIndex: nb.index } : {}),
-          numberOfFloors: floors, firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds: ffIds,
+          numberOfFloors: floors, firstFloorHeight: spec.firstFloorHeight, ...lodgingAxisIn(spec), floorHeight: spec.floorHeight, floorFunctionIds: ffIds,
           buildingId: spec.id, blockIndex: index, cfg: spec.cfg, zOffset: bs.zOffset ?? 0,
         });
         // Keil am stumpfen Knick (Nutzer 11.12.2026, Freiformen: Winkel 135°, „Eckwohnung im Keil: kein Grundriss hält nach dem Setzen
@@ -541,8 +662,12 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
     // Regel BES-T1: dunkle Längsseite wie die laute Seite (planBlock: nur ohne Lärmlage)
     const sunSides = bs.sunSides;
     const sunRule = !!sunSides && !(sideNoise && blockNoisePlan(sideNoise)) && !!blockSunPlan(sunSides);
-    const noiseIn = { ...(sideNoise ? { sideNoise } : {}), ...(sunSides ? { sunSides } : {}), ...((sideNoise || sunRule) && keepNoiseTypes?.has(index) ? { noiseKeepTypes: true } : {}), ...(bs.coreAt ? { coreAt: bs.coreAt.x } : {}), ...(bs.jointEnds ? { jointEnds: bs.jointEnds } : {}) };
-    let flipped = bs.coreAt && !lgCornerBlock ? bs.coreAt.left : lgCornerBlock ? (bs.lgArmBOuter ?? bs.isFlipped ?? false) : bs.isFlipped ?? chooseCoreSide(centerline, spec.points.map(rel), spec.rotation ?? 0, spec.courtyardHint ? rel(spec.courtyardHint) : undefined, { gallery: isLaubengangId(bs.typologyId), courtGallery: bs.courtGallery ?? bw < THROUGH_MIN_DEPTH - 1e-6 });
+    // Hotel/Wohnheim (Dok. 121, Nutzer 16.12.2026): kein Kern an der verdeckten Strecke – dort läuft der Flur des anstoßenden Flügels
+    // als Querflur in den Mittelflur (floorplan.ts, Beherbergung); der Kern an der Stoßstelle hatte Türen ohne Flur dahinter
+    const lodgingBs = (bs.floorFunctionIds ?? []).some((fn) => !!lodgingSpecOf(fn)) && (bs.floorFunctionIds ?? []).every((fn) => fn === 'commercial' || !!lodgingSpecOf(fn));
+    const coreAtIn = bs.coreAt && !lodgingBs ? bs.coreAt : undefined;
+    const noiseIn = { ...(sideNoise ? { sideNoise } : {}), ...(sunSides ? { sunSides } : {}), ...((sideNoise || sunRule) && keepNoiseTypes?.has(index) ? { noiseKeepTypes: true } : {}), ...(coreAtIn ? { coreAt: coreAtIn.x } : {}), ...(bs.jointEnds ? { jointEnds: bs.jointEnds } : {}), ...(lodgingBs && bs.coveredRuns?.length ? { coveredRuns: bs.coveredRuns } : {}) };
+    let flipped = coreAtIn && !lgCornerBlock ? coreAtIn.left : lgCornerBlock ? (bs.lgArmBOuter ?? bs.isFlipped ?? false) : bs.isFlipped ?? chooseCoreSide(centerline, spec.points.map(rel), spec.rotation ?? 0, spec.courtyardHint ? rel(spec.courtyardHint) : undefined, { gallery: isLaubengangId(bs.typologyId), courtGallery: bs.courtGallery ?? bw < THROUGH_MIN_DEPTH - 1e-6 });
     const flipped0 = flipped;
     if (bs.typologyId !== GENERIC_ID && fam) {
       if (bs.variantId) {
@@ -618,7 +743,7 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
           const tk = `${c.typologyId}|${c.variantId}|${noL4Skew ? 1 : 0}${flip === flipped0 ? '' : '|f'}${excludeCorner?.length ? '|' + excludeCorner.join('/') : ''}`;
           const trial = trials.get(tk) ?? planBlock({
             centerline, width: bw, widths, typologyId: c.typologyId, variantId: c.variantId, units: c.units, numberOfFloors: floors,
-            firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
+            firstFloorHeight: spec.firstFloorHeight, ...lodgingAxisIn(spec), floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
             blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped: flip, covered: bs.covered, noL4Skew, ...noiseIn,
             ...(excludeCorner?.length ? { excludeCorner } : {}),
           });
@@ -750,7 +875,7 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
     if ((sunRule || (sideNoise && blockNoisePlan(sideNoise))) && !bs.coreAt && !bs.corner && fam && !fam.laubengang && typologyId !== GENERIC_ID && units.length >= 3) {
       const trialOf = (flip: boolean) => {
         const t = planBlock({
-          centerline, width: bw, widths, typologyId, variantId, units, numberOfFloors: floors, firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight,
+          centerline, width: bw, widths, typologyId, variantId, units, numberOfFloors: floors, firstFloorHeight: spec.firstFloorHeight, ...lodgingAxisIn(spec), floorHeight: spec.floorHeight,
           floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable, blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0,
           flipped: flip, covered: bs.covered, ...noiseIn,
         });
@@ -774,7 +899,7 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
       variantId,
       units,
       numberOfFloors: floors,
-      firstFloorHeight: spec.firstFloorHeight,
+      firstFloorHeight: spec.firstFloorHeight, ...lodgingAxisIn(spec),
       floorHeight: spec.floorHeight,
       floorFunctionIds,
       startGable: bs.startGable,
@@ -795,7 +920,7 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
       const a = altPick ? altPick() : { typologyId, variantId, units };
       const alt = planBlock({
         centerline, width: bw, widths, typologyId: a.typologyId, variantId: a.variantId, units: a.units, numberOfFloors: floors,
-        firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
+        firstFloorHeight: spec.firstFloorHeight, ...lodgingAxisIn(spec), floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
         blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped, covered: bs.covered, noL4Skew: true, ...noiseIn,
       }).teilung;
       if (alt && JSON.stringify(alt.fields) !== JSON.stringify(plan.teilung.fields)) plan.teilung.alt = alt;
@@ -852,7 +977,7 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
         const alt = pick
           ? planBlock({
               centerline, width: bw, widths, typologyId: pick.typologyId, variantId: pick.variantId, units: pick.units, numberOfFloors: floors,
-              firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
+              firstFloorHeight: spec.firstFloorHeight, ...lodgingAxisIn(spec), floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
               blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped, covered: bs.covered, ...noiseIn,
             }).teilung
           : undefined;
@@ -876,7 +1001,7 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
     if (plan.teilung?.fields.length && !bs.corner && bs.startGable && bs.endGable && centerline.length === 2 && plan.teilung.access !== 'laubengang' && isPointBlock(1, polylineLength(centerline), bw, true, true)) {
       const alt = planBlock({
         centerline, width: bw, widths, typologyId, variantId, units, numberOfFloors: floors,
-        firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: true, endGable: true,
+        firstFloorHeight: spec.firstFloorHeight, ...lodgingAxisIn(spec), floorHeight: spec.floorHeight, floorFunctionIds, startGable: true, endGable: true,
         blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped, covered: bs.covered, pointNarrowCap: true, ...noiseIn,
       }).teilung;
       if (alt?.fields.length && JSON.stringify(alt.fields) !== JSON.stringify(plan.teilung.fields)) {
@@ -929,7 +1054,7 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
       for (const a of lgAltPick()) {
         const alt = planBlock({
           centerline, width: bw, widths, typologyId: a.typologyId, variantId: a.variantId, units: a.units, numberOfFloors: floors,
-          firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
+          firstFloorHeight: spec.firstFloorHeight, ...lodgingAxisIn(spec), floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
           blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped, covered: bs.covered, ...noiseIn,
         }).teilung;
         if (!alt || seenFields.has(JSON.stringify(alt.fields))) continue;
@@ -943,7 +1068,7 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
     if (bs.corner && plan.teilung?.noise?.mixLeft) {
       const held = planBlock({
         centerline, width: bw, widths, typologyId, variantId, units, numberOfFloors: floors,
-        firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
+        firstFloorHeight: spec.firstFloorHeight, ...lodgingAxisIn(spec), floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
         blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped, covered: bs.covered, ...noiseIn, noiseReport: true, noiseHoldMix: true,
       }).teilung;
       if (held && JSON.stringify(held.fields) !== JSON.stringify(plan.teilung.fields)) {
@@ -959,7 +1084,7 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
     if (bs.corner && (sideNoise || sunRule) && plan.teilung && ruled && ruled.stage !== 'none' && plan.teilung.access !== 'laubengang') {
       const blind = planBlock({
         centerline, width: bw, widths, typologyId, variantId, units, numberOfFloors: floors,
-        firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
+        firstFloorHeight: spec.firstFloorHeight, ...lodgingAxisIn(spec), floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
         blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped, covered: bs.covered,
         // Teilung ohne Lärm, Lärmregel nur gemessen (Befund bleibt, wenn der Grundriss-Dienst sie übernimmt: adoptTeilungAlternatives)
         ...(sideNoise ? { sideNoise } : {}), ...(sunSides ? { sunSides } : {}), noiseMeasureOnly: true,
@@ -1055,6 +1180,12 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
       ...(bs.sunSides ? { sunSides: bs.sunSides } : {}),
     });
   });
+  if (k8 && blocks.length) {
+    // Vieleck-Zentralkern: der Zwischenraum zwischen Kern und Ring-Innenseite ist Flur (Vorraum am Kern)
+    const skewQuad = spec.points.length === 5 && [0, 1, 2, 3].some((i) => { const a = sub(spec.points[(i + 1) % 4]!, spec.points[i]!), b = sub(spec.points[(i + 3) % 4]!, spec.points[i]!); return Math.abs(a.x * b.x + a.y * b.y) > 0.2 * Math.hypot(a.x, a.y) * Math.hypot(b.x, b.y); });
+    const innerRing = spec.points.length > 5 || skewQuad ? insetPolygon(spec.points.slice(0, -1), spec.width / 2)?.polygon.map(rel) ?? null : null;
+    meshDatas.push(...centralCoreMeshes(k8.map(rel), spec, blocks[0]!.numberOfFloors, innerRing));
+  }
   const building: Building = {
     id: spec.id,
     type: 'building',

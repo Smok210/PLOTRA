@@ -13,7 +13,10 @@ export {
   topFloorLevel,
   maxStoreysBelowHighRise,
 } from './generate.js';
-export { computeStatistics, buildingTotals } from './statistics.js';
+export { computeStatistics, buildingTotals, useBreakdown } from './statistics.js';
+export * from './uses.js';
+export * from './lodging.js';
+export * from './office.js';
 export { mitreWarp, hasMitre, type Mitre } from './mitre.js';
 export { polygonToLine } from './polygonLine.js';
 export { stackOps, stackParts, hasStack, floorOutlines, footprintOutline, stackAdjustedMeshes, stackedSimpleTotals, type StackOp, type StackPart, type Compass } from './stack.js';
@@ -79,3 +82,8 @@ export { PARKING_RULES, PLANNING_RULE, parkingRuleById, parkingRulesFor } from '
 export { GARAGE_RULES, garageRuleOf, minAisleByRule, checkGarage, RAMP_SECTIONS, rampSectionOf, garageClassOf, spotSpec, GARAGE_SIZE_LEVELS } from './garageRules.js';
 export { COLUMN_GRID_DEFAULT, columnPitch, placeColumns, accessibleCount, ACCESSIBLE_PER_SPOTS, ACCESSIBLE_W, partyWalls, transferWalls, type ColumnGrid, type TransferReport } from './garageColumns.js';
 export type { GarageRule, GarageGeometry, GarageFinding, RampSectionRule, GarageSizeLevel, SpotSpec } from './garageRules.js';
+export * from './program.js';
+export * from './halls.js';
+export * from './zoning.js';
+export * from './officeRooms.js';
+export * from './programPlan.js';

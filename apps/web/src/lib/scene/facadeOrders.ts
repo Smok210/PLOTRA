@@ -49,8 +49,28 @@ export interface FacadeOrderPreset {
   suggest?: ('staffel' | 'tallBase')[];
   /** Dreiteilung (Dok. 94 P6): Erdgeschoss bzw. oberstes Geschoss in einem abgesetzten Material, wo die Gestaltung keins nennt */
   apart?: ('base' | 'top')[];
+  /** Wandmaterial der Ordnung, wo die Gestaltung keins nennt (Glasfassade: Brüstungsglas statt Putz) */
+  wall?: string;
+  /** senkrechte Glieder auf den Modullinien (Pfosten, Lamellen, Pfeiler), über die ganze Geschosshöhe */
+  mullions?: Mullions;
+  /** Ordnung für Bürobauten (Dok. 121): im Skelettbau auf dem 1,35-m-Modul, ohne geschlossene Wandfelder außer am Kern */
+  use?: 'office';
   target: OrderTarget;
 }
+
+/**
+ * Senkrechte Glieder einer Büro-Ordnung: auf jeder `every`-ten Modulfuge zwischen zwei Glasfeldern und an den Enden jedes Glasbands;
+ * `size` = Breite, `out` = Tiefe vor der Wand (Pfosten 5–6 cm, Lamellen bis 50 cm, Pfeiler 30–45 cm).
+ */
+export interface Mullions {
+  every: number;
+  size: number;
+  out: number;
+  mat: string;
+}
+
+/** Ordnung, die ein Bürobau ohne eigene Wahl trägt (Dok. 121: durchgehend verglast im 1,35-m-Raster) */
+export const OFFICE_DEFAULT_ORDER = 'officeCurtain';
 
 /** Regel der Ordnung in der Form, in der sie gespeichert und geprüft wird */
 const R = (id: string, r: Omit<FacadeRule, 'id'>): FacadeRule => cleanRules([{ id: `o-${id}`, ...r }])[0]!;
@@ -277,6 +297,78 @@ export const FACADE_ORDERS: readonly FacadeOrderPreset[] = [
     trims: { band: { mat: CONTRAST, size: 0.12, out: 0.04 }, plinth: { mat: CONTRAST, size: 0.6, out: 0.02 } },
     target: { widths: 2, rhythm: 0.9, share: [0.22, 0.35] },
   },
+  // Büro-Ordnungen (Dok. 121, 14.12.2026): Skelettbau, Glasfeld je 1,35-m-Modul, geschlossen nur am Kern
+  {
+    id: 'officeCurtain',
+    label: 'Glass curtain wall',
+    note: 'Mullion-transom facade: storey-high glass on every 1.35 m module, slab edges behind dark spandrel glass, slim profiles on every module line.',
+    grid: 'plan',
+    format: 'plan',
+    division: 'none',
+    rules: [],
+    trims: {},
+    ribbon: true,
+    wall: 'glass_spandrel',
+    mullions: { every: 1, size: 0.06, out: 0.14, mat: 'frame' },
+    use: 'office',
+    target: { widths: 3, rhythm: 0.85, share: [0.55, 0.95] },
+  },
+  {
+    id: 'officeBands',
+    label: 'Ribbon facade',
+    note: 'Continuous glass ribbons between storey-high parapet bands; mullions on every module (Bandfassade of the post-war office building).',
+    grid: 'plan',
+    format: 'plan',
+    division: 'none',
+    rules: [],
+    trims: { band: { mat: CONTRAST, size: 1.1, out: 0.08 } },
+    ribbon: true,
+    mullions: { every: 1, size: 0.05, out: 0.05, mat: 'frame' },
+    use: 'office',
+    target: { widths: 3, rhythm: 0.85, share: [0.45, 0.8] },
+  },
+  {
+    id: 'officeGrid',
+    label: 'Precast grid',
+    note: 'A deep grid of storey bands and piers on every second module (2.70 m), the glass set back behind it: precast concrete or stone (Rasterfassade).',
+    grid: 'plan',
+    format: 'plan',
+    division: 'none',
+    rules: [],
+    trims: { band: { mat: CONTRAST, size: 0.6, out: 0.22 } },
+    deepReveals: true,
+    mullions: { every: 2, size: 0.3, out: 0.22, mat: CONTRAST },
+    use: 'office',
+    target: { widths: 3, rhythm: 0.85, share: [0.45, 0.8] },
+  },
+  {
+    id: 'officeFins',
+    label: 'Vertical fins',
+    note: 'Storey-high glazing with deep vertical fins on every module line as solar shading: closed when seen at an angle, open head-on.',
+    grid: 'plan',
+    format: 'plan',
+    division: 'none',
+    rules: [],
+    trims: { band: { mat: 'metal_dark', size: 0.9, out: 0.03 } },
+    ribbon: true,
+    mullions: { every: 1, size: 0.06, out: 0.45, mat: 'metal_light' },
+    use: 'office',
+    target: { widths: 3, rhythm: 0.85, share: [0.5, 0.9] },
+  },
+  {
+    id: 'officePiers',
+    label: 'Colossal piers',
+    note: 'Piers on every second module run through all floors, slab edges and spandrels recessed and dark: the building reads vertically.',
+    grid: 'plan',
+    format: 'plan',
+    division: 'none',
+    rules: [],
+    trims: { band: { mat: 'metal_dark', size: 1.0, out: 0.01 }, cornice: { mat: CONTRAST, size: 0.6, out: 0.35 } },
+    ribbon: true,
+    mullions: { every: 2, size: 0.45, out: 0.35, mat: CONTRAST },
+    use: 'office',
+    target: { widths: 3, rhythm: 0.85, share: [0.45, 0.85] },
+  },
 ];
 
 /** Material einer abgesetzten Zone der Ordnung: Sockel dunkel bzw. hell gegen die Wand, Dachgeschoss leicht (Metall) */
@@ -297,6 +389,11 @@ export function orderTrims(o: FacadeOrderPreset, contrast: string): Partial<Reco
 /** Felder, die eine Ordnung bestimmt: beim Wählen einer Ordnung entfallen die eigenen Werte dieser Felder */
 export const ORDER_FIELDS = ['format', 'division', 'rules', 'trims', 'ribbon', 'stagger', 'cornerWindows', 'patchwork', 'deepReveals', 'baseLarge'] as const;
 
+/** Senkrechte Glieder der Ordnung für eine Wand: CONTRAST wird zum abgesetzten Material */
+export function orderMullions(o: FacadeOrderPreset | null, contrast: string): Mullions | null {
+  return o?.mullions ? { ...o.mullions, mat: o.mullions.mat === CONTRAST ? contrast : o.mullions.mat } : null;
+}
+
 /** Verfehlte Zielwerte einer Fassade (leer = alles im Ziel) */
 export function orderMisses(t: OrderTarget, m: { widths: number; rhythm: number | null; share: number; openings: number }): ('widths' | 'rhythm' | 'shareLow' | 'shareHigh')[] {
   if (m.openings < 4) return [];
@@ -315,6 +412,6 @@ export function orderMisses(t: OrderTarget, m: { widths: number; rhythm: number 
  */
 export function roofFormFor(order: string | null, style: string): 'flat' | 'gable' | null {
   if (order === 'classic' || order === 'pilasters' || (!order && (style === 'classic' || style === 'brick_arched' || style === 'surround'))) return 'gable';
-  if (order && ['framework', 'modules', 'bands', 'loggias', 'balconies', 'layered', 'baseCrown', 'winterGarden'].includes(order)) return 'flat';
+  if (order && (['framework', 'modules', 'bands', 'loggias', 'balconies', 'layered', 'baseCrown', 'winterGarden'].includes(order) || orderOf(order)?.use === 'office')) return 'flat';
   return null;
 }

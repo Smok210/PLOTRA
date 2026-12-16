@@ -219,13 +219,18 @@ export function evaluationRouter(ctx: Ctx): Router {
       z.union([
         z.object({ zoneId: z.string().min(1).max(64), inputs: inputsSchema.nullable(), preset: z.string().max(40).optional() }),
         z.object({ zones: z.record(z.string().min(1).max(64), z.object({ inputs: inputsSchema, preset: z.string().max(40).optional() })) }),
+        // Hauptnutzung der Variante (Dok. 121); null = Wohnen wie bisher
+        z.object({ use: z.string().regex(/^[a-z][a-z0-9_-]{0,39}$/i).nullable() }),
       ]),
       req.body,
     );
     const now = nowIso();
     let next = parseGeneratorTargets(ev.generator_targets);
     try {
-      if ('zoneId' in body) next = upsertZoneTargets(next, body.zoneId, body.inputs ? { inputs: body.inputs, ...(body.preset ? { preset: body.preset } : {}) } : null, now);
+      if ('use' in body) {
+        next = { zones: next?.zones ?? {} };
+        if (body.use) next.use = body.use;
+      } else if ('zoneId' in body) next = upsertZoneTargets(next, body.zoneId, body.inputs ? { inputs: body.inputs, ...(body.preset ? { preset: body.preset } : {}) } : null, now);
       else
         for (const [zoneId, z] of Object.entries(body.zones)) {
           if (next?.zones[zoneId]) continue;
@@ -237,7 +242,7 @@ export function evaluationRouter(ctx: Ctx): Router {
     const clean = sanitizeGeneratorTargets(next) ?? { zones: {} };
     ctx.db
       .prepare('UPDATE evaluations SET generator_targets = ?, updated_at = ? WHERE id = ?')
-      .run(Object.keys(clean.zones).length ? toJson(clean) : null, now, ev.id);
+      .run(Object.keys(clean.zones).length || clean.use ? toJson(clean) : null, now, ev.id);
     res.json({ generatorTargets: clean });
   });
 

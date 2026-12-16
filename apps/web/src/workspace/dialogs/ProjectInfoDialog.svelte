@@ -109,7 +109,7 @@
       {#each ws.buildingFunctions as f (f.id)}
         <li>
           <span class="swatch-anchor" use:clickOutside={() => pickerFor === f.id && (pickerFor = null)}>
-            <button class="swatch" style:background={f.color} aria-label={t('Change colour of {name}', { name: t(f.name) })} onclick={() => (pickerFor = pickerFor === f.id ? null : f.id)}></button>
+            <button class="swatch" disabled={f.catalog} style:background={f.color} aria-label={t('Change colour of {name}', { name: t(f.name) })} onclick={() => (pickerFor = pickerFor === f.id ? null : f.id)}></button>
             {#if pickerFor === f.id}
               <div class="color-picker" role="radiogroup" aria-label={t('Colours')}>
                 {#each FUNCTION_SWATCHES as c, i (c)}
@@ -135,13 +135,14 @@
           {:else}
             <button
               class="name"
+              disabled={f.catalog}
               onclick={() => {
                 editingId = f.id;
                 draft = f.name;
               }}>{t(f.name)}</button
             >
           {/if}
-          <IconButton size="small" icon="trash" label={t('Delete {name}', { name: t(f.name) })} disabled={PROTECTED.includes(f.id)} onclick={() => remove(f)} />
+          <IconButton size="small" icon="trash" label={t('Delete {name}', { name: t(f.name) })} disabled={f.catalog || PROTECTED.includes(f.id)} onclick={() => remove(f)} />
         </li>
       {/each}
     </ul>

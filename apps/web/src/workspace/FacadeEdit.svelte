@@ -11,6 +11,7 @@
   import type { PlanOp } from '../lib/workspace/planEditTypes';
   import { blockFloors, buildingFacade, emptyRecord, type FacadeFloor } from '../lib/scene/facade3d';
   import { resolveDesign } from '../lib/scene/facadeDesign';
+  import { fallbackOrderOf } from '../lib/scene/officeFacade';
   import { primPath, sideElevation } from '../lib/workspace/facadeEditDetail';
   import { elevationPatterns } from '../lib/scene/facadeElevation';
   import { SHADOW } from '../lib/scene/facadeShade';
@@ -87,7 +88,7 @@
   const VIEW_KEY = 'plotra.facadeEdit.view';
   let view = $state<'simple' | 'detailed'>((typeof localStorage !== 'undefined' && localStorage.getItem(VIEW_KEY) === 'simple') ? 'simple' : 'detailed');
   const setView = (v: string) => { view = v === 'simple' ? 'simple' : 'detailed'; try { localStorage.setItem(VIEW_KEY, view); } catch { /* privat */ } };
-  const resolved = $derived(resolveDesign(design ?? null));
+  const resolved = $derived(resolveDesign(design ?? null, fallbackOrderOf(building)));
   /** Bauteile des ganzen Gebäudes wie im 3D, aus dem gezeigten Stand (mit laufender Vorschau) */
   const detailRec = $derived.by(() => {
     const d = building.detailing;

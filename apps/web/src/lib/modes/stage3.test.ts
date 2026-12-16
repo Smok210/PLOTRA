@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { MODE_PRESETS, WORK_MODES } from './presets';
 import { ALL_STEPS, barStepFor, foldedUnder, keyForStep, keyOrder, offBarSteps, isStepKey, stepAfterKey, stepForKey, stepLayout, stepName } from './stepBar';
+import { programPresence } from '../program/presence.svelte';
 import {
   DENSITY_SCENARIOS,
   MIX_PROPOSALS,
@@ -53,6 +54,23 @@ describe('step bar per work mode', () => {
   });
   it('unknown mode falls back to the default (development)', () => {
     expect(stepLayout(undefined).bar).toEqual(stepLayout('development').bar);
+  });
+});
+
+describe('room programme step (Dok. 121 N4)', () => {
+  it('only with a programme: before massing, key 6 added, back to five without', () => {
+    programPresence.on = true;
+    try {
+      expect(stepLayout('design').bar).toEqual(['site', 'location', 'program', 'design', 'plans', 'review']);
+      expect(stepLayout('urban').bar).toEqual(['site', 'location', 'program', 'design', 'review']);
+      expect(stepForKey('design', '3')).toBe('program');
+      expect(stepForKey('design', '6')).toBe('review');
+      expect(isStepKey({ key: '6' })).toBe(true);
+    } finally {
+      programPresence.on = false;
+    }
+    expect(stepLayout('design').bar).toEqual([...ALL_STEPS]);
+    expect(isStepKey({ key: '6' })).toBe(false);
   });
 });
 

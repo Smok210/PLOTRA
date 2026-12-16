@@ -23,6 +23,7 @@ import { siteRouter } from './routes/site.js';
 import { siteMapRouter } from './routes/siteMap.js';
 import { suitabilityRouter } from './routes/suitability.js';
 import { bplanRouter } from './routes/bplan.js';
+import { programRouter } from './routes/program.js';
 import { floorplanRouter } from './routes/floorplans.js';
 import { chargeCredits } from './lib/credits.js';
 import { FloorplanService, loadFloorplan } from './lib/floorplans.js';
@@ -189,6 +190,7 @@ export function createApp(ctx: Ctx) {
   api.use(siteMapRouter(ctx));
   api.use(suitabilityRouter(ctx));
   api.use(bplanRouter(ctx));
+  api.use(programRouter(ctx));
   api.use(planEditRouter(ctx));
   api.use(newsletterRouter(ctx));
   api.use(wartelisteRouter(ctx));

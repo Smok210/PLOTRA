@@ -9,7 +9,7 @@
 // Abweichung vom Stil (`FacadeDesign.groups`), als `properties.facadeDesign`.
 
 import { cleanRules, type FacadeRule } from './facadeRules';
-import { apartWall, orderOf, orderTrims } from './facadeOrders';
+import { apartWall, orderMullions, orderOf, orderTrims, type Mullions } from './facadeOrders';
 
 export type AnchorAt = 'start' | 'end' | 'frac';
 /** Lage einer Kante: Abstand vom Anfang, vom Ende (negativ = nach innen) oder Anteil der Ausdehnung */
@@ -111,6 +111,8 @@ export const FACADE_MATS: readonly FacadeMat[] = [
   // Dachlandschaft (Dok. 76 §21)
   { id: 'pv', label: 'Photovoltaics', color: '#2c3b52', look: 'opaque', prompt: 'rows of dark photovoltaic panels on the flat roof' },
   { id: 'deck', label: 'Timber decking', color: '#a77d52', look: 'opaque', prompt: 'timber-decked roof terrace' },
+  // Büro-Glasfassade (Dok. 121): Brüstung und Deckenstirn hinter dunklem Glas
+  { id: 'glass_spandrel', label: 'Spandrel glass', color: '#56656b', look: 'opaque', prompt: 'dark enamelled spandrel glass' },
 ];
 export const matOf = (id: string): FacadeMat => FACADE_MATS.find((m) => m.id === id) ?? FACADE_MATS[2]!;
 /** Material eines Bauteils in einer Gestaltung (löst „wie die Wand“ auf) */
@@ -542,6 +544,8 @@ export interface ResolvedDesign {
   division: Division;
   /** gewählte Fassadenordnung; null = keine */
   order: string | null;
+  /** senkrechte Glieder der Ordnung (Büro: Pfosten, Lamellen, Pfeiler); null = keine */
+  mullions: Mullions | null;
   /** Deckung geneigter Dächer (eigene Wahl oder passend zur Wand) */
   pitchedRoof: string;
   /** Fensterbänder */
@@ -606,10 +610,14 @@ export function cleanParts(v: unknown): SymPart[] | null {
   return out;
 }
 
-export function resolveDesign(d: FacadeDesign | null | undefined): ResolvedDesign {
+/**
+ * Gestaltung mit allen Werten. `fallbackOrder` = Ordnung, wenn die Gestaltung keine nennt (Bürobau: Glasfassade, Dok. 121); sie bringt
+ * Ihr Wandmaterial (Glasfassade: Brüstungsglas) gilt vor dem des Stils, ein eigenes Wandmaterial vor beiden.
+ */
+export function resolveDesign(d: FacadeDesign | null | undefined, fallbackOrder: string | null = null): ResolvedDesign {
   const st = styleOf(d?.style);
-  const ord = orderOf(d?.order);
-  const wall0 = d?.wall && FACADE_MATS.some((m) => m.id === d.wall) ? d.wall : st.wall;
+  const ord = orderOf(d?.order ?? fallbackOrder);
+  const wall0 = d?.wall && FACADE_MATS.some((m) => m.id === d.wall) ? d.wall : ord?.wall ?? st.wall;
   const railing: Railing = d?.railing && RAILINGS.includes(d.railing) ? d.railing : st.railing;
   // Balkon: ohne eigene Bearbeitung das Symbol zum gewählten Geländer
   const groups: Record<string, SymPart[]> = { ...st.groups, [BALCONY]: balconyParts(railing) };
@@ -682,6 +690,7 @@ export function resolveDesign(d: FacadeDesign | null | undefined): ResolvedDesig
     format: d?.format && WINDOW_FORMATS.includes(d.format) ? d.format : ord?.format ?? st.format ?? 'plan',
     division: d?.division && DIVISIONS.includes(d.division) ? d.division : ord?.division ?? st.division ?? 'phi',
     order: ord?.id ?? null,
+    mullions: orderMullions(ord, ord?.wall === wall0 ? 'metal_dark' : cornerMatFor(wall0)),
     ribbon: typeof d?.ribbon === 'boolean' ? d.ribbon : !!ord?.ribbon,
     stagger: typeof d?.stagger === 'boolean' ? d.stagger : !!ord?.stagger,
     cornerWindows: typeof d?.cornerWindows === 'boolean' ? d.cornerWindows : !!ord?.cornerWindows,

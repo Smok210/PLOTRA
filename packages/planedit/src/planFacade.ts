@@ -77,13 +77,16 @@ export const isRescueWindow = (f: Pick<FpModelWindow, 'width' | 'height' | 'sill
   f.width >= law.minClearWidth + WINDOW_FRAME_DEDUCTION_M - EPS && f.height >= law.minClearHeight + WINDOW_FRAME_DEDUCTION_M - EPS && f.sill <= law.maxSillAboveFloor + EPS;
 
 /** Rettungsfenster je Wohnung: Fenster der Aufenthaltsräume mit den Rettungsmaßen (Wohnung → Fenster) */
+/** Aufenthaltsräume mit Rettungsfenster (MBO § 33: zweiter Rettungsweg je Nutzungseinheit) – im Büro auch Besprechung, Kombizone, Foyer
+ * und Gruppenraum (Büro-Punkthaus 16.12.2026: aus „Bürofläche“ wurde „Besprechung“, die Prüfung meldete ein fehlendes Rettungsfenster) */
+const OFFICE_RESCUE_ROOMS: ReadonlySet<string> = new Set(['BESPRECHUNG', 'KOMBIZONE', 'FOYER', 'GRUPPENRAUM', 'SPEISEN']);
 export function rescueWindows(part: FpModel, law: RescueWindowLaw): Map<string, FpModelWindow[]> {
   const out = new Map<string, FpModelWindow[]>();
   const rooms = new Map(part.rooms.map((r) => [r.id, r]));
   for (const r of part.rooms) if (r.unitId && !out.has(r.unitId)) out.set(r.unitId, []);
   for (const f of part.windows) {
     const r = f.roomId ? rooms.get(f.roomId) : undefined;
-    if (!r?.unitId || !HABITABLE.has(r.type) || !isRescueWindow(f, law)) continue;
+    if (!r?.unitId || !(HABITABLE.has(r.type) || OFFICE_RESCUE_ROOMS.has(r.type)) || !isRescueWindow(f, law)) continue;
     out.get(r.unitId)!.push(f);
   }
   return out;

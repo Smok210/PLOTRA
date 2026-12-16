@@ -18,6 +18,10 @@ import { blockSunPlan, teilungSunOf, type SunSides, type TeilungSun } from './su
 import { fitWidths, lgMaxWidth, lgMinWidth, lgRange, type LgPos } from './laubengang.js';
 import { snapToAxes } from './axisSnap.js';
 import type { BlockPlanConfig, LineData, LineType, Mesh, MeshData, MeshProperties, MeshType } from './types.js';
+import { hasDwellings } from './uses.js';
+import { assignService, divideLodging, lodgingSpec, type LodgingSegment, type LodgingSpec, type ModuleKind } from './lodging.js';
+import { OFFICE_M2_PER_WORKPLACE, officeSpec, officeUnits, officeZones, type OfficeSpec, type OfficeZoneKind } from './office.js';
+import { CORE_THROUGH_MIN } from './officeCore.js';
 
 interface Strip {
   origin: V;
@@ -277,12 +281,23 @@ export interface PlanBlockInput {
    */
   coreAt?: number;
   /**
+   * Hotel/Wohnheim im Verbund (Nutzer 16.12.2026): verdeckte Strecken der Längsfassaden (m längs der Mittellinie, Seite +1 = links) –
+   * dort stößt ein anderer Flügel an; dessen Mittelflur läuft als Querflur in den eigenen, die Reste werden Nebenräume
+   */
+  coveredRuns?: { side: 1 | -1; u0: number; u1: number }[];
+  /**
    * Verbund (Dok. 69): Enden, die an ein anderes Teil stoßen (Fuge). Die Fassade dort liegt in einer Innenecke – wie an Ecke und
    * Giebel kommt die größte Wohnung an dieses Ende, damit ihre Fassade über die Innenecke hinaus reicht (Nutzer 30.11.2026)
    */
   jointEnds?: { start?: boolean; end?: boolean };
   /** Achsmaß des Stützenrasters bei Gewerbe im EG (m, Dok. 96); Vorgabe AXIS_GRID_M = 7,50 m, NRW 8,00 m */
   axisGridM?: number;
+  /** Zimmerachse Hotel/Wohnheim aus dem Raumprogramm (m, Gebäudeeigenschaft `lodgingAxis`, 16.12.2026); fehlt = Richtwert der Nutzung */
+  lodgingAxis?: number;
+  /** Achse der barrierefreien Zimmer aus dem Raumprogramm (m, `lodgingBfAxis`); fehlt = max(Richtwert, Achse + 0,80 m) */
+  lodgingBfAxis?: number;
+  /** Nebenteil eines zerlegten Hauses: Hotel-EG ohne Lobby (Gästezimmer) */
+  lodgingNoLobby?: boolean;
   /** intern: in schiefen Ecken kein 4-Zi-Eckmuster (für die Ersatzteilung Teilung.alt) */
   noL4Skew?: boolean;
   /** intern: Punkthaus-Windrad mit höchstens 2 Zi in Feldern schmaler als 7,5 m (Ersatzteilung Teilung.alt) */
@@ -422,6 +437,225 @@ function stripPoint(s: Strip, x: number, y: number): V {
   return add(add(s.origin, mul(s.dir, x + y * k)), mul(n, y));
 }
 
+/** Konstruktionsraster des Büro-Skelettbaus (Dok. 121 „Skelettbau“): Achsabstand der Stützen längs (6 Ausbauachsen à 1,35 m) */
+export const OFFICE_BAY = 8.1;
+const OFFICE_AXIS = 1.35;
+/** Stützenquerschnitt (Stahlbeton, m) */
+export const OFFICE_COLUMN = 0.3;
+/** Rettungsweg (MBO § 35: ≤ 35 m von jeder Stelle eines Aufenthaltsraums): längs bis zum Kern höchstens 28 m – dazu quer bis zur Fassade
+ *  rund 6 m und die Hälfte der Kernlänge; Kerne höchstens doppelt so weit voneinander */
+const OFFICE_CORE_REACH = 28;
+/** Plattenfläche je Kern, ab der der Kern zwei Felder lang wird (WC nach ASR A4.1 für > 50 Beschäftigte je Geschlecht) */
+const OFFICE_CORE_SERVES = 1100;
+
+/** Knick am Ende von Strip k (Winkel, U): Drehsinn (+1 links) und folgender Strip; null bei geradem Weiterlauf oder Ende */
+function stripTurn(strips: readonly Strip[], k: number): { sign: number; next: Strip } | null {
+  const st = strips[k], nx = strips[k + 1];
+  if (!st || !nx) return null;
+  const sn = st.dir.x * nx.dir.y - st.dir.y * nx.dir.x;
+  return Math.abs(sn) < 0.5 ? null : { sign: Math.sign(sn), next: nx };
+}
+
+/**
+ * Knoten eines Winkels im Skelettbau: die Gänge und die Mittelzone des folgenden Arms laufen durch die Arbeitszone des Strips auf der
+ * Seite der Drehung bis zu dessen Flur bzw. Mittelzone (sonst endete der Flur des zweiten Arms an einer Bürozone). Bereiche längs (x im
+ * Strip) mit der Zonenart des Arms; null, wenn y0…y1 nicht die Arbeitszone auf der Drehseite ist.
+ */
+/** Handel/Gastronomie (OfficeSpec.open): offene Zonen im gerade geplanten Abschnitt – gesetzt je Aufruf der Abschnittsplanung */
+let OFFICE_OPEN = false;
+const officeZonesFp = (y0: number, y1: number, eb = 0) => officeZones(y0, y1, eb, OFFICE_OPEN);
+
+function officeKnotLanes(strips: readonly Strip[], st: Strip, y0: number, y1: number, yIn: (st: Strip) => [number, number], eb = 0): { x0: number; x1: number; kind: OfficeZoneKind }[] | null {
+  const k = strips.indexOf(st);
+  const turn = stripTurn(strips, k);
+  if (!turn) return null;
+  const [j0, j1] = yIn(st);
+  const zs = officeZonesFp(j0, j1, eb).zones;
+  const tz = turn.sign > 0 ? zs[zs.length - 1]! : zs[0]!;
+  if (Math.abs(tz.y0 - y0) > 1e-6 || Math.abs(tz.y1 - y1) > 1e-6) return null;
+  const cx = st.len - turn.next.w / 2;
+  const [n0, n1] = yIn(turn.next);
+  return officeZonesFp(n0, n1, eb).zones
+    .filter((q) => q.kind !== 'Work')
+    .map((q) => {
+      const a = cx - turn.sign * q.y0, b = cx - turn.sign * q.y1;
+      return { x0: Math.min(a, b), x1: Math.max(a, b), kind: q.kind };
+    });
+}
+
+/**
+ * Büro im Skelettbau (Dok. 121 „Bürotypologien und Skelettbau“, Nutzer 14.12.2026): Kerne und Stützen einer durchgehenden Platte.
+ * - Kerne eine Achse lang (8,10 m) auf dem Konstruktionsraster: in der Mittelzone (Kombi, Open Space, ≥ 4,05 m breit) mittig, sonst als
+ *   Kernbucht in einer Arbeitszone (Zweibund); im Knoten eines Winkels in der Mittelzone bzw. im inneren Eckfeld (dunkle Innenecke) –
+ *   die Gänge beider Arme treffen sich daneben.
+ * - Zahl und Lage nach dem Rettungsweg: freies Ende ≤ 28 m vom nächsten Kern, Kerne ≤ 56 m auseinander (Weg ≤ 35 m mit Querweg).
+ * - Stützen 30 × 30 cm im Achsabstand 8,10 m längs; quer in der Fassadenebene und an den Grenzen der Arbeitszonen zu Flur bzw.
+ *   Mittelzone (Spannweiten 4–8 m, Flachdecke); keine Stützen in Kernen.
+ */
+function officeSkeletonOf(strips: readonly Strip[], yIn: (st: Strip) => [number, number], ringHalf: 'stair' | 'sanitary' | null = null, coreless = false, hochhaus = false, minCores = 1, eb = 0): { cores: { strip: Strip; x0: number; x1: number; y0: number; y1: number; san?: boolean }[]; columns: { strip: Strip; x0: number; x1: number; y0: number; y1: number }[] } {
+  type R = { strip: Strip; x0: number; x1: number; y0: number; y1: number; san?: boolean };
+  const cores: R[] = [];
+  const columns: R[] = [];
+  const Z = strips.map((st) => { const [i0, i1] = yIn(st); return { i0, i1, ...officeZonesFp(i0, i1, eb) }; });
+  const midOf = (k: number) => {
+    const m = Z[k]!.zones.find((z) => z.kind === 'Middle');
+    return m && m.y1 - m.y0 >= 3 * OFFICE_AXIS - 1e-6 ? m : null;
+  };
+  /** Kern um xc: Mittelzone, sonst Kernbucht in der Arbeitszone auf Seite side (−1: y0) */
+  const coreAt = (k: number, xc: number, side: number, bays = 1): R => {
+    const st = strips[k]!;
+    const m = midOf(k);
+    // zweites Feld (Kernmuster 1 × 2 Felder, ASR A4.1: mehr WC) zum längeren freien Ende hin
+    const xb = st.len - st.endFace;
+    const ext = bays > 1 ? (xc + OFFICE_BAY * 1.5 <= xb + 1e-6 ? 1 : -1) : 0;
+    const x0 = xc - OFFICE_BAY / 2 + (ext < 0 ? -OFFICE_BAY : 0), x1 = xc + OFFICE_BAY / 2 + (ext > 0 ? OFFICE_BAY : 0);
+    if (m) {
+      // Durchgangskern (officeCore.ts) über die ganze Mittelzone, sonst auf volle Ausbaumodule
+      const mw = m.y1 - m.y0;
+      // höchstens 4 Achsen (5,40 m) breit: breite Mittelzonen (Punkthaus) behalten Flächen an den Kernenden;
+      // schmaler als 5,40 m: über die ganze Mittelzone (kein Spalt zwischen Kern- und Zonenwand – sonst zwei Wände dicht nebeneinander)
+      const cd0 = Math.min(mw, Math.max(CORE_THROUGH_MIN, 4 * OFFICE_AXIS));
+      // Reste unter 3 m je Seite sind keine Räume, sondern Streifen zwischen Kern und Flur – der Vorraum erreicht dann keinen Flur
+      // (Punkthaus 19 × 18: alle Büros unerreichbar, Nutzer 15.12.2026); dann über die ganze Mittelzone
+      const cd = (mw - cd0) / 2 < 3 ? mw : cd0;
+      const yc = (m.y0 + m.y1) / 2;
+      return { strip: st, x0, x1, y0: yc - cd / 2, y1: yc + cd / 2 };
+    }
+    const zs = Z[k]!.zones;
+    const w = side > 0 ? zs[zs.length - 1]! : zs[0]!;
+    return { strip: st, x0, x1, y0: w.y0, y1: w.y1 };
+  };
+  // Seite der Kernbuchten: zur Drehung hin (Hofseite; Blockrand-Referenz Dok. 121, Nutzer 14.12.2026 – die Straßenfassade bleibt
+  // durchgehend Arbeitsplatz, die schlechter belichtete Hofreihe nimmt Kerne und Nebenräume)
+  const turnSum = strips.reduce((s, _, k) => s + (stripTurn(strips, k)?.sign ?? 0), 0);
+  const bucht = turnSum > 0 ? 1 : turnSum < 0 ? -1 : -1;
+  /**
+   * Ringhälfte mit Sanitärecken (Blockrand, Dok. 121): die Innenecken nehmen WC-Anlagen und Schacht statt Treppen; die Treppen stehen in
+   * der anderen Hälfte an deren Innenecken. Kerne dieser Hälfte nach dem Rettungsweg über die ganze Kette: von den Treppen der
+   * Nachbarhälfte (je eine Schenkellänge vor den Enden) ≤ 56 m Abstand – beim quadratischen Hof ein Kern in der Mitte des Gegenflügels.
+   */
+  const chainCores = new Map<number, number[]>();
+  if (ringHalf === 'sanitary') {
+    // Bogenlänge längs der Mittellinie: Strips überlappen im Knoten (Anfang hinter dem Knoten um die halbe Tiefe des vorigen Arms
+    // versetzt, Ende um die halbe Tiefe des folgenden verlängert)
+    const startOff = strips.map((st, k) => (k > 0 && stripTurn(strips, k - 1) ? strips[k - 1]!.w / 2 : 0));
+    const endExt = strips.map((st, k) => (stripTurn(strips, k) ? strips[k + 1]!.w / 2 : 0));
+    const seg = strips.map((st, k) => st.len + startOff[k]! - endExt[k]!);
+    const A: number[] = [];
+    seg.reduce((acc, l, i) => ((A[i] = acc), acc + l), 0);
+    const S = seg.reduce((acc, l) => acc + l, 0);
+    // Treppen der Nachbarhälfte: an deren Innenecken, je eine Schenkellänge vor den Enden (gespiegelt)
+    const d0 = seg[0]!, d1 = seg[seg.length - 1]!;
+    const G = S + d0 + d1;
+    const n = Math.max(1, Math.ceil(G / (2 * OFFICE_CORE_REACH) - 1e-9) - 1);
+    for (let j = 1; j <= n; j++) {
+      const sc = Math.min(Math.max(-d0 + (j * G) / (n + 1), 0), S - 1e-6);
+      const k = Math.max(0, A.findIndex((o, i) => sc >= o && sc < o + seg[i]!));
+      (chainCores.get(k) ?? chainCores.set(k, []).get(k)!).push(sc - A[k]! - startOff[k]!);
+    }
+  }
+  strips.forEach((st, k) => {
+    const xa = st.startFace;
+    const xb = st.len - st.endFace;
+    if (xb - xa < 6) return;
+    const turn = stripTurn(strips, k);
+    const prev = k > 0 ? stripTurn(strips, k - 1) : null;
+    const mine: R[] = [];
+    // Knotenkern am Ende
+    let endCore: number | null = null;
+    if (turn) {
+      const cx = st.len - turn.next.w / 2;
+      if (midOf(k)) {
+        mine.push(coreAt(k, cx, bucht));
+        endCore = cx;
+      } else if (ringHalf === 'sanitary') {
+        // Sanitärecke: WC D/H und Schacht im inneren Eckfeld, kein Treppenraum (zählt nicht für den Rettungsweg)
+        const lanes = officeKnotLanes(strips, st, ...((): [number, number] => { const zs = Z[k]!.zones; const tz = turn.sign > 0 ? zs[zs.length - 1]! : zs[0]!; return [tz.y0, tz.y1]; })(), yIn, eb) ?? [];
+        const lane0 = Math.min(...lanes.map((l) => l.x0), cx);
+        const x0 = st.len - turn.next.w;
+        const zs = Z[k]!.zones;
+        const tz = turn.sign > 0 ? zs[zs.length - 1]! : zs[0]!;
+        if (lane0 - x0 >= 4 * OFFICE_AXIS - 1e-6) mine.push({ strip: st, x0, x1: lane0, y0: tz.y0, y1: tz.y1, san: true });
+      } else {
+        // Zweibund: inneres Eckfeld zwischen Innenecke und dem Gang des folgenden Arms
+        const lanes = officeKnotLanes(strips, st, ...((): [number, number] => { const zs = Z[k]!.zones; const tz = turn.sign > 0 ? zs[zs.length - 1]! : zs[0]!; return [tz.y0, tz.y1]; })(), yIn, eb) ?? [];
+        const lane0 = Math.min(...lanes.map((l) => l.x0), cx);
+        const x0 = st.len - turn.next.w; // Innenecke (rechter Winkel)
+        const zs = Z[k]!.zones;
+        const tz = turn.sign > 0 ? zs[zs.length - 1]! : zs[0]!;
+        if (lane0 - x0 >= 4 * OFFICE_AXIS - 1e-6) {
+          mine.push({ strip: st, x0, x1: lane0, y0: tz.y0, y1: tz.y1 });
+          endCore = (x0 + lane0) / 2;
+        }
+      }
+    }
+    // Kern des vorigen Knotens (liegt im vorigen Strip, hinter dem Anfang dieses Strips)
+    const startCore = prev && cores.some((c) => c.strip === strips[k - 1] && !c.san) ? -strips[k - 1]!.w / 2 : null;
+    // freie Strecken nach dem Rettungsweg füllen
+    const add: number[] = [];
+    const a = startCore ?? xa, b = endCore ?? xb;
+    const d = b - a;
+    if (coreless) { /* Ringglied ohne eigenen Kern */ }
+    else if (ringHalf === 'sanitary') add.push(...(chainCores.get(k) ?? []));
+    else if (startCore === null && endCore === null) {
+      // über 60 m (MHHR 4.2.1) mindestens zwei Sicherheitstreppenräume je Geschoss
+      const n = Math.max(strips.length === 1 ? minCores : 1, Math.ceil(d / (2 * OFFICE_CORE_REACH) - 1e-9));
+      for (let j = 0; j < n; j++) add.push(a + ((j + 0.5) * d) / n);
+    } else if (startCore === null || endCore === null) {
+      const n = d > OFFICE_CORE_REACH + 1e-6 ? Math.ceil(d / (2 * OFFICE_CORE_REACH) - 0.5 - 1e-9) : 0;
+      const g = d / (n + 0.5);
+      for (let j = 1; j <= n; j++) add.push(endCore !== null ? b - j * g : a + j * g);
+    } else {
+      const n = Math.max(0, Math.ceil(d / (2 * OFFICE_CORE_REACH) - 1e-9) - 1);
+      for (let j = 1; j <= n; j++) add.push(a + (j * d) / (n + 1));
+    }
+    // Kerngröße nach Belegung (Dok. 121 Kernmuster): mehr als etwa 1.100 m² Platte je Kern (≈ 100 Beschäftigte, 50 je Geschlecht nach
+    // ASR A4.1) → Kern über zwei Felder
+    const [i0k, i1k] = [Z[k]!.i0, Z[k]!.i1];
+    const served = ((b - a) * (i1k - i0k)) / Math.max(1, add.length + mine.length);
+    // Hochhaus (Nutzer 15.12.2026): zwei Felder – Sicherheitstreppenraum, Feuerwehraufzug + Aufzug mit Vorraum und die WC-Anlage mit
+    // eigenem Vorraum (officeCore.hochhausCoreFit, flach)
+    const bays = hochhaus || served > OFFICE_CORE_SERVES ? 2 : 1;
+    for (const x of add) {
+      // auf das Konstruktionsraster (Achsfeld ab dem Strip-Anfang)
+      let xc = xa + Math.round((x - xa - OFFICE_BAY / 2) / OFFICE_BAY) * OFFICE_BAY + OFFICE_BAY / 2;
+      xc = Math.min(Math.max(xc, xa + OFFICE_BAY / 2), xb - OFFICE_BAY / 2);
+      const clash = (x: number) => mine.some((c) => x > c.x0 - OFFICE_BAY / 2 && x < c.x1 + OFFICE_BAY / 2);
+      if (clash(xc)) {
+        // Ringhälfte mit Sanitärecken: die Treppe trägt den Rettungsweg – ein Feld neben die Sanitärecke rücken statt entfallen
+        if (ringHalf !== 'sanitary') continue;
+        const alt = [xc - OFFICE_BAY, xc + OFFICE_BAY, xc - 2 * OFFICE_BAY, xc + 2 * OFFICE_BAY].find((x) => x >= xa + OFFICE_BAY / 2 - 1e-6 && x <= xb - OFFICE_BAY / 2 + 1e-6 && !clash(x));
+        if (alt === undefined) continue;
+        xc = alt;
+      }
+      mine.push(coreAt(k, xc, bucht, bays));
+    }
+    cores.push(...mine);
+    // Stützen: Reihen quer (Fassade, Grenzen der Arbeitszonen), Achsen längs
+    const zs = Z[k]!.zones;
+    const h = OFFICE_COLUMN / 2;
+    const rows = [Z[k]!.i0 + h, Z[k]!.i1 - h];
+    for (let i = 1; i < zs.length; i++) {
+      const lo = zs[i - 1]!, hi = zs[i]!;
+      if (lo.kind === 'Work' && hi.kind !== 'Work') rows.push(lo.y1 - h);
+      else if (lo.kind !== 'Work' && hi.kind === 'Work') rows.push(hi.y0 + h);
+    }
+    const xs: number[] = [];
+    for (let x = xa; x <= xb + 1e-6; x += OFFICE_BAY) xs.push(x);
+    // Rest am Ende: unter 3 m rückt die letzte Achse an das Ende (kein Stützenpaar dicht nebeneinander), sonst eine Achse mehr
+    if (xb - xs[xs.length - 1]! > 1) { if (xb - xs[xs.length - 1]! < 3 && xs.length > 1) xs[xs.length - 1] = xb; else xs.push(xb); }
+    for (const x0 of xs) {
+      if (st.startFace === 0 && x0 < 0.5) continue; // Anfang hinter einem Knoten: die Stützen stehen im vorigen Strip
+      const x = Math.min(Math.max(x0, xa + h), xb - h);
+      for (const y of rows) {
+        if (mine.some((c) => x > c.x0 - 0.2 && x < c.x1 + 0.2 && y > c.y0 - 0.2 && y < c.y1 + 0.2)) continue;
+        columns.push({ strip: st, x0: x - h, x1: x + h, y0: y - h, y1: y + h });
+      }
+    }
+  });
+  return { cores, columns };
+}
+
 function pushBox(mesh: Mesh, s: Strip, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): void {
   if (x1 - x0 < 1e-6 || y1 - y0 < 1e-6 || z1 - z0 < 1e-6) return;
   const base = mesh.positions.length / 3;
@@ -460,6 +694,15 @@ function props(p: Partial<MeshProperties> & { type: MeshType; buildingId: string
     unitTypeName: p.unitTypeName ?? null,
     buildingId: p.buildingId,
     blockIndex: p.blockIndex,
+    ...(p.useId !== undefined ? { useId: p.useId } : {}),
+    ...(p.escapeRoute !== undefined ? { escapeRoute: round(p.escapeRoute, 2) } : {}),
+    ...(p.deadEnd !== undefined ? { deadEnd: round(p.deadEnd, 2) } : {}),
+    ...(p.workplaces !== undefined ? { workplaces: round(p.workplaces, 2) } : {}),
+    ...(p.officeForm !== undefined ? { officeForm: p.officeForm } : {}),
+    ...(p.officeAxis !== undefined ? { officeAxis: round(p.officeAxis, 1) } : {}),
+    ...(p.noCore ? { noCore: true } : {}),
+    ...(p.corridorDir !== undefined ? { corridorDir: round(p.corridorDir, 1) } : {}),
+    ...(p.dark ? { dark: true } : {}),
   };
 }
 
@@ -478,6 +721,8 @@ interface Core {
   x1: number;
   y0: number;
   y1: number;
+  /** Sanitärkern ohne Treppe (Blockrand-Ecke, Büro) */
+  san?: boolean;
 }
 
 interface BlockLayout {
@@ -2474,7 +2719,11 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
 function planBlockWarped(input: PlanBlockInput): PlanBlockResult {
   const r = planBlockRect(input);
   if (!hasMitre(input.mitre) || input.centerline.length !== 2) return r;
-  const f = mitreWarp(input.centerline[0], input.centerline[1], input.mitre);
+  const floors = input.floorFunctionIds.length;
+  const fns = Array.from({ length: floors }, (_, k) => input.floorFunctionIds[k]);
+  // Beherbergungs-Ringglied (wie lodgingLink in planBlockRect): Scherung über das ganze Glied, Zimmer gleichmäßig in der Bandmitte bemessen
+  const spread = !input.startGable && !input.endGable && !!input.mitre?.start && !!input.mitre?.end && fns.every((fn) => fn === 'commercial' || !!lodgingSpec(fn)) && fns.some((fn) => !!lodgingSpec(fn));
+  const f = mitreWarp(input.centerline[0], input.centerline[1], input.mitre, { spread });
   // Kopien scheren: Positions-Arrays können zwischen Meshes geteilt sein
   const meshDatas = r.meshDatas.map((m) => (m.mesh?.positions ? { ...m, mesh: { ...m.mesh, positions: warpXYZ([...m.mesh.positions], f) } } : m));
   const lineDatas = r.lineDatas.map((l) => ({ ...l, polylines: l.polylines.map((pl) => warpXYZ([...pl], f)) }));
@@ -2869,6 +3118,227 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
   const mirrorOf = (st?: Strip): boolean => (lgCorner && st === strips[1] ? lgMirrorB : mirror);
   const fl = <T extends { y0: number; y1: number; strip?: Strip }>(r: T): T => (mirrorOf(r.strip) ? { ...r, y0: -r.y1, y1: -r.y0 } : r);
   const layout: BlockLayout = { cores: raw.cores.map(fl), tiles: raw.tiles.map((ts) => ts.map(fl)) };
+  // Büro/Beherbergung in Abschnitten ohne Wohnungsteilung (generisch, Dok. 121 N2): eigene Kerne nach dem Rettungsweg
+  // Beherbergungs-Ring aus Gliedern mit Gehrung (Vieleck, 16.12.2026): keine Wohnkerne der generischen Teilung, Kerne unten nach dem
+  // Rettungsweg nur in jedem n-ten Glied
+  const lodgingLink = generic && !input.startGable && !input.endGable && strips.length === 1 && !!input.mitre?.start && !!input.mitre?.end &&
+    Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]).every((fn) => fn === 'commercial' || !!lodgingSpec(fn)) &&
+    Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]).some((fn) => !!lodgingSpec(fn));
+  // Hotel-/Wohnheimturm mit Zentralkern (K8, cfg.centralCore): Ring ohne eigene Kerne, Zimmer einbündig zur Fassade, Flur am Kern
+  const lodgingCentral = generic && !!input.cfg.centralCore &&
+    Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]).every((fn) => fn === 'commercial' || !!lodgingSpec(fn)) &&
+    Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]).some((fn) => !!lodgingSpec(fn));
+  const lodgingEinbund = lodgingCentral ? ((): number => { const tr = strips.map((_, k) => stripTurn(strips, k)).find((x) => !!x); return tr ? tr.sign : Math.sign(input.mitre?.end ?? input.mitre?.start ?? 1) || 1; })() : 0;
+  if (lodgingLink || lodgingCentral) layout.cores.length = 0;
+  const synthCores =
+    generic &&
+    layout.cores.length === 0 &&
+    Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]).some((fn) => !!officeSpec(fn) || !!lodgingSpec(fn));
+  // Büro (generischer Abschnitt): Kerne nur aus dem Skelettraster – die generische Teilung legt sonst einen Wohnkern an
+  // Skelettbau auch für Büro-Punkthäuser: deren Wohn-Typologie (Windmühlenkern) passt nicht zu den Bürozonen – der Kern ragte in die
+  // Arbeitszone, seine Tür lag mitten im Raum, kein Büro war erreichbar (Nutzer 15.12.2026)
+  const officeAll = floors > 1 && Array.from({ length: floors - 1 }, (_, f) => input.floorFunctionIds[f + 1]).every((fn) => !!officeSpec(fn));
+  const officeSkeleton = (generic || officeAll) && Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]).some((fn) => !!officeSpec(fn));
+  OFFICE_OPEN = officeSkeleton && Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]).filter((fn) => !!officeSpec(fn)).every((fn) => !!officeSpec(fn)!.open);
+  /** Stützen des Skelettbaus (Dok. 121 „Skelettbau“): Rechtecke je Strip */
+  const columns: { strip: Strip; x0: number; x1: number; y0: number; y1: number }[] = [];
+  /** Ringglied ohne eigenen Kern (Büro-Vieleck): trägt trotzdem den Zonenplan */
+  let ringLink = false;
+  /** Blockrand-Ringhälfte des Skelettbaus (Sanitär- bzw. Treppenhälfte) */
+  let officeRingHalf: 'stair' | 'sanitary' | null = null;
+  /**
+   * Hochhaus-Zentralkern K8 (Dok. 121, BuildingProperties.centralCore): der Ring um den Kern hat keine eigenen Kerne, Büros liegen
+   * einbündig zur Fassade, der Flur an der Kernseite (Innenseite der Drehung, beim Ringglied die Seite der Gehrung). 0 = sonst
+   */
+  let officeEinbund = 0;
+  if (officeSkeleton && input.cfg.centralCore) {
+    const tr = strips.map((_, k) => stripTurn(strips, k)).find((x) => !!x);
+    // Ringglied: Seite der stärkeren Gehrung – an einer leicht eingeknickten Ecke (frei gezeichnet) dreht die schwächere Gehrung andersherum,
+    // der Flur lag dann an der Fassade (Zufallsprüfung 16.12.2026)
+    officeEinbund = tr ? tr.sign : Math.sign((input.mitre?.end ?? 0) + (input.mitre?.start ?? 0)) || Math.sign(input.mitre?.end ?? input.mitre?.start ?? 1) || 1;
+  }
+  if (officeSkeleton) {
+    layout.cores.length = 0;
+    // Blockrand (Dok. 121, Referenz 14.12.2026): Ringhälften ohne Giebel mit zwei Innenecken – jede zweite Hälfte trägt Sanitärecken
+    const turns = strips.reduce((n, _, k) => n + (stripTurn(strips, k) ? 1 : 0), 0);
+    const ringHalf = !input.startGable && !input.endGable && turns >= 2 ? (input.blockIndex % 2 === 1 ? 'sanitary' : 'stair') : null;
+    // Ringglied (Vieleck/Rundbau, segmentation.ts skeletonRun: gerader Lauf mit Gehrung an beiden Enden, 16.12.2026): die Geschossplatte
+    // läuft ringsum durch – ein Kern nur in jedem `step`-ten Glied, so dass der Rettungsweg über die Flure der Nachbarglieder reicht
+    const link = !input.startGable && !input.endGable && turns === 0 && !!input.mitre?.start && !!input.mitre?.end && strips.length === 1;
+    const step = link ? Math.max(1, Math.floor((2 * OFFICE_CORE_REACH) / Math.max(1, strips[0]!.len))) : 1;
+    ringLink = (link && input.blockIndex % step !== 0) || !!officeEinbund;
+    officeRingHalf = officeEinbund ? null : ringHalf;
+    const sk = officeSkeletonOf(strips, yIn, officeRingHalf, ringLink, hochhaus, hochhaus && topFloorFFL > 60 + 1e-9 ? 2 : 1, officeEinbund);
+    layout.cores.push(...sk.cores);
+    columns.push(...sk.columns);
+  } else if (synthCores) {
+    // Beherbergung: Treppe, Aufzug, WC in 5,40 × 8,10 m mittig in der Tiefe, Abstand ≤ 65 m (Weg ≤ 35 m)
+    const step = lodgingLink ? Math.max(1, Math.floor((2 * OFFICE_CORE_REACH) / Math.max(1, strips[0]!.len))) : 1;
+    if ((lodgingLink && input.blockIndex % step !== 0) || lodgingCentral) ringLink = true;
+    for (const st of ringLink ? [] : strips) {
+      const xa = st.startFace;
+      const xb = st.len - st.endFace;
+      const L = xb - xa;
+      if (L < (lodgingLink ? 6 : 12)) continue;
+      const n = Math.max(1, Math.ceil(L / 65));
+      const cw = 5.4;
+      const cd = Math.min(8.1, st.w - 2 * t - 4);
+      if (lodgingLink) {
+        // Ringglied: Kern längs im hofseitigen Zimmerband (Innenseite der Drehung), der Ringflur läuft an ihm vorbei
+        const fnL = Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]).find((fn) => !!lodgingSpec(fn));
+        const corr = (fnL && lodgingSpec(fnL)?.corridor) || 1.8;
+        const inner = Math.sign(input.mitre?.end ?? 1) || 1;
+        const dep = Math.min(cw, st.w / 2 - t - corr / 2);
+        const len = Math.min(8.1, L);
+        const xm = xa + L / 2;
+        const ya = corr / 2, yb = corr / 2 + dep;
+        layout.cores.push({ strip: st, x0: xm - len / 2, x1: xm + len / 2, y0: inner > 0 ? ya : -yb, y1: inner > 0 ? yb : -ya });
+        continue;
+      }
+      for (let k = 0; k < n; k++) {
+        const xm = xa + ((k + 0.5) * L) / n;
+        layout.cores.push({ strip: st, x0: xm - cw / 2, x1: xm + cw / 2, y0: -cd / 2, y1: cd / 2 });
+      }
+    }
+  }
+  /** Querflure an verdeckten Strecken (Hotel/Wohnheim im Verbund): Lage längs des Strips, Seite (+1: y > 0), Strecke */
+  const coveredJoins = (st: Strip, cw: number): { ySide: number; c0: number; c1: number; xc: number }[] => {
+    if (strips.length !== 1 || !input.coveredRuns?.length || input.centerline.length !== 2) return [];
+    const cl0 = input.centerline[0]!, ux = norm(sub(input.centerline[1]!, cl0));
+    const left = { x: -ux.y, y: ux.x };
+    const p0 = stripPoint(st, 0, 0);
+    const sgn = Math.sign(dot(sub(stripPoint(st, 0, 1), p0), left)) || 1;
+    const xs = Math.sign(dot(sub(stripPoint(st, 1, 0), p0), ux)) || 1;
+    const u0w = dot(sub(p0, cl0), ux);
+    const xOf = (u: number) => (u - u0w) * xs;
+    const xa = st.startFace, xb = st.len - st.endFace;
+    const out: { ySide: number; c0: number; c1: number; xc: number }[] = [];
+    for (const r of input.coveredRuns) {
+      if (r.u1 - r.u0 < 3) continue;
+      const c0 = Math.max(xa, Math.min(xOf(r.u0), xOf(r.u1))), c1 = Math.min(xb, Math.max(xOf(r.u0), xOf(r.u1)));
+      if (c1 - c0 < cw + 0.5) continue;
+      out.push({ ySide: r.side * sgn, c0, c1, xc: (c0 + c1) / 2 });
+    }
+    return out;
+  };
+  // Kern aus der Einmündung des Querflurs rücken (die Wohntypologie setzt ihn mittig – genau dort, wo der Flur des anderen Flügels ankommt)
+  {
+    const fnsAll = Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]);
+    const fnL = fnsAll.find((fn) => !!lodgingSpec(fn));
+    if (fnL && fnsAll.every((fn) => fn === 'commercial' || !!lodgingSpec(fn)) && input.coveredRuns?.length) {
+      const cw = lodgingSpec(fnL)!.corridor;
+      for (const st of strips)
+        for (const jn of coveredJoins(st, cw)) {
+          const g0 = jn.xc - cw / 2 - 0.3, g1 = jn.xc + cw / 2 + 0.3;
+          for (const c of layout.cores) {
+            if (c.strip !== st || c.x1 <= g0 || c.x0 >= g1 || !(jn.ySide > 0 ? c.y1 > cw / 2 + 0.1 : c.y0 < -cw / 2 - 0.1)) continue;
+            const dl = c.x1 - g0, dr = g1 - c.x0;
+            const okL = c.x0 - dl >= st.startFace - 1e-6, okR = c.x1 + dr <= st.len - st.endFace + 1e-6;
+            const d = okL && (!okR || dl <= dr) ? -dl : okR ? dr : 0;
+            c.x0 += d;
+            c.x1 += d;
+          }
+        }
+    }
+  }
+  /** Hochhauskern Hotel/Wohnheim (officeCore.hochhausCoreFit 6,80 × 6,05 m innen nach Trimmen, Achsmaß mit Reserve) */
+  const HH_CORE_X = 7.0, HH_CORE_D = 6.3, HH_CORE_XF = 9.9;
+  // Kern quer über dem Mittelflur (Nutzer 15.12.2026, Hotel-L: „Der Kern erschließt gar nichts“ – die Wohntypologie setzt den Kern
+  // mittig über die ganze Gebäudetiefe; Treppe, Aufzug und Durchgang passen in 5,35 m nicht nebeneinander, der Flur lief in den
+  // Aufzugsschacht): bei Hotel/Wohnheim rückt der Kern neben den Flur in das Zimmerband – auf die Seite ohne einmündenden Querflur,
+  // sonst die tiefere; der Flur läuft an ihm vorbei, die Kerntür liegt an der Flurseite
+  if (!lg) {
+    const fnsAll = Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]);
+    const fnL = fnsAll.find((fn) => !!lodgingSpec(fn));
+    if (fnL && fnsAll.every((fn) => fn === 'commercial' || !!lodgingSpec(fn))) {
+      const cw = lodgingSpec(fnL)!.corridor;
+      for (const c of layout.cores) {
+        const st = c.strip;
+        const acc = mgCorridor && mgCorridor.strip === st ? fl(mgCorridor) : { y0: -cw / 2, y1: cw / 2 };
+        if (!(c.y0 < acc.y0 + 0.3 && c.y1 > acc.y1 - 0.3)) continue;
+        // nur Kerne, die neben dem Flur Vorraum, Treppenraum und Aufzug fassen (beide Seiten ≥ 4,5 m); schmale Kerne bleiben quer
+        // (sonst läge der Aufzug hinter dem Treppenraum)
+        if (Math.min(c.x1 - c.x0, c.y1 - c.y0) < 4.5) continue;
+        const [i0, i1] = yIn(st);
+        const h = Math.max(c.y1 - c.y0, hochhaus ? HH_CORE_D : 0);
+        const joinSides = (input.coveredRuns?.length ? coveredJoins(st, cw) : []).filter((jn) => jn.xc + cw / 2 > c.x0 - 3 && jn.xc - cw / 2 < c.x1 + 3).map((jn) => jn.ySide);
+        const opts = ([1, -1] as const)
+          .map((sd) => ({ sd, room: sd > 0 ? i1 - acc.y1 : acc.y0 - i0 }))
+          .filter((o) => o.room >= h - 1e-6)
+          .sort((a, b) => Number(joinSides.includes(a.sd)) - Number(joinSides.includes(b.sd)) || b.room - a.room);
+        const o = opts[0];
+        if (!o) continue;
+        // am Flur (Zugang zuerst); nur ein Reststreifen unter 1,2 m zur Fassade gehört zum Kern, ein tieferer wird Nebenraum mit Fenster
+        // (Nutzer 15.12.2026: Kern nicht größer als nötig)
+        if (o.sd > 0) { c.y0 = acc.y1; c.y1 = acc.y1 + h; if (i1 - c.y1 < 1.2) c.y1 = i1; }
+        else { c.y1 = acc.y0; c.y0 = acc.y0 - h; if (c.y0 - i0 < 1.2) c.y0 = i0; }
+        // längs des Flurs höchstens 5,2 m (Nutzer 15.12.2026: „nur so groß wie den anderen“ – Wohnkern 6,75 m ergab einen übergroßen Vorraum)
+        const CORE_MAX_X = hochhaus ? HH_CORE_X : 5.2;
+        if (c.x1 - c.x0 > CORE_MAX_X) { const m = (c.x0 + c.x1) / 2; c.x0 = m - CORE_MAX_X / 2; c.x1 = m + CORE_MAX_X / 2; }
+      }
+      // schmaler Kern neben dem Flur (Punkthaus: 2,8 m längs des Flurs, Aufzug hinter der Treppe nur durch den Treppenraum erreichbar):
+      // längs des Flurs auf 4,8 m verbreitern – Treppenraum und daneben Vorraum mit Aufzug (kompakter Kern, zwei Streifen)
+      const CORE_MIN_X = hochhaus ? HH_CORE_X : 4.8;
+      for (const c of layout.cores) {
+        const st = c.strip;
+        const acc = mgCorridor && mgCorridor.strip === st ? fl(mgCorridor) : { y0: -cw / 2, y1: cw / 2 };
+        // Hochhaus: auch ein Kern, der nur in den Flur hineinragt (Wohnheimflur 2,5 m breiter als der Flur der Teilung), zählt als neben dem Flur
+        const am = (acc.y0 + acc.y1) / 2;
+        const lowSide = c.y1 <= acc.y0 + 0.05 || (hochhaus && c.y1 <= am && c.y0 < acc.y0);
+        const beside = c.y0 >= acc.y1 - 0.05 || lowSide || (hochhaus && c.y0 >= am && c.y1 > acc.y1);
+        if (!beside || c.y1 - c.y0 < 4.5) continue;
+        // Hochhaus (Nutzer 15.12.2026): Sicherheitstreppenraum + Vorraum ≥ 6 m² + Feuerwehraufzug und zweiter Aufzug brauchen
+        // 7,0 × 6,3 m – ein längerer Kern (Wohn-Hochhauskern 9,4 m) wird gekürzt, ein flacherer zur Fassade hin vertieft
+        let minX = CORE_MIN_X;
+        if (hochhaus) {
+          const [j0, j1] = yIn(st);
+          // schmales Zimmerband (< 6,3 m neben dem Flur): flacher Hochhauskern, länger längs des Flurs
+          if ((!lowSide ? j1 - acc.y1 : acc.y0 - j0) < 6.1) minX = HH_CORE_XF;
+          if (c.x1 - c.x0 > minX + 0.4) { const m = (c.x0 + c.x1) / 2; c.x0 = m - minX / 2; c.x1 = m + minX / 2; }
+          const [i0, i1] = [j0, j1];
+          // an den Flur rücken (Kern an der Fassade ließe einen Flurstich bis zur Kerntür), mindestens 6,3 m tief; Rest unter 1,2 m zur
+          // Fassade gehört zum Kern
+          const hh0 = Math.max(c.y1 - c.y0, HH_CORE_D);
+          if (!lowSide) { c.y0 = acc.y1; c.y1 = Math.min(i1, c.y0 + hh0); if (i1 - c.y1 < 1.2) c.y1 = i1; }
+          else { c.y1 = acc.y0; c.y0 = Math.max(i0, c.y1 - hh0); if (c.y0 - i0 < 1.2) c.y0 = i0; }
+        }
+        if (c.x1 - c.x0 >= minX - 1e-6) continue;
+        const need = minX - (c.x1 - c.x0);
+        const xa = st.startFace, xb = st.len - st.endFace;
+        const others = layout.cores.filter((o) => o !== c && o.strip === st && o.y0 < c.y1 && o.y1 > c.y0);
+        const roomL = Math.min(c.x0 - xa, ...others.filter((o) => o.x1 <= c.x0 + 1e-6).map((o) => c.x0 - o.x1));
+        const roomR = Math.min(xb - c.x1, ...others.filter((o) => o.x0 >= c.x1 - 1e-6).map((o) => o.x0 - c.x1));
+        if (roomL + roomR < need) continue;
+        const dl = Math.min(roomL, Math.max(need / 2, need - roomR));
+        c.x0 -= dl;
+        c.x1 += need - dl;
+      }
+      // über 60 m (MHHR 4.2.1, Dok. 121 §16): jedes Geschoss braucht zwei Sicherheitstreppenräume – ein Abschnitt mit nur einem Kern
+      // (Punkthaus, kurzer Riegel) bekommt einen zweiten: beide Kerne je ein Viertel vom Ende, gegenüber am Flur, sonst auf derselben Seite
+      if (hochhaus && topFloorFFL > 60 + 1e-9 && strips.length === 1 && layout.cores.length === 1) {
+        const c = layout.cores[0]!;
+        const st = c.strip;
+        const acc = mgCorridor && mgCorridor.strip === st ? fl(mgCorridor) : { y0: -cw / 2, y1: cw / 2 };
+        const [i0, i1] = yIn(st);
+        const xa = st.startFace, xb = st.len - st.endFace;
+        const wx = c.x1 - c.x0, d = c.y1 - c.y0;
+        const high = c.y0 >= (acc.y0 + acc.y1) / 2;
+        const other = high ? acc.y0 - i0 : i1 - acc.y1;
+        const L = xb - xa;
+        const q = (k: number) => xa + k * L - wx / 2;
+        if (L >= 2 * wx + 4 && Math.min(c.y0 - i0, i1 - c.y1) >= -1e-6) {
+          const x0a = Math.max(xa, q(0.25)), x0b = Math.min(xb - wx, q(0.75));
+          const opp = other >= Math.min(d, HH_CORE_D) - 1e-6;
+          const y = opp ? (high ? { y0: Math.max(i0, acc.y0 - d), y1: acc.y0 } : { y0: acc.y1, y1: Math.min(i1, acc.y1 + d) }) : { y0: c.y0, y1: c.y1 };
+          if (y.y0 > i0 && y.y0 - i0 < 1.2) y.y0 = i0;
+          if (y.y1 < i1 && i1 - y.y1 < 1.2) y.y1 = i1;
+          c.x0 = x0a;
+          c.x1 = x0a + wx;
+          layout.cores.push({ ...c, x0: x0b, x1: x0b + wx, y0: y.y0, y1: y.y1 });
+        }
+      }
+    }
+  }
   const allTiles = layout.tiles.flat();
   const aptTiles = joinCornerWalls(shrinkTiles(layout.tiles, cfg.unitSeparatingWallThickness, layout.cores, cfg.shaftWallThickness), strips, t, cfg.unitSeparatingWallThickness, layout.cores, cfg.shaftWallThickness);
   layout.apt = aptTiles; // geschrumpfte Wohnungsgeometrie (Kennzahlen/Wandprüfungen) – unabhängig von der Darstellung
@@ -3052,19 +3522,327 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
       y1: p.y1 > yi1 - 1e-3 ? Math.max(p.y1, p.strip.w / 2) : p.y1,
     };
   };
+  // Beherbergung (Dok. 121 N1): Zimmermodule am Flur, je Nutzung einmal geplant (alle Geschosse gleich, Kerne wie die Wohngeschosse)
+  type LodgingPlan = { tiles: Piece[][]; apt: Piece[][]; kinds: ModuleKind[]; route: number[]; stich: number[]; walls: ReturnType<typeof unitWallEdges>; door: number[]; corr: Piece[]; dark: boolean[] };
+  const lodgingPlans = new Map<string, LodgingPlan | null>();
+  const lodgingPlan = (spec: LodgingSpec): LodgingPlan | null => {
+    if (lodgingPlans.has(spec.use)) return lodgingPlans.get(spec.use)!;
+    // Flur je Strip: Laubengang, Mittelflur des Mittelgang-Layouts oder ein mittiger Flur
+    const access = (st: Strip): [number, number] => {
+      const g = galleryRects.find((r) => r.strip === st);
+      if (g) return [g.y0, g.y1];
+      if (mgCorridor && mgCorridor.strip === st) {
+        const c = fl(mgCorridor);
+        return [c.y0, c.y1];
+      }
+      // Zentralkern: Flur an der Kernseite
+      if (lodgingEinbund) return lodgingEinbund > 0 ? [st.w / 2 - spec.corridor, st.w / 2] : [-st.w / 2, -st.w / 2 + spec.corridor];
+      return [-spec.corridor / 2, spec.corridor / 2];
+    };
+    // Lauflänge entlang der Flure: Strips hintereinander (an Ecken genähert)
+    const off: number[] = [];
+    strips.reduce((s, st, i) => ((off[i] = s), s + st.len), 0);
+    const coreIv = layout.cores.map((c) => [off[strips.indexOf(c.strip)]! + c.x0, off[strips.indexOf(c.strip)]! + c.x1] as const);
+    const tiles: Piece[][] = [];
+    const kinds: ModuleKind[] = [];
+    const route: number[] = [];
+    const stich: number[] = [];
+    const segs: (LodgingSegment & { st: Strip; x0: number; y0: number; y1: number; realLen?: number; side: number; dark?: boolean })[] = [];
+    /** Flur (Mittelflur) je Strip ohne Laubengang, ohne Kerne, die ihn überdecken – Grundrisse der Zimmer (lodgingRooms.ts) */
+    const corr: Piece[] = [];
+    for (const st of strips) {
+      const [i0, i1] = yIn(st);
+      const [a0, a1] = access(st);
+      /** Kerne, die den Flur sperren: der Flur weicht in das Zimmerband gegenüber aus (Zimmer dort flacher, Prüfstand Knick 15.12.2026) */
+      const blockers: { x0: number; x1: number; side: number }[] = [];
+      // Zentralkern: Flurring an den Ecken offen (Nutzer 15.12.2026: „Flurring nicht schließen, da sonst die Eckeinheiten nicht
+      // erreichbar sind“) – der Flur läuft bis zur Fassade, die Eckeinheiten liegen an ihm
+      if (!galleryRects.some((r) => r.strip === st) && a1 - a0 > 0.5) {
+        // Zentralkern: an der Abschnittsfuge (Stirn < 1 m) läuft der Flur durch
+        // nach einer Ecke im Abschnitt (Gehrung): der Flur beginnt an der Kernseite des vorigen Arms, ohne Scherung (sonst Dreieck über
+        // dem Flurstück des vorigen Arms, der die Ecke besitzt)
+        const kPrev = lodgingEinbund && strips.indexOf(st) > 0 ? stripTurn(strips, strips.indexOf(st) - 1) : null;
+        const xa = kPrev ? st.startFace + 1e-5 : lodgingEinbund && st.startFace < 1 ? 0 : st.startFace, xb = lodgingEinbund && st.endFace < 1 ? st.len : st.len - st.endFace;
+        // nur Kerne, die den Flur sperren (Restbreite < 1,0 m); ragt ein Kern nur hinein, läuft der Flur vorbei (Kern im Grundriss gekürzt)
+        const cuts = layout.cores.filter((c) => c.strip === st && c.y0 < a1 - 1e-3 && c.y1 > a0 + 1e-3 && Math.max(c.y0 - a0, a1 - c.y1) < 1.0).map((c) => [Math.max(xa, c.x0), Math.min(xb, c.x1)] as const).sort((p, q) => p[0] - q[0]);
+        let x = xa;
+        for (const [c0, c1] of [...cuts, [xb, xb] as const]) {
+          if (c0 - x > 0.3) corr.push({ strip: st, x0: x, x1: c0, y0: lodgingEinbund ? a0 : Math.max(a0, i0), y1: lodgingEinbund ? a1 : Math.min(a1, i1) });
+          x = Math.max(x, c1);
+        }
+        for (const c of layout.cores) {
+          if (c.strip !== st || !(c.y0 < a1 - 1e-3 && c.y1 > a0 + 1e-3 && Math.max(c.y0 - a0, a1 - c.y1) < 1.0)) continue;
+          // Band ohne Kern: unten (y < a0) frei → Umgehung dort (side +1), sonst oben
+          const freeLow = c.y0 > a0 - 0.1, freeHigh = c.y1 < a1 + 0.1;
+          const side = freeLow && a0 - i0 - (a1 - a0) >= spec.minDepth ? 1 : freeHigh && i1 - a1 - (a1 - a0) >= spec.minDepth ? -1 : 0;
+          if (!side) continue;
+          const x0 = Math.max(xa, c.x0), x1 = Math.min(xb, c.x1);
+          blockers.push({ x0, x1, side });
+          const cw = a1 - a0;
+          corr.push({ strip: st, x0, x1, y0: side > 0 ? a0 - cw : a1, y1: side > 0 ? a0 : a1 + cw });
+        }
+      }
+      // Querflur (Nutzer 16.12.2026): stößt ein anderer Flügel an die Längsfassade (verdeckte Strecke), läuft dessen Mittelflur
+      // durch das Zimmerband in den eigenen Flur – die verdeckten Zimmer hätten kein Fenster, sie werden Nebenräume
+      const joins = !galleryRects.some((r) => r.strip === st) && a1 - a0 > 0.5
+        ? coveredJoins(st, a1 - a0).filter((jn) => !layout.cores.some((c) => c.strip === st && c.x0 < jn.xc + (a1 - a0) / 2 && c.x1 > jn.xc - (a1 - a0) / 2 && (jn.ySide > 0 ? c.y1 > a1 + 0.1 : c.y0 < a0 - 0.1)))
+        : [];
+      for (const jn of joins) {
+        const cw = a1 - a0;
+        corr.push({ strip: st, x0: jn.xc - cw / 2, x1: jn.xc + cw / 2, y0: jn.ySide > 0 ? a1 : -st.w / 2, y1: jn.ySide > 0 ? st.w / 2 : a0 });
+      }
+      const bands: [number, number, number][] = [];
+      // dritter Wert: Seite des Flurs (+1: Flur bei größerem y)
+      if (a0 - i0 > 0.5) bands.push([i0, Math.min(a0, i1), 1]);
+      if (i1 - a1 > 0.5) bands.push([Math.max(a1, i0), i1, -1]);
+      for (const [y0, y1, side] of bands) {
+        const xa = st.startFace;
+        const xb = st.len - st.endFace;
+        const byp = blockers.filter((b) => b.side === side);
+        const myJoins = joins.filter((j) => (j.ySide > 0 ? side < 0 : side > 0));
+        const cuts = [
+          ...layout.cores.filter((c) => c.strip === st && c.y0 < y1 - 1e-3 && c.y1 > y0 + 1e-3).map((c) => [Math.max(xa, c.x0), Math.min(xb, c.x1)] as const),
+          ...byp.map((b) => [b.x0, b.x1] as const),
+          ...myJoins.map((j) => [j.c0, j.c1] as const),
+        ]
+          .filter(([c0, c1]) => c1 > c0)
+          .sort((p, q) => p[0] - q[0]);
+        let x = xa;
+        for (const [c0, c1] of [...cuts, [xb, xb] as const]) {
+          if (c0 - x > 0.5) {
+            const atStart = cuts.some(([, e]) => Math.abs(e - x) < 1e-3);
+            const atEnd = c0 < xb - 1e-3;
+            const coreSide = atStart && atEnd ? 'both' : atStart ? 'start' : atEnd ? 'end' : null;
+            // flaches Band (Flur nahe der Fassade): Nebenfläche statt Zimmer
+            const shallow = y1 - y0 < spec.minDepth;
+            // Ringglied mit Gehrung: das Band ist zur Innenseite kürzer (mitreWarp: Länge bei y = L − y·(tan ms + tan me)) – Zimmer in der
+            // Bandmitte bemessen, sonst lägen innen zu schmale Zimmer (Wohnheim < 12 m², Vieleck-Ring 16.12.2026)
+            const tq = lodgingLink ? Math.tan(((input.mitre?.start ?? 0) * Math.PI) / 180) + Math.tan(((input.mitre?.end ?? 0) * Math.PI) / 180) : 0;
+            const scale = tq && st.len > 1 ? Math.max(0.5, Math.min(1.5, (st.len - ((y0 + y1) / 2) * tq) / st.len)) : undefined;
+            segs.push({ len: shallow ? 0 : c0 - x, coreSide, st, x0: x, y0, y1, side, depth: y1 - y0, ...(shallow ? { realLen: c0 - x } : {}), ...(scale !== undefined ? { scale } : {}) });
+          }
+          x = Math.max(x, c1);
+        }
+        // verdeckte Strecke: Nebenräume links und rechts des Querflurs (ohne Fenster)
+        for (const j of myJoins) {
+          const cw = a1 - a0;
+          const coreCuts = [...layout.cores.filter((c) => c.strip === st && c.y0 < y1 - 1e-3 && c.y1 > y0 + 1e-3).map((c) => [c.x0, c.x1] as const), ...byp.map((b) => [b.x0, b.x1] as const)].sort((p, q) => p[0] - q[0]);
+          for (const [p0, q0] of [[j.c0, j.xc - cw / 2], [j.xc + cw / 2, j.c1]] as const) {
+            let x = p0;
+            for (const [k0, k1] of [...coreCuts.filter(([k0, k1]) => k1 > p0 && k0 < q0), [q0, q0] as const]) {
+              const e = Math.min(k0, q0);
+              // in Räume von höchstens ≈ 4 m Breite (Lager, Wäsche, Technik statt eines 50-m²-Raums ohne Fenster)
+              if (e - x > 0.8) {
+                const n = Math.max(1, Math.ceil((e - x) / 4.2));
+                for (let i = 0; i < n; i++) segs.push({ len: 0, coreSide: null, st, x0: x + ((e - x) * i) / n, y0, y1, side, realLen: (e - x) / n, dark: true });
+              }
+              x = Math.max(x, k1);
+            }
+          }
+        }
+        // hinter der Umgehung: flacheres Zimmerband
+        for (const b of byp) {
+          const cw = a1 - a0;
+          const ny0 = side > 0 ? y0 : y0 + cw, ny1 = side > 0 ? y1 - cw : y1;
+          if (b.x1 - b.x0 > 0.5) segs.push({ len: b.x1 - b.x0, coreSide: null, st, x0: b.x0, y0: ny0, y1: ny1, side, depth: ny1 - ny0 });
+        }
+      }
+    }
+    const div = divideLodging(segs, spec);
+    // Etagenoffice bzw. Gemeinschaftsraum je Geschoss (Reststücke zuerst, sonst Zimmer am Kern)
+    assignService(div, segs, segs.map((g) => g.y1 - g.y0), spec);
+    const door: number[] = [];
+    const dark: boolean[] = [];
+    segs.forEach((sg, i) => {
+      // Richtung Zimmer → Flur (Grad im Objektsystem): Querrichtung des Strips zur Flurseite
+      const n = sub(stripPoint(sg.st, sg.x0, 1), stripPoint(sg.st, sg.x0, 0));
+      const ang = (Math.atan2(n.y * sg.side, n.x * sg.side) * 180) / Math.PI;
+      const d = sg.realLen !== undefined ? { widths: [sg.realLen], kinds: ['Service' as ModuleKind] } : div[i]!;
+      let x = sg.x0;
+      d.widths.forEach((w, j) => {
+        const kind = d.kinds[j]!;
+        tiles.push([{ strip: sg.st, x0: x, x1: x + w, y0: sg.y0, y1: sg.y1 }]);
+        kinds.push(kind);
+        door.push(ang);
+        dark.push(!!sg.dark);
+        const s = off[strips.indexOf(sg.st)]! + x + w / 2;
+        if (!coreIv.length) {
+          route.push(-1);
+          stich.push(-1);
+        } else {
+          const dd = coreIv.map(([c0, c1]) => (s < c0 ? c0 - s : s > c1 ? s - c1 : 0));
+          const r = Math.min(...dd);
+          const both = coreIv.some(([, c1]) => c1 <= s + 1e-3) && coreIv.some(([c0]) => c0 >= s - 1e-3);
+          route.push(r);
+          stich.push(both ? 0 : r);
+        }
+        x += w;
+      });
+    });
+    const plan = tiles.length
+      ? { tiles, apt: shrinkTiles(tiles, cfg.unitSeparatingWallThickness, layout.cores, cfg.shaftWallThickness), kinds, route, stich, walls: unitWallEdges(tiles), door, corr, dark }
+      : null;
+    lodgingPlans.set(spec.use, plan);
+    return plan;
+  };
+
+  // Büro (Dok. 121 N2): Zonenplan je Strip (Arbeitszonen an der Fassade, Mittelzone, Flure) und Mieteinheiten ≤ 400 m² zwischen den
+  // Kernen; Fläche je Zone = Zone ∩ geschrumpfte Mieteinheit (Trennwände der Einheiten und Kernwände abgezogen)
+  type OfficePlan = { tiles: Piece[][]; apt: Piece[][]; kinds: OfficeZoneKind[]; unit: number[]; route: number[]; noCore: boolean[]; form: string[]; walls: ReturnType<typeof unitWallEdges> };
+  const officePlans = new Map<string, OfficePlan | null>();
+  const officePlan = (spec: OfficeSpec): OfficePlan | null => {
+    if (officePlans.has(spec.use)) return officePlans.get(spec.use)!;
+    const off: number[] = [];
+    strips.reduce((s, st, i) => ((off[i] = s), s + st.len), 0);
+    // Rettungsweg nur zu Treppen (Sanitärkerne der Blockrand-Ecken zählen nicht)
+    const coreIv: (readonly [number, number])[] = layout.cores.filter((c) => !(c as { san?: boolean }).san).map((c) => [off[strips.indexOf(c.strip)]! + c.x0, off[strips.indexOf(c.strip)]! + c.x1] as const);
+    // Ringhälfte mit Sanitärecken (Blockrand, Lichthof-Solitär): die Treppen der Nachbarhälfte stehen an deren Innenecken, je eine
+    // Schenkellänge hinter den Fugen (wie officeSkeletonOf/chainCores) – über die Fuge erreichbar
+    if (officeRingHalf === 'sanitary' && strips.length >= 2) {
+      const total = off[strips.length - 1]! + strips[strips.length - 1]!.len;
+      coreIv.push([-strips[0]!.len, -strips[0]!.len], [total + strips[strips.length - 1]!.len, total + strips[strips.length - 1]!.len]);
+    }
+    const units: { st: Strip; x0: number; x1: number; form: string; zones: { y0: number; y1: number; kind: OfficeZoneKind }[] }[] = [];
+    for (const st of strips) {
+      const [i0, i1] = yIn(st);
+      const oz = officeZonesFp(i0, i1, officeEinbund);
+      // Einbund am Zentralkern: über 7,5 m tiefe Fassadenzone als Open Space (Zellen wären 9–10 m tief)
+      const form = officeEinbund && i1 - i0 - 1.8 > 7.5 ? 'OS' : oz.form;
+      const zones = oz.zones;
+      const xa = st.startFace;
+      const xb = st.len - st.endFace;
+      // Mieteinheiten je Strip nach der Flächengrenze (≤ 400 m²); ob eine Einheit einen Treppenraum erreicht, prüft noCore
+      const stops = [xa, xb];
+      for (let k = 1; k < stops.length; k++) {
+        let x = stops[k - 1]!;
+        for (const w of officeUnits(stops[k]! - x, i1 - i0, spec)) {
+          units.push({ st, x0: x, x1: x + w, form, zones });
+          x += w;
+        }
+      }
+    }
+    if (!units.length) {
+      officePlans.set(spec.use, null);
+      return null;
+    }
+    // Einheit als Kacheln (ohne Kerne): für Trennwände und die geschrumpfte Fläche
+    const minusCores = (st: Strip, x0: number, x1: number, y0: number, y1: number): Piece[] => {
+      const hit = layout.cores.filter((c) => c.strip === st && c.y0 < y1 - 1e-3 && c.y1 > y0 + 1e-3 && c.x0 < x1 - 1e-3 && c.x1 > x0 + 1e-3);
+      const cuts = hit.map((c) => [c.x0, c.x1] as const).sort((a, b) => a[0] - b[0]);
+      const out: Piece[] = [];
+      // neben einem Kern, der schmaler ist als die Zone (Mittelkern in einer breiten Mittelzone): die Streifen davor und dahinter
+      // bleiben Fläche (vorher fiel die ganze Zonenbreite weg – weiße Leerflächen ohne Raum am Kern)
+      for (const c of hit) {
+        const a0 = Math.max(c.x0, x0), a1 = Math.min(c.x1, x1);
+        if (c.y0 - y0 > 0.05) out.push({ strip: st, x0: a0, x1: a1, y0, y1: c.y0 });
+        if (y1 - c.y1 > 0.05) out.push({ strip: st, x0: a0, x1: a1, y0: c.y1, y1 });
+      }
+      let x = x0;
+      for (const [c0, c1] of [...cuts, [x1, x1] as const]) {
+        if (Math.min(c0, x1) - x > 0.05) out.push({ strip: st, x0: x, x1: Math.min(c0, x1), y0, y1 });
+        x = Math.max(x, c1);
+        if (x >= x1) break;
+      }
+      return out;
+    };
+    const unitTiles = units.map((u) => u.zones.flatMap((z) => minusCores(u.st, u.x0, u.x1, z.y0, z.y1)));
+    const shrunk = shrinkTiles(unitTiles, cfg.unitSeparatingWallThickness, layout.cores, cfg.shaftWallThickness);
+    const inter = (p: Piece, q: Piece): Piece | null => {
+      if (p.strip !== q.strip) return null;
+      const x0 = Math.max(p.x0, q.x0), x1 = Math.min(p.x1, q.x1), y0 = Math.max(p.y0, q.y0), y1 = Math.min(p.y1, q.y1);
+      return x1 - x0 > 1e-3 && y1 - y0 > 1e-3 ? { strip: p.strip, x0, x1, y0, y1 } : null;
+    };
+    const plan: OfficePlan = { tiles: [], apt: [], kinds: [], unit: [], route: [], noCore: [], form: [], walls: unitWallEdges(unitTiles) };
+    units.forEach((u, ui) => {
+      const s0 = off[strips.indexOf(u.st)]! + u.x0;
+      const s1 = off[strips.indexOf(u.st)]! + u.x1;
+      // Rettungsweg: vom entferntesten Ende der Einheit bis zum nächsten Treppenraum; ohne Kern im oder am Rand der Einheit: notwendiger Flur
+      const distTo = (s: number) => (coreIv.length ? Math.min(...coreIv.map(([c0, c1]) => (s < c0 ? c0 - s : s > c1 ? s - c1 : 0))) : -1);
+      const route = coreIv.length ? Math.max(distTo(s0), distTo(s1)) : -1;
+      const noCore = !coreIv.some(([c0, c1]) => c1 >= s0 - 0.2 && c0 <= s1 + 0.2);
+      // Open Space: Mittelzone an einer Giebelfassade (Punkthaus, Riegelkopf) ist belichtet – dort eine Tischreihe Arbeitszone (halbe Fassadenzonentiefe)
+      // (Kombi behält am Kopf den Flurring um die Mittelzone)
+      const si = strips.indexOf(u.st);
+      const fz = u.zones[0] ? (u.zones[0].y1 - u.zones[0].y0) / 2 : 0; // eine Tischreihe am Giebel
+      const ga = si === 0 && input.startGable ? u.st.startFace + fz : -Infinity;
+      const gb = si === strips.length - 1 && input.endGable ? u.st.len - u.st.endFace - fz : Infinity;
+      const parts = u.zones.flatMap((z) => {
+        if (z.kind !== 'Middle' || u.form !== 'OS') return [{ ...z, x0: u.x0, x1: u.x1 }];
+        const cuts = [u.x0, Math.min(Math.max(ga, u.x0), u.x1), Math.max(Math.min(gb, u.x1), u.x0), u.x1];
+        return [
+          { ...z, x0: cuts[0]!, x1: cuts[1]!, kind: 'Work' as OfficeZoneKind },
+          { ...z, x0: cuts[1]!, x1: cuts[2]! },
+          { ...z, x0: cuts[2]!, x1: cuts[3]!, kind: 'Work' as OfficeZoneKind },
+        ].filter((q) => q.x1 - q.x0 > 0.05);
+      });
+      // Knoten eines Winkels (Skelettbau): Gänge und Mittelzone des folgenden Arms laufen durch die Arbeitszone auf der Drehseite
+      const knotted = parts.flatMap((z) => {
+        if (z.kind !== 'Work') return [z];
+        const lanes = officeKnotLanes(strips, u.st, z.y0, z.y1, yIn, officeEinbund);
+        if (!lanes?.length) return [z];
+        const out: typeof parts = [];
+        let x = z.x0;
+        for (const l of [...lanes].sort((p, q) => p.x0 - q.x0)) {
+          const l0 = Math.max(l.x0, z.x0), l1 = Math.min(l.x1, z.x1);
+          if (l1 - l0 < 0.05) continue;
+          if (l0 - x > 0.05) out.push({ ...z, x0: x, x1: l0 });
+          out.push({ ...z, x0: l0, x1: l1, kind: l.kind });
+          x = l1;
+        }
+        if (z.x1 - x > 0.05) out.push({ ...z, x0: x, x1: z.x1 });
+        return out;
+      });
+      // Zentralkern: Flur bis zur Fassade (Nutzer 15.12.2026: „Flurring nicht schließen, da sonst die Eckeinheiten nicht erreichbar sind“)
+      const zoned = knotted;
+      for (const z of zoned)
+        for (const t of minusCores(u.st, z.x0, z.x1, z.y0, z.y1)) {
+          plan.tiles.push([t]);
+          plan.apt.push((shrunk[ui] ?? []).map((q) => inter(t, q)).filter((q): q is Piece => !!q));
+          plan.kinds.push(z.kind);
+          plan.unit.push(ui);
+          plan.route.push(route);
+          plan.noCore.push(noCore);
+          plan.form.push(u.form);
+        }
+    });
+    officePlans.set(spec.use, plan);
+    return plan;
+  };
+
   for (let f = 0; f < floors; f++) {
     const z0 = zOff + (f === 0 ? 0 : input.firstFloorHeight + (f - 1) * input.floorHeight);
     const z1 = z0 + (f === 0 ? input.firstFloorHeight : input.floorHeight);
     const fn = input.floorFunctionIds[f] ?? (f === 0 ? 'commercial' : 'apartments');
-    const commercial = fn === 'commercial';
+    // Nutzungen ohne Wohnungen (Dok. 121): Geschoss als eine Fläche wie Gewerbe
+    const lspec0 = lodgingSpec(fn);
+    // Zimmerachse aus dem Raumprogramm; das BF-Zimmer bleibt mindestens 0,8 m breiter (Bewegungsfläche 1,50 m neben dem Bett)
+    const lspec = lspec0 && (input.lodgingAxis || input.lodgingBfAxis)
+      ? { ...lspec0, axis: input.lodgingAxis ?? lspec0.axis, bfAxis: Math.max(input.lodgingBfAxis ?? lspec0.bfAxis, (input.lodgingAxis ?? lspec0.axis) + 0.8) }
+      : lspec0;
+    const lobby = !!lspec && f === 0 && lspec.lobby && !input.lodgingNoLobby;
+    const lplan = lspec && !lobby && (!generic || layout.cores.length > 0 || ringLink) ? lodgingPlan(lspec) : null;
+    const ospec = officeSpec(fn);
+    const oplan = ospec && (!generic || layout.cores.length > 0 || ringLink) ? officePlan(ospec) : null;
+    const commercial = !hasDwellings(fn) && !lplan && !oplan;
     let pieces: Piece[][];
-    let types: (UnitType | 'Commercial' | null)[];
+    let types: (UnitType | 'Commercial' | ModuleKind | 'Lobby' | OfficeZoneKind | null)[];
+    let wallsHere: ReturnType<typeof unitWallEdges> = [];
     // dispPieces: ungeschrumpfte Kacheln für die Flächen-Darstellung (Mittellinien-Modell); pieces bleibt geschrumpft
     // für die Kennzahlen. Index je Einheit deckt sich mit pieces.
     let dispPieces: Piece[][];
-    if (commercial) {
+    if (oplan) {
+      pieces = oplan.apt;
+      types = oplan.kinds;
+      dispPieces = oplan.tiles;
+      wallsHere = oplan.walls;
+    } else if (lplan) {
+      pieces = lplan.apt;
+      types = lplan.kinds;
+      dispPieces = lplan.tiles;
+      wallsHere = lplan.walls;
+    } else if (commercial) {
       pieces = [allTiles.map((p) => ({ ...p }))];
-      types = ['Commercial'];
+      types = [lobby ? 'Lobby' : 'Commercial'];
       dispPieces = pieces;
     } else if (generic) {
       pieces = [allTiles.map((p) => ({ ...p }))];
@@ -3075,8 +3853,11 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
       pieces = cov ? cov.apt : aptTiles;
       types = cov ? cov.types : unitTypes;
       dispPieces = cov ? cov.apt : layout.tiles;
+      wallsHere = cov ? cov.walls : wallEdges;
+    }
+    {
       // unit separating walls: up the facade, across the floor top, down the facade where they meet one
-      for (const e of cov ? cov.walls : wallEdges) {
+      for (const e of wallsHere) {
         const st = e.strip;
         const si = strips.indexOf(st);
         const outer = (x: number, y: number): V | null => {
@@ -3115,6 +3896,49 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
           properties: props({ ...base, type: 'commercial', netInternalArea: a, grossInternalArea: a, floorIndex: f, unitIndex: ui, unitTypeName: 'Commercial' }),
           mesh,
         });
+      } else if (type === 'Work' || type === 'Middle' || type === 'Corridor') {
+        if (!oplan) return;
+        const r = oplan.route[ui]!;
+        const form = oplan.form[ui]! as keyof typeof OFFICE_M2_PER_WORKPLACE;
+        floorMeshes.push({
+          properties: props({
+            ...base,
+            type: 'room',
+            netInternalArea: a,
+            grossInternalArea: a,
+            floorIndex: f,
+            unitIndex: oplan.unit[ui]!,
+            unitTypeName: type,
+            useId: fn,
+            officeForm: form,
+            // Flügelrichtung: Strip des größten Stücks (Ausbau je Flügel, Dok. 121 Blockrand)
+            officeAxis: ((): number => { const big = (dispPieces[ui]?.length ? dispPieces[ui]! : ps).reduce((m, p) => (area(p) > area(m) ? p : m), (dispPieces[ui]?.length ? dispPieces[ui]! : ps)[0]!); if (!big) return 0; return (((Math.atan2(big.strip.dir.y, big.strip.dir.x) * 180) / Math.PI) % 180 + 180) % 180; })(),
+            ...(type === 'Work' && ospec?.workplaces ? { workplaces: a / OFFICE_M2_PER_WORKPLACE[form] } : {}),
+            ...(r >= 0 ? { escapeRoute: r } : {}),
+            ...(oplan.noCore[ui] ? { noCore: true } : {}),
+          }),
+          mesh,
+        });
+      } else if (type === 'Lobby' || type === 'Room' || type === 'Room-BF' || type === 'Service') {
+        const r = lplan?.route[ui];
+        const s = lplan?.stich[ui];
+        floorMeshes.push({
+          properties: props({
+            ...base,
+            type: 'room',
+            netInternalArea: a,
+            grossInternalArea: a,
+            floorIndex: f,
+            unitIndex: ui,
+            unitTypeName: type,
+            useId: fn,
+            ...(r !== undefined && r >= 0 && type !== 'Service' ? { escapeRoute: r, deadEnd: s ?? 0 } : {}),
+            ...(lplan && type !== 'Lobby' ? { corridorDir: lplan.door[ui]! } : {}),
+            // ohne Fenster: Außenkante liegt am angrenzenden Flügel (verdeckte Strecke am Querflur)
+            ...(lplan?.dark[ui] ? { dark: true } : {}),
+          }),
+          mesh,
+        });
       } else {
         aptNia += a;
         units.push({ type, area: a, floor: f });
@@ -3125,7 +3949,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
       }
     });
     // Laubengang: die Galerie als eigene Fläche je Wohngeschoss (keine Wohnung, nicht in der NIA), ohne die Podeste der Kerne
-    if (galleryRects.length && !commercial) {
+    if (galleryRects.length && !commercial && !lobby) {
       const gMesh: Mesh = { positions: [], indices: [] };
       let gArea = 0;
       for (const gr of galleryRects) {
@@ -3141,6 +3965,16 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
         }
       }
       floorMeshes.push({ properties: props({ ...base, type: 'gallery', grossInternalArea: gArea, floorIndex: f }), mesh: gMesh });
+    }
+    // Beherbergung: Mittelflur als eigene Fläche (Verkehrsfläche, nicht in der NUF) – Zimmergrundrisse und Erschließung (lodgingRooms.ts)
+    if (lplan?.corr.length) {
+      const cMesh: Mesh = { positions: [], indices: [] };
+      let cArea = 0;
+      for (const c of lplan.corr) {
+        pushBox(cMesh, c.strip, c.x0, c.x1, c.y0, c.y1, z0, z1 - 0.3);
+        cArea += (c.x1 - c.x0) * (c.y1 - c.y0);
+      }
+      floorMeshes.push({ properties: props({ ...base, type: 'room', grossInternalArea: cArea, floorIndex: f, unitTypeName: 'Corridor', useId: fn }), mesh: cMesh });
     }
     niaTotal += floorNia;
     if (f < floors - 1) for (const st of strips) slabLines.push(stripOutline(st, z1));
@@ -3178,10 +4012,14 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
   // der Fassadenwohnungen); gibt es dort keine Kachel, zeigt die Seite auf eine Fassade und wird bis an deren Außenkante
   // geführt (onX*/onY* – diese Kante entfällt dann in der Kontur, keine Doppellinie). So treffen sich Trennwände und
   // Kernkontur von selbst und liegen in Flucht, weil beide auf derselben Kachelgrenze sitzen.
+  const lodgingOnlyCores = (() => { const fns = Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]); return fns.some((fn) => !!lodgingSpec(fn)) && fns.every((fn) => fn === 'commercial' || !!lodgingSpec(fn)); })();
   const coreVisRect = (c: (typeof layout.cores)[number]) => {
     const si = strips.indexOf(c.strip);
     const wo = cfg.outerWallThickness + 1e-3;
-    const here = layout.tiles.flat().filter((t) => t.strip === c.strip);
+    // Skelettbau: Kerne genau im Konstruktionsraster (die Kacheln der generischen Teilung gelten für das Büro nicht)
+    // Hotel/Wohnheim ebenso: die Wohnungskacheln gelten nicht (Kern neben den Flur gerückt, Nutzer 15.12.2026 – sonst zöge die Kachelkante
+    // den Kern quer über den Flur)
+    const here = officeSkeleton || lodgingOnlyCores ? [] : layout.tiles.flat().filter((t) => t.strip === c.strip);
     const ovX = (t: Piece) => Math.min(t.x1, c.x1) - Math.max(t.x0, c.x0) > 1e-3;
     const ovY = (t: Piece) => Math.min(t.y1, c.y1) - Math.max(t.y0, c.y0) > 1e-3;
     const front = here.filter((t) => t.y0 >= c.y1 - 1e-3 && ovX(t)).map((t) => t.y0);
@@ -3210,8 +4048,27 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
       const coreMesh: Mesh = { positions: [], indices: [] };
       pushBox(coreMesh, c.strip, v.x0, v.x1, v.y0, v.y1, zOff, zOff + H);
       const a = (c.x1 - c.x0) * (c.y1 - c.y0 + cfg.shaftWallThickness);
-      meshDatas.push({ properties: props({ ...base, type: 'staircase', grossInternalArea: a * floors, footprintArea: a }), mesh: coreMesh });
+      // Sanitärkern (Blockrand-Ecke): Kern ohne Treppe, gekennzeichnet für die Belegung (officeCore.ts)
+      meshDatas.push({ properties: props({ ...base, type: 'staircase', grossInternalArea: a * floors, footprintArea: a, ...((c as { san?: boolean }).san ? { unitTypeName: 'Sanitär' } : {}) }), mesh: coreMesh });
     }
+  // Stützen des Skelettbaus (Büro, Dok. 121): ein Mesh je Abschnitt über alle Geschosse
+  if (floors > 0 && columns.length) {
+    const colMesh: Mesh = { positions: [], indices: [] };
+    // Stütze als Quadrat um ihren Mittelpunkt (pushBox schert an schiefen Knoten – die Stütze wurde dort zum Balken)
+    for (const c of columns) {
+      const xc = (c.x0 + c.x1) / 2, yc = (c.y0 + c.y1) / 2, h = (c.x1 - c.x0) / 2;
+      const m = stripPoint(c.strip, xc, yc);
+      const e = sub(stripPoint(c.strip, xc + 1, 0), stripPoint(c.strip, xc, 0));
+      const el = Math.hypot(e.x, e.y) || 1;
+      const u = { x: e.x / el, y: e.y / el }, n = { x: -u.y, y: u.x };
+      const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => ({ x: m.x + (u.x * a! + n.x * b!) * h, y: m.y + (u.y * a! + n.y * b!) * h }));
+      const b0 = colMesh.positions.length / 3;
+      for (const z of [zOff, zOff + H]) for (const q of corners) colMesh.positions.push(round(q.x), round(q.y), round(z));
+      const q4 = (a: number, b: number, cc: number, d: number) => colMesh.indices.push(b0 + a, b0 + b, b0 + cc, b0 + a, b0 + cc, b0 + d);
+      q4(3, 2, 1, 0); q4(4, 5, 6, 7); q4(0, 1, 5, 4); q4(1, 2, 6, 5); q4(2, 3, 7, 6); q4(3, 0, 4, 7);
+    }
+    meshDatas.push({ properties: props({ ...base, type: 'column', grossInternalArea: 0, footprintArea: 0 }), mesh: colMesh });
+  }
   meshDatas.push(...floorMeshes);
 
   // --- detail lines (lineDatas): slabs, outlines, block separations, unit and shaft walls

@@ -22,6 +22,7 @@ import { pushPrism } from './adoptFloorplan.js';
 import { TEILUNG_REVISION, TEILUNG_SCHEMA, type PlanBlockResult, type Teilung, type TeilungCore } from './floorplan.js';
 import { UNIT_SIZES, type UnitType } from './typologies.js';
 import type { BlockPlanConfig, LineData, Mesh, MeshData, MeshProperties, MeshType } from './types.js';
+import { hasDwellings } from './uses.js';
 
 /** Drehung (Grad) ab der eine Ecke ein Knoten wird: Innenwinkel ≤ 150° (darunter Gelenk bzw. flacher Knick) */
 export const KNOT_MIN_TURN_DEG = 30;
@@ -436,7 +437,7 @@ export function planKnotBlock(input: KnotPlanInput): PlanBlockResult {
       pushPrism(m, poly, a, b);
       return m;
     };
-    if (fn === 'commercial') {
+    if (!hasDwellings(fn)) {
       floorMeshes.push({ properties: propsOf({ ...base, type: 'commercial', netInternalArea: floorGIA, grossInternalArea: floorGIA, floorIndex: f, unitIndex: 0, unitTypeName: 'Commercial' }), mesh: mk(giaPoly, z0, z1 - 0.3) });
       nia += floorGIA;
     } else {
@@ -449,7 +450,7 @@ export function planKnotBlock(input: KnotPlanInput): PlanBlockResult {
     }
     floorMeshes.push({ properties: propsOf({ ...base, type: 'GFA', grossFloorArea: floorGFA, footprintArea: f === 0 ? floorGFA : 0, floorIndex: f }), mesh: mk(outline, z0, z1) });
     floorMeshes.push({ properties: propsOf({ ...base, type: 'GIA', grossInternalArea: floorGIA, floorIndex: f }), mesh: mk(giaPoly, z0, z1) });
-    floorMeshes.push({ properties: propsOf({ ...base, type: 'NIA', netInternalArea: fn === 'commercial' ? floorGIA : unitNet, floorIndex: f }), mesh: mk(unitPoly, z0, z0 + 0.05) });
+    floorMeshes.push({ properties: propsOf({ ...base, type: 'NIA', netInternalArea: !hasDwellings(fn) ? floorGIA : unitNet, floorIndex: f }), mesh: mk(unitPoly, z0, z0 + 0.05) });
     if (f < floors - 1) slabLines.push(ring(outline, z1));
   }
   const vol: Mesh = { positions: [], indices: [] };

@@ -341,7 +341,7 @@ export function applyRelief(
     const r = relief.find((x) => uc > x.u0 && uc < x.u1);
     const dA = r ? r.d * (r.u1 - r.u0) : 0;
     const props = { ...m.properties };
-    if (t === 'apartment' || t === 'commercial') {
+    if (t === 'apartment' || t === 'commercial' || t === 'room') {
       props.netInternalArea = (props.netInternalArea ?? 0) + dA;
       props.grossInternalArea = (props.grossInternalArea ?? 0) + dA;
     }

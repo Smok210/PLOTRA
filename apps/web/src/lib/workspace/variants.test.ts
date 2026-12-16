@@ -17,6 +17,7 @@ function stats(p: { gfa?: number; units?: number; byType?: Record<string, number
       averageFloors: 4
     },
     buildings: [],
+    uses: [],
     statisticsZones: [],
     approximate: false
   } as ScenarioStatistics;

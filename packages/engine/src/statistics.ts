@@ -13,6 +13,7 @@ import { stackAdjustedMeshes, stackedSimpleTotals, stackParts } from './stack.js
 import { fanMatches } from './fan.js';
 import { staffelFanBuilding } from './staffel.js';
 import type { Building, DetailedDetailing, PlotraObject, MeshData, Parking, Statistic, StatisticName, Zone } from './types.js';
+import { useRows, type UseRow } from './uses.js';
 
 interface Totals {
   gfa: number;
@@ -252,7 +253,8 @@ function parkingSpots(p: Parking, objects: PlotraObject[], meshesOf: MeshesOf): 
  * computeStatistics(objects, siteArea?) – siteArea overrides the sum of site-boundary zones.
  * FAR/SCR/parking ratio are only reported when a site area is known.
  */
-export function computeStatistics(objects: PlotraObject[], siteArea?: number): Statistic[] {
+/** Gebäude und Grundstücksfläche der Kennzahlen: ohne Grundstücksgrenze zählen die generativen Zonen als Grundstück */
+function statBuildings(objects: PlotraObject[], siteArea?: number): { buildings: Building[]; plot: number | undefined } {
   // Without a site boundary the generative zones count as the plot (parcel workflow creates only those)
   const zonesOf = (t: string) => objects.filter((o): o is Zone => o.type === 'zone' && o.properties?.type === t && o.properties?.isVisible !== false);
   const siteBoundaries = zonesOf('site-boundary').length ? zonesOf('site-boundary') : zonesOf('generative-zone');
@@ -264,6 +266,11 @@ export function computeStatistics(objects: PlotraObject[], siteArea?: number): S
     const inside = buildings.filter((b) => polys.some((poly) => pointInPolygon(b.transformation.position, poly)));
     if (inside.length) buildings = inside;
   }
+  return { buildings, plot };
+}
+
+export function computeStatistics(objects: PlotraObject[], siteArea?: number): Statistic[] {
+  const { buildings, plot } = statBuildings(objects, siteArea);
   const t = zero();
   for (const b of buildings) {
     const bt = buildingTotals(b);
@@ -314,4 +321,19 @@ export function computeStatistics(objects: PlotraObject[], siteArea?: number): S
     out.push(stat('PARKING_BALANCE', totalSpots - required, 'COUNT', 0));
   }
   return out;
+}
+
+/**
+ * Flächen und Leitgrößen je Nutzung (Dok. 121 §14.1) aus den Kennzahlen je Gebäude (buildingTotals) und den Geschossnutzungen.
+ * `params` überschreibt Profilparameter je Nutzung (z. B. { office: { m2PerWorkplace: 10 } }).
+ */
+export function useBreakdown(objects: PlotraObject[], siteArea?: number, params?: Record<string, Record<string, number>>): UseRow[] {
+  const { buildings } = statBuildings(objects, siteArea);
+  return useRows(
+    buildings.map((b) => {
+      const t = buildingTotals(b);
+      return { building: b, gfa: t.gfa, nia: t.nia, units: t.units };
+    }),
+    params,
+  );
 }

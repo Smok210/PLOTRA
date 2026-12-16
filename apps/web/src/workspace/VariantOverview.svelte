@@ -7,6 +7,9 @@
   import { createQuery, useQueryClient } from '@tanstack/svelte-query';
   import Button from '../components/ui/Button.svelte';
   import IconButton from '../components/ui/IconButton.svelte';
+  import { DropdownMenu } from 'bits-ui';
+  import Menue from '../components/ui/Menue.svelte';
+  import MenuePunkt from '../components/ui/MenuePunkt.svelte';
   import Select from '../components/ui/Select.svelte';
   import MiniPlan from './MiniPlan.svelte';
   import { getWorkspace } from '../lib/workspace/context';
@@ -83,9 +86,11 @@
     return { text: `${p > 0 ? '▲' : '▼'} ${formatNumber(Math.abs(p) * 100, 0)} %`, tone: Math.abs(p) < 0.02 ? 'eq' : p > 0 ? 'up' : 'dn' };
   }
 
-  async function createVariant() {
+  /** neue Variante, optional mit Hauptnutzung (Dok. 121 §5: geteilter Knopf „Neues Szenario ▾“) */
+  async function createVariant(use?: string) {
     busy = 'new';
     const res = await ws.createVariant();
+    if (res?._id && use) await evaluationApi.saveGeneratorTargets(res._id, { use }).catch(() => undefined);
     busy = null;
     if (res?._id) {
       await client.invalidateQueries({ queryKey: qk.evaluations(ws.projectId) });
@@ -177,7 +182,21 @@
   {/if}
 
   <div class="actions">
-    <Button variant="primary" size="small" icon="plus" loading={busy === 'new'} disabled={ws.readOnly || !!busy} onclick={createVariant}>{t('New scenario')}</Button>
+    <span class="split">
+      <Button variant="primary" size="small" icon="plus" loading={busy === 'new'} disabled={ws.readOnly || !!busy} onclick={() => createVariant()}>{t('New scenario')}</Button>
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger>
+          {#snippet child({ props })}
+            <IconButton {...props} size="small" icon="chevron-down" label={t('New scenario with a use')} placement="top" disabled={ws.readOnly || !!busy} />
+          {/snippet}
+        </DropdownMenu.Trigger>
+        <Menue side="top" align="start" ariaLabel={t('New scenario with a use')} breite="15rem">
+          {#each ws.buildingFunctions.filter((f) => f.catalog || f.id === 'apartments') as f (f.id)}
+            <MenuePunkt onSelect={() => void createVariant(f.id)}><span class="swatch" style:background={f.color} aria-hidden="true"></span><span class="p-punkt-text">{t(f.name)}</span></MenuePunkt>
+          {/each}
+        </Menue>
+      </DropdownMenu.Root>
+    </span>
     <Button size="small" icon="copy" loading={busy === 'copy'} disabled={ws.readOnly || !!busy} onclick={copy}>{t('Copy')}</Button>
     <Button size="small" icon="step-compare" disabled={items.length < 2} onclick={() => { onClose(); onCompare(items.map((e) => e._id)); }}>{t('Compare in detail')}</Button>
     {#if onRename && !ws.readOnly}<Button size="small" icon="pencil" onclick={onRename}>{t('Rename the scenario')}</Button>{/if}
@@ -350,5 +369,17 @@
     flex-wrap: wrap;
     border-top: 1px solid var(--linie-2);
     padding-top: 12px;
+  }
+  .split {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .swatch {
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    flex: none;
+    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
   }
 </style>

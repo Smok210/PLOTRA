@@ -14,7 +14,7 @@
   let { shapes, tf, fs, labels }: Props = $props();
 
   /** Füllung der Kernflächen: Treppenhaus/Kern Graphite 10 %, Schächte Fog 10 %, Öffnungen weiß (26.11.: heller) */
-  const CORE_FILL: Record<string, string> = { coreBase: PAL.graphite10, core: PAL.graphite10, escape: PAL.graphite10, gap: PAL.white, shaft: PAL.fog10 };
+  const CORE_FILL: Record<string, string> = { coreBase: PAL.graphite10, core: PAL.graphite10, escape: PAL.graphite10, gap: PAL.white, shaft: PAL.fog10, coreWall: PAL.graphite100 };
   const P = (p: PtM) => tf(p.x, p.y);
   const d = (ring: readonly PtM[]) => ring.map((p, i) => { const [X, Y] = P(p); return `${i ? 'L' : 'M'}${X.toFixed(3)} ${Y.toFixed(3)}`; }).join(' ') + 'Z';
   const line = (pts: readonly PtM[]) => pts.map((p, i) => { const [X, Y] = P(p); return `${i ? 'L' : 'M'}${X.toFixed(3)} ${Y.toFixed(3)}`; }).join(' ');

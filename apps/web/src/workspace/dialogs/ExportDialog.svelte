@@ -19,7 +19,7 @@
   import { sitePlanModel, sitePlanSVG } from '../../lib/workspace/sitePlan';
   import { sitePlanDXF } from '../../lib/export/dxf';
   import { floorPlanEntries, floorPlanEnv } from '../../lib/export/dxfPlan';
-  import { unitRows } from '../../lib/export/tables';
+  import { roomRows, unitRows } from '../../lib/export/tables';
   import { xlsxWorkbook } from '../../lib/export/xlsx';
   import { scenarioSheets } from '../../lib/export/workbook';
   import { statRows, UNIT_TYPES } from '../../lib/workspace/statistics';
@@ -31,6 +31,8 @@
   import { objectLabel } from '../../lib/workspace/factory';
   import type { BuildingObject, ContextBuildingNormalized } from '../../lib/types';
   import { exportSubtitle, reportTemplate } from '../../lib/modes/reportTemplates';
+  import { formatNumber } from '../../lib/util/math';
+  import { useOf } from '@plotra/engine/uses';
 
   interface Props {
     open: boolean;
@@ -163,6 +165,7 @@
             stats: ws.stats,
             rows: statRows(ws.stats),
             units: unitRows(ws.objects),
+            rooms: roomRows(ws.objects),
             unitTypes: UNIT_TYPES,
             unitColor: (type) => unitTypeColor(type),
             text: {
@@ -191,6 +194,18 @@
               units: t('Apartments'),
               total: t('Total'),
               groundFloor: t('Ground floor'),
+              roomsSheet: t('Rooms'),
+              room: t('Room'),
+              workplaces: t('Workplaces'),
+              usesSheet: t('Uses'),
+              use: t('Use'),
+              lead: t('Key figure'),
+              parkingGuide: t('Parking (guide value)'),
+              useName: (id) => t(ws.buildingFunctions.find((f) => f.id === id)?.name ?? id),
+              leadText: (id, leads) =>
+                id === 'apartments'
+                  ? leads.units ? `${formatNumber(leads.units, 0)} ${t('units')}` : ''
+                  : (useOf(id)?.leads ?? []).filter((l) => leads[l.id] !== undefined).map((l) => `${formatNumber(leads[l.id]!, l.decimals)}${l.unit === 'M2' ? ' m²' : l.unit === 'MW' ? ' MW' : ''} ${t(l.label)}`).join(' · '),
               unitType: (n) => t(n)
             }
           }),

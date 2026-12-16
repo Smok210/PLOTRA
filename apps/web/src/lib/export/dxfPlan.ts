@@ -148,7 +148,7 @@ export function floorPlanFiles(b: BuildingObject, o: FloorPlanOptions = {}): Flo
       const lv = basement?.levels.find((l) => l.level === -f);
       if (!lv) continue;
       fd.basement(lv, ground?.(b, f) ?? []);
-    } else if (!fd.floor(f, f === 0 ? (ground?.(b, 0) ?? []) : [], detail(b, f))) continue;
+    } else if (!fd.floor(f, ground?.(b, f) ?? [], detail(b, f))) continue;
     out.push({ floor: f, tag: floorTag(f), data: fd.write() });
   }
   return out;
@@ -451,7 +451,7 @@ class FloorDraw {
       if (rings.length) this.under.push({ t: 'hatch', layer: L.roof.name, rings: rings.map((r) => r.map(this.P)) });
     }
     if (groundItems.length) {
-      // EG mit Gewerbe als Grundriss (bearbeiteter Stand) statt der Wohnungen des Regelgeschosses
+      // EG mit Gewerbe bzw. Bürogeschoss (Dok. 121 N3) als Grundriss (bearbeiteter Stand) statt der Wohnungen des Regelgeschosses
       for (const it of groundItems) { this.drawing(it); this.units(it.variant); }
       return true;
     }

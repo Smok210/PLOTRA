@@ -45,12 +45,13 @@ import { computeApi, evaluationApi, projectApi, type ContextSolidJson, type Setb
 import { fetchMapboxRoads, normalizeContextBuildings, normalizeContextTrees } from '../scene/contextData';
 import { ApiError, Status } from '../api/http';
 import { computeScenarioStatistics, type ScenarioStatistics } from './statistics';
+import { applyFloorUse, applyRoofVolume, type FloorSelection, type RoofVolumeResult } from './floorUse';
 import { GENERATED_TYPES, inZone, pushVariant, replaceZoneObjects, shapeCounts, type VariantHistory } from './variantHistory';
 import { deepClone } from '../util/math';
 import { withFloors, type FloorChange } from './sunImprove';
 import { centroid, footprintPolygon, pointInPolygon, transformPoints } from '../util/geo';
 import { orphanedGarages } from './garageOrphans';
-import { DEFAULT_GLOBAL_INPUTS, DEFAULT_BUILDING_FUNCTIONS, normalizeFunctionColors } from '../defaults';
+import { DEFAULT_GLOBAL_INPUTS, DEFAULT_BUILDING_FUNCTIONS, normalizeFunctionColors, mergeBuildingFunctions } from '../defaults';
 import { DEFAULT_UNIT_DISTRIBUTION } from '../far';
 import { complexIdOf, complexPartsOf, mergeComplex, moveObjects, partsOfComplex, replaceParts, rotateObjects } from './complexes';
 import { notify, openUpgrade, storage, toast } from '../stores/ui';
@@ -105,7 +106,8 @@ export type Tool = 'select' | 'building' | 'zone' | 'measure';
 /** workflow step of the workspace (redesign 2026-11-09): orders panels and tools, never hides data */
 /** 'location' (Standort-Tool, Dok. 59, 18.11.2026): eigener Schritt zwischen Grundstück und Baukörper */
 /** `visualize`: eigenes Werkzeug neben der Schrittleiste (KI-Visualisierung, 11.12.2026), ohne Nummer und Ziffertaste */
-export type Step = 'site' | 'location' | 'design' | 'plans' | 'review' | 'visualize';
+/** 'program' (Dok. 121 N4): Raumprogramm und Organigramm, nur mit geladenem Programm in der Leiste (zwischen Standort und Baukörper) */
+export type Step = 'site' | 'location' | 'program' | 'design' | 'plans' | 'review' | 'visualize';
 /** Reihenfolge der Schrittleiste (Tasten 1–5) */
 export const STEPS: Step[] = ['site', 'location', 'design', 'plans', 'review'];
 export type BuildingMode = 'polyline' | 'polygon';
@@ -489,7 +491,7 @@ export class WorkspaceStore {
    */
   outlineEdit = $state.raw<{ id: string; complexId: string; before: PlotraObject[] } | null>(null);
   buildingFunctions = $derived<BuildingFunction[]>(
-    normalizeFunctionColors(this.project?.buildingFunctions?.length ? this.project.buildingFunctions : DEFAULT_BUILDING_FUNCTIONS)
+    mergeBuildingFunctions(normalizeFunctionColors(this.project?.buildingFunctions?.length ? this.project.buildingFunctions : DEFAULT_BUILDING_FUNCTIONS))
   );
   /** project unit distribution settings → area spans (order = colour index for „Apartment sizes“) */
   unitAreaSpans = $derived<{ name: string; areaSpan?: { t0: number; t1: number } }[]>(
@@ -648,13 +650,89 @@ export class WorkspaceStore {
   async saveGeneratorTargets(zoneId: string, inputs: GenerateOnParcelInputs, preset?: string) {
     storage.set('buildableAreasInputs', [{ inputs, parcelId: zoneId, evaluationId: this.evaluationId }, ...this.legacyTargets().filter((e) => e?.parcelId !== zoneId)].slice(0, 100));
     const prev = this.generatorTargets;
-    this.generatorTargets = { zones: { ...(prev?.zones ?? {}), [zoneId]: { inputs, ...(preset ? { preset } : {}), updatedAt: new Date().toISOString() } } };
+    this.generatorTargets = { ...(prev?.use ? { use: prev.use } : {}), zones: { ...(prev?.zones ?? {}), [zoneId]: { inputs, ...(preset ? { preset } : {}), updatedAt: new Date().toISOString() } } };
     if (this.readOnly || this.shareToken) return;
     try {
       const res = await evaluationApi.saveGeneratorTargets(this.evaluationId, { zoneId, inputs: inputs as unknown as Record<string, unknown>, ...(preset ? { preset } : {}) });
       this.generatorTargets = parseGeneratorTargets(res?.generatorTargets) ?? this.generatorTargets;
     } catch (e) {
       console.warn('[generator] Ziele nicht gespeichert', e);
+    }
+  }
+
+  // ---------------- Nutzung je Geschoss (Dok. 121 §5a, N0b) ----------------
+  /** gewählte Geschosse (Klick auf ein gewähltes Gebäude im Farbmodus Nutzung); gilt nur, solange das Gebäude gewählt ist */
+  floorSelection = $state.raw<FloorSelection | null>(null);
+  /** Nutzungsmenü der Auswahlleiste offen (Taste N) */
+  useMenuOpen = $state(false);
+  /** gewählte Geschosse des gewählten Gebäudes, sonst null */
+  get selectedFloors(): FloorSelection | null {
+    const f = this.floorSelection;
+    return f && f.buildingId === this.selectedId ? f : null;
+  }
+
+  /**
+   * Nutzung zuweisen (Planbefehl setFloorUse): Geschosse `floors` (null = alle) des Abschnitts `blockIndex` (null = alle).
+   * Detaillierte Gebäude werden neu geteilt (Geschosse ohne Wohnungen als eine Fläche), einfache und Volumen direkt geändert.
+   * Ein Undo-Schritt je Zuweisung.
+   */
+  async setFloorUse(buildingId: string, blockIndex: number | null, floors: number[] | null, use: string): Promise<boolean> {
+    const o = this.objects.find((x) => x.id === buildingId);
+    if (!o || o.type !== 'building' || o.properties?.isLocked || this.readOnly) return false;
+    const b = deepClone($state.snapshot(o) as BuildingObject);
+    if (!applyFloorUse(b, blockIndex, floors, use)) return false;
+    if (b.detailing.type === 'detailed') return this.regenerateBuilding(b, { changedParameter: 'floors' });
+    this.update(buildingId, () => b);
+    return true;
+  }
+
+  /** Volumen auf dem Dach (Dok. 121 §14.4): Zeichenmodus, gezeichnet in Viewport.svelte */
+  roofDraw = $state<{ buildingId: string; blockIndex: number | null; floors: number; use: string } | null>(null);
+
+  /** Zeichnen auf dem Dach starten: Abschnitt (sonst der höchste), Nutzung des obersten Geschosses, zwei Geschosse */
+  startRoofDraw(buildingId: string, blockIndex: number | null = null) {
+    const o = this.objects.find((x) => x.id === buildingId);
+    if (!o || o.type !== 'building' || o.properties?.isLocked || this.readOnly) return;
+    const d = (o as BuildingObject).detailing;
+    let bi: number | null = null;
+    let use = 'apartments';
+    if (d.type === 'detailed') {
+      bi = blockIndex ?? d.blocks.reduce((m, bl, i) => (bl.numberOfFloors > (d.blocks[m]?.numberOfFloors ?? -1) ? i : m), 0);
+      const bl = d.blocks[bi];
+      use = bl?.floorFunctionIds?.[bl.numberOfFloors - 1] ?? bl?.floorFunctionIds?.[bl.floorFunctionIds.length - 1] ?? 'apartments';
+    } else if (d.type === 'basic') use = d.floors[d.floors.length - 1]?.functionId ?? 'apartments';
+    else return;
+    this.useMenuOpen = false;
+    this.roofDraw = { buildingId, blockIndex: bi, floors: 2, use };
+  }
+
+  /** aufgesetztes Volumen anlegen (Planbefehl addRoofVolume); ein Undo-Schritt. Rückgabe: Grund bei Fehlschlag */
+  async addRoofVolume(buildingId: string, blockIndex: number | null, drawn: Point2[], floors: number, use: string): Promise<RoofVolumeResult> {
+    const o = this.objects.find((x) => x.id === buildingId);
+    if (!o || o.type !== 'building' || o.properties?.isLocked || this.readOnly) return { ok: false, reason: 'outside' };
+    const b = deepClone($state.snapshot(o) as BuildingObject);
+    const r = applyRoofVolume(b, blockIndex, drawn, floors, use);
+    if (!r.ok) return r;
+    if (b.detailing.type === 'detailed') await this.regenerateBuilding(b, { changedParameter: 'floors' });
+    else this.update(buildingId, () => b);
+    return r;
+  }
+
+  /** Hauptnutzung der Variante (Dok. 121 §5): fehlt = noch nicht gefragt (Wohnen) */
+  get scenarioUse(): string | undefined {
+    return this.generatorTargets?.use;
+  }
+
+  /** Hauptnutzung der Variante setzen (Szenario-Knopf, Zeile „Was soll entstehen?“, Planbefehl setScenarioUse) */
+  async setScenarioUse(use: string | null) {
+    const prev = this.generatorTargets;
+    this.generatorTargets = { zones: prev?.zones ?? {}, ...(use ? { use } : {}) };
+    if (this.readOnly || this.shareToken) return;
+    try {
+      const res = await evaluationApi.saveGeneratorTargets(this.evaluationId, { use });
+      this.generatorTargets = parseGeneratorTargets(res?.generatorTargets) ?? this.generatorTargets;
+    } catch (e) {
+      console.warn('[nutzung] Hauptnutzung nicht gespeichert', e);
     }
   }
 
@@ -1314,6 +1392,64 @@ export class WorkspaceStore {
     // weitergezeichnetes Liniengebäude (L, U, Ring): Grundrisse wie für ein neu gezeichnetes
     void this.planFresh([hostId], true);
     return true;
+  }
+
+  /**
+   * Live-Grundriss beim Ziehen einer Ecke (Dok. 121 §17, Nutzer 15.12.2026: adaptive schematische Grundrisse wie im Finch-Video): die
+   * Browser-Engine teilt den Baukörper mit dem gezogenen Umriss laufend neu – Lichthof, Kerne, Einheiten folgen der Hand. Immer nur
+   * eine Rechnung zugleich, danach die neueste Lage; ohne Undo-Schritt und ohne Speichern. liveReshapeEnd stellt den Ausgangsstand her,
+   * danach rechnet das Loslassen wie bisher endgültig.
+   */
+  private live: { before: PlotraObject[]; busy: boolean; next: { b: BuildingObject; fp: BuildingObject['footprint'] } | null; key: string } | null = null;
+
+  /** Gebäude vor Beginn des Live-Ziehens (der Griff rechnet mit dem Ausgangsumriss, nicht mit der Vorschau) */
+  liveOriginal(id: string): PlotraObject | undefined {
+    return this.live?.before.find((o) => o.id === id);
+  }
+
+  liveReshape(b: BuildingObject, fp: BuildingObject['footprint']) {
+    if (this.readOnly || b.properties?.isLocked) return;
+    // nur, was das Loslassen auch neu teilt: detaillierte Liniengebäude und Ringe, einfache gezeichnete Umrisse (nicht „nur Volumen“)
+    const ok = fp.type === 'polyline' ? b.detailing.type === 'detailed' : fp.type === 'polygon' && b.detailing.type === 'basic' && !(b.properties as Record<string, unknown>)?.plainVolume;
+    if (!ok) return;
+    this.live ??= { before: this.objects, busy: false, next: null, key: '' };
+    const key = JSON.stringify(fp);
+    if (key === this.live.key) return;
+    this.live.key = key;
+    this.live.next = { b, fp };
+    if (!this.live.busy) void this.liveRun(this.live);
+  }
+
+  private async liveRun(L: NonNullable<typeof this.live>) {
+    L.busy = true;
+    while (this.live === L && L.next) {
+      const { b, fp } = L.next;
+      L.next = null;
+      const cand = { ...b, footprint: fp } as BuildingObject;
+      const noiseEnv = noiseEnvironmentOf(environmentData.of(b));
+      const r = await previewCompute('regenerateBuilding', {
+        projectId: this.projectId,
+        building: persistable([cand])[0] as BuildingObject,
+        blockPlanGenerationParamsList: this.gableParams(b),
+        userProjectDefaults: this.globalInputs,
+        options: { targetUnitDistribution: b.targets?.targetUnitDistribution, changedParameter: 'reference_line', editedFootprint: fp },
+        ...(noiseEnv ? { environment: noiseEnv } : {})
+      }).catch(() => null);
+      if (this.live !== L) break;
+      const parts = r?.success ? (r.plotraObjects.filter((o) => o.type === 'building') as BuildingObject[]) : [];
+      // abgelehnt oder nicht teilbar: der Ausgangsstand bleibt sichtbar, der Umriss zeigt die Lage
+      if (!parts.length) { this.objects = L.before; continue; }
+      const ids = new Set(parts.slice(1).map((p) => p.id));
+      this.objects = L.before.filter((o) => !ids.has(o.id)).flatMap((o) => (o.id === b.id ? [carryOverrides(b, { ...parts[0]!, id: b.id }), ...parts.slice(1)] : [o]));
+    }
+    L.busy = false;
+  }
+
+  liveReshapeEnd() {
+    const L = this.live;
+    if (!L) return;
+    this.live = null;
+    this.objects = L.before;
   }
 
   gableParams(b: BuildingObject) {

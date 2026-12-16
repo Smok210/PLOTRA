@@ -729,6 +729,15 @@ function contactShadowMesh(g: THREE.BufferGeometry): THREE.Mesh {
 }
 
 /** Polygon (lokal) → extrudierte Geometrie (three-Koordinaten), Basis base, Höhe h. */
+/** Ring grob um `d` nach außen (vom Schwerpunkt weg) – für Hervorhebungen, die nicht mit der Fassade flimmern sollen */
+function offsetRing(poly: Point2[], d: number): Point2[] {
+  const c = poly.reduce((a, p) => ({ x: a.x + p.x / poly.length, y: a.y + p.y / poly.length }), { x: 0, y: 0 });
+  return poly.map((p) => {
+    const l = Math.hypot(p.x - c.x, p.y - c.y) || 1;
+    return { x: p.x + ((p.x - c.x) / l) * d, y: p.y + ((p.y - c.y) / l) * d };
+  });
+}
+
 export function extrude(poly: Point2[], h: number, base = 0): THREE.BufferGeometry | null {
   if (poly.length < 3 || h <= 0) return null;
   const pts = isClockwise(poly) ? [...poly].reverse() : poly;
@@ -3171,7 +3180,148 @@ export class SceneView {
     this.updateHeightLabels();
     this.explodeLevels.clear();
     this.explodeView.invalidate();
+    // gewählte Geschosse (Dok. 121 N0b) sitzen in der Gebäudegruppe und gehen mit dem Neuaufbau verloren
+    if (this.floorHighlight) this.drawFloorHighlight();
+    if (this.roofDraft) this.drawRoofDraft();
     this.dirty = true;
+  }
+
+  // ---------------- Volumen auf dem Dach zeichnen (Dok. 121 §14.4) ----------------
+  private roofDraft: { objectId: string; points: Point2[]; cursor: Point2 | null; z0: number; z1: number; closed: boolean } | null = null;
+
+  /** Punkt unter dem Mauszeiger auf der waagerechten Ebene in Höhe `z` des Gebäudes (lokale Planmeter des Gebäudes) */
+  buildingPlanePoint(clientX: number, clientY: number, objectId: string, z: number): Point2 | null {
+    const g = this.objectGroups.get(objectId);
+    if (!g) return null;
+    this.raycaster.setFromCamera(this.ndc(clientX, clientY), this.camera);
+    const inv = g.matrixWorld.clone().invert();
+    const ray = this.raycaster.ray.clone().applyMatrix4(inv);
+    const v = new THREE.Vector3();
+    if (!ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -z), v)) return null;
+    return { x: v.x, y: -v.z };
+  }
+
+  /** lokaler Planpunkt des Gebäudes → Bildschirm (für Fangen und Beschriftung) */
+  buildingPointToScreen(objectId: string, p: Point2, z: number): { x: number; y: number } | null {
+    const g = this.objectGroups.get(objectId);
+    if (!g) return null;
+    const w = g.localToWorld(new THREE.Vector3(p.x, z, -p.y)).project(this.camera);
+    const r = this.renderer.domElement.getBoundingClientRect();
+    return { x: r.left + ((w.x + 1) / 2) * r.width, y: r.top + ((1 - w.y) / 2) * r.height };
+  }
+
+  /** Vorschau des aufgesetzten Volumens: Linienzug der Punkte (+ Cursor) und ab drei Punkten der Körper; null räumt ab */
+  setRoofDraft(d: { objectId: string; points: Point2[]; cursor: Point2 | null; z0: number; z1: number; closed: boolean } | null) {
+    if (JSON.stringify(d) === JSON.stringify(this.roofDraft)) return;
+    this.clearRoofDraft();
+    this.roofDraft = d;
+    if (d) this.drawRoofDraft();
+    this.dirty = true;
+  }
+
+  private clearRoofDraft() {
+    for (const g of this.objectGroups.values())
+      for (const c of g.children.filter((x) => x.userData.roofDraft)) {
+        g.remove(c);
+        disposeObject(c);
+      }
+  }
+
+  private drawRoofDraft() {
+    const d = this.roofDraft;
+    const g = d ? this.objectGroups.get(d.objectId) : undefined;
+    if (!d || !g) return;
+    const pts = d.cursor && !d.closed ? [...d.points, d.cursor] : d.points;
+    const edges: number[] = [];
+    const y = d.z0 + 0.03;
+    for (let i = 1; i < pts.length; i++) edges.push(pts[i - 1].x, y, -pts[i - 1].y, pts[i].x, y, -pts[i].y);
+    if (pts.length >= 3) {
+      const geo = extrude(pts, Math.max(0.1, d.z1 - d.z0), d.z0);
+      if (geo) {
+        const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: sceneTheme.lineSel, transparent: true, opacity: 0.25, depthWrite: false }));
+        m.userData.roofDraft = true;
+        m.renderOrder = 6;
+        g.add(m);
+        SceneView.edgeSegments(geo.index ? geo.toNonIndexed() : geo, edges);
+      }
+    }
+    if (edges.length) {
+      const l = this.lineSegments(edges, 'edge');
+      const mat = (l as LineSegments2).material as LineMaterial;
+      mat.color.setHex(sceneTheme.lineSel);
+      mat.linewidth = this.selLineWidth(true);
+      mat.opacity = 1;
+      mat.depthTest = false;
+      l.renderOrder = 7;
+      l.userData.roofDraft = true;
+      g.add(l);
+    }
+  }
+
+  // ---------------- Geschosse wählen (Dok. 121 §5a, N0b) ----------------
+  private floorHighlight: { objectId: string; boxes: { polygon: Point2[]; z0: number; z1: number }[] } | null = null;
+
+  /**
+   * Treffer am Gebäude `objectId` unter dem Mauszeiger: Abschnitt (null bei einfachen Gebäuden) und Höhe über der Gebäudeunterkante
+   * (lokale Höhe der Gebäudegruppe); null ohne Treffer
+   */
+  pickFloorHit(clientX: number, clientY: number, objectId: string): { blockIndex: number | null; z: number } | null {
+    const g = this.objectGroups.get(objectId);
+    if (!g) return null;
+    this.raycaster.setFromCamera(this.ndc(clientX, clientY), this.camera);
+    const meshes: THREE.Object3D[] = [];
+    g.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh && o.visible && String(o.userData.category ?? '').startsWith('building') && !o.userData.floorHighlight) meshes.push(o);
+    });
+    const hit = this.raycaster.intersectObjects(meshes, false)[0];
+    if (!hit) return null;
+    const local = g.worldToLocal(hit.point.clone());
+    // knapp unter der getroffenen Fläche messen: ein Treffer auf der Decke gehört zum Geschoss darunter
+    return { blockIndex: typeof hit.object.userData.blockIndex === 'number' ? (hit.object.userData.blockIndex as number) : null, z: local.y - 0.05 };
+  }
+
+  /** gewählte Geschosse hervorheben (Umriss und Höhenlage in lokalen Koordinaten des Gebäudes); null räumt ab */
+  setFloorHighlight(h: { objectId: string; boxes: { polygon: Point2[]; z0: number; z1: number }[] } | null) {
+    const same = JSON.stringify(h) === JSON.stringify(this.floorHighlight);
+    if (same) return;
+    this.clearFloorHighlight();
+    this.floorHighlight = h;
+    if (h) this.drawFloorHighlight();
+    this.dirty = true;
+  }
+
+  private clearFloorHighlight() {
+    for (const g of this.objectGroups.values())
+      for (const c of g.children.filter((x) => x.userData.floorHighlight)) {
+        g.remove(c);
+        disposeObject(c);
+      }
+  }
+
+  private drawFloorHighlight() {
+    const h = this.floorHighlight;
+    const g = h ? this.objectGroups.get(h.objectId) : undefined;
+    if (!h || !g) return;
+    const edges: number[] = [];
+    for (const b of h.boxes) {
+      // etwas größer als der Baukörper, damit die Fläche nicht mit der Fassade flimmert
+      const geo = extrude(offsetRing(b.polygon, 0.12), Math.max(0.05, b.z1 - b.z0 - 0.04), b.z0 + 0.02);
+      if (!geo) continue;
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: sceneTheme.lineSel, transparent: true, opacity: 0.28, depthWrite: false }));
+      m.userData.floorHighlight = true;
+      m.renderOrder = 5;
+      g.add(m);
+      SceneView.edgeSegments(geo.index ? geo.toNonIndexed() : geo, edges);
+    }
+    if (edges.length) {
+      const l = this.lineSegments(edges, 'edge');
+      const mat = (l as LineSegments2).material as LineMaterial;
+      mat.color.setHex(sceneTheme.lineSel);
+      mat.linewidth = this.selLineWidth(true);
+      mat.opacity = 1;
+      l.userData.floorHighlight = true;
+      g.add(l);
+    }
   }
 
   // ---------------- Explosionsaxonometrie (explode.ts, explodeView.ts) ----------------
@@ -3917,6 +4067,23 @@ export class SceneView {
             if (gg) addMesh(gg, SceneView.lambert(GALLERY_COLOR), 'building-unit', true).userData.blockIndex = md.properties?.blockIndex;
             continue;
           }
+          if (t === 'room') {
+            // Beherbergung (Dok. 121 N1): Zimmer in der Nutzungsfarbe, barrierefreie Zimmer dunkler, Etagenoffice/Lobby hell;
+            // Büro (N2): Arbeitszone in der Nutzungsfarbe, Mittelzone heller, Flur fast weiß
+            const gr = outlinePrism(md)?.geometry ?? meshDataGeometry(md);
+            if (!gr) continue;
+            const kind = md.properties.unitTypeName;
+            let cr: string = PAL.white;
+            if (colorBy === 'function' || colorBy === 'unit') {
+              const base = new THREE.Color(fnColorOf(md.properties.useId ?? 'hotel'));
+              if (kind === 'Room-BF') base.lerp(new THREE.Color(0x000000), 0.28);
+              else if (kind === 'Service' || kind === 'Lobby' || kind === 'Middle') base.lerp(new THREE.Color(0xffffff), 0.55);
+              else if (kind === 'Corridor') base.lerp(new THREE.Color(0xffffff), 0.8);
+              cr = '#' + base.getHexString();
+            }
+            addMesh(gr, SceneView.lambert(cr), 'building-unit', true).userData.blockIndex = md.properties?.blockIndex;
+            continue;
+          }
           if (t !== 'apartment' && t !== 'commercial' && t !== 'staircase') continue;
           // L-Wohnungen (mehrere Teilrechtecke) als ein Prisma: keine Fugen zwischen den Teilrechtecken
           const g = (t !== 'staircase' ? outlinePrism(md)?.geometry : null) ?? meshDataGeometry(md);
@@ -3925,7 +4092,10 @@ export class SceneView {
           let color: string = PAL.white;
           if (colorBy === 'function') {
             const bl = d.blocks[md.properties.blockIndex ?? 0];
-            color = fnColorOf(bl?.floorFunctionIds?.[md.properties.floorIndex ?? 0] ?? (t === 'commercial' ? 'commercial' : 'apartments'));
+            // Treppenhaus (floorIndex −1, über alle Geschosse): Nutzung des obersten Geschosses, nicht die Wohnfarbe
+            const fi = md.properties.floorIndex ?? 0;
+            const ids = bl?.floorFunctionIds;
+            color = fnColorOf((fi >= 0 ? ids?.[fi] : ids?.[ids.length - 1]) ?? (t === 'commercial' ? 'commercial' : 'apartments'));
           } else if (colorBy === 'unit' && t === 'apartment') color = unitTypeColor(md.properties.unitTypeName, unitOrder);
           else if (colorBy === 'unitSun' && t === 'apartment') color = sunOf(md);
           else if (colorBy === 'unit' && t === 'staircase') {

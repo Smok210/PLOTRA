@@ -137,8 +137,9 @@ export interface Block {
   sunSides?: SunSides;
 }
 
-/** 'gallery': Laubengang je Wohngeschoss (Erschließungsfläche, keine Wohnung) */
-export type MeshType = 'block-volume' | 'staircase' | 'commercial' | 'apartment' | 'gallery' | 'GFA' | 'GIA' | 'NIA';
+/** 'gallery': Laubengang je Wohngeschoss (Erschließungsfläche, keine Wohnung); 'room': Fläche eines Nicht-Wohngeschosses mit Plan
+ *  (Dok. 121): Beherbergung N1 (unitTypeName 'Room' | 'Room-BF' | 'Service' | 'Lobby'), Büro N2 ('Work' | 'Middle' | 'Corridor') */
+export type MeshType = 'block-volume' | 'staircase' | 'commercial' | 'apartment' | 'gallery' | 'room' | 'column' | 'GFA' | 'GIA' | 'NIA';
 
 export interface MeshProperties {
   type: MeshType;
@@ -164,6 +165,24 @@ export interface MeshProperties {
   stackPlan?: boolean;
   /** Staffelgeschoss: Abschnitte ohne eigenen Kern, deren Staffelgeschoss dieser Grundriss mit abdeckt */
   stackCovers?: number[];
+  /** Beherbergung (type 'room'): Nutzung des Geschosses */
+  useId?: string;
+  /** Beherbergung: Weg von der Zimmertür über den Flur bis zum nächsten Treppenraum (m) */
+  escapeRoute?: number;
+  /** Beherbergung: Länge des Stichflurs bis zur Zimmertür (m, 0 = Treppenräume in beiden Richtungen) */
+  deadEnd?: number;
+  /** Büro (type 'room', unitTypeName 'Work' | 'Middle' | 'Corridor', unitIndex = Mieteinheit): Arbeitsplätze dieser Arbeitszone */
+  workplaces?: number;
+  /** Büro: Büroform des Abschnitts ('2B' Zweibund, '3B' Kombi/Dreibund, 'OS' Open Space) */
+  officeForm?: string;
+  /** Büro: Richtung des Flügels (Grad, 0–180, Strip-Längsrichtung im Objektsystem) – für den Ausbau je Flügel */
+  officeAxis?: number;
+  /** Büro: Mieteinheit erreicht keinen Treppenraum direkt (notwendiger Flur nötig) */
+  noCore?: boolean;
+  /** Beherbergung (Zimmer, Etagenoffice): Richtung von der Zimmerfläche zum Flur bzw. Laubengang (Grad im Objektsystem) */
+  corridorDir?: number;
+  /** Hotel/Wohnheim: Nebenraum ohne Fenster – die Außenkante liegt am angrenzenden Flügel (Querflur, 15.12.2026) */
+  dark?: boolean;
 }
 
 /** Uncompressed mesh. z is up, coordinates local to the building (relative to transformation.position). */
@@ -274,6 +293,8 @@ export interface ParkingProperties extends ObjectBaseProperties {
   typology?: 'perimeter' | 'double-rows' | 'single-row' | 'parallel';
   /** Required spots of the zone (units × parking ratio), carried by the zone's first generated parking */
   requiredSpots?: number;
+  /** davon Richtwert der Nicht-Wohnnutzungen (Dok. 121), damit die Statistik nach Nutzungswechseln neu rechnen kann */
+  usesSpots?: number;
   /** vom Nutzer gezeichnet (Parken-Werkzeug): bleibt beim Generieren stehen, Gebäude/Stellplätze/Bäume halten die Fläche frei */
   drawn?: boolean;
   /** Herleitung von requiredSpots nach Ortsrecht (Regel, Schritte, Minderung), wenn der Bedarf aus einer Regel stammt */
@@ -302,7 +323,7 @@ export interface Road {
   type: 'road';
   footprint: Footprint;
   transformation: Transformation2D;
-  properties: Partial<ObjectBaseProperties> & { roadType: 'street' | 'path'; name: string };
+  properties: Partial<ObjectBaseProperties> & { roadType: 'street' | 'path'; name: string; /** vom Generator angelegt (Hof einer Halle, Dok. 121 N7): wird beim Neugenerieren der Zone ersetzt */ generated?: boolean };
 }
 
 export interface Park {
@@ -343,6 +364,8 @@ export interface AreaSpan {
 }
 
 export interface BlockPlanConfig {
+  /** Hochhaus-Zentralkern K8 (Dok. 121): Büroring ohne eigene Kerne, einbündig zum Kern (BuildingProperties.centralCore) */
+  centralCore?: boolean;
   outerWallThickness: number;
   coreSeparatingWallThickness: number;
   shaftWallThickness: number;
@@ -395,10 +418,26 @@ export interface GenerateOnParcelInputs {
    * Straßenkante der Zone, Wohnen im Hof; ohne bekannte Straßenkanten wie 'commercial'
    */
   groundFloorUse?: GroundFloorUse;
+  /** Hauptnutzung des Szenarios (Dok. 121, uses.ts): ersetzt Wohnen in den Obergeschossen (und im EG, wenn dort Wohnen gälte) */
+  use?: string;
+  /** Hallen-Nutzungen (Dok. 121 N7, halls.ts): Leitgröße und Optionen des Hallen-Generators (Rechenzentrum, Logistik, Produktion, Fachmarkt) */
+  hall?: import('./halls.js').HallInputs;
+  /** BGF-Ziel (m²) statt GFZ (Dok. 121 N5, Volumenvorschlag aus dem Raumprogramm): mehrere Läufe mit nachgeregelter GFZ */
+  targetGfa?: number;
+  /** NUF-Ziel (m²) des Raumprogramms; hat Vorrang vor targetGfa (BGF folgt aus der NUF der erzeugten Gebäude) */
+  targetNia?: number;
   volumePriority: VolumePriority;
   targetFloorAreaRatio: number;
   averageNumberOfFloorsMin: number;
   averageNumberOfFloorsMax: number;
+  /** Mindestgeschosse beim NUF-/BGF-Ziel halten (Bürokörper aus dem Raumprogramm, Dok. 121 M3): kein Rückfall auf ein Geschoss */
+  keepFloors?: boolean;
+  /** Zimmerachse Hotel/Wohnheim aus dem Raumprogramm (m); wird als Gebäudeeigenschaft `lodgingAxis` gespeichert */
+  lodgingAxis?: number;
+  /** Achse der barrierefreien Zimmer aus dem Raumprogramm (m); Gebäudeeigenschaft `lodgingBfAxis` */
+  lodgingBfAxis?: number;
+  /** Zimmermix aus dem Raumprogramm (Anteil Paarzimmer 0–0,6); Gebäudeeigenschaft `lodgingMix` */
+  lodgingMix?: number;
   maxHeight: number;
   targetParkingRatio: number;
   siteDivisionActive: boolean;
@@ -621,6 +660,8 @@ export interface RegenerateBuildingOptions {
    * Riegel und Kopf ein Gebäude bleiben können (Nutzer 12.12.2026: „der Baukörper wurde geteilt“)
    */
   noPointHouse?: boolean;
+  /** intern: Hotel/Wohnheim – Zentralkern-Ring schon gegen den Hofring verglichen bzw. ausgeschlossen (generate.ts, 16.12.2026) */
+  centralCoreChecked?: 'with' | 'without';
   changedParameter?: ChangedParameter;
   /**
    * Galerieseite je Seite des Umrisses für den Laubengang-Lauf (true = Hof, false = Straße, null = frei; Regel LG-1/LG-7). Nur beim

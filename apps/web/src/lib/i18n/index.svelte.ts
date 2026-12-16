@@ -125,6 +125,8 @@ const EN_MEHRZAHL: Record<string, string> = {
   'Includes {n} planned building(s).': 'Includes {n} planned {n:building|buildings}.',
   'Note: {n} area(s) reach past the street middle': 'Note: {n} {n:area reaches|areas reach} past the street middle',
   'Parking: demand {n} spot(s) by {rule} ({src}; base {base}, reduction {p} %).': 'Parking: demand {n} {n:spot|spots} by {rule} ({src}; base {base}, reduction {p} %).',
+  'Office: {n} tenant unit(s) without direct access to a stair need a protected corridor.': 'Office: {n} tenant {n:unit|units} without direct access to a stair {n:needs|need} a protected corridor.',
+  'Parking: {n} spot(s) for non-residential uses (guide values of the use profiles).': 'Parking: {n} {n:spot|spots} for non-residential uses (guide values of the use profiles).',
   'Parking: the underground garage is limited to {n} level(s).': 'Parking: the underground garage is limited to {n} {n:level|levels}.',
   'Parking: the underground garage may reach under the root zone of {n} protected tree(s); please check.': 'Parking: the underground garage may reach under the root zone of {n} protected {n:tree|trees}; please check.',
   'Parking: {n} spot(s) of the 1st basement give way to the cellar zone.': 'Parking: {n} {n:spot of the 1st basement gives|spots of the 1st basement give} way to the cellar zone.',
@@ -134,6 +136,7 @@ const EN_MEHRZAHL: Record<string, string> = {
   'Windows, doors and balconies of the selected floor plans on {n} building(s).': 'Windows, doors and balconies of the selected floor plans on {n} {n:building|buildings}.',
   '{n} building(s) use the material of their facade design.': '{n} {n:building uses|buildings use} the material of {n:its|their} facade design.',
   '{n} dead end(s)': '{n} {n:dead end|dead ends}',
+  'Programme rooms': 'Rooms',
   '{n} drive aisle(s) are reached from one end only (dead end): provide a turning area at the end.': '{n} {n:drive aisle is|drive aisles are} reached from one end only (dead end): provide a turning area at the end.',
   '{n} projection(s) left out ({law}).': '{n} {n:projection|projections} left out ({law}).',
   '{n} wall(s) violate · {area} m² off the plot or overlapping': '{n} {n:wall violates|walls violate} · {area} m² off the plot or overlapping'
@@ -177,6 +180,14 @@ export function t(src: string, params?: Record<string, string | number>): string
  * (the numbers are re-inserted).
  */
 const SERVER_PATTERNS: [RegExp, string, string[]][] = [
+  // Hallen-Generator (Dok. 121 N7): Zahlen ohne Tausenderzeichen, werden im Format der Sprache eingesetzt (HALL_NUMBERS)
+  [/^Data center: (\d+(?:\.\d+)?) MW IT, (\d+(?:\.\d+)?) racks, (\d+(?:\.\d+)?) storeys, (\d+(?:\.\d+)?) emergency generators\.$/, 'Data center: {mw} MW IT, {r} racks, {f} storeys, {g} emergency generators.', ['mw', 'r', 'f', 'g']],
+  [/^Retail store: (\d+(?:\.\d+)?) m² sales area, (\d+(?:\.\d+)?) parking spaces in front\.$/, 'Retail store: {a} m² sales area, {n} parking spaces in front.', ['a', 'n']],
+  [/^Logistics: (\d+(?:\.\d+)?) m² hall area, (\d+(?:\.\d+)?) dock doors, truck yard (\d+(?:\.\d+)?) m deep\.$/, 'Logistics: {a} m² hall area, {n} dock doors, truck yard {d} m deep.', ['a', 'n', 'd']],
+  [/^Production: (\d+(?:\.\d+)?) m² hall area, yard (\d+(?:\.\d+)?) m deep\.$/, 'Production: {a} m² hall area, yard {d} m deep.', ['a', 'd']],
+  [/^Target not reached: (\d+(?:\.\d+)?) of (\d+(?:\.\d+)?) MW IT fit on the plot\.$/, 'Target not reached: {a} of {b} MW IT fit on the plot.', ['a', 'b']],
+  [/^Target not reached: (\d+(?:\.\d+)?) of (\d+(?:\.\d+)?) m² fit on the plot\.$/, 'Target not reached: {a} of {b} m² fit on the plot.', ['a', 'b']],
+  [/^Parking: (\d+(?:\.\d+)?) of (\d+(?:\.\d+)?) parking spaces fit on the plot\.$/, 'Parking: {a} of {b} parking spaces fit on the plot.', ['a', 'b']],
   [/^Parking: the underground garage may reach under the root zone of (\d+) protected tree\(s\); please check\.$/, 'Parking: the underground garage may reach under the root zone of {n} protected tree(s); please check.', ['n']],
   [/^Solitaire: high point with (\d+) storeys on one wing\.$/, 'Solitaire: high point with {n} storeys on one wing.', ['n']],
   [/^Solitaire: storeys rise from (\d+) to (\d+) across the wings\.$/, 'Solitaire: storeys rise from {a} to {b} across the wings.', ['a', 'b']],
@@ -187,6 +198,9 @@ const SERVER_PATTERNS: [RegExp, string, string[]][] = [
   [/^Solitaire as a polygon with (\d+) corners, (\d+) storeys, units around a central core\.$/, 'Solitaire as a polygon with {n} corners, {f} storeys, units around a central core.', ['n', 'f']],
   [/^Solitaire as a round building, (\d+) storeys, units around a central core\.$/, 'Solitaire as a round building, {f} storeys, units around a central core.', ['f']],
   [/^Solitaire as an obtuse corner of two wings at (\d+)°, (\d+) storeys, core in the wedge\.$/, 'Solitaire as an obtuse corner of two wings at {n}°, {f} storeys, core in the wedge.', ['n', 'f']],
+  [/^Solitaire as a cube with a light court, (\d+) storeys\.$/, 'Solitaire as a cube with a light court, {f} storeys.', ['f']],
+  [/^Solitaire as a high-rise with a central core, (\d+) storeys\.$/, 'Solitaire as a high-rise with a central core, {f} storeys.', ['f']],
+  [/^High-rise of (\d+) m: above 60 m every floor needs two safety stairwells \(MHHR 4\.2\.1\)\.$/, 'High-rise of {m} m: above 60 m every floor needs two safety stairwells (MHHR 4.2.1).', ['m']],
   // frei stehender Winkelbau der Bauform L-Winkel (Nutzer 30.11.2026, früher beim Solitär)
   [/^Corner building: high point with (\d+) storeys on one wing\.$/, 'Corner building: high point with {n} storeys on one wing.', ['n']],
   [/^Corner building: storeys rise from (\d+) to (\d+) across the wings\.$/, 'Corner building: storeys rise from {a} to {b} across the wings.', ['a', 'b']],
@@ -211,6 +225,13 @@ const SERVER_PATTERNS: [RegExp, string, string[]][] = [
     'The target FAR cannot be reached with the selected typologies and storeys on this zone: about {max} without Abstandsflächen, {far} with them.',
     ['max', 'far']
   ],
+  [/^Office: escape route of (\d+) m to the next stair \(at most 35 m\)\.$/, 'Office: escape route of {m} m to the next stair (at most 35 m).', ['m']],
+  [/^Office: (\d+) tenant unit\(s\) without direct access to a stair need a protected corridor\.$/, 'Office: {n} tenant unit(s) without direct access to a stair need a protected corridor.', ['n']],
+  [/^Lodging: only (\d+) % barrier-free rooms on a floor \(at least 10 %\)\.$/, 'Lodging: only {p} % barrier-free rooms on a floor (at least 10 %).', ['p']],
+  [/^Lodging: dead-end corridor of (\d+) m to a room door \(at most 15 m, MBeVO § 6\)\.$/, 'Lodging: dead-end corridor of {m} m to a room door (at most 15 m, MBeVO § 6).', ['m']],
+  [/^Lodging: escape route of (\d+) m to the next stair \(at most 35 m\)\.$/, 'Lodging: escape route of {m} m to the next stair (at most 35 m).', ['m']],
+  [/^Lodging: (\d+) guest beds with only one stair direction – above 60 beds a second structural escape route is needed\.$/, 'Lodging: {n} guest beds with only one stair direction – above 60 beds a second structural escape route is needed.', ['n']],
+  [/^Parking: (\d+) spot\(s\) for non-residential uses \(guide values of the use profiles\)\.$/, 'Parking: {n} spot(s) for non-residential uses (guide values of the use profiles).', ['n']],
   [/^Parking: demand (\d+) spot\(s\) by (.+?) \((.+); base ([\d.]+), reduction (\d+) %\)\.$/, 'Parking: demand {n} spot(s) by {rule} ({src}; base {base}, reduction {p} %).', ['n', 'rule', 'src', 'base', 'p']],
   [/^Garage: spot length ([\d.]+) m is below the minimum ([\d.]+) m \((.+)\)\.$/, 'Garage: spot length {v} m is below the minimum {min} m ({law}).', ['v', 'min', 'law']],
   [/^Garage: spot width ([\d.]+) m is below the minimum ([\d.]+) m \((.+)\)\.$/, 'Garage: spot width {v} m is below the minimum {min} m ({law}).', ['v', 'min', 'law']],
@@ -228,12 +249,20 @@ const SERVER_PATTERNS: [RegExp, string, string[]][] = [
   ]
 ];
 
+/** Meldungen mit Zahlen im Engine-Format (1336, 20.0): im Format der Sprache einsetzen */
+const HALL_NUMBERS = new Set(SERVER_PATTERNS.slice(0, 7).map((p) => p[1]));
+const localNumber = (v: string): string => {
+  if (!/^\d+(\.\d+)?$/.test(v)) return v;
+  const [int, frac] = v.split('.');
+  return int!.replace(/\B(?=(\d{3})+(?!\d))/g, groupSeparator()) + (frac ? decimalSeparator() + frac : '');
+};
+
 export function tServer(msg: string | undefined | null): string {
   if (!msg) return '';
   if (dict[msg]) return dict[msg];
   for (const [re, key, names] of SERVER_PATTERNS) {
     const m = re.exec(msg);
-    if (m) return t(key, Object.fromEntries(names.map((n, i) => [n, m[i + 1]])));
+    if (m) return t(key, Object.fromEntries(names.map((n, i) => [n, HALL_NUMBERS.has(key) ? localNumber(m[i + 1]!) : m[i + 1]])));
   }
   return msg;
 }

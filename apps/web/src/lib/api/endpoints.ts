@@ -130,7 +130,7 @@ export const evaluationApi = {
   download3dm: (projectId: string, body: AnyObj) =>
     http.post<Blob>(`/project/download-3dm/${projectId}`, body, { responseType: 'blob', timeout: TIMEOUT.long }),
   /** Generator-Ziele einer Zone (Arbeitsmodi Stufe 3) bzw. mehrerer Zonen (Migration aus dem Browser) */
-  saveGeneratorTargets: (id: string, body: { zoneId: string; inputs: AnyObj | null; preset?: string } | { zones: Record<string, { inputs: AnyObj; preset?: string }> }) =>
+  saveGeneratorTargets: (id: string, body: { zoneId: string; inputs: AnyObj | null; preset?: string } | { zones: Record<string, { inputs: AnyObj; preset?: string }> } | { use: string | null }) =>
     http.put<{ generatorTargets: unknown }>(`/evaluation/${id}/generator-targets`, body),
   favourite: (evaluationId: string) => http.post<AnyObj>('/favourite', { evaluationId }),
   unfavourite: (favouriteId: string) => http.del(`/favourite/${favouriteId}`)
@@ -457,6 +457,8 @@ export const miscApi = {
     fd.append('projectId', projectId);
     return http.post<AnyObj>('/file-upload/upload', fd, { timeout: TIMEOUT.long });
   },
+  /** Raumprogramm aus einer hochgeladenen PDF mit KI lesen (kostet Credits nach Token-Kosten) */
+  programReadPdf: (projectId: string, fileId: string) => http.post<{ rows: string[][]; credits: number }>('/program/read-pdf', { projectId, fileId }, { timeout: TIMEOUT.long }),
   createReference: (body: AnyObj) => http.post<AnyObj>('/reference', body),
   updateReference: (id: string, body: AnyObj) => http.patch<AnyObj>(`/reference/${id}`, body),
   deleteReference: (id: string) => http.del(`/reference/${id}`),

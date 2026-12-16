@@ -157,7 +157,7 @@ describe('Ordnungen, zweite Runde', () => {
     expect([0, 1, 2, 3, 4].every((a) => ruleActionAt(ly, cell(a, 2)) === 'balcony')).toBe(true);
     expect(ruleActionAt(ly, cell(0, 0))).toBeNull();
     expect(orderOf('pilasters')!.trims.pilaster).toBeDefined();
-    expect(FACADE_ORDERS.length).toBe(19);
+    expect(FACADE_ORDERS.filter((o) => o.use !== 'office').length).toBe(19);
   });
 });
 
@@ -280,5 +280,41 @@ describe('Ideen umgesetzt (Dok. 94 §16)', () => {
     const slope = (x: number) => x * 0.1; // 1 m Gefälle auf 10 m
     expect(baseHeight(box, slope, 'max')).toBeCloseTo(0.5, 6);
     expect(baseHeight(box, slope, 'min')).toBeCloseTo(-0.5, 6);
+  });
+});
+
+describe('Büro-Ordnungen (Dok. 121): Glasfeld je 1,35-m-Modul, senkrechte Glieder auf den Modulfugen', () => {
+  const box = [{ x: 0, y: 0 }, { x: 27, y: 0 }, { x: 27, y: 16.2 }, { x: 0, y: 16.2 }];
+  const run = (order: string) => {
+    const design = resolveDesign({ order });
+    const rec = emptyRecord(design);
+    const m = simpleFacade(box, [4.5, 3.75, 3.75], true, { design, record: rec, office: true, seed: 'b' });
+    return { design, rec, m };
+  };
+  it('fünf Ordnungen, alle für Büro, mit Gliedern; Bürobau ohne Wahl trägt die Glasfassade', () => {
+    const office = FACADE_ORDERS.filter((o) => o.use === 'office');
+    expect(office.map((o) => o.id)).toEqual(['officeCurtain', 'officeBands', 'officeGrid', 'officeFins', 'officePiers']);
+    for (const o of office) expect(o.mullions).toBeDefined();
+    const d = resolveDesign(undefined, 'officeCurtain');
+    expect(d.order).toBe('officeCurtain');
+    expect(d.wall).toBe('glass_spandrel');
+    expect(d.ribbon).toBe(true);
+    expect(resolveDesign({ order: 'officeGrid' }).mullions!.mat).toBe(cornerMatFor(resolveDesign({ order: 'officeGrid' }).wall));
+    expect(resolveDesign({ wall: 'brick_red' }, 'officeCurtain').wall).toBe('brick_red');
+  });
+  it('Achsraster ohne Grundriss: 20 Module auf 27 m, Pfosten auf jeder Fuge, Pfeiler auf jeder zweiten', () => {
+    const c = run('officeCurtain');
+    const posts = c.rec.trims.filter((t) => t.kind === 'pilaster');
+    // je Geschoss und Fläche: lange Seite 20 Module (Eingang unterbricht im EG), Giebel 12 Module
+    expect(posts.length).toBeGreaterThan(3 * 2 * (20 + 12) * 0.8);
+    expect(posts.every((t) => t.s1 - t.s0 < 0.07)).toBe(true);
+    const p = run('officePiers');
+    const piers = p.rec.trims.filter((t) => t.kind === 'pilaster');
+    expect(piers.length).toBeLessThan(posts.length * 0.7);
+    expect(piers.every((t) => t.out > 0.3)).toBe(true);
+    // Glasanteil hoch: Glasfelder je Modul (1,25 von 1,35)
+    const cuts = c.rec.cuts.reduce((a, h) => a + (h.s1 - h.s0) * (h.z1 - h.z0), 0);
+    const walls = c.rec.walls.reduce((a, w) => a + (w.s1 - w.s0) * (w.z1 - w.z0), 0);
+    expect(cuts / walls).toBeGreaterThan(0.55);
   });
 });

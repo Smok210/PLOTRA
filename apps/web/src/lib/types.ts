@@ -119,6 +119,14 @@ export interface MeshProperties {
   stackPlan?: boolean;
   /** Staffelgeschoss: Abschnitte ohne eigenen Kern, deren Staffelgeschoss dieser Grundriss mit abdeckt */
   stackCovers?: number[];
+  /** Beherbergung (type 'room', Dok. 121 N1): Nutzung, Rettungsweg und Stichflur bis zur Zimmertür (m) */
+  useId?: string;
+  escapeRoute?: number;
+  deadEnd?: number;
+  /** Büro (Dok. 121 N2): Arbeitsplätze der Arbeitszone, Büroform, Mieteinheit ohne direkten Treppenraum */
+  workplaces?: number;
+  officeForm?: string;
+  noCore?: boolean;
 }
 
 export interface MeshData {
@@ -204,6 +212,8 @@ export interface ParkingObject {
     typology?: 'perimeter' | 'double-rows' | 'single-row' | 'parallel' | null;
     /** required spots of the zone (units × parking ratio) on the zone's first generated parking */
     requiredSpots?: number;
+    /** davon Richtwert der Nicht-Wohnnutzungen (Dok. 121) */
+    usesSpots?: number;
     /** vom Nutzer gezeichnet (Parken-Werkzeug): bleibt beim Generieren stehen und wird freigehalten */
     drawn?: boolean;
     /** Herleitung des Bedarfs nach Ortsrecht (Engine parkingDemand), wenn er aus einer Regel stammt */
@@ -235,7 +245,7 @@ export interface RoadObject {
   type: 'road';
   footprint: Footprint;
   transformation: Transformation2D;
-  properties: BaseProperties & { roadType: 'street' | 'path'; name: string };
+  properties: BaseProperties & { roadType: 'street' | 'path'; name: string; /** Hof einer Halle vom Generator (Dok. 121 N7): wird beim Neugenerieren ersetzt */ generated?: boolean };
 }
 
 export interface ParkObject {
@@ -267,7 +277,18 @@ export interface GenericObject {
   properties: BaseProperties;
 }
 
-export type PlotraObject = BuildingObject | ZoneObject | ParkingObject | TreeObject | TreeRowObject | RoadObject | ParkObject | TerrainModObject | GenericObject;
+/**
+ * Raumprogramm (Dok. 121 N4): höchstens eines je Szenario, ohne Geometrie. Liegt in der Objektliste, damit Speichern, Varianten und
+ * Rückgängig wie bei allen Objekten gelten; die Szene zeichnet es nicht.
+ */
+export interface ProgramObject {
+  id: string;
+  type: 'program';
+  transformation: Transformation2D;
+  properties: BaseProperties & { name: string; program: import('@plotra/engine/program').Program };
+}
+
+export type PlotraObject = BuildingObject | ZoneObject | ParkingObject | TreeObject | TreeRowObject | RoadObject | ParkObject | TerrainModObject | GenericObject | ProgramObject;
 
 export interface BlockPlanConfig {
   outerWallThickness: number;
@@ -319,7 +340,13 @@ export interface Evaluation {
   generatorTargets?: unknown;
 }
 
-export interface BuildingFunction { id: string; name: string; color: string }
+export interface BuildingFunction {
+  id: string;
+  name: string;
+  color: string;
+  /** aus dem Nutzungskatalog (Dok. 121), nicht in der Projektliste: Name und Farbe fest */
+  catalog?: boolean;
+}
 
 export interface ProjectMember {
   _id: string;
@@ -503,6 +530,12 @@ export interface GenTrace {
 }
 
 export interface GenerateOnParcelInputs {
+  /** Hallen-Nutzungen (Dok. 121 N7): Leitgröße und Optionen des Hallen-Generators */
+  hall?: import('@plotra/engine/halls').HallInputs;
+  /** BGF-Ziel aus dem Raumprogramm statt GFZ (Dok. 121 N5) */
+  targetGfa?: number;
+  /** NUF-Ziel aus dem Raumprogramm (Vorrang vor targetGfa) */
+  targetNia?: number;
   volumePriority: 'targets' | 'targetsAndSkyViewFactor' | 'targetsAndDirectSun';
   targetFloorAreaRatio: number;
   averageNumberOfFloorsMin: number;

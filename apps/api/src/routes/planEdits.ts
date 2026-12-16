@@ -168,6 +168,9 @@ export function planEditRouter(ctx: Ctx): Router {
     // Fassaden (Laubengang, Rettungsfenster; planedit planFacade.ts – dieselbe Prüfung wie im Editor): nur aus der Nachrechnung,
     // die Befunde entstehen per Definition durch die Bearbeitung
     if (replay?.parts) checked.findings.push(...facadeFindings(replay, checkedOps, input.state));
+    // Büro-, Hotel- und Wohnheimgeschosse (Abschnitt 4000–9999, web groundBlock.ts isOfficeBlock): keine Wohnungsregeln (Bad, Küche,
+    // Abstellraum, Wohnungstür, barrierefreie Wohnung) – Büro-Punkthaus 16.12.2026 meldete „Wohnung 1 hat kein Bad“
+    if (key.blockIndex >= 4000 && key.blockIndex < 10000) checked.findings = checked.findings.filter((f) => !DWELLING_RULES.has(f.code ?? f.rule ?? ''));
     const result = {
       ...checked,
       recalculated: {
@@ -190,6 +193,9 @@ export function planEditRouter(ctx: Ctx): Router {
 
   return r;
 }
+
+/** Regeln, die nur für Wohnungen gelten (Landesbauordnung zur Wohnung) */
+const DWELLING_RULES: ReadonlySet<string> = new Set(['LBO-BAD', 'LBO-BAD-WC', 'LBO-WC', 'LBO-KUECHE', 'LBO-FENSTERLOSE-KUECHE', 'LBO-ABSTELL', 'LBO-WOHNUNGSTUER', 'LBO-BARRIEREFREI']);
 
 /** Fassadenbefunde des Editors als Prüfbefunde (Wohnung aus dem Raum des Bauteils) */
 function facadeFindings(replay: PlanReplay, ops: readonly PlanOp[], state: string): PlanFinding[] {

@@ -5,6 +5,7 @@ import { groundParkingLayout, plannedGarageLevels } from './parkingLayout';
 import { stackAdjustedMeshes, stackedSimpleTotals, stackParts } from '@plotra/engine/stack';
 import { fanMatches } from '@plotra/engine/fan';
 import { staffelFanBuilding } from '@plotra/engine/staffel';
+import { useRows, type UseRow } from '@plotra/engine/uses';
 import { t } from '../i18n/index.svelte';
 import { buildingAttic } from '../scene/attic';
 import { footprintPolygon, pointInPolygon, polygonArea, polygonPerimeter, polylineLength, transformPoints, centroid } from '../util/geo';
@@ -77,6 +78,8 @@ export interface ScenarioStatistics {
   ratios: Ratios;
   quantities: Quantities;
   buildings: { buildingId: string; gfa: number; nia: number; units: number; floors: number }[];
+  /** Flächen und Leitgrößen je Nutzung (Dok. 121 §14.1); Summe der BGF = BGF aller Gebäude */
+  uses: UseRow[];
   statisticsZones: { zoneId: string; name: string; type: string; area: number; areas: Areas; ratios: Ratios; quantities: Quantities }[];
   approximate: boolean;
 }
@@ -280,6 +283,9 @@ function aggregate(objects: PlotraObject[], plotArea: number | undefined, outerW
   let spots = 0;
   let required = 0;
   let nBuildings = 0;
+  // Nicht-Wohnnutzungen (Dok. 121): ihr Stellplatz-Richtwert wird aus den aktuellen Geschossen neu gerechnet, der beim Generieren
+  // gespeicherte Anteil (usesSpots) fällt dafür heraus – so folgt der Bedarf jedem Nutzungswechsel
+  const usesBuildings: { building: BuildingObject; gfa: number; nia: number }[] = [];
   for (const o of objects) {
     if (o.properties?.isVisible === false) continue;
     // ground parking in a zone: its spots inside the zone count, regardless of the centroid
@@ -287,7 +293,7 @@ function aggregate(objects: PlotraObject[], plotArea: number | undefined, outerW
       const n = parkingSpots(o, objects, filter);
       if (n > 0) {
         spots += n;
-        required += Number(o.properties.requiredSpots ?? 0);
+        required += Number(o.properties.requiredSpots ?? 0) - Number(o.properties.usesSpots ?? 0);
       }
       continue;
     }
@@ -315,6 +321,7 @@ function aggregate(objects: PlotraObject[], plotArea: number | undefined, outerW
       totals.roofLiving += t.roofLiving;
       for (const [k, v] of Object.entries(t.unitsByType)) totals.unitsByType[k] = (totals.unitsByType[k] ?? 0) + v;
       buildings.push({ buildingId: o.id, gfa: t.gfa, nia: t.nia, units: t.units, floors: Math.max(0, ...t.floors) });
+      usesBuildings.push({ building: o, gfa: t.gfa, nia: t.nia });
     } else if (o.type === 'park') park += objArea(o);
     else if (o.type === 'road') {
       const fp = o.footprint;
@@ -322,7 +329,7 @@ function aggregate(objects: PlotraObject[], plotArea: number | undefined, outerW
     } else if (o.type === 'parking') {
       parking += objArea(o);
       spots += parkingSpots(o, objects);
-      required += Number(o.properties.requiredSpots ?? 0);
+      required += Number(o.properties.requiredSpots ?? 0) - Number(o.properties.usesSpots ?? 0);
     }
   }
   const areas: Areas = {
@@ -354,6 +361,11 @@ function aggregate(objects: PlotraObject[], plotArea: number | undefined, outerW
     ratios.siteCoverageRatio = totals.footprint / plotArea; // bpe
     if (totals.units > 0) ratios.parkingPerApartment = spots / totals.units; // ype
   }
+  required += Math.ceil(
+    useRows(usesBuildings as never)
+      .filter((r) => r.use !== 'apartments' && r.use !== 'commercial')
+      .reduce((s, r) => s + (r.parking ?? 0), 0)
+  );
   const quantities: Quantities = {
     numberOfUnits: totals.units,
     numberOfStaircases: totals.staircases,
@@ -392,7 +404,14 @@ export function computeScenarioStatistics(objects: PlotraObject[], outerWall = 0
       const a = aggregate(objects, area, outerWall, (pt) => pointInPolygon(pt, poly), spotDelta);
       return { zoneId: z.id, name: z.properties.name, type: z.properties.type, area, areas: a.areas, ratios: a.ratios, quantities: a.quantities };
     });
-  return { ...all, statisticsZones };
+  const byId = new Map(objects.map((o) => [o.id, o]));
+  const uses = useRows(
+    all.buildings.flatMap((x) => {
+      const b = byId.get(x.buildingId);
+      return b?.type === 'building' ? [{ building: b as never, gfa: x.gfa, nia: x.nia, units: x.units }] : [];
+    })
+  );
+  return { ...all, uses, statisticsZones };
 }
 
 export interface StatRow {

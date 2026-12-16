@@ -133,6 +133,8 @@
     bike: '<circle cx="5.5" cy="16.5" r="3.5"/><circle cx="18.5" cy="16.5" r="3.5"/><path d="M5.5 16.5 9 9h6l3.5 7.5M9 9l3.5 7.5L15 9M8 6h3"/>',
     'step-site': '<path transform="translate(2 2)" d="M3 14V4h13v12H7M3 17v-3h4v3H3M3 4l5 5M16 4l-5 5"/>',
     'step-design': '<path transform="translate(2 2)" d="M3 6l7-4 7 4v8l-7 4-7-4V6Zm0 0 7 4 7-4M10 10v8"/>',
+    // Organigramm (Dok. 121 N4): drei Bereiche als Kreise, verbunden
+    'step-program': '<path transform="translate(2 2)" d="M6 3.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5ZM14.5 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM12 12a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7ZM8.4 5.4l4.2-1.2M7.4 8.1l3.4 4.4M14 5.8l-1 6.3"/>',
     'step-plans': '<path transform="translate(2 2)" d="M2 4h16v12H2V4Zm8 0v12M10 10h8"/>',
     'step-check': '<path transform="translate(2 2)" d="M3 2v16h15M6 14V9h2v5m3 0V5h2v9m3 0V2h2v12"/>',
     'step-compare': '<rect x="3" y="7" width="11" height="13" rx="1.5"/><path d="M8 7V5.5A1.5 1.5 0 0 1 9.5 4h10A1.5 1.5 0 0 1 21 5.5v10a1.5 1.5 0 0 1-1.5 1.5H14"/>',

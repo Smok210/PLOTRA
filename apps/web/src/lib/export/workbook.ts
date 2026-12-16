@@ -4,7 +4,7 @@
 import { PAL } from '../palette.gen';
 import type { ScenarioStatistics, StatRow } from '../workspace/statistics';
 import { col, type Cell, type CellStyle, type NumFormat, type Row, type Sheet } from './xlsx';
-import type { UnitRow } from './tables';
+import type { RoomRow, UnitRow } from './tables';
 
 export interface WorkbookText {
   title: string;
@@ -32,14 +32,28 @@ export interface WorkbookText {
   units: string;
   total: string;
   groundFloor: string;
+  /** Blatt „Nutzungen“ (Dok. 121 §14.2): Blattname, Spalte Nutzung, Leitgröße, Stellplatz-Richtwert */
+  /** Blatt „Räume“: Blattname, Spalten Raum und Arbeitsplätze */
+  roomsSheet?: string;
+  room?: string;
+  workplaces?: string;
+  usesSheet?: string;
+  use?: string;
+  lead?: string;
+  parkingGuide?: string;
+  /** übersetzter Name einer Nutzung und Text ihrer Leitgrößen */
+  useName?: (id: string) => string;
+  leadText?: (id: string, leads: Record<string, number>) => string;
   /** übersetzter Wohnungstyp */
   unitType: (name: string) => string;
 }
 
 export interface WorkbookInput {
-  stats: Pick<ScenarioStatistics, 'areas' | 'ratios' | 'quantities' | 'statisticsZones' | 'buildings'>;
+  stats: Pick<ScenarioStatistics, 'areas' | 'ratios' | 'quantities' | 'statisticsZones' | 'buildings'> & Partial<Pick<ScenarioStatistics, 'uses'>>;
   rows: { areas: StatRow[]; ratios: StatRow[]; quantities: StatRow[] };
   units: UnitRow[];
+  /** Räume der Büro-, Hotel- und Wohnheimgeschosse (Blatt „Räume“, Dok. 121) */
+  rooms?: RoomRow[];
   unitTypes: readonly string[];
   /** Farbe je Wohnungstyp (wie in der App) */
   unitColor: (type: string) => string;
@@ -212,11 +226,65 @@ function apartmentsSheet(inp: WorkbookInput): Sheet {
   return { name: T.apartments, rows, header: HEADER, filterTo: inp.units.length ? last : undefined, heights: HEIGHTS, widths: [22, NUMW, NUMW, 16, NUMW, NUMW] };
 }
 
-/** die vier Blätter; Wohnungsmix und Wohnungen nur, wenn es Grundrisse mit Wohnungen gibt */
+/** Räume der Büro-, Hotel- und Wohnheimgeschosse (Dok. 121): Gebäude, Geschoss, Einheit, Raum, Arbeitsplätze, Fläche */
+function roomsSheet(inp: WorkbookInput): Sheet {
+  const T = inp.text;
+  const list = inp.rooms ?? [];
+  const rows: Row[] = head(T, T.roomsSheet!, [T.building, [T.floor, 'r'], T.unit, T.room!, [T.workplaces!, 'r'], [T.area, 'r']]);
+  const first = rows.length;
+  for (const r of list)
+    rows.push([
+      { v: `${T.building} ${r.building}`, s: S.text },
+      r.floor === 0 ? { v: T.groundFloor, s: { ...S.label, align: 'right' } } : num(r.floor, 'int', { color: MUTED }),
+      { v: r.unit, s: S.text },
+      { v: r.room, s: S.text },
+      r.workplaces === null ? { v: '', s: S.text } : num(r.workplaces, 'int'),
+      num(r2(r.area), 'dec1')
+    ]);
+  const last = rows.length - 1;
+  if (list.length)
+    rows.push(
+      totalRow(6, T.total, first, last, {
+        4: { value: list.reduce((a, r) => a + (r.workplaces ?? 0), 0), num: 'int' },
+        5: { value: r2(list.reduce((a, r) => a + r.area, 0)), num: 'dec1' }
+      })
+    );
+  return { name: T.roomsSheet!, rows, header: HEADER, filterTo: list.length ? last : undefined, heights: HEIGHTS, widths: [22, NUMW, 22, 26, NUMW, NUMW] };
+}
+
+/** Nutzungen (Dok. 121 §14.2): BGF, NUF, Geschosse, Leitgröße und Stellplatz-Richtwert je Nutzung */
+function usesSheet(inp: WorkbookInput): Sheet {
+  const T = inp.text;
+  const u = inp.stats.uses ?? [];
+  const rows: Row[] = head(T, T.usesSheet!, [T.use!, [T.floors, 'r'], [`${T.gfa} [m²]`, 'r'], [`${T.nia} [m²]`, 'r'], T.lead!, [T.parkingGuide!, 'r']]);
+  const first = rows.length;
+  for (const r of u)
+    rows.push([
+      { v: T.useName?.(r.use) ?? r.use, s: S.text },
+      num(r.floors, 'int'),
+      num(r2(r.gfa), 'int'),
+      num(r2(r.nia), 'int'),
+      { v: T.leadText?.(r.use, r.leads) ?? '', s: S.text },
+      r.parking === null ? { v: '', s: S.text } : num(Math.round(r.parking), 'int')
+    ]);
+  const last = rows.length - 1;
+  if (u.length)
+    rows.push(
+      totalRow(6, T.total, first, last, {
+        2: { value: r2(u.reduce((a, x) => a + x.gfa, 0)), num: 'int' },
+        3: { value: r2(u.reduce((a, x) => a + x.nia, 0)), num: 'int' }
+      })
+    );
+  return { name: T.usesSheet!, rows, header: HEADER, filterTo: u.length ? last : undefined, heights: HEIGHTS, widths: [26, NUMW, NUMW, NUMW, 34, NUMW] };
+}
+
+/** die Blätter; Wohnungsmix und Wohnungen nur, wenn es Grundrisse mit Wohnungen gibt, Nutzungen nur mit Text dafür */
 export function scenarioSheets(inp: WorkbookInput): Sheet[] {
   const sheets = [keyFiguresSheet(inp)];
   if (inp.units.length) sheets.push(mixSheet(inp));
   sheets.push(buildingsSheet(inp));
+  if (inp.text.usesSheet && inp.stats.uses?.length) sheets.push(usesSheet(inp));
   if (inp.units.length) sheets.push(apartmentsSheet(inp));
+  if (inp.text.roomsSheet && inp.rooms?.length) sheets.push(roomsSheet(inp));
   return sheets;
 }

@@ -28,8 +28,9 @@ export type StackOp =
   | { type: 'auskragung'; fromFloor: number; depth: number; sides?: Compass[] }
   /** ab Geschoss `fromFloor` dreht jedes Geschoss um `degPerFloor` weiter (um den Schwerpunkt des Grundumrisses) */
   | { type: 'drehung'; degPerFloor: number; fromFloor?: number }
-  /** Geschosse `fromFloor`…`toFloor` bekommen einen eigenen Umriss (lokale Koordinaten des Gebäudes) */
-  | { type: 'polygon'; fromFloor: number; toFloor?: number; polygon: V[] };
+  /** Geschosse `fromFloor`…`toFloor` bekommen einen eigenen Umriss (lokale Koordinaten des Gebäudes); `block`: nur dieser
+   *  Hausabschnitt (aufgesetztes Volumen, Dok. 121), sonst alle */
+  | { type: 'polygon'; fromFloor: number; toFloor?: number; polygon: V[]; block?: number };
 
 export const COMPASS: Compass[] = ['N', 'E', 'S', 'W'];
 
@@ -92,7 +93,8 @@ export function stackOps(b: { properties?: unknown }): StackOp[] {
       const fromFloor = num(o.fromFloor, 0, 200);
       if (poly.length >= 3 && polygonArea(poly) >= 4 && fromFloor !== null) {
         const toFloor = num(o.toFloor, fromFloor, 200);
-        out.push({ type: 'polygon', fromFloor: Math.round(fromFloor), ...(toFloor !== null ? { toFloor: Math.round(toFloor) } : {}), polygon: poly });
+        const block = num(o.block, 0, 500);
+        out.push({ type: 'polygon', fromFloor: Math.round(fromFloor), ...(toFloor !== null ? { toFloor: Math.round(toFloor) } : {}), polygon: poly, ...(block !== null ? { block: Math.round(block) } : {}) });
       }
     }
   }
@@ -478,7 +480,9 @@ export function stackParts(b: Pick<Building, 'footprint' | 'detailing' | 'proper
       const knot = !!(staffelBaseTeilung(bl.teilung) as StaffelTeilung | undefined)?.knot && ops.some((o) => o.type === 'staffel');
       const keepCore = keepOp ? staffelKeptEdges(outlines[bi], staffelBaseTeilung(bl.teilung), keepOp, rot, party) : knot ? () => true : null;
       const fixed = keepCore ? (a: V, c: V) => party(a, c) || keepCore(a, c) : party;
-      const r = floorOutlines(outlines[bi], heights.length, ops, rot, fixed, pivot);
+      // Umrisse mit Abschnittsbezug (aufgesetzte Volumen) nur in ihrem Abschnitt
+      const opsBi = ops.filter((o) => o.type !== 'polygon' || o.block === undefined || o.block === bi);
+      const r = floorOutlines(outlines[bi], heights.length, opsBi, rot, fixed, pivot);
       warnings.push(...r.warnings);
       // reiner Staffel-Stapel: veränderte Geschosse ∪ Kerne der Teilung (Treppe läuft durch, Dok. 118)
       const cores = staffelOnly(ops) ? (staffelBaseTeilung(bl.teilung)?.cores ?? []).map((c) => c.rect) : [];
@@ -599,8 +603,28 @@ export function stackAdjustedMeshes(b: Pick<Building, 'footprint' | 'detailing' 
       out.push({ mesh: { positions: [], indices: [] }, properties: { ...p, type: 'NIA', grossFloorArea: 0, grossInternalArea: 0, netInternalArea: nia, footprintArea: 0, facadeArea: 0, floorIndex: fm, unitIndex: -1, unitTypeName: null } });
       continue;
     }
-    if (f >= fm && (p.type === 'apartment' || p.type === 'commercial' || p.type === 'NIA' || p.type === 'GFA' || p.type === 'GIA' || p.type === 'gallery')) continue;
+    if (f >= fm && (p.type === 'apartment' || p.type === 'commercial' || p.type === 'room' || p.type === 'NIA' || p.type === 'GFA' || p.type === 'GIA' || p.type === 'gallery')) continue;
     out.push(m);
   }
   return out;
+}
+
+/**
+ * Aufgesetztes Volumen (Dok. 121 §14.4): gezeichneter Umriss auf dem Dach, auf den Dachumriss `roof` zugeschnitten (größtes
+ * Stück, gegen den Uhrzeigersinn). null, wenn weniger als 4 m² auf dem Dach liegen.
+ */
+export function roofVolumeOutline(drawn: readonly V[], roof: readonly V[]): V[] | null {
+  if (drawn.length < 3 || roof.length < 3) return null;
+  const ring = (r: readonly V[]): [number, number][] => ensureCCW([...r]).map((p) => [p.x, p.y]);
+  try {
+    const parts = polygonClipping.intersection([ring(drawn)], [ring(roof)]);
+    const best = parts
+      .map((pg) => pg[0]!.slice(0, -1).map(([x, y]) => ({ x, y })))
+      .sort((a, b) => polygonArea(b) - polygonArea(a))[0];
+    // Schnittpunkte nahe an Ecken (< 5 cm) zusammenfassen: sonst entstehen Splitterkanten im Umriss
+    const clean = best ? best.filter((p, i) => dist(p, best[(i + 1) % best.length]!) >= 0.05) : [];
+    return clean.length >= 3 && polygonArea(clean) >= 4 ? ensureCCW(clean) : null;
+  } catch {
+    return null;
+  }
 }

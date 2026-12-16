@@ -58,6 +58,10 @@
       "types": "./dist/fan.d.ts",
       "import": "./dist/fan.js"
     },
+    "./officeFan": {
+      "types": "./dist/officeFan.d.ts",
+      "import": "./dist/officeFan.js"
+    },
     "./relief": {
       "types": "./dist/relief.d.ts",
       "import": "./dist/relief.js"
@@ -69,6 +73,46 @@
     "./polygonLine": {
       "types": "./dist/polygonLine.d.ts",
       "import": "./dist/polygonLine.js"
+    },
+    "./uses": {
+      "types": "./dist/uses.d.ts",
+      "import": "./dist/uses.js"
+    },
+    "./program": {
+      "types": "./dist/program.d.ts",
+      "import": "./dist/program.js"
+    },
+    "./officeRooms": {
+      "types": "./dist/officeRooms.d.ts",
+      "import": "./dist/officeRooms.js"
+    },
+    "./lodgingRooms": {
+      "types": "./dist/lodgingRooms.d.ts",
+      "import": "./dist/lodgingRooms.js"
+    },
+    "./houseRooms": {
+      "types": "./dist/houseRooms.d.ts",
+      "import": "./dist/houseRooms.js"
+    },
+    "./volumeRooms": {
+      "types": "./dist/volumeRooms.d.ts",
+      "import": "./dist/volumeRooms.js"
+    },
+    "./lodgingProgram": {
+      "types": "./dist/lodgingProgram.d.ts",
+      "import": "./dist/lodgingProgram.js"
+    },
+    "./programPlan": {
+      "types": "./dist/programPlan.d.ts",
+      "import": "./dist/programPlan.js"
+    },
+    "./zoning": {
+      "types": "./dist/zoning.d.ts",
+      "import": "./dist/zoning.js"
+    },
+    "./halls": {
+      "types": "./dist/halls.d.ts",
+      "import": "./dist/halls.js"
     },
     "./stack": {
       "types": "./dist/stack.d.ts",

@@ -7,7 +7,8 @@ import { formatNumber } from '../util/math';
 
 export const VARIANT_HISTORY_LIMIT = 8;
 /** von einer Generierung eingesetzte Objekttypen (wie mergeGenerated sie ersetzt) */
-export const GENERATED_TYPES = ['building', 'parking', 'tree'];
+/** 'road': nur vom Generator angelegte Höfe der Hallen (properties.generated, Dok. 121 N7) */
+export const GENERATED_TYPES = ['building', 'parking', 'tree', 'road'];
 
 export type ShapeKind = 'ring' | 'u' | 'l' | 'row' | 'block';
 export type ShapeCounts = Record<ShapeKind, number>;
@@ -92,7 +93,7 @@ export function replaceZoneObjects(base: PlotraObject[], added: PlotraObject[], 
     if (addedIds.has(o.id)) return false;
     // selbst gesetzte Einzelbäume (Vegetation) gehören nicht zur Generierung und bleiben stehen
     // gezeichnete Parkplätze ebenso (Nutzer 01.12.2026) – der Generator hält ihre Fläche frei
-    if (!GENERATED_TYPES.includes(o.type) || o.properties?.isLocked || (o.type === 'tree' && o.properties?.planted === true) || (o.type === 'parking' && o.properties?.drawn === true)) return true;
+    if (!GENERATED_TYPES.includes(o.type) || o.properties?.isLocked || (o.type === 'tree' && o.properties?.planted === true) || (o.type === 'parking' && o.properties?.drawn === true) || (o.type === 'road' && o.properties?.generated !== true)) return true;
     return !inZone(o, zonePoly);
   });
   return [...keep, ...added];

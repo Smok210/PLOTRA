@@ -13,7 +13,9 @@
 import { t } from '../i18n/index.svelte';
 import type { Step } from '../workspace/store.svelte';
 import { modePreset, type WorkMode } from './presets';
+import { programPresence } from '../program/presence.svelte';
 
+/** feste Schritte; „Programm“ kommt nur mit geladenem Raumprogramm dazu (stepLayout) */
 export const ALL_STEPS: readonly Step[] = ['site', 'location', 'design', 'plans', 'review'];
 
 export interface StepLayout {
@@ -27,7 +29,18 @@ export interface StepLayout {
   labels: Partial<Record<Step, 'area' | 'development' | 'proposal'>>;
 }
 
-export const stepLayout = (mode: unknown): StepLayout => modePreset(mode).steps;
+/**
+ * Leiste des Modus; mit geladenem Raumprogramm (Dok. 121 §9) steht „Programm“ vor dem Baukörper, sonst fehlt der Schritt ganz
+ * (auch in Menü und Tasten) – ohne Programm ändert sich am Ablauf nichts.
+ */
+export const stepLayout = (mode: unknown): StepLayout => {
+  const s = modePreset(mode).steps;
+  if (!programPresence.on) return s;
+  const at = s.bar.indexOf('design');
+  const bar = [...s.bar];
+  bar.splice(at < 0 ? bar.length : at, 0, 'program');
+  return { ...s, bar };
+};
 
 /** Name des Schritts im Modus (Leiste, Chip des eingeklappten Panels, Menü) */
 export function stepName(step: Step, mode?: unknown): string {
@@ -35,7 +48,7 @@ export function stepName(step: Step, mode?: unknown): string {
   if (alt === 'area') return t('Study area');
   if (alt === 'development') return t('Built form');
   if (alt === 'proposal') return t('Proposal');
-  return { site: t('Site'), location: t('Location'), design: t('Massing'), plans: t('Floor plans'), review: t('Review'), visualize: t('Visualise') }[step];
+  return { site: t('Site'), location: t('Location'), program: t('Programme'), design: t('Massing'), plans: t('Floor plans'), review: t('Review'), visualize: t('Visualise') }[step];
 }
 
 /** Kurzbeschreibung im Tooltip */
@@ -47,6 +60,7 @@ export function stepHint(step: Step, mode?: unknown): string {
   return {
     site: t('Plot, zones, surroundings, map layers'),
     location: t('Reach, routes, structure and layers of the surroundings'),
+    program: t('Room programme: check table, organigram, balance against the massing'),
     design: t('Generate and draw buildings, parking'),
     plans: t('Unit division, rooms, plan export'),
     review: t('Key figures, sun, scenarios, export'),
@@ -76,19 +90,19 @@ export function keyOrder(mode: unknown): Step[] {
   const order = [...l.bar, ...offBarSteps(mode)];
   // was der Modus nicht nennt, hängt hinten an – so bleibt jeder Schritt per Taste erreichbar
   for (const s of ALL_STEPS) if (!order.includes(s)) order.push(s);
-  return order.slice(0, 5);
+  return order.slice(0, 6);
 }
 
 /** Schritt zur Taste '1'…'5' (sonst null) */
 export function stepForKey(mode: unknown, key: string): Step | null {
   const n = Number(key);
-  if (!Number.isInteger(n) || n < 1 || n > 5) return null;
+  if (!Number.isInteger(n) || n < 1 || n > (programPresence.on ? 6 : 5)) return null;
   return keyOrder(mode)[n - 1] ?? null;
 }
 
 /** Ziffer 1–5 ohne Umschalt-/Befehlstaste (Schrittwechsel) */
 export function isStepKey(e: { key: string; metaKey?: boolean; ctrlKey?: boolean; altKey?: boolean }): boolean {
-  return /^[1-5]$/.test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey;
+  return (programPresence.on ? /^[1-6]$/ : /^[1-5]$/).test(e.key) && !e.metaKey && !e.ctrlKey && !e.altKey;
 }
 
 /**

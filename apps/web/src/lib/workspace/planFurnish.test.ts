@@ -91,3 +91,20 @@ describe('Raum neu einrichten, Raumart-Vorschlag, Möbel ordnen', () => {
     expect(errs(r2.parts![0]!)).toBeLessThan(worst!.e);
   });
 });
+
+// Hotelzimmer (Dok. 121, 16.12.2026): eigene Raumart mit Doppelbett, Schreibtisch und Schrank statt des Wohn-Schlafzimmers
+describe('Raumart Hotelzimmer', () => {
+  const r0 = applyPlanOps(fx.base, []);
+  const part0 = r0.parts![0]!;
+  it('ein Schlafzimmer als Hotelzimmer eingerichtet: Bett und Schreibtisch, fehlerfrei', () => {
+    const room = part0.rooms.filter((r) => r.type === 'SCHLAFEN').sort((a, b) => b.areaM2 - a.areaM2)[0]!;
+    const poly = dtoRoomOf(r0.variant, part0, room.id)!.room.polygon;
+    const res = refurnishRoom(part0, poly, room.id, 'GASTZIMMER', (k) => `neu${k}`)!;
+    const r1 = applyPlanOps(fx.base, res.all);
+    expect(r1.skipped).toBe(0);
+    const types = r1.parts![0]!.furniture.filter((f) => f.roomId === room.id).map((f) => f.type);
+    expect(types.some((t) => t.startsWith('bett'))).toBe(true);
+    expect(types).toContain('schreibtisch');
+    expect(res.errors).toBe(0);
+  });
+});

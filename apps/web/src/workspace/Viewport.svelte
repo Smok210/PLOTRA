@@ -56,12 +56,13 @@
   import { daylightLawOf, dimRoomKeys } from '../lib/workspace/daylightLaw';
   import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
   import { effectivePlans } from '../lib/workspace/effectivePlans.svelte';
+  import { officeFacadePlans } from '../lib/workspace/officeFacadePlans.svelte';
   import { planKey } from '../lib/workspace/adoptPlan';
   import { getWorkspace } from '../lib/workspace/context';
   import { createFromDraw } from '../lib/workspace/factory';
   import { crownFor, parkTrees, pointsAlong, vegetationObstacles, type PlacedTree } from '../lib/workspace/vegetation';
   import { projectApi, shareApi } from '../lib/api/endpoints';
-  import { lonLatToLocal, localToLonLat, centroid, footprintPolygon, transformPoints } from '../lib/util/geo';
+  import { lonLatToLocal, localToLonLat, centroid, footprintPolygon, transformPoints, blockPolygon } from '../lib/util/geo';
   import { sunPosition, sunDirectionENU, localTimeToUTC } from '../lib/solar';
   import type { ContextBuildingNormalized, Point2 } from '../lib/types';
   import MeasureOverlay from './MeasureOverlay.svelte';
@@ -82,6 +83,12 @@
   import { mapPaletteFor, type ModelStyle } from '../lib/mapPalette';
   import { queryClient, qk } from '../lib/query';
   import { garageTick } from '../lib/engine/garageJobs.svelte';
+  import { floorAt, floorSlots, nextFloorSelection, roofOf, type FloorSelection } from '../lib/workspace/floorUse';
+  import { toast as uiToast } from '../lib/stores/ui';
+  import { useDrag, USE_MIME, endUseDrag } from '../lib/workspace/useDrag.svelte';
+  import { floorUsesOf, useOf } from '@plotra/engine/uses';
+  import { isOfficeBuilding, lodgingFacadeOf, lodgingWindowsOf } from '../lib/scene/officeFacade';
+  import { OFFICE_DEFAULT_ORDER } from '../lib/scene/facadeOrders';
 
   interface Props {
     onContextLoaded?: (b: ContextBuildingNormalized[]) => void;
@@ -719,7 +726,12 @@
       // einfaches Gebäude (Nutzer 01.12.2026): nie mit Fassade – weißer Baukörper, Wohnungsteilung als feine Linie bleibt sichtbar
       if (!on || buildingDetailOf(o) === 'einfach') continue;
       const designJson = JSON.stringify(o.properties?.facadeDesign ?? null);
-      const design = resolveDesign(o.properties?.facadeDesign as FacadeDesign | undefined);
+      // Bürobau (Dok. 121): ohne eigene Wahl Glasfassade im 1,35-m-Modul, Achsraster als Glasfelder
+      const office = isOfficeBuilding(o);
+      const lodging = office ? null : lodgingFacadeOf(o);
+      // Büro/Hotel/Wohnheim: Fenster aus dem Grundriss des Regelgeschosses (samt Bearbeitung), wie beim Wohnen
+      const fPlans = (office || lodging) && d.type === 'detailed' && !plans.length ? officeFacadePlans(o, ws.objects) : plans;
+      const design = resolveDesign(o.properties?.facadeDesign as FacadeDesign | undefined, office ? OFFICE_DEFAULT_ORDER : null);
       // Färbung des Baukörpers (Wohnungen, Sonne …): ohne Wandschicht, damit die Farben sichtbar bleiben
       const skin = ws.sceneColorBy === 'none';
       // Lage zur Straße und Lärm nur, wenn die Gestaltung sie nutzt (Bereich Straße/Hof, Schallschutz-Regel)
@@ -735,7 +747,7 @@
       if (d.type === 'detailed') {
         // Schlüssel: gewählte Pläne samt Bearbeitungsstand, die Geschosse der Abschnitte, das Volumen (auch Plastizität: Vor- und
         // Rücksprünge, sonst blieb die alte Wandschicht stehen – Nutzer 26.11.) und die Gestaltung
-        key = plans.map((p) => planKey(p.plan, p.variant, p.editKey)).join('|') + '#' +
+        key = fPlans.map((p) => planKey(p.plan, p.variant, p.editKey)).join('|') + '#' +
           d.blocks.map((bl) => [bl.numberOfFloors, bl.firstFloorHeight, bl.floorHeight, bl.zOffset ?? 0, (bl.floorFunctionIds ?? []).join(','), bl.floorplanKey ?? '', JSON.stringify(bl.roof ?? null), JSON.stringify(bl.centerline), JSON.stringify((bl as { widths?: unknown }).widths ?? null), JSON.stringify((bl as { relief?: unknown }).relief ?? null)].join('/')).join(';') +
           tail + '~' + (d.meshDatas?.length ?? 0);
       } else {
@@ -745,12 +757,12 @@
       if (meshes === undefined) {
         const st = stackParts(o as any);
         if (d.type === 'detailed') {
-          meshes = buildingFacade(d.blocks, plans, d.meshDatas, { seed: o.id, floorsOf: st ? (bi) => st.firstModified.get(bi) : undefined, parts: st?.parts, design, skin, rotation: o.transformation.rotation ?? 0, context: { ...fc?.context, guard }, dimRooms: dim ? (bi) => dim.get(bi) : undefined, attic: (bi) => atticWindowsRoof(o, bi) });
+          meshes = buildingFacade(d.blocks, fPlans, d.meshDatas, { seed: o.id, floorsOf: st ? (bi) => st.firstModified.get(bi) : undefined, parts: st?.parts, design, skin, office, ...(lodging ? { lodging, lodgingWindows: lodgingWindowsOf(d.meshDatas) } : {}), rotation: o.transformation.rotation ?? 0, context: { ...fc?.context, guard }, dimRooms: dim ? (bi) => dim.get(bi) : undefined, attic: (bi) => atticWindowsRoof(o, bi) });
         } else {
           // einfaches Volumen: Wandschicht und Dach aus Umriss und Geschosshöhen (wie stackParts: Volumen in 3-m-Geschossen)
           const n = d.type === 'volume' ? Math.max(1, Math.round(d.height / 3)) : 0;
           const heights = d.type === 'basic' ? d.floors.map((f) => f.height) : Array.from({ length: n }, (_, i) => (i < n - 1 ? 3 : Math.max(0.5, d.height - 3 * (n - 1))));
-          meshes = simpleFacade(footprintPolygon(o.footprint), heights, !d.roof || d.roof.type === 'flat', { seed: o.id, parts: st?.parts, design, skin, rotation: o.transformation.rotation ?? 0, context: { ...fc?.context, guard }, attic: (bi) => atticWindowsRoof(o, bi) });
+          meshes = simpleFacade(footprintPolygon(o.footprint), heights, !d.roof || d.roof.type === 'flat', { seed: o.id, parts: st?.parts, design, skin, office, ...(lodging ? { lodging } : {}), rotation: o.transformation.rotation ?? 0, context: { ...fc?.context, guard }, attic: (bi) => atticWindowsRoof(o, bi) });
         }
         facadeCache.set(`${o.id}@${key}`, meshes);
         if (facadeCache.size > 200) facadeCache.delete(facadeCache.keys().next().value!);
@@ -1412,6 +1424,20 @@
   function floorsLabel(n: number, h: number) {
     return t('{n} storeys · {h} m', { n, h: h.toFixed(1) });
   }
+  /** Nutzung des obersten Geschosses (eines Abschnitts): neue Geschosse am Höhengriff übernehmen sie (Dok. 121 §14.2) */
+  function topUse(b: BuildingObject, blockIndex?: number): string {
+    const fl = floorUsesOf(b as never).filter((f) => blockIndex === undefined || f.blockIndex === blockIndex);
+    return fl.reduce((a, f) => (f.floor >= a.floor ? f : a), fl[0] ?? { use: 'apartments', floor: 0 }).use;
+  }
+  /** Zusatz „+2 Büro“ bzw. „−1 Hotel“ zur Höhenbeschriftung */
+  function useDelta(b: BuildingObject, delta: number, blockIndex?: number): string {
+    if (!delta) return '';
+    const id = topUse(b, blockIndex);
+    const name = ws.buildingFunctions.find((f) => f.id === id)?.name ?? id;
+    return ` · ${delta > 0 ? '+' : '−'}${Math.abs(delta)} ${t(name)}`;
+  }
+  /** Geschosshöhe der Nutzung (Profil), sonst die vorhandene */
+  const useFloorHeight = (id: string, fallback: number) => useOf(id)?.floorHeight.regular ?? fallback;
 
   let terrainRaf = 0;
   const fmtM3 = (v: number) => formatNumber(Math.round(v / 10) * 10, 0);
@@ -1507,7 +1533,7 @@
     if (h.kind === 'vertex') {
       const raw = view.groundPoint(e.clientX, e.clientY);
       if (!raw) return;
-      const o = ws.objects.find((x) => x.id === h.objectId);
+      const o = ws.liveOriginal(h.objectId!) ?? ws.objects.find((x) => x.id === h.objectId);
       if (o && (isImageOverlay(o) || isCadOverlay(o) || isModelOverlay(o))) {
         const io = o as ImageOverlayObject;
         const { f, anchor } = cornerScale(io, h.index!, raw);
@@ -1547,6 +1573,13 @@
         if (ring && i === 0) w[w.length - 1] = p;
         // Tiefe je Schenkel: Vorschau mit der Tiefe jeder Seite
         view.previewOutline(polylineToPolygon(w, footprintDepths({ ...fp, points: w }), fp.alignment ?? 'center'), true, snapFb);
+        // Live-Grundriss (Dok. 121 §17): Ringe und Liniengebäude teilen sich beim Ziehen laufend neu
+        if (o.type === 'building' && !e.shiftKey) {
+          const pts = fp.points.map((q: Point2) => ({ ...q }));
+          pts[i] = toLocal(p, o.transformation);
+          if (ring && i === 0) pts[pts.length - 1] = { ...pts[i] };
+          ws.liveReshape(o as BuildingObject, { ...fp, points: pts });
+        }
         // Dok. 63: Gebäudelänge beim Ziehen eines Endpunkts (in Achsrichtung rastet der Punkt auf der Verlängerung ein)
         if (o.type === 'building' && !ring && (i === 0 || i === n - 1)) {
           const L = w.slice(1).reduce((acc, q, k) => acc + Math.hypot(q.x - w[k].x, q.y - w[k].y), 0);
@@ -1557,6 +1590,11 @@
         const w = [...all];
         w[i] = p;
         view.previewOutline(w, true, snapFb);
+        if (o.type === 'building' && !e.shiftKey) {
+          const poly = (o.footprint as any).polygon.map((q: Point2) => ({ ...q }));
+          poly[i] = toLocal(p, o.transformation);
+          ws.liveReshape(o as BuildingObject, { ...(o.footprint as any), polygon: poly });
+        }
       }
       editLabel = null;
       return;
@@ -1587,18 +1625,19 @@
       handleDrag.value = n;
       const nt = blockTop({ ...bl, numberOfFloors: n });
       view.previewHeightScale({ objectId: b.id, blockIndex: h.index }, nt / Math.max(0.1, blockTop(bl)));
-      editLabel = { x: e.clientX, y: e.clientY, text: floorsLabel(n, nt) };
+      editLabel = { x: e.clientX, y: e.clientY, text: floorsLabel(n, nt) + useDelta(b, n - bl.numberOfFloors, h.index) };
       return;
     }
     // whole building: storeys from the height (basic / detailed: all sections shift by the same number of storeys)
     const H = buildingHeight(b);
-    const fh = d.type === 'detailed' ? d.blocks[0]?.floorHeight ?? 3 : d.type === 'basic' ? d.floors[1]?.height ?? d.floors[0]?.height ?? 3 : 3;
+    // rastet je Geschosshöhe der Nutzung des obersten Geschosses (einfache Gebäude, Volumen); detaillierte haben eine Höhe je Abschnitt
+    const fh = d.type === 'detailed' ? d.blocks[0]?.floorHeight ?? 3 : d.type === 'basic' ? useFloorHeight(topUse(b), d.floors[1]?.height ?? d.floors[0]?.height ?? 3) : useFloorHeight(topUse(b), 3);
     const delta = Math.round((top - H) / fh);
     const nH = Math.max(fh, H + delta * fh);
     handleDrag.value = delta;
     view.previewHeightScale({ objectId: b.id }, nH / Math.max(0.1, H));
     const nTop = d.type === 'detailed' ? Math.max(...d.blocks.map((x) => Math.max(1, x.numberOfFloors + delta))) : d.type === 'basic' ? Math.max(1, d.floors.length + delta) : 0;
-    editLabel = { x: e.clientX, y: e.clientY, text: d.type === 'volume' ? t('{h} m', { h: nH.toFixed(1) }) : floorsLabel(nTop, nH) };
+    editLabel = { x: e.clientX, y: e.clientY, text: (d.type === 'volume' ? t('{h} m', { h: nH.toFixed(1) }) : floorsLabel(nTop, nH)) + useDelta(b, delta) };
   }
 
   async function commitHandle() {
@@ -1647,6 +1686,7 @@
     }
     if (h.kind === 'vertex') {
       view.previewOutline(null);
+      ws.liveReshapeEnd();
       if (!vertex) return;
       const o = ws.objects.find((x) => x.id === h.objectId);
       if (o && (isImageOverlay(o) || isCadOverlay(o) || isModelOverlay(o))) {
@@ -1702,14 +1742,18 @@
       await ws.regenerateBuilding(nb, { changedParameter: 'floors' });
     } else if (d.type === 'basic') {
       const n = Math.max(1, d.floors.length + value);
-      const fh = d.floors[1]?.height ?? 2.7;
+      // vorhandene Geschosse behalten (mit ihrer Nutzung); neue wiederholen das oberste mit der Geschosshöhe seiner Nutzung
+      const last = d.floors[d.floors.length - 1];
+      const use = last?.functionId ?? 'apartments';
+      const fh = useFloorHeight(use, d.floors[1]?.height ?? 2.7);
+      const floors = n <= d.floors.length ? d.floors.slice(0, n) : [...d.floors, ...Array.from({ length: n - d.floors.length }, () => ({ ...(last ?? basicFloors(1)[0]), height: fh, functionId: use }))];
       ws.update(b.id, (o) => {
         const x = o as BuildingObject;
-        x.detailing = { ...(x.detailing as any), floors: basicFloors(n).map((f, i) => (i === 0 ? { ...f, height: d.floors[0]?.height ?? f.height } : { ...f, height: fh })) };
+        x.detailing = { ...(x.detailing as any), floors: floors.map((f) => ({ ...f })) };
         return x;
       });
     } else {
-      const fh = 3;
+      const fh = useFloorHeight(topUse(b), 3);
       ws.update(b.id, (o) => {
         const x = o as BuildingObject;
         (x.detailing as any).height = Math.max(fh, buildingHeight(b) + value * fh);
@@ -1722,7 +1766,7 @@
     if (!view) return;
     if (handleDrag) {
       const h = handleDrag.h;
-      if (h.kind === 'vertex' || h.kind === 'wall' || h.kind === 'ramp') view.previewOutline(null);
+      if (h.kind === 'vertex' || h.kind === 'wall' || h.kind === 'ramp') { view.previewOutline(null); ws.liveReshapeEnd(); }
       else if (h.kind === 'height' && h.objectId && ws.objects.find((x) => x.id === h.objectId)?.type === 'terrainMod') {
         // Geländemodellierung: Vorschau verwerfen (Gelände, Griff, Lotlinie)
         cancelAnimationFrame(terrainRaf);
@@ -1752,6 +1796,8 @@
       return;
     }
     if (!view || e.button !== 0 || ws.readOnly) return;
+    // Volumen auf dem Dach zeichnen: Klicks zählen erst beim Loslassen (Ziehen dreht die Ansicht)
+    if (ws.roofDraw) return;
     // grab an edit handle (height arrow, section arrow, footprint corner)
     if (ws.tool === 'select' && ws.transformMode === 'none') {
       const h = view.handleAt(e.clientX, e.clientY);
@@ -1966,6 +2012,10 @@
 
   function onPointerMove(e: PointerEvent) {
     if (!view) return;
+    if (ws.roofDraw) {
+      roofMove(e);
+      return;
+    }
     if (view.walking) {
       if (lookFrom) {
         view.walkLook(e.clientX - lookFrom.x, e.clientY - lookFrom.y);
@@ -2046,6 +2096,12 @@
     if (view.walking) {
       lookFrom = null;
       down = null;
+      return;
+    }
+    if (ws.roofDraw) {
+      const moved = down ? Math.hypot(e.clientX - down.x, e.clientY - down.y) : 99;
+      down = null;
+      if (moved <= 5 && e.button === 0) roofClick(e);
       return;
     }
     if (ws.walkMode === 'placing') {
@@ -2136,6 +2192,9 @@
       const prevSelectedId = ws.selectedId;
       const wasComplex = ws.selectedComplex.length > 0;
       ws.selectedId = garageHit ? garageHit.id : contextEditable ? (hit?.kind === 'object' ? hit.id : null) : view.pick(e.clientX, e.clientY);
+      // Farbmodus Nutzung (Dok. 121 N0b): Klick auf das gewählte Gebäude wählt das Geschoss, Umschalt+Klick einen Bereich
+      if (pickFloor(e, prevSelectedId)) return;
+      ws.floorSelection = null;
       pickSection(e, prevSelectedId);
       // Verbundauswahl endet beim Klick auf ein Objekt außerhalb des Verbunds (ein Teil desselben Verbunds behält sie)
       if (ws.complexSelectionId && (!wasComplex || complexIdOf(ws.selected) !== ws.complexSelectionId)) ws.selectPartOnly();
@@ -2176,6 +2235,76 @@
     return layers ? layers.imported.filter((l) => (l.group === 'planning' || /bplan/.test(l.layerId)) && layers.getState(l.projectLayerId).visible).map((l) => l.layerId) : [];
   }
 
+  /**
+   * Geschoss wählen (Dok. 121 §5a): im Farbmodus Nutzung wählt der erste Klick das Gebäude, jeder weitere das Geschoss unter dem
+   * Mauszeiger; Umschalt erweitert zum Bereich. true = Klick verarbeitet.
+   */
+  function pickFloor(e: PointerEvent, prevSelectedId: string | null): boolean {
+    const sel = ws.selected;
+    if (ws.sceneColorBy !== 'function' || !view || sel?.type !== 'building' || prevSelectedId !== sel.id) return false;
+    const h = view.pickFloorHit(e.clientX, e.clientY, sel.id);
+    if (!h) return false;
+    const det = sel.detailing.type === 'detailed';
+    const slot = floorAt(sel, det ? (h.blockIndex ?? 0) : null, h.z);
+    if (!slot) return false;
+    ws.floorSelection = nextFloorSelection(ws.floorSelection, { buildingId: sel.id, blockIndex: slot.blockIndex, floor: slot.floor }, e.shiftKey);
+    return true;
+  }
+
+  // Nutzung aus der Legende ziehen (Dok. 121 §14.2): Ziel unter dem Mauszeiger ist ein Geschoss; liegt es in der gewählten
+  // Geschossauswahl, gilt die ganze Auswahl
+  let dropTarget = $state<FloorSelection | null>(null);
+  function floorUnder(e: DragEvent): FloorSelection | null {
+    if (!view) return null;
+    const id = view.pick(e.clientX, e.clientY);
+    const b = id ? ws.objects.find((o) => o.id === id) : undefined;
+    if (b?.type !== 'building' || b.properties?.isLocked) return null;
+    const h = view.pickFloorHit(e.clientX, e.clientY, b.id);
+    if (!h) return null;
+    const slot = floorAt(b, b.detailing.type === 'detailed' ? (h.blockIndex ?? 0) : null, h.z);
+    if (!slot) return null;
+    const sel = ws.floorSelection;
+    if (sel && sel.buildingId === b.id && sel.blockIndex === slot.blockIndex && sel.floors.includes(slot.floor)) return sel;
+    return { buildingId: b.id, blockIndex: slot.blockIndex, floors: [slot.floor] };
+  }
+  function onUseDragOver(e: DragEvent) {
+    if (!useDrag.use && !e.dataTransfer?.types.includes(USE_MIME)) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+    const next = floorUnder(e);
+    if (JSON.stringify(next) !== JSON.stringify(dropTarget)) dropTarget = next;
+  }
+  async function onUseDrop(e: DragEvent) {
+    const use = e.dataTransfer?.getData(USE_MIME) || useDrag.use;
+    if (!use) return;
+    e.preventDefault();
+    const target = floorUnder(e);
+    dropTarget = null;
+    endUseDrag();
+    if (!target) return;
+    ws.selectedId = target.buildingId;
+    await ws.setFloorUse(target.buildingId, target.blockIndex, target.floors, use);
+  }
+
+  // gewählte Geschosse in der Szene hervorheben (Umriss des Abschnitts bzw. Gebäudes in der Höhe jedes Geschosses)
+  $effect(() => {
+    const f = dropTarget ?? ws.selectedFloors;
+    const b = f ? ws.objects.find((o) => o.id === f.buildingId) : undefined;
+    if (!view) return;
+    if (!f || b?.type !== 'building') {
+      view.setFloorHighlight(null);
+      return;
+    }
+    const bl = b.detailing.type === 'detailed' && f.blockIndex !== null ? b.detailing.blocks[f.blockIndex] : undefined;
+    const fpW = b.footprint.type === 'polyline' ? b.footprint.width : 13;
+    const polygon = bl ? blockPolygon(bl, fpW) : footprintPolygon(b.footprint);
+    const slots = floorSlots(b, f.blockIndex);
+    // gestapelte Geschosse (aufgesetztes Volumen, Staffel): Umriss des Stapelteils
+    const st = stackParts(b as never);
+    const outlineAt = (k: number) => st?.parts.find((p) => p.blockIndex === (b.detailing.type === 'detailed' ? f.blockIndex : null) && k >= p.floorFrom && k <= p.floorTo)?.polygon ?? polygon;
+    view.setFloorHighlight({ objectId: b.id, boxes: slots.filter((s) => f.floors.includes(s.floor)).map((s) => ({ polygon: outlineAt(s.floor), z0: s.z0, z1: s.z1 })) });
+  });
+
   /** zweiter Klick auf ein gewähltes Gebäude wählt den Hausabschnitt unter dem Mauszeiger (sectionFocus) */
   function pickSection(e: PointerEvent, prevSelectedId: string | null) {
     const sel = ws.selected;
@@ -2185,8 +2314,147 @@
   }
 
   function onDblClick() {
+    if (ws.roofDraw) {
+      void roofFinish();
+      return;
+    }
     draw?.dblclick();
   }
+
+  // ---------------- Volumen auf dem Dach (Dok. 121 §14.4) ----------------
+  let roofPts = $state<Point2[]>([]);
+  let roofCursor = $state<Point2 | null>(null);
+  const roofTarget = $derived.by(() => {
+    const r = ws.roofDraw;
+    const b = r ? ws.objects.find((o) => o.id === r.buildingId) : undefined;
+    if (!r || b?.type !== 'building') return null;
+    const roof = roofOf(b as BuildingObject, r.blockIndex);
+    if (!roof) return null;
+    const d = b.detailing;
+    // neue Geschosse: Regelhöhe des Abschnitts (detailliert) bzw. Geschosshöhe der Nutzung
+    const fh = d.type === 'detailed' ? (d.blocks[r.blockIndex ?? 0]?.floorHeight ?? 3) : useFloorHeight(r.use, 3);
+    return { b: b as BuildingObject, roof, fh, r };
+  });
+  /** Fangen: Dachecken, erster Punkt (schließt), Dachkanten; Umschalt: Winkel in 45°-Schritten zur ersten Dachkante */
+  function roofSnap(e: { clientX: number; clientY: number; shiftKey: boolean }): { p: Point2; closes: boolean } | null {
+    const tg = roofTarget;
+    if (!tg || !view) return null;
+    const id = tg.b.id;
+    const raw = view.buildingPlanePoint(e.clientX, e.clientY, id, tg.roof.z);
+    if (!raw) return null;
+    const near = (q: Point2) => {
+      const s = view!.buildingPointToScreen(id, q, tg.roof.z);
+      return s ? Math.hypot(s.x - e.clientX, s.y - e.clientY) <= 12 : false;
+    };
+    if (roofPts.length >= 3 && near(roofPts[0]!)) return { p: roofPts[0]!, closes: true };
+    const poly = tg.roof.polygon;
+    for (const q of poly) if (near(q)) return { p: { ...q }, closes: false };
+    let p = raw;
+    const last = roofPts[roofPts.length - 1];
+    if (e.shiftKey && last) {
+      const a0 = Math.atan2(poly[1]!.y - poly[0]!.y, poly[1]!.x - poly[0]!.x);
+      const len = Math.hypot(raw.x - last.x, raw.y - last.y);
+      const ang = Math.round((Math.atan2(raw.y - last.y, raw.x - last.x) - a0) / (Math.PI / 4)) * (Math.PI / 4) + a0;
+      p = { x: last.x + Math.cos(ang) * len, y: last.y + Math.sin(ang) * len };
+    } else {
+      for (let i = 0; i < poly.length; i++) {
+        const a = poly[i]!;
+        const c = poly[(i + 1) % poly.length]!;
+        const dx = c.x - a.x;
+        const dy = c.y - a.y;
+        const L2 = dx * dx + dy * dy || 1;
+        const u = Math.max(0, Math.min(1, ((raw.x - a.x) * dx + (raw.y - a.y) * dy) / L2));
+        const q = { x: a.x + u * dx, y: a.y + u * dy };
+        if (near(q)) {
+          p = q;
+          break;
+        }
+      }
+    }
+    return { p: { x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100 }, closes: false };
+  }
+  function roofLabel(x: number, y: number) {
+    const tg = roofTarget;
+    if (!tg) return;
+    const pts = roofCursor ? [...roofPts, roofCursor] : roofPts;
+    const area = pts.length >= 3 ? Math.abs(pts.reduce((s, p, i) => s + p.x * pts[(i + 1) % pts.length]!.y - pts[(i + 1) % pts.length]!.x * p.y, 0)) / 2 : 0;
+    const name = ws.buildingFunctions.find((f) => f.id === tg.r.use)?.name ?? tg.r.use;
+    editLabel = { x, y, text: `+${tg.r.floors} ${t(name)}${area > 0 ? ` · ${formatNumber(area, 0)} m²` : ''}` };
+  }
+  function roofMove(e: PointerEvent) {
+    const s = roofSnap(e);
+    roofCursor = s?.p ?? null;
+    roofLabel(e.clientX, e.clientY);
+  }
+  function roofClick(e: PointerEvent) {
+    const s = roofSnap(e);
+    if (!s) return;
+    if (s.closes) {
+      void roofFinish();
+      return;
+    }
+    const last = roofPts[roofPts.length - 1];
+    if (last && Math.hypot(last.x - s.p.x, last.y - s.p.y) < 0.05) return;
+    roofPts = [...roofPts, s.p];
+  }
+  function roofCancel() {
+    ws.roofDraw = null;
+  }
+  async function roofFinish() {
+    const tg = roofTarget;
+    const pts = roofPts;
+    if (!tg || pts.length < 3) return;
+    ws.roofDraw = null;
+    const r = await ws.addRoofVolume(tg.b.id, tg.r.blockIndex, pts, tg.r.floors, tg.r.use);
+    if (!r.ok)
+      uiToast(
+        'warning',
+        t('Roof volume not added'),
+        r.reason === 'outside' ? t('Draw the outline on the roof of the building (at least 4 m² on the roof).') : r.reason === 'tooHigh' ? t('The building would get more than 40 floors.') : t('Plain volumes have one use; divide the building first.')
+      );
+    else {
+      if (ws.sceneColorBy !== 'function') ws.colorBy = 'function';
+      ws.selectedId = tg.b.id;
+      ws.floorSelection = { buildingId: tg.b.id, blockIndex: tg.b.detailing.type === 'detailed' ? (tg.r.blockIndex ?? 0) : null, floors: Array.from({ length: r.floorTo - r.floorFrom + 1 }, (_, k) => r.floorFrom + k) };
+    }
+  }
+  // Zustand beim Start/Ende des Modus zurücksetzen, Vorschau zeichnen
+  $effect(() => {
+    if (!ws.roofDraw) {
+      roofPts = [];
+      roofCursor = null;
+      editLabel = null;
+      view?.setRoofDraft(null);
+    }
+  });
+  $effect(() => {
+    const tg = roofTarget;
+    if (!view || !tg) return;
+    view.setRoofDraft({ objectId: tg.b.id, points: $state.snapshot(roofPts), cursor: roofCursor ? { ...roofCursor } : null, z0: tg.roof.z, z1: tg.roof.z + tg.r.floors * tg.fh, closed: false });
+  });
+  // Tasten im Zeichenmodus (vor den Tasten des Arbeitsbereichs): Enter fertig, Esc abbrechen, Rücktaste letzter Punkt, ↑/↓ Geschosse
+  $effect(() => {
+    if (!ws.roofDraw) return;
+    const onKey = (e: KeyboardEvent) => {
+      const r = ws.roofDraw;
+      if (!r) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      let used = true;
+      if (e.key === 'Escape') roofCancel();
+      else if (e.key === 'Enter') void roofFinish();
+      else if (e.key === 'Backspace' || e.key === 'Delete') roofPts = roofPts.slice(0, -1);
+      else if (e.key === 'ArrowUp') ws.roofDraw = { ...r, floors: Math.min(20, r.floors + 1) };
+      else if (e.key === 'ArrowDown') ws.roofDraw = { ...r, floors: Math.max(1, r.floors - 1) };
+      else used = false;
+      if (used) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  });
 
   // Straßenansicht (Dok. 76 §21): Standpunkt auf Augenhöhe in der Straße vor dem Gebäude, Blick auf das Gebäude
   $effect(() => {
@@ -2228,6 +2496,9 @@
     view?.clearContourHover();
   }}
   ondblclick={onDblClick}
+  ondragover={onUseDragOver}
+  ondragleave={() => (dropTarget = null)}
+  ondrop={onUseDrop}
   oncontextmenu={(e) => e.preventDefault()}
   role="application"
   aria-label={t('3D scene. Use the toolbar to select, draw buildings and zones.')}

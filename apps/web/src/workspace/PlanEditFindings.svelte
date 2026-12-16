@@ -13,8 +13,10 @@
     buildingId: string;
     /** Abschnitte, die das Blatt zeigt */
     blocks: number[];
+    /** Büro/Hotel/Wohnheim: Nutzungsfläche statt Wohnfläche (Büro-Punkthaus 16.12.2026) */
+    nonResidential?: boolean;
   }
-  let { buildingId, blocks }: Props = $props();
+  let { buildingId, blocks, nonResidential = false }: Props = $props();
 
   let open = $state(true);
   const states = $derived(blocks.flatMap((i) => { const c = planEditor.checkOf(buildingId, i); return c ? [{ blockIndex: i, c }] : []; }));
@@ -87,7 +89,7 @@
         {@render list(groups)}
         {#if area}
           <p class="foot">
-            {t('Living area')}: <span class="hk-num">{formatNumber(area.wf, 1)}</span> m²{#if Math.abs(area.delta) >= 0.005} ({area.delta > 0 ? '+' : ''}<span class="hk-num">{formatNumber(area.delta, 2)}</span> m²){/if}
+            {nonResidential ? t('NIA') : t('Living area')}: <span class="hk-num">{formatNumber(area.wf, 1)}</span> m²{#if Math.abs(area.delta) >= 0.005} ({area.delta > 0 ? '+' : ''}<span class="hk-num">{formatNumber(area.delta, 2)}</span> m²){/if}
             {#if dismissedN}<br /><span class="muted">{dismissedN === 1 ? t('1 finding dismissed') : t('{n} findings dismissed', { n: dismissedN })}</span> <button type="button" class="restore" onclick={() => planEditor.restoreDismissed(buildingId, blocks)}>{t('Show again')}</button>{/if}
           </p>
         {/if}

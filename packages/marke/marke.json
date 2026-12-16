@@ -522,6 +522,78 @@
           }
         }
       },
+      "useHotel": {
+        "$value": "#E8C9DA",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--use-hotel"
+          }
+        }
+      },
+      "useStudent": {
+        "$value": "#F6D3B8",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--use-student"
+          }
+        }
+      },
+      "useGastro": {
+        "$value": "#EDB98E",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--use-gastro"
+          }
+        }
+      },
+      "useDatacenter": {
+        "$value": "#A9C7CF",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--use-datacenter"
+          }
+        }
+      },
+      "useLogistics": {
+        "$value": "#CFC6B4",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--use-logistics"
+          }
+        }
+      },
+      "useProduction": {
+        "$value": "#B8B6A6",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--use-production"
+          }
+        }
+      },
+      "useParking": {
+        "$value": "#B9BDC4",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--use-parking"
+          }
+        }
+      },
+      "useHouse": {
+        "$value": "#D9E4B8",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--use-house"
+          }
+        }
+      },
       "apt1": {
         "$value": "#DDEAF3",
         "$type": "color",

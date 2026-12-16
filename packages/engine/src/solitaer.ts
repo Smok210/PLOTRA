@@ -35,7 +35,7 @@ import type { Rng } from './random.js';
 import { FUGE_LEN, isKnotTurn, keilCoreDepth, keilExtension, keilHalf } from './knot.js';
 import { fanDivision, isCompactOutline } from './fan.js';
 
-export type SolitaireKind = 'X' | 'T' | 'L' | 'knick' | 'stumpf' | 'vieleck';
+export type SolitaireKind = 'X' | 'T' | 'L' | 'knick' | 'stumpf' | 'vieleck' | 'hof' | 'turm';
 
 export interface SolitaireTree {
   x: number;
@@ -75,6 +75,11 @@ export interface SolitaireInput {
    * Ecke, T, Kreuz (frei stehende Winkelbauten der Bauform L-Winkel); Standard beide
    */
   forms?: 'polygon' | 'wings' | 'all';
+  /**
+   * Büro, Hotel, Wohnheim (Nutzer 15.12.2026: „Auch ein großer Würfel mit Innenhof / Lichthof kann ein Solitär sein“): statt der
+   * Wohn-Vielecke Würfel mit Lichthof; kleinste lichte Hofweite (m, Abstandsflächen der Hofwände gegeneinander)
+   */
+  lichthof?: { courtMin: number; /** Hochhaus: massiver Turm mit Zentralkern K8, Seitenlängen (m) */ tower?: { min: number; max: number; ring: number } };
 }
 
 export interface SolitaireComposition {
@@ -447,7 +452,8 @@ export function solitaireCompositions(inp: SolitaireInput): SolitaireComposition
     }
   }
   // Vieleck-Solitäre (kompakte Einzelbaukörper): Richtungsgewicht der Bezugskante zweimal
-  if (forms !== 'wings') for (const { w: wt, ...c } of polygonSolitaires(inp, dirs)) push(c, wt, wt);
+  if (forms !== 'wings' && inp.lichthof) for (const { w: wt, ...c } of lichthofSolitaires(inp, dirs, inp.lichthof.courtMin, inp.lichthof.tower)) push(c, wt, wt);
+  else if (forms !== 'wings') for (const { w: wt, ...c } of polygonSolitaires(inp, dirs)) push(c, wt, wt);
   out.sort((x, y) => x.score - y.score);
   // Kreuz und T: nur zerlegbare Umrisse (Schritt 1), Vielecke nur mit Fächerteilung; geprüft in der Reihenfolge der Bewertung,
   // höchstens 40, davon höchstens 12 Vielecke (sie unterscheiden sich oft nur in der Lage)
@@ -455,7 +461,7 @@ export function solitaireCompositions(inp: SolitaireInput): SolitaireComposition
   let poly = 0;
   for (const c of out) {
     if (res.length >= 40) break;
-    if (c.kind === 'vieleck') {
+    if (c.kind === 'vieleck' || c.kind === 'hof' || c.kind === 'turm') {
       if (poly >= 12) continue;
       poly++;
     } else if (c.footprint.type === 'polygon' && !decomposePolygon(c.footprint.polygon)) continue;
@@ -534,4 +540,63 @@ function polygonSolitaires(inp: SolitaireInput, dirs: Dir[]): (Omit<SolitaireCom
 export function protectedRadius(t: { crownDiameter?: number; height?: number }): number {
   const crown = t.crownDiameter && t.crownDiameter > 0 ? t.crownDiameter : Math.max(4, Math.min(12, 0.6 * (t.height ?? 8)));
   return crown / 2 + 1.5;
+}
+
+/**
+ * Würfel mit Lichthof (Büro, Hotel, Wohnheim; Nutzer 15.12.2026): Rechteck a × b (Seitenverhältnis ≤ 1,5) mit einem Hof in Gebäudetiefe
+ * Abstand von den Fassaden; lichte Hofweite ≥ courtMin. Umriss als Ring mit Schlitz (Außenkante gegen den Uhrzeigersinn, Hof im
+ * Uhrzeigersinn) wie beim Blockrand. Lagen: Mittelpunkte auf einem Raster der freien Fläche, die zentralsten zuerst; das Rechteck liegt
+ * ganz auf der freien Fläche (Rand, Hindernisse, Schutzkreise der Bäume).
+ */
+function lichthofSolitaires(inp: SolitaireInput, dirs: Dir[], courtMin: number, tower?: { min: number; max: number; ring: number }): (Omit<SolitaireComposition, 'floors' | 'score'> & { w: number })[] {
+  const A = inp.area;
+  if (A.length < 3) return [];
+  const d = inp.depth;
+  const xs = A.map((p) => p.x);
+  const ys = A.map((p) => p.y);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const mid = A.reduce((acc, p) => add(acc, mul(p, 1 / A.length)), { x: 0, y: 0 });
+  const step = Math.max(2, Math.min(5, Math.sqrt(((x1 - x0) * (y1 - y0)) / 400)));
+  const centres: V[] = [];
+  for (let x = x0 + step / 2; x < x1; x += step) for (let y = y0 + step / 2; y < y1; y += step) if (pointInPolygon({ x, y }, A)) centres.push({ x, y });
+  centres.sort((a, b) => Math.hypot(a.x - mid.x, a.y - mid.y) - Math.hypot(b.x - mid.x, b.y - mid.y));
+  const free = (p: V) => pointInPolygon(p, A) && !(inp.obstacles ?? []).some((q) => pointInPolygon(p, q)) && !(inp.trees ?? []).some((t) => Math.hypot(t.x - p.x, t.y - p.y) < t.r);
+  const out: (Omit<SolitaireComposition, 'floors' | 'score'> & { w: number })[] = [];
+  const minSide = 2 * d + courtMin;
+  // Seiten im Raster 2,70 m (zwei Büroachsen bzw. drei Ausbaumodule), bis 1,5-faches Seitenverhältnis
+  const sides: number[] = [];
+  const s0 = Math.min(minSide, tower?.min ?? Infinity);
+  for (let k = 0; k < 14; k++) sides.push(Math.ceil(s0 / 2.7) * 2.7 + k * 2.7);
+  for (const dd of dirs.slice(0, 3)) {
+    const u = dirOf(dd.deg), n = nrmOf(dd.deg);
+    for (const a of sides)
+      for (const b of sides) {
+        if (b > a || a / b > 1.5 + 1e-9) continue;
+        let placed = 0;
+        for (const c of centres) {
+          if (placed >= 2) break;
+          const P = (su: number, sv: number): V => add(c, add(mul(u, su), mul(n, sv)));
+          // Rand des Rechtecks abtasten (alle 2 m)
+          const ring = [P(-a / 2, -b / 2), P(a / 2, -b / 2), P(a / 2, b / 2), P(-a / 2, b / 2)];
+          let ok = true;
+          for (let k = 0; k < 4 && ok; k++) {
+            const p = ring[k]!, q = ring[(k + 1) % 4]!;
+            const L = Math.hypot(q.x - p.x, q.y - p.y), m = Math.max(1, Math.ceil(L / 2));
+            for (let j = 0; j <= m && ok; j++) ok = free(add(p, mul({ x: q.x - p.x, y: q.y - p.y }, j / m)));
+          }
+          if (!ok) continue;
+          placed++;
+          // Hochhaus (Dok. 121 K8): massiver Turm, Ring in Bürotiefe bzw. Zimmer + Flur um einen Zentralkern (generate.centralCoreFootprint)
+          if (tower && b >= tower.min - 1e-6 && a - 2 * tower.ring <= tower.max + 1e-6 && b - 2 * tower.ring >= 12.1 - 1e-6) {
+            const polygon = ring.map((p) => ({ x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000 }));
+            out.push({ kind: 'turm', footprint: { type: 'polygon', polygon }, bars: [ring], area: a * b, dirs: [dd.deg, dd.deg], sources: [dd.source, dd.source], corners: 4, w: dd.weight });
+          }
+          if (a - 2 * d < courtMin - 1e-6 || b - 2 * d < courtMin - 1e-6) continue;
+          const ia = a / 2 - d, ib = b / 2 - d;
+          const polygon = [...ring, ring[0]!, P(-ia, -ib), P(-ia, ib), P(ia, ib), P(ia, -ib), P(-ia, -ib)].map((p) => ({ x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000 }));
+          out.push({ kind: 'hof', footprint: { type: 'polygon', polygon }, bars: [ring], area: a * b - (a - 2 * d) * (b - 2 * d), dirs: [dd.deg, dd.deg], sources: [dd.source, dd.source], corners: 4, w: dd.weight });
+        }
+      }
+  }
+  return out;
 }

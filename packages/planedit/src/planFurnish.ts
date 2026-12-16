@@ -35,6 +35,11 @@ export const FURNISH_PROGRAMMES: Readonly<Record<string, readonly (readonly Item
     [{ keys: BED2 }, { keys: WARDROBE }],
     [{ keys: ['bett-140', 'bett-90'] }, { keys: ['schrank-120', 'schrank-100', 'schrank-80'], optional: true }]
   ],
+  // Hotelzimmer (Dok. 121, 16.12.2026): Doppelbett, Schreibtisch, Schrank, Sessel – nicht das Wohn-Schlafzimmer
+  GASTZIMMER: [
+    [{ keys: ['bett-180', 'bett-160', 'bett-140'] }, { keys: ['schreibtisch-120', 'schreibtisch-100'] }, { keys: ['schrank-120', 'schrank-100', 'schrank-80'] }, { keys: ['sessel'], optional: true }],
+    [{ keys: ['bett-140', 'bett-90'] }, { keys: ['schreibtisch-100'], optional: true }, { keys: ['schrank-100', 'schrank-80'], optional: true }]
+  ],
   ZIMMER: [[{ keys: ['bett-90'] }, { keys: ['schrank-120', 'schrank-100', 'schrank-80'] }, { keys: ['schreibtisch-120', 'schreibtisch-100'], optional: true }]],
   WOHNEN: [[{ keys: ['sofa-240', 'sofa-200', 'sofa-160'] }, { keys: ['tisch-4', 'tisch-2'], optional: true, gaps: DINING_GAPS }, { keys: ['sessel'], optional: true }]],
   WOHNKUECHE: [[{ keys: KITCHEN }, { keys: ['tisch-4', 'tisch-2'], gaps: DINING_GAPS }, { keys: ['sofa-200', 'sofa-160'], optional: true }]],
@@ -48,7 +53,15 @@ export const FURNISH_PROGRAMMES: Readonly<Record<string, readonly (readonly Item
   ],
   WC: [[{ keys: ['wc'] }, { keys: ['handwaschbecken'] }]],
   HWR: [[{ keys: ['waschmaschine'] }]],
-  DIELE: [[{ keys: ['schrank-120', 'schrank-100', 'schrank-80'], optional: true }]]
+  DIELE: [[{ keys: ['schrank-120', 'schrank-100', 'schrank-80'], optional: true }]],
+  // Büro (Dok. 121, Nutzer 15.12.2026: Möbel je Zonenart)
+  BUERO: [[{ keys: ['buerotisch-180', 'buerotisch-160', 'schreibtisch-120'] }, { keys: ['buerotisch-160', 'schreibtisch-120'], optional: true }, { keys: ['regal-100'], optional: true }]],
+  BESPRECHUNG: [[{ keys: ['konferenz-10', 'konferenz-8', 'konferenz-6', 'konferenz-4'], gaps: [0.3, 0.6] }, { keys: ['sideboard-160'], optional: true }]],
+  TEEKUECHE: [[{ keys: KITCHEN }, { keys: ['stehtisch'], optional: true, gaps: [0.9, 1.2] }]],
+  COPY: [[{ keys: ['kopierer'] }, { keys: ['regal-200', 'regal-100'], optional: true }]],
+  KOMBIZONE: [[{ keys: ['sitzgruppe'] }, { keys: ['fokusbox'], optional: true }, { keys: ['regal-200'], optional: true }]],
+  // Foyer mit Empfang (Büro-EG, Hotel-Lobby, 15.12.2026)
+  FOYER: [[{ keys: ['bartresen-240', 'bartresen-180'] }, { keys: ['sitzgruppe'], optional: true }, { keys: ['schrank-120', 'schrank-100'], optional: true }]]
 };
 
 const STEP_M = 0.125;

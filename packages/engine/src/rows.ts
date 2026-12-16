@@ -15,6 +15,7 @@
  * prüft wie für alle Layouts `chooseWithSetbacks`/`enforceSetbacks` in generate.ts.
  */
 import { PLAN } from './defaults.js';
+import { officeSpec } from './office.js';
 import { add, cross, dist, dot, mul, norm, perp, pointInPolygonTol, sub, type V } from './geometry.js';
 import { buildingInside, buildingsCompatible, DEFAULT_GAPS, makeBuilding, type CandidateOptions, type Layout, type LayoutBuilding } from './layout.js';
 import { segmentRun } from './segmentation.js';
@@ -117,7 +118,7 @@ export function rowLayouts(zone: V[], opts: CandidateOptions): Layout[] {
   const clearance = opts.obstacleClearance ?? 0;
   if (zone.length < 3) return [];
   const lg = laubengangFor(w, opts.inputs.laubengang);
-  const segOpts = { laubengang: lg, north: opts.north };
+  const segOpts = { laubengang: lg, north: opts.north, ...(officeSpec(opts.inputs.use) ? { skeleton: true } : {}) };
   // 16 m statt des Mindestabschnitts 15 m: Zeilen von 14,5–15,1 m planen oft nicht („Bad 0 m²“, Grundriss-Prüfung
   // 21.11.2026), und die volle Länge bis zum Rand erzeugt solche Reststücke häufiger
   const minLen = ROW_MIN_LENGTH;

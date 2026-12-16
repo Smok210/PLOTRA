@@ -44,8 +44,7 @@
     hasStaffel = false,
     groundHeight = null,
     onStaffel,
-    onTallBase,
-  }: {
+    onTallBase, office = false }: {
     design: ResolvedDesign;
     raw: FacadeDesign;
     readOnly?: boolean;
@@ -86,6 +85,8 @@
     groundHeight?: number | null;
     onStaffel?: () => void;
     onTallBase?: () => void;
+    /** Bürobau (Dok. 121): Büro-Ordnungen statt der Wohnordnungen */
+    office?: boolean;
   } = $props();
 
   const patch = (p: Partial<FacadeDesign>) => write({ ...raw, style: design.style, ...p });
@@ -249,11 +250,32 @@
   // ---- Fassadenordnung (Dok. 94 §6): Karten mit einer kleinen Ansicht, Zielwerte, empfohlenes Raster ----
   const order = $derived(orderOf(design.order));
   /** Ansicht 4 Geschosse × 5 Achsen: Fenster nach Format und Muster der Ordnung, Loggien, Balkone, Gliederung */
+  /** Ordnungen zur Nutzung: Bürobau nur Büro-Ordnungen, sonst die Wohnordnungen */
+  const orders = $derived(FACADE_ORDERS.filter((o) => (o.use === 'office') === office));
   function orderThumb(o: FacadeOrderPreset, wall: string) {
     const M = 3.4, bay = 2.5, sh = 3, rows = 4, axes = 5;
     const x0 = (64 - axes * bay * M) / 2, zb = 43;
     const glass = PAL.graphite75, deep = PAL.graphite100;
     const contrast = matOf(cornerMatFor(wall)).color;
+    // Büro-Ordnung: Glasfelder je Modul, Bänder vor den Decken, senkrechte Glieder auf jeder bzw. jeder zweiten Modulfuge
+    if (o.use === 'office') {
+      const mod = 1.35 * M, n = 10, ox = (64 - n * mod) / 2, fh = 3.75 * M * 0.8, top = 43 - 4 * fh;
+      const r: { x: number; y: number; w: number; h: number; fill: string; op?: number }[] = [];
+      const bandH = (o.trims.band?.size ?? 0.4) * M * 0.8;
+      const bandFill = o.trims.band ? (o.trims.band.mat === 'metal_dark' ? deep : contrast) : matOf(o.wall ?? 'glass_spandrel').color;
+      for (let row = 0; row < 4; row++) {
+        const fz = 43 - row * fh;
+        r.push({ x: ox, y: fz - fh, w: n * mod, h: fh, fill: glass, op: 0.85 });
+        r.push({ x: ox, y: fz - fh, w: n * mod, h: bandH, fill: bandFill });
+      }
+      const mu = o.mullions;
+      if (mu) {
+        const w = Math.max(0.5, mu.size * M * (mu.out > 0.3 ? 1.6 : 1));
+        const fill = mu.mat === 'frame' ? deep : mu.mat === 'metal_light' ? PAL.fog50 : contrast;
+        for (let k = 0; k <= n; k += Math.max(1, mu.every)) r.push({ x: ox + k * mod - w / 2, y: top, w, h: 43 - top, fill });
+      }
+      return { x0: ox, w: n * mod, top, rects: r };
+    }
     const ww = (o.grid === 'wide' ? 1.6 : 1.135) * M;
     const rects: { x: number; y: number; w: number; h: number; fill: string; op?: number }[] = [];
     const sill = o.format === 'low' ? 0.5 : o.format === 'plan' ? 0.9 : 0;
@@ -338,11 +360,14 @@
     <h3>{t('Facade order')}</h3>
     <p class="hint">{t('The order sets window format, division, the pattern of loggias and balconies, plinth and bands; the style below sets the material.')}</p>
     <div class="cards">
+      <!-- Bürobau: ohne eigene Wahl gilt die Glasfassade, „wie im Stil“ gibt es nicht -->
+      {#if !office}
       <button type="button" class="card" class:on={!design.order} disabled={readOnly} onclick={() => pickOrder(null)} use:tooltip={t('As in the style')}>
         <svg viewBox="0 0 64 44" aria-hidden="true"><rect width="64" height="44" fill={matOf(design.wall).color} opacity="0.55" /></svg>
         <span>{t('As in the style')}</span>
       </button>
-      {#each FACADE_ORDERS as o (o.id)}
+      {/if}
+      {#each orders as o (o.id)}
         {@const th = orderThumb(o, design.wall)}
         <button type="button" class="card" class:on={design.order === o.id} disabled={readOnly} onclick={() => pickOrder(o.id)} use:tooltip={t(o.note)}>
           <svg viewBox="0 0 64 44" aria-hidden="true">
@@ -367,7 +392,7 @@
       {#if hasStreets}
         <div class="line">
           <span class="k">{t('Courtyard side')}</span>
-          <div class="sel"><Select stretch size="small" ariaLabel={t('Courtyard side')} value={raw.orderCourt ?? ''} disabled={readOnly} options={[{ value: '', label: t('Like the street side') }, ...FACADE_ORDERS.map((o) => ({ value: o.id, label: t(o.label) }))]} onchange={(v) => { const { orderCourt: _c, ...rest } = raw; write(v ? { ...rest, style: design.style, orderCourt: v } : { ...rest, style: design.style }); }} /></div>
+          <div class="sel"><Select stretch size="small" ariaLabel={t('Courtyard side')} value={raw.orderCourt ?? ''} disabled={readOnly} options={[{ value: '', label: t('Like the street side') }, ...orders.map((o) => ({ value: o.id, label: t(o.label) }))]} onchange={(v) => { const { orderCourt: _c, ...rest } = raw; write(v ? { ...rest, style: design.style, orderCourt: v } : { ...rest, style: design.style }); }} /></div>
         </div>
       {/if}
       {#if gridAdvice}

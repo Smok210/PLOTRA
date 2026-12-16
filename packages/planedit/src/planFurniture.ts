@@ -9,7 +9,7 @@ import { furnitureBack, furnitureRect, placeFurniture, rectsOverlap } from './pl
 import { toLocal } from './planWall.js';
 import { STELLMASSE, checkClearances } from '@plotra/engine/clearances';
 
-export type FurnitureFamily = 'bed' | 'wardrobe' | 'storage' | 'desk' | 'dining' | 'sofa' | 'armchair' | 'coffee' | 'kitchen' | 'island' | 'bar' | 'wc' | 'basin' | 'shower' | 'tub' | 'washer' | 'parking';
+export type FurnitureFamily = 'bed' | 'wardrobe' | 'storage' | 'desk' | 'dining' | 'sofa' | 'armchair' | 'coffee' | 'kitchen' | 'island' | 'bar' | 'wc' | 'basin' | 'shower' | 'tub' | 'washer' | 'parking' | 'meeting' | 'office';
 export interface CatalogEntry {
   key: string;
   type: string;
@@ -83,17 +83,33 @@ export const FURNITURE_CATALOG: readonly CatalogEntry[] = [
   e('dusche-120', 'dusche', 1.2, 0.9, 'shower', 'Shower {w} × {d} cm', { w: 120, d: 90 }),
   e('badewanne', 'badewanne', 1.7, 0.75, 'tub', 'Bathtub'),
   e('waschmaschine', 'waschmaschine', 0.6, 0.6, 'washer', 'Washing machine'),
+  // Büro (Dok. 121, Nutzer 15.12.2026: Möbel je Zonenart): Arbeitstisch 160/180 × 80 (DIN EN 527), Besprechungstische samt Stühlen,
+  // Stehtisch, Kopierer, Fokusbox, Urinal, Regale
+  e('buerotisch-160', 'schreibtisch', 1.6, 0.8, 'desk', 'Office desk {w} cm', { w: 160 }),
+  e('buerotisch-180', 'schreibtisch', 1.8, 0.8, 'desk', 'Office desk {w} cm', { w: 180 }),
+  e('konferenz-4', 'konferenztisch', 1.4, 2.3, 'meeting', 'Conference table for {n}', { n: 4 }),
+  e('konferenz-6', 'konferenztisch', 2.0, 2.3, 'meeting', 'Conference table for {n}', { n: 6 }),
+  e('konferenz-8', 'konferenztisch', 2.8, 2.3, 'meeting', 'Conference table for {n}', { n: 8 }),
+  e('konferenz-10', 'konferenztisch', 3.6, 2.3, 'meeting', 'Conference table for {n}', { n: 10 }),
+  e('stehtisch', 'stehtisch', 1.2, 0.8, 'meeting', 'Standing table'),
+  e('kopierer', 'kopierer', 1.2, 0.7, 'office', 'Copier'),
+  e('fokusbox', 'fokusbox', 1.2, 1.2, 'office', 'Focus booth'),
+  e('regal-200', 'regal', 2, 0.4, 'storage', 'Shelf {w} cm', { w: 200 }),
+  e('urinal', 'urinal', 0.4, 0.35, 'wc', 'Urinal'),
   // Tiefgarage (UG bearbeitbar, basementModel.ts): Stellplatz 2,50 × 5,00 m, barrierefrei 3,50 × 5,00 m (GaStellV/DIN 18040-1)
   e('stellplatz', 'STELLPLATZ', 2.5, 5, 'parking', 'Parking space'),
   e('stellplatz-bf', 'STELLPLATZ', 3.5, 5, 'parking', 'Accessible parking space')
 ];
-/** Katalog je Geschoss: in der Tiefgarage nur Stellplätze, sonst nur Möbel */
-export const catalogFor = (basement: boolean): CatalogEntry[] => FURNITURE_CATALOG.filter((x) => (x.family === 'parking') === basement);
+/** Wohnmöbel, die im Bürogeschoss nicht angeboten werden */
+const HOME_ONLY: readonly FurnitureFamily[] = ['bed', 'wardrobe', 'dining', 'tub', 'shower', 'washer', 'island', 'bar'];
+/** Katalog je Geschoss: in der Tiefgarage nur Stellplätze; im Bürogeschoss Büromöbel ohne Wohnmöbel; sonst Wohnmöbel ohne Büromöbel */
+export const catalogFor = (basement: boolean, office = false): CatalogEntry[] =>
+  FURNITURE_CATALOG.filter((x) => (x.family === 'parking') === basement && (basement || (office ? !HOME_ONLY.includes(x.family) : x.family !== 'meeting' && x.family !== 'office' && !x.key.startsWith('buerotisch') && x.key !== 'urinal')));
 
 const FAMILY_OF_TYPE: Record<string, FurnitureFamily> = {
   'bett-einzel': 'bed', 'bett-doppel': 'bed', kleiderschrank: 'wardrobe', einbauschrank: 'wardrobe', schreibtisch: 'desk', esstisch: 'dining', sofa: 'sofa', sessel: 'armchair',
   ecksofa: 'sofa', sitzgruppe: 'sofa', sideboard: 'storage', kommode: 'storage', regal: 'storage', nachttisch: 'storage', bartresen: 'bar',
-  couchtisch: 'coffee', kuechenzeile: 'kitchen', kochinsel: 'island', wc: 'wc', waschtisch: 'basin', handwaschbecken: 'basin', dusche: 'shower', badewanne: 'tub', waschmaschine: 'washer', STELLPLATZ: 'parking'
+  couchtisch: 'coffee', konferenztisch: 'meeting', stehtisch: 'meeting', kopierer: 'office', fokusbox: 'office', urinal: 'wc', kuechenzeile: 'kitchen', kochinsel: 'island', wc: 'wc', waschtisch: 'basin', handwaschbecken: 'basin', dusche: 'shower', badewanne: 'tub', waschmaschine: 'washer', STELLPLATZ: 'parking'
 };
 export const familyOf = (type: string): FurnitureFamily | null => FAMILY_OF_TYPE[type] ?? null;
 /**
@@ -244,6 +260,52 @@ export function furnitureShapes(type: string, w: number, d: number, joins?: Shap
     case 'waschmaschine':
       out.push(circle(0, d / 2, Math.min(w, d) * 0.36));
       break;
+    // Büro (Dok. 121, Möblierung je Zonenart, Nutzer 15.12.2026)
+    case 'urinal':
+      out.length = 0;
+      out.push({ closed: true, p: [[-h, 0], [h, 0], [h * 0.8, d * 0.75], ...Array.from({ length: 7 }, (_, k) => { const a = (Math.PI * (k + 1)) / 8; return [h * 0.8 * Math.cos(a), d * 0.75 + d * 0.25 * Math.sin(a)] as FpModelPt; }), [-h * 0.8, d * 0.75]] });
+      break;
+    case 'kopierer':
+      // Gerät mit Bedienfeld vorn und Ablage an der Seite
+      out.push(rect(-h + 0.05, d - 0.18, -h + 0.35, d - 0.05), seg(h - 0.25, 0, h - 0.25, d));
+      break;
+    case 'fokusbox': {
+      // Telefonbox: Kabine mit Glastür vorn, Sitzbank hinten, kleiner Tisch
+      out.push(rect(-h + 0.08, 0.08, h - 0.08, 0.5), seg(-h + 0.15, d, h - 0.15, d - 0.04));
+      out.push(rect(-0.25, 0.6, 0.25, 0.9));
+      break;
+    }
+    case 'stehtisch':
+      out.length = 0;
+      {
+        // Hocker ringsum nur, wenn sie im Möbelmaß Platz haben (Tisch ≥ Ø 0,40 m); sonst nur die Tischplatte
+        const R = Math.min(w, d) / 2, tr = R - 0.42;
+        if (tr < 0.2) out.push(circle(0, d / 2, R, 20));
+        else {
+          out.push(circle(0, d / 2, tr, 20));
+          for (let k = 0; k < 3; k++) { const a = (2 * Math.PI * k) / 3 + Math.PI / 2; out.push(circle(Math.cos(a) * (tr + 0.25), d / 2 + Math.sin(a) * (tr + 0.25), 0.17, 12)); }
+        }
+      }
+      break;
+    case 'konferenztisch': {
+      // Besprechungstisch mit Stühlen ringsum (auch an den Kopfenden ab 1,80 m Länge)
+      if (d < TABLE_DEPTH_M + 2 * CHAIR_M) break;
+      out.length = 0;
+      const y0 = (d - TABLE_DEPTH_M) / 2, y1 = y0 + TABLE_DEPTH_M;
+      const head = w >= 2.6 ? CHAIR_M + CHAIR_GAP_M : 0;
+      out.push(rect(-h + head, y0, h - head, y1));
+      const tw = w - 2 * head;
+      const n = Math.max(1, Math.round(tw / 0.65));
+      for (let k = 0; k < n; k++) {
+        const x = -h + head + (tw * (k + 0.5)) / n;
+        out.push(rect(x - CHAIR_M / 2, y0 - CHAIR_GAP_M - CHAIR_M, x + CHAIR_M / 2, y0 - CHAIR_GAP_M), rect(x - CHAIR_M / 2, y1 + CHAIR_GAP_M, x + CHAIR_M / 2, y1 + CHAIR_GAP_M + CHAIR_M));
+      }
+      if (head) {
+        const ym = (y0 + y1) / 2;
+        out.push(rect(-h, ym - CHAIR_M / 2, -h + CHAIR_M, ym + CHAIR_M / 2), rect(h - CHAIR_M, ym - CHAIR_M / 2, h, ym + CHAIR_M / 2));
+      }
+      break;
+    }
   }
   return out;
 }

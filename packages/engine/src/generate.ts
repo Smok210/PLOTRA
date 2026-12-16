@@ -4,11 +4,12 @@
  */
 import { isBigPointBlock, isDeepPointBlock, isEckkernLgId, UNIT_SIZES, type UnitType } from './typologies.js';
 import { signedArea } from './geometry.js';
-import { courtyardBars, courtyardL, courtyardRing, courtyardU, mitreSplit, taperPieces, triangleCut } from './courtyard.js';
-import { polygonToLine } from './polygonLine.js';
+import { compactBars, outerWing, pieceWings, rectPieces, courtyardBars, courtyardL, courtyardRing, courtyardU, mitreSplit, taperPieces, triangleCut } from './courtyard.js';
+import { lineOutline, polygonToLine } from './polygonLine.js';
 import { HOCHHAUS_ABOVE_M, HOCHHAUS_C_MAX_M } from './coreDepth.js';
 import { isPointBlock } from './floorplan.js';
 import { fanDivision, type FanDivision } from './fan.js';
+import { officeFanLayouts } from './officeFan.js';
 /** Punkthaus aus dem Umriss bis zu dieser Kantenlänge (m): Kreuzteilung statt vier Feldern um den Kern */
 const SMALL_POINT_MAX = 17.5;
 /** so weit darf das Ende eines Hof-Flügels vor der Fuge zum Nachbarteil aufhören und wird bis dorthin verlängert */
@@ -21,6 +22,10 @@ const FLAT_CORNER_MAX_TURN_DEG = 78;
 const ACUTE_CORNER_MAX_DEV_DEG = 30.01;
 /** steilste Gehrung für diese Teilung (halbe Drehung; bis 39° = Drehung 78°) */
 const FLAT_CORNER_MITRE_MAX_DEG = 39;
+/** Hotel, Wohnheim, Büro: Gehrung statt Stoß bis 40° (Innenwinkel ≥ 100°); rechte und spitze Winkel bleiben Stoß mit Querflur */
+const OPEN_USE_MITRE_MAX_DEG = 40;
+/** größter Knick eines Beherbergungs-Gliederrings (Fünfeck 72°; rechte Winkel plant der Spänner-Ring) */
+const LODGING_JOINT_MAX_DEG = 75;
 /** tiefster Riegel mit Wohnungsschnitt (Spänner und Mittelgang, typologies.usesGeneric) */
 const DEEP_LINE_MAX = 18.5;
 /** Punkthaus bis Länge ≤ 1,8 × Tiefe (wie floorplan.isPointBlock) */
@@ -34,8 +39,16 @@ import { FUGE_ID, KEIL_ID, keilCoreDepth } from './knot.js';
 const KNOT_SEG_FLOORS = 8;
 import { plasticityOf, reliefFromRuns, type Plasticity } from './relief.js';
 import polygonClipping from 'polygon-clipping';
+import { hasDwellings, lodgingFindings, nonResidentialParking, officeFindings, useOf } from './uses.js';
+import { lodgingSpec } from './lodging.js';
+import { lodgingBlockLayouts } from './lodgingRooms.js';
+import { officeSpec, zoneNufByFloor } from './office.js';
+
+/** Gebäudetiefe für Beherbergung mit Mittelflur (Dok. 121 §2.1: Zweibund ≈ 15–19 m) */
+const LODGING_DEPTH = [14, 19] as const;
 import { adjustFloorFunctions, assembleBuilding, segBlocksToSpecs, type AssembledBuilding, type BlockSpec } from './building.js';
 import { PLAN, resolveGlobalInputs, resolveInputs } from './defaults.js';
+import { hallKind, hallObjects, planHallSite } from './halls.js';
 import { groundFloorHeightFor } from './groundFloorHeight.js';
 import {
   add,
@@ -70,11 +83,12 @@ import {
 import { planGarageNet, NET_ARRANGEMENT, planGarageSized, garageSizeProps, planSurfaceParking, RAMP_SLOPE, type GaragePlan } from './garage.js';
 import { garageLevels } from './basement.js';
 import { sectionToTower } from './tower.js';
-import { coverageTerm, dropStraightCorners, floorBounds, formKey, generateCandidates, mitredParts, maxStories, pickDiverse, pickVariant, pointHouseSpec, rankLayouts, scoreLayouts, type Gaps, type Layout, type LayoutBuilding, type ScoredLayout, type Shape } from './layout.js';
+import { innerCoreRect } from './coreRect.js';
+import { coverageTerm, dropStraightCorners, floorBounds, formKey, generateCandidates, mitredParts, maxStories, OFFICE_POINT, officeCompactTerm, pickDiverse, pickVariant, pointHouseSpec, rankLayouts, scoreLayouts, type Gaps, type Layout, type LayoutBuilding, type ScoredLayout, type Shape } from './layout.js';
 import { buildingSolid, contextSolids, mergeComplexes, roofAdditionParts } from './abstandScenario.js';
 import { checkSetbacks, insetPolygonVar, partRoof, setbackAreas, resolveSetbackRules, setbackDepth, storeyHeight, streetHalfFor, type SetbackBuilding, type SetbackRules } from './abstand.js';
 import { createRng, hashString, type Rng } from './random.js';
-import { segmentRun, type SegBlock } from './segmentation.js';
+import { OFFICE_JOINT_MAX_DEG, segmentRun, skeletonRun, type SegBlock } from './segmentation.js';
 import { carryUserTeilung } from './userTeilung.js';
 import { applyTeilungVolumes } from './handTeilung.js';
 import { LG_CORNER_ARM_SIDE_REVISION } from './floorplan.js';
@@ -119,6 +133,13 @@ import type {
   Zone,
   BlockPlanConfig,
 } from './types.js';
+
+/** Raumprogramm Hotel/Wohnheim: Zimmerachsen und Zimmermix als Gebäudeeigenschaften (bleiben beim Neuberechnen) */
+const lodgingProps = (inputs: { lodgingAxis?: number; lodgingBfAxis?: number; lodgingMix?: number }): Record<string, number> => ({
+  ...(inputs.lodgingAxis ? { lodgingAxis: inputs.lodgingAxis } : {}),
+  ...(inputs.lodgingBfAxis ? { lodgingBfAxis: inputs.lodgingBfAxis } : {}),
+  ...(inputs.lodgingMix ? { lodgingMix: inputs.lodgingMix } : {}),
+});
 
 export const TOO_SMALL_MESSAGE = 'This zone is too small for automatic generation.';
 
@@ -812,7 +833,7 @@ function chooseWithSetbacks(
         // a miss that the user is told about (more than 5 % below the target) counts double: otherwise the preference
         // for few storeys (coverage term) picked a layout 10 % short over one that reaches the target a storey higher
         const shortfall = Math.max(0, 0.95 * T - x.gfa) / Math.max(T, 1);
-        return Math.abs(x.gfa - T) / Math.max(T, 1) + shortfall + 0.004 * x.buildings.length + coverageTerm(inputs, avgF, S / zoneArea, lo, hi) + penalty;
+        return Math.abs(x.gfa - T) / Math.max(T, 1) + shortfall + 0.004 * x.buildings.length + coverageTerm(inputs, avgF, S / zoneArea, lo, hi) + officeCompactTerm(x, x.floors, inputs) + penalty;
       };
       let feasibleCount = 0;
       const ofCap: { l: ScoredLayout; score: number; rem: number }[] = [];
@@ -1108,6 +1129,22 @@ function traceOf(sink: NonNullable<typeof traceSink>, chosen: ScoredLayout, fram
  * Zone planen. Bei der Bauform L-Winkel zusätzlich der frei stehende Winkelbau (solitaireZone 'wings'): er gilt, wenn die Winkel an
  * den Zonenkanten keine Bebauung ergeben, mehr Abstandsflächen-Verstöße haben oder das Ziel deutlich schlechter treffen.
  */
+/**
+ * Geschossnutzungen [EG, Obergeschosse] mit der Hauptnutzung des Szenarios (Dok. 121): Wohnen wird zur Hauptnutzung, Gewerbe im EG
+ * bleibt. Ohne Hauptnutzung (oder Wohnen) wie bisher nur das EG – adjustFloorFunctions ergänzt Wohnen darüber.
+ */
+/** Nutzung als ein Baukörper ohne Teilung: Hallen, Parkhaus, Technik */
+const VOLUME_USE = (id: string | undefined): boolean => { const p = useOf(id ?? ''); return !!p && (p.family === 'halle' || p.id === 'parking' || p.id === 'technical'); };
+export function mainUseFloors(eg: string, use: string | undefined): string[] {
+  if (!use || use === 'apartments') return [eg];
+  // Hallen, Parkhaus, Einfamilienhaus, Technik: kein Laden im Erdgeschoss
+  const p = useOf(use);
+  if (p && (p.family === 'halle' || p.id === 'parking' || p.id === 'house' || p.id === 'technical')) return [use, use];
+  // Hotel: Erdgeschoss ist Lobby/Frühstück des Hotels (Fläche), kein Laden
+  if (p?.id === 'hotel') return [use, use];
+  return [eg === 'apartments' ? use : eg, use];
+}
+
 /** Abstand bis zu dem ein Abschnitt als „an der Straße“ gilt: halbe Gebäudetiefe + Vorzone (Baulinie, Vorgarten) */
 const STREET_FRONT_REACH = 12;
 
@@ -1138,7 +1175,49 @@ export function groundFloorFunctionFor(
   return pts.some((p) => streets.some((s) => s.half > 0 && distPointSegment(p, s.a, s.b) <= reach)) ? 'commercial' : 'apartments';
 }
 
+/** Bürotiefen, die der Generator gegeneinander erprobt (Dok. 121 §2.3; Nutzer 14.12.2026: „ganz andere Gebäudeabmessungen erproben“):
+ *  Zweibund 13,5 m, Kombi 16,2 m (2 × 8,10-m-Feld), Dreibund / Open Space 18,9 m */
+const OFFICE_DEPTHS = [13.5, 16.2, 18.9];
+
 function generateZone(
+  polyLocal: V[],
+  inputs: GenerateOnParcelInputs,
+  global: GlobalInputs,
+  frame: ZoneFrame,
+  rng: Rng,
+  existing: SetbackBuilding[] = [],
+  alignPolys: V[][] = [],
+  heightRefs: { polygon: V[]; height: number }[] = [],
+  variation = 0,
+  gradRng?: Rng,
+  trees: SolitaireTree[] = [],
+): ZoneResult {
+  if (!officeSpec(inputs.use) || inputs.solitaireBuildings) return generateZoneOne(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees);
+  // Büro: dieselbe Zone in mehreren Bürotiefen planen; gewählt wird nach Abstandsflächen, dann Flächenziel (BGF) – gleichwertige
+  // Tiefen (≤ 3 % schlechter) wechseln beim Durchklicken der Varianten
+  // Vorgabe (Programm: Zellen 13,5 / Kombi 16,2 / Open Space 18,9; ohne Programm Kombi) auf die nächste Bürotiefe gerundet; sie gewinnt bei
+  // Gleichstand, die anderen Tiefen treten gegen sie an
+  const raw = inputs.slabDepth > 0 ? inputs.slabDepth : 16.2;
+  const given = OFFICE_DEPTHS.reduce((m, d) => (Math.abs(d - raw) < Math.abs(m - raw) ? d : m));
+  const depths = [given, ...OFFICE_DEPTHS.filter((d) => d !== given)];
+  const T = inputs.targetFloorAreaRatio * polygonArea(cleanPolygon(ensureCCW(polyLocal)));
+  const gfa = (r: ZoneResult) => r.objects.reduce((s2, o) => s2 + (o.type === 'building' ? (buildingTotals(o as Building).gfa ?? 0) : 0), 0);
+  const viol = (r: ZoneResult) => (r.messages.some((m) => /still violate the setback rules/.test(m.message)) ? 1 : 0);
+  const runs = depths.map((d) => {
+    const r = generateZoneOne(polyLocal, { ...inputs, slabDepth: d, lDepth: d, uDepth: d, oDepth: d }, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees);
+    const ok = r.ok && r.objects.some((o) => o.type === 'building');
+    return { r, ok, v: viol(r), e: T > 0 ? Math.abs(gfa(r) - T) / T : 0 };
+  });
+  const good = runs.filter((x) => x.ok);
+  if (!good.length) return runs[0]!.r;
+  const best = good.reduce((m, x) => (x.v < m.v || (x.v === m.v && x.e < m.e) ? x : m));
+  // beim Durchklicken der Varianten zufällig unter den gleichwertigen (≤ 3 % schlechter)
+  const near = good.filter((x) => x.v === best.v && x.e <= best.e + 0.03);
+  if (variation > 0 && near.length > 1) return near[Math.floor(rng.next() * near.length)]!.r;
+  return (near.includes(runs[0]!) ? runs[0]! : best).r;
+}
+
+function generateZoneOne(
   polyLocal: V[],
   inputs: GenerateOnParcelInputs,
   global: GlobalInputs,
@@ -1203,11 +1282,20 @@ function generateZoneCore(
   if (inputs.laubengang === true) for (const k of Object.keys(depth) as (keyof typeof depth)[]) if (!laubengangFor(depth[k], true)) depth[k] = LG_DEFAULT_DEPTH;
   // Mittelflur gewählt: Riegeltiefe ins Mittelgangband (15–18,5 m), sonst bliebe der Schalter wirkungslos
   if (inputs.mittelgang === true && !mittelgangFor(depth.slab, true)) depth.slab = MG_DEFAULT_DEPTH;
+  // Beherbergung (Dok. 121 §2.1/§2.2, N1): Zweibund mit Mittelflur braucht 2 × Zimmertiefe + Flur – Tiefen außerhalb 14–19 m werden
+  // auf Hotel 16,5 m / Wohnheim 15,5 m gesetzt (Laubengang behält sein Band: Zimmer über die ganze Tiefe)
+  const lodging = lodgingSpec(inputs.use);
+  // Büro (§2.3): Zweibund 12–14 m, Kombi 14–18 m, Open Space bis 20 m – außerhalb 12–20 m Kombi mit 15 m
+  if (officeSpec(inputs.use))
+    for (const k of Object.keys(depth) as (keyof typeof depth)[]) if (depth[k] < 12 || depth[k] > 20) depth[k] = 15;
+  if (lodging && inputs.laubengang !== true)
+    for (const k of Object.keys(depth) as (keyof typeof depth)[]) if (depth[k] < LODGING_DEPTH[0] || depth[k] > LODGING_DEPTH[1]) depth[k] = lodging.use === 'hotel' ? 16.5 : 15.5;
   // Dok. 78 G3: wird schon die kleinste Geschosszahl ein Hochhaus (oberster Fußboden über 22 m), ist das Punkthaus 24 m groß – nur dort
   // haben Hochhauskern, U-Flur und Wohnungen Platz (18 × 19 m trägt den Hochhauskern nicht)
   const minFloors = Math.max(1, Math.floor(inputs.averageNumberOfFloorsMin));
   const hhAlways = minFloors > 1 && inputs.firstFloorHeight + (minFloors - 2) * inputs.floorHeight > HOCHHAUS_ABOVE_M + 1e-9;
-  const point = pointHouseSpec(hhAlways ? 'pointHouse24m' : inputs.pointHouseVariant);
+  // Büro: großes Rechteck mit innenliegendem Kern statt Wohn-Punkthaus (Nutzer 15.12.2026)
+  const point = officeSpec(inputs.use)?.workplaces && !inputs.keepFloors ? OFFICE_POINT : pointHouseSpec(hhAlways ? 'pointHouse24m' : inputs.pointHouseVariant);
   const rules = resolveSetbackRules(inputs.setbackRules);
   const T = inputs.targetFloorAreaRatio * zoneArea;
   // building line of the neighbours per street front (cached by edge). A front is a run of street edges of the
@@ -1517,13 +1605,13 @@ function generateZoneCore(
     const counter = emptyCounter();
     return best.buildings.map((b, i) =>
       assembleBuilding({
-        ...((only ? only.has(i) : true) && level !== 'off' ? { properties: { isLocked: false, isVisible: true, plasticity: level } } : {}),
+        ...((only ? only.has(i) : true) && level !== 'off' ? { properties: { isLocked: false, isVisible: true, plasticity: level, ...lodgingProps(inputs) } } : Object.keys(lodgingProps(inputs)).length ? { properties: { isLocked: false, isVisible: true, ...lodgingProps(inputs) } as Building['properties'] } : {}),
         id: ids[i],
         points: b.points.map(toWorld),
         width: b.width,
         blocks: segBlocksToSpecs(b.blocks, best.floors[i], toWorld, b.shape !== 'point').map((bs, k) => {
           const eg = groundFloorFunctionFor(inputs.groundFloorUse, b.blocks[k]?.centerline ?? [], b.width, inputs.accessStreets);
-          const withFloors = { ...bs, numberOfFloors: blockFloors[i][k] ?? bs.numberOfFloors, floorFunctionIds: [eg] };
+          const withFloors = { ...bs, numberOfFloors: blockFloors[i][k] ?? bs.numberOfFloors, floorFunctionIds: mainUseFloors(eg, inputs.use) };
           return inputs.roof && inputs.roof.type !== 'flat' ? { ...withFloors, roof: inputs.roof } : withFloors;
         }),
         firstFloorHeight: inputs.firstFloorHeight,
@@ -1730,6 +1818,8 @@ export interface GarageJob {
   partQuads: V[][];
   streets: [V, V, number][];
   required: number;
+  /** davon Richtwert der Nicht-Wohnnutzungen (Dok. 121) */
+  usesSpots?: number;
   /** schon gedeckt (Oberflächenstellplätze) */
   provided: number;
   maxLevels: number;
@@ -1752,6 +1842,7 @@ let garageJobSink: GarageJob[] | null = null;
 /** Tiefgarage nach dem Auftrag planen: Objekt in `objects`, Hinweise in `messages` (auch die Bilanz „x von y Plätzen“) */
 function finishGarage(job: GarageJob, buildings: Building[], rng: Rng, objects: PlotraObject[], messages: ComputeMessage[], context: PlotraObject[] = buildings): void {
   const { zone, frame, required, maxLevels, demand } = job;
+  const usesSpots = job.usesSpots ?? 0;
   const lp = job.layout;
   const streets = job.streets;
   const toWorld = toWorldFn(frame);
@@ -1767,7 +1858,7 @@ function finishGarage(job: GarageJob, buildings: Building[], rng: Rng, objects: 
       type: 'parking',
       footprint: { type: 'polygon', polygon: world.map((p) => roundPt(sub(p, center), 3)) },
       transformation: { position: center, rotation: 0 },
-      properties: { isLocked: false, isVisible: true, ...props, ...(extra ? extra(rel) : {}), ...(firstObj ? { requiredSpots: required, ...(demand ? { demand } : {}) } : {}) } as Parking['properties'],
+      properties: { isLocked: false, isVisible: true, ...props, ...(extra ? extra(rel) : {}), ...(firstObj ? { requiredSpots: required, ...(usesSpots > 0 ? { usesSpots } : {}), ...(demand ? { demand } : {}) } : {}) } as Parking['properties'],
     } as Parking);
     firstObj = false;
   };
@@ -1939,7 +2030,12 @@ function planZoneParking(c: {
   const demandRule = inputs.parkingDemand ? parkingRuleById(inputs.parkingDemand.ruleId) : undefined;
   const demand = demandRule && units > 0 ? parkingDemand(c.unitAreas.map((area) => ({ area })), demandRule, inputs.parkingDemand?.choices) : null;
   // car-sharing spots replace required spots but are built too
-  const required = demand ? demand.required + (demand.carSharingSpots ?? 0) : units > 0 && inputs.targetParkingRatio > 0 ? Math.ceil(units * inputs.targetParkingRatio) : 0;
+  const requiredHomes = demand ? demand.required + (demand.carSharingSpots ?? 0) : units > 0 && inputs.targetParkingRatio > 0 ? Math.ceil(units * inputs.targetParkingRatio) : 0;
+  // Nicht-Wohnnutzungen (Dok. 121): Richtwert je Nutzung (Arbeitsplätze, Zimmer, Verkaufsfläche …) kommt dazu
+  const usesSpots = nonResidentialParking(c.buildings as never).spots;
+  const required = requiredHomes + usesSpots;
+  if (usesSpots > 0) messages.push({ message: `Parking: ${usesSpots} spot(s) for non-residential uses (guide values of the use profiles).` });
+  messages.push(...lodgingMessages(c.buildings as never));
   if (demand) messages.push({ message: `Parking: demand ${demand.required} spot(s) by ${demand.ruleName} (${demand.source.title}; base ${Math.round(demand.base * 10) / 10}, reduction ${Math.round(demand.reductionPct)} %).` });
   const ptype = wantSurface || wantGarage ? null : chooseParkingType(inputs, zoneArea, frame.rotation);
   if (required > 0 && (wantSurface || wantGarage)) {
@@ -1956,7 +2052,7 @@ function planZoneParking(c: {
         type: 'parking',
         footprint: { type: 'polygon', polygon: world.map((p) => roundPt(sub(p, center), 3)) },
         transformation: { position: center, rotation: 0 },
-        properties: { isLocked: false, isVisible: true, ...props, ...(extra ? extra(rel) : {}), ...(firstObj ? { requiredSpots: required, ...(demand ? { demand } : {}) } : {}) } as Parking['properties'],
+        properties: { isLocked: false, isVisible: true, ...props, ...(extra ? extra(rel) : {}), ...(firstObj ? { requiredSpots: required, ...(usesSpots > 0 ? { usesSpots } : {}), ...(demand ? { demand } : {}) } : {}) } as Parking['properties'],
       } as Parking);
       firstObj = false;
     };
@@ -1976,6 +2072,7 @@ function planZoneParking(c: {
         partQuads: c.partQuads,
         streets: (inputs.accessStreets ?? rules.streets ?? []).map((s) => [s.a, s.b, s.half] as [V, V, number]),
         required,
+        ...(usesSpots > 0 ? { usesSpots } : {}),
         provided,
         maxLevels: Math.max(1, Math.min(6, Math.round(inputs.maxUndergroundLevels ?? 2))),
         layout: lp,
@@ -2168,7 +2265,13 @@ function solitaireZone(c: {
   const H = (n: number) => inputs.firstFloorHeight + Math.max(0, n - 1) * inputs.floorHeight;
   // je Geschosszahl: Rand = Abstandsflächen-Tiefe dieser Geschosse (an Straßen bis zur Straßenmitte), sonst 3 m; Arme auf die
   // Ziel-Grundfläche gekürzt. Alle Kompositionen gemeinsam bewertet.
-  const depth = inputs.slabDepth > 0 ? inputs.slabDepth : 13;
+  // Büro, Hotel, Wohnheim (Nutzer 15.12.2026): Solitär als Würfel mit Lichthof, Tiefe der Nutzung (Büro 12–20 m, sonst 13,5;
+  // Hotel 16,5 / Wohnheim 15,5); Grundrisse aus der Nutzung (Skelettbau bzw. Zimmermodule), nicht aus der Wohn-Fächerteilung
+  const lodgingS = lodgingSpec(inputs.use);
+  const nonRes = c.forms === 'polygon' && (!!officeSpec(inputs.use) || !!lodgingS);
+  const depth = nonRes
+    ? lodgingS ? (inputs.slabDepth >= LODGING_DEPTH[0] && inputs.slabDepth <= LODGING_DEPTH[1] ? inputs.slabDepth : lodgingS.use === 'hotel' ? 16.5 : 15.5) : inputs.slabDepth >= 12 && inputs.slabDepth <= 20 ? inputs.slabDepth : 13.5
+    : inputs.slabDepth > 0 ? inputs.slabDepth : 13;
   const comps: ReturnType<typeof solitaireCompositions> = [];
   for (let f = lo; f <= hi; f++) {
     const d0 = rules.enabled ? setbackDepth(H(f), rules) : 3;
@@ -2190,6 +2293,11 @@ function solitaireZone(c: {
         variation: c.variation,
         minKnotDeg: rules.enabled ? rules.exemptAngleDeg : 75,
         forms: c.forms,
+        // gegenüberliegende Hofwände: zweimal die Abstandsflächentiefe dieser Höhe, mindestens 12 m
+        ...(nonRes ? { lichthof: { courtMin: Math.max(12, rules.enabled ? 2 * setbackDepth(H(f), rules) : 0.8 * H(f)),
+          // Hochhaus (oberster Fußboden > 22 m): auch der massive Turm mit Zentralkern K8 (Büro: Ring 8,10–12,15 m, Kern ≤ 32,4 m;
+          // Hotel/Wohnheim: Zimmer + Flur, Kern 12,1–26 m)
+          ...(f >= 2 && H(f - 1) > 22 ? { tower: lodgingS ? { min: 2 * (lodgingS.use === 'hotel' ? 9.15 : 8.75) + 12.1, max: 16, ring: lodgingS.use === 'hotel' ? 9.15 : 8.75 } : { min: 32.4, max: 32.4, ring: 12.15 } } : {}) } } : {}),
       }),
     );
   }
@@ -2219,16 +2327,18 @@ function solitaireZone(c: {
       footprint: fp.type === 'polygon' ? { type: 'polygon', polygon: rel } : { type: 'polyline', points: rel, width: fp.width, alignment: 'center' },
       detailing: {
         type: 'basic',
-        floors: Array.from({ length: floors }, (_, i) => ({ height: i === 0 ? inputs.firstFloorHeight : inputs.floorHeight, functionId: i === 0 ? eg : 'apartments' })),
+        floors: Array.from({ length: floors }, (_, i) => ({ height: i === 0 ? inputs.firstFloorHeight : inputs.floorHeight, functionId: mainUseFloors(eg, inputs.use)[Math.min(i, 1)] ?? 'apartments' })),
         niaToGfaRatio: 0.8,
         ...(inputs.roof && inputs.roof.type !== 'flat' ? { roof: inputs.roof } : {}),
       },
       transformation: { position: center, rotation: 0 },
       targets: { targetUnitDistribution: JSON.parse(JSON.stringify(inputs.targetUnitDistribution)) },
-      properties: { isLocked: false, isVisible: true, ...(!plain && inputs.plasticity && inputs.plasticity !== 'off' ? { plasticity: inputs.plasticity } : {}) },
+      properties: { isLocked: false, isVisible: true, ...(!plain && inputs.plasticity && inputs.plasticity !== 'off' ? { plasticity: inputs.plasticity } : {}), ...lodgingProps(inputs) },
     } as unknown as Building;
     try {
-      const r = regenerateBuilding({ building: basic, blockPlanGenerationParamsList: [{ buildingId: id, blockIndex: 0, isStartGable: true, isEndGable: true }], options: { changedParameter: 'unit_mix', keepLength: false }, globalInputs: c.global,
+      // Büro/Hotel/Wohnheim: Umriss wie gezeichnet zerlegen (Blockrand mit Hof, Skelettbau bzw. Zimmermodule)
+      const opts = comp.kind === 'hof' || comp.kind === 'turm' ? { changedParameter: 'reference_line', editedFootprint: basic.footprint } : { changedParameter: 'unit_mix', keepLength: false };
+      const r = regenerateBuilding({ building: basic, blockPlanGenerationParamsList: comp.kind === 'hof' || comp.kind === 'turm' ? [] : [{ buildingId: id, blockIndex: 0, isStartGable: true, isEndGable: true }], options: opts, globalInputs: c.global,
         // Weg C (Dok. 81 Phase G): regenerateBuilding liest userProjectDefaults – nur den Schalter des Landes weitergeben (die übrigen Maße
         // bleiben wie bisher die Voreinstellung)
         ...(c.global.blockPlanConfig.hochhausWegC ? { userProjectDefaults: { blockPlanConfig: { hochhausWegC: true } } } : {}) } as RegenerateBuildingRequest);
@@ -2280,13 +2390,17 @@ function solitaireZone(c: {
   const messages: ComputeMessage[] = [];
   // Höhen je Flügel (Hochpunkt, Höhenverlauf) – wie bei den übrigen Bauformen, mit BGF-Ausgleich und ohne neue Abstandsflächen-Verstöße;
   // das Vieleck hat keine Flügel und behält eine Höhe
-  const heights = best.comp.kind === 'vieleck' ? null : solitaireHeights({ parts: best.bs, base: best.floors, inputs, T: c.T, rng: c.rng, gradRng: c.gradRng, variation: c.variation, lo, maxF: maxStories(inputs), violations, global: c.global });
+  const heights = best.comp.kind === 'vieleck' || best.comp.kind === 'hof' || best.comp.kind === 'turm' ? null : solitaireHeights({ parts: best.bs, base: best.floors, inputs, T: c.T, rng: c.rng, gradRng: c.gradRng, variation: c.variation, lo, maxF: maxStories(inputs), violations, global: c.global });
   if (heights) {
     best.bs = heights.parts;
     messages.push(...heights.messages);
   }
   const deg = Math.round(Math.min(Math.abs(best.comp.dirs[0] - best.comp.dirs[1]), 180 - Math.abs(best.comp.dirs[0] - best.comp.dirs[1])));
-  if (best.comp.kind === 'vieleck') {
+  if (best.comp.kind === 'hof') {
+    messages.push({ message: `Solitaire as a cube with a light court, ${best.floors} storeys.` });
+  } else if (best.comp.kind === 'turm') {
+    messages.push({ message: `Solitaire as a high-rise with a central core, ${best.floors} storeys.` });
+  } else if (best.comp.kind === 'vieleck') {
     const n = best.comp.corners ?? 0;
     messages.push({ message: n >= 12 ? `Solitaire as a round building, ${best.floors} storeys, units around a central core.` : `Solitaire as a polygon with ${n} corners, ${best.floors} storeys, units around a central core.` });
     if (best.comp.sources.includes('neighbour')) messages.push({ message: 'One edge follows the line of a neighbouring building.' });
@@ -2294,10 +2408,10 @@ function solitaireZone(c: {
     // Knotenmodul (Dok. 70): Innenwinkel der stumpfen Ecke, Kern im Keil
     messages.push({ message: `Free-standing corner building as an obtuse corner of two wings at ${180 - deg}°, ${best.floors} storeys, core in the wedge.` });
   } else {
-    const kindName = { X: 'a cross', T: 'a T', L: 'an L', knick: 'a kinked block' }[best.comp.kind];
+    const kindName = { X: 'a cross', T: 'a T', L: 'an L', knick: 'a kinked block' }[best.comp.kind as 'X' | 'T' | 'L' | 'knick'];
     messages.push({ message: `Free-standing corner building as ${kindName} of two wings at ${deg}°, ${best.floors} storeys.` });
   }
-  if (best.comp.kind !== 'vieleck' && best.comp.sources.includes('neighbour')) messages.push({ message: 'One wing follows the line of a neighbouring building.' });
+  if (best.comp.kind !== 'vieleck' && best.comp.kind !== 'hof' && best.comp.kind !== 'turm' && best.comp.sources.includes('neighbour')) messages.push({ message: 'One wing follows the line of a neighbouring building.' });
   if (c.trees.length) messages.push({ message: `Existing trees protected: ${c.trees.length} (crown + 1.5 m, DIN 18920).` });
   if (best.viol > 0) messages.push({ message: `Abstandsflächen: ${best.viol} wall(s) still violate the setback rules.` });
   if (best.err > 0.05 && gfaOf(best.bs) < c.T) messages.push({ message: `${c.forms === 'wings' ? 'The corner building' : 'The solitaire'} reaches a FAR of ${(gfaOf(best.bs) / Math.max(1, polygonArea(c.zone))).toFixed(2)}; the target is not reached.` });
@@ -2340,6 +2454,54 @@ function solitaireZone(c: {
 
 /** /compute/generate-on-parcel */
 export function generateOnParcel(req: GenerateOnParcelRequest): ComputeResult {
+  const tn = req.inputs?.targetNia;
+  const tg = req.inputs?.targetGfa;
+  if (!hallKind(req.inputs?.use, req.inputs?.hall)) {
+    if (tn && tn > 0) return generateToGfa(req, tn, 'nia');
+    if (tg && tg > 0) return generateToGfa(req, tg, 'gfa');
+  }
+  return generateOnParcelOne(req);
+}
+
+/**
+ * BGF-Ziel statt GFZ (Dok. 121 N5, Volumenvorschlag aus dem Raumprogramm): der Generator trifft eine GFZ je nach Bauform und
+ * Mindestgeschossen nur ungefähr. Mehrere Läufe mit nachgeregelter GFZ (je ~0,1 s), das Ergebnis mit der kleinsten Abweichung gilt;
+ * ab 3 % Abweichung wird nicht weiter gesucht.
+ */
+function generateToGfa(req: GenerateOnParcelRequest, target: number, measure: 'gfa' | 'nia'): ComputeResult {
+  const poly = req.generativeZone?.footprint?.polygon;
+  const area = poly && poly.length >= 3 ? polygonArea(poly) : 0;
+  const base = { ...req.inputs, targetGfa: undefined, targetNia: undefined };
+  if (!area) return generateOnParcelOne({ ...req, inputs: base });
+  // NUF-Ziel (Raumprogramm): mit Zonenplan die Arbeits- und Mittelzonen ohne Flure – dort liegen die Programmräume (N6)
+  const nufOf = (b: Building) => {
+    const z = measure === 'nia' && b.detailing.type === 'detailed' ? zoneNufByFloor(b.detailing.meshDatas as never) : null;
+    return z ? [...z.values()].reduce((a, x) => a + x, 0) : (buildingTotals(b)[measure] ?? 0);
+  };
+  const gfaOf = (r: ComputeResult) => r.plotraObjects.reduce((s, o) => s + (o.type === 'building' ? nufOf(o as Building) : 0), 0);
+  // NUF-Ziel: Startwert über den NUF-Anteil der Nutzung, danach misst jeder Lauf die echte NUF der Gebäude
+  let far = (measure === 'nia' ? target / (useOf(base.use)?.niaToGfa ?? 0.75) : target) / area;
+  let best: { r: ComputeResult; err: number } | null = null;
+  // erst mit den eingestellten Mindestgeschossen (kompakte Baukörper); nur wenn das Ziel so nicht erreicht wird, mit einem Geschoss
+  // (Mindestgeschosse treiben die BGF kleiner Programme hoch)
+  const start = far;
+  for (const minF of [base.averageNumberOfFloorsMin, 1]) {
+    far = start;
+    for (let i = 0; i < 6; i++) {
+      const inputs = { ...base, targetFloorAreaRatio: Math.max(0.05, far), ...(minF !== undefined ? { averageNumberOfFloorsMin: minF } : {}) };
+      const r = generateOnParcelOne({ ...req, inputs });
+      const g = gfaOf(r);
+      const err = g > 0 ? g / target - 1 : -1;
+      if (r.success && (!best || Math.abs(err) < Math.abs(best.err))) best = { r, err };
+      if (best && Math.abs(best.err) <= 0.03) break;
+      far = far / (1 + Math.max(-0.6, Math.min(1.5, err)));
+    }
+    if (best && Math.abs(best.err) <= (base.keepFloors ? 0.15 : 0.05)) break;
+  }
+  return best?.r ?? generateOnParcelOne({ ...req, inputs: base });
+}
+
+function generateOnParcelOne(req: GenerateOnParcelRequest): ComputeResult {
   const r = generateOnParcelOuter(req);
   return req.inputs?.mittelgang === true ? withMittelgang(r) : r;
 }
@@ -2442,6 +2604,15 @@ function generateOnParcelInner(req: GenerateOnParcelRequest): ComputeResult {
     .filter((o): o is Parking => o.type === 'parking' && (o as Parking).properties?.drawn === true && o.properties?.isVisible !== false && (o as Parking).footprint?.type === 'polygon')
     .map((o) => (o.footprint as { polygon: V[] }).polygon.map((p) => toLocal(add(o.transformation.position, rotate(p, o.transformation.rotation ?? 0)))))
     .filter((q) => q.length >= 3 && insideOverlap(poly, q) > 0);
+  // Hallen-Nutzungen (Dok. 121 N7): eigener Generator nach Leitgröße (Halle, Hof, Aggregate, Parkplatz) statt Wohnbaukörper; Bestand
+  // und gezeichnete Parkplätze in der Zone bleiben frei
+  const hk = hallKind(inputs.use, inputs.hall);
+  if (hk) {
+    const obstacles = [...existing.flatMap((e) => e.parts.map((p) => p.quad)), ...(inputs.reservedAreas ?? [])];
+    const site = planHallSite(poly, hk, inputs.hall ?? {}, (inputs.accessStreets ?? []).map((s) => ({ a: s.a, b: s.b })), obstacles);
+    if (!site.ok) return { plotraObjects: [], messages: site.messages.map((message) => ({ message })), success: false };
+    return { plotraObjects: hallObjects(hk, site, toWorldFn(frame), () => rng.uuid()), messages: site.messages.map((message) => ({ message })), success: true };
+  }
   // wider radius for building lines and heights along the streets
   const alignSolids = contextSolids(localContext, [poly], 100);
   const alignPolys = alignSolids.map((e) => e.parts[0].quad);
@@ -2566,6 +2737,23 @@ function resegment(
   const ring = closed ? pts.slice(0, -1) : pts;
   const sides = closed ? ring.length : ring.length - 1;
   const wOf = (k: number): number => widths?.[k] ?? width;
+  // Büro im Skelettbau (Dok. 121 „Skelettbau“, Nutzer 14.12.2026: „in keiner Weise an den Wohngrundrissen orientieren“): ein Gebäude
+  // ohne Wohngeschosse mit Büro/Gemeinbedarf ist eine durchgehende Geschossplatte – ein Abschnitt je Lauf statt Spänner-Abschnitten mit
+  // Fugen; Kerne und Stützen setzt floorplan.ts nach dem Konstruktionsraster. Ein Hof (geschlossener Ring) wird an zwei
+  // gegenüberliegenden Seiten in zwei Winkel/U geteilt (segmentation.ts skeletonRun)
+  {
+    const fnsS = template?.floorFunctionIds ?? [];
+    const skeleton = fnsS.length > 0 && fnsS.every((id) => id === 'commercial' || !!officeSpec(id)) && fnsS.some((id) => !!officeSpec(id));
+    // Beherbergung (16.12.2026): ein Ring mit nur stumpfen Ecken (Sechseck, Achteck, Rundbau) wird wie das Büro ein Ring aus Gliedern mit
+    // Gehrung – die Spänner-Teilung kennt diese Ecken nicht und ließ das Gebäude ohne Teilung. Fünf- und Sechseck (Dok. 121 §17,
+    // Lichthof aus dem gezeichneten Fünfeck: Knick 72°) ebenso – rechte Winkel bleiben beim Spänner-Ring
+    const lodgingRing = !skeleton && closed && ring.length >= 5 && fnsS.length > 0 && fnsS.every((id) => id === 'commercial' || !!lodgingSpec(id)) && fnsS.some((id) => !!lodgingSpec(id)) &&
+      ring.every((p, v) => { const a = ring[(v - 1 + ring.length) % ring.length]!, c = ring[(v + 1) % ring.length]!; const d1 = sub(p, a), d2 = sub(c, p); return Math.abs((Math.atan2(d1.x * d2.y - d1.y * d2.x, d1.x * d2.x + d1.y * d2.y) * 180) / Math.PI) <= LODGING_JOINT_MAX_DEG; });
+    if ((skeleton || lodgingRing) && sides >= 1) {
+      const segs = skeletonRun(pts, closed, width, gables, Array.from({ length: sides }, (_, k) => wOf(k)));
+      if (segs) return segBlocksToSpecs(segs, floors, (p) => p, true).map((b) => ({ ...template, ...b, floorFunctionIds: template?.floorFunctionIds }));
+    }
+  }
   // Dok. 78 G3: im Hochhaus (oberster Fußboden über 22 m) der Mittelgang mit Hochhauskern auch ohne Wahl, wo die Tiefe passt (abschaltbar
   // mit mittelgang: false); Spänner sind im Hochhaus gesperrt
   const tpl = template as { floorHeight?: number; firstFloorHeight?: number } | undefined;
@@ -2609,7 +2797,16 @@ function resegment(
   // (Höhenstaffelung); building.ts rechnet die Kerntiefe dann mit der endgültigen Zahl – reichte die Verlängerung s dafür nicht, blieb der
   // Keil ohne Teilung und ohne Grundriss (Eck-Matrix 02.12.2026: 102°-Ecken der Parallelogramme 70×70 und 90×60, 6 Geschosse)
   const knotCoreD = Math.max(keilCoreDepth(floors, DEFAULT_INPUTS.firstFloorHeight ?? 3.5, DEFAULT_INPUTS.floorHeight ?? 3), keilCoreDepth(KNOT_SEG_FLOORS, DEFAULT_INPUTS.firstFloorHeight ?? 3.5, DEFAULT_INPUTS.floorHeight ?? 3));
-  let segs = segmentRun(ring, closed, width, global.blockPlanConfig, gables, { laubengang: lg, ...(widths?.length ? { widths } : {}), north: rotate({ x: 0, y: 1 }, -rotationDeg), ...(galleryCourt?.length ? { galleryCourt } : {}), knotCoreD, ...(keepEnds ? { keepEnds: true } : {}) });
+  // Büro/Beherbergung ohne Wohngeschosse: tiefe Läufe als lange Abschnitte mit eigenen Kernen (Dok. 121 N2)
+  const fns = template?.floorFunctionIds ?? [];
+  const openPlan = fns.length > 0 && fns.every((id) => id === 'commercial' || !!officeSpec(id) || !!lodgingSpec(id)) && fns.some((id) => id !== 'commercial');
+  let segs = segmentRun(ring, closed, width, global.blockPlanConfig, gables, { laubengang: lg, ...(widths?.length ? { widths } : {}), north: rotate({ x: 0, y: 1 }, -rotationDeg), ...(galleryCourt?.length ? { galleryCourt } : {}), knotCoreD, ...(keepEnds ? { keepEnds: true } : {}), ...(openPlan ? { openPlan: true, noKnots: true } : {}) });
+  // Hotel/Wohnheim-Turm mit Zentralkern unter 34 m (unabhängige Prüfung 16.12.): die Spänner-Teilung des Rings braucht längere Seiten –
+  // dann wie beim Büro ein Ring aus Gliedern (skeletonRun), die Zimmer ordnet floorplan.ts einbündig zum Kern
+  if (!segs && closed && sides >= 1 && fns.length > 0 && fns.every((id) => id === 'commercial' || !!lodgingSpec(id)) && fns.some((id) => !!lodgingSpec(id))) {
+    const sk = skeletonRun(pts, closed, width, gables, Array.from({ length: sides }, (_, k) => wOf(k)));
+    if (sk) return segBlocksToSpecs(sk, floors, (p) => p, true).map((b) => ({ ...template, ...b, floorFunctionIds: template?.floorFunctionIds }));
+  }
   if (!segs) return null;
   // Dok. 81 §18: gerader Laubengang im Hochhaus bis 30 m, wo das Land Weg C kennt – ab 40 m Abschnitte mit zwei Treppenräumen
   if (!closed && ring.length === 2 && hochhaus && !!global.blockPlanConfig.hochhausWegC && ffh + (floors - 2) * fh <= HOCHHAUS_C_MAX_M + 1e-9 && segs.length && segs.every((b) => b.laubengang && !b.corner)) {
@@ -3001,6 +3198,149 @@ function badCorners(b: Building): V[] {
     .map((x) => x.centerline[1]!);
 }
 
+/**
+ * Büro-Punkthaus (Dok. 121, Paritätsprüfung 16.12.2026): kleines kompaktes Vieleck unter 700 m² nur mit Bürogeschossen – vier
+ * Büroeinheiten in der Fächerteilung des Wohn-Punkthauses (Kreuz/Windmühle), je Einheit Eingang vom Kern, WC und Teeküche, offene
+ * Bürofläche (officeFan.ts). Ein Riegel quer durch den Umriss plante dort 70–80 % mit 12–24 Plätzen, die Einheiten 30–39 Plätze.
+ * Die Teilung, wenn sie trägt, sonst null.
+ */
+function officeFanFor(poly: V[], fnIds: readonly (string | undefined)[], mix: { name: string; percentage: number }[], heights: number[] | undefined): FanDivision | null {
+  if (polygonArea(poly) >= 700 || fnIds.length < 2 || !fnIds.slice(1).every((id) => !!officeSpec(id)?.workplaces)) return null;
+  const fan = fanDivision(poly, mix, heights, { preferFour: true });
+  if (!fan?.layout || fan.units.length < 3 || !fan.units.every((u) => !!u.arm)) return null;
+  const lays = [...officeFanLayouts(fan).values()];
+  return lays.every((L) => !L.findings.length && L.rooms.some((r) => r.kind === 'wc') && L.workplaces >= 4) ? fan : null;
+}
+
+/** K8: Ring-Footprint um den Zentralkern für ein massives rechteckiges Büro-Hochhaus (oberster Fußboden > 22 m), sonst null */
+export function centralCoreFootprint(b: Building, fp: Footprint | undefined): Footprint | null {
+  if (fp?.type !== 'polygon') return null;
+  let q = fp.polygon.slice();
+  if (q.length === 5 && Math.hypot(q[0]!.x - q[4]!.x, q[0]!.y - q[4]!.y) < 1e-3) q = q.slice(0, 4);
+  const fl = b.detailing?.type === 'basic' ? b.detailing.floors ?? [] : [];
+  if (fl.length < 2) return null;
+  if (q.length >= 5) return compactCoreFootprint(q, fl) ?? compactCoreFootprint(q, fl, true);
+  if (q.length !== 4) return null;
+  // schiefes Viereck (Drachen, Trapez – Zufallsprüfung 16.12.2026: zwei Riegel planten 34 %): wie ein kompaktes Vieleck. Büro erst ab
+  // 750 m²: kleinere Vierecke trugen als Großraum ohne Ring mehr Plätze (634 m²: 39 statt 26)
+  const quadArea = Math.abs(q.reduce((t, p, i) => t + p.x * q[(i + 1) % 4]!.y - q[(i + 1) % 4]!.x * p.y, 0) / 2);
+  if ((quadArea >= 750 || !fl.slice(1).every((f) => !!officeSpec(f.functionId)?.workplaces)) && q.some((p, i) => { const a = { x: q[(i + 1) % 4]!.x - p.x, y: q[(i + 1) % 4]!.y - p.y }, c = { x: q[(i + 3) % 4]!.x - p.x, y: q[(i + 3) % 4]!.y - p.y }; return Math.abs(a.x * c.x + a.y * c.y) > 0.2 * Math.hypot(a.x, a.y) * Math.hypot(c.x, c.y); })) return compactCoreFootprint(q, fl);
+  const top = fl.slice(0, -1).reduce((t, f) => t + f.height, 0);
+  if (top <= 22 + 1e-6) return null;
+  const office = fl.slice(1).every((f) => !!officeSpec(f.functionId));
+  const lsp = office ? null : lodgingSpec(fl[1]!.functionId);
+  if (!office && !(lsp && fl.slice(1).every((f) => f.functionId === fl[1]!.functionId))) return null;
+  for (let i = 0; i < 4; i++) {
+    const a = { x: q[(i + 1) % 4]!.x - q[i]!.x, y: q[(i + 1) % 4]!.y - q[i]!.y }, c = { x: q[(i + 3) % 4]!.x - q[i]!.x, y: q[(i + 3) % 4]!.y - q[i]!.y };
+    if (Math.abs(a.x * c.x + a.y * c.y) > 0.02 * Math.hypot(a.x, a.y) * Math.hypot(c.x, c.y)) return null;
+  }
+  const s0 = Math.hypot(q[1]!.x - q[0]!.x, q[1]!.y - q[0]!.y), s1 = Math.hypot(q[2]!.x - q[1]!.x, q[2]!.y - q[1]!.y);
+  const m = Math.min(s0, s1), M = Math.max(s0, s1);
+  // Büro: Lease Span 8,10–12,15 m, Kern mindestens 2 Felder (16,2 m) breit und höchstens 4 Felder lang. Hotel/Wohnheim: Zimmer
+  // (halbe Tiefe des Mittelflurtyps) + Flur, Kern mindestens 12,1 m (zwei Hochhauskerne 6,05 m tief) und höchstens 26 m
+  let w: number;
+  if (office) {
+    w = Math.min(12.15, (m - 16.2) / 2);
+    // schlanker Turm 30–32 m (unabhängige Prüfung 16.12.: 30 × 30 m, 24 G. lief als Geschossplatte mit 85 m² Kern und Wänden): Kern
+    // bis 13,8 m (zwei Sicherheitstreppen, Aufzugsgruppe, Schächte) bei 8,10 m Bürotiefe
+    if (w < 8.1 - 1e-6 && m >= 13.8 + 2 * 8.1 - 1e-6) w = 8.1;
+    if (w < 8.1 - 1e-6 || M - 2 * w > 32.4 + 1e-6) return null;
+  } else {
+    const room = (lsp!.use === "hotel" ? 16.5 : 15.5) / 2 - lsp!.corridor / 2;
+    w = Math.round((room + lsp!.corridor) * 100) / 100;
+    // schlanker Turm 28–30,4 m (unabhängige Prüfung 16.12.): Zimmer flacher (bis 6,3 m + Flur), der Kern behält seine 12,1 m
+    if (m - 2 * w < 12.1 - 1e-6) w = Math.max(w - 1.5, Math.floor(((m - 12.1) / 2) * 100) / 100);
+    if (m - 2 * w < 12.1 - 1e-6 || M - 2 * w > 26 + 1e-6) return null;
+  }
+  const h = w / 2;
+  const unit = (p: { x: number; y: number }) => { const l = Math.hypot(p.x, p.y) || 1; return { x: p.x / l, y: p.y / l }; };
+  const ring = q.map((p, i) => {
+    const a = unit({ x: q[(i + 1) % 4]!.x - p.x, y: q[(i + 1) % 4]!.y - p.y }), c = unit({ x: q[(i + 3) % 4]!.x - p.x, y: q[(i + 3) % 4]!.y - p.y });
+    return { x: Math.round((p.x + h * (a.x + c.x)) * 1000) / 1000, y: Math.round((p.y + h * (a.y + c.y)) * 1000) / 1000 };
+  });
+  return { type: 'polyline', points: [...ring, ring[0]!], width: Math.round(w * 1000) / 1000, alignment: 'center' } as Footprint;
+}
+
+/**
+ * Kompaktes konvexes Vieleck/Rundbau Ø 24–36 m für Büro, Hotel, Wohnheim (dritte Paritätsprüfung 16.12.2026: ein Riegel quer plante nur
+ * rund 60 % des Umrisses): Ring in Bürotiefe bzw. Zimmer + Flur um einen Zentralkern wie beim rechteckigen Turm (K8). Der Kern ist das
+ * größte Rechteck im inneren Vieleck (building.ts centralCoreRing); mindestens 8 m, im Hochhaus 12,1 m.
+ */
+function compactCoreFootprint(q0: V[], fl: { height: number; functionId: string }[], small = false): Footprint | null {
+  // Rundbau: auf acht gleichmäßig verteilte Ecken (Ringglieder ≥ 3 m)
+  const q = ensureCCW(q0.length > 8 ? Array.from({ length: 8 }, (_, i) => q0[Math.round((i * q0.length) / 8) % q0.length]!) : q0);
+  // konvex und kompakt (Seitenverhältnis des umschließenden Rechtecks ≤ 1,6; Büro bis 46 m – Zufallsprüfung 16.12.2026: frei gezeichnete
+  // Vielecke 25–45 m wurden in Riegel mit 30–40 % ungeplantem Rest zerlegt; Hotel/Wohnheim bis 37 m, darüber trägt die Zerlegung mehr Zimmer)
+  for (let i = 0; i < q.length; i++) {
+    const a = q[i]!, b = q[(i + 1) % q.length]!, c = q[(i + 2) % q.length]!;
+    // leicht eingeknickte Ecken (frei gezeichnet, bis 15°) gelten noch als konvex
+    if ((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x) < -Math.sin((15 * Math.PI) / 180) * Math.hypot(b.x - a.x, b.y - a.y) * Math.hypot(c.x - b.x, c.y - b.y) - 1e-6) return null;
+  }
+  // umschließendes Rechteck in der Lage mit der kleinsten Fläche (frei gezeichnete, gedrehte Vielecke, Zufallsprüfung 16.12.2026)
+  let bw = Infinity, bh = Infinity;
+  for (let i = 0; i < q.length; i++) {
+    const a = q[i]!, b = q[(i + 1) % q.length]!, L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const u = { x: (b.x - a.x) / L, y: (b.y - a.y) / L };
+    const us = q.map((p) => p.x * u.x + p.y * u.y), vs = q.map((p) => -p.x * u.y + p.y * u.x);
+    const w0 = Math.max(...us) - Math.min(...us), h0 = Math.max(...vs) - Math.min(...vs);
+    if (w0 * h0 < bw * bh - 1e-6) { bw = w0; bh = h0; }
+  }
+  const top = fl.slice(0, -1).reduce((t, f) => t + f.height, 0);
+  const hh = top > 22 + 1e-6;
+  const lodging = !fl.slice(1).every((f) => !!officeSpec(f.functionId)?.workplaces);
+  // schlankes Hochhaus-Vieleck Ø 21–23 (Achteck Ø 24 über Eck, 16.12.2026: lief als Punkthaus, 96-m²-Kern neben vier Büros, 28 % NUF)
+  // (nur Büro: 6 m Ring tragen 4,5-m-Zellen + Flur, für Zimmer mit Bad zu flach)
+  // gestreckte Platte bis 1 : 2,2 und 50 m (Fünfeck 48 × 24: 41 % → voll geplant) (zwei Bürobänder um einen langen Mittelkern; Zufallsprüfung 16.12.2026: Fünfeck 47 × 26 m
+  // als Riegel 7 AP, als Platte 42 AP)
+  // Hotel/Wohnheim-Punkthaus ab 20 m (Paritätsprüfung 16.12.2026: Fünfeck 30 × 21 m wurde ein L um einen offenen Hof mit 7 Zimmern):
+  // Ring 6,6 m = Flur 1,4 + Zimmermodul 5,2 (Bad 2,4 + Zimmer), innen 7 m für den Kern
+  // kleines kompaktes Vieleck unter 600 m² mit Ø 23–28 (Zufallsprüfung 16.12.2026, Fünfeck 480 m²: kein 7-m-Kern im 6,5-m-Ring, als L um
+  // einen offenen Hof 10 Zimmer) – nur als Rückfall, wenn der normale Ring keinen Kern findet (sonst R27 Seed 7: 14 → 11 Zimmer)
+  const smallLodging = lodging && !hh && Math.min(bw, bh) >= 20 && (Math.min(bw, bh) < 23 || (small && Math.abs(polygonArea(q)) < 600));
+  if (Math.max(bw, bh) / Math.min(bw, bh) > 2.2 || (Math.min(bw, bh) < (hh && fl.slice(1).every((f) => !!officeSpec(f.functionId)?.workplaces) ? 21 : 23) && !smallLodging) || Math.max(bw, bh) > 50) return null;
+  const lodgingWide = lodging && (Math.max(bw, bh) / Math.min(bw, bh) > 1.6 || Math.max(bw, bh) > 37);
+  // Handel/Gastro (offene Fläche) und Gemeinbedarf behalten ihre Riegel
+  const office = fl.slice(1).every((f) => !!officeSpec(f.functionId)?.workplaces);
+  const lsp = office ? null : lodgingSpec(fl[1]!.functionId);
+  if (!office && !(lsp && fl.slice(1).every((f) => f.functionId === fl[1]!.functionId))) return null;
+  // Hochhaus unter Ø 34 (22–60 m, ein Sicherheitstreppenraum genügt): ein Hochhauskern mit Sicherheitstreppe, Vorraum, Feuerwehraufzug
+  // und Aufzug ab 8,5 m – mit 12,1 m (zwei Kerne) passte er erst ab Ø 34, darunter zerfiel der Turm in Riegel (Achteck Ø 32, 14 G.:
+  // zwei Häuser mit zusammen 13 Arbeitsplätzen je Geschoss)
+  // schlankes Vieleck unter Ø 23: der Hochhauskern selbst braucht nur 6,80 × 6,05 m (officeCore HH_CORE_L/W) – 7 m genügen
+  const coreMin = smallLodging ? 6 : hh ? (Math.min(bw, bh) < 23 && top <= 60 ? 7 : Math.min(bw, bh) < 34 && top <= 60 ? 8.5 : 12.1) : 7;
+  const std = office ? 12.15 : Math.round(((lsp!.use === 'hotel' ? 16.5 : 15.5) / 2 + lsp!.corridor / 2) * 100) / 100;
+  // kleiner Umriss (Achteck/Fünfeck Ø 24, vierte/fünfte Paritätsprüfung 16.12.2026): schmalerer Ring, damit der Kern in die Mitte passt
+  const lo = smallLodging ? 6.6 : Math.min(bw, bh) < 23 ? 6 : Math.min(bw, bh) < 28 ? 6.5 : office ? 7.5 : std - 1.5;
+  for (let w = std; w >= lo - 1e-6; w = w - 0.25 < lo - 1e-6 && w > lo + 1e-6 ? lo : Math.round((w - 0.25) * 100) / 100) {
+    const inner = insetPolygon(q, w);
+    const mid = insetPolygon(q, w / 2);
+      if (!inner || !mid || inner.polygon.length < 3 || mid.polygon.length !== q.length) continue;
+    // verschobene Kernlage nur für Büro und das kleine Hotel/Wohnheim-Punkthaus (Zufallsprüfung 16.12.2026: Hotel 700–900 m² hatte als
+    // Ring 3–4 Zimmer weniger als zerlegt)
+    if (!innerCoreRect(inner.polygon, coreMin, office || smallLodging)) continue;
+    // Hotel/Wohnheim über 37 m bzw. 1 : 1,6 (Zufallsprüfung 16.12.2026): nur, wenn die Mitte (Kern + Vorraum) höchstens 19 % des Umrisses
+    // einnimmt – sonst trägt die Zerlegung mehr Zimmer (Fünfeck 45 × 30: Mitte 20 %, Ring 19 statt 25 Zimmer)
+    if (lodgingWide && Math.abs(polygonArea(inner.polygon)) > 0.19 * Math.abs(polygonArea(q))) continue;
+    const ring = mid.polygon.map((p) => ({ x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000 }));
+    if (ring.some((p, i) => Math.hypot(ring[(i + 1) % ring.length]!.x - p.x, ring[(i + 1) % ring.length]!.y - p.y) < 3)) continue;
+    return { type: 'polyline', points: [...ring, ring[0]!], width: w, alignment: 'center' } as Footprint;
+  }
+  return null;
+}
+
+/** Zimmer im ersten Obergeschoss aller Gebäude eines Ergebnisses (Hotel/Wohnheim) */
+function lodgingRoomsOf(r: ComputeResult): number {
+  if (!r.success) return -1;
+  let n = 0;
+  for (const o of r.plotraObjects) {
+    if (o.type !== 'building' || (o as Building).detailing?.type !== 'detailed') continue;
+    const md = ((o as Building).detailing as { meshDatas: LodgingMeshArg }).meshDatas;
+    for (const [, L] of lodgingBlockLayouts(md, 1)) n += L.rooms.filter((x) => x.kind === 'guest' || x.kind === 'student').length;
+  }
+  return n;
+}
+type LodgingMeshArg = Parameters<typeof lodgingBlockLayouts>[0];
+
 export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResult {
   let b = req.building;
   const global = resolveGlobalInputs(req.userProjectDefaults);
@@ -3008,10 +3348,44 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
   const cp = opts.changedParameter;
   let fpIn = (opts.editedFootprint ?? b.footprint) as Footprint;
   let polygonFallback: (() => ComputeResult | null) | null = null;
+  // Büro/Hotel/Wohnheim aus einem gezeichneten Vieleck: Riegel quer durch den Umriss als Alternative zum Stoß an einer spitzen Ecke
+  let polygonBars: ((base: ComputeResult) => ComputeResult) | null = null;
+  // Hochhaus-Zentralkern K8 (Dok. 121 Kernmuster): massives rechteckiges Büro-Hochhaus mit 32–52 m Seitenlänge → Ring in Bürotiefe
+  // (8,10–12,15 m, einbündig) um einen Zentralkern; der Kern selbst entsteht in building.ts (properties.centralCore)
+  {
+    // Büro-Punkthaus vor dem Zentralkern-Ring: Achteck Ø 26 m (478 m²) trug als Ring 18 Plätze, als Punkthaus 31 (16.12.2026)
+    const fanIds = b.detailing?.type === 'basic' ? (b.detailing.floors ?? []).map((f) => f.functionId) : [];
+    const fanFirst = !opts.attach?.length && !opts.noPointHouse && fpIn?.type === 'polygon' && !!officeFanFor(fpIn.polygon, fanIds, (opts.targetUnitDistribution ?? b.targets?.targetUnitDistribution ?? DEFAULT_UNIT_DISTRIBUTION).targetDistribution, b.detailing?.type === 'basic' && b.detailing.floors?.length ? b.detailing.floors.map((f) => f.height) : undefined);
+    const k8 = fanFirst || opts.centralCoreChecked === 'without' ? null : centralCoreFootprint(b, fpIn);
+    // Hotel/Wohnheim (Zufallsprüfung 16.12.2026): der einhüftige Ring um den Zentralkern gegen die Fassung ohne ihn (Hofring, Zerlegung)
+    // – Neuneck 918 m²: Ring 7,9 m 17 Zimmer, NUF/BGF 0,54; Hofring 12 m 22 Zimmer, 0,68. Es gilt die Fassung mit mehr Zimmern.
+    // nur unter der Hochhausgrenze: der Hotel-/Wohnheimturm (K8, Prüfstand kernTueren 34 × 34 m) behält seinen Zentralkern – zerlegt
+    // bekäme er Abschnittskerne ohne Sicherheitstreppenraum in der Mitte
+    const fanTop = b.detailing?.type === 'basic' ? (b.detailing.floors ?? []).slice(0, -1).reduce((t, f) => t + f.height, 0) : 0;
+    if (k8 && fanTop <= 22 + 1e-6 && !opts.centralCoreChecked && !opts.attach?.length && fpIn?.type === 'polygon' && fanIds.length > 1 && fanIds.slice(1).every((id) => !!lodgingSpec(id))) {
+      const rWith = regenerateBuilding({ ...req, options: { ...opts, centralCoreChecked: 'with' } });
+      const rWithout = regenerateBuilding({ ...req, options: { ...opts, centralCoreChecked: 'without' } });
+      return lodgingRoomsOf(rWithout) > lodgingRoomsOf(rWith) ? rWithout : rWith;
+    }
+      if (k8) {
+      fpIn = k8;
+      b = { ...b, properties: { ...(b.properties ?? { isLocked: false, isVisible: true }), centralCore: true } as Building['properties'] };
+    } else if ((b.properties as { centralCore?: boolean } | undefined)?.centralCore && fpIn?.type === 'polygon') {
+      const { centralCore: _c, ...rest } = b.properties as Building['properties'] & { centralCore?: boolean };
+      void _c;
+      b = { ...b, properties: rest as Building['properties'] };
+    }
+  }
+  // Hallen, Parkhaus und Technik (Prüfung „alle Typologien“, 16.12.2026): der gezeichnete Umriss bleibt ein Baukörper – bisher wurde ein
+  // Parkhaus 60 × 32 m wie Wohnen in zwei 12,5-m-Riegel mit Gasse zerlegt. Grundrisse dieser Nutzungen entstehen aus dem ganzen Umriss.
+  if (fpIn?.type === 'polygon' && b.detailing?.type === 'basic' && b.detailing.floors?.length && b.detailing.floors.every((f) => VOLUME_USE(f.functionId))) {
+    const nb: Building = { ...b, footprint: fpIn };
+    return { plotraObjects: [nb], messages: [{ message: 'Halls, car parks and plant buildings keep their drawn outline as one volume.' }], success: true };
+  }
   if (fpIn?.type === 'polygon') {
     const polyIn = fpIn.polygon;
     // Polygon-Gebäude (Dok. 68 §5.2): riegelartige Umrisse werden zum Liniengebäude (Mittellinie, Tiefe je Schenkel)
-    const conv = polygonToLine(fpIn.polygon);
+    let conv = polygonToLine(fpIn.polygon);
     const basicFl = b.detailing?.type === 'basic' && b.detailing.floors?.length ? b.detailing.floors.map((f) => f.height) : undefined;
     const mixIn = (opts.targetUnitDistribution ?? b.targets?.targetUnitDistribution ?? DEFAULT_UNIT_DISTRIBUTION).targetDistribution;
     const fanResult = (fan: FanDivision): ComputeResult => {
@@ -3027,6 +3401,28 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       return { plotraObjects: [nb], messages: [{ message }], success: true };
     };
     // Verbund aus den Teilen einer Zerlegung (Dok. 69 Schritt 1): jedes Teil ein Gebäude, mit derselben complexId
+    /** Teil mit Grundriss (oder Knoten/Fächer mit Plan) */
+    const planableObj = (o: PlotraObject): boolean => {
+      if (o.type !== 'building') return true;
+      const ob = o as Building;
+      return ob.detailing?.type === 'detailed' || !!(ob.detailing as { fan?: FanDivision }).fan?.layout || !!(ob.properties as { hub?: boolean } | undefined)?.hub;
+    };
+    /** Grundfläche der Teile mit Grundriss */
+    // nur der Teil im gezeichneten Umriss zählt; was darüber hinausragt, zählt doppelt dagegen (vierte Paritätsprüfung 16.12.2026: ein
+    // 11-m-Band am Keil-Trapez ragte 26 m² über die schräge Seite und gewann damit gegen sauber geplante Fassungen)
+    const plannedArea = (r: ComputeResult): number => r.plotraObjects.reduce((t, o) => {
+      if (o.type !== 'building' || (o as Building).detailing?.type !== 'detailed') return t;
+      const f = (o as Building).footprint;
+      const ring = f.type === 'polyline' ? lineOutline(f as PolylineFootprint) : f.type === 'polygon' ? f.polygon : null;
+      if (!ring || ring.length < 3) return t;
+      const all = polygonArea(ring);
+      if (fpIn.type !== 'polygon') return t + all;
+      const PQ = (q: readonly V[]): [number, number][][] => [q.map((v) => [v.x, v.y] as [number, number])];
+      let inA = all;
+      try { inA = polygonClipping.intersection(PQ(ring), PQ(fpIn.polygon)).reduce((u, poly) => u + poly.reduce((w, rg, k) => w + (k ? -1 : 1) * polygonArea(rg.map(([x, y]) => ({ x, y }))), 0), 0); } catch { inA = all; }
+      return t + inA - 2 * Math.max(0, all - inA);
+    }, 0);
+    const freedResults = new WeakSet<ComputeResult>();
     const complexOf = (dec: NonNullable<ReturnType<typeof decomposePolygon>>): ComputeResult => {
       const complexId = ((b.properties as { complexId?: string } | undefined)?.complexId ?? b.id) as string;
       const basicIn = b.detailing?.type === 'basic' ? b.detailing : null;
@@ -3037,6 +3433,8 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       /** je Teil: Ausgangsgebäude und Sehnen zum Nachbarn (für die zweite Fassung des Kopfs ohne Punkthaus) */
       const partIn: { pb: Building; attach: { a: V; b: V }[] }[] = [];
       let planned = 0;
+      // Teil ohne Anschluss nachgeplant: das Ergebnis muss sich gegen einen Riegel quer durch den Umriss behaupten (freedResults)
+      let freed = false;
       dec.parts.forEach((part, k) => {
         const pb: Building = {
           ...b,
@@ -3054,8 +3452,16 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
         const onEdge = (p: V): boolean => part.polygon.some((q, i) => segDist(p, q, part.polygon[(i + 1) % part.polygon.length]!) < 0.1);
         const attach = part.kind === 'line' ? [] : dec.chords.filter((c) => onEdge(c.a) && onEdge(c.b));
         partIn[k] = { pb, attach };
-        const r = regenerateBuilding({ ...req, building: pb, blockPlanGenerationParamsList: [{ blockIndex: 0, isStartGable: true, isEndGable: true } as never], options: { ...restOpts, ...(attach.length ? { attach } : {}) } });
-        const rb = r.success ? (r.plotraObjects.find((o) => o.type === 'building') as Building | undefined) : undefined;
+        let r = regenerateBuilding({ ...req, building: pb, blockPlanGenerationParamsList: [{ blockIndex: 0, isStartGable: true, isEndGable: true } as never], options: { ...restOpts, ...(attach.length ? { attach } : {}) } });
+        let rb = r.success ? (r.plotraObjects.find((o) => o.type === 'building') as Building | undefined) : undefined;
+        // Büro/Hotel/Wohnheim: Teil am Nachbarn ohne Grundriss (der Anschluss schließt Riegel und Ring aus) – frei stehend nachplanen
+        // (Zufallsprüfung 16.12.2026: Sternvieleck 829 m², Teil 426 m² blieb Baukörper, der ganze Umriss plante 45 %)
+        const fnPart = floors.map((f) => f.functionId);
+        if (attach.length && rb?.detailing?.type !== 'detailed' && fnPart.every((id) => !hasDwellings(id) && (!!officeSpec(id) || !!lodgingSpec(id) || id === 'commercial'))) {
+          const r2 = regenerateBuilding({ ...req, building: pb, blockPlanGenerationParamsList: [{ blockIndex: 0, isStartGable: true, isEndGable: true } as never], options: restOpts });
+          const rb2 = r2.success ? (r2.plotraObjects.find((o) => o.type === 'building') as Building | undefined) : undefined;
+          if (rb2?.detailing?.type === 'detailed' && r2.plotraObjects.filter((o) => o.type === 'building').length === 1) { r = r2; rb = rb2; freed = true; }
+        }
         if (rb) planned++;
         out.push(rb ?? pb);
       });
@@ -3110,15 +3516,20 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
           if (m) return m;
         }
       }
-      return {
+      const res: ComputeResult = {
         plotraObjects: out,
         messages: [{ message: `Divided into ${dec.parts.length} parts of one building complex (${planned} with a unit division).` }],
         success: true,
       };
+      if (freed) freedResults.add(res);
+      return res;
     };
     // Hofhaus (courtyard.ts, Nutzer 11.12.2026): kompakter Umriss, zu tief für Wohnungen ohne Hof – geschlossener Ring entlang des Umrisses
     const ringResult = (): ComputeResult | null => {
-      const ring = courtyardRing(polyIn);
+      // Büro ohne Wohngeschosse: Lichthof ≥ 12 m (ASR A3.4 Sichtverbindung, Dok. 121) – ein 6-m-Schacht taugt nicht als Hof
+      const officeOnly = b.detailing?.type === 'basic' && (b.detailing.floors ?? []).length > 0 && (b.detailing.floors ?? []).every((f) => !hasDwellings(f.functionId) && (!!officeSpec(f.functionId) || f.functionId === 'commercial')) && (b.detailing.floors ?? []).some((f) => !!officeSpec(f.functionId));
+      // Büro (vierte Paritätsprüfung 16.12.2026): tiefere Ringe zuerst (16,5 m; 18,5 m kostete Arbeitsplätze), damit der Hof nicht größer als nötig wird
+      const ring = courtyardRing(polyIn, officeOnly ? { courtMin: 12, depths: [16.5, 15, 13.5, 12.5, 12, 11] } : {});
       // am Verbund angeschlossen: jede Sehne zum Nachbarteil liegt im gebauten Streifen der Linie (Rechteck je Segment, nicht über
       // das Ende hinaus)
       const attached = (fp: PolylineFootprint, closed = false): boolean =>
@@ -3217,13 +3628,16 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       // zu klein für Ring und U: Zeilenpaar mit Gasse (courtyardBars), als Verbund aus zwei Riegeln
       for (const bars of courtyardBars(polyIn)) {
         if (opts.attach?.length && !bars.some((q) => attached(q.line))) continue;
+        // Rundbau Ø 30 (unabhängige Prüfung 15.12.): am Rund schrumpft der Riegel auf 9 m – zu schmal für Zimmer und Büros
+        if (bars.some((q) => q.line.width < 11 - 1e-6)) continue;
         const rc = complexOf({ parts: bars.map((q) => ({ kind: 'line' as const, polygon: q.polygon, line: q.line })), chords: [], jogs: [], runs: [] });
         if (rc.plotraObjects.every((o) => o.type !== 'building' || (o as Building).detailing?.type === 'detailed'))
           return { ...rc, messages: [{ message: `This outline is too deep for flats without a courtyard and too small for a ring, so it was divided into two parallel bars ${bars[0]!.line.width} m deep with a lane between them.` }, ...(rc.messages ?? [])] };
       }
       // zu schmal für das Zeilenpaar: Winkel um einen offenen Hof (courtyardL)
       let firstL: { r: ComputeResult; l: PolylineFootprint } | null = null;
-      for (const l of courtyardL(polyIn)) {
+      // Teil eines Verbunds ohne Wohnungen (Büro-Winkel 60°): ein Winkel um einen offenen Hof hätte keinen eigenen Kern
+      for (const l of noDwellings && opts.attach?.length ? [] : courtyardL(polyIn)) {
         const rl = tryFp(l);
         if (!rl) continue;
         firstL ??= { r: rl, l };
@@ -3232,7 +3646,11 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
           break;
         }
       }
-      if (firstL && (!firstU || !tight(firstL.r))) return { ...firstL.r, messages: [{ message: `This outline is too large for a point house with four units and too narrow for two bars, so it was divided as an L-shaped building ${firstL.l.width} m deep around an open court.` }, ...(firstL.r.messages ?? [])] };
+      if (firstL && (!firstU || !tight(firstL.r))) {
+        const lr: ComputeResult = { ...firstL.r, messages: [{ message: `This outline is too large for a point house with four units and too narrow for two bars, so it was divided as an L-shaped building ${firstL.l.width} m deep around an open court.` }, ...(firstL.r.messages ?? [])] };
+        // Büro/Hotel/Wohnheim: am spitzen Winkel gestoßene Flügel lassen die Spitze leer – ein Riegel quer durch, wenn er deutlich mehr plant
+        return polygonBars && firstL.r.plotraObjects.filter((o) => o.type === 'building').length > 1 ? polygonBars(lr) : lr;
+      }
       return uResult();
     };
     // Nutzer 30.11.2026 (22 × 22 m Quadrat ohne Wohnungen): ein gerader Umriss tiefer als jeder Spänner/Mittelgang (18,5 m) wurde ein
@@ -3247,7 +3665,21 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       return { ...rt, messages: [{ message: `The acute corners of this triangle carry no flats, so it was divided into a bar ${tri.bar.line.width} m deep with slanted gables along the longest side and a common room in the tip.` }, ...(rt.messages ?? [])] };
     }
     const deepConv = conv && conv.footprint.points.length === 2 && conv.footprint.width > DEEP_LINE_MAX + 1e-6 ? conv.footprint : null;
-    if (deepConv && !isDeepPointBlock(deepConv.width, dist(deepConv.points[0]!, deepConv.points[1]!))) {
+    // Büro/Beherbergung ohne Wohngeschosse (Dok. 121 N2): tiefe Riegel sind Open Space bzw. Zonenplan mit eigenen Kernen – kein Abbruch
+    const fnIds = b.detailing?.type === 'basic' ? (b.detailing.floors ?? []).map((f) => f.functionId) : [];
+    const noDwellings = fnIds.length > 0 && fnIds.every((id) => !hasDwellings(id) && (!!officeSpec(id) || !!lodgingSpec(id) || id === 'commercial'));
+    // Büro-Punkthaus (Dok. 121, Paritätsprüfung 16.12.2026): kleines kompaktes Vieleck unter 700 m² nur mit Bürogeschossen – vier
+    // Büroeinheiten in der Fächerteilung des Wohn-Punkthauses (Kreuz/Windmühle), je Einheit Eingang vom Kern, WC und Teeküche, offene
+    // Bürofläche (officeFan.ts). Ein Riegel quer durch den Umriss plante dort 70–80 % mit 12–24 Plätzen, die Einheiten 30–39 Plätze.
+    if (!opts.attach?.length && !opts.noPointHouse && fpIn?.type === 'polygon') {
+      const fan = officeFanFor(fpIn.polygon, fnIds, mixIn, basicFl);
+      if (fan) {
+        const lays = [...officeFanLayouts(fan).values()];
+        const r = fanResult(fan);
+        return { ...r, messages: [{ message: `Small compact office outline: ${fan.units.length} office units around the central core (${lays.reduce((t, L) => t + L.workplaces, 0)} workplaces per floor), each with WC and tea kitchen.` }] };
+      }
+    }
+    if (deepConv && !noDwellings && !isDeepPointBlock(deepConv.width, dist(deepConv.points[0]!, deepConv.points[1]!))) {
       const len = dist(deepConv.points[0]!, deepConv.points[1]!);
       const w = deepConv.width;
       const ratio = Math.max(len, w) / Math.min(len, w);
@@ -3269,25 +3701,86 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
     // Grundriss – die Kreuzteilung (jede Wohnung um eine Ecke) plant sie
     if (conv && conv.footprint.points.length === 2 && conv.footprint.width <= SMALL_POINT_MAX + 1e-6) {
       const len = dist(conv.footprint.points[0]!, conv.footprint.points[1]!);
-      if (len <= SMALL_POINT_MAX + 1e-6 && Math.min(len, conv.footprint.width) >= 14.5 - 1e-6) {
+      // Büro/Hotel/Wohnheim (unabhängige Prüfung 16.12.: Punkthaus 15 m bekam die Kreuzteilung mit vier Wohnungen): nicht hier
+      if (!noDwellings && len <= SMALL_POINT_MAX + 1e-6 && Math.min(len, conv.footprint.width) >= 14.5 - 1e-6) {
         const fan = fanDivision(fpIn.polygon, mixIn, basicFl, { preferFour: true });
         if (fan?.layout === 'cross') return fanResult(fan);
       }
     }
+    // Zufallsprüfung 16.12.2026: Fünfeck 475 m² wurde an der spitzen Ecke in zwei kurze Büroriegel mit 6 AP und 65 % Planfläche gestoßen
+    if (noDwellings && !opts.attach?.length) {
+      const poly0 = polyIn.slice();
+      const PQ = (q: readonly V[]): [number, number][][] => [q.map((v) => [v.x, v.y] as [number, number])];
+      const areaIn = (r: ComputeResult): number => r.plotraObjects.reduce((t, o) => {
+        if (o.type !== 'building' || (o as Building).detailing?.type !== 'detailed') return t;
+        const f = (o as Building).footprint;
+        const ring = f.type === 'polyline' ? lineOutline(f as PolylineFootprint) : f.type === 'polygon' ? f.polygon : null;
+        if (!ring || ring.length < 3) return t;
+        const all = polygonArea(ring);
+        let inA = all;
+        try { inA = polygonClipping.intersection(PQ(ring), PQ(poly0)).reduce((u, pl) => u + pl.reduce((w, rg, k) => w + (k ? -1 : 1) * polygonArea(rg.map(([x, y]) => ({ x, y }))), 0), 0); } catch { inA = all; }
+        return t + inA - 2 * Math.max(0, all - inA);
+      }, 0);
+      polygonBars = (base: ComputeResult): ComputeResult => {
+        const { editedFootprint: _e3, ...barOpts3 } = opts;
+        void _e3;
+        let best = base, bestA = areaIn(base);
+        const officeW = fnIds.some((id) => !!officeSpec(id)?.workplaces);
+        for (const line of compactBars(poly0, [...(officeW ? [18.5] : []), 17, 16.5, 15.5, 14, 13.5, 12.5, 12]).slice(0, 4)) {
+          const r = regenerateBuilding({ ...req, building: { ...b, footprint: line }, blockPlanGenerationParamsList: [{ blockIndex: 0, isStartGable: true, isEndGable: true } as never], options: barOpts3 });
+          if (!r.success || !r.plotraObjects.every((o) => o.type !== 'building' || (o as Building).detailing?.type === 'detailed')) continue;
+          const a = areaIn(r);
+          if (a > bestA * 1.1) { best = { ...r, messages: [{ message: `This outline has no flats; a bar ${line.width} m deep across it gives more planned floor area than abutting two wings at its acute corner.` }, ...(r.messages ?? [])] }; bestA = a; }
+        }
+        return best;
+      };
+    }
     polygonFallback = (): ComputeResult | null => {
       // Linie aus dem Vieleck ließ sich nicht in Abschnitte teilen (z. B. kurzer Steg zwischen zwei versetzten Riegeln): zerlegen
       const dec = decomposePolygon(polyIn, { split: true });
-      return dec && dec.parts.length > 1 ? complexOf(dec) : null;
+      const rd = dec && dec.parts.length > 1 ? complexOf(dec) : null;
+      // Büro/Hotel/Wohnheim (unabhängige Prüfung 16.12.: schmales Siebeneck, ein Teil ohne Grundriss): auch ein Riegel quer durch den
+      // Umriss; es gilt die Lösung mit der größeren geplanten Fläche
+      if (!noDwellings || opts.attach?.length || (rd && rd.plotraObjects.every(planableObj) && !freedResults.has(rd))) return rd;
+      const { editedFootprint: _e2, ...barOpts2 } = opts;
+      void _e2;
+      let best = rd, bestA = rd ? plannedArea(rd) : 0;
+      for (const line of compactBars(polyIn, [17, 16.5, 15.5, 14, 13.5, 12.5, 12, 11, 10, 9.5]).slice(0, 4)) {
+        const r = regenerateBuilding({ ...req, building: { ...b, footprint: line }, blockPlanGenerationParamsList: [{ blockIndex: 0, isStartGable: true, isEndGable: true } as never], options: barOpts2 });
+        if (!r.success) continue;
+        const a = plannedArea(r);
+        if (a > bestA + 1) { best = { ...r, messages: [{ message: `This outline has no flats; a bar ${line.width} m deep across it gives more planned floor area than dividing it into parts.` }, ...(r.messages ?? [])] }; bestA = a; }
+      }
+      return best;
     };
+    // Büro im Skelettbau (Dok. 121): ein rechteckiger Umriss bis 36 m Tiefe ist eine Geschossplatte (Mittelkern, je Seite 10–14 m
+    // Bürotiefe bis zur Fassade) – kein Punkthaus-Fächer, kein Ring/U/Zeilenpaar aus der Wohnlogik
+    if (!conv && noDwellings && fnIds.some((id) => !!officeSpec(id)) && polyIn.length === 4) {
+      const e = [0, 1, 2, 3].map((k) => sub(polyIn[(k + 1) % 4]!, polyIn[k]!));
+      const square = e.every((d, k) => Math.abs(d.x * e[(k + 1) % 4]!.x + d.y * e[(k + 1) % 4]!.y) < 0.02 * Math.hypot(d.x, d.y) * Math.hypot(e[(k + 1) % 4]!.x, e[(k + 1) % 4]!.y));
+      if (square) {
+        const k = Math.hypot(e[0]!.x, e[0]!.y) >= Math.hypot(e[1]!.x, e[1]!.y) ? 1 : 0; // kurze Seite k und k + 2
+        const mid = (i: number) => ({ x: (polyIn[i]!.x + polyIn[(i + 1) % 4]!.x) / 2, y: (polyIn[i]!.y + polyIn[(i + 1) % 4]!.y) / 2 });
+        const w = Math.hypot(e[k]!.x, e[k]!.y);
+        if (w <= 36 + 1e-6) conv = { footprint: { type: 'polyline', points: [mid(k), mid(k + 2)], width: Math.round(w * 100) / 100, alignment: 'center' } as PolylineFootprint, iou: 1 };
+      }
+    }
     if (!conv) {
       // kompakter Umriss (Vieleck, Rundbau, unregelmäßiger Turm): Fächerteilung um einen Mittelkern (Dok. 68 §5.3)
       // vier Wohnungen bevorzugt (Kreuz/Windmühle haben Grundrisse, Nutzer 30.11.2026); passen sie nicht, der Fächer mit 3–6 Wohnungen
       // (noPointHouse: zweite Fassung eines Kopfs am Riegel, ohne Mittelkern)
-      const fan = opts.noPointHouse ? null : fanDivision(fpIn.polygon, mixIn, basicFl, { preferFour: true });
+      // Büro/Hotel/Wohnheim (unabhängige Prüfung 15.12.): die Kreuzteilung plant Wohnungen – kein Punkthaus-Fächer ohne Wohngeschosse
+      const fan = opts.noPointHouse || noDwellings ? null : fanDivision(fpIn.polygon, mixIn, basicFl, { preferFour: true });
       if (fan?.layout) return fanResult(fan);
       // verzweigter Umriss (T, X, Y, Riegel mit Kopfbau): in Teile zerlegen, jedes Teil ein Gebäude des Verbunds (Dok. 69 Schritt 1)
       const dec = fan ? null : decomposePolygon(fpIn.polygon);
-      if (dec && dec.parts.length > 1) return complexOf(dec);
+      // Büro/Hotel/Wohnheim: eine Zerlegung mit Teilen ohne Grundriss nur, wenn weiter unten nichts Besseres entsteht (decLater)
+      let decLater: ComputeResult | null = null;
+      if (dec && dec.parts.length > 1) {
+        const rd = complexOf(dec);
+        if (!noDwellings || opts.attach?.length || (rd.plotraObjects.every(planableObj) && !freedResults.has(rd))) return rd;
+        decLater = rd;
+      }
       // Keil: gestufte Abschnitte (courtyard.taperPieces)
       const tp = taperPieces(fpIn.polygon);
       if (tp) {
@@ -3303,6 +3796,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       void _e0;
       const barOk = (line: PolylineFootprint): boolean =>
         regenerateBuilding({ ...req, building: { ...b, footprint: line }, blockPlanGenerationParamsList: [{ blockIndex: 0, isStartGable: true, isEndGable: true } as never], options: lineOpts }).success;
+      let cutLater: ComputeResult | null = null;
       const cut = decomposePolygon(fpIn.polygon, { cuts: barOk });
       if (cut && cut.parts.length > 1) {
         const rc = complexOf(cut);
@@ -3311,10 +3805,80 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
           const ob = o as Building;
           return ob.detailing?.type === 'detailed' || !!(ob.detailing as { fan?: FanDivision }).fan?.layout || !!(ob.properties as { hub?: boolean } | undefined)?.hub;
         };
-        if (rc.plotraObjects.every(planable))
+        // nachgeplante Teile (freedResults) nur, wenn weiter unten kein Riegel mehr plant (decLater)
+        if (rc.plotraObjects.every(planable) && freedResults.has(rc)) cutLater = { ...rc, messages: [{ message: 'This outline is too large for a point house with four units and too small for a courtyard ring, so it was divided into a bar along one side and the part behind it.' }, ...(rc.messages ?? [])] };
+        else if (rc.plotraObjects.every(planable))
           return { ...rc, messages: [{ message: 'This outline is too large for a point house with four units and too small for a courtyard ring, so it was divided into a bar along one side and the part behind it.' }, ...(rc.messages ?? [])] };
       }
+      if (cutLater && (!decLater || plannedArea(cutLater) > plannedArea(decLater))) decLater = cutLater;
+      // Büro/Beherbergung (Dok. 121 §17): dicker Winkel, T oder U ohne Hof – an den einspringenden Ecken in Vierecke teilen, jedes Teil
+      // mit eigener Typologie (Geschossplatte, Ring mit Lichthof, Riegelpaar)
+      // Hotel/Wohnheim (Dok. 121 §17, Browserprüfung 15.12.: am dicken L standen zwei getrennte 12-m-Riegel): ein durchgehender Flügel
+      // längs der Außenkanten (Winkel, U), der Innenwinkel bleibt Garten
+      const lodgingOnly = fnIds.length > 0 && fnIds.every((id) => id === 'commercial' || !!lodgingSpec(id)) && fnIds.some((id) => !!lodgingSpec(id));
+      if (lodgingOnly && !opts.attach?.length) {
+        for (const d of [13.5, 12.5, 12]) {
+          const pts = outerWing(fpIn.polygon, d);
+          if (!pts) continue;
+          const fp: PolylineFootprint = { type: 'polyline', points: pts, width: d, alignment: 'center' } as PolylineFootprint;
+          const r = regenerateBuilding({ ...req, building: { ...b, footprint: fp }, options: { ...opts, editedFootprint: fp } });
+          const ob = r.success ? (r.plotraObjects.find((o) => o.type === 'building') as Building | undefined) : undefined;
+          if (ob?.detailing?.type === 'detailed') return { ...r, messages: [{ message: 'This outline is too deep for rooms on both sides, so one continuous wing follows its outer edges; the inner corner stays a garden.' }, ...(r.messages ?? [])] };
+        }
+      }
+      if (!opts.attach?.length) {
+        const rp = rectPieces(fpIn.polygon);
+        // Hotel/Wohnheim: mittige, verbundene Flügel je Teil (dickes T: Stamm bis an die Fassade des Querbalkens)
+        if (lodgingOnly && rp && rp.pieces.length > 1) {
+          for (const d of [13.5, 12.5, 12]) {
+            const wings = pieceWings(rp.pieces, d);
+            if (!wings) continue;
+            const parts = wings.map((w) => {
+              const u = norm(sub(w.b, w.a)), nn = { x: -u.y * d / 2, y: u.x * d / 2 };
+              return { kind: 'line' as const, polygon: [add(w.a, nn), add(w.b, nn), sub(w.b, nn), sub(w.a, nn)], line: { type: 'polyline', points: [w.a, w.b], width: d, alignment: 'center', ...(Object.keys(w.joints).length ? { joints: w.joints } : {}), ...(w.covered.length ? { covered: w.covered } : {}) } as PolylineFootprint };
+            });
+            const rc = complexOf({ parts, chords: [], jogs: [], runs: [] });
+            if (rc.plotraObjects.every((o) => o.type !== 'building' || (o as Building).detailing?.type === 'detailed'))
+              return { ...rc, messages: [{ message: `This outline is too deep for rooms on both sides, so it was divided at its inner corners into ${parts.length} connected wings.` }, ...(rc.messages ?? [])] };
+          }
+        }
+        if (rp && rp.pieces.length > 1) {
+          for (const chords of [rp.chords, []]) {
+            const rc = complexOf({ parts: rp.pieces.map((q) => ({ kind: 'fan' as const, polygon: q })), chords, jogs: [], runs: [] });
+            if (rc.plotraObjects.every((o) => o.type !== 'building' || (o as Building).detailing?.type === 'detailed'))
+              return { ...rc, messages: [{ message: `This outline is too deep for one wing, so it was divided at its inner corners into ${rp.pieces.length} parts, each with its own floor plan type.` }, ...(rc.messages ?? [])] };
+          }
+        }
+      }
+      // kleiner Rundbau/Vieleck ohne Wohnungen (Büro, Hotel, Wohnheim): ein Riegel quer durch den Umriss statt der Kreuzteilung
+      if (noDwellings && !opts.attach?.length) {
+        const { editedFootprint: _e1, ...barOpts } = opts;
+        void _e1;
+        let bestBar: ComputeResult | null = null, bestBarA = decLater ? plannedArea(decLater) : 0;
+        // Büro: auch die tiefe Geschossplatte (bis 24 m, Mittelkern) – kompakte Vielecke Ø 24–34 m waren nur zu 60 % geplant
+        const officeOnlyB = fnIds.some((id) => !!officeSpec(id)) && fnIds.every((id) => id === 'commercial' || !!officeSpec(id));
+        for (const line of compactBars(fpIn.polygon, [...(officeOnlyB ? (fnIds.some((id) => !!officeSpec(id)?.workplaces) && Math.abs(polygonArea(fpIn.polygon)) >= 700 ? [18.5] : [24, 22, 20, 18.5]) : []), 17, 16.5, 15.5, 14, 13.5, 12.5, 12, 11, 10, 9.5]).slice(0, 6)) {
+          const r = regenerateBuilding({ ...req, building: { ...b, footprint: line }, blockPlanGenerationParamsList: [{ blockIndex: 0, isStartGable: true, isEndGable: true } as never], options: barOpts });
+          if (!r.success || !r.plotraObjects.every((o) => o.type !== 'building' || (o as Building).detailing?.type === 'detailed')) continue;
+          const a = plannedArea(r);
+          if (a > bestBarA + 1) { bestBarA = a; bestBar = { ...r, messages: [{ message: `This compact outline is too small for a courtyard and has no flats, so it was planned as one bar ${line.width} m deep across it with slanted gables.` }, ...(r.messages ?? [])] }; }
+        }
+        // eingeknickter Umriss (Zufallsprüfung 16.12.2026: Siebeneck 1.300 m², ein Riegel quer durch plante 54 %): auch ein durchgehender
+        // Flügel längs der Außenkanten, wenn er deutlich mehr plant
+        if (!lodgingOnly && bestBarA < 0.75 * Math.abs(polygonArea(fpIn.polygon)))
+          for (const d of [13.5, 12.5, 12]) {
+            const pts = outerWing(fpIn.polygon, d);
+            if (!pts) continue;
+            const fp: PolylineFootprint = { type: 'polyline', points: pts, width: d, alignment: 'center' } as PolylineFootprint;
+            const r = regenerateBuilding({ ...req, building: { ...b, footprint: fp }, options: { ...opts, editedFootprint: fp } });
+            if (!r.success || !r.plotraObjects.every((o) => o.type !== 'building' || (o as Building).detailing?.type === 'detailed')) continue;
+            const a = plannedArea(r);
+            if (a > bestBarA * 1.1) { bestBarA = a; bestBar = { ...r, messages: [{ message: 'This outline is bent inwards and has no flats, so one continuous wing follows its outer edges.' }, ...(r.messages ?? [])] }; }
+          }
+        if (bestBar) return bestBar;
+      }
       if (fan) return fanResult(fan);
+      if (decLater) return decLater;
       return {
         plotraObjects: [b],
         messages: [{ message: 'This outline is not a line building (e.g. point house, polygon or very deep), so it cannot be divided yet. It stays a massing.' }],
@@ -3386,6 +3950,10 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
     !blocksMatchSideWidths(centerline, blocks, widths, width, oldFp?.width ?? width);
   let specs: BlockSpec[] | null;
   let buttSplitAt: ((minTurn: number, maxTurn: number, onlyAt?: V[]) => ComputeResult | null) | null = null;
+  let mitreSplitAt: ((maxDeg?: number) => ComputeResult | null) | null = null;
+  // Hotel, Wohnheim, Büro (Dok. 121, Nutzer 16.12.2026): an stumpfen Knicken Gehrung bis 40° statt Stoß – die Mittelflure beider Flügel
+  // treffen sich auf der Mittellinie und laufen durch; ein Stoß legte zwei Häuser mit getrennten Fluren und Kernen nebeneinander
+  const openUse = (first?.floorFunctionIds ?? []).length > 0 && (first?.floorFunctionIds ?? []).every((id) => !hasDwellings(id) && (!!officeSpec(id) || !!lodgingSpec(id) || id === 'commercial'));
   if (geometryChanged) {
     const p0 = params.get(0);
     const pl = params.get(blocks.length - 1);
@@ -3602,6 +4170,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       return null;
     };
     buttSplitAt = buttSplit;
+    mitreSplitAt = mitreSplit;
     // Eckabschnitt an einem Knick, den die Grundrissplanung nicht rechtwinklig planen und zurückdrehen kann (Nutzer 13.12.2026,
     // gezeichnete Linien: flacher Knick 150°, Dresden – Drehung unter 78° ohne Knotenmodul, host/skew.ts MAX_OBTUSE_SKEW_DEG; die
     // Ecke blieb ohne Grundriss, „Teilstück ohne Treppenkern“): ebenso am Knick auf Gehrung in zwei Flügel teilen
@@ -3628,16 +4197,16 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
     });
     if (acuteCorner) {
       const bs = buttSplit(90 + ACUTE_CORNER_MAX_DEV_DEG, 90 + FLAT_CORNER_MITRE_MAX_DEG);
-      if (bs) return bs;
+      if (bs) return polygonBars ? polygonBars(bs) : bs;
     }
     if (!specs) {
       const fb = polygonFallback?.();
       if (fb) return fb;
-      const ms = mitreSplit();
+      const ms = mitreSplit(openUse ? OPEN_USE_MITRE_MAX_DEG : undefined);
       if (ms) return ms;
       // kein Eckabschnitt hat Platz (kurze Schenkel, Z): Stoß an einem Knick, rechtwinklig bis spitz
       const bs = buttSplit(180 - FLAT_CORNER_MAX_TURN_DEG - 24, 90 + FLAT_CORNER_MITRE_MAX_DEG);
-      if (bs) return bs;
+      if (bs) return polygonBars ? polygonBars(bs) : bs;
       return { plotraObjects: [b], messages: [{ message: 'The building is too short for a block plan.' }], success: false };
     }
     // schräge Fuge: Gehrung am ersten/letzten Abschnitt (Übergangsfeld, mitre.ts)
@@ -3775,7 +4344,11 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
     const bad = badCorners(out);
     if (bad.length) {
       const bs = buttSplitAt(180 - FLAT_CORNER_MAX_TURN_DEG - 24, 90 + FLAT_CORNER_MITRE_MAX_DEG, bad);
-      if (bs && bs.plotraObjects.every((o) => o.type !== 'building' || !badCorners(o as Building).length)) return bs;
+      if (bs && bs.plotraObjects.every((o) => o.type !== 'building' || !badCorners(o as Building).length)) {
+        // Hotel, Wohnheim, Büro: statt des Stoßes Gehrung mit durchlaufendem Mittelflur, wo sie geht
+        const ms = openUse ? mitreSplitAt?.(OPEN_USE_MITRE_MAX_DEG) : null;
+        return ms ?? (polygonBars ? polygonBars(bs) : bs);
+      }
     }
   }
   const result: ComputeResult = { plotraObjects: [out], messages: [], success: true };
@@ -4018,4 +4591,29 @@ function resplitChain(chain: BlockSpec[], covered: readonly { a: V; b: V }[], wi
       ...(Object.keys(mitre).length ? { mitre } : {}),
     };
   });
+}
+
+/** Befunde Beherbergung als Generator-Meldungen (Dok. 121 N1), je Art einmal mit dem schlechtesten Wert */
+export function lodgingMessages(buildings: Parameters<typeof lodgingFindings>[0]): { message: string }[] {
+  const fs = lodgingFindings(buildings);
+  const worst = (k: string, pick: (a: number, b: number) => number) => fs.filter((f) => f.kind === k).reduce<number | null>((m, f) => (m === null ? f.value : pick(m, f.value)), null);
+  const out: { message: string }[] = [];
+  const bf = worst('bf', Math.min);
+  if (bf !== null) out.push({ message: `Lodging: only ${Math.round(bf * 100)} % barrier-free rooms on a floor (at least 10 %).` });
+  const st = worst('stich', Math.max);
+  if (st !== null) out.push({ message: `Lodging: dead-end corridor of ${Math.round(st)} m to a room door (at most 15 m, MBeVO § 6).` });
+  const ro = worst('route', Math.max);
+  if (ro !== null) out.push({ message: `Lodging: escape route of ${Math.round(ro)} m to the next stair (at most 35 m).` });
+  const be = worst('stairs', Math.max);
+  if (be !== null) out.push({ message: `Lodging: ${Math.round(be)} guest beds with only one stair direction – above 60 beds a second structural escape route is needed.` });
+  const h60 = worst('hh60', Math.max);
+  if (h60 !== null) out.push({ message: `High-rise of ${Math.round(h60)} m: above 60 m every floor needs two safety stairwells (MHHR 4.2.1).` });
+  const ofs = officeFindings(buildings);
+  const oh60 = ofs.filter((f) => f.kind === 'hh60').reduce<number | null>((m, f) => Math.max(m ?? 0, f.value), null);
+  if (oh60 !== null && h60 === null) out.push({ message: `High-rise of ${Math.round(oh60)} m: above 60 m every floor needs two safety stairwells (MHHR 4.2.1).` });
+  const oro = ofs.filter((f) => f.kind === 'route').reduce<number | null>((m, f) => Math.max(m ?? 0, f.value), null);
+  if (oro !== null) out.push({ message: `Office: escape route of ${Math.round(oro)} m to the next stair (at most 35 m).` });
+  const nc = ofs.filter((f) => f.kind === 'corridor').reduce((s, f) => s + f.value, 0);
+  if (nc > 0) out.push({ message: `Office: ${nc} tenant unit(s) without direct access to a stair need a protected corridor.` });
+  return out;
 }

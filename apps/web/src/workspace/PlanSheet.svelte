@@ -49,7 +49,9 @@
   import { overviewFrameRings, sheetFrame } from '../lib/workspace/sheetFrame';
   import { EG_BLOCK, groundPlansOf, isGroundBlock, upperCoreOp } from '../lib/workspace/groundFloorModel';
   import { isBasementBlock } from '../lib/workspace/basementModel';
-  import { STAFFEL_BLOCK, isStaffelBlock } from '../lib/workspace/groundBlock';
+  import { STAFFEL_BLOCK, isOfficeBlock, isStaffelBlock, officeSourceBlock } from '../lib/workspace/groundBlock';
+  import { officePlansOf } from '../lib/workspace/officeFloorModel';
+  import { programPlanOf } from '../lib/program/programPlan';
   import { garageOwner, ugPlansOf } from '../lib/workspace/planSpots.svelte';
   import { floorName } from '../lib/workspace/floorName';
   import { blockFloors } from '../lib/scene/facade3d';
@@ -221,12 +223,14 @@
       const busy = detailedPlans.running(b.id);
       const g = plan.floor === 0 && !busy && !eg ? groundPlansOf(b, ws.objects, effectivePlans(b)) : null;
       // EG eines Hauses ohne Wohnungen im EG (Gewerbe): immer das EG, nie das Obergeschoss (Browserprüfung 11.12.2026)
-      const f = fl.includes(plan.floor) || g || eg ? plan.floor : (fl[Math.min(1, fl.length - 1)] ?? 0);
+      // Bürogeschoss (Dok. 121 N3) wie im Einzelhaus
+      const o = !g && !eg && !busy ? officePlansOf(b, plan.floor, programPlanOf(ws.objects), ws.objects) : null;
+      const f = fl.includes(plan.floor) || g || eg || o ? plan.floor : (fl[Math.min(1, fl.length - 1)] ?? 0);
       const tf = houseTf(b);
       const hf = extractFloor(b, f, busy ? ws.divisionMeshes.get(b.id) : null);
       // EG mit Gewerbe wie im Einzelhaus (Nutzer 10.12.2026: „Bei Alle Häuser sehe ich das Obergeschoss statt Erdgeschoss“); während
       // der Berechnung die vorläufigen Grundrisse wie im Einzelhaus, auch wenn das EG selbst keine Wohnungen hat
-      const det = eg ? [] : g ? groundItems(b.id, g.variants) : busy ? detailedPlans.previews(b) : !hf || !hf.units.length ? [] : plansOnFloor(b, f);
+      const det = eg ? [] : g ? groundItems(b.id, g.variants) : o ? groundItems(b.id, o) : busy ? detailedPlans.previews(b) : !hf || !hf.units.length ? [] : plansOnFloor(b, f);
       return { b, fp: hf, tf, det, busy, eg, gp: g?.gp ?? null, done: new Set(det.map((x) => x.blockIndex)) };
     });
   });
@@ -284,7 +288,11 @@
    * dem EG-Plan im Rahmen des Regelgeschosses (groundFloorModel.ts), Abschnittsnummer EG_BLOCK + Abschnitt
    */
   const ground = $derived.by(() => {
-    if (!building || plan.floor > 0 || calculating) return null;
+    if (!building || calculating) return null;
+    // Bürogeschoss (Dok. 121 N3): Zellen, Open Space und Nebenräume aus dem Zonenplan als bearbeitbarer Grundriss je Abschnitt
+    const office = plan.floor >= 0 && !(plan.floor === 0 && groundPlansOf(building, ws.objects, effectivePlans(building))) ? officePlansOf(building, plan.floor, programPlanOf(ws.objects), ws.objects) : null;
+    if (office) return { gp: null, lv: null, owner: null, office: true, plans: groundItems(building.id, office) };
+    if (plan.floor > 0) return null;
     if (plan.floor < 0) {
       // UG (basementModel.ts, Nutzer 10.12.2026): 1. UG als Grundriss; Stellplätze und Rampe zeichnet das Blatt zusätzlich
       // gemeinsame Tiefgarage: die Stellplätze führt das erste Haus über ihr, hier nur gezeichnet (planSpots.svelte.ts)
@@ -296,6 +304,8 @@
   });
   /** UG-Ebene: Rampe (nicht bearbeitbar) */
   const groundLv = $derived(ground?.lv ?? null);
+  /** Bürogeschoss: Katalog mit Büromöbeln statt Wohnmöbeln */
+  const groundOffice = $derived(!!(ground && 'office' in ground && ground.office));
   /** UG in einer gemeinsamen Tiefgarage: Haus, das die Stellplätze führt (sonst null) */
   const spotOwner = $derived(ground?.owner ?? null);
   const groundPlans = $derived(ground?.plans ?? null);
@@ -326,7 +336,7 @@
     return { gp: { ...groundGp, blocks }, plans: pl, wallT: wallOf(pl) };
   });
   /** Abschnitt des Gebäudes zu einer Abschnittsnummer des Editors (EG: EG_BLOCK + Abschnitt) */
-  const srcBlock = (bi: number) => (isStaffelBlock(bi) ? bi - STAFFEL_BLOCK : isBasementBlock(bi) ? -1 : isGroundBlock(bi) ? bi - EG_BLOCK : bi);
+  const srcBlock = (bi: number) => (isOfficeBlock(bi) ? officeSourceBlock(bi) : isStaffelBlock(bi) ? bi - STAFFEL_BLOCK : isBasementBlock(bi) ? -1 : isGroundBlock(bi) ? bi - EG_BLOCK : bi);
   /** während der Berechnung: fertige Abschnitte + vorläufig beste Variante der laufenden; danach die gewählten */
   const regular = $derived(!hasUnits || !building ? [] : calculating ? detailedPlans.previews(building) : plansOnFloor(building, plan.floor, false).map((x) => ({ blockIndex: x.blockIndex, plan: x.plan, variant: x.base, frozenOnly: x.frozenOnly })));
   // EG: Abschnitte ohne Gewerbe (Wohnungen im EG) zeigen den Regelgrundriss wie bisher – sonst stünde dort nur die Vorschau der
@@ -569,7 +579,15 @@
   // UG (Tiefgarage): Nebenräume der Garage statt Wohnräume (Nutzer 13.12.2026: „bei Neuabtrennungen sollten keine Raumarten von
   // Wohnnutzungen erscheinen sondern Nebenräume der Tiefgarage“)
   const UG_TYPES: [string, string][] = [['NEBENRAUM', 'Room type · ancillary room'], ['KELLER', 'Room type · cellar'], ['KELLERABTEIL', 'Room type · cellar compartment'], ['FAHRRAD', 'Room type · bicycle room'], ['MUELL', 'Room type · waste room'], ['TECHNIK', 'Room type · technical room'], ['HEIZUNG', 'Room type · heating room'], ['HAUSANSCHLUSS', 'Room type · service connection'], ['FLUR', 'Room type · corridor'], ['GARAGE', 'Room type · parking garage'], ['SONSTIGES', 'Room type · other']];
-  const ROOM_TYPES = $derived(groundLv ? UG_TYPES : RES_TYPES);
+  // Büro und Beherbergung (Dok. 121, 15.12.2026): Raumarten der Nutzung statt Wohnräumen
+  const OFFICE_TYPES: [string, string][] = [['BUERO', 'Room type · office'], ['BESPRECHUNG', 'Room type · meeting room'], ['KOMBIZONE', 'Room type · combi zone'], ['TEEKUECHE', 'Room type · tea kitchen'], ['COPY', 'Room type · copy room'], ['FOYER', 'Room type · foyer'], ['WC', 'Room type · WC'], ['FLUR', 'Room type · corridor'], ['NEBENRAUM', 'Room type · ancillary room'], ['ABSTELL', 'Room type · storage']];
+  const LODGING_TYPES: [string, string][] = [['GASTZIMMER', 'Room type · guest room'], ['ZIMMER', 'Room type · student room'], ['BAD', 'Room type · bathroom'], ['WOHNKUECHE', 'Room type · common room'], ['ESSEN', 'Room type · breakfast room'], ['FOYER', 'Room type · foyer'], ['TEEKUECHE', 'Room type · tea kitchen'], ['WC', 'Room type · WC'], ['FLUR', 'Room type · corridor'], ['NEBENRAUM', 'Room type · ancillary room'], ['ABSTELL', 'Room type · storage']];
+  const floorUse = $derived.by(() => {
+    if (!shown.some((x) => isOfficeBlock(x.blockIndex))) return null;
+    const fn = (building?.detailing as { floors?: { functionId?: string }[] } | undefined)?.floors?.[plan.floor]?.functionId ?? '';
+    return /hotel|student|dorm|lodging/i.test(fn) ? 'lodging' : 'office';
+  });
+  const ROOM_TYPES = $derived(groundLv ? UG_TYPES : floorUse === 'lodging' ? LODGING_TYPES : floorUse === 'office' ? OFFICE_TYPES : RES_TYPES);
   const MOD_KEY = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl';
   const ISSUE_TEXT: Record<string, string> = { 'MOEBEL-AUSSERHALB': 'The furniture extends beyond its room.', 'TUER-PFEILER': 'No pier is left between the door and the next opening.', 'TUER-AUSSERHALB': 'The door is too close to the end of the wall.', 'RAUM-ZUGANG': 'The room cannot be reached from the apartment door.', 'RAUM-DURCHGANG': 'The room can only be reached through another room.', 'FENSTER-PFEILER': 'No pier is left between the window and the next opening.', 'FENSTER-AUSSERHALB': 'The window is too close to the end of the wall or to a wall.', 'RAUM-FENSTER': 'The habitable room has no window.', 'RAUM-BELICHTUNG': 'The window area is less than one eighth of the floor area.', 'FENSTER-GALERIE': 'A bedroom window faces the access gallery.', 'RAUM-RETTUNGSFENSTER': 'The apartment no longer has a rescue window of the required size.' };
   function startEditing() {
@@ -1435,7 +1453,7 @@
   }
   /** Beschriftung eines Ziels in der Leiste */
   /** Möbel nach Art (Begründung einer Konfliktlage) */
-  const FURNITURE_NAME: Record<string, string> = { 'bett-doppel': 'Double bed', 'bett-einzel': 'Single bed', kleiderschrank: 'Wardrobe', einbauschrank: 'Built-in cupboard', schreibtisch: 'Desk', esstisch: 'Dining table', stuhl: 'Chair', sofa: 'Sofa', sessel: 'Armchair', couchtisch: 'Coffee table', kuechenzeile: 'Kitchen run', kochinsel: 'Kitchen island', wc: 'WC', waschtisch: 'Washbasin', handwaschbecken: 'Hand basin', dusche: 'Shower', badewanne: 'Bathtub', waschmaschine: 'Washing machine' };
+  const FURNITURE_NAME: Record<string, string> = { 'bett-doppel': 'Double bed', 'bett-einzel': 'Single bed', kleiderschrank: 'Wardrobe', einbauschrank: 'Built-in cupboard', schreibtisch: 'Desk', esstisch: 'Dining table', stuhl: 'Chair', sofa: 'Sofa', sessel: 'Armchair', couchtisch: 'Coffee table', kuechenzeile: 'Kitchen run', kochinsel: 'Kitchen island', wc: 'WC', waschtisch: 'Washbasin', handwaschbecken: 'Hand basin', dusche: 'Shower', badewanne: 'Bathtub', waschmaschine: 'Washing machine', urinal: 'Urinal', kopierer: 'Copier', fokusbox: 'Focus booth', stehtisch: 'Standing table', konferenztisch: 'Conference table', regal: 'Shelf', sideboard: 'Sideboard', sitzgruppe: 'Seating group', bartresen: 'Bar counter' };
   const furnitureName = (type: string): string => t(FURNITURE_NAME[type] ?? 'Furniture');
   /** Begründung einer Konfliktlage: das erste Möbel (der schwerste Grund), weitere als Zahl */
   function conflictText(c: RoomMoveCand, part: FpModel, units: FpUnit[]): string | null {
@@ -3725,7 +3743,7 @@
             <span class="hint" title={t('Drag along the facade to move the window. Del removes it.')}>{t('Drag along the facade to move the window. Del removes it.')}</span>
           {:else if sel?.kind === 'wall'}
             {@const nMulti = multiIds(sel.blockIndex).length}
-            <span class="wall-label">{nMulti > 1 ? t('{n} walls selected', { n: nMulti }) : sel.wall.kind === 'trenn' ? (groundLv || groundGp ? t('Partition wall') : t('Party wall')) : sel.wall.kind === 'kern' ? t('Stairwell wall') : sel.wall.kind === 'schacht' ? t('Shaft wall') : sel.wall.kind === 'virtuell' ? t('Open room boundary') : t('Interior wall')}</span>
+            <span class="wall-label">{nMulti > 1 ? t('{n} walls selected', { n: nMulti }) : sel.wall.kind === 'trenn' ? (groundLv || groundGp || floorUse ? t('Partition wall') : t('Party wall')) : sel.wall.kind === 'kern' ? t('Stairwell wall') : sel.wall.kind === 'schacht' ? t('Shaft wall') : sel.wall.kind === 'virtuell' ? t('Open room boundary') : t('Interior wall')}</span>
             {#if !groundLv && !groundGp && (sel.wall.kind === 'trenn' || sel.wall.kind === 'kern')}<span class="division" title={t('Moving this wall changes the floor areas of both units and the key figures.')}>{t('Changes the unit division')}</span>{/if}
             {#if sel.wall.kind === 'kern'}<span use:tooltip={t('Stair, landing, lift and all core walls move together; the room depth next to it or the arrow keys move the whole core.')}><Checkbox bind:checked={coreMode} label={t('Whole stairwell')} /></span>{/if}
             {#if sel.removable}<IconButton size="small" icon="trash" label={t('Delete wall')} description={t('Del key')} placement="bottom" onclick={removeWallSel} />{/if}
@@ -3795,7 +3813,7 @@
               {/key}
             {/if}
             {#key `${sel.id}:${activeEntry?.ops.length ?? 0}`}
-              <div class="sel" use:tooltip={t('Add furniture …')}><Select stretch size="small" ariaLabel={t('Add furniture …')} value="" placeholder={t('Add furniture …')} options={catalogFor(!!groundLv).map((o) => ({ value: o.key, label: entryName(o) }))} onchange={(v) => addFurniture(v)} /></div>
+              <div class="sel" use:tooltip={t('Add furniture …')}><Select stretch size="small" ariaLabel={t('Add furniture …')} value="" placeholder={t('Add furniture …')} options={catalogFor(!!groundLv, groundOffice).map((o) => ({ value: o.key, label: entryName(o) }))} onchange={(v) => addFurniture(v)} /></div>
             {/key}
           {:else if lockNote}
             <span class="hint lock" role="status" title={t(LOCK_TEXT[lockNote])}>{t(LOCK_TEXT[lockNote])}</span>
@@ -3814,7 +3832,7 @@
           {#if activeEntry && (activeEntry.ops.length || activeEntry.revision > 0)}<IconButton size="small" icon="eraser" label={t('Reset edits')} placement="bottom" onclick={resetEdits} />{/if}
           <Button variant="primary" size="small" onclick={stopEditing}>{t('Done')}</Button>
         </div>
-        <PlanEditFindings buildingId={building.id} blocks={shown.map((x) => x.blockIndex)} />
+        <PlanEditFindings buildingId={building.id} blocks={shown.map((x) => x.blockIndex)} nonResidential={!!floorUse} />
         </div>
       {/if}
       {#if editing && dim}

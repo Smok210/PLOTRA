@@ -271,13 +271,16 @@
 
 <!-- Kern: Treppe, Aufzug, Rettungsweg im Hochhauskern (Dok. 81: Sicherheitstreppenraum und Vorräume abgesetzt), Türöffnungen, Schächte, Beschriftung – PlanCoreShapes, wie im EG -->
 
+<!-- Grundfläche weiß für alle Abschnitte zuerst: sonst deckt die Grundfläche eines späteren Abschnitts die Wände und Räume der früheren
+     ab (weiße Flächen im Bürogrundriss, Nutzer 14.12.2026) – Tür- und Fensteröffnungen in den Wänden zeigen Weiß, nicht die Wohnungsfarbe -->
+{#each items as { blockIndex, variant: v } (blockIndex)}
+  {#if v.drawing?.length && v.outline.length >= 3}<path d={d(v.outline)} fill={PAL.white} stroke="none" pointer-events="none" />{/if}
+{/each}
 {#each items as { blockIndex, variant: v }, itemIndex (blockIndex)}
   {@const M = models[itemIndex]}
   {@const sf = selIn(blockIndex)}
   {@const sl = lineIn(blockIndex)}
   <g class="detailed" data-fp-lock={editing && rectified[itemIndex] ? 'stage3' : undefined}>
-    <!-- Grundfläche weiß: Tür- und Fensteröffnungen in den Wänden zeigen Weiß, nicht die Wohnungsfarbe -->
-    {#if v.drawing?.length}<path d={d(v.outline)} fill={PAL.white} stroke="none" />{/if}
     <!-- Wohnungen (Fläche, Klick zur Auswahl) -->
     {#each v.units as u (u.index)}
       {@const key = unitKey(blockIndex, u.index)}
@@ -326,6 +329,8 @@
       {#each M.fills ?? [] as f, i (i)}<path d={f.map(d).join(' ')} fill={PAL.white} fill-rule="evenodd" stroke="none" pointer-events="none" />{/each}
       {#each M.walls as w, i (i)}<path data-fp={w.id} data-fp-lock={pieceLock(w.kind)} d={d(w.ring)} fill={PAL.white} stroke="none" />{/each}
       {#each M.extraWalls as x, i (i)}<path data-fp={x.e} data-fp-lock={extraLock(itemIndex, x.e)} d={d(x.p)} fill={PAL.white} stroke="none" />{/each}
+      <!-- Stützen des Skelettbaus (Büro, Dok. 121): dunkle Quadrate über den Wänden -->
+      {#each v.columns ?? [] as c, i (i)}<path d={d(c)} fill={WALL_STROKE} stroke="none" pointer-events="none" />{/each}
       {#if editing}
         <!-- Innenwände greifbar (Dok. 52 E2a); Türen und Fenster liegen darüber und bleiben greifbar -->
         {#each wallHits[itemIndex] ?? [] as w (w.id)}

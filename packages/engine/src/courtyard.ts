@@ -36,19 +36,55 @@ function simplify(P: V[], n: number): V[] {
 }
 
 /** Ring-Mittellinie (geschlossen, erster Punkt am Ende wiederholt) und Tiefe, oder null, wenn kein Hof von COURT_MIN entsteht */
-export function courtyardRing(poly: V[]): PolylineFootprint | null {
-  let P = ensureCCW(poly);
-  // kurze Kanten (Rundbau) zusammenfassen
-  if (P.length > MAX_VERTICES) P = simplify(P, MAX_VERTICES);
-  for (const d of DEPTHS) {
-    // Hof: Umriss um d nach innen; mindestens COURT_MIN breit (um weitere COURT_MIN/2 versetzt besteht er noch)
+export function courtyardRing(poly: V[], o: { courtMin?: number; depths?: readonly number[] } = {}): PolylineFootprint | null {
+  const P0 = ensureCCW(poly);
+  // kurze Kanten (Rundbau) zusammenfassen; Rundbau (Dok. 121 §17, 15.12.2026): Visvalingam lässt bei 24 Ecken ungleiche Schenkel
+  // (< MIN_LEG) stehen – zweite Fassung mit gleichmäßig über den Umfang verteilten Ecken (regelmäßiges Achteck/Sechseck)
+  const variants = P0.length > MAX_VERTICES ? [simplify(P0, MAX_VERTICES), ...[MAX_VERTICES, 6].map((n) => evenly(P0, n))] : [P0];
+  for (const P of variants) {
+    const r = ringOf(P, o);
+    if (r) return r;
+  }
+  // frei gezeichnetes Vieleck mit einer kurzen Kante (Zufallsprüfung 16.12.2026: 8,2-m-Kante am 50-m-Achteck, Ringglied unter MIN_LEG –
+  // statt Ring ein Riegel mit 47 % Planfläche): die Ecke mit der kleinsten Flächenwirkung weglassen, solange die Fläche um höchstens
+  // 4 % abweicht
+  const A0 = Math.abs(polygonArea(P0));
+  for (let n = Math.min(P0.length - 1, MAX_VERTICES); n >= 5; n--) {
+    const S = simplify(P0, n);
+    if (Math.abs(Math.abs(polygonArea(S)) - A0) > 0.04 * A0) break;
+    const r = ringOf(S, o);
+    if (r) return r;
+  }
+  return null;
+}
+
+/** n Ecken des Umrisses, gleichmäßig über den Umfang verteilt (je Abschnitt die Ecke, die dem Sollpunkt am nächsten liegt) */
+function evenly(P: V[], n: number): V[] {
+  const cum = [0];
+  for (let i = 0; i < P.length; i++) cum.push(cum[i]! + dist(P[i]!, P[(i + 1) % P.length]!));
+  const L = cum[P.length]!;
+  const out: number[] = [];
+  for (let k = 0; k < n; k++) {
+    const t = (k * L) / n;
+    let best = 0;
+    for (let i = 0; i < P.length; i++) if (Math.abs(cum[i]! - t) < Math.abs(cum[best]! - t)) best = i;
+    if (!out.includes(best)) out.push(best);
+  }
+  return out.sort((a, b) => a - b).map((i) => P[i]!);
+}
+
+function ringOf(P: V[], o: { courtMin?: number; depths?: readonly number[] }): PolylineFootprint | null {
+  // Büro (Dok. 121, Lichthof 12–24 m): breiterer Hof; Mindesttiefe 11 m bleibt
+  const courtMin = o.courtMin ?? COURT_MIN;
+  for (const d of o.depths ?? DEPTHS) {
+    // Hof: Umriss um d nach innen; mindestens courtMin breit (um weitere courtMin/2 versetzt besteht er noch)
     const court = insetPolygon(P, d);
-    if (!court || court.polygon.length < 3 || !insetPolygon(court.polygon, COURT_MIN / 2)) continue;
+    if (!court || court.polygon.length < 3 || !insetPolygon(court.polygon, courtMin / 2)) continue;
     const mid = insetPolygon(P, d / 2);
     if (!mid || mid.polygon.length < 3) continue;
     const C = mid.polygon;
     if (C.some((p, i) => dist(p, C[(i + 1) % C.length]!) < MIN_LEG)) continue;
-    if (polygonArea(court.polygon) < COURT_MIN * COURT_MIN) continue;
+    if (polygonArea(court.polygon) < courtMin * courtMin) continue;
     const pts = [...C, C[0]!].map((p) => ({ x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000 }));
     return { type: 'polyline', points: pts, width: d, alignment: 'center' };
   }
@@ -82,7 +118,11 @@ export function courtyardU(poly: V[]): PolylineFootprint[] {
       // Hofbreite: Abstand der Flügel-Innenseiten
       if (dist(b, c) - d < COURT_MIN) continue;
       const pts = [a2, b, c, e2].map((p) => ({ x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000 }));
-      out.push({ fp: { type: 'polyline', points: pts, width: d, alignment: 'center' }, score: -legs.reduce((x, y) => x + y, 0) });
+      const fp: PolylineFootprint = { type: 'polyline', points: pts, width: d, alignment: 'center' };
+      // ganz im Umriss (vierte Paritätsprüfung 16.12.2026: am Keil-Trapez ragte das verlängerte Ende des schrägen Schenkels 26 m² über
+      // die Fassade)
+      if (lineOutline(fp).some((p) => !nearInside(p, Q, 0.3))) continue;
+      out.push({ fp, score: -legs.reduce((x, y) => x + y, 0) });
     }
   }
   return out.sort((x, y) => x.score - y.score).map((x) => x.fp);
@@ -300,4 +340,208 @@ export function triangleCut(poly: V[]): { bar: { polygon: V[]; line: PolylineFoo
     return { bar: { polygon: bar, line: { ...l.footprint, covered: [{ a: on[0]!, b: on[1]! }] } }, tip };
   }
   return null;
+}
+
+/**
+ * Dicke Winkel-, T- und U-Formen (Dok. 121 §17, Büro/Hotel auf selbstgezeichneten Baukörpern): an einer einspringenden Ecke entlang
+ * einer anliegenden Kante quer durch den Umriss schneiden, bis jedes Teil ein Viereck ist – jedes Teil bekommt danach seine eigene
+ * Typologie (Geschossplatte, Ring mit Lichthof, Riegelpaar). Bevorzugt der Schnitt mit dem größten kleinsten Teil. null: konvex oder
+ * nicht in höchstens `maxParts` Vierecke teilbar.
+ */
+export function rectPieces(poly: V[], maxParts = 4): { pieces: V[][]; chords: { a: V; b: V }[] } | null {
+  const P = cleanPolygon(ensureCCW(poly));
+  const n = P.length;
+  if (n <= 4) return n === 4 ? { pieces: [P], chords: [] } : null;
+  if (maxParts < 2) return null;
+  const cross = (a: V, b: V, c: V) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  let best: { pieces: V[][]; chords: { a: V; b: V }[]; score: number } | null = null;
+  for (let i = 0; i < n; i++) {
+    const a = P[(i - 1 + n) % n]!, r = P[i]!, c = P[(i + 1) % n]!;
+    if (cross(a, r, c) >= -1e-6) continue; // nur einspringende Ecken
+    for (const d of [norm(sub(r, a)), norm(sub(r, c))]) {
+      // Halbebenen links/rechts der Schnittgeraden durch r in Richtung d (großes Viereck als konvexer Clip)
+      const BIG = 1e4;
+      const nrm = { x: -d.y, y: d.x };
+      const half = (sgn: number): V[] => {
+        const o = add(r, mul(nrm, sgn * 1e-9));
+        const q = [add(o, mul(d, -BIG)), add(o, mul(d, BIG)), add(add(o, mul(d, BIG)), mul(nrm, sgn * BIG)), add(add(o, mul(d, -BIG)), mul(nrm, sgn * BIG))];
+        return ensureCCW(q);
+      };
+      const parts = [half(1), half(-1)].map((h) => cleanPolygon(clipPolygon(P, h))).filter((q) => q.length >= 3 && polygonArea(q) > 1);
+      if (parts.length !== 2) continue;
+      const subs = parts.map((q) => rectPieces(q, maxParts - 1));
+      if (subs.some((x) => !x)) continue;
+      const pieces = subs.flatMap((x) => x!.pieces);
+      if (pieces.length > maxParts) continue;
+      // Sehne: Schnitt der Geraden mit dem Umriss (gemeinsame Kante beider Teile)
+      const on = parts[0]!.filter((p) => Math.abs(dot(sub(p, r), nrm)) < 0.01);
+      if (on.length < 2) continue;
+      const ts = on.map((p) => dot(sub(p, r), d));
+      const chord = { a: add(r, mul(d, Math.min(...ts))), b: add(r, mul(d, Math.max(...ts))) };
+      const score = Math.min(...pieces.map((q) => Math.min(...q.map((p, k) => dist(p, q[(k + 1) % q.length]!))))) - pieces.length;
+      if (!best || score > best.score) best = { pieces, chords: [chord, ...subs.flatMap((x) => x!.chords)], score };
+    }
+  }
+  return best ? { pieces: best.pieces, chords: best.chords } : null;
+}
+
+/**
+ * Flügel entlang der Außenkanten (Dok. 121 §17, Hotel/Wohnheim auf dickem L/U): ist jede Kante, die nicht auf der konvexen Hülle liegt,
+ * eine Kante an einer einspringenden Ecke und bilden die Hüllkanten genau einen zusammenhängenden Lauf, wird der Baukörper ein
+ * durchgehender Flügel der Tiefe d längs dieses Laufs (Winkel bzw. U mit Garten im Innenwinkel) – statt getrennter Riegel je Teilstück.
+ * Liefert die Mittellinie (offen) oder null.
+ */
+export function outerWing(poly: V[], d: number): V[] | null {
+  const P = cleanPolygon(ensureCCW(poly));
+  const n = P.length;
+  if (n < 6) return null;
+  const cross = (a: V, b: V, c: V) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  const reflex = P.map((r, i) => cross(P[(i - 1 + n) % n]!, r, P[(i + 1) % n]!) < -1e-6);
+  if (!reflex.some(Boolean)) return null;
+  // Kante i (P[i] → P[i+1]) liegt auf der Hülle, wenn alle Punkte links davon liegen
+  const onHull = P.map((a, i) => { const b = P[(i + 1) % n]!; return P.every((q) => cross(a, b, q) >= -1e-6); });
+  for (let i = 0; i < n; i++) if (!onHull[i] && !reflex[i] && !reflex[(i + 1) % n]) return null;
+  // genau ein Lauf von Hüllkanten
+  const starts = P.map((_, i) => onHull[i] && !onHull[(i - 1 + n) % n]).map((x, i) => (x ? i : -1)).filter((i) => i >= 0);
+  if (starts.length !== 1) return null;
+  const s0 = starts[0]!;
+  const chain: number[] = [];
+  for (let k = 0; k < n && onHull[(s0 + k) % n]; k++) chain.push((s0 + k) % n);
+  if (chain.length < 2) return null;
+  const h = d / 2;
+  const inN = (i: number): V => { const a = P[i]!, b = P[(i + 1) % n]!; const t = norm(sub(b, a)); return { x: -t.y, y: t.x }; };
+  const pts: V[] = [add(P[chain[0]!]!, mul(inN(chain[0]!), h))];
+  for (let k = 0; k + 1 < chain.length; k++) {
+    const i = chain[k]!, j = chain[k + 1]!;
+    const a = add(P[i]!, mul(inN(i), h)), da = sub(P[(i + 1) % n]!, P[i]!);
+    const b = add(P[j]!, mul(inN(j), h)), db = sub(P[(j + 1) % n]!, P[j]!);
+    const den = da.x * db.y - da.y * db.x;
+    if (Math.abs(den) < 1e-9) return null;
+    const t = ((b.x - a.x) * db.y - (b.y - a.y) * db.x) / den;
+    pts.push(add(a, mul(da, t)));
+  }
+  const last = chain[chain.length - 1]!;
+  pts.push(add(P[(last + 1) % n]!, mul(inN(last), h)));
+  // jeder Schenkel braucht Länge für Zimmer
+  for (let k = 0; k + 1 < pts.length; k++) if (dist(pts[k]!, pts[k + 1]!) < 8) return null;
+  return pts.map((q) => ({ x: Math.round(q.x * 1000) / 1000, y: Math.round(q.y * 1000) / 1000 }));
+}
+
+/**
+ * Mittige Flügel in den Vierecken einer Teilung (Dok. 121 §17, Hotel/Wohnheim am dicken T): je Teil eine Mittellinie längs der langen
+ * Seite (Tiefe d); stößt ein Teil quer an ein anderes, wird seine Linie bis an dessen Flügelfassade verlängert – die Flügel bleiben
+ * verbunden, statt durch den Rest der Tiefe getrennt. null, wenn ein Teil kein Rechteck oder schmaler als d ist.
+ */
+export function pieceWings(pieces: V[][], d: number): { a: V; b: V; joints: { start?: number; end?: number }; covered: { a: V; b: V }[] }[] | null {
+  const lines: { a: V; b: V; u: V; c: V; joints: { start?: number; end?: number }; covered: { a: V; b: V }[] }[] = [];
+  for (const q of pieces) {
+    if (q.length !== 4) return null;
+    const e0 = sub(q[1]!, q[0]!), e1 = sub(q[2]!, q[1]!);
+    if (Math.abs(dot(norm(e0), norm(e1))) > 0.02) return null;
+    const [L, W, u] = Math.hypot(e0.x, e0.y) >= Math.hypot(e1.x, e1.y) ? [Math.hypot(e0.x, e0.y), Math.hypot(e1.x, e1.y), norm(e0)] : [Math.hypot(e1.x, e1.y), Math.hypot(e0.x, e0.y), norm(e1)];
+    if (W < d - 0.01) return null;
+    const c = mul(add(add(q[0]!, q[1]!), add(q[2]!, q[3]!)), 0.25);
+    lines.push({ a: add(c, mul(u, -L / 2)), b: add(c, mul(u, L / 2)), u, c, joints: {}, covered: [] });
+  }
+  // quer anstoßende Enden bis an die Fassade des anderen Flügels
+  for (const li of lines) {
+    for (const lj of lines) {
+      if (li === lj || Math.abs(dot(li.u, lj.u)) > 0.1) continue;
+      const nj = { x: -lj.u.y, y: lj.u.x };
+      for (const end of ['a', 'b'] as const) {
+        const p = li[end];
+        const off = dot(sub(p, lj.c), nj); // Abstand des Endes von der Mittellinie des anderen
+        const along = dot(sub(p, lj.c), lj.u);
+        const half = dist(lj.a, lj.b) / 2;
+        if (Math.abs(along) > half + 0.01 || Math.abs(off) <= d / 2 + 0.01) continue;
+        // nur, wenn das Ende zum anderen Flügel zeigt und das Teil an ihn grenzt (Abstand ≤ halbe Teiltiefe + Rand)
+        const other = end === 'a' ? li.b : li.a;
+        if (Math.abs(dot(sub(other, lj.c), nj)) <= Math.abs(off)) continue;
+        if (Math.abs(off) > 40) continue;
+        li[end] = add(p, mul(nj, -Math.sign(off) * (Math.abs(off) - d / 2)));
+        // Fuge am Ende (rechtwinklig) und verdeckte Strecke an der Fassade des anderen Flügels: dort läuft der Flur als Querflur ein
+        li.joints[end === 'a' ? 'start' : 'end'] = 0;
+        const q = li[end], ni = { x: -li.u.y, y: li.u.x };
+        lj.covered.push({ a: add(q, mul(ni, -d / 2)), b: add(q, mul(ni, d / 2)) });
+      }
+    }
+  }
+  const r = (v: V): V => ({ x: Math.round(v.x * 1000) / 1000, y: Math.round(v.y * 1000) / 1000 });
+  return lines.map((l) => ({ a: r(l.a), b: r(l.b), joints: l.joints, covered: l.covered.map((c) => ({ a: r(c.a), b: r(c.b) })) }));
+}
+
+/**
+ * Kleiner kompakter Umriss ohne Wohnungen (Rundbau/Vieleck Ø 22–26, unabhängige Prüfung 15.12.2026): Büro, Hotel und Wohnheim haben keine
+ * Kreuzteilung um einen Mittelkern – ein Riegel quer durch den Umriss mit schrägen Giebeln. Je Kantenrichtung und Tiefe ein Streifen
+ * durch die Mitte, als Viereck im Streifen und Linie (Deckung ≥ 0,8); Ergebnis nach Fläche, die größte zuerst.
+ */
+/** im Vieleck oder höchstens tol vom Rand entfernt */
+const nearInside = (p: V, P: readonly V[], tol: number): boolean => {
+  if (inPoly(p, P)) return true;
+  for (let i = 0; i < P.length; i++) {
+    const a = P[i]!, b = P[(i + 1) % P.length]!, e = sub(b, a), L2 = dot(e, e);
+    const t = L2 ? Math.max(0, Math.min(1, dot(sub(p, a), e) / L2)) : 0;
+    if (dist(p, add(a, mul(e, t))) <= tol) return true;
+  }
+  return false;
+};
+const inPoly = (p: V, P: readonly V[]): boolean => {
+  let c = false;
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+    const a = P[i]!, b = P[j]!;
+    if ((a.y > p.y) !== (b.y > p.y) && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) c = !c;
+  }
+  return c;
+};
+export function compactBars(poly: V[], depths: readonly number[] = [17, 16.5, 15.5, 14, 13]): PolylineFootprint[] {
+  const P = ensureCCW(poly);
+  const dirs: V[] = [];
+  for (let i = 0; i < P.length; i++) {
+    const e = sub(P[(i + 1) % P.length]!, P[i]!);
+    if (Math.hypot(e.x, e.y) < 1) continue;
+    const d = norm(e);
+    if (!dirs.some((q) => Math.abs(dot(q, d)) > Math.cos((5 * Math.PI) / 180))) dirs.push(d);
+  }
+  const BIG = 1e3;
+  const out: { fp: PolylineFootprint; area: number }[] = [];
+  for (const u of dirs.slice(0, 12)) {
+    const n = { x: -u.y, y: u.x };
+    const proj = P.map((p) => dot(p, n));
+    const c = (Math.min(...proj) + Math.max(...proj)) / 2;
+    for (const d of depths) {
+      const a = c - d / 2, b = c + d / 2;
+      const band = [add(mul(u, -BIG), mul(n, a)), add(mul(u, BIG), mul(n, a)), add(mul(u, BIG), mul(n, b)), add(mul(u, -BIG), mul(n, b))];
+      const strip0 = cleanPolygon(clipPolygon(P, band));
+      if (strip0.length < 3) continue;
+      const strip = strip0.length > 4 ? simplifyInside(strip0, 4, 0.2) : strip0;
+      const l = polygonToLine(strip, { minIou: 0.8 });
+      if (!l || l.footprint.points.length !== 2) continue;
+      out.push({ fp: l.footprint, area: polygonArea(lineOutline(l.footprint)) });
+      break;
+    }
+    // Riegel längs u (unabhängige Prüfung 16.12.: kleines Fünfeck 17 × 11 m – polygonToLine legte den Streifen quer, 17 m tief und
+    // 8,5 m lang): das längste Stück längs u, in dem das Band der Tiefe d ganz im Umriss liegt
+    const span = Math.max(...proj) - Math.min(...proj);
+    const along = P.map((p) => dot(p, u));
+    const u0 = Math.min(...along), u1 = Math.max(...along);
+    const n0 = Math.min(...proj);
+    for (const d of depths) {
+      if (d > span + 1e-6) continue;
+      // Lage des Bands quer zu u: von einer Kante zur anderen in 0,5-m-Schritten, das längste Stück gilt
+      let best: [number, number, number] | null = null;
+      for (let a = n0; a + d <= n0 + span + 1e-6; a += 0.5) {
+        const b = a + d;
+        const ok = (t: number) => [a + 0.01, (a + b) / 2, b - 0.01].every((y) => inPoly(add(mul(u, t), mul(n, y)), P));
+        let s0: number | null = null;
+        for (let t = u0; t <= u1 + 1e-9; t += 0.25) {
+          if (ok(t)) { s0 ??= t; if (!best || t - s0 > best[1] - best[0]) best = [s0, t, (a + b) / 2]; } else s0 = null;
+        }
+      }
+      if (!best || best[1] - best[0] < 10) continue;
+      const fp = { type: 'polyline', points: [add(mul(u, best[0]), mul(n, best[2])), add(mul(u, best[1]), mul(n, best[2]))], width: d, alignment: 'center' } as PolylineFootprint;
+      out.push({ fp, area: (best[1] - best[0]) * d });
+      break;
+    }
+  }
+  return out.sort((x, y) => y.area - x.area).map((x) => x.fp);
 }

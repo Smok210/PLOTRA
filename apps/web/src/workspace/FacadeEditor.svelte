@@ -8,6 +8,7 @@
   import { effectivePlans } from '../lib/workspace/effectivePlans.svelte';
   import { stackParts } from '@plotra/engine/stack';
   import { buildingFacade, type FormatStats } from '../lib/scene/facade3d';
+  import { fallbackOrderOf, isOfficeBuilding, lodgingFacadeOf, lodgingWindowsOf } from '../lib/scene/officeFacade';
   import { facadeOrder } from '../lib/scene/facadeStats';
   import {
     BALCONY, FACADE_MATS, FACADE_STYLES, GROUP_LABEL, PART_SHAPES, RAILINGS, ROOF_MATS, SCOPES, SCOPE_LABEL, SHADE_KINDS, SHADE_LABEL, SIDES, TRIM_DEFAULT, TRIM_KINDS, TRIM_LABEL, WALL_MATS, WALL_REF, anchorAs, anchorAt, anchorTo, kindOfGroup, archInfill, isOutlineShape, matOf, partMat, partOutline, resolveDesign, resolveParts, roundWindowParts,
@@ -110,7 +111,7 @@
   }
   let buildingId = $state<string | null>(null);
   const building = $derived(buildings.find((b) => b.id === buildingId) ?? buildings.find((b) => b.id === ws.selectedId) ?? buildings[0] ?? null);
-  const design = $derived(resolveDesign(building?.properties?.facadeDesign as FacadeDesign | undefined));
+  const design = $derived(resolveDesign(building?.properties?.facadeDesign as FacadeDesign | undefined, building ? fallbackOrderOf(building) : null));
   const raw = $derived((building?.properties?.facadeDesign ?? {}) as FacadeDesign);
 
   // Formate je Gruppe aus dem Gebäude (alle Geschosse)
@@ -118,7 +119,7 @@
     const s: FormatStats = new Map();
     if (!building || building.detailing.type !== 'detailed') return s;
     const st = stackParts(building as any);
-    buildingFacade(building.detailing.blocks, effectivePlans(building), building.detailing.meshDatas, { seed: building.id, floorsOf: st ? (bi) => st.firstModified.get(bi) : undefined, design, stats: s, rotation: building.transformation.rotation ?? 0 });
+    buildingFacade(building.detailing.blocks, effectivePlans(building), building.detailing.meshDatas, { seed: building.id, floorsOf: st ? (bi) => st.firstModified.get(bi) : undefined, design, stats: s, office: isOfficeBuilding(building), ...(lodgingFacadeOf(building) ? { lodging: lodgingFacadeOf(building)!, lodgingWindows: lodgingWindowsOf(building.detailing.meshDatas) } : {}), rotation: building.transformation.rotation ?? 0 });
     return s;
   });
   const groups = $derived(
@@ -704,7 +705,7 @@
         <div class="sel"><Select stretch size="small" ariaLabel={t('Building')} value={building?.id ?? ''} options={buildings.map((b) => ({ value: b.id, label: objectLabel(b) }))} onchange={(v) => { buildingId = v; groupSel = null; partSel = null; }} /></div>
       {/if}
     {/if}
-    <FacadeQuick {design} {raw} readOnly={ws.readOnly} hasStreets={!!fctx?.hasStreets} hasNoise={!!fctx?.hasNoise} {write} {thumbOf} {suggested} {note} {insight} highRise={!!highRise} noPlans={!buildings.some((b) => b.detailing.type === 'detailed')}
+    <FacadeQuick {design} {raw} office={!!building && isOfficeBuilding(building)} readOnly={ws.readOnly} hasStreets={!!fctx?.hasStreets} hasNoise={!!fctx?.hasNoise} {write} {thumbOf} {suggested} {note} {insight} highRise={!!highRise} noPlans={!buildings.some((b) => b.detailing.type === 'detailed')}
       marks={ws.facadeDaylightMarks} onMarks={(v) => (ws.facadeDaylightMarks = v)}
       onStreetView={() => (ws.streetViewOf = building!.id)}
       onRender={() => { ws.renderRequest++; ws.facadeEditorOpen = false; }}

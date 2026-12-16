@@ -9,10 +9,13 @@ import { PAL } from '../palette.gen';
 export const ROOM_FILL: Record<string, string> = {
   // Codes der detaillierten Grundrisse
   WOHNEN: PAL.roomLiving, ESSEN: PAL.roomLiving, WOHNKUECHE: PAL.roomLiving, KUECHE: PAL.roomKitchen,
-  SCHLAFEN: PAL.roomSleeping, ZIMMER: PAL.roomSleeping,
+  SCHLAFEN: PAL.roomSleeping, ZIMMER: PAL.roomSleeping, GASTZIMMER: PAL.roomSleeping,
   BAD: PAL.roomBath, WC: PAL.roomBath, WCC: PAL.roomBath, WCD: PAL.roomBath, WCW: PAL.roomBath,
   DIELE: PAL.roomHall, DIELE_MITTELZONE: PAL.roomHall, FLUR: PAL.roomHall,
   ABSTELL: PAL.roomStorage, HWR: PAL.roomStorage, FREISITZ: PAL.roomOutdoor,
+  // Büro und Beherbergung (Dok. 121, 15.12.2026): Arbeitsräume wie Tagräume, Besprechung/Foyer/Frühstück wie Wohnen, Teeküche wie Küche
+  BUERO: PAL.roomLiving, KOMBIZONE: PAL.roomLiving, BESPRECHUNG: PAL.roomKitchen, FOYER: PAL.roomKitchen, TEEKUECHE: PAL.roomKitchen,
+  COPY: PAL.roomStorage, NEBENRAUM: PAL.roomStorage,
   // Vorschau-Grundrisse (RoomKind)
   living: PAL.roomLiving, kitchen: PAL.roomKitchen, bed: PAL.roomSleeping, bath: PAL.roomBath, wc: PAL.roomBath,
   hall: PAL.roomHall, storage: PAL.roomStorage, balcony: PAL.roomOutdoor, loggia: PAL.roomOutdoor, freisitz: PAL.roomOutdoor

@@ -12,6 +12,7 @@
  * Runs of joined sides become slab (1 side), L (2), U (≥3) or O (closed ring) buildings.
  */
 import { PLAN } from './defaults.js';
+import { officeSpec } from './office.js';
 import {
   add,
   cross,
@@ -73,7 +74,7 @@ export interface ScoredLayout extends Layout {
 
 type VState = 'join' | 'prev' | 'next' | 'point' | 'none';
 
-interface PointSpec {
+export interface PointSpec {
   length: number;
   width: number;
   blocks: { typologyId: string; length: number }[];
@@ -91,6 +92,36 @@ export function pointHouseSpec(variant: GenerateOnParcelInputs['pointHouseVarian
     default:
       return { length: 19, width: 18, blocks: [{ typologyId: 'AO4_a', length: 19 }] };
   }
+}
+
+/**
+ * Bürohaus statt Würfel (Nutzer 15.12.2026): Büro-Punkthaus als großes Rechteck 40,50 × 24,30 m (5 × 3 Stützfelder à 8,10 m) mit
+ * innenliegendem Kern in der Mittelzone – Regelgeschoss ≈ 980 m², als Hochhaus oder kompakter Solitär.
+ */
+export const OFFICE_POINT: PointSpec = { length: 40.5, width: 24.3, blocks: [{ typologyId: 'AO4_a', length: 40.5 }] };
+
+/**
+ * A/V-Verhältnis einer Anordnung (m²/m³): Hüllfläche (Fassaden über die Höhe + Dach + Boden) je Bauvolumen. Fassadenlänge aus der
+ * Mittellinie: offene Baukörper 2 × Länge + 2 × Tiefe, Ringe 2 × Länge (innen und außen).
+ */
+export function envelopeRatio(l: Layout, floors: readonly number[], inputs: Pick<GenerateOnParcelInputs, 'firstFloorHeight' | 'floorHeight'>): number {
+  let A = 0, V = 0;
+  l.buildings.forEach((b, i) => {
+    const f = Math.max(1, floors[i] ?? 1);
+    const H = inputs.firstFloorHeight + (f - 1) * inputs.floorHeight;
+    let L = 0;
+    for (let k = 0; k + 1 < b.points.length; k++) L += Math.hypot(b.points[k + 1]!.x - b.points[k]!.x, b.points[k + 1]!.y - b.points[k]!.y);
+    const facade = b.closed ? 2 * L : 2 * L + 2 * b.width;
+    A += facade * H + 2 * b.perFloor;
+    V += b.perFloor * H;
+  });
+  return V > 0 ? A / V : 1;
+}
+/** Kompaktheitsterm für Büro (stark gewichtet): 2 × A/V + 0,03 je Gebäude; für andere Nutzungen 0 */
+export function officeCompactTerm(l: Layout, floors: readonly number[], inputs: GenerateOnParcelInputs): number {
+  // Bürokörper aus dem Raumprogramm (keepFloors) treffen ihre Fläche genau – dort entscheidet die Fläche, nicht die Hülle
+  if (!officeSpec(inputs.use)?.workplaces || inputs.keepFloors || (inputs as { targetNia?: number }).targetNia) return 0;
+  return 2 * envelopeRatio(l, floors, inputs) + 0.03 * l.buildings.length;
 }
 
 export function maxStories(inputs: GenerateOnParcelInputs): number {
@@ -491,10 +522,54 @@ export function generateCandidates(zoneIn: V[], opts: CandidateOptions): Layout[
   // Zeilenschar: parallele Zeilen im Inneren der Zone (Plan 66, P2)
   if (opts.allowed.has('slab') && opts.rowSchemes !== false) for (const l of rowLayouts(zone, opts)) push(l);
   if (opts.allowed.has('point')) for (const l of pointOnlyLayouts(ctx, opts)) push(l);
+  // Büro: Atriumhaus (Nutzer 15.12.2026: „Flachbau mit Lichthof“) – kompakter Block mit Lichthof in der Mitte der Zone
+  if (opts.allowed.has('O') && officeSpec(opts.inputs.use)?.workplaces) for (const l of atriumLayouts(ctx, opts)) push(l);
   // Öffnungen (Dok. 66 P3): Ringe, U, L und lange Zeilen mit einem Durchgang als zusätzliche Varianten
   // nur mit Variation (Klick auf „Generieren“): ohne bleibt das bisher beste Layout das Ergebnis
   if (perimeterShapes.length && opts.variants) for (const l of openingVariants(ctx, layouts.slice(), opts)) push(l);
   return layouts;
+}
+
+/** lichte Weiten des Lichthofs (m): mindestens 12 m für Tageslicht in den Innenzonen, bis 18 m */
+const ATRIUM_COURTS = [12, 15, 18, 24];
+
+/**
+ * Atriumhäuser für Büro (Dok. 121): ein freistehender Ring um einen Lichthof (12–18 m lichte Weite, glasgedeckt oder offen), parallel
+ * zur längsten Zonenseite und mittig in der Zone. Außenmaß = 2 × Tiefe + Hof (Hof quadratisch bis 2 : 1); die Bewertung wählt nach Fläche und A/V. Die Hofbreite folgt nicht den Abstandsflächen (Lichthof im eigenen Gebäude).
+ */
+function atriumLayouts(ctx: ZoneCtx, opts: CandidateOptions): Layout[] {
+  const w = opts.depth.O;
+  const zone = ctx.zone;
+  let k = 0;
+  for (let i = 1; i < zone.length; i++) if (ctx.sideLen[i] > ctx.sideLen[k]) k = i;
+  const ex = ctx.dirs[k], ey = perp(ex);
+  // Schwerpunkt der Zone
+  let A = 0, cx = 0, cy = 0;
+  for (let i = 0; i < zone.length; i++) {
+    const p = zone[i], q = zone[(i + 1) % zone.length], c = p.x * q.y - q.x * p.y;
+    A += c; cx += (p.x + q.x) * c; cy += (p.y + q.y) * c;
+  }
+  if (Math.abs(A) < 1e-6) return [];
+  const C = v(cx / (3 * A), cy / (3 * A));
+  const out: Layout[] = [];
+  // lichte Hofmaße längs (ex) und quer (ey): quadratisch bis gestreckt; Außenmaß = 2 × Tiefe + Hof
+  for (const cx0 of ATRIUM_COURTS)
+    for (const cy0 of ATRIUM_COURTS) {
+      if (cy0 > cx0) continue;
+      const X = 2 * w + cx0, Y = 2 * w + cy0;
+      for (const [ax, ay] of [[ex, ey], [ey, mul(ex, -1)]] as const) {
+        const hx = (X - w) / 2, hy = (Y - w) / 2;
+        const ring = [add(C, add(mul(ax, -hx), mul(ay, -hy))), add(C, add(mul(ax, hx), mul(ay, -hy))), add(C, add(mul(ax, hx), mul(ay, hy))), add(C, add(mul(ax, -hx), mul(ay, hy)))];
+        const outer = [add(C, add(mul(ax, -X / 2), mul(ay, -Y / 2))), add(C, add(mul(ax, X / 2), mul(ay, -Y / 2))), add(C, add(mul(ax, X / 2), mul(ay, Y / 2))), add(C, add(mul(ax, -X / 2), mul(ay, Y / 2)))];
+        if (!polygonInside(outer, zone, 0.1)) continue;
+        const blocks = segmentCached(ctx, ring, true, w, opts);
+        if (!blocks) continue;
+        const b = makeBuilding('O', [...ring, ring[0]], true, w, blocks);
+        if (buildingInside(b, zone, ctx.obstacles, ctx.clearance)) out.push({ buildings: [b] });
+        if (cx0 === cy0) break;
+      }
+    }
+  return out;
 }
 
 /** Durchgänge je Layout höchstens; Schnittlagen auf der längsten Seite (Anteil der Seitenlänge, Mitte zuerst). */
@@ -834,7 +909,9 @@ function buildTopology(ctx: ZoneCtx, t: Topology, opts: CandidateOptions): Layou
 /** `segmentRun` mit Zwischenspeicher je Zonenkontext; liefert eine Kopie, weil die Blöcke später ergänzt werden. */
 function segmentCached(ctx: ZoneCtx, pts: V[], closed: boolean, w: number, opts: CandidateOptions): SegBlock[] | null {
   const key = `${closed ? 1 : 0}|${w}|${pts.map((p) => `${p.x.toFixed(3)},${p.y.toFixed(3)}`).join(';')}`;
-  if (!ctx.seg.has(key)) ctx.seg.set(key, segmentRun(pts, closed, w, opts.cfg, undefined, { laubengang: laubengangFor(w, opts.inputs.laubengang), north: opts.north }));
+  // Büro im Skelettbau: durchgehende Platte je Lauf (segmentation.ts skeletonRun, Dok. 121)
+  const skeleton = !!officeSpec(opts.inputs.use);
+  if (!ctx.seg.has(key)) ctx.seg.set(key, segmentRun(pts, closed, w, opts.cfg, undefined, { laubengang: laubengangFor(w, opts.inputs.laubengang), north: opts.north, ...(skeleton ? { skeleton: true } : {}) }));
   const r = ctx.seg.get(key)!;
   // tiefe Kopie (nur Zahlen, Punkte, Zeichenketten), weil die Blöcke später ergänzt werden
   return r ? (JSON.parse(JSON.stringify(r)) as SegBlock[]) : null;
@@ -1093,7 +1170,7 @@ function scorePass(
     const scr = S / zoneArea;
     const count = l.buildings.length;
     const pointShare = l.buildings.filter((b) => b.shape === 'point').length / Math.max(1, count);
-    let score = err + 0.004 * count + 0.02 * Math.max(0, avgF - hi);
+    let score = err + 0.004 * count + 0.02 * Math.max(0, avgF - hi) + officeCompactTerm(l, floors, inputs);
     switch (inputs.volumePriority) {
       case 'targetsAndSkyViewFactor':
         score += 0.35 * scr - 0.05 * pointShare - 0.03 * Math.min(1, count / 4);

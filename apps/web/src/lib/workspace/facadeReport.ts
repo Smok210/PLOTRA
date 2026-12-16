@@ -5,6 +5,7 @@
 import { stackParts } from '@plotra/engine/stack';
 import { buildingFacade, emptyRecord, simpleFacade, type FacadeOptions, type FacadeRecord } from '../scene/facade3d';
 import { resolveDesign, type FacadeDesign, type ResolvedDesign } from '../scene/facadeDesign';
+import { fallbackOrderOf } from '../scene/officeFacade';
 import { addNeighbours, elevationViews, type ElevationView } from '../scene/facadeElevation';
 import { facadeStats, type FacadeStats } from '../scene/facadeStats';
 import type { BuildingObject } from '../types';
@@ -26,7 +27,7 @@ export interface FacadeReportBuilding {
 
 /** Fassade eines Gebäudes für den Bericht; null, wenn das Gebäude keine Wandfläche hat */
 export function facadeReportOf(o: BuildingObject, plans: readonly { blockIndex: number; variant: FpVariant }[], law: DaylightLaw, context?: FacadeOptions['context'], neighbours?: readonly { polygon: readonly { x: number; y: number }[]; height: number }[]): FacadeReportBuilding | null {
-  const design = resolveDesign(o.properties?.facadeDesign as FacadeDesign | undefined);
+  const design = resolveDesign(o.properties?.facadeDesign as FacadeDesign | undefined, fallbackOrderOf(o));
   const rec = emptyRecord(design);
   const d = o.detailing;
   const st = stackParts(o as never);

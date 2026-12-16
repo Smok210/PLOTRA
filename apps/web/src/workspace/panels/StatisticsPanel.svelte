@@ -20,6 +20,7 @@
   import RankBars from '../../components/charts/RankBars.svelte';
   import { buildReport, buildingBars, chainBars, mixBars, niceMax, parkingDemand } from '../../lib/workspace/report';
   import { formatNumber } from '../../lib/util/math';
+  import { useOf } from '@plotra/engine/uses';
   import { persisted } from '../../lib/stores/ui';
   import { t } from '../../lib/i18n/index.svelte';
 
@@ -54,6 +55,19 @@
       optimizing = false;
     }
   }
+
+  // Nutzungen (Dok. 121 §14.2): BGF und Leitgröße je Nutzung, nur wenn mehr als Wohnen/Gewerbe vorkommt oder gemischt wird
+  const useRowsChart = $derived.by(() => {
+    const u = ws.stats.uses ?? [];
+    const plain = u.every((r) => r.use === 'apartments' || r.use === 'commercial');
+    if (!u.length || (plain && u.length <= 2)) return [];
+    const fn = (id: string) => ws.buildingFunctions.find((f) => f.id === id);
+    return u.map((r) => {
+      const p = useOf(r.use);
+      const lead = r.use === 'apartments' ? (r.leads.units ? `${formatNumber(r.leads.units, 0)} ${t('units')}` : '') : (p?.leads ?? []).filter((l) => r.leads[l.id] !== undefined).map((l) => `${formatNumber(r.leads[l.id]!, l.decimals)}${l.unit === 'M2' ? ' m²' : l.unit === 'MW' ? ' MW' : ''} ${t(l.label)}`).join(' · ');
+      return { key: r.use, label: t(fn(r.use)?.name ?? r.use), value: r.gfa, text: `${formatNumber(r.gfa, 0)} m²`, lead, color: fn(r.use)?.color, detail: `${formatNumber(r.floors, 0)} ${t('floors')} · ${t('{n} buildings', { n: r.buildings })}${r.parking !== null ? ` · ≈ ${formatNumber(r.parking, 0)} ${t('parking spots (guide value)')}` : ''}` };
+    });
+  });
 
   function toggle(tab: string) {
     tabs.update((l) => (l.includes(tab) ? (l.length > 1 ? l.filter((x) => x !== tab) : l) : [...l, tab]));
@@ -167,6 +181,19 @@
         {#if houses.more}<p class="note">{t('+ {n} smaller buildings', { n: houses.more })}</p>{/if}
       {/if}
     </section>
+
+    {#if useRowsChart.length}
+      <section class="block" aria-label={t('Uses')}>
+        <h3>{t('Uses')}</h3>
+        <RankBars rows={useRowsChart} label={t('{term} per use', { term: T.gfa })} labelWidth="6.6rem" barHeight={12} />
+        <dl class="use-leads">
+          {#each useRowsChart.filter((r) => r.lead) as r (r.key)}
+            <dt>{r.label}</dt><dd>{r.lead}</dd>
+          {/each}
+        </dl>
+        <p class="note">{t('Key figures of non-residential uses are guide values from the use profile.')}</p>
+      </section>
+    {/if}
 
     <section class="block" aria-label={t('Unit mix')}>
       <h3>
@@ -602,5 +629,17 @@
     font-size: var(--ui-fs-1);
     line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
+  }
+  .use-leads {
+    display: grid;
+    grid-template-columns: 6.6rem 1fr;
+    gap: 2px 8px;
+    margin: 8px 0 0;
+    font-size: var(--fs-ui);
+    color: var(--tinte-2);
+  }
+  .use-leads dd {
+    margin: 0;
+    color: var(--tinte);
   }
 </style>

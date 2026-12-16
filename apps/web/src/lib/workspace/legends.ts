@@ -31,6 +31,8 @@ export interface LegendEntry {
   image?: string;
   /** Zusatz neben dem Text (Wertebereich) */
   detail?: string;
+  /** Nutzung (Dok. 121): Eintrag lässt sich auf ein Geschoss in der Szene ziehen */
+  useId?: string;
 }
 export interface LegendImage {
   src: string;
@@ -155,11 +157,11 @@ export function unitTypeEntries(present: Iterable<string>, spans: readonly { nam
 /** Gebäudefarben der Szene (Ansicht „Einfärben nach“): Funktion, Wohnungsgrößen bzw. Gebäudehöhe; null für neutrale Darstellung */
 export function colourLegend(
   colorBy: string,
-  functions: readonly { name: string; color: string }[],
+  functions: readonly { name: string; color: string; id?: string; detail?: string }[],
   units: readonly { label: string; color: string; areaSpan?: { t0: number; t1: number } }[]
 ): LegendModel | null {
   if (colorBy === 'function' && functions.length) {
-    return { id: 'own:function', name: t('Building function'), origin: 'own', entries: functions.map((f) => ({ label: t(f.name), color: f.color })), images: [] };
+    return { id: 'own:function', name: t('Building function'), origin: 'own', entries: functions.map((f) => ({ label: t(f.name), color: f.color, ...(f.detail ? { detail: f.detail } : {}), ...(f.id ? { useId: f.id } : {}) })), images: [] };
   }
   if (colorBy === 'unit' && units.length) {
     return {
