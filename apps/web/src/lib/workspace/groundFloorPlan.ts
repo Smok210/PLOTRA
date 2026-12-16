@@ -1664,6 +1664,7 @@ export function groundFloorPlan(plans: readonly { blockIndex: number; variant: F
   for (const b of blocks) shaftStripToRooms(b, th);
   for (const b of blocks) straightenJogs(b);
   for (const b of blocks) fillSteps(b);
+  for (const b of blocks) slantStrips(b, joints);
   // eine Tür je Müllraum (Nutzer 16.12.2026: „Nur eine Tür pro Müllraum“): mit Außentür (Abholung) entfällt die Tür zur Halle
   for (const b of blocks)
     for (const W of b.rooms.filter((r) => r.kind === 'waste')) {
@@ -2119,6 +2120,99 @@ function shaftStripToRooms(b: GroundFloorBlock, th: { heavy: number; light: numb
  * (≤ 0,3 m) zwischen zwei rechtwinklig stehenden langen Kanten bzw. drei kurze zwischen fluchtenden – die Ecke bzw. Kerbe (≤ 0,06 m²)
  * kommt zum Raum, auch wenn ein Gewerbe sie hielt; die Wand folgt der neuen Kante.
  */
+/**
+ * Streifen eines Gewerbes zwischen Halle bzw. Nebenraum und einer schrägen Fassade an den Raum geben (Nutzer 16.12.2026: Müllraum
+ * mit Lücke zur Fassade, Laden- und Außentür übereinander im Gewerbestreifen davor). Zerfällt das Gewerbe dabei, werden die Teile
+ * eigene Einheiten (ab 15 m²); ohne Ladentür bekommen sie eine in der längsten Fassadenkante.
+ */
+function slantStrips(b: GroundFloorBlock, joints: [P, P][] = []): void {
+  const fr = frameOf(b.outline.map(([x, y]) => ({ x, y })));
+  const UV = (p: P): [number, number] => { const q = fr.toUV({ x: p[0], y: p[1] }); return [q[0]!, q[1]!]; };
+  const XY = (u: number, v: number): P => fr.toXY(u, v);
+  const mp = (r: Ring) => polyOf(r) as never;
+  const op = (k: 'union' | 'difference' | 'intersection', ...a: unknown[]): MultiPolygon => { try { return (polygonClipping[k] as (...x: unknown[]) => MultiPolygon)(...a); } catch { return []; } };
+  const rect = (u0: number, u1: number, v0: number, v1: number): Ring => [XY(u0, v0), XY(u1, v0), XY(u1, v1), XY(u0, v1)];
+  const onOut = (r: Ring) => r.map((a, i) => sharedSegments([a, r[(i + 1) % r.length]!], b.outline, 0.05)).flat();
+  const ar = (r: Ring) => Math.round(Math.abs(area(r)) * 100) / 100;
+  let changed = false;
+  for (let guard = 0; guard < 8; guard++) {
+    let hit = false;
+    for (const R of b.rooms) {
+      if (R.kind !== 'foyer' && !ANC_KINDS.includes(R.kind)) continue;
+      const ruv = R.ring.map(UV);
+      for (let i = 0; i < ruv.length && !hit; i++) {
+        const a = ruv[i]!, c = ruv[(i + 1) % ruv.length]!;
+        const kk = Math.abs(c[0] - a[0]) < 0.01 ? 0 : Math.abs(c[1] - a[1]) < 0.01 ? 1 : -1;
+        if (kk < 0) continue;
+        const k = kk as 0 | 1, o = (1 - k) as 0 | 1, s0 = Math.min(a[o], c[o]), s1 = Math.max(a[o], c[o]), x = a[k];
+        if (s1 - s0 < 1.0) continue;
+        const mid = (s0 + s1) / 2;
+        const pin = (d: number) => (k === 0 ? XY(x + d, mid) : XY(mid, x + d));
+        const out = insideRing(pin(0.05), R.ring) ? -1 : insideRing(pin(-0.05), R.ring) ? 1 : 0;
+        if (!out) continue;
+        const x1 = x + out * 2.2;
+        const box = k === 0 ? rect(Math.min(x, x1), Math.max(x, x1), s0, s1) : rect(s0, s1, Math.min(x, x1), Math.max(x, x1));
+        for (const C of b.rooms) {
+          if (C.kind !== 'commercial') continue;
+          const piece = op('intersection', mp(C.ring), mp(box), mp(b.outline));
+          const pa = mpArea(piece);
+          if (pa < 0.3 || piece.length !== 1) continue;
+          const pr = despike(outers(piece)[0]!);
+          // liegt zwischen Raumkante und Fassade: berührt die Fassade fast über die ganze Kantenlänge
+          const fac = onOut(pr);
+          if (fac.reduce((t, x2) => t + segLen(x2), 0) < 0.7 * (s1 - s0)) continue;
+          // nur ein schmaler Restkeil an einer schrägen Fassade (im Mittel unter 1,5 m tief), kein Ladenteil vor einer parallelen Fassade
+          if (pa / (s1 - s0) > 1.5) continue;
+          const slanted = fac.some(([p0, p1]) => { const q0 = UV(p0), q1 = UV(p1); return segLen([p0, p1]) > 0.5 && Math.abs(q1[k] - q0[k]) / segLen([p0, p1]) > 0.02; });
+          if (!slanted) continue;
+          // (Rundungsfuge zwischen Raum und Streifen mitnehmen)
+          const xi = x - out * 0.05;
+          const boxIn = k === 0 ? rect(Math.min(xi, x1), Math.max(xi, x1), s0, s1) : rect(s0, s1, Math.min(xi, x1), Math.max(xi, x1));
+          const grab = op('intersection', op('union', mp(R.ring), mp(C.ring)), mp(boxIn), mp(b.outline));
+          const nR = op('union', mp(R.ring), grab).filter((pg) => mpArea([pg]) > 0.01);
+          if (nR.length !== 1) continue;
+          const rest = op('difference', mp(C.ring), nR).filter((pg) => mpArea([pg]) > 0.05);
+          const parts = rest.map((pg) => despike(outers([pg])[0]!)).sort((p1, p2) => Math.abs(area(p2)) - Math.abs(area(p1)));
+          if (!parts.length || parts.some((q) => Math.abs(area(q)) < 15)) continue;
+          // Wände: alte Grenze Raum/Streifen fällt, neue Grenzen kommen
+          const nRr = despike(outers(nR)[0]!);
+          const t = Math.max(0.1, ...b.partitions.filter((w) => w.kind === 'partition').map((w) => w.t));
+          b.partitions = b.partitions.filter((w) => w.kind !== 'partition' || !insideRing([(w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2], offsetRing(nRr, -0.03)));
+          R.ring = nRr; R.area = ar(nRr);
+          C.ring = parts[0]!; C.area = ar(parts[0]!);
+          for (const q of parts.slice(1)) b.rooms.push({ ...C, ring: q, area: ar(q) });
+          for (const r2 of b.rooms) {
+            if (r2 === R) continue;
+            for (const sg of sharedSegments(R.ring, r2.ring, 0.03)) {
+              if (segLen(sg) < 0.05 || sharedSegments(sg as unknown as Ring, b.outline, 0.05).length) continue;
+              const cover = b.partitions.filter((w) => distSeg(w.a, sg[0], sg[1]) < 0.03 && distSeg(w.b, sg[0], sg[1]) < 0.03).map((w) => [w.a, w.b] as [P, P]);
+              for (const [p0, p1] of subtractSegments(sg, cover)) if (segLen([p0, p1]) > 0.05) b.partitions.push({ a: p0, b: p1, t, kind: 'partition' });
+            }
+          }
+          // Ladentüren im Streifen entfallen (der Raum hat seine Außentür)
+          b.doors = b.doors.filter((d) => !(d.kind === 'shop' && sharedSegments([d.a, d.b], pr, 0.15).reduce((t2, x2) => t2 + segLen(x2), 0) > 0.5 * segLen([d.a, d.b])));
+          hit = changed = true;
+          break;
+        }
+      }
+      if (hit) break;
+    }
+    if (!hit) break;
+  }
+  if (!changed) return;
+  for (const r of b.rooms.filter((x) => x.kind === 'commercial')) {
+    if (b.doors.some((d) => d.kind === 'shop' && sharedSegments([d.a, d.b], r.ring, 0.05).length)) continue;
+    // (nur an der Fassade, nicht in der Fuge zum Nachbarabschnitt)
+    const o2 = onOut(r.ring).flatMap((sg) => subtractSegments(sg, joints.flatMap((j) => sharedSegments(sg as unknown as Ring, [j[0], j[1]], 0.1)))).sort((p2, q) => segLen(q) - segLen(p2))[0];
+    if (!o2 || segLen(o2) < 2) continue;
+    const m: P = [(o2[0][0] + o2[1][0]) / 2, (o2[0][1] + o2[1][1]) / 2], L = segLen(o2);
+    const ux = (o2[1][0] - o2[0][0]) / L, uy = (o2[1][1] - o2[0][1]) / L;
+    b.doors.push({ kind: 'shop', a: [m[0] - ux * 0.625, m[1] - uy * 0.625], b: [m[0] + ux * 0.625, m[1] + uy * 0.625] });
+  }
+  let no = 0;
+  for (const r of b.rooms) if (r.kind === 'commercial') r.no = ++no;
+}
+
 function fillSteps(b: GroundFloorBlock): void {
   const mp = (r: Ring) => polyOf(r) as never;
   const op = (k: 'union' | 'difference' | 'intersection', ...a: unknown[]): MultiPolygon => { try { return (polygonClipping[k] as (...x: unknown[]) => MultiPolygon)(...a); } catch { return []; } };
