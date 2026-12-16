@@ -12,12 +12,13 @@
  *   Einzelbett längs der Badwand, Schreibtisch am Fenster, Kleiderschrank.
  * - Reststücke: Hotel → Etagenoffice (Regal), Wohnheim → Gemeinschaftsraum mit Küche und Esstisch (≈ 1 m² je Bewohner).
  */
-import polygonClipping, { type MultiPolygon } from 'polygon-clipping';
+import polygonClipping, { type MultiPolygon, type Polygon } from 'polygon-clipping';
 import { clipPolygon } from './geometry.js';
 import { convexHull } from './adoptFloorplan.js';
 import { compactCoreFit, hochhausCoreFit, pairedStairEnd, officeCoreFit, type OfficeCoreFit } from './officeCore.js';
 import { boxQuads, clipToOutline, isHochhausMeshes, fitFurniture, placeAlongWalls, planarWalls, smokeSections, pointInRing, type MeshLike, type OfficeDoor, type OfficeFurniture, type OfficeLayout, type OfficeRoom, type OfficeRoomFinding, type OfficeWindow, type V } from './officeRooms.js';
 import { CORE_LOBBY_UNIT } from './office.js';
+import { ringPlanLayout, simplify } from './ringPlan.js';
 
 const sub = (a: V, b: V): V => ({ x: a.x - b.x, y: a.y - b.y });
 const add = (a: V, b: V): V => ({ x: a.x + b.x, y: a.y + b.y });
@@ -372,6 +373,14 @@ function growConvex(q: readonly V[], d: number): V[] {
   });
 }
 export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor0: number, outline?: ReadonlyMap<number, readonly V[]>, mix?: LodgingMix, adjacent?: readonly LodgingAdjacent[]): Map<number, OfficeLayout> {
+  const old = lodgingBlockLayoutsRiegel(meshDatas, floor0, outline, mix, adjacent);
+  // Ringteilung (Dok. 124) für Vielecke mit Zentralkern; Staffelumriss, Zimmermix und anstoßende Häuser bleiben beim Riegelring
+  if (outline?.size || mix?.group || (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.PLOTRA_NO_RINGPLAN) return old;
+  const ring = ringPlanOf(meshDatas, floor0, old, adjacent ?? [], mix?.pairs ?? 0);
+  return ring ?? old;
+}
+
+function lodgingBlockLayoutsRiegel(meshDatas: readonly LodgingMeshLike[], floor0: number, outline?: ReadonlyMap<number, readonly V[]>, mix?: LodgingMix, adjacent?: readonly LodgingAdjacent[]): Map<number, OfficeLayout> {
   // Hotel-Erdgeschoss (Lobby-Fläche ohne Module): Raster des ersten Zimmergeschosses als Vorlage (Lobby, Frühstück, WC, Küche, Gepäck)
   const lobby = meshDatas.some((m) => m.properties.type === 'room' && m.properties.floorIndex === floor0 && m.properties.unitTypeName === 'Lobby');
   const tpl = lobby ? Math.min(...meshDatas.filter((m) => m.properties.type === 'room' && m.properties.corridorDir !== undefined).map((m) => m.properties.floorIndex)) : floor0;
@@ -1693,4 +1702,108 @@ function furnishEmptyBaths(out: Map<number, OfficeLayout>): void {
       if (placeAlongWalls(rm.ring, L.furniture, L.doors, L.windows, 'wc', 0.4, 0.6, 0.5)) placeAlongWalls(rm.ring, L.furniture, L.doors, L.windows, 'waschtisch', 0.5, 0.4, 0.45);
       else { rm.kind = 'service'; rm.name = 'Schacht'; }
     }
+}
+
+/**
+ * Ringteilung (Dok. 124) für ein Vieleck mit Zentralkern: Umriss, Kern, Zimmertiefe und Flurbreite aus den Meshes; ersetzt die aus
+ * Riegeln zusammengesetzten Abschnitte, wenn sie mindestens so viele Zimmer (−1) trägt. Ein Abschnitt (0) je Geschoss.
+ */
+function ringPlanOf(meshDatas: readonly LodgingMeshLike[], floor0: number, old: Map<number, OfficeLayout>, adjacent: readonly LodgingAdjacent[], pairs: number): Map<number, OfficeLayout> | null {
+  if (!old.size) return null;
+  const P = (m: LodgingMeshLike) => m.properties as LodgingMeshLike['properties'] & { centralCore?: boolean };
+  const coreQ = meshDatas.filter((m) => m.properties.type === 'staircase' && P(m).centralCore).flatMap((m) => boxQuads(m.mesh.positions));
+  if (!coreQ.length) return null;
+  // Erdgeschoss mit Lobby: bleibt beim Riegel (Stufe 2)
+  if (meshDatas.some((m) => m.properties.type === 'room' && m.properties.floorIndex === floor0 && m.properties.unitTypeName === 'Lobby')) return null;
+  const roomsM = meshDatas.filter((m) => m.properties.type === 'room' && m.properties.floorIndex === floor0 && m.properties.corridorDir !== undefined && (m.properties.unitTypeName === 'Room' || m.properties.unitTypeName === 'Room-BF' || m.properties.unitTypeName === 'Service'));
+  if (!roomsM.length) return null;
+  const use = roomsM.some((m) => m.properties.useId === 'student') ? 'student' : 'hotel';
+  const gfaQ = meshDatas.filter((m) => m.properties.type === 'GFA' && m.properties.floorIndex === floor0).flatMap((m) => boxQuads(m.mesh.positions));
+  if (!gfaQ.length) return null;
+  // Fassade = konvexe Hülle der Bruttoflächen (die Riegelstücke schließen nicht dicht: ihre Vereinigung zerfällt); Kern ebenso
+  const F: V[] = restoreCorners(simplify(convexHull(gfaQ.flat())), gfaQ);
+  // Rechtecke bleiben beim Riegelring (rechtwinklige Ecken passen ohne Flicken; Türme mit offenen Flurecken, Nutzer 15.12.2026)
+  const rightAngles = F.length === 4 && F.every((a, i) => { const p = F[(i + 3) % 4]!, b = F[(i + 1) % 4]!, u = sub(a, p), w = sub(b, a); return Math.abs(dot(u, w)) / (len(u) * len(w)) < 0.02; });
+  if (rightAngles) return null;
+  // ein Nachbarhaus mit Flur bis an die Fassade (Flurverbindung): Riegelring
+  const sgF = Math.sign(F.reduce((t, a, i) => { const b = F[(i + 1) % F.length]!; return t + a.x * b.y - b.x * a.y; }, 0));
+  const near = (p: V) => F.every((a, i) => { const b = F[(i + 1) % F.length]!; return sgF * ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) > -0.6 * Math.hypot(b.x - a.x, b.y - a.y); });
+  if (adjacent.some((a) => a.quad.some(near))) return null;
+  const core: V[] = simplify(convexHull(coreQ.flat()));
+  if (core.length !== 4) return null;
+  // Zimmertiefe: Tiefe der Module quer zum Flur (Median); Flurbreite: Ringbreite − Zimmertiefe
+  const depths = roomsM.flatMap((m) => {
+    const a = ((m.properties.corridorDir ?? 0) * Math.PI) / 180, t = { x: Math.cos(a), y: Math.sin(a) };
+    return boxQuads(m.mesh.positions).map((q) => { const v = q.map((p) => dot(p, t)); return Math.max(...v) - Math.min(...v); });
+  }).sort((a, b) => a - b);
+  const d = depths[Math.floor(depths.length / 2)]!;
+  // Achsbreite: Breite der Regelzimmer längs des Flurs (Median; trägt die Vorgabe `lodgingAxis`)
+  const widths = roomsM.filter((m) => m.properties.unitTypeName === 'Room').flatMap((m) => {
+    const a = ((m.properties.corridorDir ?? 0) * Math.PI) / 180, t = { x: -Math.sin(a), y: Math.cos(a) };
+    return boxQuads(m.mesh.positions).map((q) => { const v = q.map((p) => dot(p, t)); return Math.max(...v) - Math.min(...v); });
+  }).sort((a, b) => a - b);
+  const axis = widths.length ? widths[Math.floor(widths.length / 2)]! : undefined;
+  // Ringbreite: Tiefe der Bruttoflächen, die an der Fassade liegen (Median), Flur = Ringbreite − Zimmertiefe
+  const onF = (a: V, b: V) => F.some((p, i) => { const q = F[(i + 1) % F.length]!, e = sub(q, p), L = len(e); return Math.abs(cross(e, sub(a, p))) / L < 0.05 && Math.abs(cross(e, sub(b, p))) / L < 0.05; });
+  const ws = gfaQ.flatMap((q) => q.flatMap((a, i) => { const b = q[(i + 1) % q.length]!; if (len(sub(b, a)) < 2 || !onF(a, b)) return []; const e = sub(b, a), L = len(e); return [Math.max(...q.map((p) => Math.abs(cross(e, sub(p, a))) / L))]; })).sort((a, b) => a - b);
+  if (!ws.length) return null;
+  const c = ws[Math.floor(ws.length / 2)]! - d;
+  if (c < 1.2) return null;
+  const all = [...old.values()];
+  const plan = ringPlanLayout({
+    F, core, d, c, use, pairs,
+    ...(axis && axis >= 2.6 && axis <= 5 ? { axis } : {}),
+    coreDoors: all.flatMap((L) => L.doors.filter((x) => x.kind === 'treppenhaus')),
+    coreFits: all.flatMap((L) => L.coreFits ?? []),
+  });
+  if (!plan) return null;
+  const count = (Ls: Iterable<OfficeLayout>) => [...Ls].reduce((t, L) => t + L.rooms.filter((r) => r.kind === 'guest' || r.kind === 'student').length, 0);
+  // Der Ring ersetzt den Riegelring, wenn er höchstens ein Zimmer verliert – oder bis 20 %, wenn sich im Riegelring Räume überdecken
+  // (Eckflicken, Dok. 124 §1)
+  const nOld = count(old.values()), nNew = count([plan]);
+  if (nNew < nOld - 1 && (nNew < Math.ceil(nOld * 0.8) || roomOverlap(old) < 1)) return null;
+  return new Map([[0, plan]]);
+}
+
+/** Umriss aus der Hülle der Riegelstücke: abgeschnittene Ecken (kurze Kanten < 3 m zwischen zwei langen) auf den Schnitt der Nachbarkanten */
+function restoreCorners(H: V[], quads: readonly V[][]): V[] {
+  // echte Fassadenkante: eine Kante eines Riegelstücks liegt auf ihr und deckt mindestens die Hälfte
+  const real = (p: V, q: V) => {
+    const e = sub(q, p), L = len(e);
+    return quads.some((Q) => Q.some((a, i) => {
+      const b = Q[(i + 1) % Q.length]!;
+      if (Math.abs(cross(e, sub(a, p))) / L > 0.03 || Math.abs(cross(e, sub(b, p))) / L > 0.03) return false;
+      const t0 = dot(sub(a, p), e) / L, t1 = dot(sub(b, p), e) / L;
+      return Math.min(L, Math.max(t0, t1)) - Math.max(0, Math.min(t0, t1)) >= 0.5 * L;
+    }));
+  };
+  let P = [...H];
+  for (let pass = 0; pass < 8; pass++) {
+    const n = P.length;
+    if (n <= 3) break;
+    const k = P.findIndex((p, i) => !real(p, P[(i + 1) % n]!));
+    if (k < 0) break;
+    const a0 = P[(k + n - 1) % n]!, a1 = P[k]!, b0 = P[(k + 1) % n]!, b1 = P[(k + 2) % n]!;
+    const da = sub(a1, a0), db = sub(b1, b0), den = cross(da, db);
+    if (Math.abs(den) < 1e-9) break;
+    const x = add(a0, mul(da, cross(sub(b0, a0), db) / den));
+    // der Schnitt liegt außen, nicht weiter als 6 m von der Kante
+    if (len(sub(x, a1)) > 6 || len(sub(x, b0)) > 6) break;
+    P = [...P.slice(0, k), x, ...P.slice(k + 2)];
+    if (k + 1 >= n) P = P.slice(1);
+  }
+  return P;
+}
+
+/** Fläche, in der sich Räume eines Geschosses überdecken (m²) */
+function roomOverlap(Ls: Map<number, OfficeLayout>): number {
+  const rs = [...Ls.values()].flatMap((L) => L.rooms.map((r) => r.ring));
+  let t = 0;
+  for (let a = 0; a < rs.length; a++)
+    for (let b = a + 1; b < rs.length; b++) {
+      try {
+        for (const p of polygonClipping.intersection([rs[a]!.map((v) => [v.x, v.y] as [number, number])], [rs[b]!.map((v) => [v.x, v.y] as [number, number])])) { const q = p[0]!; let a2 = 0; for (let k = 0; k + 1 < q.length; k++) a2 += q[k]![0] * q[k + 1]![1] - q[k + 1]![0] * q[k]![1]; t += Math.abs(a2) / 2; }
+      } catch { /* entartete Ringe übergehen */ }
+    }
+  return t;
 }
