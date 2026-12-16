@@ -7,9 +7,10 @@ import polygonClipping from 'polygon-clipping';
 import { regenerateBuilding } from '../src/generate.js';
 import { DEFAULT_UNIT_DISTRIBUTION } from '../src/index.js';
 import { lodgingBlockLayouts } from '../src/lodgingRooms.js';
+import { boxQuads } from '../src/officeRooms.js';
 
 type P = { x: number; y: number };
-const mm = (r: readonly P[]): [number, number][][] => [r.map((q) => [Math.round(q.x * 1e3) / 1e3, Math.round(q.y * 1e3) / 1e3] as [number, number])];
+const mm = (r: readonly P[]): [number, number][][] => [r.map((q) => [q.x, q.y] as [number, number])];
 const area = (r: readonly P[]) => Math.abs(r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]!; return s + p.x * q.y - q.x * p.y; }, 0)) / 2;
 const ccw = (r: P[]) => (r.reduce((t, a, i) => { const b = r[(i + 1) % r.length]!; return t + a.x * b.y - b.x * a.y; }, 0) < 0 ? [...r].reverse() : r);
 const FORMS: Record<string, P[]> = {
@@ -34,23 +35,45 @@ describe('Ringteilung Vieleck mit Zentralkern', () => {
         const L = [...lays.values()][0]!;
         expect(L.findings).toEqual([]);
         // keine Überdeckung von Räumen
+        // (polygon-clipping scheitert gelegentlich an fast kollinearen Kanten: dann mit gerundeten Koordinaten)
+        const inter = (A: readonly P[], B: readonly P[]) => {
+          for (const k of [0, 1e3, 1e2]) {
+            const rr = (r: readonly P[]): [number, number][][] => [r.map((q) => (k ? [Math.round(q.x * k) / k, Math.round(q.y * k) / k] : [q.x, q.y]) as [number, number])];
+            try { return polygonClipping.intersection(rr(A), rr(B)); } catch { /* nächste Rundung */ }
+          }
+          throw new Error('Schnitt nicht berechenbar');
+        };
         let ov = 0;
         for (let i = 0; i < L.rooms.length; i++)
           for (let j = i + 1; j < L.rooms.length; j++)
-            for (const p of polygonClipping.intersection([L.rooms[i]!.ring.map((q) => [q.x, q.y] as [number, number])], [L.rooms[j]!.ring.map((q) => [q.x, q.y] as [number, number])])) ov += area(p[0]!.slice(0, -1).map(([x, y]) => ({ x, y })));
+            for (const p of inter(L.rooms[i]!.ring, L.rooms[j]!.ring)) ov += area(p[0]!.slice(0, -1).map(([x, y]) => ({ x, y })));
         expect(ov).toBeLessThan(0.05);
-        // lückenlos: Räume + Kern füllen den Umriss (konvexe Hülle der Räume = Fassade), ohne weitere Löcher als den Kern
+        // lückenlos: Räume + Kern füllen den Umriss (konvexe Hülle der Räume = Fassade)
         const pts = L.rooms.flatMap((r) => r.ring).sort((p, q) => p.x - q.x || p.y - q.y);
         const half = (ps: P[]) => ps.reduce<P[]>((h, p) => { while (h.length >= 2 && (h[h.length - 1]!.x - h[h.length - 2]!.x) * (p.y - h[h.length - 2]!.y) - (h[h.length - 1]!.y - h[h.length - 2]!.y) * (p.x - h[h.length - 2]!.x) <= 0) h.pop(); h.push(p); return h; }, []);
-        const hull = [...half(pts).slice(0, -1), ...half([...pts].reverse()).slice(0, -1)];
-        const u = polygonClipping.union(...L.rooms.map((r) => mm(r.ring)));
-        const holes = u.flatMap((poly) => poly.slice(1)).map((h) => area(h.slice(0, -1).map(([x, y]) => ({ x, y })))).filter((x) => x > 0.01);
-        expect(holes.length, 'nur der Kern als Loch').toBe(1);
+        const hull0 = [...half(pts).slice(0, -1), ...half([...pts].reverse()).slice(0, -1)];
+        // Punkte auf einer Fassadenkante (Rundung) sind keine Ecken
+        const hull = hull0.filter((q, k) => { const a = hull0[(k + hull0.length - 1) % hull0.length]!, c = hull0[(k + 1) % hull0.length]!; return Math.abs((c.x - a.x) * (q.y - a.y) - (c.y - a.y) * (q.x - a.x)) / Math.hypot(c.x - a.x, c.y - a.y) > 0.01; });
+        // Kern = konvexe Hülle der Treppenhaus-Körper im Zentralkern; ohne Überdeckung heißt Räume + Kern = Umriss: keine Lücke
+        const coreP = (b.detailing.meshDatas as { properties: { type: string; floorIndex?: number; centralCore?: boolean }; mesh: { positions: number[] } }[]).filter((m) => m.properties.type === 'staircase' && m.properties.centralCore).flatMap((m) => boxQuads(m.mesh.positions).flat()).sort((p, q) => p.x - q.x || p.y - q.y);
+        const coreHull = [...half(coreP).slice(0, -1), ...half([...coreP].reverse()).slice(0, -1)];
         const sum = L.rooms.reduce((t, r) => t + area(r.ring), 0);
-        expect(Math.abs(sum + holes[0]! - area(hull))).toBeLessThan(0.1);
+        expect(Math.abs(sum + area(coreHull) - area(hull))).toBeLessThan(0.1);
+        // Innenwände treffen rechtwinklig auf die Fassade, keine Wand läuft in eine Gebäudeecke (Nutzer 16.12.2026)
+        const onF = (q: P) => hull.findIndex((a, k) => { const c = hull[(k + 1) % hull.length]!, e = { x: c.x - a.x, y: c.y - a.y }, Lh = Math.hypot(e.x, e.y); const t = ((q.x - a.x) * e.x + (q.y - a.y) * e.y) / (Lh * Lh); return t > -1e-3 && t < 1 + 1e-3 && Math.abs(e.x * (q.y - a.y) - e.y * (q.x - a.x)) / Lh < 0.01; });
+        for (const r of L.rooms)
+          r.ring.forEach((a, k) => {
+            const c = r.ring[(k + 1) % r.ring.length]!, fa = onF(a), fc = onF(c);
+            if ((fa < 0) === (fc < 0)) return;
+            const q = fa >= 0 ? a : c, fi = fa >= 0 ? fa : fc, h0 = hull[fi]!, h1 = hull[(fi + 1) % hull.length]!;
+            const isCorner = hull.some((h) => Math.hypot(h.x - q.x, h.y - q.y) < 0.01);
+            expect(isCorner, 'Wand in die Gebäudeecke').toBe(false);
+            const w = { x: c.x - a.x, y: c.y - a.y }, e = { x: h1.x - h0.x, y: h1.y - h0.y };
+            expect(Math.abs(w.x * e.x + w.y * e.y) / (Math.hypot(w.x, w.y) * Math.hypot(e.x, e.y)), 'rechtwinklig zur Fassade').toBeLessThan(0.02);
+          });
         // Flur zusammenhängend, jedes Zimmer mit eigenem Bad
         const corr = L.rooms.filter((r) => r.kind === 'corridor');
-        expect(polygonClipping.union(...corr.map((r) => mm(r.ring))).length).toBe(1);
+        expect(polygonClipping.union(...corr.map((r) => mm(r.ring))).length, 'Flur zusammenhängend').toBe(1);
         const guests = L.rooms.filter((r) => r.kind === 'guest' || r.kind === 'student');
         expect(guests.length).toBeGreaterThanOrEqual(11);
         for (const g of guests) expect(L.rooms.some((r) => r.kind === 'bath' && r.unit === g.unit)).toBe(true);

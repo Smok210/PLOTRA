@@ -2,10 +2,10 @@
  * Ringteilung (Dok. 124, 16.12.2026): Grundriss eines Vielecks mit Zentralkern aus einer lückenlosen Zerlegung des Geschosses statt aus
  * zusammengesetzten Riegeln (Nutzerkritik Hotel-Fünfeck: „Lücken und Löcher an den Ecken, aus mehreren Riegeln zusammengebastelt“).
  *
- * Drei Bänder aus Versätzen des Umrisses: Zimmerband (Fassade F … R), Flurring (R … K), Mitte (K: Vorraum und Kern C). Das Zimmerband
- * zerfällt je Kante in ein Gehrungs-Trapez (Schnitt an der Ecke auf der Winkelhalbierenden Fᵢ–Rᵢ); die Zimmergrenzen einer Kante liegen
- * gleichmäßig verteilt auf Flur- und Fassadenlinie (Fächer). So zählt die Fassadenlänge, es bleiben keine Eckreste, und jede Fläche ist
- * ein Stück der Zerlegung – Lücken und Überlappungen sind ausgeschlossen.
+ * Drei Bänder aus Versätzen des Umrisses: Zimmerband (Fassade F … R), Flurring (R … K), Mitte (K: Vorraum und Kern C). Jede Zimmerwand
+ * steht rechtwinklig auf ihrer Fassade, keine läuft in eine Gebäudeecke (Nutzer 16.12.2026: spitze Innenwinkel und Zimmerflure, die
+ * sich verengen, vermeiden). Das Eckfeld zwischen den Loten der Flurecke gehört zum Endzimmer einer Kante; hinter den Bädern dürfen die
+ * Trennwände parallel zur Fassade verspringen, so verteilt sich die Fläche, und am Flur behält jedes Zimmer Bad + 1 m Durchgang.
  */
 import polygonClipping, { type Polygon } from 'polygon-clipping';
 import { lodgingModule, HOTEL_ROOM_MIN, STUDENT_ROOM_MIN, LODGING_BATH, type LodgingRoomType } from './lodgingRooms.js';
@@ -79,6 +79,7 @@ export function simplify(r: readonly V[], tol = 0.01): V[] {
   return pts;
 }
 
+
 /** Ecken eines Möbels (Rückseite `back`, Breite längs `rotation`, Tiefe links davon) */
 function furnCorners(m: OfficeFurniture): V[] {
   const a = (m.rotation * Math.PI) / 180, dir = { x: Math.cos(a), y: Math.sin(a) }, dep = { x: -dir.y, y: dir.x };
@@ -129,171 +130,230 @@ export function ringPlanLayout(inp: RingPlanInput): OfficeLayout | null {
   const furniture: OfficeFurniture[] = [];
   const findings: OfficeRoomFinding[] = [];
 
-  // Fassadenpunkt der Zimmergrenze q von kk einer Kante: der Überschuss der Fassade über die Flurkante (Gehrungsdreiecke an beiden
-  // Enden) verteilt sich als Fächer, die Schräge jeder Grenze aber nur so weit, dass das Bad im Nachbarzimmer daneben noch Platz hat;
-  // den Rest nehmen die Eckzimmer auf. An den Enden liegt die Grenze auf der Winkelhalbierenden (Ecke)
-  const facadeAt = (i: number, q: number, kk: number): V => {
-    const j = (i + 1) % n;
-    if (q <= 0) return F[i]!;
-    if (q >= kk) return F[j]!;
-    const LR = len(sub(R[j]!, R[i]!)), W = LR / kk;
-    const a = -dot(sub(F[i]!, R[i]!), e[i]!), b = dot(sub(F[j]!, R[j]!), e[i]!);
-    const dMax = Math.max(0, ((W - bathStd.w - 0.15) * dE[i]!) / bathStd.d);
-    const delta = Math.max(-dMax, Math.min(dMax, (q * (a + b)) / kk - a));
-    return add(add(lerp(R[i]!, R[j]!, q / kk), mul(nIn[i]!, -dE[i]!)), mul(e[i]!, delta));
-  };
-  /**
-   * Badseite eines Fächerzimmers (false = am Anfang der Kante, true = am Ende) oder null, wenn das Bad (Breite w, Tiefe d) auf keiner
-   * Seite ganz im Zimmer liegt und daneben 0,9 m Tür bleiben: das Bad steht auf der Seite, deren Schnitt sich zur Fassade öffnet
-   */
-  const bathSide = (i: number, q: number, kk: number, b: { w: number; d: number }, span = 1): boolean | null => {
-    const s0 = q / kk, s1 = (q + span) / kk;
-    const j = (i + 1) % n, Di = dE[i]!;
-    const r0 = lerp(R[i]!, R[j]!, s0), r1 = lerp(R[i]!, R[j]!, s1), f0 = facadeAt(i, q, kk), f1 = facadeAt(i, q + span, kk);
-    const W = len(sub(r1, r0));
-    const d0 = dot(sub(f0, r0), e[i]!) * (b.d / Di), d1 = dot(sub(f1, r1), e[i]!) * (b.d / Di);
-    // Badseite: der eigene Schnitt darf das Bad hinten um höchstens 0,3 m kappen, der Schnitt gegenüber darf es nicht berühren
-    // (10 cm Wand), am Flur bleibt neben dem Bad 0,9 m für die Tür
-    const door = W - b.w >= 0.9 - 1e-6;
-    const left = door && d0 <= 0.3 && W + d1 >= b.w + 0.1;
-    const right = door && d1 >= -0.3 && d0 <= W - b.w - 0.1;
-    if (left && right) return d0 > 1e-6 || (d1 >= -1e-6 && Math.abs(d1) < Math.abs(d0));
-    return left ? false : right ? true : null;
-  };
   const minA = student ? STUDENT_ROOM_MIN : HOTEL_ROOM_MIN;
-  /** Zimmerfläche ohne Bad einer Achse (bzw. eines Paars) */
-  const roomArea = (i: number, q: number, k: number, b: { w: number; d: number }, span = 1) => {
-    const j = (i + 1) % n;
-    const r0 = lerp(R[i]!, R[j]!, q / k), r1 = lerp(R[i]!, R[j]!, (q + span) / k), f0 = facadeAt(i, q, k), f1 = facadeAt(i, q + span, k);
-    // das Bad reicht bis an den schrägen Schnitt seiner Seite (Dreieck dazu bzw. ab)
-    const side = bathSide(i, q, k, b, span);
-    const lean = side === null ? 0 : side ? dot(sub(f1, r1), e[i]!) : -dot(sub(f0, r0), e[i]!);
-    return areaOf([r0, r1, f1, f0]) - b.w * b.d - (0.5 * lean * b.d * b.d) / dE[i]!;
+  // Fußpunkte der Flurecke Rᵢ auf den Fassaden der Kanten i−1 und i; das Eckfeld Rᵢ–pmᵢ–Fᵢ–ppᵢ liegt zwischen den beiden Loten
+  const pm = R.map((r, i) => add(r, mul(nIn[(i + n - 1) % n]!, -dE[(i + n - 1) % n]!)));
+  const pp = R.map((r, i) => add(r, mul(nIn[i]!, -dE[i]!)));
+  const kiteArea = F.map((f, i) => areaOf([R[i]!, pm[i]!, f, pp[i]!]));
+  const LR = F.map((_, i) => len(sub(R[(i + 1) % n]!, R[i]!)));
+  // Alle Zimmerwände stehen rechtwinklig auf ihrer Fassade; keine Wand läuft in eine Gebäudeecke. Das Eckfeld gehört zum Endzimmer der
+  // längeren Kante (Grenze: das Lot Rᵢ–pmᵢ bzw. Rᵢ–ppᵢ). Hinter den Bädern (Tiefe H) dürfen die Trennwände parallel zur Fassade
+  // verspringen: so verteilt sich die Fläche der Eckfelder auf die Nachbarzimmer, am Flur behält jedes Zimmer Bad + Durchgang
+  let kiteToStart = F.map((_, i) => LR[i]! >= LR[(i + n - 1) % n]! - 0.01);
+  const PASS = 1.0;
+  type Slot = { i: number; xc0: number; xc1: number; xf0: number; xf1: number; ks: boolean; ke: boolean; type: LodgingRoomType; span: number; mirror: boolean };
+  /** Badmaße eines Zimmers, wie das Modul sie setzt (das barrierefreie Bad wächst mit der Zimmerbreite) */
+  const bathCache = new Map<string, { w: number; d: number } | null>();
+  const bathDims = (s: { type: LodgingRoomType; xc0: number; xc1: number; i: number }): { w: number; d: number } | null => {
+    const W = s.xc1 - s.xc0, key = `${s.type}:${W.toFixed(4)}:${dE[s.i]!.toFixed(4)}`;
+    if (!bathCache.has(key)) {
+      const m = lodgingModule({ o: { x: 0, y: 0 }, ex: { x: 1, y: 0 }, n: { x: 0, y: 1 }, W, D: dE[s.i]! }, s.type, false, 1, false);
+      const b = m.rooms.find((r) => r.kind === 'bath');
+      bathCache.set(key, b ? { w: Math.max(...b.ring.map((p) => p.x)) - Math.min(...b.ring.map((p) => p.x)), d: Math.max(...b.ring.map((p) => p.y)) } : null);
+    }
+    return bathCache.get(key)!;
   };
-  // Zimmer je Kante: Fächer im Gehrungs-Trapez
-  type Slot = { i: number; q: number; kk: number; s0: number; s1: number; type: LodgingRoomType; span: number };
+  const Ks = (i: number) => (kiteToStart[i] ? kiteArea[i]! : 0);
+  const Ke = (i: number) => (!kiteToStart[(i + 1) % n] ? kiteArea[(i + 1) % n]! : 0);
+  /** Badseiten: weg vom Eckfeld, sonst Rücken an Rücken mit dem Nachbarbad */
+  const setMirrors = (row: Slot[]) => {
+    let prev: boolean | null = null;
+    for (const s of row) {
+      s.mirror = s.ks && !s.ke ? true : s.ke && !s.ks ? false : prev === null ? false : !prev;
+      prev = s.mirror;
+    }
+  };
+  /** offener Teil der Flurzone eines Zimmers (ohne Bad) */
+  const openOf = (s: Slot) => { const b = bathDims(s); return !b ? [s.xc0, s.xc1] : s.mirror ? [s.xc0, s.xc1 - b.w] : [s.xc0 + b.w, s.xc1]; };
+  const depthH = (row: Slot[]) => Math.max(bathStd.d, ...row.map((s) => bathDims(s)?.d ?? 0));
+  /** Fassadengrenzen so, dass die Zimmer gleich groß werden, begrenzt durch den Durchgang neben dem Bad; Flächen der Zimmer ohne Bad */
+  const placeFacade = (i: number, row: Slot[]): number[] => {
+    const D = dE[i]!, H = depthH(row), L = LR[i]!, k = row.length;
+    const total = L * D + Ks(i) + Ke(i);
+    const T = total / k;
+    row[0]!.xf0 = 0;
+    row[k - 1]!.xf1 = L;
+    for (let q = 1; q < k; q++) {
+      const A = row[q - 1]!, B = row[q]!, x = B.xc0;
+      const cum = q * T;
+      let xf = D > H + 0.5 ? (cum - Ks(i) - x * H) / (D - H) : x;
+      // Durchgang: A behält über seiner Flurzone mindestens PASS Fassadenzone, B ebenso; nie über das Bad hinaus, das unter dem Versprung liegt
+      const oA = openOf(A), oB = openOf(B);
+      xf = Math.min(xf, oB[1]! - PASS, x + (B.mirror ? 0 : (bathDims(B)?.w ?? 0)));
+      xf = Math.max(xf, oA[0]! + PASS, x - (A.mirror ? (bathDims(A)?.w ?? 0) : 0));
+      if (B.type === 'service' || A.type === 'service') xf = x;
+      A.xf1 = xf;
+      B.xf0 = xf;
+    }
+    return row.map((s, q) => (s.xc1 - s.xc0) * H + (s.xf1 - s.xf0) * (D - H) + (q === 0 ? Ks(i) : 0) + (q === k - 1 ? Ke(i) : 0) - (bathDims(s) ? bathDims(s)!.w * bathDims(s)!.d : 0));
+  };
+  const okRow = (i: number, row: Slot[]) => placeFacade(i, row).every((a, q) => row[q]!.type === 'service' || a >= minA - 1e-6) && row.every((s) => s.ks || s.ke || s.xf1 - s.xf0 >= 2.2);
+  /** Zimmerreihe einer Kante: so viele Zimmer wie möglich (Bad + Tür am Flur, Regelachse, Mindestfläche) */
+  const edgeRow = (i: number): Slot[] | null => {
+    const D = dE[i]!, L = LR[i]!;
+    const make = (k: number): Slot[] => {
+      const w = L / k;
+      const row = Array.from({ length: k }, (_, q): Slot => ({ i, xc0: q * w, xc1: (q + 1) * w, xf0: q * w, xf1: (q + 1) * w, ks: q === 0 && Ks(i) > 0, ke: q === k - 1 && Ke(i) > 0, type: student ? 'student' : 'hotel', span: 1, mirror: false }));
+      setMirrors(row);
+      return row;
+    };
+    for (let k = Math.min(Math.floor(L / wMin + 1e-9), Math.floor((L + (Ks(i) + Ke(i)) / D) / (axis * 0.9) + 1e-9), Math.floor((L * D + Ks(i) + Ke(i)) / (minA + bathStd.w * bathStd.d) + 1e-9)); k >= 1; k--) {
+      const r = make(k);
+      if (okRow(i, r)) return r;
+    }
+    return null;
+  };
+  // Eckfelder so auf die Kanten verteilen, dass die meisten Zimmer entstehen (bei Gleichstand: zur längeren Kante)
+  {
+    const pref = kiteToStart;
+    let best: { mask: boolean[]; n: number; dev: number } | null = null;
+    const nm = n <= 10 ? 1 << n : 1;
+    for (let m = 0; m < nm; m++) {
+      const mask = n <= 10 ? F.map((_, i) => ((m >> i) & 1) === 1) : pref;
+      kiteToStart = mask;
+      let cnt = 0;
+      for (let i = 0; i < n && cnt >= 0; i++) { const r = edgeRow(i); cnt = r ? cnt + r.length : -1; }
+      if (cnt < 0) continue;
+      const dev = mask.reduce((t, x, i) => t + (x !== pref[i] ? 1 : 0), 0);
+      if (!best || cnt > best.n || (cnt === best.n && dev < best.dev)) best = { mask, n: cnt, dev };
+    }
+    if (!best) return null;
+    kiteToStart = best.mask;
+  }
   const slots: Slot[] = [];
   for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n;
-    const LR = len(sub(R[j]!, R[i]!)), LF = len(sub(F[j]!, F[i]!));
-    // so viele Zimmer, wie die mittlere Breite mit 0,9 Regelachsen trägt und die Flurseite mit Bad + Tür
-    // so viele Zimmer, wie die mittlere Breite mit 0,9 Regelachsen trägt und in denen das Bad neben der Tür ganz Platz hat
-    let kk = Math.min(Math.floor(LR / wMin + 1e-9), Math.floor((LR + LF) / 2 / (axis * 0.9) + 1e-9));
-    while (kk > 1 && Array.from({ length: kk }, (_, q) => bathSide(i, q, kk, bathStd) === null || roomArea(i, q, kk, bathStd) < minA - 1e-6).some(Boolean)) kk--;
-    if (kk === 1 && bathSide(i, 0, 1, bathStd) === null) kk = 0;
-    if (kk < 1) return null;
-    for (let q = 0; q < kk; q++) slots.push({ i, q, kk, s0: q / kk, s1: (q + 1) / kk, type: student ? 'student' : 'hotel', span: 1 });
+    const row = edgeRow(i);
+    if (!row) return null;
+    slots.push(...row);
   }
-  // Nebenraum (Etagenoffice bzw. Gemeinschaftsraum) in der Mitte der Kanten mit den meisten Zimmern, barrierefreie Zimmer auf den
-  // breitesten Achsen
+  const rowOf = (i: number) => slots.filter((x) => x.i === i);
+  // Nebenraum (Etagenoffice bzw. Gemeinschaftsraum) mitten auf den Kanten mit den meisten Zimmern, barrierefreie Zimmer auf den
+  // breitesten Regelachsen, Zimmermix paarweise – jeweils nur, wenn die Kante danach noch aufgeht
+  const plainSlot = (x: Slot | undefined): x is Slot => !!x && x.span === 1 && !x.ks && !x.ke && (x.type === 'hotel' || x.type === 'student');
+  const tryType = (x: Slot, t: LodgingRoomType) => {
+    const old = x.type;
+    x.type = t;
+    const row = rowOf(x.i);
+    setMirrors(row);
+    if (okRow(x.i, row)) return true;
+    x.type = old;
+    setMirrors(row);
+    placeFacade(x.i, row);
+    return false;
+  };
   const nRooms = slots.length;
   const nService = student ? (nRooms >= 6 ? Math.ceil(nRooms / 24) : 0) : nRooms >= 30 ? 2 : nRooms >= 10 ? 1 : 0;
-  const width = (s: Slot) => len(sub(R[(s.i + 1) % n]!, R[s.i]!)) / s.kk;
-  const centrality = (s: Slot) => Math.abs(s.q - (s.kk - 1) / 2);
+  const centrality = (x: Slot) => { const row = rowOf(x.i); return Math.abs(row.indexOf(x) - (row.length - 1) / 2); };
   const usedEdges = new Set<number>();
   let nSvc = 0;
-  for (const s of [...slots].sort((a, b) => b.kk - a.kk || centrality(a) - centrality(b) || width(b) - width(a))) {
+  for (const x of slots.filter(plainSlot).sort((a, b) => rowOf(b.i).length - rowOf(a.i).length || centrality(a) - centrality(b))) {
     if (nSvc >= nService) break;
-    if (usedEdges.has(s.i)) continue;
-    s.type = 'service';
-    usedEdges.add(s.i);
+    if (usedEdges.has(x.i)) continue;
+    if (!tryType(x, 'service')) continue;
+    usedEdges.add(x.i);
     nSvc++;
   }
+  const bfBath = LODGING_BATH[student ? 'student-bf' : 'hotel-bf'];
   const nBf = Math.max(1, Math.ceil((nRooms - nService) * 0.1));
-  const bfW = LODGING_BATH[student ? 'student-bf' : 'hotel-bf'].w + 1.5;
-  for (const s of slots.filter((x) => x.type !== 'service' && width(x) >= bfW && bathSide(x.i, x.q, x.kk, LODGING_BATH[student ? 'student-bf' : 'hotel-bf']) !== null && roomArea(x.i, x.q, x.kk, LODGING_BATH[student ? 'student-bf' : 'hotel-bf']) >= minA).sort((a, b) => width(b) - width(a)).slice(0, nBf)) s.type = student ? 'student-bf' : 'hotel-bf';
-
-  // Zimmermix: benachbarte Regelzimmer einer Kante paarweise zusammenlegen (vom Kantenende her, lange Kanten zuerst, im ersten Durchgang
-  // ein Paar je Kante); das Paar ist ein Zimmer über zwei Achsen
+  let nB = 0;
+  for (const x of slots.filter((y) => plainSlot(y) && y.xc1 - y.xc0 >= bfBath.w + 1.5).sort((a, b) => b.xc1 - b.xc0 - (a.xc1 - a.xc0))) {
+    if (nB >= nBf) break;
+    if (tryType(x, student ? 'student-bf' : 'hotel-bf')) nB++;
+  }
   const share = Math.max(0, Math.min(0.6, inp.pairs ?? 0));
   if (share > 0) {
-    const plain = (x: Slot | undefined): x is Slot => !!x && x.span === 1 && (x.type === 'hotel' || x.type === 'student');
-    let want = Math.round((share * slots.filter(plain).length) / 2);
-    const edges = [...new Set(slots.map((x) => x.i))].sort((a, b) => slots.filter((x) => x.i === b).length - slots.filter((x) => x.i === a).length);
+    let want = Math.round((share * slots.filter(plainSlot).length) / 2);
+    const edges = [...new Set(slots.map((x) => x.i))].sort((a, b) => rowOf(b).length - rowOf(a).length);
     for (const limit of [1, Infinity])
       for (const i of edges) {
         let got = 0;
-        for (let q = slots.filter((x) => x.i === i).length - 1; q >= 1 && want > 0 && got < limit; q--) {
-          const row = slots.filter((x) => x.i === i);
-          const a = row[q - 1], b = row[q];
-          if (!plain(a) || !plain(b) || a.q + 1 !== b.q) continue;
-          if (bathSide(i, a.q, a.kk, LODGING_BATH[student ? 'student-double' : 'hotel-suite'], 2) === null) continue;
+        for (let q = rowOf(i).length - 1; q >= 1 && want > 0 && got < limit; q--) {
+          const row = rowOf(i), a = row[q - 1], b = row[q];
+          if (!plainSlot(a) || !plainSlot(b) || b.xc1 - a.xc0 < 5.2) continue;
+          const keep = { ...a }, at = slots.indexOf(b);
+          a.xc1 = b.xc1;
+          a.xf1 = b.xf1;
           a.span = 2;
-          a.s1 = b.s1;
           a.type = student ? 'student-double' : 'hotel-suite';
-          slots.splice(slots.indexOf(b), 1);
+          slots.splice(at, 1);
+          setMirrors(rowOf(i));
+          if (!okRow(i, rowOf(i))) { Object.assign(a, keep); slots.splice(at, 0, b); setMirrors(rowOf(i)); placeFacade(i, rowOf(i)); continue; }
           want--;
           got++;
           q--;
         }
       }
   }
+
   let uNo = 0;
-  for (const s of slots) {
-    const i = s.i, j = (i + 1) % n;
-    const r0 = lerp(R[i]!, R[j]!, s.s0), r1 = lerp(R[i]!, R[j]!, s.s1);
-    const f0 = facadeAt(i, s.q, s.kk), f1 = facadeAt(i, s.q + s.span, s.kk);
-    const trap = ccw([r0, r1, f1, f0]).map(rp);
-    const W = len(sub(r1, r0));
-    // Bad auf der Seite, deren Schnitt sich zur Fassade öffnet (dort liegt das Rechteck ganz im Trapez)
-    const bf = s.type === 'hotel-bf' || s.type === 'student-bf';
-    const mirror = (bf ? bathSide(i, s.q, s.kk, LODGING_BATH[student ? 'student-bf' : 'hotel-bf']) : null) ?? bathSide(i, s.q, s.kk, s.span === 2 ? LODGING_BATH[student ? 'student-double' : 'hotel-suite'] : bathStd, s.span) ?? false;
-    const unitNo = s.type === 'service' ? 900 + uNo : ++uNo;
-    const frame = { o: r0, ex: e[i]!, n: mul(nIn[i]!, -1), W, D: dE[i]! };
-    const m = lodgingModule(frame, s.type, mirror, unitNo, false);
-    // Flächen auf das Trapez, ohne Boolesche Operation (sie lässt an der Schnittkante Splitter): das Bad liegt am Flur in der Ecke an r0
-    // (bzw. r1) und reicht bis an die schräge Zimmergrenze; das Zimmer ist das Trapez mit der Kerbe des Bads
-    const bathM = m.rooms.find((r) => r.kind === 'bath');
-    const mainM = m.rooms.find((r) => r.kind !== 'bath')!;
-    const nOut = frame.n;
-    let bathR: V[] | null = null, mainR: V[] = trap;
-    if (bathM) {
-      const us = bathM.ring.map((p) => dot(sub(p, r0), e[i]!)), vs = bathM.ring.map((p) => dot(sub(p, r0), nOut));
-      const bw = Math.max(...us) - Math.min(...us), bd = Math.max(...vs);
-      // Schnitt der Zimmergrenze (Flur → Fassade) mit der Badrückwand (Tiefe bd)
-      const onCut = (r: V, f: V) => lerp(r, f, bd / Math.max(1e-6, dot(sub(f, r), nOut)));
-      if (!mirror) {
-        const b1 = add(r0, mul(e[i]!, bw)), b2 = add(b1, mul(nOut, bd)), c3 = onCut(r0, f0);
-        bathR = [r0, b1, b2, c3];
-        mainR = [b1, r1, f1, f0, c3, b2];
-      } else {
-        const b1 = add(r1, mul(e[i]!, -bw)), b2 = add(b1, mul(nOut, bd)), c3 = onCut(r1, f1);
-        bathR = [b1, r1, c3, b2];
-        mainR = [r0, b1, b2, c3, f1, f0];
+  for (let i = 0; i < n; i++) {
+    const row = rowOf(i), j = (i + 1) % n, D = dE[i]!, ex = e[i]!, out = mul(nIn[i]!, -1);
+    placeFacade(i, row);
+    const H = depthH(row);
+    for (const s of row) {
+      const at = (u: number, v: number) => rp(add(add(R[i]!, mul(ex, u)), mul(out, v)));
+      const W = s.xc1 - s.xc0;
+      const unitNo = s.type === 'service' ? 900 + uNo : ++uNo;
+      const m = lodgingModule({ o: at(s.xc0, 0), ex, n: out, W, D }, s.type, s.mirror, unitNo, false);
+      const bathM = m.rooms.find((r) => r.kind === 'bath');
+      const mainM = m.rooms.find((r) => r.kind !== 'bath')!;
+      // Zimmer aus Rechtecken im Kantensystem (u längs, v zur Fassade; Stoßkanten haben dort exakt gleiche Koordinaten): Flurzone ohne
+      // Bad, Fassadenzone (Versprung bei H), Eckfelder
+      const loc = (p: V): V => { const w = sub(p, R[i]!); return { x: dot(w, ex), y: dot(w, out) }; };
+      const rect = (u0: number, u1: number, v0: number, v1: number): V[] => [{ x: u0, y: v0 }, { x: u1, y: v0 }, { x: u1, y: v1 }, { x: u0, y: v1 }];
+      const pieces: V[][] = [];
+      const b = bathDims(s);
+      if (b) {
+        const bd = Math.min(H, b.d);
+        if (!s.mirror) { pieces.push(rect(s.xc0 + b.w, s.xc1, 0, H)); if (bd < H - 1e-6) pieces.push(rect(s.xc0, s.xc0 + b.w, bd, H)); }
+        else { pieces.push(rect(s.xc0, s.xc1 - b.w, 0, H)); if (bd < H - 1e-6) pieces.push(rect(s.xc1 - b.w, s.xc1, bd, H)); }
+      } else pieces.push(rect(s.xc0, s.xc1, 0, H));
+      pieces.push(rect(s.xf0, s.xf1, H, D));
+      const L = LR[i]!;
+      if (s.ks) pieces.push([{ x: 0, y: 0 }, { x: 0, y: D }, loc(F[i]!), loc(pm[i]!)]);
+      if (s.ke) pieces.push([{ x: L, y: 0 }, loc(pp[j]!), loc(F[j]!), { x: L, y: D }]);
+      let mainR: V[] | null = null;
+      try {
+        const [p0, ...pr] = pieces.map((r) => toPoly(ccw(r)));
+        const u = polygonClipping.union(p0!, ...pr);
+        const big = u.filter((pl) => areaOf(pl[0]!.slice(0, -1).map(([x, y]) => ({ x, y }))) > 0.01);
+        if (big.length === 1 && big[0]!.length === 1) mainR = ccw(simplify(big[0]![0]!.slice(0, -1).map(([x, y]) => ({ x, y })), 0.002).map((p) => at(p.x, p.y)));
+      } catch { /* unten */ }
+      if (!mainR) return null;
+      const base = rooms.length;
+      if (bathM) rooms.push(bathM);
+      rooms.push({ ...mainM, ring: mainR.map(rp), area: r4(areaOf(mainR)), window: true });
+      const main = rooms[rooms.length - 1]!;
+      doors.push(...m.doors);
+      windows.push({ at: at((s.xf0 + s.xf1) / 2, D), dir: ex, width: r4(Math.max(0.9, Math.min(2.4, s.xf1 - s.xf0 - 0.9))) });
+      const kiteWin = (a: V, c: V) => { const Lk = len(sub(c, a)); if (Lk >= 1.5) windows.push({ at: rp(lerp(a, c, 0.5)), dir: unit(sub(c, a)), width: r4(Math.min(2.4, Lk - 0.9)) }); };
+      if (s.ks) { kiteWin(pm[i]!, F[i]!); kiteWin(F[i]!, pp[i]!); }
+      if (s.ke) { kiteWin(pm[j]!, F[j]!); kiteWin(F[j]!, pp[j]!); }
+      // Möbel des Moduls, die im Zimmer stehen; die übrigen neu an einer freien Wand
+      const P = (rg: V[], t: string, w: number, dd: number, cl: number) => placeAlongWalls(rg, furniture, doors, windows, t, w, dd, cl);
+      const roomOf = (x: OfficeFurniture) => (bathM && pointInRing(x.at, bathM.ring) ? bathM.ring : mainR!);
+      const keep = m.furniture.filter((x) => furnCorners(x).every((p) => insideTol(p, roomOf(x))));
+      furniture.push(...keep);
+      for (const x of m.furniture.filter((y) => !keep.includes(y))) {
+        const rg = roomOf(x);
+        if (P(rg, x.type, x.w, x.d, 0.6) || P(rg, x.type, x.w, x.d, 0.3)) continue;
+        if (x.type === 'bett-doppel') P(rg, 'bett-doppel', 1.4, 2.0, 0.5) || P(rg, 'bett-einzel', 0.9, 2.0, 0.5);
+        else if (x.type === 'kleiderschrank') P(rg, 'kleiderschrank', 0.6, 0.6, 0.4);
       }
-      bathR = ccw(simplify(bathR, 0.002));
-      mainR = ccw(simplify(mainR, 0.002));
-    }
-    const base = rooms.length;
-    if (bathR) rooms.push({ ...bathM!, ring: bathR.map(rp), area: r4(areaOf(bathR)) });
-    rooms.push({ ...mainM, ring: mainR.map(rp), area: r4(areaOf(mainR)), window: true });
-    const main = rooms[rooms.length - 1]!;
-    doors.push(...m.doors);
-    const LFs = len(sub(f1, f0));
-    windows.push({ at: rp(lerp(f0, f1, 0.5)), dir: e[i]!, width: r4(Math.max(0.9, Math.min(2.4, LFs - 0.9))) });
-    // Möbel, die ganz in ihrem Raum stehen; die übrigen neu an einer freien Wand
-    const roomOf = (x: OfficeFurniture) => (bathR && pointInRing(x.at, bathR) ? bathR : mainR!);
-    const keep = m.furniture.filter((x) => furnCorners(x).every((p) => insideTol(p, roomOf(x))));
-    furniture.push(...keep);
-    const P = (ring: V[], t: string, w: number, dd: number, cl: number) => placeAlongWalls(ring, furniture, doors, windows, t, w, dd, cl);
-    for (const x of m.furniture.filter((y) => !keep.includes(y))) {
-      const ring = roomOf(x);
-      if (P(ring, x.type, x.w, x.d, 0.6) || P(ring, x.type, x.w, x.d, 0.3)) continue;
-      if (x.type === 'bett-doppel') P(ring, 'bett-doppel', 1.4, 2.0, 0.5) || P(ring, 'bett-einzel', 0.9, 2.0, 0.5);
-      else if (x.type === 'kleiderschrank') P(ring, 'kleiderschrank', 0.6, 0.6, 0.4);
-    }
-    if ((main.kind === 'guest' || main.kind === 'student') && main.area < minA - 1e-6 && s.span === 1) findings.push({ kind: 'roomArea', at: rp(lerp(lerp(r0, r1, 0.5), lerp(f0, f1, 0.5), 0.5)), room: rooms.length - 1 });
-    if (!student && main.kind === 'guest' && main.area >= 26 && !main.name) main.name = 'Suite';
-    if (s.type === 'service') {
-      const r = rooms[base]!;
-      for (let q = furniture.length - 1; q >= 0; q--) if (pointInRing(furniture[q]!.at, r.ring)) furniture.splice(q, 1);
-      if (student) {
-        r.kind = 'common';
-        P(r.ring, 'kuechenzeile', 2.4, 0.6, 1.2) || P(r.ring, 'kuechenzeile', 1.8, 0.6, 1.0);
-        P(r.ring, 'esstisch', 1.2, 0.8, 1.0);
-      } else {
-        r.name = 'Etagenoffice';
-        P(r.ring, 'regal', 1.6, 0.4, 0.8);
+      if ((s.ks || s.ke) && s.type !== 'service' && main.area >= minA + 6) P(main.ring, 'sessel', 0.8, 0.8, 0.6);
+      if ((main.kind === 'guest' || main.kind === 'student') && main.area < minA - 1e-6) findings.push({ kind: 'roomArea', at: at((s.xc0 + s.xc1) / 2, D / 2), room: rooms.length - 1 });
+      if (!student && main.kind === 'guest' && main.area >= 26 && !main.name) main.name = 'Suite';
+      if (s.type === 'service') {
+        const r = rooms[base]!;
+        for (let q = furniture.length - 1; q >= 0; q--) if (pointInRing(furniture[q]!.at, r.ring)) furniture.splice(q, 1);
+        if (student) {
+          r.kind = 'common';
+          P(r.ring, 'kuechenzeile', 2.4, 0.6, 1.2) || P(r.ring, 'kuechenzeile', 1.8, 0.6, 1.0);
+          P(r.ring, 'esstisch', 1.2, 0.8, 1.0);
+        } else {
+          r.name = 'Etagenoffice';
+          P(r.ring, 'regal', 1.6, 0.4, 0.8);
+        }
       }
     }
   }
