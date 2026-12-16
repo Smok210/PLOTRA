@@ -1114,7 +1114,11 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
   // Start nur an Treppenhaustüren (vorher zählte jeder Flur als Start – ein abgeschnittener Flur galt als erreichbar)
   // Ringglied ohne eigenen Kern (floorplan.ts officeSkeletonOf coreless): der Flur geht an der Fuge in den Flur des Nachbarglieds über
   const nbHalls = cores.length ? [] : neighbours.filter((n) => n.kind === 'Corridor' || n.kind === 'Middle').map((n) => n.quad);
-  const starts = () => rooms.flatMap((r, i) => (doors.some((d) => d.kind === 'treppenhaus' && onEdge(d.at, r.ring)) || (r.kind === 'corridor' && nbHalls.some((q) => sharedLen(r.ring, q) >= 1)) ? [i] : []));
+  // Hofring mit Gehrungen (Zufallsprüfung 16.12.2026: Siebeneck-Hof, Glied ohne Kern zwischen zwei Gliedern mit Kern): die Flure der
+  // Nachbarglieder treffen an der Gehrung versetzt (bis 1 m) – auch das ist ein Übergang
+  const segDist = (p: V, a: V, b: V) => { const e = sub(b, a), L2 = dot(e, e); const t = L2 < 1e-9 ? 0 : Math.max(0, Math.min(1, dot(sub(p, a), e) / L2)); return len(sub(p, add(a, mul(e, t)))); };
+  const ringDist = (A: readonly V[], B: readonly V[]) => Math.min(...A.flatMap((p) => B.map((q, k) => segDist(p, q, B[(k + 1) % B.length]!))), ...B.flatMap((p) => A.map((q, k) => segDist(p, q, A[(k + 1) % A.length]!))));
+  const starts = () => rooms.flatMap((r, i) => (doors.some((d) => d.kind === 'treppenhaus' && onEdge(d.at, r.ring)) || (r.kind === 'corridor' && nbHalls.some((q) => sharedLen(r.ring, q) >= 1 || ringDist(r.ring, q) < 1)) ? [i] : []));
   const reach = (): Set<number> => {
     const reached = new Set<number>(starts());
     const queue = [...reached];

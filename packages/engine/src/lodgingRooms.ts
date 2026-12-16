@@ -1073,6 +1073,26 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
     for (let k = findings.length - 1; k >= 0; k--) {
       const x = findings[k]!;
       const rm = x.kind === 'roomArea' ? rooms[x.room] : undefined;
+      // Zweier-Apartment an einer Gehrungsecke unter 18 m² (Zufallsprüfung 16.12.2026: Sechseck-Ring): Einzelzimmer mit einem Bett
+      if (rm && rm.name === 'Zweier-Apartment' && Math.abs(areaOf(rm.ring)) >= STUDENT_ROOM_MIN - 1e-6 && Math.abs(areaOf(rm.ring)) < 2 * STUDENT_ROOM_MIN * 0.75 - 1e-6) {
+        for (const ty of ['bett-einzel', 'schreibtisch', 'stuhl']) {
+          const inside = furniture.filter((m) => m.type === ty && pointInRing(m.at, rm.ring));
+          if (inside.length > 1) furniture.splice(furniture.indexOf(inside[inside.length - 1]!), 1);
+        }
+        delete rm.name;
+        findings.splice(k, 1);
+        continue;
+      }
+      // Wohnheimzimmer, das auch fertig unter 12 m² bleibt (Gehrungsecke, Zweier-Apartment 11,3 m²): Gemeinschaftsraum mit Küchenzeile
+      if (rm && rm.kind === 'student' && Math.abs(areaOf(rm.ring)) < STUDENT_ROOM_MIN - 1e-6 && Math.abs(areaOf(rm.ring)) >= 8) {
+        for (let i = furniture.length - 1; i >= 0; i--) if (pointInRing(furniture[i]!.at, rm.ring)) furniture.splice(i, 1);
+        rm.kind = 'common';
+        delete rm.name;
+        placeAlongWalls(rm.ring, furniture, doors, windows, 'kuechenzeile', 2.4, 0.6, 1.2) || placeAlongWalls(rm.ring, furniture, doors, windows, 'kuechenzeile', 1.8, 0.6, 1.0);
+        placeAlongWalls(rm.ring, furniture, doors, windows, 'esstisch', 1.2, 0.8, 1.0);
+        findings.splice(k, 1);
+        continue;
+      }
       if (rm && (rm.kind === 'guest' || rm.kind === 'student') && Math.abs(areaOf(rm.ring)) >= (rm.kind === 'student' ? STUDENT_ROOM_MIN : HOTEL_ROOM_MIN) - 1e-6) findings.splice(k, 1);
     }
     out.set(bi, { rooms, walls, doors, windows, furniture, findings, workplaces: 0, ...(coreFits.length ? { coreFits } : {}) });
