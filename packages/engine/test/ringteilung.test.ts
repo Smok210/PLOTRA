@@ -76,6 +76,11 @@ describe('Ringteilung Vieleck mit Zentralkern', () => {
         for (const r of L.rooms.filter((x) => x.kind === 'storage')) {
           const onRing = (p: P) => r.ring.some((a, k) => { const c = r.ring[(k + 1) % r.ring.length]!, e = { x: c.x - a.x, y: c.y - a.y }, Le = Math.hypot(e.x, e.y); const t = ((p.x - a.x) * e.x + (p.y - a.y) * e.y) / (Le * Le); return t > 0 && t < 1 && Math.abs(e.x * (p.y - a.y) - e.y * (p.x - a.x)) / Le < 0.05; });
           expect(L.doors.some((d) => onRing(d.at)), `${r.name} mit Tür`).toBe(true);
+          // kein Versprung zwischen Kern und Nebenraum: liegt ein Eckpunkt auf einer Kernkante, ist er eine Kernecke
+          for (const q of r.ring) {
+            const onCoreEdge = coreHull.some((a, k) => { const c = coreHull[(k + 1) % coreHull.length]!, e = { x: c.x - a.x, y: c.y - a.y }, Le = Math.hypot(e.x, e.y); const t = ((q.x - a.x) * e.x + (q.y - a.y) * e.y) / (Le * Le); return t > 0.01 && t < 0.99 && Math.abs(e.x * (q.y - a.y) - e.y * (q.x - a.x)) / Le < 0.02; });
+            expect(onCoreEdge, `${r.name}: Versprung am Kern`).toBe(false);
+          }
         }
         // Flur zusammenhängend, jedes Zimmer mit eigenem Bad
         const corr = L.rooms.filter((r) => r.kind === 'corridor');

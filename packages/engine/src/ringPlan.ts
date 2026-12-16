@@ -285,6 +285,94 @@ export function ringPlanLayout(inp: RingPlanInput): OfficeLayout | null {
       }
   }
 
+  // Kerntüren: aus dem Kernmuster, sonst eine an der längsten Kernkante
+  const nC = C.length;
+  const coreEdgeOf = (p: V) => C.findIndex((a, i) => { const b = C[(i + 1) % nC]!; const dd = sub(b, a), Lc = len(dd); const t = dot(sub(p, a), dd) / (Lc * Lc); return t > -0.01 && t < 1.01 && Math.abs(cross(dd, sub(p, a))) / Lc < 0.25; });
+  // nur Türen auf den Türkanten des Kernmusters (dort liegt der Kernvorraum; die Riegeltüren an den anderen Seiten führten auf Treppe
+  // oder Aufzug), je Ort eine; ohne passende Tür eine in der Mitte der ersten Türkante
+  const spans = (inp.coreFits ?? []).flatMap((f) => f.doorSpans);
+  const onSpan = (p: V, [a, b]: [V, V]) => { const dd = sub(b, a), Ls = len(dd) || 1; const t = dot(sub(p, a), dd) / (Ls * Ls); return t >= -0.02 && t <= 1.02 && Math.abs(cross(dd, sub(p, a))) / Ls < 0.3; };
+  // Vorderkante des Kernvorraums zuerst (spans[0]); Seitenkanten nur, wenn dort keine Tür liegt
+  let cd = (inp.coreDoors ?? []).filter((x) => coreEdgeOf(x.at) >= 0 && (!spans.length || onSpan(x.at, spans[0]!)));
+  if (!cd.length) cd = (inp.coreDoors ?? []).filter((x) => coreEdgeOf(x.at) >= 0 && (!spans.length || spans.some((sp) => onSpan(x.at, sp))));
+  cd = cd.filter((x, k) => !cd.slice(0, k).some((y) => len(sub(y.at, x.at)) < 1.5));
+  if (!cd.length && spans.length) {
+    const [a, b] = spans[0]!, dd = unit(sub(b, a)), mid = mul(add(a, b), 0.5), j = coreEdgeOf(mid);
+    if (j >= 0) { const o = { x: dd.y, y: -dd.x }; const out = dot(o, sub(mid, C[j]!)) >= 0 && dot(sub(mid, C.reduce((t, p) => add(t, mul(p, 1 / nC)), { x: 0, y: 0 })), o) > 0 ? o : mul(o, -1); cd = [{ at: rp(mid), dir: dd, width: 1.01, into: rp(add(mid, out)), kind: 'treppenhaus' }]; }
+  }
+  if (cd.length) doors.push(...cd);
+  else {
+    let bi = 0;
+    for (let i = 1; i < nC; i++) if (len(sub(C[(i + 1) % nC]!, C[i]!)) > len(sub(C[(bi + 1) % nC]!, C[bi]!))) bi = i;
+    const a = C[bi]!, b = C[(bi + 1) % nC]!, dd = unit(sub(b, a));
+    const mid = mul(add(a, b), 0.5);
+    doors.push({ at: rp(mid), dir: dd, width: 1.01, into: rp(add(mid, { x: dd.y, y: -dd.x })), kind: 'treppenhaus' });
+  }
+  const doorEdges = new Set(doors.filter((x) => x.kind === 'treppenhaus' || coreEdgeOf(x.at) >= 0).map((x) => coreEdgeOf(x.at)).filter((j) => j >= 0));
+
+  // Kernzone (Nutzer 16.12.2026): Mitte K ohne Kern, gegliedert nach den Kernkanten: vor jeder Kernkante ein Feld bis zur Flurlinie K
+  // (fassadenparallel), an den Kernecken Eckfelder. Seitenwände liegen immer in der Flucht der Kernkanten: kein Versprung zwischen
+  // Kern und Nebenraum. Je Gebäude entscheidet die Form, was aus einem Feld ohne Kerntür wird:
+  //  - Aufenthalt: das tiefste große Feld bleibt offen (Aufweitung mit Sitzgruppe); bei vielen Zimmern öffnet sich das gegenüberliegende
+  //    Fassadenzimmer zum Flur, damit Tageslicht hineinkommt
+  //  - Nebenraum rechtwinklig: Rechteck Kernkante × kleinste Tiefe, der Keil davor wird Flur (Aufweitung)
+  //  - Nebenraum spitzwinklig: das ganze Feld, wenn das Rechteck zu flach wäre
+  //  - sonst Flur
+  const ringP = (r: readonly V[]): [number, number][][] => [r.map((q) => [q.x, q.y] as [number, number])];
+  const big = 1000;
+  const outN = C.map((a, j) => { const dd = unit(sub(C[(j + 1) % nC]!, a)); return { x: dd.y, y: -dd.x }; });
+  const NEB_DEPTH = 1.25, NEB_AREA = 4.5, LOUNGE_AREA = 12, LOUNGE_DEPTH = 2.4;
+  type Side = { j: number; ring: V[]; area: number; dmin: number; dmax: number; okFrac: number; Lc: number };
+  const sideList: Side[] = [];
+  try {
+    const M = polygonClipping.difference(toPoly(K), toPoly(C));
+    for (let j = 0; j < nC; j++) {
+      if (doorEdges.has(j)) continue;
+      const a = C[j]!, b = C[(j + 1) % nC]!, o = outN[j]!, ex = unit(sub(b, a)), Lc = len(sub(b, a));
+      const strip = [a, b, add(b, mul(o, big)), add(a, mul(o, big))];
+      const parts = polygonClipping.intersection(M, ringP(ccw(strip)));
+      if (parts.length !== 1 || parts[0]!.length !== 1) continue;
+      const ring = simplify(ccw(parts[0]![0]!.slice(0, -1).map(([x, y]) => ({ x, y }))));
+      // Tiefe je Stelle längs der Kernkante: Strahl in Richtung o bis zur Flurlinie K
+      const depthAt = (t: number) => {
+        const p0 = add(a, mul(ex, t));
+        let best = Infinity;
+        K.forEach((k0, i) => { const k1 = K[(i + 1) % K.length]!, ed = sub(k1, k0), den = cross(o, ed); if (Math.abs(den) < 1e-9) return; const w = sub(k0, p0); const s1 = cross(w, ed) / den, s2 = cross(w, o) / den; if (s1 > -1e-6 && s2 > -1e-6 && s2 < 1 + 1e-6) best = Math.min(best, s1); });
+        return best;
+      };
+      const ds: number[] = [];
+      for (let q = 0; q <= 40; q++) ds.push(depthAt((Lc * q) / 40));
+      if (ds.some((x) => !Number.isFinite(x))) continue;
+      sideList.push({ j, ring, area: areaOf(ring), dmin: Math.min(...ds), dmax: Math.max(...ds), okFrac: ds.filter((x) => x >= NEB_DEPTH).length / ds.length, Lc });
+    }
+  } catch { return null; }
+  const rectOf = (sd: Side): V[] => { const a = C[sd.j]!, b = C[(sd.j + 1) % nC]!, o = outN[sd.j]!; return [a, b, add(b, mul(o, sd.dmin)), add(a, mul(o, sd.dmin))]; };
+  const canRect = (sd: Side) => sd.dmin >= NEB_DEPTH && sd.Lc * sd.dmin >= NEB_AREA && sd.Lc >= 1.5;
+  const canAcute = (sd: Side) => sd.okFrac >= 0.6 && sd.area >= NEB_AREA && sd.Lc >= 1.5;
+  const zoneRooms: { ring: V[]; kind: 'storage' | 'lounge'; side: number }[] = [];
+  {
+    const free = [...sideList].sort((x, y) => y.area - x.area);
+    const lounge = free.find((sd) => sd.area >= LOUNGE_AREA && sd.dmax >= LOUNGE_DEPTH);
+    if (lounge) zoneRooms.push({ ring: lounge.ring, kind: 'lounge', side: lounge.j });
+    const need = student ? 1 : 2;
+    for (const sd of free) {
+      if (sd === lounge || zoneRooms.filter((z) => z.kind === 'storage').length >= need) continue;
+      if (canRect(sd)) zoneRooms.push({ ring: ccw(rectOf(sd)), kind: 'storage', side: sd.j });
+      else if (canAcute(sd)) zoneRooms.push({ ring: sd.ring, kind: 'storage', side: sd.j });
+    }
+  }
+  // Tageslicht für den Aufenthalt: das Fassadenzimmer gegenüber öffnet sich zum Flur – nur bei vielen Zimmern (≥ 14 je Geschoss)
+  const loungeSlots = new Set<Slot>();
+  const lz = zoneRooms.find((z) => z.kind === 'lounge');
+  if (lz && slots.filter((x) => x.type !== 'service').length >= 14) {
+    const o = outN[lz.side]!, cz = mul(lz.ring.reduce((t, q) => add(t, q), { x: 0, y: 0 }), 1 / lz.ring.length);
+    let fi = 0;
+    for (let i = 1; i < n; i++) if (dot(nIn[i]!, o) < dot(nIn[fi]!, o)) fi = i;
+    const uC = dot(sub(cz, R[fi]!), e[fi]!);
+    const cand = rowOf(fi).filter((x) => plainSlot(x) && x.xc0 <= uC && uC <= x.xc1)[0] ?? rowOf(fi).filter(plainSlot).sort((x, y) => Math.abs((x.xc0 + x.xc1) / 2 - uC) - Math.abs((y.xc0 + y.xc1) / 2 - uC))[0];
+    if (cand && Math.abs((cand.xc0 + cand.xc1) / 2 - uC) < 3 && dot(nIn[fi]!, o) < -0.7 && tryType(cand, 'service')) loungeSlots.add(cand);
+  }
+
   let uNo = 0;
   for (let i = 0; i < n; i++) {
     const row = rowOf(i), j = (i + 1) % n, D = dE[i]!, ex = e[i]!, out = mul(nIn[i]!, -1);
@@ -324,7 +412,7 @@ export function ringPlanLayout(inp: RingPlanInput): OfficeLayout | null {
       if (bathM) rooms.push(bathM);
       rooms.push({ ...mainM, ring: mainR.map(rp), area: r4(areaOf(mainR)), window: true });
       const main = rooms[rooms.length - 1]!;
-      doors.push(...m.doors);
+      if (!loungeSlots.has(s)) doors.push(...m.doors);
       windows.push({ at: at((s.xf0 + s.xf1) / 2, D), dir: ex, width: r4(Math.max(0.9, Math.min(2.4, s.xf1 - s.xf0 - 0.9))) });
       const kiteWin = (a: V, c: V) => { const Lk = len(sub(c, a)); if (Lk >= 1.5) windows.push({ at: rp(lerp(a, c, 0.5)), dir: unit(sub(c, a)), width: r4(Math.min(2.4, Lk - 0.9)) }); };
       if (s.ks) { kiteWin(pm[i]!, F[i]!); kiteWin(F[i]!, pp[i]!); }
@@ -343,6 +431,14 @@ export function ringPlanLayout(inp: RingPlanInput): OfficeLayout | null {
       if ((s.ks || s.ke) && s.type !== 'service' && main.area >= minA + 6) P(main.ring, 'sessel', 0.8, 0.8, 0.6);
       if ((main.kind === 'guest' || main.kind === 'student') && main.area < minA - 1e-6) findings.push({ kind: 'roomArea', at: at((s.xc0 + s.xc1) / 2, D / 2), room: rooms.length - 1 });
       if (!student && main.kind === 'guest' && main.area >= 26 && !main.name) main.name = 'Suite';
+      if (loungeSlots.has(s)) {
+        // belichteter Aufenthalt: offen zum Flur (virtuelle Wand), Fenster bleiben
+        for (let q = furniture.length - 1; q >= 0; q--) if (pointInRing(furniture[q]!.at, main.ring)) furniture.splice(q, 1);
+        Object.assign(main, { kind: 'corridor', unit: 0, name: 'Aufenthalt', window: true });
+        P(main.ring, 'sofa', 2.0, 0.9, 1.0) || P(main.ring, 'sessel', 0.8, 0.8, 0.8);
+        P(main.ring, 'sessel', 0.8, 0.8, 0.8);
+        continue;
+      }
       if (s.type === 'service') {
         const r = rooms[base]!;
         for (let q = furniture.length - 1; q >= 0; q--) if (pointInRing(furniture[q]!.at, r.ring)) furniture.splice(q, 1);
@@ -357,99 +453,10 @@ export function ringPlanLayout(inp: RingPlanInput): OfficeLayout | null {
       }
     }
   }
-  // Kerntüren: aus dem Kernmuster, sonst eine an der längsten Kernkante
-  const nC = C.length;
-  const coreEdgeOf = (p: V) => C.findIndex((a, i) => { const b = C[(i + 1) % nC]!; const dd = sub(b, a), Lc = len(dd); const t = dot(sub(p, a), dd) / (Lc * Lc); return t > -0.01 && t < 1.01 && Math.abs(cross(dd, sub(p, a))) / Lc < 0.25; });
-  // nur Türen auf den Türkanten des Kernmusters (dort liegt der Kernvorraum; die Riegeltüren an den anderen Seiten führten auf Treppe
-  // oder Aufzug), je Ort eine; ohne passende Tür eine in der Mitte der ersten Türkante
-  const spans = (inp.coreFits ?? []).flatMap((f) => f.doorSpans);
-  const onSpan = (p: V, [a, b]: [V, V]) => { const dd = sub(b, a), Ls = len(dd) || 1; const t = dot(sub(p, a), dd) / (Ls * Ls); return t >= -0.02 && t <= 1.02 && Math.abs(cross(dd, sub(p, a))) / Ls < 0.3; };
-  // Vorderkante des Kernvorraums zuerst (spans[0]); Seitenkanten nur, wenn dort keine Tür liegt
-  let cd = (inp.coreDoors ?? []).filter((x) => coreEdgeOf(x.at) >= 0 && (!spans.length || onSpan(x.at, spans[0]!)));
-  if (!cd.length) cd = (inp.coreDoors ?? []).filter((x) => coreEdgeOf(x.at) >= 0 && (!spans.length || spans.some((sp) => onSpan(x.at, sp))));
-  cd = cd.filter((x, k) => !cd.slice(0, k).some((y) => len(sub(y.at, x.at)) < 1.5));
-  if (!cd.length && spans.length) {
-    const [a, b] = spans[0]!, dd = unit(sub(b, a)), mid = mul(add(a, b), 0.5), j = coreEdgeOf(mid);
-    if (j >= 0) { const o = { x: dd.y, y: -dd.x }; const out = dot(o, sub(mid, C[j]!)) >= 0 && dot(sub(mid, C.reduce((t, p) => add(t, mul(p, 1 / nC)), { x: 0, y: 0 })), o) > 0 ? o : mul(o, -1); cd = [{ at: rp(mid), dir: dd, width: 1.01, into: rp(add(mid, out)), kind: 'treppenhaus' }]; }
-  }
-  if (cd.length) doors.push(...cd);
-  else {
-    let bi = 0;
-    for (let i = 1; i < nC; i++) if (len(sub(C[(i + 1) % nC]!, C[i]!)) > len(sub(C[(bi + 1) % nC]!, C[bi]!))) bi = i;
-    const a = C[bi]!, b = C[(bi + 1) % nC]!, dd = unit(sub(b, a));
-    const mid = mul(add(a, b), 0.5);
-    doors.push({ at: rp(mid), dir: dd, width: 1.01, into: rp(add(mid, { x: dd.y, y: -dd.x })), kind: 'treppenhaus' });
-  }
-  const doorEdges = new Set(doors.filter((x) => x.kind === 'treppenhaus' || coreEdgeOf(x.at) >= 0).map((x) => coreEdgeOf(x.at)).filter((j) => j >= 0));
-
-  // Kernzone (Nutzer 16.12.2026): Mitte K ohne Kern, gegliedert nach den Kernkanten. Vor jeder Kernkante ein Feld bis zur Flurlinie K
-  // (die Fassadenparallele, so folgt die Kernzone der Gebäudeform), an den Kernecken Eckfelder. Felder vor Kernkanten ohne Tür mit
-  // genug Tiefe werden Nebenräume mit Wänden (Wände rechtwinklig zum Kern, zum Flur parallel zur Fassade); alles andere ist mit dem
-  // Flurring eine einzige Flurfläche.
-  const ringP = (r: readonly V[]): [number, number][][] => [r.map((q) => [q.x, q.y] as [number, number])];
-  const big = 1000;
-  const outN = C.map((a, j) => { const dd = unit(sub(C[(j + 1) % nC]!, a)); return { x: dd.y, y: -dd.x }; });
-  const NEB_DEPTH = 1.25, NEB_AREA = 4.5;
-  type Piece = { ring: V[]; side: number | null; corner: number | null };
-  const pieces: Piece[] = [];
-  let M: ReturnType<typeof polygonClipping.difference>;
-  try {
-    M = polygonClipping.difference(toPoly(K), toPoly(C));
-    for (let j = 0; j < nC; j++) {
-      const a = C[j]!, b = C[(j + 1) % nC]!, o = outN[j]!, o2 = outN[(j + 1) % nC]!;
-      const strip = [a, b, add(b, mul(o, big)), add(a, mul(o, big))];
-      const wedge = [b, add(b, mul(o, big)), add(b, mul(add(o, o2), big)), add(b, mul(o2, big))];
-      for (const [poly, side, corner] of [[strip, j, null], [wedge, null, j]] as const)
-        for (const p of polygonClipping.intersection(M, ringP(ccw(poly as V[])))) {
-          if (p.length !== 1) return null;
-          const ring = simplify(ccw(p[0]!.slice(0, -1).map(([x, y]) => ({ x, y }))));
-          if (ring.length >= 3 && areaOf(ring) > 0.01) pieces.push({ ring, side, corner });
-        }
-    }
-  } catch { return null; }
-  // Nebenraum: Feld vor einer türlosen Kernkante, soweit es tief genug ist (Abstand Kernkante – Flurlinie ≥ NEB_DEPTH); wo die
-  // Flurlinie dem Kern nahe kommt, endet der Raum mit einer Wand rechtwinklig zum Kern, die flache Spitze bleibt Flur
-  const nebRooms: { ring: V[]; side: number }[] = [];
-  const usedCorner = new Set<Piece>();
-  const sides = pieces.filter((pc) => pc.side !== null && !doorEdges.has(pc.side)).sort((x, y) => areaOf(y.ring) - areaOf(x.ring));
-  for (const pc of sides) {
-    const j = pc.side!, a = C[j]!, b = C[(j + 1) % nC]!, ex = unit(sub(b, a)), o = outN[j]!, Lc = len(sub(b, a));
-    // Tiefe je Stelle t längs der Kernkante: Strahl aus a + t·ex in Richtung o bis zur Flurlinie K
-    const depthAt = (t: number) => {
-      const p0 = add(a, mul(ex, t));
-      let best = Infinity;
-      K.forEach((k0, i) => { const k1 = K[(i + 1) % K.length]!, ed = sub(k1, k0), den = cross(o, ed); if (Math.abs(den) < 1e-9) return; const w = sub(k0, p0); const s1 = cross(w, ed) / den, s2 = cross(w, o) / den; if (s1 > -1e-6 && s2 > -1e-6 && s2 < 1 + 1e-6) best = Math.min(best, s1); });
-      return best;
-    };
-    const STEP = 0.05, ok: number[] = [];
-    for (let t = 0; t <= Lc + 1e-9; t += STEP) if (depthAt(Math.min(t, Lc)) >= NEB_DEPTH) ok.push(Math.min(t, Lc));
-    if (ok.length < 2) continue;
-    // schmale Reste an den Kernecken (< 0,6 m) gehen in den Raum auf, sonst bliebe ein Flurschlitz
-    let t0 = ok[0]!, t1 = ok[ok.length - 1]!;
-    if (t0 < 0.6) t0 = 0;
-    if (t1 > Lc - 0.6) t1 = Lc;
-    if (t1 - t0 < 1.5) continue;
-    const cut = [add(a, mul(ex, t0 - (t0 === 0 ? 0.001 : 0))), add(a, mul(ex, t1 + (t1 === Lc ? 0.001 : 0))), add(add(a, mul(ex, t1 + (t1 === Lc ? 0.001 : 0))), mul(o, big)), add(add(a, mul(ex, t0 - (t0 === 0 ? 0.001 : 0))), mul(o, big))];
-    let parts: [number, number][][][];
-    try { parts = polygonClipping.intersection(ringP(pc.ring), ringP(ccw(cut))); } catch { continue; }
-    if (parts.length !== 1 || parts[0]!.length !== 1) continue;
-    let poly: [number, number][][][] = [parts[0]!];
-    // Eckfeld an einem ungekürzten Ende geht in den Nebenraum auf (sonst bliebe dort eine Flurnische)
-    for (const [corner, whole] of [[(j + nC - 1) % nC, t0 === 0], [j, t1 === Lc]] as const) {
-      const cn = pieces.find((x) => x.corner === corner && !usedCorner.has(x));
-      if (whole && cn) { poly.push(ringP(cn.ring)); usedCorner.add(cn); }
-    }
-    try {
-      const u = polygonClipping.union(...(poly as [[number, number][][]]));
-      if (u.length !== 1 || u[0]!.length !== 1) continue;
-      const ring = simplify(ccw(u[0]![0]!.slice(0, -1).map(([x, y]) => ({ x, y }))));
-      if (areaOf(ring) >= NEB_AREA) nebRooms.push({ ring, side: j });
-    } catch { /* Feld bleibt Flur */ }
-  }
-  // Flur: Ring R … K und alle übrigen Felder, als eine Fläche in zwei Hälften längs der Kernachse (jede ein einfaches Vieleck; die
+  // Flur: Ring R … K und alle übrigen Felder als eine Fläche, in zwei Hälften längs der Kernachse (jede ein einfaches Vieleck; die
   // Stoßlinie ist virtuell, gezeichnet wird eine graue Fläche)
   try {
-    const hole = polygonClipping.union(ringP(C), ...nebRooms.map((x) => ringP(x.ring)));
+    const hole = polygonClipping.union(ringP(C), ...zoneRooms.map((x) => ringP(x.ring)));
     const flur = polygonClipping.difference(toPoly(R), hole);
     const cc = C.reduce((t, p) => add(t, mul(p, 1 / nC)), { x: 0, y: 0 });
     const ax = unit(sub(C[1]!, C[0]!)), nx = { x: -ax.y, y: ax.x };
@@ -462,20 +469,29 @@ export function ringPlanLayout(inp: RingPlanInput): OfficeLayout | null {
         rooms.push({ ring: ring.map(rp), kind: 'corridor', unit: 0, workplaces: 0, area: r4(areaOf(ring)), window: false, name: 'Flur' });
       }
   } catch { return null; }
-  // Nebenräume mit Tür zum Flur (Mitte der längsten Kante auf der Flurlinie K)
+  // Aufenthalt (offen, ohne Wand zum Flur) und Nebenräume mit Tür zum Flur (Mitte der längsten Kante auf der Flurlinie K)
   const onK = (p: V) => K.some((a, i) => { const b = K[(i + 1) % K.length]!; const dd = sub(b, a), Lk = len(dd); const t = dot(sub(p, a), dd) / (Lk * Lk); return t > -0.001 && t < 1.001 && Math.abs(cross(dd, sub(p, a))) / Lk < 0.02; });
-  const nebNames = student ? ['Abstellraum', 'Putzraum', 'Abstellraum'] : ['Wäschelager', 'Putzraum', 'Lager'];
-  nebRooms.sort((x, y) => areaOf(y.ring) - areaOf(x.ring)).forEach((nr, k) => {
-    const ring = nr.ring.map(rp);
-    rooms.push({ ring, kind: 'storage', unit: 0, workplaces: 0, area: r4(areaOf(ring)), window: false, name: nebNames[Math.min(k, nebNames.length - 1)]! });
+  const nebNames = student ? ['Abstellraum', 'Putzraum'] : ['Wäschelager', 'Putzraum'];
+  let nNeb = 0;
+  for (const z of [...zoneRooms].sort((x, y) => areaOf(y.ring) - areaOf(x.ring))) {
+    const ring = z.ring.map(rp);
+    if (z.kind === 'lounge') {
+      rooms.push({ ring, kind: 'corridor', unit: 0, workplaces: 0, area: r4(areaOf(ring)), window: false, name: 'Aufenthalt' });
+      placeAlongWalls(ring, furniture, doors, windows, 'sofa', 2.0, 0.9, 1.0) || placeAlongWalls(ring, furniture, doors, windows, 'sessel', 0.8, 0.8, 0.8);
+      placeAlongWalls(ring, furniture, doors, windows, 'sessel', 0.8, 0.8, 0.8);
+      continue;
+    }
+    rooms.push({ ring, kind: 'storage', unit: 0, workplaces: 0, area: r4(areaOf(ring)), window: false, name: nebNames[Math.min(nNeb++, nebNames.length - 1)]! });
     let best: [V, V] | null = null;
     ring.forEach((a, i) => { const b = ring[(i + 1) % ring.length]!; if (onK(a) && onK(b) && len(sub(b, a)) >= 1.1 && (!best || len(sub(b, a)) > len(sub(best[1], best[0])))) best = [a, b]; });
+    // Rechteck-Nebenraum: Tür an der Kante zum Flurkeil (parallel zur Kernkante)
+    if (!best) ring.forEach((a, i) => { const b = ring[(i + 1) % ring.length]!; const onC = C.some((c0, k) => { const c1 = C[(k + 1) % nC]!, dd = sub(c1, c0), Lq = len(dd); return Math.abs(cross(dd, sub(a, c0))) / Lq < 0.02 && Math.abs(cross(dd, sub(b, c0))) / Lq < 0.02; }); if (!onC && Math.abs(cross(unit(sub(b, a)), outN[z.side]!)) > 0.99 && len(sub(b, a)) >= 1.1 && (!best || len(sub(b, a)) > len(sub(best[1], best[0])))) best = [a, b]; });
     if (best) {
       const [a, b] = best as [V, V], dd = unit(sub(b, a)), mid = mul(add(a, b), 0.5);
       doors.push({ at: rp(mid), dir: dd, width: 0.885, into: rp(add(mid, { x: -dd.y, y: dd.x })), kind: 'innen' });
       placeAlongWalls(ring, furniture, doors, windows, 'regal', Math.min(1.6, len(sub(b, a)) - 0.2), 0.4, 0.8);
     } else findings.push({ kind: 'noAccess', at: mul(ring.reduce((t, q) => add(t, q), { x: 0, y: 0 }), 1 / ring.length), room: rooms.length - 1 });
-  });
+  }
   const walls = planarWalls(rooms, [{ quad: F, facade: F.map((_, i) => i) }], [C], [], doors);
   return { rooms, walls, doors, windows, furniture, findings, workplaces: 0, ...(inp.coreFits?.length ? { coreFits: inp.coreFits } : {}) };
 }
