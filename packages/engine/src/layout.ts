@@ -14,6 +14,7 @@
 import { siteBound, siteStats, siteTerms } from './siteRules.js';
 import { PLAN } from './defaults.js';
 import { officeSpec } from './office.js';
+import { lodgingSpec } from './lodging.js';
 import {
   add,
   cross,
@@ -940,7 +941,7 @@ function segmentCached(ctx: ZoneCtx, pts: V[], closed: boolean, w: number, opts:
   const key = `${closed ? 1 : 0}|${w}|${pts.map((p) => `${p.x.toFixed(3)},${p.y.toFixed(3)}`).join(';')}`;
   // Büro im Skelettbau: durchgehende Platte je Lauf (segmentation.ts skeletonRun, Dok. 121)
   const skeleton = !!officeSpec(opts.inputs.use);
-  if (!ctx.seg.has(key)) ctx.seg.set(key, segmentRun(pts, closed, w, opts.cfg, undefined, { laubengang: laubengangFor(w, opts.inputs.laubengang), north: opts.north, ...(skeleton ? { skeleton: true } : {}) }));
+  if (!ctx.seg.has(key)) ctx.seg.set(key, segmentRun(pts, closed, w, opts.cfg, undefined, { laubengang: laubengangFor(w, opts.inputs.laubengang), north: opts.north, ...(skeleton ? { skeleton: true } : {}), ...(lodgingSpec(opts.inputs.use) ? { openPlan: true, lodging: true } : {}) }));
   const r = ctx.seg.get(key)!;
   // tiefe Kopie (nur Zahlen, Punkte, Zeichenketten), weil die Blöcke später ergänzt werden
   return r ? (JSON.parse(JSON.stringify(r)) as SegBlock[]) : null;

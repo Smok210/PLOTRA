@@ -1847,14 +1847,16 @@ function ensembleLayout(e: Ensemble, cfg: GlobalInputs['blockPlanConfig'], input
     const run = closed ? pts.slice(0, -1) : pts;
     const longest = (bs: SegBlock[]) => Math.max(...bs.map((bl) => polylineLength(bl.centerline)));
     const total = (bs: SegBlock[] | null | undefined) => (bs ?? []).reduce((t, bl) => t + polylineLength(bl.centerline), 0);
-    const split = (o: typeof opts) => {
+    const split = (o: typeof opts & { openPlan?: boolean; lodging?: boolean }) => {
       const plain = segmentRun(run, closed, r.width, cfg, undefined, o);
       const kept = segmentRun(run, closed, r.width, cfg, undefined, { ...o, keepEnds: true });
       return kept && (!plain || (kept.length >= plain.length && longest(kept) <= longest(plain) * 1.4 + 0.5)) ? kept : plain;
     };
     // Bürohaus des Ensembles (eigene Tiefe): Skelettbau wie ein reines Bürohaus – eine durchgehende Geschossplatte je Lauf, Kerne
     // innen nach dem Konstruktionsraster (floorplan.ts), statt Spänner-Abschnitten mit Kernen an der Fassade (Nutzer 16.12.2026)
-    let blocks = r.use && officeSpec(r.use) ? skeletonRun(pts, closed, r.width) : split(opts);
+    // reines Büro-Ensemble ebenso (17.12.2026: sonst ein Kern je Spänner-Abschnitt, sechs Kerne in Reihe im 75-m-Flügel)
+    const ru = r.use ?? inputs.use;
+    let blocks = ru && officeSpec(ru) ? skeletonRun(pts, closed, r.width) : split(ru && lodgingSpec(ru) ? { ...opts, openPlan: true, lodging: true } : opts);
     // mit Tiefen je Seite kürzer geteilt (Baulücke: 47 → 40 m): dann wie bisher mit einer Tiefe
     if ('widths' in opts && (!blocks?.length || total(blocks) < 0.92 * polylineLength(run))) {
       const { widths: _w, ...one } = opts as typeof opts & { widths?: number[] };
@@ -1931,6 +1933,18 @@ function ensembleSearchFor(polyLocal: V[], inputs: GenerateOnParcelInputs, site:
   // im Mix eine Tiefe für alle Häuser (ohne Zuschlag nach Ausrichtung): die Nutzung wird erst nach der Suche je Haus vergeben
   const runs = depths.map((depth) => ensembleSearchAt(depth, office || !!lodgingS || !!activeMix(inputs) ? 0 : undefined));
   runs.push(...officeHouseRuns(depths[0]!));
+  // Büro/Hotel (17.12.2026: 16-m-Riegel mit 7 Arbeitsplätzen je Geschoss – ein ganzer Kern samt WC für eine Handvoll Plätze): Abzug je
+  // Haus, dessen längste Seite unter dem Büro-Mindestmaß bleibt; Punkthäuser und Vielecke ausgenommen
+  if (office || lodgingS)
+    for (const r of runs) {
+      for (const en of r.ensembles) {
+        const small = en.houses.filter((h) => h.kind === 'slab' && h.bars.length === 1 && Math.max(...h.bars[0]!.map((p, k, q) => dist(p, q[(k + 1) % q.length]!))) < SLAB_MIN_OFFICE + 4 - 1e-6).length;
+        if (!small) continue;
+        en.score += 0.06 * small;
+        en.detail.klein = 0.06 * small;
+      }
+      r.ensembles.sort((a, b) => a.score - b.score);
+    }
   if (runs.length === 1) return runs[0]!;
   return mergeEnsembleRuns(runs);
   /**

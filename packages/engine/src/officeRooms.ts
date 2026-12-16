@@ -1491,6 +1491,45 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
       }
     });
   }
+  // Raum, der über einen erreichbaren Flur ragt (Lichthof-Verzerrung 17.12.2026: Kopf des schrägen Flügels kreuzt den Flur des anderen
+  // an der Gehrung, keine gemeinsame Kante): der Flur wird abgezogen, dann Tür an der neuen gemeinsamen Kante
+  {
+    const got = reach();
+    let clipped = false;
+    const PQ = (r: readonly V[]): [number, number][][] => [r.map((p) => [p.x, p.y] as [number, number])];
+    rooms.forEach((r, i) => {
+      if (got.has(i) || !r.workplaces) return;
+      for (const k of got) {
+        const o = rooms[k]!;
+        if (o.kind !== 'corridor') continue;
+        let cut: ReturnType<typeof polygonClipping.difference>;
+        try { if (!polygonClipping.intersection(PQ(r.ring), PQ(o.ring)).some((pl) => Math.abs(area(pl[0]!.slice(0, -1).map(([x, y]) => ({ x, y })))) > 0.05)) continue; cut = polygonClipping.difference(PQ(r.ring), PQ(o.ring)); } catch { continue; }
+        const big = cut.map((pl) => pl[0]!.slice(0, -1).map(([x, y]) => ({ x, y }))).filter((pg) => Math.abs(area(pg)) > 0.5);
+        if (big.length !== 1 || cut.some((pl) => pl.length > 1)) continue;
+        const ring = ccw(big[0]!).map(rp);
+        const sh = shared(ring, o.ring);
+        if (!sh || Math.abs(area(ring)) + 1e-6 < 8) continue;
+        // auch die übrigen Räume, in die er ragt, abziehen (er ist der Eindringling: ohne Weg)
+        let rest = ring;
+        for (const q of rooms) {
+          if (q === r || q === o) continue;
+          try {
+            if (!polygonClipping.intersection(PQ(rest), PQ(q.ring)).some((pl) => Math.abs(area(pl[0]!.slice(0, -1).map(([x, y]) => ({ x, y })))) > 0.05)) continue;
+            const d2 = polygonClipping.difference(PQ(rest), PQ(q.ring)).map((pl) => pl[0]!.slice(0, -1).map(([x, y]) => ({ x, y }))).sort((a, b) => Math.abs(area(b)) - Math.abs(area(a)));
+            if (d2[0] && Math.abs(area(d2[0])) + 1e-6 >= 8) rest = ccw(d2[0]).map(rp);
+          } catch { /* bleibt */ }
+        }
+        const sh2 = shared(rest, o.ring);
+        if (sh2) ring.splice(0, ring.length, ...rest);
+        const shF = sh2 ?? sh;
+        r.ring = ring; r.area = r4(Math.abs(area(ring)));
+        doors.push({ at: shF.at, dir: shF.dir, width: DOOR_W, into: rp(centroid(ring)), kind: 'innen' });
+        clipped = true;
+        break;
+      }
+    });
+    if (clipped) walls.splice(0, walls.length, ...planarWalls(rooms, inset.map((z) => ({ quad: z.quad, facade: z.facade })), coreQ, nbQ, doors));
+  }
   // Splitter am Flurende (Vieleck-Ecken, 16.12.2026: Dreiecke < 2 m² zwischen Flur und Zone ohne Tür) gehören zum Flur
   const got0 = reach();
   rooms.forEach((r, i) => {
@@ -1533,9 +1572,30 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     if (r.plain || r.workplaces || furniture.some((m) => pointInRing(m.at, r.ring))) continue;
     // Zellensplitter ohne Arbeitsplatz (kleiner Riegel im Achteck, 2,9 m²): Lager
     if ((r.kind === 'single' || r.kind === 'double') && r.area < 8) { r.kind = 'storage'; r.name = 'Lager'; continue; }
+    // fensterlose Zelle (Innenecke am Knick, 17.12.2026: 36 m² leeres Lager): ab 12 m² Besprechung mit Tisch (kein Dauerarbeitsplatz),
+    // sonst Lager mit Regal
+    if (r.kind === 'storage' && !r.name) {
+      const P = (t: string, w: number, d: number, c: number) => placeAlongWalls(r.ring, furniture, doors, windows, t, w, d, c);
+      if (r.area >= 12 && (P('konferenztisch', 2.4, 2.3, 0.6) || P('konferenztisch', 1.8, 2.3, 0.6))) { r.kind = 'meeting'; r.name = 'Besprechung'; continue; }
+      r.name = 'Lager';
+      P('regal', 1.2, 0.4, 0.8);
+      continue;
+    }
     // Zelle ohne Arbeitsplatz (vierte Paritätsprüfung 16.12.2026: Kreuz-Innenecke 1,6 × 5,4 m, Keil-Spitze 15,6 m²): schmal (unter 2,4 m)
     // oder klein (unter 12 m²) → Lager mit Regal, sonst Besprechung
     if (r.kind === 'single' || r.kind === 'double') {
+      // Keil an der Fassade (Gehrung am stumpfen Knick, 17.12.2026: 20 m² mit Fenster wurde Lager): Schreibtisch an einer Wand, Stuhl davor
+      if (r.window && r.area >= 10) {
+        let n = 0;
+        const desk = (): boolean => {
+          if (!placeAlongWalls(r.ring, furniture, doors, windows, 'schreibtisch', 1.6, 0.8, 1.0) && !placeAlongWalls(r.ring, furniture, doors, windows, 'schreibtisch', 1.4, 0.7, 1.0)) return false;
+          const d = furniture[furniture.length - 1]!, nn = unit(sub(d.at, d.back));
+          furniture.push({ type: 'stuhl', back: rp(add(d.back, mul(nn, d.d + 0.15))), rotation: d.rotation, w: 0.45, d: 0.45, at: rp(add(d.back, mul(nn, d.d + 0.375))) });
+          return true;
+        };
+        while (n < Math.max(1, 1 + Math.floor((r.area - 8) / 6)) && n < 2 && desk()) n++;
+        if (n) { r.workplaces = n; r.kind = n > 1 ? 'double' : 'single'; continue; }
+      }
       const lg = Math.max(...r.ring.map((p, k) => Math.hypot(r.ring[(k + 1) % r.ring.length]!.x - p.x, r.ring[(k + 1) % r.ring.length]!.y - p.y)));
       if (r.area < 12 || r.area / Math.max(1e-6, lg) < 2.4) { r.kind = 'storage'; r.name = 'Lager'; placeAlongWalls(r.ring, furniture, doors, windows, 'regal', 1.2, 0.4, 0.8); continue; }
       r.kind = 'meeting'; r.name = 'Besprechung';

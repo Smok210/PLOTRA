@@ -428,6 +428,19 @@ export function ringPlanLayout(inp: RingPlanInput): OfficeLayout | null {
         if (x.type === 'bett-doppel') P(rg, 'bett-doppel', 1.4, 2.0, 0.5) || P(rg, 'bett-einzel', 0.9, 2.0, 0.5);
         else if (x.type === 'kleiderschrank') P(rg, 'kleiderschrank', 0.6, 0.6, 0.4);
       }
+      // Schrank in jedem Zimmer (Formvergleich Achteck, 17.12.2026: Modul 3,08 m breit, Vorraum zu schmal für die Garderobe): Kleiderschrank
+      // an einer freien Wand des Zimmers, notfalls schmal; sonst weicht der Sessel bzw. ein Nachttisch
+      if ((main.kind === 'guest' || main.kind === 'student') && !furniture.some((x) => x.type === 'kleiderschrank' && (pointInRing(x.at, main.ring) || (bathM && pointInRing(x.at, bathM.ring))))) {
+        const K = () => P(main.ring, 'kleiderschrank', 1.0, 0.6, 0.6) || P(main.ring, 'kleiderschrank', 0.8, 0.6, 0.5) || P(main.ring, 'kleiderschrank', 0.6, 0.6, 0.3) || P(main.ring, 'kleiderschrank', 0.8, 0.4, 0.3);
+        if (!K())
+          for (const t of ['sessel', 'nachttisch', 'nachttisch']) {
+            const q = furniture.findIndex((x) => x.type === t && pointInRing(x.at, main.ring));
+            if (q < 0) continue;
+            const old = furniture.splice(q, 1)[0]!;
+            if (K()) break;
+            furniture.push(old);
+          }
+      }
       if ((s.ks || s.ke) && s.type !== 'service' && main.area >= minA + 6) P(main.ring, 'sessel', 0.8, 0.8, 0.6);
       if ((main.kind === 'guest' || main.kind === 'student') && main.area < minA - 1e-6) findings.push({ kind: 'roomArea', at: at((s.xc0 + s.xc1) / 2, D / 2), room: rooms.length - 1 });
       if (!student && main.kind === 'guest' && main.area >= 26 && !main.name) main.name = 'Suite';

@@ -138,9 +138,11 @@ for (const c of runs) {
     const viol = res.messages.some((m: any) => /still violate the setback rules/.test(m.message));
     const office = useRun.use === 'office';
     const rooms = bs.map((b: any) => b.detailing.type === 'detailed' ? [...(office ? useMods.office.officeBlockLayouts(b.detailing.meshDatas, 1) : useMods.lodging.lodgingBlockLayouts(b.detailing.meshDatas, 1)).values()].reduce((s: number, L: any) => s + L.rooms.length, 0) : 0);
+    // Zimmer bzw. Arbeitsplätze über alle Geschosse (Räume im 1. OG hängen an der Geschosszahl der gewählten Komposition)
+    const guests = office ? 0 : bs.reduce((s: number, b: any) => s + ((b.detailing.meshDatas ?? []) as any[]).filter((m) => m.properties?.type === 'room' && (m.properties.unitTypeName === 'Room' || m.properties.unitTypeName === 'Room-BF')).length, 0);
     const routes = (office ? useMods.uses.officeFindings(bs) : useMods.uses.lodgingFindings(bs)).filter((f: any) => f.kind === 'route' || f.kind === 'stairs').length;
     const ens = res.messages.find((m: any) => /Urban design variant/.test(m.message)) ? ' Kopf' : '';
-    console.log(`${c.name.padEnd(22)} GFZ ${(gfa / area).toFixed(2)} ${viol ? 'VERSTOSS' : 'ok'} Häuser ${bs.length} [${bs.map((b: any) => (b.footprint.type === 'polygon' ? 'V' : `${b.footprint.points.length - 1}S`)).join(' ')}] Tiefe ${bs.map((b: any) => (b.footprint.type === 'polygon' ? '–' : Number(b.footprint.width ?? 0).toFixed(1))).join('/')}${ens} Räume ${rooms.join('/')} ohne Grundriss ${rooms.filter((r: number) => r === 0).length} Wege ${routes} ${ms.toFixed(0)} ms`);
+    console.log(`${c.name.padEnd(22)} GFZ ${(gfa / area).toFixed(2)} ${viol ? 'VERSTOSS' : 'ok'} Häuser ${bs.length} [${bs.map((b: any) => (b.footprint.type === 'polygon' ? 'V' : `${b.footprint.points.length - 1}S`)).join(' ')}] Tiefe ${bs.map((b: any) => (b.footprint.type === 'polygon' ? '–' : Number(b.footprint.width ?? 0).toFixed(1))).join('/')}${ens} Räume ${rooms.join('/')} Zimmer ${guests} ohne Grundriss ${rooms.filter((r: number) => r === 0).length} Wege ${routes} ${ms.toFixed(0)} ms`);
     continue;
   }
   const got: { zone: P[]; r: any; g: any }[] = [];

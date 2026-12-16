@@ -3136,7 +3136,11 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]).every((fn) => fn === 'commercial' || !!lodgingSpec(fn)) &&
     Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]).some((fn) => !!lodgingSpec(fn));
   const lodgingEinbund = lodgingCentral ? ((): number => { const tr = strips.map((_, k) => stripTurn(strips, k)).find((x) => !!x); return tr ? tr.sign : Math.sign(input.mitre?.end ?? input.mitre?.start ?? 1) || 1; })() : 0;
-  if (lodgingLink || lodgingCentral) layout.cores.length = 0;
+  // generischer Hotel-/Wohnheimabschnitt (17.12.2026: Abschnitte bis 65 m statt Spänner): keine Wohnkerne der generischen Teilung,
+  // die Kerne setzt synthCores nach Rettungsweg und Stichflur
+  const lodgingOnly = generic && strips.length === 1 && strips[0]!.len >= 15 && !input.mitre?.start && !input.mitre?.end && !input.cfg.centralCore && Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]).every((fn) => fn === 'commercial' || !!lodgingSpec(fn)) &&
+    Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]).some((fn) => !!lodgingSpec(fn));
+  if (lodgingLink || lodgingCentral || lodgingOnly) layout.cores.length = 0;
   const synthCores =
     generic &&
     layout.cores.length === 0 &&
@@ -3187,7 +3191,19 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
       const xb = st.len - st.endFace;
       const L = xb - xa;
       if (L < (lodgingLink ? 6 : 12)) continue;
-      const n = Math.max(1, Math.ceil(L / 65));
+      // Kerne gleichmäßig: Abstand ≤ 65 m (Weg ≤ 35 m) und Stichflur ≤ 15 m bis zur Kernkante (17.12.2026: lange Hotelabschnitte im
+      // Ensemble mit einem Kern hatten 24 m Stichflur) – ein Kern je angefangene 35 m
+      // je Ende: am Giebel Stichflur ≤ 15 m bis zur Kernkante (Kernmitte ≤ 19 m), an einer Fuge zum Nachbarabschnitt läuft der Flur
+      // weiter (Kernmitte ≤ 32,5 m, halber Kernabstand); dazwischen Kernabstand ≤ 65 m
+      const si = strips.indexOf(st);
+      const endA = si === 0 && input.startGable ? 19 : 32.5, endB = si === strips.length - 1 && input.endGable ? 19 : 32.5;
+      const span = L - endA - endB;
+      // frei stehendes Hotel aus einem Abschnitt mit mehr als 60 Gastbetten (Schätzung: zwei Bänder Zimmer à 3,6 m, zwei Betten je
+      // Zimmer): zwei Treppenräume (MBeVO § 6), versetzt in beiden Zimmerbändern
+      const roomFloorsB = Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]).filter((fn) => fn === 'hotel').length;
+      const twoStairs = lodgingOnly && strips.length === 1 && !!input.startGable && !!input.endGable && L >= 20 && roomFloorsB * 2 * Math.floor(L / 3.6) * 2 > 60;
+      const n = Math.max(twoStairs ? 2 : 1, span <= 0 ? 1 : 1 + Math.ceil(span / 65 - 1e-9));
+      const xs: number[] = twoStairs && span <= 0 ? [L / 3, (2 * L) / 3] : n === 1 ? [Math.max(L - endB, Math.min(endA, L / 2))] : Array.from({ length: n }, (_, k) => Math.min(endA, L / 2) + (k * (L - Math.min(endA, L / 2) - Math.min(endB, L / 2))) / (n - 1));
       const cw = 5.4;
       const cd = Math.min(8.1, st.w - 2 * t - 4);
       if (lodgingLink) {
@@ -3202,8 +3218,38 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
         layout.cores.push({ strip: st, x0: xm - len / 2, x1: xm + len / 2, y0: inner > 0 ? ya : -yb, y1: inner > 0 ? yb : -ya });
         continue;
       }
+      // Hotel-/Wohnheimabschnitt (17.12.2026): Kern längs in einem Zimmerband, der Mittelflur läuft an ihm vorbei (wie im Ringglied) –
+      // kein Kern quer über Flur und beide Zimmerbänder
+      const fnB = Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]).find((fn) => !!lodgingSpec(fn));
+      const corrB = (fnB && lodgingSpec(fnB)?.corridor) || 1.8;
+      // Kern über die ganze Bandtiefe bis zur Fassade (kein Reststreifen hinter dem Kern, der als Abstellraum übrig blieb), Länge so, dass
+      // die Fläche des 5,4 × 8,1-m-Kerns bleibt
+      const depB = st.w / 2 - t - corrB / 2;
+      const axB = (fnB && lodgingSpec(fnB)?.axis) || 3.6;
+      let prevEnd = 0;
       for (let k = 0; k < n; k++) {
-        const xm = xa + ((k + 0.5) * L) / n;
+        let xm = lodgingOnly ? xa + xs[k]! : xa + ((k + 0.5) * L) / n;
+        if (lodgingOnly && depB >= 4.4) {
+          const len = Math.min(8.1, L, Math.max(5.4, (5.4 * 8.1) / depB));
+          // Kern aufs Zimmerraster (17.12.2026): das Band vor dem Kern ein Vielfaches der Achse, sonst blieben 6,1-m-Stücke als ein
+          // Zimmer; am Giebel nur zum Giebel hin schieben (Stichflur)
+          const left = xm - len / 2 - xa - prevEnd;
+          const fit = (v: number) => (v < axB * 0.8 ? 0 : Math.max(1, Math.floor(v / (axB * 0.86) + 1e-6)));
+          const score = (sh: number) => fit(left + sh) + (k === n - 1 ? fit(L - (xm + sh + len / 2 - xa)) : 0);
+          let best = 0, bestS = score(0);
+          for (let sh = -axB / 2; sh <= axB / 2 + 1e-6; sh += 0.1) {
+            if (sh > 0 && k === 0 && endA < 32.5 && xs[k]! + sh > endA) continue;
+            if (sh < 0 && k === n - 1 && endB < 32.5 && xs[k]! + sh < L - endB && xs[k]! + sh < L / 2) continue;
+            if (xm + sh - len / 2 < xa + 0.5 || xm + sh + len / 2 > xa + L - 0.5) continue;
+            const sc = score(sh);
+            if (sc > bestS + 1e-9 || (sc === bestS && Math.abs(sh) < Math.abs(best))) { best = sh; bestS = sc; }
+          }
+          xm += best;
+          prevEnd = xm + len / 2 - xa;
+          const other = twoStairs && span <= 0 && k === 1;
+          layout.cores.push({ strip: st, x0: xm - len / 2, x1: xm + len / 2, y0: other ? -corrB / 2 - depB : corrB / 2, y1: other ? -corrB / 2 : corrB / 2 + depB });
+          continue;
+        }
         layout.cores.push({ strip: st, x0: xm - cw / 2, x1: xm + cw / 2, y0: -cd / 2, y1: cd / 2 });
       }
     }
@@ -3657,7 +3703,13 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     }
     const div = divideLodging(segs, spec);
     // Etagenoffice bzw. Gemeinschaftsraum je Geschoss (Reststücke zuerst, sonst Zimmer am Kern)
-    assignService(div, segs, segs.map((g) => g.y1 - g.y0), spec);
+    // generischer Hotelabschnitt ohne eigenen Kern (Eckglied zwischen zwei Abschnitten, 17.12.2026): das Etagenoffice liegt im Abschnitt
+    // mit dem Treppenhaus, nicht noch einmal im Eckglied
+    // generische Hotelabschnitte (17.12.2026, Abschnitte ≈ 20–25 m mit je einem Kern): ein Etagenoffice je rund 25 Zimmer – in jedem
+    // zweiten Abschnitt, in langen Abschnitten (≥ 20 Zimmer) immer; je Abschnitt ab 10 Zimmern gab ein Drittel mehr Nebenräume
+    const lodgingRoomsHere = div.reduce((t, d) => t + d.kinds.filter((k) => k !== 'Service').length, 0);
+    const officeHere = !lodgingOnly || spec.servicePerRoom > 0 || (!!layout.cores.length && (lodgingRoomsHere >= 20 || (input.blockIndex ?? 0) % 2 === 0));
+    if (officeHere) assignService(div, segs, segs.map((g) => g.y1 - g.y0), spec);
     const door: number[] = [];
     const dark: boolean[] = [];
     segs.forEach((sg, i) => {
@@ -3679,7 +3731,10 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
         } else {
           const dd = coreIv.map(([c0, c1]) => (s < c0 ? c0 - s : s > c1 ? s - c1 : 0));
           const r = Math.min(...dd);
-          const both = coreIv.some(([, c1]) => c1 <= s + 1e-3) && coreIv.some(([c0]) => c0 >= s - 1e-3);
+          // generischer Hotel-/Wohnheimabschnitt (17.12.2026): an einer Fuge (kein Giebel) läuft der Flur in den Nachbarabschnitt weiter,
+          // dessen Kern höchstens 32,5 m hinter der Fuge liegt (synthCores) – kein Stichflur
+          const joinLo = lodgingOnly && !input.startGable, joinHi = lodgingOnly && !input.endGable;
+          const both = (joinLo || coreIv.some(([, c1]) => c1 <= s + 1e-3)) && (joinHi || coreIv.some(([c0]) => c0 >= s - 1e-3));
           route.push(r);
           stich.push(both ? 0 : r);
         }

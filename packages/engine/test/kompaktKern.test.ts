@@ -23,7 +23,7 @@ function measure(form: { poly: P[]; floors: number }, use: string) {
     if (b.detailing.type === 'basic' && b.detailing.fan?.layout && use === 'office') {
       gfa += polyArea(b.footprint.polygon);
       for (const [, L] of officeFanLayouts(b.detailing.fan)) {
-        const main = L.rooms.filter((x) => !['corridor', 'wc', 'storage', 'reserve', 'copy', 'service'].includes(x.kind));
+        const main = L.rooms.filter((x) => !['corridor', 'wc', 'storage', 'reserve', 'copy', 'service'].includes(x.kind) && !(x as { plain?: boolean }).plain);
         rooms += main.length;
         furnished += main.filter((x) => L.furniture.some((m) => inside(m.at, x.ring))).length;
         units += L.workplaces;
@@ -37,7 +37,7 @@ function measure(form: { poly: P[]; floors: number }, use: string) {
     for (const m of md) if (m.properties.floorIndex === fl) { if (m.properties.type === 'GFA') gfa += m.properties.grossFloorArea ?? 0; if (m.properties.type === 'NIA') nia += m.properties.netInternalArea ?? 0; }
     if (use === 'apartments') { for (const m of md) if (m.properties.floorIndex === fl && m.properties.type === 'apartment') { units++; unitArea += m.properties.netInternalArea; } continue; }
     for (const [, L] of use === 'office' ? officeBlockLayouts(md, fl) : lodgingBlockLayouts(md, fl)) {
-      const main = L.rooms.filter((x) => !['corridor', 'wc', 'storage', 'reserve', 'copy', 'service'].includes(x.kind));
+      const main = L.rooms.filter((x) => !['corridor', 'wc', 'storage', 'reserve', 'copy', 'service'].includes(x.kind) && !(x as { plain?: boolean }).plain);
       rooms += main.length;
       furnished += main.filter((x) => L.furniture.some((m) => inside(m.at, x.ring))).length;
       if (use === 'office') units += L.workplaces;

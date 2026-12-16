@@ -574,6 +574,8 @@ function segmentRunCore(
     /** Büro/Beherbergung ohne Wohngeschosse (Dok. 121 N2): generische (tiefe) Läufe nur alle ≤ 65 m teilen – ein Abschnitt trägt
      *  Kerne und Zonenplan selbst (floorplan.ts synthCores), statt 12-m-Platzhaltern ohne Kern */
     openPlan?: boolean;
+    /** Beherbergung (17.12.2026): auch im Wohn-Tiefenband generische Abschnitte bis 65 m (Kerne nach Rettungsweg statt je Spänner) */
+    lodging?: boolean;
     /**
      * gezeichnete Länge behalten (Nutzer 11.12.2026: gezeichnete Gebäude wurden nach dem Fertigstellen beschnitten): Eckschenkel an
      * einem freien Laufende werden nicht auf das gemessene Giebelfenster gekürzt – das Gebäude endet, wo es gezeichnet ist
@@ -615,7 +617,7 @@ function segmentRunCore(
   let uniform = true;
   for (let k = 1; k < sides; k++) if (Math.abs(wOf(k) - w0) > 1e-6 || lgOf(k) !== lg0) uniform = false;
   if (!uniform) return segmentRunPerSide(pts, closed, width, cfg, gables, wOf, lgOf, !!opts.keepEnds);
-  const segs = segmentRunUniform(pts, closed, w0, cfg, gables, { laubengang: lg0, ...(opts.north ? { north: opts.north } : {}), ...(opts.galleryCourt ? { galleryCourt: opts.galleryCourt } : {}), ...(opts.keepEnds ? { keepEnds: true } : {}), ...(opts.openPlan ? { openPlan: true } : {}) });
+  const segs = segmentRunUniform(pts, closed, w0, cfg, gables, { laubengang: lg0, ...(opts.north ? { north: opts.north } : {}), ...(opts.galleryCourt ? { galleryCourt: opts.galleryCourt } : {}), ...(opts.keepEnds ? { keepEnds: true } : {}), ...(opts.openPlan ? { openPlan: true } : {}), ...(opts.lodging ? { lodging: true } : {}) });
   if (!segs) return null;
   for (const b of segs) {
     b.widths = b.centerline.slice(1).map(() => w0);
@@ -625,7 +627,7 @@ function segmentRunCore(
 }
 
 /** Lauf mit einer Tiefe und einem Laubengang-Schalter für alle Seiten (siehe segmentRun) */
-function segmentRunUniform(pts: V[], closed: boolean, width: number, cfg: BlockPlanConfig, gables: { start: boolean; end: boolean }, opts: { laubengang?: boolean; north?: V; galleryCourt?: readonly (boolean | null | undefined)[]; keepEnds?: boolean; openPlan?: boolean }): SegBlock[] | null {
+function segmentRunUniform(pts: V[], closed: boolean, width: number, cfg: BlockPlanConfig, gables: { start: boolean; end: boolean }, opts: { laubengang?: boolean; north?: V; galleryCourt?: readonly (boolean | null | undefined)[]; keepEnds?: boolean; openPlan?: boolean; lodging?: boolean }): SegBlock[] | null {
   const segs = segmentRunWith(pts, closed, width, cfg, gables, opts, false);
   // Regel LG-2d (Prüfung 15.11.2026, Leipziger Zone bei 11,5 m): ab 11 m Tiefe sind die Ecken eines Laubengangs Spänner-Eckmodule.
   // Verlangt eine Seite zwischen zwei Ecken Eckschenkel, die der Generator nicht plant (spaennerLegsPlannable: 32,5-m-Seite mit zwei
@@ -653,10 +655,10 @@ export function spaennerLegsPlannable(cl: readonly V[], width: number): boolean 
 }
 
 /** segmentRun; `lgButt`: Stoß-Ecken eines Laubengangs auch ab 11 m Tiefe (Regel LG-2d) */
-function segmentRunWith(pts: V[], closed: boolean, width: number, cfg: BlockPlanConfig, gables: { start: boolean; end: boolean }, opts: { laubengang?: boolean; north?: V; galleryCourt?: readonly (boolean | null | undefined)[]; keepEnds?: boolean; openPlan?: boolean }, lgButtDeep: boolean): SegBlock[] | null {
+function segmentRunWith(pts: V[], closed: boolean, width: number, cfg: BlockPlanConfig, gables: { start: boolean; end: boolean }, opts: { laubengang?: boolean; north?: V; galleryCourt?: readonly (boolean | null | undefined)[]; keepEnds?: boolean; openPlan?: boolean; lodging?: boolean }, lgButtDeep: boolean): SegBlock[] | null {
   // tiefes Punkthaus (typologies.isDeepPointBlock): ein gerader Abschnitt mit zwei Giebeln bleibt ein Abschnitt mit Teilung
   const deepPoint = !closed && pts.length === 2 && gables.start && gables.end && !opts.laubengang && (isDeepPointBlock(width, dist(pts[0]!, pts[1]!)) || isBigPointBlock(width, dist(pts[0]!, pts[1]!)));
-  const generic = usesGeneric(width) && !deepPoint;
+  const generic = (usesGeneric(width) || (!!opts.lodging && !opts.laubengang)) && !deepPoint;
   // Laubengang (14.11.2026): gerade Abschnitte als Laubengang-Familien mit eigener Abschnittslänge; Ecken ab 11 m Tiefe bleiben
   // Eckmodule (Spänner), darunter Laubengang-Ecken mit langen Schenkeln (LG_CORNER_LEG, Familien LG4–6_corner: je Arm Galerie zum
   // Hof und Kern, Regel LG-2)
