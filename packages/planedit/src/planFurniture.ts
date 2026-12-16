@@ -109,7 +109,7 @@ export const catalogFor = (basement: boolean, office = false): CatalogEntry[] =>
 const FAMILY_OF_TYPE: Record<string, FurnitureFamily> = {
   'bett-einzel': 'bed', 'bett-doppel': 'bed', kleiderschrank: 'wardrobe', einbauschrank: 'wardrobe', schreibtisch: 'desk', esstisch: 'dining', sofa: 'sofa', sessel: 'armchair',
   ecksofa: 'sofa', sitzgruppe: 'sofa', sideboard: 'storage', kommode: 'storage', regal: 'storage', nachttisch: 'storage', bartresen: 'bar',
-  couchtisch: 'coffee', konferenztisch: 'meeting', stehtisch: 'meeting', kopierer: 'office', fokusbox: 'office', urinal: 'wc', 'wc-kabine': 'wc', kuechenzeile: 'kitchen', kochinsel: 'island', wc: 'wc', waschtisch: 'basin', handwaschbecken: 'basin', dusche: 'shower', badewanne: 'tub', waschmaschine: 'washer', STELLPLATZ: 'parking'
+  couchtisch: 'coffee', konferenztisch: 'meeting', stehtisch: 'meeting', kopierer: 'office', fokusbox: 'office', urinal: 'wc', 'wc-kabine': 'wc', vorwand: 'wc', kuechenzeile: 'kitchen', kochinsel: 'island', wc: 'wc', waschtisch: 'basin', handwaschbecken: 'basin', dusche: 'shower', badewanne: 'tub', waschmaschine: 'washer', STELLPLATZ: 'parking'
 };
 export const familyOf = (type: string): FurnitureFamily | null => FAMILY_OF_TYPE[type] ?? null;
 /**
@@ -245,6 +245,11 @@ export function furnitureShapes(type: string, w: number, d: number, joins?: Shap
       out.length = 0;
       out.push({ closed: true, p: [[-h, 0], [h, 0], [h, d - h], ...Array.from({ length: 11 }, (_, k) => { const a = (Math.PI * (k + 1)) / 12; return [h * Math.cos(a), d - h + h * Math.sin(a)] as FpModelPt; }), [-h, d - h]] }, circle(0, d - h, Math.min(0.14, h * 0.7)));
       break;
+    case 'vorwand': {
+      // Installationsvorwand (Schacht hinter WC und Waschtisch, 16.12.2026): Fläche mit Schraffur
+      for (let x = -h + 0.15; x < h; x += 0.15) out.push(seg(x, 0, Math.max(-h, x - d), d));
+      break;
+    }
     case 'wc-kabine': {
       // WC-Kabine (ASR A4.1, Nutzer 16.12.2026): Trennwände links/rechts, Front mit Tür 0,70 m, Aufschlag nach außen; das Becken ist ein
       // eigenes Möbel „wc“

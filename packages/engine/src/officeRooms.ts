@@ -162,6 +162,8 @@ export const DESK_W = 1.6;
 const CABIN_W = 1.0, CABIN_D = 1.5, WC_VOR = 1.8;
 /** WC-Zelle an der Fassade (2 Achsen): Kabinentiefe quer zur Zelle und Vorraum an der Flurseite */
 const CELL_CAB_D = 1.3, CELL_VOR = 1.5;
+/** Installationsvorwand an der Schachtseite der WC-Anlage */
+const VORWAND = 0.15;
 export const DESK_D = 0.8;
 /** Bewegungsfläche vor dem Tisch (Tiefe, m) */
 export const MOVE_D = 1.0;
@@ -464,7 +466,8 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
       const lists: CellSvc[][] = adj.length >= 2 ? [[], []] : [[]];
       if (!wcInCells) {}
       else if (floorPersons <= 10) lists[0]!.push({ kind: 'wc', name: 'WC' });
-      else { lists[0]!.push({ kind: 'wc', name: 'WC D' }); lists[lists.length - 1]!.push({ kind: 'wc', name: 'WC H', men: true }); }
+      // Damen und Herren nebeneinander, Rücken an Rücken an einer gemeinsamen Schachtwand (Nutzer 16.12.2026)
+      else lists[0]!.push({ kind: 'wc', name: 'WC D' }, { kind: 'wc', name: 'WC H', men: true });
       if (kitchens-- > 0) lists[0]!.push({ kind: 'kitchen' });
       if (copies-- > 0) lists[lists.length - 1]!.push({ kind: 'copy' });
       lists.forEach((l, i) => cellSvc.set(adj[i]!.z, { end: adj[i]!.end, list: l }));
@@ -795,17 +798,22 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
         const kind: OfficeRoomKind = svc ? svc.kind : wpN === 2 ? 'double' : wpN === 1 ? 'single' : 'storage';
         // WC-Zelle nach ASR A4.1 (Nutzer 16.12.2026): Kabinen an der Fassade, Gang, Vorraum mit Handwaschbecken an der Flurseite
         const cellNeed = svc?.kind === 'wc' ? wcCount(floorPersons) : 0;
-        const cellCab = svc?.kind === 'wc' ? Math.min(Math.max(1, Math.floor((clearW - 0.1) / CABIN_W)), svc.men ? asrMenWc(cellNeed) : cellNeed) : 0;
+        // Zahl nach ASR A4.1 Tabelle 2 (Belegung des Geschosses je Geschlecht); die Kabinen reihen sich längs der Schachtwand – die Zellbreite
+        // begrenzt sie nicht mehr (Nutzer 16.12.2026: „Warum sind so wenige Toiletten geplant?“)
+        const cellCab = svc?.kind === 'wc' ? Math.max(1, svc.men ? asrMenWc(cellNeed) : cellNeed) : 0;
         const cellCabMax = Math.floor((f.D - INNER_WALL - CELL_VOR - 0.05) / CABIN_W);
-        const wcSplit = svc?.kind === 'wc' && svc.name !== 'WC' && clearW >= CELL_CAB_D + 1.1 - 1e-6 && cellCabMax >= 1;
+        const wcSplit = svc?.kind === 'wc' && svc.name !== 'WC' && clearW >= VORWAND + CELL_CAB_D + 1.1 - 1e-6 && cellCabMax >= 1;
+        // Seite der gemeinsamen Schachtwand: zur benachbarten WC-Zelle hin (Becken und Waschtische Rücken an Rücken), sonst u0
+        const svcAt = (j: number) => (j >= 0 && j < parts.length ? cs?.list[cs.end ? parts.length - 1 - j : j] : undefined);
+        const wetHi = svcAt(pi + 1)?.kind === 'wc' && svcAt(pi - 1)?.kind !== 'wc';
         const ri = push(wcSplit ? rect(f, u0, u1, 0, f.D - CELL_VOR) : ring, kind, wpN, false);
         let cellInto: V | null = null;
         if (wcSplit) {
           const vi = push(rect(f, u0, u1, f.D - CELL_VOR, f.D), 'vorraum', 0, false);
           rooms[vi]!.name = `Vorraum ${svc!.name}`;
           cellInto = at(f, (u0 + u1) / 2, f.D - CELL_VOR / 2);
-          // Innentür am Ende ohne Waschbecken
-          const ud = u1 - INNER_WALL / 2 - 0.1 - DOOR_W / 2;
+          // Innentür am Ende ohne Waschbecken (gegenüber der Schachtwand)
+          const ud = wetHi ? u0 + INNER_WALL / 2 + 0.1 + DOOR_W / 2 : u1 - INNER_WALL / 2 - 0.1 - DOOR_W / 2;
           doors.push({ at: rp(at(f, ud, f.D - CELL_VOR)), dir: f.ex, width: DOOR_W, into: rp(at(f, (u0 + u1) / 2, (f.D - CELL_VOR) / 2)), kind: 'innen' });
         }
         if (svc) {
@@ -821,12 +829,16 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
             // Kabinen längs der Seitenwand ab der Fassade (1,00 m je Kabine, 1,30 m tief, Tür zum Gang), Urinale dahinter, Gang zur Innentür
             const vEnd = f.D - CELL_VOR - INNER_WALL / 2;
             const nCab = Math.min(cellCab, cellCabMax);
+            // Installationswand (Vorwand 15 cm) an der Schachtseite – mit der Vorwand der Nachbarzelle die doppelte Trennwand als Schacht
+            const wall = wetHi ? a1 : a0, inn = wetHi ? mul(inU, -1) : inU, face = wetHi ? a1 - VORWAND : a0 + VORWAND;
+            put('vorwand', wall, (INNER_WALL / 2 + vEnd) / 2, inn, vEnd - INNER_WALL / 2, VORWAND);
+            put('vorwand', wall, (vEnd + INNER_WALL + f.D - INNER_WALL / 2) / 2, inn, f.D - INNER_WALL / 2 - vEnd - INNER_WALL, VORWAND);
             let v = INNER_WALL / 2;
-            for (let k = 0; k < nCab; k++) { put('wc-kabine', a0, v + CABIN_W / 2, inU, CABIN_W, CELL_CAB_D); put('wc', a0, v + CABIN_W / 2, inU, 0.4, 0.6); v += CABIN_W; }
-            if (svc.men) for (let k = 0; k < cellNeed - nCab && v + 0.7 <= vEnd - 0.05; k++) { put('urinal', a0, v + 0.35, inU, 0.4, 0.35); v += 0.7; }
-            // Handwaschbecken im Vorraum an derselben Wand
+            for (let k = 0; k < nCab; k++) { put('wc-kabine', face, v + CABIN_W / 2, inn, CABIN_W, CELL_CAB_D); put('wc', face, v + CABIN_W / 2, inn, 0.4, 0.6); v += CABIN_W; }
+            if (svc.men) for (let k = 0; k < cellNeed - nCab && v + 0.7 <= vEnd - 0.05; k++) { put('urinal', face, v + 0.35, inn, 0.4, 0.35); v += 0.7; }
+            // Handwaschbecken im Vorraum an derselben Installationswand
             const nHw = asrBasins(Math.ceil(floorPersons / 2));
-            for (let k = 0; k < nHw && 0.35 + k * 0.7 <= CELL_VOR - 0.35; k++) put('waschtisch', a0, f.D - CELL_VOR + INNER_WALL / 2 + 0.4 + k * 0.7, inU, 0.6, 0.45);
+            for (let k = 0; k < nHw && 0.35 + k * 0.7 <= CELL_VOR - 0.35; k++) put('waschtisch', face, f.D - CELL_VOR + INNER_WALL / 2 + 0.4 + k * 0.7, inn, 0.6, 0.45);
           } else if (svc.kind === 'wc') {
             // Kabinen 1,0 m an der Fassade (Fenster über der Kabinenreihe), Urinale an der Seitenwand, Waschtische am Vorraum zur Tür
             // Zahl nach ASR A4.1 (Belegung des Geschosses), begrenzt durch die Zellbreite bzw. die Seitenwand

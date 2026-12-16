@@ -352,7 +352,7 @@ function prepare(part: CPart): Prepared {
   const bodies: Prepared['bodies'] = new Map();
   for (const f of part.furniture) {
     // WC-Kabine (Trennwände um das Becken, Bürogeschoss 16.12.2026) ist eine Umfassung, kein Stellmöbel: das Becken darin prüft sich selbst
-    if (f.type === 'wc-kabine') continue;
+    if (f.type === 'wc-kabine' || f.type === 'vorwand') continue;
     const fr = furnitureFrame(part, f);
     if (fr) bodies.set(f.id, { f, fr, ring: frameRect(fr), group: groupOf(f), def: clearanceDefIn(f.type, f.roomId ? typeOfRoom.get(f.roomId) : null) });
   }
