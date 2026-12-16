@@ -14,6 +14,7 @@
   // Detaillierter Grundriss (Ergebnis des Grundrissgenerators auf dem Server) im Plan-Blatt.
   // Koordinaten: gebäudelokale Meter; `tf` bildet sie auf das (gedrehte) Blatt ab, wie im übrigen PlanSheet.
   import { formatNumber } from '../lib/util/math';
+  import { labelPoint } from '../lib/workspace/floorPlan';
   import { roomLabelBaselines, roomLabelLayout } from '../lib/workspace/planRoomLabel';
   import { unitTypeColor } from '../lib/scene/SceneView';
   import { roomFill } from '../lib/workspace/roomColors';
@@ -76,7 +77,17 @@
       const f = p.x * q.y - q.x * p.y;
       a += f; cx += (p.x + q.x) * f; cy += (p.y + q.y) * f;
     }
-    return a ? tf(cx / (3 * a), cy / (3 * a)) : P(ring[0]);
+    if (!a) return P(ring[0]);
+    const x = cx / (3 * a), y = cy / (3 * a);
+    // L-förmige Räume: liegt der Schwerpunkt außerhalb (z. B. auf dem Kern), in die Fläche ziehen (Nutzer 16.12.2026)
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const u = ring[i], v = ring[j];
+      if (u.y > y !== v.y > y && x < ((v.x - u.x) * (y - u.y)) / (v.y - u.y) + u.x) inside = !inside;
+    }
+    if (inside) return tf(x, y);
+    const [lx, ly] = labelPoint(ring.map((q) => [q.x, q.y] as [number, number]));
+    return tf(lx, ly);
   };
   const span = (ring: PtM[]): [number, number] => {
     const pts = ring.map(P);

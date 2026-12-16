@@ -86,7 +86,6 @@
   import { rampBendOf, rampToLocal } from '../lib/workspace/garageRamp';
   import GroundFloorLayer from './GroundFloorLayer.svelte';
   import { alignRoomPolygons } from '@plotra/planedit/planGraph/align';
-  import { drawFromModel } from '../lib/workspace/planModelDraw';
   import { groundFloorOf, hasGroundFloorPlan } from '../lib/workspace/groundFloorOf';
   import { outerWallThickness as wallOf } from '../lib/workspace/outerWall';
   import { normalizeContextBuildings } from '../lib/scene/contextData';
@@ -301,17 +300,14 @@
   const groundPlans = $derived(ground?.plans ?? null);
   /** EG-Plan: Stützen, Achsen und Briefkästen zeichnet das Blatt zusätzlich (wie das EG-Blatt) */
   const groundGp = $derived(ground?.gp ?? null);
-  /** UG: Wände des 1. Obergeschosses gestrichelt einblenden (Nutzer 13.12.2026: „im UG die Obergeschosse gestrichelt einblenden“) */
+  /** UG: Umriss des 1. Obergeschosses gestrichelt einblenden (Nutzer 13.12.2026: „im UG die Obergeschosse gestrichelt einblenden“;
+   * 16.12.2026: nur der Gebäudeumriss, nicht jede Wand) – Höfe bleiben als eigene Ringe */
   let showUpper = $state(true);
   const upperPaths = $derived.by(() => {
     if (!groundLv || !showUpper || !building) return [];
-    const out: string[] = [];
-    for (const p of plansOnFloor(building, 1)) {
-      let dr: ReturnType<typeof drawFromModel> = null;
-      try { dr = drawFromModel(p.variant); } catch { dr = null; }
-      for (const w of dr?.walls ?? []) out.push(w.ring.map((q, i) => { const [X, Y] = rot(q.x, q.y); return `${i ? 'L' : 'M'}${X.toFixed(3)} ${Y.toFixed(3)}`; }).join(' ') + 'Z');
-    }
-    return out;
+    let up: ReturnType<typeof extractFloor> = null;
+    try { up = extractFloor(building, 1); } catch { up = null; }
+    return (up?.outline ?? []).filter((r) => r.length >= 3).map((r) => d(r));
   });
   /** EG: Garagen des 1. UG, deren Rampe sich hier ziehen lässt (Nutzer 13.12.2026: „Sogar die Rampe sollte sich bearbeiten lassen und der
    * UG-Grundriss daraufhin anpassen“) – commitRamp plant das UG neu */
@@ -3432,8 +3428,9 @@
         {/if}
         <!-- alle Häuser auf derselben Arbeitsfläche (Nutzer 11.12.2026), ein Klick wählt das Haus und dreht das Blatt dazu -->
         {#if plan.floor < 0}{@render ugOthers()}{:else}{@render upperOthers()}{/if}
-        {#if siteLayer}
-          {#each siteLayer.ramps as rm, i (i)}
+        <!-- Rampe der Tiefgarage: unter dem Plan; mit EG-Grundriss darüber, sonst verdecken Wände und Räume sie (Nutzer 16.12.2026) -->
+        {#snippet rampLayer()}
+          {#each siteLayer?.ramps ?? [] as rm, i (i)}
             <g pointer-events="none">
               {#if rm.outline}
                 <!-- Bogen und gerades Stück als eine Fläche, ohne Stoßkante (Nutzer 13.12.2026) -->
@@ -3457,7 +3454,8 @@
               <text x={rm.label[0]} y={rm.label[1]} font-size={fs * 0.6} text-anchor="middle" fill={SK.graphite100} paint-order="stroke" stroke={SK.white} stroke-width={fs * 0.2}>{t('Garage ramp')}</text>
             </g>
           {/each}
-        {/if}
+        {/snippet}
+        {#if siteLayer && !groundGp}{@render rampLayer()}{/if}
         {#if fp && selfMain}
         <!-- Wände weiß mit dunkler Kontur: ein Gebäudeumriss (Höfe als Löcher), Wohnungen mit Kontur darauf (Nutzer 11.11.2026) -->
         <!-- Stufe 5: Graphite-Kante um den Sonnen-/Lärmstreifen, damit er sich von orangen Wohnungen abhebt -->
@@ -3514,6 +3512,7 @@
         {#if detailed.length}
           <g class="detailed-wrap" class:interim={mode === 'interim'}>
             <DetailedPlanLayer items={shown} tf={rot} {fs} {px} ugOuter={!!groundLv} labels={plan.layers.labels} roomColors={plan.layers.roomColors} {order} selectedKey={editing ? null : plan.unitKey} onselect={(k) => (plan.unitKey = k)} edits={editMap} {editing} selectedFp={editing ? (planEditor.selection?.id ?? null) : null} selectedBlock={editing && planEditor.selection ? (sel?.blockIndex ?? -1) : null} selectedLine={editing ? selectedLine : null} {flagged} />
+            {#if siteLayer && groundGp}{@render rampLayer()}{/if}
             {#if upperPaths.length}
               <g class="upper-dashed" pointer-events="none">
                 {#each upperPaths as pd, i (i)}<path d={pd} fill="none" stroke={SK.graphite75} stroke-width="0.7" stroke-dasharray="5 4" vector-effect="non-scaling-stroke" />{/each}

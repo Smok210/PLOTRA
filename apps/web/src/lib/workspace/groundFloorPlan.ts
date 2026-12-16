@@ -54,7 +54,7 @@ export interface GroundRoom {
 }
 export type GroundDoorKind = 'house' | 'court' | 'shop' | 'outside' | 'inner';
 /** Wand des Erdgeschosses (Mittellinie, Stärke in m): Kernwände aus dem Regelgeschoss, Trennwände zwischen den Räumen */
-export interface GroundWall { a: P; b: P; t: number; kind: 'core' | 'partition' }
+export interface GroundWall { a: P; b: P; t: number; kind: 'core' | 'partition'; /** Wand um die Rampenöffnung */ ramp?: boolean }
 export interface GroundFloorNeeds {
   /** Wohnungen des Gebäudes (Briefkästen, Raumgrößen) */
   units: number;
@@ -1644,7 +1644,13 @@ export function groundFloorPlan(plans: readonly { blockIndex: number; variant: F
             return d.kind === 'shop' ? [] : [{ ...d, kind: 'inner' as const }];
           });
       }
+  const th = upperWallThickness(plans[0]!.variant);
   if (needs.rampOpen?.length) for (const b of blocks) cutRampOpening(b, needs.rampOpen);
+  // Treppe und Aufzug immer von außen erreichbar (Nutzer 16.12.2026: „Es muss immer eine Verbindung von mindestens einer
+  // Fassadenkante zur Treppe + Aufzug führen“) – auch, wenn die Rampe den Hauseingang verdrängt hat
+  const joints: [P, P][] = [];
+  for (let i = 0; i < blocks.length; i++) for (let j = i + 1; j < blocks.length; j++) joints.push(...sharedSegments(blocks[i]!.outline, blocks[j]!.outline, 0.1));
+  for (const b of blocks) ensureCoreAccess(b, blocks, joints, th);
   const sum = (k: GroundRoomKind[]) => blocks.reduce((s, b) => s + b.rooms.filter((r) => k.includes(r.kind)).reduce((t, r) => t + r.area, 0), 0);
   return {
     blocks,
@@ -1850,6 +1856,29 @@ function cutRampOpening(b: GroundFloorBlock, ramps: readonly Ring[]): void {
   let voids: MultiPolygon = [];
   for (const r of ramps) { try { voids = polygonClipping.union(voids as never, polygonClipping.intersection(outline as never, polyOf(r) as never) as never) as MultiPolygon; } catch { /* ohne diese Rampe */ } }
   if (mpArea(voids) < 1) return;
+  // rechtwinklig im Rahmen des Abschnitts (Nutzer 16.12.2026: „manche Wände sind krumm und schief“): liegt die Rampe bis 5° schräg
+  // zum Haus (Garage und Haus nicht ganz parallel), wird die Öffnung das umschreibende Rechteck im Rahmen des Abschnitts – die Rampe
+  // selbst liegt darin, die Wände der Öffnung laufen parallel zu den Außenwänden
+  {
+    const fr = frameOf(b.outline.map(([x, y]) => ({ x, y })));
+    let sq: MultiPolygon = [];
+    for (const pg of voids) {
+      const r = pg[0]!.slice(0, -1) as [number, number][];
+      let la = 0, ang = 0;
+      for (let i = 0; i < r.length; i++) { const p = r[i]!, q = r[(i + 1) % r.length]!; const l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l > la) { la = l; ang = Math.atan2(q[1] - p[1], q[0] - p[0]); } }
+      const a0 = fr.toUV({ x: 0, y: 0 }), a1 = fr.toUV({ x: Math.cos(ang), y: Math.sin(ang) });
+      const rel = Math.atan2(a1[1] - a0[1], a1[0] - a0[0]);
+      const off = Math.abs(rel - Math.round(rel / (Math.PI / 2)) * (Math.PI / 2));
+      let ring: [number, number][][] = [pg[0]!];
+      if (off > 1e-4 && off < (5 * Math.PI) / 180) {
+        const bx = bboxUV(r.map(([x, y]) => fr.toUV({ x, y })));
+        const rect = [fr.toXY(bx.u0, bx.v0), fr.toXY(bx.u1, bx.v0), fr.toXY(bx.u1, bx.v1), fr.toXY(bx.u0, bx.v1)];
+        try { const m = polygonClipping.intersection(outline as never, polyOf(rect) as never) as MultiPolygon; if (m.length) ring = m[0]!; } catch { /* schräg lassen */ }
+      }
+      try { sq = polygonClipping.union(sq as never, [ring] as never) as MultiPolygon; } catch { sq = [...sq, [ring[0]!]]; }
+    }
+    voids = sq;
+  }
   const vRings: Ring[] = voids.map((pg) => pg[0]!.slice(0, -1).map(([x, y]) => [x!, y!] as P));
   const inVoid = (q: P) => vRings.some((r) => inRing(q, r));
   // Räume ohne die Öffnung
@@ -1866,13 +1895,16 @@ function cutRampOpening(b: GroundFloorBlock, ramps: readonly Ring[]): void {
   for (const v of vRings) rooms.push({ kind: 'ramp', ring: v, area: Math.round(mpArea([[[...v, v[0]!] as [number, number][]]]) * 100) / 100, label: 'Ramp opening' });
   b.rooms = rooms;
   // Wände um die Öffnung, soweit sie nicht auf der Außenwand liegen
+  const rampWalls: GroundWall[] = [];
   for (const v of vRings) for (let i = 0; i < v.length; i++) {
     const a = v[i]!, c = v[(i + 1) % v.length]!;
     const outer = sharedSegments([a, c], b.outline, 0.15);
-    for (const [p, q] of subtractSegments([a, c], outer)) if (segLen([p, q]) > 0.2) b.partitions.push({ a: p, b: q, t: RAMP_WALL_M, kind: 'core' });
+    for (const [p, q] of subtractSegments([a, c], outer)) if (segLen([p, q]) > 0.2) rampWalls.push({ a: p, b: q, t: RAMP_WALL_M, kind: 'core', ramp: true });
   }
-  // Trennwände, Stützen, Briefkästen in der Öffnung entfallen
-  b.partitions = b.partitions.filter((w) => w.t === RAMP_WALL_M || !inVoid([(w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2]));
+  // Trenn- und Kernwände in der Öffnung entfallen – stückweise (Nutzer 16.12.2026: die Öffnung zerfiel in vier „Räume Rampe“, weil
+  // Wände, deren Mitte außerhalb lag, hineinragten; Wände auf dem Rand der Öffnung ersetzt die Rampenwand)
+  b.partitions = [...b.partitions.flatMap((w) => segmentsOutside(w, vRings, 0.05)), ...rampWalls];
+  // Stützen, Briefkästen in der Öffnung entfallen
   b.columns = b.columns.filter((c) => !c.some((q) => inVoid(q)));
   b.mailboxes = b.mailboxes.filter((m) => !m.ring.some((q) => inVoid(q)));
   // Türen: auf der Fassade neben die Öffnung
@@ -1903,5 +1935,182 @@ function cutRampOpening(b: GroundFloorBlock, ramps: readonly Ring[]): void {
         if (!hit(s) && on(s, b.outline, w) && (!home || on(g, home.ring, w + 0.3))) return [{ ...d, a: s[0], b: s[1] }];
       }
     return [];
+  });
+}
+
+/** Stücke der Wand außerhalb der Ringe (Abstand zum Rand mindestens `tol`); Rampenwände bleiben */
+function segmentsOutside(w: GroundWall, rings: readonly Ring[], tol: number): GroundWall[] {
+  if (w.ramp) return [w];
+  const ts = [0, 1];
+  const dx = w.b[0] - w.a[0], dy = w.b[1] - w.a[1];
+  for (const r of rings)
+    for (let i = 0; i < r.length; i++) {
+      const p = r[i]!, q = r[(i + 1) % r.length]!;
+      const ex = q[0] - p[0], ey = q[1] - p[1];
+      const den = dx * ey - dy * ex;
+      if (Math.abs(den) < 1e-12) continue;
+      const t = ((p[0] - w.a[0]) * ey - (p[1] - w.a[1]) * ex) / den, u = ((p[0] - w.a[0]) * dy - (p[1] - w.a[1]) * dx) / den;
+      if (t > 0 && t < 1 && u >= -1e-9 && u <= 1 + 1e-9) ts.push(t);
+    }
+  ts.sort((x, y) => x - y);
+  const at = (t: number): P => [w.a[0] + dx * t, w.a[1] + dy * t];
+  const near = (q: P) => rings.some((r) => inRing(q, r) || r.some((p, i) => distSeg(q, p, r[(i + 1) % r.length]!) < tol));
+  const out: GroundWall[] = [];
+  let run: number | null = null;
+  const L = Math.hypot(dx, dy);
+  for (let k = 0; k + 1 < ts.length; k++) {
+    const t0 = ts[k]!, t1 = ts[k + 1]!;
+    if ((t1 - t0) * L < 1e-6) continue;
+    // Stück frei, wenn Mitte und Viertel nicht in der Öffnung bzw. an ihrem Rand liegen
+    const free = ![0.25, 0.5, 0.75].some((f) => near(at(t0 + (t1 - t0) * f)));
+    if (free && run === null) run = t0;
+    if (!free && run !== null) { out.push({ ...w, a: at(run), b: at(t0) }); run = null; }
+  }
+  if (run !== null) out.push({ ...w, a: at(run), b: w.b });
+  return out.filter((x) => segLen([x.a, x.b]) > 0.1);
+}
+
+/** Lage einer Tür auf einem Ring (mindestens die halbe Türbreite auf seinen Kanten) */
+const doorOnRing = (d: { a: P; b: P }, r: Ring) => sharedSegments([d.a, d.b], r, 0.15).reduce((t, x) => t + segLen(x), 0) / 2 > segLen([d.a, d.b]) * 0.5 - 0.05;
+const EXIT_DOORS: GroundDoorKind[] = ['house', 'court', 'outside'];
+
+/**
+ * Erschließung jedes Kerns von außen (Nutzer 16.12.2026: „Es muss immer eine Verbindung von mindest einer Fassadenkante zur Treppe +
+ * Aufzug führen. Wird dadurch ein Hauseingang verdrängt, muss ein neuer Zugang gefunden werden“): erreicht kein Foyer am Kern eine
+ * Außentür (auch über die Fuge ins Foyer des Nachbarabschnitts), wird ein Flur von 1,50 m vom Foyer – ohne Foyer vom Podest – bis an
+ * die nächste Fassade geschnitten (aus Gewerbe und Nebenräumen, nie durch Rampe oder Kern), mit Hauseingang an seinem Ende.
+ */
+function ensureCoreAccess(b: GroundFloorBlock, blocks: readonly GroundFloorBlock[], joints: readonly [P, P][], th: { heavy: number; light: number }): void {
+  if (!b.stairs.length) return;
+  const fr = frameOf(b.outline.map(([x, y]) => ({ x, y })));
+  const uvBox = (r: Ring) => bboxUV(r.map(([x, y]) => fr.toUV({ x, y })));
+  const toRing = (r: R): Ring => [fr.toXY(r.u0, r.v0), fr.toXY(r.u1, r.v0), fr.toXY(r.u1, r.v1), fr.toXY(r.u0, r.v1)];
+  const voids = b.rooms.filter((r) => r.kind === 'ramp').map((r) => r.ring);
+  const coreAll = [...b.stairs, ...b.landings, ...b.lifts, ...b.shafts].filter((r) => r.length >= 3);
+  const onJoint = (s: [P, P]) => joints.some((j) => sharedSegments(s, [j[0], j[1]], 0.1).reduce((t, x) => t + segLen(x), 0) > 0.3);
+  const exitOf = (f: GroundRoom, blk: GroundFloorBlock) => blk.doors.some((d) => EXIT_DOORS.includes(d.kind) && doorOnRing(d, f.ring) && !onJoint([d.a, d.b]) && sharedSegments([d.a, d.b], blk.outline, 0.15).length > 0);
+  // Foyer mit Ausgang, auch über eine Tür in der Fuge in ein Foyer des Nachbarabschnitts mit Ausgang
+  const hasExit = (f: GroundRoom) => exitOf(f, b) || blocks.some((o) => o !== b && o.rooms.some((g) => g.kind === 'foyer' && exitOf(g, o) && [...b.doors, ...o.doors].some((d) => doorOnRing(d, f.ring) && doorOnRing(d, g.ring))));
+  for (let ci = 0; ci < b.stairs.length; ci++) {
+    const cb = [b.stairs[ci], b.landings[ci], b.lifts[ci]].filter((r): r is Ring => !!r && r.length >= 3).map(uvBox).reduce(union);
+    const lands = (b.floorLandings?.length ? b.floorLandings : [b.landings[ci] ?? b.stairs[ci]!]).filter((l) => near(uvBox(l), cb, 0.3));
+    if (!lands.length) continue;
+    const foyers = b.rooms.filter((r) => r.kind === 'foyer' && lands.some((l) => reachesLanding(r.ring, l)));
+    if (foyers.some(hasExit)) continue;
+    // Ausgangsflächen: Foyers am Kern, sonst das Podest
+    const sources: { ring: Ring; foyer: GroundRoom | null }[] = foyers.length ? foyers.map((f) => ({ ring: f.ring, foyer: f })) : lands.map((l) => ({ ring: l, foyer: null }));
+    const W = CORRIDOR_M;
+    let best: { band: Ring; src: (typeof sources)[number]; cost: number; cuts: { r: GroundRoom; ring: Ring | null }[]; exit: [P, P] } | null = null;
+    for (const src of sources) {
+      const sb = uvBox(src.ring);
+      for (const dir of ['u+', 'u-', 'v+', 'v-'] as const) {
+        const alongU = dir[0] === 'u';
+        const lo = alongU ? sb.v0 : sb.u0, hi = alongU ? sb.v1 : sb.u1;
+        for (let x = lo; x + W <= hi + 1e-6; x += 0.25) {
+          const mid = alongU ? (sb.u0 + sb.u1) / 2 : (sb.v0 + sb.v1) / 2;
+          const far = dir[1] === '+' ? (alongU ? fr.L : fr.D) + 1 : -1;
+          const a0 = Math.min(mid, far), a1 = Math.max(mid, far);
+          const box: R = alongU ? { u0: a0, u1: a1, v0: x, v1: x + W } : { u0: x, u1: x + W, v0: a0, v1: a1 };
+          const band = clipTo(toRing(box), b.outline);
+          if (!band || band.length < 3) continue;
+          const ov = (r: Ring) => { try { return mpArea(polygonClipping.intersection(polyOf(band) as never, polyOf(r) as never) as MultiPolygon); } catch { return Infinity; } };
+          if (voids.some((v) => ov(offsetRing(v, 0.15)) > 0.02) || coreAll.some((c) => ov(offsetRing(c, 0.1)) > 0.02)) continue;
+          if (ov(src.ring) < W * 0.5) continue;
+          // Ende an der Fassade (nicht in der Fuge), in Richtung des Flurs
+          const ex = sharedSegments(band, b.outline, 0.05).filter((s) => !onJoint(s) && segLen(s) >= W - 0.1).filter((s) => {
+            const m = fr.toUV({ x: (s[0][0] + s[1][0]) / 2, y: (s[0][1] + s[1][1]) / 2 });
+            return alongU ? (dir[1] === '+' ? m[0] > mid : m[0] < mid) : dir[1] === '+' ? m[1] > mid : m[1] < mid;
+          });
+          if (!ex.length) continue;
+          let cost = 0, ok = true;
+          const cuts: { r: GroundRoom; ring: Ring | null }[] = [];
+          for (const r of b.rooms) {
+            if (r === src.foyer || r.kind === 'ramp') continue;
+            const a = ov(r.ring);
+            if (a < 0.05) continue;
+            if (r.kind === 'sanitary' || r.kind === 'foyer') { ok = false; break; }
+            let rest: MultiPolygon = [];
+            try { rest = polygonClipping.difference(polyOf(r.ring) as never, polyOf(band) as never) as MultiPolygon; } catch { ok = false; break; }
+            const big = rest.filter((pg) => mpArea([pg]) > 0.5);
+            const keep = big.length === 1 && mpArea(big) >= (r.kind === 'commercial' ? 12 : 3);
+            // Raum ganz oder bis auf Splitter verbraucht: nur Nebenräume, mit Aufschlag
+            if (!keep && (r.kind === 'commercial' || big.length > 1)) { ok = false; break; }
+            cuts.push({ r, ring: keep ? outers([big[0]!])[0]! : null });
+            cost += a * (r.kind === 'commercial' ? 1 : 2) + (keep ? 0 : 20);
+          }
+          if (!ok) continue;
+          const added = mpArea(polygonClipping.difference(polyOf(band) as never, polyOf(src.ring) as never) as MultiPolygon);
+          cost += added * 0.5;
+          if (!best || cost < best.cost) best = { band, src, cost, cuts, exit: ex.sort((p, q) => segLen(q) - segLen(p))[0]! };
+        }
+      }
+    }
+    if (!best) continue;
+    const { band, src, cuts, exit } = best;
+    // Räume zuschneiden, Foyer erweitern bzw. neu
+    for (const c of cuts) {
+      if (!c.ring) { b.rooms = b.rooms.filter((r) => r !== c.r); continue; }
+      c.r.ring = c.ring;
+      c.r.area = Math.round(Math.abs(area(c.ring)) * 100) / 100;
+    }
+    let foyer = src.foyer;
+    if (foyer) {
+      const u = unionSolid(foyer.ring, band);
+      if (u) { foyer.ring = u; foyer.area = Math.round(Math.abs(area(u)) * 100) / 100; }
+    } else {
+      const own = subtract(band, src.ring) ?? band;
+      foyer = { kind: 'foyer', ring: own, area: Math.round(Math.abs(area(own)) * 100) / 100, label: 'Entrance hall' };
+      b.rooms.push(foyer);
+    }
+    // Trennwände im Flur entfallen, an seinen Seiten neue (nicht auf der Außenwand, nicht im Foyer, nicht doppelt)
+    const inner = offsetRing(band, -0.05);
+    b.partitions = b.partitions.flatMap((w) => (w.kind === 'partition' ? segmentsOutside(w, [inner], 0) : [w]));
+    for (let i = 0; i < band.length; i++) {
+      const a = band[i]!, c = band[(i + 1) % band.length]!;
+      if (segLen([a, c]) < 0.1) continue;
+      const cut: [P, P][] = [...sharedSegments([a, c], b.outline, 0.05)];
+      for (const w of b.partitions) if (Math.abs((c[0] - a[0]) * (w.b[1] - w.a[1]) - (c[1] - a[1]) * (w.b[0] - w.a[0])) / (segLen([a, c]) * (segLen([w.a, w.b]) || 1)) < 0.02 && distSeg(w.a, a, c) < w.t / 2 + 0.1 && distSeg(w.b, a, c) < w.t / 2 + 0.1) cut.push([w.a, w.b]);
+      for (const [p, q] of subtractSegments([a, c], cut)) {
+        // nicht im bisherigen Foyer (dort ist der Flur offen)
+        const pieces = src.foyer ? segmentsOutside({ a: p, b: q, t: th.heavy, kind: 'partition' }, [src.ring], 0.05) : [{ a: p, b: q, t: th.heavy, kind: 'partition' as const }];
+        for (const w of pieces) if (segLen([w.a, w.b]) > 0.2) b.partitions.push(w);
+      }
+    }
+    // Türen im Flur (in entfallenen Wänden) bzw. auf seiner Fassade entfallen; Hauseingang am Ende
+    b.doors = b.doors.filter((d) => {
+      const m: P = [(d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2];
+      return !inRing(m, inner) && !(d.kind !== 'inner' && distSeg(m, exit[0], exit[1]) < 0.2);
+    });
+    const L = segLen(exit), ux = (exit[1][0] - exit[0][0]) / L, uy = (exit[1][1] - exit[0][1]) / L, w = Math.min(1.25, L * 0.8) / 2;
+    const em: P = [(exit[0][0] + exit[1][0]) / 2, (exit[0][1] + exit[1][1]) / 2];
+    b.doors.push({ kind: 'house', a: [em[0] - ux * w, em[1] - uy * w], b: [em[0] + ux * w, em[1] + uy * w] });
+    // Räume ohne Tür (ihre Tür lag im Flur): Tür zum Foyer
+    for (const r of b.rooms) {
+      if (r.kind === 'ramp' || r === foyer || b.doors.some((d) => doorOnRing(d, r.ring))) continue;
+      const seg = sharedSegments(r.ring, foyer.ring).filter((x) => segLen(x) >= DOOR_W + 0.3).sort((p, q) => segLen(q) - segLen(p))[0];
+      if (!seg) continue;
+      const sm: P = [(seg[0][0] + seg[1][0]) / 2, (seg[0][1] + seg[1][1]) / 2], sl = segLen(seg), sx = (seg[1][0] - seg[0][0]) / sl, sy = (seg[1][1] - seg[0][1]) / sl;
+      b.doors.push({ kind: r.kind === 'commercial' ? 'inner' : 'inner', a: [sm[0] - sx * DOOR_W / 2, sm[1] - sy * DOOR_W / 2], b: [sm[0] + sx * DOOR_W / 2, sm[1] + sy * DOOR_W / 2] });
+    }
+  }
+}
+
+/** Ring um `d` nach außen (negativ: innen) versetzt, über polygon-clipping nicht nötig: Kanten parallel verschoben (konvex wie konkav, rechtwinklige Ringe) */
+function offsetRing(r: Ring, d: number): Ring {
+  const n = r.length;
+  const s = area(r) > 0 ? 1 : -1;
+  const lines = r.map((p, i) => {
+    const q = r[(i + 1) % n]!;
+    const L = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+    // Außennormale eines Rings gegen den Uhrzeigersinn: (dy, −dx)
+    const nx = ((q[1] - p[1]) / L) * s, ny = (-(q[0] - p[0]) / L) * s;
+    return { p: [p[0] + nx * d, p[1] + ny * d] as P, u: [(q[0] - p[0]) / L, (q[1] - p[1]) / L] as P };
+  });
+  return lines.map((l, i) => {
+    const k = lines[(i - 1 + n) % n]!;
+    const den = k.u[0] * l.u[1] - k.u[1] * l.u[0];
+    if (Math.abs(den) < 1e-9) return l.p;
+    const t = ((l.p[0] - k.p[0]) * l.u[1] - (l.p[1] - k.p[1]) * l.u[0]) / den;
+    return [k.p[0] + k.u[0] * t, k.p[1] + k.u[1] * t] as P;
   });
 }
