@@ -109,7 +109,7 @@ export const catalogFor = (basement: boolean, office = false): CatalogEntry[] =>
 const FAMILY_OF_TYPE: Record<string, FurnitureFamily> = {
   'bett-einzel': 'bed', 'bett-doppel': 'bed', kleiderschrank: 'wardrobe', einbauschrank: 'wardrobe', schreibtisch: 'desk', esstisch: 'dining', sofa: 'sofa', sessel: 'armchair',
   ecksofa: 'sofa', sitzgruppe: 'sofa', sideboard: 'storage', kommode: 'storage', regal: 'storage', nachttisch: 'storage', bartresen: 'bar',
-  couchtisch: 'coffee', konferenztisch: 'meeting', stehtisch: 'meeting', kopierer: 'office', fokusbox: 'office', urinal: 'wc', kuechenzeile: 'kitchen', kochinsel: 'island', wc: 'wc', waschtisch: 'basin', handwaschbecken: 'basin', dusche: 'shower', badewanne: 'tub', waschmaschine: 'washer', STELLPLATZ: 'parking'
+  couchtisch: 'coffee', konferenztisch: 'meeting', stehtisch: 'meeting', kopierer: 'office', fokusbox: 'office', urinal: 'wc', 'wc-kabine': 'wc', kuechenzeile: 'kitchen', kochinsel: 'island', wc: 'wc', waschtisch: 'basin', handwaschbecken: 'basin', dusche: 'shower', badewanne: 'tub', waschmaschine: 'washer', STELLPLATZ: 'parking'
 };
 export const familyOf = (type: string): FurnitureFamily | null => FAMILY_OF_TYPE[type] ?? null;
 /**
@@ -245,6 +245,17 @@ export function furnitureShapes(type: string, w: number, d: number, joins?: Shap
       out.length = 0;
       out.push({ closed: true, p: [[-h, 0], [h, 0], [h, d - h], ...Array.from({ length: 11 }, (_, k) => { const a = (Math.PI * (k + 1)) / 12; return [h * Math.cos(a), d - h + h * Math.sin(a)] as FpModelPt; }), [-h, d - h]] }, circle(0, d - h, Math.min(0.14, h * 0.7)));
       break;
+    case 'wc-kabine': {
+      // WC-Kabine (ASR A4.1, Nutzer 16.12.2026): Trennwände links/rechts, Front mit Tür 0,70 m, Aufschlag nach außen; das Becken ist ein
+      // eigenes Möbel „wc“
+      out.length = 0;
+      const dw = Math.min(0.7, w - 0.2), x0 = -dw / 2, x1 = dw / 2;
+      out.push(seg(-h, 0, -h, d), seg(h, 0, h, d), seg(-h, d, x0, d), seg(x1, d, h, d));
+      // Türblatt offen nach außen (Band rechts) und Viertelkreis
+      out.push(seg(x1, d, x1, d + dw));
+      out.push({ closed: false, p: Array.from({ length: 9 }, (_, k) => { const a = (Math.PI / 2) * (k / 8); return [x1 - dw * Math.cos(a), d + dw * Math.sin(a)] as FpModelPt; }) });
+      break;
+    }
     case 'waschtisch':
     case 'handwaschbecken':
       out.push(rect(-h + 0.03, 0.06, h - 0.03, d - 0.03), rect(-0.02, 0.03, 0.02, Math.min(0.2, d / 2)));
