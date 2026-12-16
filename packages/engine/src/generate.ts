@@ -3786,6 +3786,18 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
           const a = plannedArea(r);
           if (a > bestBarA + 1) { bestBarA = a; bestBar = { ...r, messages: [{ message: `This compact outline is too small for a courtyard and has no flats, so it was planned as one bar ${line.width} m deep across it with slanted gables.` }, ...(r.messages ?? [])] }; }
         }
+        // eingeknickter Umriss (Zufallsprüfung 16.12.2026: Siebeneck 1.300 m², ein Riegel quer durch plante 54 %): auch ein durchgehender
+        // Flügel längs der Außenkanten, wenn er deutlich mehr plant
+        if (!lodgingOnly && bestBarA < 0.75 * Math.abs(polygonArea(fpIn.polygon)))
+          for (const d of [13.5, 12.5, 12]) {
+            const pts = outerWing(fpIn.polygon, d);
+            if (!pts) continue;
+            const fp: PolylineFootprint = { type: 'polyline', points: pts, width: d, alignment: 'center' } as PolylineFootprint;
+            const r = regenerateBuilding({ ...req, building: { ...b, footprint: fp }, options: { ...opts, editedFootprint: fp } });
+            if (!r.success || !r.plotraObjects.every((o) => o.type !== 'building' || (o as Building).detailing?.type === 'detailed')) continue;
+            const a = plannedArea(r);
+            if (a > bestBarA * 1.1) { bestBarA = a; bestBar = { ...r, messages: [{ message: 'This outline is bent inwards and has no flats, so one continuous wing follows its outer edges.' }, ...(r.messages ?? [])] }; }
+          }
         if (bestBar) return bestBar;
       }
       if (fan) return fanResult(fan);
