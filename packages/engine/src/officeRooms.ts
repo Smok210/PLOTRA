@@ -686,14 +686,22 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
         }
         for (let r = 0; r < rows; r++) {
           const v0 = 0.6;
-          // Bank: Tische längs v, Rücken an Rücken an der Mittellinie u = uc
+          // Bank: Tische längs v, Rücken an Rücken an der Mittellinie u = uc. Immer paarweise (Nutzer 16.12.2026: „Warum existieren
+          // immer 3er statt 4er Tischgruppen?“): passt ein Tisch samt Stuhl und Bewegungsfläche nicht in die Zone (schräge Stirn,
+          // Zonenende), rückt die Bank bis 1,35 m; sonst fällt das ganze äußere Paar weg, nie ein einzelner Tisch
+          const reach = DESK_D + MOVE_D;
+          const okAt = (u: number, j: number) => ([-1, 1] as const).every((s) => [[u + s * reach, v0 + j * DESK_W], [u + s * reach, v0 + (j + 1) * DESK_W], [u, v0 + j * DESK_W], [u, v0 + (j + 1) * DESK_W]].every(([uu, vv]) => pointInRing(at(f, uu!, vv!), q)));
+          const fitN = (u: number) => { let k = 0; while (k < perSide && okAt(u, k)) k++; return k; };
+          let ub = uc, nb = fitN(uc);
+          for (const d of [0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.35, -1.35]) {
+            if (nb === perSide) break;
+            const k = fitN(uc + d);
+            if (k > nb && Math.abs(uc + d - (groups[gi - 1] ?? -Infinity)) >= 2 * reach + 0.6 && Math.abs((groups[gi + 1] ?? Infinity) - (uc + d)) >= 2 * reach + 0.6) { ub = uc + d; nb = k; }
+          }
           for (const s of [-1, 1] as const)
-            for (let j = 0; j < perSide; j++) {
+            for (let j = 0; j < nb; j++) {
               const vMid = v0 + DESK_W / 2 + j * DESK_W;
-              // schräge Stirn: Tisch samt Stuhl und Bewegungsfläche ganz in der Zone
-              const reach = DESK_D + MOVE_D;
-              if (![[uc + s * reach, vMid - DESK_W / 2], [uc + s * reach, vMid + DESK_W / 2], [uc, vMid - DESK_W / 2], [uc, vMid + DESK_W / 2]].every(([uu, vv]) => pointInRing(at(f, uu!, vv!), q))) continue;
-              const back = at(f, uc, vMid);
+              const back = at(f, ub, vMid);
               // Tiefe zeigt von der Mittellinie weg: links der Längsrichtung
               const dirV = s === 1 ? mul(f.n, -1) : f.n;
               desk(back, degOf(dirV), ri);
@@ -1434,12 +1442,21 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     // Großraum (Ring um einen Zentralkern, Zufallsprüfung 16.12.2026: Trapez-Glieder mit dichter Tischreihe): höchstens ein Platz je
     // 8 m²; überzählige Tische fallen zuerst fern vom Fenster weg
     if (r.kind === 'open') {
-      const allowed = Math.floor((r.area + 1e-6) / 8);
+      // nur ganze Paare Rücken an Rücken (gleiche Rückkante) entfallen – keine 3er-Gruppen (Nutzer 16.12.2026)
+      let allowed = Math.floor((r.area + 1e-6) / 8);
       if (r.workplaces <= allowed) continue;
       const desks = furniture.filter((m) => m.type === 'schreibtisch' && pointInRing(m.at, r.ring));
       const winD = (p: V) => Math.min(...windows.map((w) => Math.hypot(w.at.x - p.x, w.at.y - p.y)), 99);
-      desks.sort((a, b) => winD(a.at) - winD(b.at));
-      for (const d of desks.slice(allowed)) {
+      const pairs: (typeof desks)[] = [];
+      for (const d of desks) {
+        const pr = pairs.find((g) => g.length === 1 && Math.hypot(g[0]!.back.x - d.back.x, g[0]!.back.y - d.back.y) < 0.05);
+        if (pr) pr.push(d); else pairs.push([d]);
+      }
+      pairs.sort((a, b) => Math.min(...a.map((d) => winD(d.at))) - Math.min(...b.map((d) => winD(d.at))));
+      const keep: typeof desks = [];
+      for (const g of pairs) if (keep.length + g.length <= allowed) keep.push(...g);
+      allowed = keep.length;
+      for (const d of desks.filter((x) => !keep.includes(x))) {
         const chair = furniture.findIndex((m) => m.type === 'stuhl' && Math.hypot(m.at.x - d.at.x, m.at.y - d.at.y) < 1.3);
         if (chair >= 0) furniture.splice(chair, 1);
         const k = furniture.indexOf(d);
