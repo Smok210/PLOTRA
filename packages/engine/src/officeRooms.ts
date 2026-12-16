@@ -1022,7 +1022,11 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
           ...(wcRole !== 'H' ? [{ kind: 'wc' as const, ax: axD, name: 'WC D' }] : []),
           ...(wcRole !== 'D' ? [{ kind: 'wc' as const, ax: axH, name: 'WC H', men: true }] : []),
         ];
-    for (const k of services) seq.push(k === 'kitchen' ? { kind: k, ax: f.L >= 30 * grid ? 3 : 2 } : k === 'copy' ? { kind: k, ax: 2 } : { kind: k, ax: f.L >= 24 * grid ? 5 : 3 });
+    // Kopierraum nicht neben der offenen Teeküche (Nutzer 16.12.2026): Besprechung dazwischen, sonst ans Ende der Reihe
+    const svcOrder = [...services];
+    const ki = svcOrder.indexOf('kitchen'), ci = svcOrder.indexOf('copy');
+    if (ki >= 0 && ci >= 0) { svcOrder.splice(ci, 1); svcOrder.push('copy'); }
+    for (const k of svcOrder) seq.push(k === 'kitchen' ? { kind: k, ax: f.L >= 30 * grid ? 3 : 2 } : k === 'copy' ? { kind: k, ax: 2 } : { kind: k, ax: f.L >= 24 * grid ? 5 : 3 });
     let u = 0;
     for (const svc of seq) {
       const w = svc.ax * grid;
@@ -1894,6 +1898,7 @@ export function officeBlockLayouts(meshDatas: readonly MeshLike[], floor: number
     const lay = officeFloorLayout(own.zones, own.cores, OFFICE_GRID, neighbours, undefined, axes, own.sanitary, trade ? { '*': 'open' } : fitOut, centre, floorSanitary, floor === 0 && bi === blocks[0], hh, own.lifts, wcPlans?.get(bi));
     if (trade) tradeFitOut(lay, trade);
     if (own.columns.length) lay.columns = columnsOutOfCorridors(own.columns, lay.rooms);
+    if (lay.columns?.length) doorsOffColumns(lay);
     openPlanWalls(lay);
     // Fuge zum Flur eines Abschnitts mit höherer Nummer (dieser Abschnitt zeichnet die Wand): Rauchschutztür über die Flurbreite,
     // sonst endete der Flur an einer Wand (Zentralkern K8: Ringflur über die Abschnittsfuge)
@@ -2701,7 +2706,8 @@ export function columnsOutOfCorridors(columns: readonly V[][], rooms: readonly O
 export function openPlanWalls(lay: OfficeLayout): void {
   // durchlässige Mittelzone (Nutzer 16.12.2026): Teeküche, Kopie und Kombizone ohne Wand zum Open Space – geschlossen bleiben Kern,
   // WC-Anlage, Besprechung, Lager
-  const open = (r: OfficeRoom | undefined) => !!r && (r.kind === 'open' || r.kind === 'corridor' || r.kind === 'kitchen' || r.kind === 'copy' || r.kind === 'kombi');
+  // Kopierraum bleibt geschlossen (Geräusch, Toner)
+  const open = (r: OfficeRoom | undefined) => !!r && (r.kind === 'open' || r.kind === 'corridor' || r.kind === 'kitchen' || r.kind === 'kombi');
   const roomAt = (p: V) => lay.rooms.find((r) => pointInRing(p, r.ring));
   for (const w of lay.walls) {
     if (w.kind !== 'innen') continue;
@@ -2710,7 +2716,7 @@ export function openPlanWalls(lay: OfficeLayout): void {
     const n = { x: (-d.y / L) * (w.t / 2 + 0.2), y: (d.x / L) * (w.t / 2 + 0.2) };
     // an mehreren Stellen prüfen: die Wand kann an zwei Räume je Seite grenzen
     const sides = [0.2, 0.5, 0.8].map((t) => { const p = add(w.a, mul(d, t)); return [roomAt(add(p, n)), roomAt(sub(p, n))] as const; });
-    const perm = (r: OfficeRoom) => r.kind === 'kitchen' || r.kind === 'copy' || r.kind === 'kombi';
+    const perm = (r: OfficeRoom) => r.kind === 'kitchen' || r.kind === 'kombi';
     // Grenze zweier Mieteinheiten zwischen zwei Open-Space-Flächen (Nutzer 16.12.2026: keine Trennwände im Open Space): nur markiert –
     // bei Teilvermietung kommt dort eine Trennwand hin
     const ok = sides.every(([A, B]) => open(A) && open(B) && (A!.unit === B!.unit || (A!.kind === 'open' && B!.kind === 'open')) && (A!.kind === 'open' || B!.kind === 'open' || (perm(A!) && perm(B!))));
@@ -2778,5 +2784,26 @@ export function fillWc(len: number, men: boolean, cabMin: number, need: number):
     else break;
   }
   return [c, u];
+}
+
+/**
+ * Türen neben Stützen (Prüfung 16.12.2026: Tür des Kopierraums 0,15 m neben einer Stützenmitte): eine Öffnung, die eine Stütze (30 cm)
+ * trifft, rückt längs ihrer Wand so weit, dass 10 cm frei bleiben – nur, wenn sie danach dieselben beiden Räume verbindet.
+ */
+export function doorsOffColumns(lay: OfficeLayout): void {
+  const cols = (lay.columns ?? []).map((c) => mul(c.reduce((a, p) => add(a, p), { x: 0, y: 0 }), 1 / c.length));
+  const roomAt = (p: V) => lay.rooms.findIndex((r) => pointInRing(p, r.ring));
+  for (const d of lay.doors) {
+    const e = unit(d.dir), n = { x: -e.y, y: e.x };
+    const sides = (c: V) => [roomAt(add(c, mul(n, 0.3))), roomAt(sub(c, mul(n, 0.3)))].join('|');
+    const hit = (c: V) => cols.some((m) => Math.abs(dot(sub(m, c), n)) < 0.3 && Math.abs(dot(sub(m, c), e)) < d.width / 2 + 0.15 + 0.1);
+    if (!hit(d.at)) continue;
+    const key = sides(d.at);
+    const ends = (c: V) => [add(c, mul(e, d.width / 2)), sub(c, mul(e, d.width / 2))].every((p) => sides(p) === key);
+    for (const s of [0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2]) {
+      const c = add(d.at, mul(e, s));
+      if (!hit(c) && ends(c)) { d.at = rp(c); break; }
+    }
+  }
 }
 
