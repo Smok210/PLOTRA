@@ -20,7 +20,8 @@ import { faceSeed, graphAndFaces, type Face } from '../planGraph/faces';
 import { furnitureShapes } from './planFurniture';
 import type { BuildingObject } from '../types';
 import { officeBlockIndex } from './groundBlock';
-import { stackChangedBlocks, volumeBuilding } from './floorPlan';
+import { officeFanBuilding, pinwheelFan, stackChangedBlocks, volumeBuilding } from './floorPlan';
+import { officeFanLayouts } from '@plotra/engine/officeFan';
 
 type Pt = [number, number];
 type V = { x: number; y: number };
@@ -304,6 +305,10 @@ const adjKey = (adj: readonly { quad: V[]; draw: boolean }[]) => (adj.length ? J
  * `objects`: alle Objekte der Variante – für Hotel/Wohnheim im Verbund (Flur läuft über die Fuge zum Nachbarhaus)
  */
 export function officePlansOf(b: BuildingObject, floor: number, plan?: ProgramPlanResult | null, objects?: readonly unknown[]): { blockIndex: number; variant: FpVariant }[] | null {
+  if (officeFanBuilding(b, floor)) {
+    const vs = [...officeFanLayoutsOf(b)].flatMap(([bi, lay]) => { const v = officeVariant(lay, bi, b.id); return v ? [{ blockIndex: officeBlockIndex(bi, floor, floor === 0), variant: v }] : []; });
+    return vs.length ? vs : null;
+  }
   if (volumeBuilding(b)) {
     const lays = volumeLayoutsOf(b, floor);
     const vs = [...lays].flatMap(([bi, lay]) => { const v = officeVariant(lay, bi, b.id); return v ? [{ blockIndex: officeBlockIndex(bi, floor, true), variant: v }] : []; });
@@ -347,6 +352,18 @@ export function officePlansOf(b: BuildingObject, floor: number, plan?: ProgramPl
   per.set(key, out);
   return out;
 }
+/** Büro-Punkthaus (officeFan.ts): Büroeinheiten der Fächerteilung, gemerkt je Teilung */
+const fanCache = new WeakMap<object, Map<number, OfficeLayout>>();
+function officeFanLayoutsOf(b: BuildingObject): Map<number, OfficeLayout> {
+  const fan = pinwheelFan(b);
+  if (!fan) return new Map();
+  let m = fanCache.get(fan);
+  if (!m) {
+    try { m = officeFanLayouts(fan as never); } catch { m = new Map(); }
+    fanCache.set(fan, m);
+  }
+  return m;
+}
 /** Parkhaus, Technik, Halle (volumeRooms.ts): ein Plan je Geschoss aus dem Umriss, gemerkt je Umriss und Nutzung */
 const volumeCache = new Map<string, OfficeLayout | null>();
 function volumeLayoutsOf(b: BuildingObject, floor: number): Map<number, OfficeLayout> {
@@ -374,6 +391,10 @@ function volumeLayoutsOf(b: BuildingObject, floor: number): Map<number, OfficeLa
 /** Kennzahl eines Nichtwohnhauses je Geschoss für die Häuserliste (Prüfung 15.12.2026: dort stand „0 WE“): Häuser, Zimmer oder Arbeitsplätze und Nutzfläche */
 const figuresCache = new WeakMap<object, Map<number, { n: number; kind: 'houses' | 'rooms' | 'workplaces'; nia: number } | null>>();
 export function planFloorFigures(b: BuildingObject, floor: number): { n: number; kind: 'houses' | 'rooms' | 'workplaces' | 'spaces' | 'areas'; nia: number } | null {
+  if (officeFanBuilding(b, floor)) {
+    const all = [...officeFanLayoutsOf(b).values()];
+    return { n: all.reduce((t, L) => t + L.workplaces, 0), kind: 'workplaces', nia: Math.round(all.flatMap((L) => L.rooms).reduce((t, r) => t + r.area, 0)) };
+  }
   if (volumeBuilding(b)) {
     const lay = volumeLayoutsOf(b, floor).get(0);
     if (!lay) return { n: 0, kind: 'areas', nia: 0 };

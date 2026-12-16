@@ -9,6 +9,7 @@ import { lineOutline, polygonToLine } from './polygonLine.js';
 import { HOCHHAUS_ABOVE_M, HOCHHAUS_C_MAX_M } from './coreDepth.js';
 import { isPointBlock } from './floorplan.js';
 import { fanDivision, type FanDivision } from './fan.js';
+import { officeFanLayouts } from './officeFan.js';
 /** Punkthaus aus dem Umriss bis zu dieser Kantenlänge (m): Kreuzteilung statt vier Feldern um den Kern */
 const SMALL_POINT_MAX = 17.5;
 /** so weit darf das Ende eines Hof-Flügels vor der Fuge zum Nachbarteil aufhören und wird bis dorthin verlängert */
@@ -3606,6 +3607,19 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
     // Büro/Beherbergung ohne Wohngeschosse (Dok. 121 N2): tiefe Riegel sind Open Space bzw. Zonenplan mit eigenen Kernen – kein Abbruch
     const fnIds = b.detailing?.type === 'basic' ? (b.detailing.floors ?? []).map((f) => f.functionId) : [];
     const noDwellings = fnIds.length > 0 && fnIds.every((id) => !hasDwellings(id) && (!!officeSpec(id) || !!lodgingSpec(id) || id === 'commercial'));
+    // Büro-Punkthaus (Dok. 121, Paritätsprüfung 16.12.2026): kleines kompaktes Vieleck unter 700 m² nur mit Bürogeschossen – vier
+    // Büroeinheiten in der Fächerteilung des Wohn-Punkthauses (Kreuz/Windmühle), je Einheit Eingang vom Kern, WC und Teeküche, offene
+    // Bürofläche (officeFan.ts). Ein Riegel quer durch den Umriss plante dort 70–80 % mit 12–24 Plätzen, die Einheiten 30–39 Plätze.
+    if (!opts.attach?.length && !opts.noPointHouse && fpIn?.type === 'polygon' && polygonArea(fpIn.polygon) < 700 && fnIds.length > 1 && fnIds.slice(1).every((id) => !!officeSpec(id)?.workplaces)) {
+      const fan = fanDivision(fpIn.polygon, mixIn, basicFl, { preferFour: true });
+      if (fan?.layout && fan.units.length >= 3 && fan.units.every((u) => !!u.arm)) {
+        const lays = [...officeFanLayouts(fan).values()];
+        if (lays.every((L) => !L.findings.length && L.rooms.some((r) => r.kind === 'wc') && L.workplaces >= 4)) {
+          const r = fanResult(fan);
+          return { ...r, messages: [{ message: `Small compact office outline: ${fan.units.length} office units around the central core (${lays.reduce((t, L) => t + L.workplaces, 0)} workplaces per floor), each with WC and tea kitchen.` }] };
+        }
+      }
+    }
     if (deepConv && !noDwellings && !isDeepPointBlock(deepConv.width, dist(deepConv.points[0]!, deepConv.points[1]!))) {
       const len = dist(deepConv.points[0]!, deepConv.points[1]!);
       const w = deepConv.width;

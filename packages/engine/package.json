@@ -58,6 +58,10 @@
       "types": "./dist/fan.d.ts",
       "import": "./dist/fan.js"
     },
+    "./officeFan": {
+      "types": "./dist/officeFan.d.ts",
+      "import": "./dist/officeFan.js"
+    },
     "./relief": {
       "types": "./dist/relief.d.ts",
       "import": "./dist/relief.js"

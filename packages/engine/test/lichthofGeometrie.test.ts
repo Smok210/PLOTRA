@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { regenerateBuilding } from '../src/generate.js';
 import { DEFAULT_UNIT_DISTRIBUTION } from '../src/index.js';
 import { officeBlockLayouts } from '../src/officeRooms.js';
+import { officeFanLayouts } from '../src/officeFan.js';
 import { lodgingBlockLayouts } from '../src/lodgingRooms.js';
 import { insetPolygon } from '../src/geometry.js';
 
@@ -31,6 +32,19 @@ function measure(form: { poly: P[]; floors: number }, use: string) {
   const findings: string[] = [];
   for (const b of r.plotraObjects.filter((o) => o.type === 'building')) {
     // Knoten der Y-Form/Dreieckspitze (generate.ts, part.kind 'hub'): Eingangshalle ohne Einheiten, wie beim Wohnen gewollt
+    // Büro-Punkthaus (officeFan.ts, 16.12.2026): Büroeinheiten in der Fächerteilung um den Mittelkern
+    if (b.detailing.type === 'basic' && b.detailing.fan?.layout && use === 'office') {
+      gfa += area(b.footprint.polygon);
+      for (const [, L] of officeFanLayouts(b.detailing.fan)) {
+        const main = L.rooms.filter((x) => !['corridor', 'wc', 'storage', 'reserve', 'copy', 'service'].includes(x.kind));
+        rooms += main.length;
+        furnished += main.filter((x) => L.furniture.some((m) => inside(m.at, x.ring))).length;
+        units += L.workplaces;
+        nia += L.rooms.reduce((t, x) => t + x.area, 0);
+        for (const x of L.findings) findings.push(x.kind);
+      }
+      continue;
+    }
     if (b.detailing.type !== 'detailed') { if (!b.properties?.hub) simple++; continue; }
     const md = b.detailing.meshDatas, fl = 2;
     for (const m of md) if (m.properties.floorIndex === fl) { if (m.properties.type === 'GFA') gfa += m.properties.grossFloorArea ?? 0; if (m.properties.type === 'NIA') nia += m.properties.netInternalArea ?? 0; }

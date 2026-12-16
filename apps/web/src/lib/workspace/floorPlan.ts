@@ -9,6 +9,7 @@ import polygonClipping, { type Polygon } from 'polygon-clipping';
 import { bottomTriangles, boundaryRings, pointInRing, ringArea, type P, type Ring } from '@plotra/engine/basement';
 import { stackParts } from '@plotra/engine/stack';
 import { fanMatches } from '@plotra/engine/fan';
+import { officeFanFloors } from '@plotra/engine/officeFan';
 import { staffelBlocks, staffelFanBuilding } from '@plotra/engine/staffel';
 import { STAFFEL_BLOCK } from './groundBlock';
 import { isVolumeKind } from '@plotra/engine/volumeRooms';
@@ -133,6 +134,13 @@ export function hasPlanDivision(b: BuildingObject): boolean {
   return b.detailing.type === 'detailed' || !!pinwheelFan(b) || volumeBuilding(b);
 }
 
+/** Büro-Punkthaus (Dok. 121, 16.12.2026): Fächerteilung mit Bürogeschossen; mit `floor` nur, wenn dieses Geschoss Büro ist */
+export function officeFanBuilding(b: BuildingObject, floor?: number): boolean {
+  if (!pinwheelFan(b) || b.detailing.type !== 'basic') return false;
+  const fl = officeFanFloors(b.detailing.floors.map((f) => f.functionId));
+  return floor === undefined ? fl.length > 0 : fl.includes(floor);
+}
+
 /** Parkhaus, Technik, Halle als ein Baukörper (Prüfauftrag „alle Typologien“, 16.12.2026): Grundriss aus dem Umriss (volumeRooms.ts) */
 export function volumeBuilding(b: BuildingObject): boolean {
   const d = b.detailing;
@@ -147,7 +155,8 @@ export function planBlockCount(b: BuildingObject): number {
 
 /** number of apartment floors of a detailed building (0 when it has no unit division) */
 export function unitFloors(b: BuildingObject): number[] {
-  if (pinwheelFan(b) && b.detailing.type === 'basic') return b.detailing.floors.flatMap((f, i) => (f.functionId === 'apartments' ? [i] : []));
+  // Büro-Punkthaus (Dok. 121, 16.12.2026): Büroeinheiten in der Fächerteilung – deren Geschosse zeigt das Blatt als Büroplan
+  if (pinwheelFan(b) && b.detailing.type === 'basic') return [...new Set([...b.detailing.floors.flatMap((f, i) => (f.functionId === 'apartments' ? [i] : [])), ...officeFanFloors(b.detailing.floors.map((f) => f.functionId))])].sort((x, y) => x - y);
   if (volumeBuilding(b) && b.detailing.type === 'basic') return b.detailing.floors.map((_, i) => i);
   if (b.detailing.type !== 'detailed') return [];
   const s = new Set<number>();
@@ -229,6 +238,13 @@ export function extractFloor(b: BuildingObject, floor: number, division?: Readon
     const ring = b.footprint.polygon.map((p) => [p.x, p.y] as [number, number]) as Ring;
     const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]);
     return { floors: b.detailing.floors.length, floor, units: [], cores: [], outline: [ring], bounds: { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) } };
+  }
+  // Büro-Punkthaus: Umriss und Kern; die Büroeinheiten liefert officePlansOf (officeFan.ts)
+  if (officeFanBuilding(b, floor) && b.footprint.type === 'polygon' && b.detailing.type === 'basic') {
+    const fan = pinwheelFan(b)!;
+    const ring = b.footprint.polygon.map((p) => [p.x, p.y] as [number, number]) as Ring;
+    const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]);
+    return { floors: b.detailing.floors.length, floor, units: [], cores: [fan.core.map((p) => [p.x, p.y] as [number, number]) as Ring], outline: [ring], bounds: { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) } };
   }
   if (pinwheelFan(b)) return pinwheelFloor(b, floor);
   if (b.detailing.type !== 'detailed' || !b.detailing.meshDatas?.length) return null;
