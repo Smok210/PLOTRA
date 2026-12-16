@@ -71,3 +71,43 @@ describe('Nutzungsmix im Generator', () => {
       for (const b of bs as { detailing: { type: string } }[]) expect(b.detailing.type).toBe('detailed');
     }, 120_000);
 });
+
+// Dok. 125 Stufe 5: ein Raumprogramm, kleiner als die Zone, wird ein Nutzungsmix; die Zonierung stapelt nur in die Abschnitte
+// der Programmnutzung (Prüfort Kita + Wohnen)
+describe('Raumprogramm als Anteil der Zone (Kita + Wohnen)', () => {
+  it('Kita-Programm auf 100 × 70 m bei GFZ 1,6: Mix, Kita-Abschnitte tragen das Programm, Wohnen den Rest', async () => {
+    const { KITA } = await import('./fixtures/raumprogramme.js');
+    const { parseProgramTable, confirmEdges, suggestEdges, programSums } = await import('../src/program.js');
+    const { programMix, programFloors, stackProgram, PROGRAM_MIX_MAX } = await import('../src/zoning.js');
+    const { generateOnParcel, floorUsesOf } = await import('../src/index.js');
+    const p = confirmEdges(suggestEdges(parseProgramTable(KITA).program));
+    expect(p.nutzung).toBe('civic');
+    const mix = programMix(p, 7000, 1.6)!;
+    expect(mix).not.toBeNull();
+    expect(mix[0]!.use).toBe('apartments');
+    expect(mix[1]!.use).toBe('civic');
+    // fast ganze Zone: kein Mix (bisheriger Baukörper)
+    expect(programMix(p, (programSums(p).nuf * 1.05) / 0.7 / 1.6 / PROGRAM_MIX_MAX * 0.9, 1.6)).toBeNull();
+    const zone = { id: 'z', type: 'zone', footprint: { type: 'polygon', polygon: [{ x: -50, y: -35 }, { x: 50, y: -35 }, { x: 50, y: 35 }, { x: -50, y: 35 }] }, transformation: { position: { x: 0, y: 0 }, rotation: 0 }, properties: { streets: [{ a: 0, half: 10 }] } };
+    for (const v of [1, 2]) {
+      const res = generateOnParcel({ generativeZone: zone, inputs: { setbackRules: { enabled: true, factor: 0.4, minDepth: 3 }, targetFloorAreaRatio: 1.6, averageNumberOfFloorsMin: 3, averageNumberOfFloorsMax: 7, groundFloorUse: 'apartments', useMix: mix, ensembleVariant: v }, plotraObjects: [], contextBuildings: [], seed: 0, variation: 0, deferGarage: true } as never);
+      const bs = res.plotraObjects.filter((o: { type: string }) => o.type === 'building') as never[];
+      const civic = bs.filter((b) => floorUsesOf(b).some((u) => u.use === 'civic'));
+      expect(civic.length, `Angebot ${v}`).toBeGreaterThan(0);
+      expect(bs.some((b) => floorUsesOf(b).some((u) => u.use === 'apartments'))).toBe(true);
+      // Stapel nur in den Kita-Geschossen: weniger Platz als alle Häuser zusammen, aber genug für das Programm
+      const own = programFloors(civic, 'civic');
+      const all = programFloors(bs);
+      const sum = (f: { nuf: number }[]) => f.reduce((t, x) => t + x.nuf, 0);
+      expect(sum(own)).toBeLessThan(sum(all) * 0.6);
+      expect(sum(own)).toBeGreaterThan(programSums(p).nuf * 0.8);
+      const st = stackProgram(p, own);
+      expect(st.unplaced.length).toBe(0);
+      // Programm → Grundriss nur in den Kita-Abschnitten: Soll-Ist wie im Prüfstand N6
+      const { planProgram } = await import('../src/programPlan.js');
+      const plan = planProgram(p, civic.map((b: { id: string; detailing: { meshDatas: never } }) => ({ id: b.id, meshDatas: b.detailing.meshDatas })), st.floorOf);
+      expect(plan.unplaced.length, `Angebot ${v}`).toBe(0);
+      expect(plan.share).toBeGreaterThanOrEqual(0.9);
+    }
+  }, 120_000);
+});

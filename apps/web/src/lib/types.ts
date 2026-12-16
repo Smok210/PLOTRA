@@ -586,7 +586,7 @@ export interface GenerateOnParcelInputs {
   /** Anteil der zweiten Nutzung an der BGF in % (10–90) */
   mixShare?: number;
   /** Nutzungsmix an den Generator: Nutzungen mit Anteil an der BGF (%); die Engine vergibt je Haus eine Nutzung */
-  useMix?: { use: string; share: number }[];
+  useMix?: { use: string; share: number; min?: boolean }[];
   /** Typologie nach Dichte (Planimetric „Auto typology FAR“): Bauformen aus der Ziel-GFZ (lib/workspace/typologyByDensity.ts); nur App */
   autoTypology?: boolean;
   /** Bestandsbäume schützen (Krone + 1,50 m frei, DIN 18920); Standard an */
