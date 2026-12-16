@@ -3274,9 +3274,9 @@ function compactCoreFootprint(q0: V[], fl: { height: number; functionId: string 
   const lodging = !fl.slice(1).every((f) => !!officeSpec(f.functionId)?.workplaces);
   // schlankes Hochhaus-Vieleck Ø 21–23 (Achteck Ø 24 über Eck, 16.12.2026: lief als Punkthaus, 96-m²-Kern neben vier Büros, 28 % NUF)
   // (nur Büro: 6 m Ring tragen 4,5-m-Zellen + Flur, für Zimmer mit Bad zu flach)
-  // Büro: gestreckte Platte bis 1 : 1,9 und 50 m (zwei Bürobänder um einen langen Mittelkern; Zufallsprüfung 16.12.2026: Fünfeck 47 × 26 m
+  // gestreckte Platte bis 1 : 2,2 und 50 m (Fünfeck 48 × 24: 41 % → voll geplant) (zwei Bürobänder um einen langen Mittelkern; Zufallsprüfung 16.12.2026: Fünfeck 47 × 26 m
   // als Riegel 7 AP, als Platte 42 AP)
-  if (Math.max(bw, bh) / Math.min(bw, bh) > 1.9 || Math.min(bw, bh) < (hh && fl.slice(1).every((f) => !!officeSpec(f.functionId)?.workplaces) ? 21 : 23) || Math.max(bw, bh) > 50) return null;
+  if (Math.max(bw, bh) / Math.min(bw, bh) > 2.2 || Math.min(bw, bh) < (hh && fl.slice(1).every((f) => !!officeSpec(f.functionId)?.workplaces) ? 21 : 23) || Math.max(bw, bh) > 50) return null;
   const lodgingWide = lodging && (Math.max(bw, bh) / Math.min(bw, bh) > 1.6 || Math.max(bw, bh) > 37);
   // Handel/Gastro (offene Fläche) und Gemeinbedarf behalten ihre Riegel
   const office = fl.slice(1).every((f) => !!officeSpec(f.functionId)?.workplaces);
