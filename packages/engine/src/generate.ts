@@ -3396,6 +3396,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       try { inA = polygonClipping.intersection(PQ(ring), PQ(fpIn.polygon)).reduce((u, poly) => u + poly.reduce((w, rg, k) => w + (k ? -1 : 1) * polygonArea(rg.map(([x, y]) => ({ x, y }))), 0), 0); } catch { inA = all; }
       return t + inA - 2 * Math.max(0, all - inA);
     }, 0);
+    const freedResults = new WeakSet<ComputeResult>();
     const complexOf = (dec: NonNullable<ReturnType<typeof decomposePolygon>>): ComputeResult => {
       const complexId = ((b.properties as { complexId?: string } | undefined)?.complexId ?? b.id) as string;
       const basicIn = b.detailing?.type === 'basic' ? b.detailing : null;
@@ -3406,6 +3407,8 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       /** je Teil: Ausgangsgebäude und Sehnen zum Nachbarn (für die zweite Fassung des Kopfs ohne Punkthaus) */
       const partIn: { pb: Building; attach: { a: V; b: V }[] }[] = [];
       let planned = 0;
+      // Teil ohne Anschluss nachgeplant: das Ergebnis muss sich gegen einen Riegel quer durch den Umriss behaupten (freedResults)
+      let freed = false;
       dec.parts.forEach((part, k) => {
         const pb: Building = {
           ...b,
@@ -3423,8 +3426,16 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
         const onEdge = (p: V): boolean => part.polygon.some((q, i) => segDist(p, q, part.polygon[(i + 1) % part.polygon.length]!) < 0.1);
         const attach = part.kind === 'line' ? [] : dec.chords.filter((c) => onEdge(c.a) && onEdge(c.b));
         partIn[k] = { pb, attach };
-        const r = regenerateBuilding({ ...req, building: pb, blockPlanGenerationParamsList: [{ blockIndex: 0, isStartGable: true, isEndGable: true } as never], options: { ...restOpts, ...(attach.length ? { attach } : {}) } });
-        const rb = r.success ? (r.plotraObjects.find((o) => o.type === 'building') as Building | undefined) : undefined;
+        let r = regenerateBuilding({ ...req, building: pb, blockPlanGenerationParamsList: [{ blockIndex: 0, isStartGable: true, isEndGable: true } as never], options: { ...restOpts, ...(attach.length ? { attach } : {}) } });
+        let rb = r.success ? (r.plotraObjects.find((o) => o.type === 'building') as Building | undefined) : undefined;
+        // Büro/Hotel/Wohnheim: Teil am Nachbarn ohne Grundriss (der Anschluss schließt Riegel und Ring aus) – frei stehend nachplanen
+        // (Zufallsprüfung 16.12.2026: Sternvieleck 829 m², Teil 426 m² blieb Baukörper, der ganze Umriss plante 45 %)
+        const fnPart = floors.map((f) => f.functionId);
+        if (attach.length && rb?.detailing?.type !== 'detailed' && fnPart.every((id) => !hasDwellings(id) && (!!officeSpec(id) || !!lodgingSpec(id) || id === 'commercial'))) {
+          const r2 = regenerateBuilding({ ...req, building: pb, blockPlanGenerationParamsList: [{ blockIndex: 0, isStartGable: true, isEndGable: true } as never], options: restOpts });
+          const rb2 = r2.success ? (r2.plotraObjects.find((o) => o.type === 'building') as Building | undefined) : undefined;
+          if (rb2?.detailing?.type === 'detailed' && r2.plotraObjects.filter((o) => o.type === 'building').length === 1) { r = r2; rb = rb2; freed = true; }
+        }
         if (rb) planned++;
         out.push(rb ?? pb);
       });
@@ -3479,11 +3490,13 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
           if (m) return m;
         }
       }
-      return {
+      const res: ComputeResult = {
         plotraObjects: out,
         messages: [{ message: `Divided into ${dec.parts.length} parts of one building complex (${planned} with a unit division).` }],
         success: true,
       };
+      if (freed) freedResults.add(res);
+      return res;
     };
     // Hofhaus (courtyard.ts, Nutzer 11.12.2026): kompakter Umriss, zu tief für Wohnungen ohne Hof – geschlossener Ring entlang des Umrisses
     const ringResult = (): ComputeResult | null => {
@@ -3702,7 +3715,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       const rd = dec && dec.parts.length > 1 ? complexOf(dec) : null;
       // Büro/Hotel/Wohnheim (unabhängige Prüfung 16.12.: schmales Siebeneck, ein Teil ohne Grundriss): auch ein Riegel quer durch den
       // Umriss; es gilt die Lösung mit der größeren geplanten Fläche
-      if (!noDwellings || opts.attach?.length || (rd && rd.plotraObjects.every(planableObj))) return rd;
+      if (!noDwellings || opts.attach?.length || (rd && rd.plotraObjects.every(planableObj) && !freedResults.has(rd))) return rd;
       const { editedFootprint: _e2, ...barOpts2 } = opts;
       void _e2;
       let best = rd, bestA = rd ? plannedArea(rd) : 0;
@@ -3739,7 +3752,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       let decLater: ComputeResult | null = null;
       if (dec && dec.parts.length > 1) {
         const rd = complexOf(dec);
-        if (!noDwellings || opts.attach?.length || rd.plotraObjects.every(planableObj)) return rd;
+        if (!noDwellings || opts.attach?.length || (rd.plotraObjects.every(planableObj) && !freedResults.has(rd))) return rd;
         decLater = rd;
       }
       // Keil: gestufte Abschnitte (courtyard.taperPieces)
@@ -3757,6 +3770,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       void _e0;
       const barOk = (line: PolylineFootprint): boolean =>
         regenerateBuilding({ ...req, building: { ...b, footprint: line }, blockPlanGenerationParamsList: [{ blockIndex: 0, isStartGable: true, isEndGable: true } as never], options: lineOpts }).success;
+      let cutLater: ComputeResult | null = null;
       const cut = decomposePolygon(fpIn.polygon, { cuts: barOk });
       if (cut && cut.parts.length > 1) {
         const rc = complexOf(cut);
@@ -3765,9 +3779,12 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
           const ob = o as Building;
           return ob.detailing?.type === 'detailed' || !!(ob.detailing as { fan?: FanDivision }).fan?.layout || !!(ob.properties as { hub?: boolean } | undefined)?.hub;
         };
-        if (rc.plotraObjects.every(planable))
+        // nachgeplante Teile (freedResults) nur, wenn weiter unten kein Riegel mehr plant (decLater)
+        if (rc.plotraObjects.every(planable) && freedResults.has(rc)) cutLater = { ...rc, messages: [{ message: 'This outline is too large for a point house with four units and too small for a courtyard ring, so it was divided into a bar along one side and the part behind it.' }, ...(rc.messages ?? [])] };
+        else if (rc.plotraObjects.every(planable))
           return { ...rc, messages: [{ message: 'This outline is too large for a point house with four units and too small for a courtyard ring, so it was divided into a bar along one side and the part behind it.' }, ...(rc.messages ?? [])] };
       }
+      if (cutLater && (!decLater || plannedArea(cutLater) > plannedArea(decLater))) decLater = cutLater;
       // Büro/Beherbergung (Dok. 121 §17): dicker Winkel, T oder U ohne Hof – an den einspringenden Ecken in Vierecke teilen, jedes Teil
       // mit eigener Typologie (Geschossplatte, Ring mit Lichthof, Riegelpaar)
       // Hotel/Wohnheim (Dok. 121 §17, Browserprüfung 15.12.: am dicken L standen zwei getrennte 12-m-Riegel): ein durchgehender Flügel
