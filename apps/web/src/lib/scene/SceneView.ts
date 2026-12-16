@@ -6952,6 +6952,60 @@ export class SceneView {
     return { x: this.camera.position.x, y: -this.camera.position.z };
   }
 
+  /** Kamera als Ansicht (Szenenmeter, three.js y oben): Orbit mit Ziel, Fußgänger mit Blickwinkeln (gespeicherte Ansichten) */
+  cameraPose(): CameraPose {
+    const cam = this.perspective;
+    const r = (v: THREE.Vector3) => [v.x, v.y, v.z].map((n) => Math.round(n * 1000) / 1000);
+    return {
+      pos: r(cam.position),
+      target: r(this.controls.target),
+      fov: this.walk ? cam.fov : this.fovDeg,
+      ...(this.walk ? { walk: { yaw: this.walk.yaw, pitch: this.walk.pitch } } : {})
+    };
+  }
+
+  /** Ansicht wiederherstellen; gibt zurück, ob danach der Fußgänger aktiv ist (Store-Schalter nachziehen) */
+  setCameraPose(p: CameraPose): boolean {
+    if (this.viewMode !== '3d') this.setViewMode('3d');
+    const cam = this.perspective;
+    const [x, y, z] = p.pos;
+    if (p.walk) {
+      if (!this.walk) this.startWalk({ x, y: -z });
+      const w = this.walk!;
+      w.yaw = p.walk.yaw;
+      w.pitch = p.walk.pitch;
+      cam.fov = p.fov;
+      cam.updateProjectionMatrix();
+      cam.position.set(x, y, z);
+      this.applyWalkView();
+      return true;
+    }
+    if (this.walk) this.stopWalk();
+    this.setFov(p.fov);
+    cam.position.set(x, y, z);
+    this.controls.target.set(p.target[0], p.target[1], p.target[2]);
+    cam.lookAt(this.controls.target);
+    this.controls.update();
+    this.dirty = true;
+    return false;
+  }
+
+  /** gleiche Ansicht? (Toleranz in Metern und Grad – für festgehaltene Umgebungen) */
+  static samePose(a: CameraPose, b: CameraPose, tolM = 0.05): boolean {
+    const d = (u: number[], v: number[]) => Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]);
+    if (!!a.walk !== !!b.walk || Math.abs(a.fov - b.fov) > 0.2 || d(a.pos, b.pos) > tolM) return false;
+    if (a.walk && b.walk) return Math.abs(a.walk.yaw - b.walk.yaw) < 0.002 && Math.abs(a.walk.pitch - b.walk.pitch) < 0.002;
+    // Blickrichtung statt Zielpunkt (Ziel darf auf der Sichtlinie wandern)
+    const dir = (q: CameraPose) => {
+      const v = [q.target[0] - q.pos[0], q.target[1] - q.pos[1], q.target[2] - q.pos[2]];
+      const l = Math.hypot(v[0], v[1], v[2]) || 1;
+      return v.map((n) => n / l);
+    };
+    const da = dir(a);
+    const db = dir(b);
+    return da[0] * db[0] + da[1] * db[1] + da[2] * db[2] > Math.cos((0.1 * Math.PI) / 180);
+  }
+
   cameraParams() {
     const t = this.controls.target;
     const off = this.camera.position.clone().sub(t);
@@ -6969,4 +7023,13 @@ export class SceneView {
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
+}
+
+/** gespeicherte Kamera (Render-Ansichten, festgehaltene Umgebung); `format` = Bildrahmen des Render-Panels */
+export interface CameraPose {
+  pos: number[];
+  target: number[];
+  fov: number;
+  walk?: { yaw: number; pitch: number };
+  format?: string;
 }

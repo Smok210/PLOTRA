@@ -173,6 +173,17 @@ CREATE TABLE IF NOT EXISTS renders (
   created_at TEXT NOT NULL
 );
 
+-- gespeicherte Render-Ansichten je Projekt: Kamera + Bildformat (JSON)
+CREATE TABLE IF NOT EXISTS render_views (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  pose TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS render_views_project ON render_views(project_id);
+
 CREATE TABLE IF NOT EXISTS share_links (
   id TEXT PRIMARY KEY,
   project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,

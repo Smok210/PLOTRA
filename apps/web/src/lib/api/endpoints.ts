@@ -1,6 +1,7 @@
 // Typisierte Endpunkt-Funktionen (Pfade relativ zu /api).
 import { http, TIMEOUT } from './http';
 import { jobWithModelAreas } from '../workspace/planAreas';
+import type { CameraPose } from '../scene/SceneView';
 import type {
   AgentMode,
   BuildingFunction,
@@ -14,6 +15,7 @@ import type {
   Project,
   ProjectMember,
   Render,
+  RenderView,
   ShareLink,
   User,
   UserSettings,
@@ -401,6 +403,10 @@ export const renderApi = {
   sequence: (renderId: string, ai: boolean, batch = false) => http.post<Render>(`/render/${renderId}/sequence`, { ai, ...(batch ? { batch } : {}) }, { timeout: TIMEOUT.render }),
   cutaway: (renderId: string) => http.post<Render>(`/render/${renderId}/cutaway`, {}, { timeout: TIMEOUT.render }),
   list: async (evaluationId: string) => unwrap<Render[]>(await http.get<AnyObj>(`/render/evaluation/${evaluationId}`), 'renders') ?? [],
+  /** gespeicherte Ansichten des Projekts (Kamera + Bildformat) */
+  views: async (projectId: string) => (await http.get<{ views: RenderView[] }>(`/render/views/${projectId}`)).views,
+  saveView: (projectId: string, name: string, pose: CameraPose) => http.post<RenderView>(`/render/views/${projectId}`, { name, pose }),
+  removeView: (projectId: string, viewId: string) => http.del(`/render/views/${projectId}/${viewId}`),
   remove: (evaluationId: string, renderId: string) => http.del(`/render/evaluation/${evaluationId}`, undefined, { query: { renderId } })
 };
 

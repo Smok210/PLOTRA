@@ -450,6 +450,15 @@ export interface Render {
   [k: string]: unknown;
 }
 
+/** gespeicherte Render-Ansicht eines Projekts */
+export interface RenderView {
+  _id: string;
+  name: string;
+  pose: import('./scene/SceneView').CameraPose;
+  createdAt: string;
+  userId: string;
+}
+
 export interface ComputeResult {
   plotraObjects: PlotraObject[];
   messages: { message: string }[];

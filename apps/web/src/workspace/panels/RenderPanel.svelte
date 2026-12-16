@@ -38,6 +38,7 @@
   import { on as onSocket } from '../../lib/socket';
   import { tooltip } from '../../lib/actions/tooltip';
   import type { Render } from '../../lib/types';
+  import { SceneView, type CameraPose } from '../../lib/scene/SceneView';
   import { placeStreetFurniture, streetEdges } from '../../lib/scene/streetFurniture';
   import { t, tServer, intlLocale } from '../../lib/i18n/index.svelte';
   import { objectLabel } from '../../lib/workspace/factory';
@@ -968,12 +969,86 @@
         const f = frameBox;
         if (!f || f.ratio !== aspectRatio || Math.abs(f.x - b.x) + Math.abs(f.y - b.y) + Math.abs(f.w - b.w) + Math.abs(f.h - b.h) + Math.abs(f.vis.x - v.x) + Math.abs(f.vis.w - v.w) + Math.abs(f.vis.h - v.h) > 0.5)
           frameBox = { ...b, vis: v, ratio: aspectRatio };
+        const pose = ws.view.cameraPose();
+        const off = !!plateLock && (aspectRatio !== plateLock.ratio || !SceneView.samePose(pose, plateLock.pose));
+        if (off !== lockOff) lockOff = off;
+        // Kamera von der gewählten Ansicht weggedreht: Auswahl zurück auf „Aktuelle Ansicht“ (dieselbe Ansicht lässt sich wieder wählen)
+        const chosen = viewId ? $views.data?.find((v) => v._id === viewId) : undefined;
+        if (chosen && !SceneView.samePose(pose, chosen.pose, 0.5)) viewId = '';
       }
       raf = requestAnimationFrame(loop);
     };
     loop();
     return () => cancelAnimationFrame(raf);
   });
+
+  // ---- Gespeicherte Ansichten (Nutzer 16.12.): Kamera + Bildformat je Projekt, für Varianten und spätere Stände ----
+  const views = createQuery({ queryKey: ['renderViews', ws.projectId], queryFn: () => renderApi.views(ws.projectId) });
+  let viewId = $state('');
+  let viewName = $state<string | null>(null);
+  /** Ansicht anwenden: Bildformat, 3D, Kamera; der Fußgänger-Schalter folgt der Ansicht */
+  function applyPose(p: CameraPose) {
+    const view = ws.view;
+    if (!view) return;
+    if (p.format && (p.format === 'auto' || (RATIOS as readonly string[]).includes(p.format))) format = p.format as typeof format;
+    if (ws.viewMode !== '3d') ws.viewMode = '3d';
+    ws.walkMode = view.setCameraPose(p) ? 'on' : 'off';
+  }
+  function pickView(id: string) {
+    viewId = id;
+    const v = $views.data?.find((x) => x._id === id);
+    if (v) applyPose(v.pose);
+  }
+  async function saveView() {
+    const name = viewName?.trim();
+    if (!name || !ws.view) return;
+    try {
+      const v = await renderApi.saveView(ws.projectId, name, { ...ws.view.cameraPose(), format });
+      viewName = null;
+      await client.invalidateQueries({ queryKey: ['renderViews', ws.projectId] });
+      viewId = v._id;
+    } catch (e) {
+      notify.error(tServer((e as Error).message));
+    }
+  }
+  async function removeView() {
+    if (!viewId) return;
+    try {
+      await renderApi.removeView(ws.projectId, viewId);
+      viewId = '';
+      client.invalidateQueries({ queryKey: ['renderViews', ws.projectId] });
+    } catch (e) {
+      notify.error(tServer((e as Error).message));
+    }
+  }
+
+  // ---- Umgebung festhalten (Nutzer 16.12.): Platte eines Ebenen-Renderings bleibt, nur der Neubau wird neu eingesetzt ----
+  type PlateLock = { renderId: string; pose: CameraPose; ratio: string; thumb?: string };
+  const lockKey = `plotra.renderPlate.${ws.projectId}`;
+  function readLock(): PlateLock | null {
+    try {
+      const v = JSON.parse(localStorage.getItem(lockKey) ?? 'null') as PlateLock | null;
+      return v?.renderId && v.pose && v.ratio ? v : null;
+    } catch {
+      return null;
+    }
+  }
+  let plateLock = $state<PlateLock | null>(typeof localStorage !== 'undefined' ? readLock() : null);
+  /** Kamera oder Format weichen von der festgehaltenen Umgebung ab (im Rahmen-Takt geprüft) */
+  let lockOff = $state(false);
+  const canLock = (r: Render) => !!r.layers && !!r.cameraPose && !r.interior;
+  function lockPlate(r: Render) {
+    const pose = r.cameraPose as CameraPose;
+    const ratio = String(r.aspectRatio ?? pose.format ?? '4:3');
+    plateLock = { renderId: r._id, pose, ratio, thumb: r.layers?.environmentUrl };
+    localStorage.setItem(lockKey, JSON.stringify(plateLock));
+    applyPose({ ...pose, format: ratio });
+    lightbox = null;
+  }
+  function releasePlate() {
+    plateLock = null;
+    localStorage.removeItem(lockKey);
+  }
 
   /**
    * Eigenes Foto als Hintergrund (Dok. 117 §5.5): Foto halbdurchsichtig genau über dem Aufnahme-Ausschnitt; der Nutzer dreht die Kamera
@@ -1161,7 +1236,9 @@
         ...('groundMap' in shot && shot.groundMap && layeredOn ? { groundMap: b64(shot.groundMap) } : {}),
         ...('walkPoints' in shot && shot.walkPoints?.length && shot.viewProj ? { walkPoints: shot.walkPoints, viewProj: shot.viewProj } : {}),
         ...('sun' in shot && shot.sun ? { sunAzimuthDeg: shot.sun.azimuthDeg, sunElevationDeg: shot.sun.elevationDeg } : {}),
-        ...(backdrop && layeredOn && shot.environment && 'width' in shot ? { backdropPhoto: backdropData(shot.width, shot.height) } : {})
+        ...(backdrop && layeredOn && shot.environment && 'width' in shot ? { backdropPhoto: backdropData(shot.width, shot.height) } : {}),
+        ...(!ws.interior ? { cameraPose: { ...ws.view.cameraPose(), format } } : {}),
+        ...(plateLock && !lockOff && layeredOn && !backdrop ? { plateFrom: plateLock.renderId } : {})
       });
       // Ebenen: die Umgebung kostet nur, wenn sie neu gerechnet wurde
       spendCredits(res.layered && res.plateCached ? unitCost : res.layered ? unitCost * 2 : unitCost);
@@ -1177,6 +1254,10 @@
       } else if (err.status === Status.RequiresPlanUpgrade) openUpgrade(ws.creditTrigger());
       else if (err.status === 429 && err.message !== 'The render limit has been reached.') notify.error(tServer(err.message));
       else if (err.status === 429) notify.error(t('The render limit has been reached.'));
+      else if (err.status === 404 && plateLock && err.message === 'The locked surroundings are no longer available.') {
+        releasePlate();
+        notify.error(tServer(err.message));
+      }
       else notify.error(tServer(err.message) || t('Failed to generate the render.'));
     } finally {
       loading = false;
@@ -1237,6 +1318,44 @@
         ...FORMAT_ORDER.map((r) => ({ value: r, label: t(FORMAT_LABEL[r], { ratio: r }) }))
       ]}
     />
+    {#if viewName === null}
+      <div class="view-row">
+        <Select
+          size="small"
+          label={t('Saved views')}
+          stretch
+          value={viewId}
+          onchange={(v: string) => pickView(v)}
+          options={[{ value: '', label: $views.data?.length ? t('Current view') : t('No saved views yet') }, ...($views.data ?? []).map((v) => ({ value: v._id, label: v.name }))]}
+        />
+        {#if viewId}<IconButton size="small" icon="trash" label={t('Delete view')} disabled={ws.readOnly} onclick={removeView} />{/if}
+        <IconButton size="small" icon="plus" label={t('Save view')} disabled={ws.readOnly} onclick={() => (viewName = '')} />
+      </div>
+    {:else}
+      <form class="view-row" onsubmit={(e) => { e.preventDefault(); saveView(); }}>
+        <!-- svelte-ignore a11y_autofocus -->
+        <input class="control" maxlength="60" placeholder={t('Name of the view, e.g. corner by the tracks')} aria-label={t('Name of the view')} bind:value={viewName} autofocus />
+        <Button size="small" variant="primary" type="submit" disabled={!viewName?.trim()}>{t('Save')}</Button>
+        <Button size="small" variant="secondary" onclick={() => (viewName = null)}>{t('Cancel')}</Button>
+      </form>
+    {/if}
+    {#if plateLock}
+      <div class="plate-lock" class:off={lockOff}>
+        {#if plateLock.thumb}<img src={plateLock.thumb} alt="" />{/if}
+        <div>
+          <strong><Icon name="lock" size={12} /> {t('Surroundings locked')}</strong>
+          <p>
+            {#if !layeredOn}{t('Only used with layers.')}
+            {:else if lockOff}{t('The camera or image format has changed – the locked surroundings no longer fit.')}
+            {:else}{t('Only the new buildings are rendered again, at half the price.')}{/if}
+          </p>
+          <div class="plate-actions">
+            {#if lockOff}<button type="button" class="link" onclick={() => plateLock && applyPose({ ...plateLock.pose, format: plateLock.ratio })}>{t('Restore view')}</button>{/if}
+            <button type="button" class="link" onclick={releasePlate}>{t('Release')}</button>
+          </div>
+        </div>
+      </div>
+    {/if}
   {/if}
   <Select
     size="small"
@@ -1573,7 +1692,7 @@
     {/if}
   {/if}
   {#if ws.showGoogle3d && !ws.google3dNote.startsWith('Google 3D')}<p class="env-note">{t('Surroundings: Google 3D (photorealistic)')}</p>{/if}
-  <Button variant="primary" stretch {loading} disabled={ws.readOnly || blockedFree} onclick={generate}>{t('Generate render')}</Button>
+  <Button variant="primary" stretch {loading} disabled={ws.readOnly || blockedFree || (!!plateLock && lockOff && layeredOn && !ws.interior)} onclick={generate}>{t('Generate render')}</Button>
   {#if $quota.data?.admin}<Button stretch onclick={testCapture}>{t('Test capture (admin)')}</Button>{/if}
   {#if $quota.data?.layers}
     <input bind:this={uploadInput} type="file" accept="image/jpeg,image/png" hidden onchange={uploadPhoto} />
@@ -1704,6 +1823,13 @@
               ]}
               onchange={(v) => (layerView = v as typeof layerView)}
             />
+          {/if}
+          {#if canLock(lightbox) && !ws.readOnly}
+            <span use:tooltip={{ text: t('Keep surroundings'), description: t('Next renders reuse these surroundings from the same view and only replace the new buildings – variants stay comparable, at half the price.') }}>
+              <Button size="small" variant="secondary" icon="lock" disabled={plateLock?.renderId === lightbox._id} onclick={() => lightbox && lockPlate(lightbox)}>
+                {plateLock?.renderId === lightbox._id ? t('Surroundings locked') : t('Keep surroundings')}
+              </Button>
+            </span>
           {/if}
           {#if lightbox.decomposable && !lightbox.trees && $quota.data?.layers && layerView === 'result'}
             <Button size="small" variant="secondary" icon="tree" loading={treeBusy === 'cut'} onclick={decompose}>{t('Detect objects ({credits} credits)', { credits: $quota.data?.fixCredits ?? 2 })}</Button>
@@ -1884,6 +2010,48 @@
     box-shadow:
       0 0 0 1px rgba(0, 0, 0, 0.35),
       0 0 0 100vmax rgba(20, 24, 26, 0.38);
+  }
+  .view-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+  }
+  .view-row .control {
+    flex: 1;
+    min-width: 0;
+  }
+  .plate-lock {
+    display: flex;
+    gap: 10px;
+    padding: 8px;
+    border: 1px solid var(--linie);
+    border-radius: 8px;
+    font-size: 12px;
+  }
+  .plate-lock.off {
+    border-color: var(--ui-warn-line);
+  }
+  .plate-lock img {
+    width: 64px;
+    height: 48px;
+    object-fit: cover;
+    border-radius: 4px;
+    flex: none;
+  }
+  .plate-lock strong {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .plate-lock p {
+    margin: 2px 0 4px;
+    color: var(--tinte-2);
+  }
+  .plate-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    white-space: nowrap;
   }
   .render-frame-label {
     position: absolute;
@@ -2119,6 +2287,8 @@
     left: 12px;
     top: 12px;
     display: flex;
+    flex-wrap: wrap;
+    max-width: calc(100% - 112px);
     gap: 8px;
     align-items: center;
     padding: 4px;

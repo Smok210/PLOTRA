@@ -111,6 +111,16 @@ const isJpeg = (b: Buffer) => b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && 
 export const RENDER_PROVIDERS = ['gemini', 'qwen'] as const;
 type RenderProvider = (typeof RENDER_PROVIDERS)[number];
 
+/** Kamera einer Ansicht in Szenenmetern (three.js: y oben); Fußgänger mit Blickrichtung, Format des Bildrahmens */
+const vec3 = z.array(z.number().finite().min(-1e6).max(1e6)).length(3);
+export const cameraPoseSchema = z.object({
+  pos: vec3,
+  target: vec3,
+  fov: z.number().min(10).max(120),
+  walk: z.object({ yaw: z.number().finite(), pitch: z.number().min(-1.6).max(1.6) }).optional(),
+  format: z.string().regex(/^(auto|\d{1,2}:\d{1,2})$/).optional(),
+});
+
 const renderFields = z
   .object({
     evaluationId: objectIdSchema,
@@ -205,6 +215,10 @@ const renderFields = z
      * darauf eingepasst). Mit Ebenen ist das Foto die Platte: kein Plattenaufruf, nur der Neubau wird eingesetzt.
      */
     backdropPhoto: png64.optional(),
+    /** Umgebung festhalten (Nutzer 16.12.): Platte eines früheren Ebenen-Renderings derselben Variante wiederverwenden, nur der Neubau wird neu eingesetzt */
+    plateFrom: objectIdSchema.optional(),
+    /** Kamera der Aufnahme (Szenenmeter): stellt dieselbe Ansicht wieder her (gespeicherte Ansichten, Umgebung festhalten) */
+    cameraPose: cameraPoseSchema.optional(),
     /** Fußgänger (Stufe D §6.1): Erdgeschoss je Gebäude mit Bildposition, Stadtmöbel im Bild */
     groundFloors: z
       .array(z.object({ x: z.number().min(-1.5).max(1.5), y: z.number().min(-1.5).max(1.5), use: z.enum(['shops', 'homes', 'offices']) }))
@@ -344,6 +358,42 @@ export function renderRouter(ctx: Ctx): Router {
     };
   };
 
+  /** Umgebung festhalten: Platte (layer-environment) eines Ebenen-Renderings desselben Projekts */
+  const lockedPlate = (renderId: string, projectId: string): { data: Buffer; mimeType: string } => {
+    const row = ctx.db.prepare('SELECT * FROM renders WHERE id = ?').get(renderId) as RenderRow | undefined;
+    const lf = row ? (fromJson<Record<string, unknown>>(row.params, {}).layerFiles as { environment?: string } | undefined) : undefined;
+    if (!row || row.project_id !== projectId || !lf?.environment) throw new HttpError(404, 'The locked surroundings are no longer available.');
+    const file = path.join(ctx.cfg.filesDir, path.posix.dirname(row.image_path), lf.environment);
+    if (!fs.existsSync(file)) throw new HttpError(404, 'The locked surroundings are no longer available.');
+    return { data: fs.readFileSync(file), mimeType: file.endsWith('.jpg') ? 'image/jpeg' : file.endsWith('.webp') ? 'image/webp' : 'image/png' };
+  };
+
+  // Gespeicherte Ansichten je Projekt (Nutzer 16.12.): Kamera + Bildformat, für Varianten und spätere Stände aus derselben Position
+  const viewOf = (v: { id: string; name: string; pose: string; created_at: string; user_id: string }) => ({ _id: v.id, name: v.name, pose: fromJson(v.pose, {}), createdAt: v.created_at, userId: v.user_id });
+  r.get('/render/views/:projectId', (req, res) => {
+    const { user } = authOf(req);
+    requireProject(ctx, user.id, req.params.projectId);
+    const rows = ctx.db.prepare('SELECT * FROM render_views WHERE project_id = ? ORDER BY created_at').all(req.params.projectId) as Parameters<typeof viewOf>[0][];
+    res.json({ views: rows.map(viewOf) });
+  });
+  r.post('/render/views/:projectId', (req, res) => {
+    const { user } = authOf(req);
+    requireProject(ctx, user.id, req.params.projectId, PERMISSIONS.CREATE_EVALUATION);
+    const body = parse(z.object({ name: z.string().trim().min(1).max(60), pose: cameraPoseSchema }), req.body);
+    const n = (ctx.db.prepare('SELECT COUNT(*) AS n FROM render_views WHERE project_id = ?').get(req.params.projectId) as { n: number }).n;
+    if (n >= 50) throw new HttpError(400, 'A project can keep up to 50 views.');
+    const row = { id: objectId(), project_id: req.params.projectId, user_id: user.id, name: body.name, pose: toJson(body.pose), created_at: nowIso() };
+    ctx.db.prepare('INSERT INTO render_views (id, project_id, user_id, name, pose, created_at) VALUES (@id, @project_id, @user_id, @name, @pose, @created_at)').run(row);
+    res.json(viewOf(row));
+  });
+  r.delete('/render/views/:projectId/:viewId', (req, res) => {
+    const { user } = authOf(req);
+    requireProject(ctx, user.id, req.params.projectId, PERMISSIONS.CREATE_EVALUATION);
+    const n = ctx.db.prepare('DELETE FROM render_views WHERE id = ? AND project_id = ?').run(req.params.viewId, req.params.projectId).changes;
+    if (!n) throw new HttpError(404, 'View not found');
+    res.json({ success: true });
+  });
+
   const qwenReady = () => !!ctx.cfg.falKey;
   /** Modell verfügbar? Gemini braucht GEMINI_API_KEY, Qwen (fal.ai) FAL_KEY */
   const requireProvider = (p: RenderProvider) => {
@@ -468,6 +518,8 @@ export function renderRouter(ctx: Ctx): Router {
     googleBackdrop: boolean;
     /** Dok. 117 §5.5: eigenes Foto als fertige Platte */
     backdropPhoto?: Buffer;
+    /** festgehaltene Umgebung eines früheren Renderings: fertige Platte, kein Plattenaufruf */
+    fixedPlate?: { data: Buffer; mimeType: string };
   }): Promise<ModelResult & { prompt: string; platePrompt: string }> {
     const started = Date.now();
     let calls = 0;
@@ -491,7 +543,8 @@ export function renderRouter(ctx: Ctx): Router {
     const stem = key.digest('hex').slice(0, 40);
     const hit = ['jpg', 'png', 'webp'].map((e) => path.join(cacheDir, `${stem}.${e}`)).find((f) => fs.existsSync(f));
     let plate: { data: Buffer; mimeType: string };
-    if (o.backdropPhoto) {
+    if (o.fixedPlate) plate = o.fixedPlate;
+    else if (o.backdropPhoto) {
       // Foto auf höchstens 2048 px lange Seite; Seitenverhältnis hat der Client schon zugeschnitten
       const img = await loadImage(o.backdropPhoto);
       const k = Math.min(1, 2048 / Math.max(img.width, img.height));
@@ -509,6 +562,10 @@ export function renderRouter(ctx: Ctx): Router {
     const plateImg = await loadImage(plate.data);
     const w = plateImg.width;
     const h = plateImg.height;
+    if (o.fixedPlate) {
+      const [aw, ah] = o.aspectRatio.split(':').map(Number);
+      if (Math.abs(w / h / (aw / ah) - 1) > 0.03) throw new HttpError(400, 'The locked surroundings need the same image format.');
+    }
     const masks = await layerMasks({ capture: o.capture, environment: o.environment, partMap: o.parts.map, width: w, height: h });
     if (coverage(masks.silhouette) < 0.0005) throw new HttpError(422, 'No new building is visible in this view.');
     const baseImage = await composeBase({ plate: plate.data, capture: o.capture, environment: o.environment, masks });
@@ -560,7 +617,7 @@ export function renderRouter(ctx: Ctx): Router {
       model: ctx.cfg.geminiLayerModel,
       costUsd: usd,
       elapsedMs: Date.now() - started,
-      layers: { plate, plateCached: !!hit || !!o.backdropPhoto, building, mask, fixes },
+      layers: { plate, plateCached: !!hit || !!o.backdropPhoto || !!o.fixedPlate, building, mask, fixes },
       prompt,
       platePrompt,
     };
@@ -797,6 +854,7 @@ export function renderRouter(ctx: Ctx): Router {
       body.layered === true && !free && provider === 'gemini' && size !== '4K' && !!parts && !!environment && (body.style ?? 'photorealistic') === 'photorealistic';
     if (body.layered && !layered) console.log(`[render] Ebenen nicht möglich (free=${free} provider=${provider} size=${size} parts=${!!parts} env=${!!environment} style=${body.style})`);
     if (backdropPhoto && !layered) throw new HttpError(400, 'Placing the design in your own photo needs a paid plan, photorealistic style and layers.');
+    const fixedPlate = body.plateFrom && layered && !backdropPhoto ? lockedPlate(body.plateFrom, ev.project_id) : undefined;
     // Platte kostet wie ein Bild, aber nur, wenn sie nicht schon zwischengespeichert ist – vorab mit vollem Preis geprüft
     const cost = creditsFor(provider, size) * (layered ? 2 : 1);
     // Vorab-Prüfung: ohne genug Credits kein (kostenpflichtiger) Aufruf beim Bilddienst
@@ -837,6 +895,7 @@ export function renderRouter(ctx: Ctx): Router {
             referencePurposes,
             allowFix: true,
             backdropPhoto,
+            fixedPlate,
           })
         : null;
       const result = layeredResult ?? await runModel({
@@ -854,7 +913,7 @@ export function renderRouter(ctx: Ctx): Router {
         interior: !!body.interior,
       });
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { colorCoded, capture, lineDrawing, materialMask, partMap: _pm, environment: _env, environmentModel: _envm, groundMap: _gm, treeMap: _tm, withoutTrees: _wt, trees: _tr, viewProj: _vp, floorMap: _fm, backdropPhoto: _bp, contextPhoto, referenceImage, referencePurpose: _rp, references: _refs, referencePurposes: _rps, evaluationId, ...params } = body;
+      const { colorCoded, capture, lineDrawing, materialMask, partMap: _pm, environment: _env, environmentModel: _envm, groundMap: _gm, treeMap: _tm, withoutTrees: _wt, trees: _tr, viewProj: _vp, floorMap: _fm, backdropPhoto: _bp, plateFrom, contextPhoto, referenceImage, referencePurpose: _rp, references: _refs, referencePurposes: _rps, evaluationId, ...params } = body;
       const row = await storeRender({
         ev,
         userId: user.id,
@@ -878,6 +937,7 @@ export function renderRouter(ctx: Ctx): Router {
           ...(withTrees ? { trees: body.trees, viewProj: body.viewProj } : {}),
           ...(floorMap && layered ? { hasFloorMap: true } : {}),
           ...(backdropPhoto ? { ownPhoto: true } : {}),
+          ...(fixedPlate ? { plateFrom } : {}),
           layered,
           ...(parts ? { partRegions: parts.regions } : {}),
           ...(reference ? { referencePurpose: referencePurposes[0], referencePurposes } : {}),
