@@ -572,6 +572,9 @@ function annotate(line: PolylineFootprint, chordsHere: { a: V; b: V }[]): Polyli
       if (Math.abs(uAtAxis) > widthOf(k) / 2 + 1) continue;
       // Linienende auf den Schnitt mit der Sehne legen
       const ne = add(e, mul(d, uAtAxis));
+      // Zufallsprüfung 16.12.2026 (Sternform): eine kurze Sehne am anderen Ende eines keilförmigen Arms legte beide Enden auf denselben
+      // Punkt (Linie 2 cm) – bleibt die Linie nicht mindestens 3 m lang, ist es keine Stirnseite
+      if (dist(ne, out.points[end === 'start' ? out.points.length - 1 : 0]!) < 3 && pts.length === 2) continue;
       out.points[end === 'start' ? 0 : out.points.length - 1] = ne;
       // Gehrungswinkel: Ende u = L − v·tan(m) bzw. Anfang u = v·tan(m) (mitre.ts)
       const ang = (Math.atan2(tu, tv) * 180) / Math.PI; // Winkel der Sehne zur Querrichtung
