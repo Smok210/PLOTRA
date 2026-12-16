@@ -1078,6 +1078,24 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
     out.set(bi, { rooms, walls, doors, windows, furniture, findings, workplaces: 0, ...(coreFits.length ? { coreFits } : {}) });
   }
   resolveOverlaps(out);
+  // Wohnheim: Reststücke werden Gemeinschaftsräume – am Hofring mit acht Gliedern waren es 9 auf 31 Zimmer (Zufallsprüfung 16.12.2026).
+  // Je Geschoss genügen ein Gemeinschaftsraum je 8 Zimmer, mindestens 1,2 m² je Zimmer; die größten bleiben, Gruppenküchen
+  // (Flurgemeinschaft) immer, die übrigen werden Abstellräume
+  {
+    const all = [...out.values()].flatMap((L) => L.rooms.map((r) => ({ L, r })));
+    const nStud = all.filter((x) => x.r.kind === 'student').length;
+    const commons = all.filter((x) => x.r.kind === 'common').sort((a, b) => Number(b.r.name === 'Gruppenküche') - Number(a.r.name === 'Gruppenküche') || b.r.area - a.r.area);
+    // Flurgemeinschaft: Küchen nach Gruppen, keine Begrenzung
+    const maxN = commons.some((x) => x.r.name === 'Gruppenküche') ? Infinity : Math.max(1, Math.ceil(nStud / 8));
+    let kept = 0, keptA = 0;
+    for (const x of commons) {
+      if (x.r.name === 'Gruppenküche' || kept < maxN || keptA < 1.2 * nStud) { kept++; keptA += x.r.area; continue; }
+      for (let i = x.L.furniture.length - 1; i >= 0; i--) if (pointInRing(x.L.furniture[i]!.at, x.r.ring)) x.L.furniture.splice(i, 1);
+      x.r.kind = 'service';
+      x.r.name = 'Abstellraum';
+      placeAlongWalls(x.r.ring, x.L.furniture, x.L.doors, x.L.windows, 'regal', 1.2, 0.4, 0.8);
+    }
+  }
   // Möbel außerhalb jedes Raums (Zufallsprüfung 16.12.2026: Küchenzeile eines beschnittenen Gemeinschaftsraums am vereinfachten Hofring):
   // entfernen; dem Gemeinschaftsraum ohne Küchenzeile eine an einer freien Wand
   for (const L of out.values()) {
