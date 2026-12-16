@@ -15,6 +15,7 @@ import { faceSeed, graphAndFaces, type Face } from '../planGraph/faces';
 import { toBuilding, toModelPt } from '../planGraph/sync';
 import type { GroundFloorPlan, GroundRoom, GroundRoomKind } from './groundFloorPlan';
 import { groundFloorDrawing } from './groundFloorDraw';
+import { drawFromModel } from './planModelDraw';
 import { commercialGroundBlocks, groundFloorOf, hasGroundFloorPlan } from './groundFloorOf';
 import { outerWallThickness } from './outerWall';
 import type { BuildingObject, PlotraObject } from '../types';
@@ -284,6 +285,15 @@ function groundVariant(bl: GroundFloorPlan['blocks'][number], upper: FpVariant, 
     ...outer,
     ...inner.flatMap(besideCore).map((w, i): FpModelWall => ({ id: `e${i + 1}`, a: w.a, b: w.b, thickness: w.t, kind: w.core ? 'kern' : 'innen', tragend: w.core || w.t >= 0.2 }))
   ];
+  // Aufzugswände wie im Regelgeschoss (Nutzer 16.12.2026: „Treppenhäuser im EG auch mit Wandstärken für Aufzüge darstellen“): die
+  // gezeichneten Kernwandstücke am Aufzug (mit Türöffnung) als Kernwände, soweit nicht schon eine Kernwand des EG dort liegt
+  // (liegt dort schon eine Wand des EG, bleibt sie – auch zur Halle hin, s. Raumverbund unten)
+  const liftIds = new Set<string>();
+  for (const lw of liftWalls(upper, bl.lifts, M)) {
+    const on = walls0.filter((o) => o.kind !== 'aussen' && len(sub(o.b, o.a)) > 0.05 && [lw.a, lw.b].every((p) => { const q = lineDist(p, o.a, o.b); return q.d < 0.1 && q.s > -0.05 && q.s < 1.05; }));
+    if (on.length) on.forEach((o) => liftIds.add(o.id));
+    else { walls0.push(lw); liftIds.add(lw.id); }
+  }
   const { faces } = graphAndFaces(walls0 as never);
   // Räume: je Fläche der EG-Raum an derselben Stelle; Flächen im Kern des EG (Treppe, Podest, Aufzug) sind der Treppenraum
   const coreRings = [...bl.stairs, ...bl.landings, ...bl.lifts, ...bl.shafts];
@@ -385,16 +395,13 @@ function groundVariant(bl: GroundFloorPlan['blocks'][number], upper: FpVariant, 
   const lf = (x: FpModelWall) => (typeOf(x.roomLeft) === 'LANDING' && typeOf(x.roomRight) === 'FOYER') || (typeOf(x.roomLeft) === 'FOYER' && typeOf(x.roomRight) === 'LANDING');
   for (let i = 0; i < walls.length; i++) {
     const w = walls[i]!;
-    if (w.thickness <= 0 || !lf(w)) continue;
+    if (w.thickness <= 0 || !lf(w) || liftIds.has(w.id)) continue;
     const L = len(sub(w.b, w.a));
-    if (w.kind === 'kern') {
-      if (L < 1.25) continue;
-      for (const d of doors.filter((x) => x.wallId === w.id)) doors.splice(doors.indexOf(d), 1);
-      openings.push({ id: `o${openings.length + 1}`, wallId: w.id, t: r4(L / 2), width: r4(L - 0.5), rooms: [w.roomLeft ?? null, w.roomRight ?? null] });
-    } else {
-      for (const d of doors.filter((x) => x.wallId === w.id)) doors.splice(doors.indexOf(d), 1);
-      walls[i] = { ...w, kind: 'virtuell' };
-    }
+    // Halle gehört zum Treppenhaus (Nutzer 16.12.2026): auch die Kernwand dazwischen entfällt ganz – Wandköpfe von 25 cm standen als
+    // Versprung zwischen Treppenhaus und Halle
+    void L;
+    for (const d of doors.filter((x) => x.wallId === w.id)) doors.splice(doors.indexOf(d), 1);
+    walls[i] = { ...w, kind: 'virtuell' };
   }
   for (const land of rooms.filter((x) => x.type === 'LANDING')) {
     const linked = openings.some((o) => o.rooms.includes(land.id)) || walls.some((x) => x.kind === 'virtuell' && lf(x) && (x.roomLeft === land.id || x.roomRight === land.id)) ||
@@ -442,6 +449,8 @@ function groundVariant(bl: GroundFloorPlan['blocks'][number], upper: FpVariant, 
   // die Podestform darüber ist an der Kernrückwand schräg, das EG zwischen rechtwinkligen Kernwänden – zuerst die ganze Fläche des
   // Treppenraums füllen, Öffnungsflächen (weiß) darin entfallen
   const coreFaces = rs.filter((r) => r.core).map((r) => r.f.axis.map((p) => B(p as Pt)));
+  // Eingangshalle gehört zum Treppenhaus und ist grau hinterlegt wie der Treppenraum (Nutzer 16.12.2026)
+  const hallFaces = rs.filter((r) => !r.core && r.g?.kind === 'foyer').map((r) => r.f.axis.map((p) => B(p as Pt)));
   const inCoreFace = (x: FpDraw) => { const c = { x: x.p.reduce((t, q) => t + q.x, 0) / x.p.length, y: x.p.reduce((t, q) => t + q.y, 0) / x.p.length }; return coreFaces.some((r) => pointInRing([c.x, c.y], r.map((q) => [q.x, q.y] as P))); };
   // Formen der Kernzeichnung nur im Treppenraum: die schräge Podestform darüber ragte sonst über die Kernwand ins Gewerbe
   const faceRings = coreFaces.map((r) => r.map((q) => [q.x, q.y] as [number, number]));
@@ -457,7 +466,7 @@ function groundVariant(bl: GroundFloorPlan['blocks'][number], upper: FpVariant, 
     } catch { return [x]; }
   };
   const drawing: FpDraw[] = [
-    ...coreFaces.map((r): FpDraw => ({ k: 'poly', s: 'coreBase', p: r }) as FpDraw),
+    ...[...hallFaces, ...coreFaces].map((r): FpDraw => ({ k: 'poly', s: 'coreBase', p: r }) as FpDraw),
     ...drw.core.filter((x) => x.p.every((p) => inBlock(p)) && !(x.k === 'poly' && x.s === 'gap' && inCoreFace(x))).flatMap(clipCore)
   ];
   return {
@@ -522,4 +531,25 @@ export function groundPlansOf(b: BuildingObject, objects: readonly PlotraObject[
   const gp = groundFloorOf(b, objects, plans);
   const variants = gp ? groundFloorVariants(gp, plans, outerWallThickness(plans)) : [];
   return gp && variants.length ? { gp, variants } : null;
+}
+
+/** Wandstücke am Aufzug aus der Zeichnung des Regelgeschosses (Rechtecke der Kernwand) als Modellwände im Rahmen `M` */
+function liftWalls(upper: FpVariant, lifts: readonly P[][], M: (p: P) => Pt): FpModelWall[] {
+  if (!lifts.length) return [];
+  let d: ReturnType<typeof drawFromModel> = null;
+  try { d = drawFromModel(upper); } catch { d = null; }
+  if (!d) return [];
+  const nearLift = (q: PtM) => lifts.some((r) => pointInRing([q.x, q.y], r) || r.some((a, i) => lineDist([q.x, q.y], a, r[(i + 1) % r.length]!).d < 0.35));
+  const out: FpModelWall[] = [];
+  for (const x of d.extraWalls) {
+    if (x.s !== 'wallCore' || x.k !== 'poly' || x.p.length !== 4 || !x.p.every(nearLift)) continue;
+    const p = x.p.map((q) => M([q.x, q.y]));
+    const e01 = len(sub(p[1]!, p[0]!)), e12 = len(sub(p[2]!, p[1]!));
+    const [a, b, t] = e01 >= e12
+      ? [[(p[0]![0] + p[3]![0]) / 2, (p[0]![1] + p[3]![1]) / 2], [(p[1]![0] + p[2]![0]) / 2, (p[1]![1] + p[2]![1]) / 2], e12]
+      : [[(p[0]![0] + p[1]![0]) / 2, (p[0]![1] + p[1]![1]) / 2], [(p[3]![0] + p[2]![0]) / 2, (p[3]![1] + p[2]![1]) / 2], e01];
+    if (len(sub(b as Pt, a as Pt)) < 0.3 || t < 0.08 || t > 0.4) continue;
+    out.push({ id: `l${out.length + 1}`, a: rp(a as Pt), b: rp(b as Pt), thickness: Math.round(t * 1000) / 1000, kind: 'kern', tragend: true });
+  }
+  return out;
 }

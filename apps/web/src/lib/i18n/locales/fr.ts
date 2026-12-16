@@ -5710,5 +5710,6 @@ const dict: Record<string, string> = {
   "For CAD, all in millimetres: site plan with plot, zones, buildings, parking, trees and street axes, plus one file per floor and one with the surroundings for every building – walls filled, doors and windows as blocks. Together in one ZIP.": "Pour la CAO, tout en millimètres : plan de masse avec parcelle, zones, bâtiments, stationnement, arbres et axes de rue, plus pour chaque bâtiment un fichier par étage et un avec les abords – murs remplis, portes et fenêtres en blocs. Ensemble dans un ZIP.",
   "Floor plans as in the site plan": "Plans d’étage orientés comme le plan de masse",
   "Rotated and placed like the site plan; otherwise the building axis runs horizontally.": "Tournés et placés comme dans le plan de masse ; sinon l’axe du bâtiment est horizontal.",
+  "Wall thickness (cm)": "Épaisseur du mur (cm)",
 };
 export default dict;

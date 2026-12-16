@@ -16,6 +16,7 @@
   import { alignRampPart, bendLength, rampCoverFrom, rampLaneMarks, rampOutline, rampSections } from '../lib/workspace/rampCover';
   import { RAMP_SLOPE } from '@plotra/engine/garage';
   import Select from '../components/ui/Select.svelte';
+  import NumberStepper from '../components/ui/NumberStepper.svelte';
   import DivisionEditLayer from './DivisionEditLayer.svelte';
   import { commitTeilung, editableBlocks, hasUserDivision, mergeUnits, setUnitType, splitUnit, withoutUserDivisions } from '../lib/workspace/divisionEdit';
   import { notify } from '../lib/stores/ui';
@@ -111,7 +112,7 @@
   import { faceAt as faceAtRoom, faceContains as faceContainsRoom, graphAndFaces as graphAndFacesRoom } from '@plotra/planedit/planGraph/faces';
   import { DrawMode, type DrawCommit, type DrawEnv } from '../lib/workspace/planDrawMode.svelte';
   import { DRAW_TOOLS, drawPreview, type DrawTool } from '../lib/workspace/planDraw';
-  import { DRAW_REASON_TEXT, DRAW_THICKNESSES, drawWhy, inTrimBand, lastReason, partHit, snapNodeDrag, orthoNodeOps, snapWallTrim, wallEnds, wallRotateSubject, type DrawReason, type TrimDragCtx, type WallEnd } from '../lib/workspace/planDrawBind';
+  import { DRAW_REASON_TEXT, DRAW_THICKNESSES, DRAW_THICKNESS_RANGE, drawWhy, inTrimBand, lastReason, partHit, snapNodeDrag, orthoNodeOps, snapWallTrim, wallEnds, wallRotateSubject, type DrawReason, type TrimDragCtx, type WallEnd } from '../lib/workspace/planDrawBind';
   import { graphCapable } from '../lib/workspace/planGraphOps';
   import { graphFailureText } from '../lib/planGraph/reasons';
   import type { SnapKind, SnapResult } from '../lib/workspace/planSnap';
@@ -692,6 +693,8 @@
   }
   // ---- E3: Zeichenwerkzeuge (planDrawMode.svelte.ts), Knotengriffe, Prüfung der Vorschau ----
   const draw = new DrawMode();
+  /** freie Eingabe der Wandstärke gewählt (auch bei einem Wert aus der Liste) */
+  let freeThickness = $state(false);
   /** Grund aus einer Aktion, die gar nicht erst beginnt (z. B. Drehen auf gesperrtem Plan) – bis zur nächsten Auswahl */
   let lockReason = $state<DrawReason | null>(null);
   $effect(() => { void planEditor.selection; untrack(() => (lockReason = null)); });
@@ -3631,7 +3634,9 @@
             {@const dt = DRAW_TOOLS.find((x) => x.tool === draw.tool)}
             <span class="wall-label">{dt ? t(dt.label) : ''}</span>
             {#if draw.wallTool}
-              <div class="sel" use:tooltip={t('Wall thickness')}><Select stretch size="small" ariaLabel={t('Wall thickness')} value={String(draw.thickness)} options={DRAW_THICKNESSES.map((th) => ({ value: String(th), label: `${formatNumber(th * 100, th * 100 === Math.round(th * 100) ? 0 : 1)} cm` }))} onchange={(v) => { draw.thickness = Number(v); }} /></div>
+              {@const preset = !freeThickness && DRAW_THICKNESSES.some((th) => Math.abs(th - draw.thickness) < 1e-6)}
+              <div class="sel" use:tooltip={t('Wall thickness')}><Select stretch size="small" ariaLabel={t('Wall thickness')} value={preset ? String(draw.thickness) : 'free'} options={[...DRAW_THICKNESSES.map((th) => ({ value: String(th), label: `${formatNumber(th * 100, th * 100 === Math.round(th * 100) ? 0 : 1)} cm` })), { value: 'free', label: t('Custom') }]} onchange={(v) => { if (v === 'free') freeThickness = true; else { freeThickness = false; draw.thickness = Number(v); } }} /></div>
+              {#if !preset}<span class="thick-free"><NumberStepper size="sm" value={Math.round(draw.thickness * 1000) / 10} min={DRAW_THICKNESS_RANGE.min * 100} max={DRAW_THICKNESS_RANGE.max * 100} step={0.5} decimals={1} label={t('Wall thickness (cm)')} onchange={(n) => { draw.thickness = n / 100; }} /></span>{/if}
               <span use:tooltip={t('Insert a door into the longest new wall')}><Checkbox checked={draw.door} label={t('With door')} onchange={(v) => { draw.door = v; }} /></span>
             {/if}
             {#if draw.wallTool && draw.env && !graphOk(draw.env.blockIndex, draw.env.part)}

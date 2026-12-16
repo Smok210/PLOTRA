@@ -76,7 +76,9 @@ const PARALLEL_SIN = 0.2;
  * Danach werden nahe Punkte zu einem Knoten zusammengefasst.
  */
 export function buildGraph(walls: readonly WallLike[]): WallGraph {
-  const ws = walls.filter((w) => dist(w.a, w.b) > 1e-6);
+  // offene Grenzstücke unter 10 cm (Generator: Splitter an Gebäudeecken neben dem Kern) fangen sonst als Querwand das Ende der Kernwand –
+  // der Knoten blieb neben der Außenecke, der Raum lief aus und das Zeichnen war im ganzen Teilstück gesperrt (Nutzer 16.12.2026)
+  const ws = walls.filter((w) => dist(w.a, w.b) > 1e-6 && !(w.kind === 'virtuell' && w.thickness <= 0 && dist(w.a, w.b) < 0.1));
   const ends: { w: WallLike; end: 'a' | 'b'; p: Pt; /** Stoß an Wand ws[host]: T (Achsschnitt) bzw. an deren Ende */ host?: number; hostEnd?: 'a' | 'b' }[] = [];
   const pending: number[] = [];
   for (const w of ws) {
