@@ -1805,7 +1805,7 @@ function scoreZoneResult(r: ZoneResult, frame: ZoneFrame, inputs: GenerateOnParc
  * Häuser, die im Ensemble aneinanderstoßen (Anbau, Blockrand), bilden einen Gebäudekomplex (`groups`, sonst -1).
  */
 function ensembleLayout(e: Ensemble, cfg: GlobalInputs['blockPlanConfig'], inputs: GenerateOnParcelInputs, north: V, depth: number): { layout: ScoredLayout; groups: number[] } | null {
-  type Run = { pts: V[]; width: number; floors: number; point: boolean; widths?: number[] };
+  type Run = { pts: V[]; width: number; floors: number; point: boolean; widths?: number[]; use?: string };
   const runs: Run[] = [];
   const TOL = 0.6;
   for (const h of e.houses) {
@@ -1822,7 +1822,7 @@ function ensembleLayout(e: Ensemble, cfg: GlobalInputs['blockPlanConfig'], input
       // der ersten Tiefe, der breitere ragt über die Abstandsfläche und verliert Geschosse
       const ws = h.widths && h.widths.length === h.points.length - 1 && h.bars.length === h.widths.length && h.widths.some((x) => Math.abs(x - h.widths![0]) > 0.05) ? [...h.widths] : undefined;
       const axes = ws ? barAxes(h.bars) : null;
-      runs.push(axes ? { pts: axes, width: ws![0], floors: h.floors, point: false, widths: ws } : { pts: [...h.points], width: h.widths?.[0] ?? depth, floors: h.floors, point: false });
+      runs.push(axes ? { pts: axes, width: ws![0], floors: h.floors, point: false, widths: ws, ...(h.use ? { use: h.use } : {}) } : { pts: [...h.points], width: h.widths?.[0] ?? depth, floors: h.floors, point: false, ...(h.use ? { use: h.use } : {}) });
     }
   }
   // aneinanderstoßende Häuser (Anbau, Blockrand) bilden einen Gebäudekomplex: bei den Abstandsflächen ein Baukörper
@@ -1850,7 +1850,9 @@ function ensembleLayout(e: Ensemble, cfg: GlobalInputs['blockPlanConfig'], input
       const kept = segmentRun(run, closed, r.width, cfg, undefined, { ...o, keepEnds: true });
       return kept && (!plain || (kept.length >= plain.length && longest(kept) <= longest(plain) * 1.4 + 0.5)) ? kept : plain;
     };
-    let blocks = split(opts);
+    // Bürohaus des Ensembles (eigene Tiefe): Skelettbau wie ein reines Bürohaus – eine durchgehende Geschossplatte je Lauf, Kerne
+    // innen nach dem Konstruktionsraster (floorplan.ts), statt Spänner-Abschnitten mit Kernen an der Fassade (Nutzer 16.12.2026)
+    let blocks = r.use && officeSpec(r.use) ? skeletonRun(pts, closed, r.width) : split(opts);
     // mit Tiefen je Seite kürzer geteilt (Baulücke: 47 → 40 m): dann wie bisher mit einer Tiefe
     if ('widths' in opts && (!blocks?.length || total(blocks) < 0.92 * polylineLength(run))) {
       const { widths: _w, ...one } = opts as typeof opts & { widths?: number[] };
