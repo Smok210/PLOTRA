@@ -3780,7 +3780,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
         let bestBar: ComputeResult | null = null, bestBarA = decLater ? plannedArea(decLater) : 0;
         // Büro: auch die tiefe Geschossplatte (bis 24 m, Mittelkern) – kompakte Vielecke Ø 24–34 m waren nur zu 60 % geplant
         const officeOnlyB = fnIds.some((id) => !!officeSpec(id)) && fnIds.every((id) => id === 'commercial' || !!officeSpec(id));
-        for (const line of compactBars(fpIn.polygon, [...(officeOnlyB ? (fnIds.some((id) => !!officeSpec(id)?.workplaces) ? [18.5] : [24, 22, 20, 18.5]) : []), 17, 16.5, 15.5, 14, 13.5, 12.5, 12, 11, 10, 9.5]).slice(0, 6)) {
+        for (const line of compactBars(fpIn.polygon, [...(officeOnlyB ? (fnIds.some((id) => !!officeSpec(id)?.workplaces) && Math.abs(polygonArea(fpIn.polygon)) >= 700 ? [18.5] : [24, 22, 20, 18.5]) : []), 17, 16.5, 15.5, 14, 13.5, 12.5, 12, 11, 10, 9.5]).slice(0, 6)) {
           const r = regenerateBuilding({ ...req, building: { ...b, footprint: line }, blockPlanGenerationParamsList: [{ blockIndex: 0, isStartGable: true, isEndGable: true } as never], options: barOpts });
           if (!r.success || !r.plotraObjects.every((o) => o.type !== 'building' || (o as Building).detailing?.type === 'detailed')) continue;
           const a = plannedArea(r);
