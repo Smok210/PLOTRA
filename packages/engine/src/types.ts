@@ -660,6 +660,8 @@ export interface RegenerateBuildingOptions {
    * Riegel und Kopf ein Gebäude bleiben können (Nutzer 12.12.2026: „der Baukörper wurde geteilt“)
    */
   noPointHouse?: boolean;
+  /** intern: Hotel/Wohnheim – Zentralkern-Ring schon gegen den Hofring verglichen bzw. ausgeschlossen (generate.ts, 16.12.2026) */
+  centralCoreChecked?: 'with' | 'without';
   changedParameter?: ChangedParameter;
   /**
    * Galerieseite je Seite des Umrisses für den Laubengang-Lauf (true = Hof, false = Straße, null = frei; Regel LG-1/LG-7). Nur beim

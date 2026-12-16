@@ -41,6 +41,7 @@ import { plasticityOf, reliefFromRuns, type Plasticity } from './relief.js';
 import polygonClipping from 'polygon-clipping';
 import { hasDwellings, lodgingFindings, nonResidentialParking, officeFindings, useOf } from './uses.js';
 import { lodgingSpec } from './lodging.js';
+import { lodgingBlockLayouts } from './lodgingRooms.js';
 import { officeSpec, zoneNufByFloor } from './office.js';
 
 /** Gebäudetiefe für Beherbergung mit Mittelflur (Dok. 121 §2.1: Zweibund ≈ 15–19 m) */
@@ -3325,6 +3326,19 @@ function compactCoreFootprint(q0: V[], fl: { height: number; functionId: string 
   return null;
 }
 
+/** Zimmer im ersten Obergeschoss aller Gebäude eines Ergebnisses (Hotel/Wohnheim) */
+function lodgingRoomsOf(r: ComputeResult): number {
+  if (!r.success) return -1;
+  let n = 0;
+  for (const o of r.plotraObjects) {
+    if (o.type !== 'building' || (o as Building).detailing?.type !== 'detailed') continue;
+    const md = ((o as Building).detailing as { meshDatas: LodgingMeshArg }).meshDatas;
+    for (const [, L] of lodgingBlockLayouts(md, 1)) n += L.rooms.filter((x) => x.kind === 'guest' || x.kind === 'student').length;
+  }
+  return n;
+}
+type LodgingMeshArg = Parameters<typeof lodgingBlockLayouts>[0];
+
 export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResult {
   let b = req.building;
   const global = resolveGlobalInputs(req.userProjectDefaults);
@@ -3340,7 +3354,14 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
     // Büro-Punkthaus vor dem Zentralkern-Ring: Achteck Ø 26 m (478 m²) trug als Ring 18 Plätze, als Punkthaus 31 (16.12.2026)
     const fanIds = b.detailing?.type === 'basic' ? (b.detailing.floors ?? []).map((f) => f.functionId) : [];
     const fanFirst = !opts.attach?.length && !opts.noPointHouse && fpIn?.type === 'polygon' && !!officeFanFor(fpIn.polygon, fanIds, (opts.targetUnitDistribution ?? b.targets?.targetUnitDistribution ?? DEFAULT_UNIT_DISTRIBUTION).targetDistribution, b.detailing?.type === 'basic' && b.detailing.floors?.length ? b.detailing.floors.map((f) => f.height) : undefined);
-    const k8 = fanFirst ? null : centralCoreFootprint(b, fpIn);
+    const k8 = fanFirst || opts.centralCoreChecked === 'without' ? null : centralCoreFootprint(b, fpIn);
+    // Hotel/Wohnheim (Zufallsprüfung 16.12.2026): der einhüftige Ring um den Zentralkern gegen die Fassung ohne ihn (Hofring, Zerlegung)
+    // – Neuneck 918 m²: Ring 7,9 m 17 Zimmer, NUF/BGF 0,54; Hofring 12 m 22 Zimmer, 0,68. Es gilt die Fassung mit mehr Zimmern.
+    if (k8 && !opts.centralCoreChecked && !opts.attach?.length && fpIn?.type === 'polygon' && fanIds.length > 1 && fanIds.slice(1).every((id) => !!lodgingSpec(id))) {
+      const rWith = regenerateBuilding({ ...req, options: { ...opts, centralCoreChecked: 'with' } });
+      const rWithout = regenerateBuilding({ ...req, options: { ...opts, centralCoreChecked: 'without' } });
+      return lodgingRoomsOf(rWithout) > lodgingRoomsOf(rWith) ? rWithout : rWith;
+    }
       if (k8) {
       fpIn = k8;
       b = { ...b, properties: { ...(b.properties ?? { isLocked: false, isVisible: true }), centralCore: true } as Building['properties'] };
