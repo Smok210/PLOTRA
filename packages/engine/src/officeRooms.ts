@@ -302,7 +302,7 @@ export function asrBasins(perSex: number): number {
 /** Herren: mindestens ein Drittel der Plätze als Toilette, der Rest Urinale (ASR A4.1 Nr. 5.2) */
 export const asrMenWc = (places: number): number => Math.max(1, Math.ceil(places / 3));
 
-export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: readonly V[][], grid = OFFICE_GRID, neighbours: readonly OfficeNeighbour[] = [], cells?: ReadonlyMap<number, readonly PlannedCell[]>, axes: readonly V[] = [], sanitary: readonly boolean[] = [], fitOut?: OfficeFitOut, centre?: V, floorSanitary = false, foyer = false, hochhaus = false, lifts: readonly number[] = []): OfficeLayout {
+export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: readonly V[][], grid = OFFICE_GRID, neighbours: readonly OfficeNeighbour[] = [], cells?: ReadonlyMap<number, readonly PlannedCell[]>, axes: readonly V[] = [], sanitary: readonly boolean[] = [], fitOut?: OfficeFitOut, centre?: V, floorSanitary = false, foyer = false, hochhaus = false, lifts: readonly number[] = [], wcPlan?: { persons: number } | null): OfficeLayout {
   const zonesIn = applyFitOut(zonesIn0, fitOut, centre);
   const { inset, coreQ, nbQ } = prepareZones(zonesIn, cores, neighbours);
   /** Sanitärkern (Blockrand-Ecke ohne Treppe) je Eintrag von coreQ */
@@ -369,7 +369,11 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
   // Sanitärplan des Geschosses (Nutzer 15.12.2026: „früh nach den Kernen denken“): Belegung aus den Arbeitszonen (12 m² je Platz),
   // je angefangene 60 Personen eine WC-Anlage D/H, in den Mittelzonen am nächsten zum Kern (mind. 4 Achsen lang, ≥ 20 m auseinander)
   const floorPersons = Math.max(1, Math.round(inset.filter((z) => z.kind === 'Work').reduce((a, z) => a + Math.abs(area(z.quad)), 0) / 12));
-  const wcSets = Math.max(1, Math.ceil(floorPersons / 60));
+  // WC-Plan des Geschosses (officeBlockLayouts, Nutzer 16.12.2026: „zusammenfassen“): null = dieser Abschnitt hat keine WC-Anlage, sonst
+  // die Belegung, die seine Anlage versorgt (mehrere Abschnitte); ohne Plan die eigene Belegung
+  const noWc = wcPlan === null;
+  const wcPersons = wcPlan ? Math.max(1, wcPlan.persons) : floorPersons;
+  const wcSets = Math.max(1, Math.ceil(wcPersons / 60));
   type ZoneT = (typeof inset)[number];
   /** WC-Anlage je Mittelzone: 'both' = Damen + Herren, 'D'/'H' = eine Hälfte (Anlage über den Kern hinweg geteilt) */
   const wcZones = new Map<ZoneT, 'both' | 'D' | 'H'>();
@@ -391,15 +395,15 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     // n Anlagen vollständig verteilen: je Anlage ein Stück für Damen + Herren, sonst ein Paar (Damen, Herren) beidseits des Kerns
     // (≤ 25 m auseinander); Anlagen ≥ 20 m auseinander. Gelingt das nicht, weniger, dafür größere Anlagen.
     const allocate = (n: number, partial: boolean): Map<ZoneT, 'both' | 'D' | 'H'> | null => {
-      const [wd, wh] = wcAxes(Math.ceil(floorPersons / n));
-      const need = (floorPersons <= 10 ? 2 : wd + wh) * grid;
+      const [wd, wh] = wcAxes(Math.ceil(wcPersons / n));
+      const need = (wcPersons <= 10 ? 2 : wd + wh) * grid;
       const m = new Map<ZoneT, 'both' | 'D' | 'H'>();
       const ok = (z: ZoneT) => !m.has(z) && [...m.keys()].every((o) => dist(o, z) >= 20);
       for (let k = 0; k < n; k++) {
         const one = cand.find((z) => ok(z) && Lz(z) >= need - 1e-6);
         if (one) { m.set(one, 'both'); continue; }
         let pair: [ZoneT, ZoneT] | null = null;
-        if (floorPersons > 10)
+        if (wcPersons > 10)
           for (const d of cand) {
             if (!ok(d) || Lz(d) < wd * grid - 1e-6) continue;
             const h = cand.find((x) => x !== d && ok(x) && Lz(x) >= wh * grid - 1e-6 && dist(x, d) <= 25);
@@ -413,11 +417,12 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
       return m;
     };
     let got: Map<ZoneT, 'both' | 'D' | 'H'> | null = null;
+    if (noWc) got = new Map();
     for (let n = wcSets; n >= 1 && !got; n--) got = allocate(n, false);
     for (const [z, r] of got ?? allocate(1, true) ?? []) wcZones.set(z, r);
   }
   const roles = [...wcZones.values()];
-  const setPersons = Math.ceil(floorPersons / Math.max(1, roles.filter((r) => r === 'both').length + roles.filter((r) => r === 'D').length));
+  const setPersons = Math.ceil(wcPersons / Math.max(1, roles.filter((r) => r === 'both').length + roles.filter((r) => r === 'D').length));
   // Nebenräume des Geschosses: Teeküche je 60, Kopie je 80, Besprechung je 40 Personen – auf die Mittelzonen mit dem meisten freien
   // Platz verteilt (jede Art höchstens einmal je Stück, Nutzer 15.12.2026: keine doppelte Teeküche nebeneinander)
   const svcZones = new Map<ZoneT, OfficeRoomKind[]>();
@@ -427,7 +432,7 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     for (const z of inset) {
       if (z.kind !== 'Middle') continue;
       const L = zoneFrame(z).f.L, r = wcZones.get(z);
-      const used = !r ? 0 : floorPersons <= 10 ? 2 : r === 'both' ? wd + wh : r === 'D' ? wd : wh;
+      const used = !r ? 0 : wcPersons <= 10 ? 2 : r === 'both' ? wd + wh : r === 'D' ? wd : wh;
       free.set(z, L / grid - used);
     }
     const want: [OfficeRoomKind, number, number][] = [
@@ -449,7 +454,7 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
   type CellSvc = { kind: OfficeRoomKind; name?: string; men?: boolean };
   const cellSvc = new Map<ZoneT, { end: 0 | 1; list: CellSvc[] }>();
   // Teeküche und Kopie auch dann, wenn die WCs im Sanitärkern liegen (Blockrand): dann zuerst an den Sanitärkernen (gleicher Schacht)
-  const wcInCells = !coreSan.some(Boolean) && !floorSanitary;
+  const wcInCells = !coreSan.some(Boolean) && !floorSanitary && !noWc;
   if (!wcZones.size && !svcZones.size && !cells?.size) {
     let kitchens = Math.ceil(floorPersons / 60), copies = Math.ceil(floorPersons / 80), sets = 0;
     const touchEnd = (z: ZoneT, cq: readonly V[]): 0 | 1 | null => {
@@ -465,7 +470,7 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
       sets++;
       const lists: CellSvc[][] = adj.length >= 2 ? [[], []] : [[]];
       if (!wcInCells) {}
-      else if (floorPersons <= 10) lists[0]!.push({ kind: 'wc', name: 'WC' });
+      else if (wcPersons <= 10) lists[0]!.push({ kind: 'wc', name: 'WC' });
       // Damen und Herren nebeneinander, Rücken an Rücken an einer gemeinsamen Schachtwand (Nutzer 16.12.2026)
       else lists[0]!.push({ kind: 'wc', name: 'WC D' }, { kind: 'wc', name: 'WC H', men: true });
       if (kitchens-- > 0) lists[0]!.push({ kind: 'kitchen' });
@@ -765,7 +770,9 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
       // der Rest wie bisher in Büros
       const nSvc = cs && n >= 2 ? Math.min(cs.list.length, Math.floor(n / 2)) : 0;
       const svcAx = Array.from({ length: nSvc }, () => 2);
-      if (nSvc && n - 2 * nSvc === 1) svcAx[nSvc - 1] = 3;
+      // eine einzelne Restachse: ein weiterer Nebenraum (Teeküche, Kopie) mit einer Achse, sonst die letzte Nebenraumzelle breiter –
+      // die WC-Zellen bleiben bei 2 Achsen
+      if (nSvc && n - 2 * nSvc === 1) { if (cs!.list.length > nSvc) svcAx.push(1); else svcAx[nSvc - 1] = 3; }
       if (n < 2) parts.push(f.L);
       else {
         let k = n - svcAx.reduce((a, b) => a + b, 0);
@@ -776,7 +783,7 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
           else if (k === 1) { out[out.length - 1] = (out[out.length - 1] ?? 0) + 1; k = 0; }
           else { out.push(3); k -= 3; }
         }
-        if (nSvc) out.splice(cs!.end ? out.length : 0, 0, ...(cs!.end ? [...svcAx].reverse() : svcAx));
+        if (svcAx.length) out.splice(cs!.end ? out.length : 0, 0, ...(cs!.end ? [...svcAx].reverse() : svcAx));
         let j = 0;
         for (const ax of out) {
           parts.push(seg[j + ax]! - seg[j]!);
@@ -797,7 +804,7 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
         const wpN = svc ? 0 : clearW >= 2 * (DESK_D + MOVE_D) ? 2 : clearW >= DESK_D + MOVE_D && clearD >= DESK_W + 0.4 ? 1 : 0;
         const kind: OfficeRoomKind = svc ? svc.kind : wpN === 2 ? 'double' : wpN === 1 ? 'single' : 'storage';
         // WC-Zelle nach ASR A4.1 (Nutzer 16.12.2026): Kabinen an der Fassade, Gang, Vorraum mit Handwaschbecken an der Flurseite
-        const cellNeed = svc?.kind === 'wc' ? wcCount(floorPersons) : 0;
+        const cellNeed = svc?.kind === 'wc' ? wcCount(wcPersons) : 0;
         // Zahl nach ASR A4.1 Tabelle 2 (Belegung des Geschosses je Geschlecht); die Kabinen reihen sich längs der Schachtwand – die Zellbreite
         // begrenzt sie nicht mehr (Nutzer 16.12.2026: „Warum sind so wenige Toiletten geplant?“)
         const cellCab = svc?.kind === 'wc' ? Math.max(1, svc.men ? asrMenWc(cellNeed) : cellNeed) : 0;
@@ -837,12 +844,12 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
             for (let k = 0; k < nCab; k++) { put('wc-kabine', face, v + CABIN_W / 2, inn, CABIN_W, CELL_CAB_D); put('wc', face, v + CABIN_W / 2, inn, 0.4, 0.6); v += CABIN_W; }
             if (svc.men) for (let k = 0; k < cellNeed - nCab && v + 0.7 <= vEnd - 0.05; k++) { put('urinal', face, v + 0.35, inn, 0.4, 0.35); v += 0.7; }
             // Handwaschbecken im Vorraum an derselben Installationswand
-            const nHw = asrBasins(Math.ceil(floorPersons / 2));
+            const nHw = asrBasins(Math.ceil(wcPersons / 2));
             for (let k = 0; k < nHw && 0.35 + k * 0.7 <= CELL_VOR - 0.35; k++) put('waschtisch', face, f.D - CELL_VOR + INNER_WALL / 2 + 0.4 + k * 0.7, inn, 0.6, 0.45);
           } else if (svc.kind === 'wc') {
             // Kabinen 1,0 m an der Fassade (Fenster über der Kabinenreihe), Urinale an der Seitenwand, Waschtische am Vorraum zur Tür
             // Zahl nach ASR A4.1 (Belegung des Geschosses), begrenzt durch die Zellbreite bzw. die Seitenwand
-            const need = wcCount(floorPersons);
+            const need = wcCount(wcPersons);
             const fitC = Math.max(1, Math.floor((a1 - a0 - 0.1) / 1.0));
             const nCab = Math.min(fitC, svc.men ? asrMenWc(need) : need);
             for (let k = 0; k < nCab; k++) put('wc', a0 + 0.5 + k * 1.0, vF, inV, 0.4, 0.7);
@@ -1737,6 +1744,7 @@ export function officeBlockLayouts(meshDatas: readonly MeshLike[], floor: number
   // Zentralkern K8 (Nutzer 15.12.2026: „Warum ist das Gebäude wie in der Hälfte zerschnitten?“): die Abschnittsfuge des Rings ist keine
   // Wand durch die Büroflächen – nur der Flur bekommt dort Wand und Rauchschutztür (Rauchabschnitt)
   const central = meshDatas.some((m) => m.properties.type === 'staircase' && (m.properties as { centralCore?: boolean }).centralCore);
+  const wcPlans = floorWcPlan(per, floorSanitary);
   for (const bi of blocks) {
     const own = per.get(bi)!;
     const neighbours: OfficeNeighbour[] = [];
@@ -1751,7 +1759,7 @@ export function officeBlockLayouts(meshDatas: readonly MeshLike[], floor: number
     const axes = own.columns.map((c) => mul(c.reduce((q, p) => add(q, p), { x: 0, y: 0 }), 1 / c.length));
     // Handel/Gastronomie (unabhängige Prüfung 15.12.2026): ein offener Raum je Zone, danach Verkaufs- bzw. Gastraum (tradeFitOut)
     const trade = tradeUseOf(meshDatas, floor, bi);
-    const lay = officeFloorLayout(own.zones, own.cores, OFFICE_GRID, neighbours, undefined, axes, own.sanitary, trade ? { '*': 'open' } : fitOut, centre, floorSanitary, floor === 0 && bi === blocks[0], hh, own.lifts);
+    const lay = officeFloorLayout(own.zones, own.cores, OFFICE_GRID, neighbours, undefined, axes, own.sanitary, trade ? { '*': 'open' } : fitOut, centre, floorSanitary, floor === 0 && bi === blocks[0], hh, own.lifts, wcPlans?.get(bi));
     if (trade) tradeFitOut(lay, trade);
     if (own.columns.length) lay.columns = columnsOutOfCorridors(own.columns, lay.rooms);
     openPlanWalls(lay);
@@ -2574,3 +2582,45 @@ export function openPlanWalls(lay: OfficeLayout): void {
     w.kind = 'virtuell';
   }
 }
+
+/**
+ * WC-Anlagen je Geschoss (Nutzer 16.12.2026: „Warum sind so wenige Toiletten geplant?“ – „Ja, zusammenfassen“): statt einer kleinen
+ * Anlage je Abschnitt eine je angefangene 60 Personen des Geschosses (12 m² Arbeitszone je Person), in Abschnitten mit Kern, möglichst
+ * weit auseinander; jeder Abschnitt gehört zur nächsten Anlage, die nach der Summe ihrer Personen bemessen wird (ASR A4.1 Tabelle 2).
+ * Liegt ein Abschnitt weiter als 50 m von seiner Anlage (ASR A4.1: Weg zur Toilette ≤ 50 m), kommt eine weitere Anlage hinzu.
+ * Ohne Kern im Geschoss oder mit Sanitärkernen: kein Plan (bisheriges Verhalten).
+ */
+export function floorWcPlan(per: ReadonlyMap<number, { zones: readonly OfficeZoneIn[]; cores: readonly V[][] }>, floorSanitary: boolean): Map<number, { persons: number } | null> | null {
+  if (floorSanitary || per.size < 2) return null;
+  const info = [...per].map(([bi, o]) => {
+    const work = o.zones.filter((z) => z.kind === 'Work');
+    const persons = Math.max(0, Math.round(work.reduce((a, z) => a + Math.abs(area(z.quad)), 0) / 12));
+    const pts = o.zones.map((z) => centroid(z.quad));
+    const c = pts.length ? mul(pts.reduce((q, p) => add(q, p), { x: 0, y: 0 }), 1 / pts.length) : { x: 0, y: 0 };
+    return { bi, persons, c, core: o.cores.length > 0 && work.length > 0 };
+  });
+  const cand = info.filter((x) => x.core);
+  if (!cand.length) return null;
+  const total = info.reduce((a, x) => a + x.persons, 0);
+  const sets = Math.max(1, Math.ceil(total / 60));
+  // erste Anlage: der Abschnitt mit Kern nahe der Mitte des Geschosses (kurze Wege), dann jeweils der fernste zu den gewählten
+  const mid = mul(info.reduce((q, x) => add(q, x.c), { x: 0, y: 0 }), 1 / info.length);
+  const hosts = [cand.reduce((a, b) => (len(sub(b.c, mid)) < len(sub(a.c, mid)) ? b : a))];
+  const far = (x: (typeof info)[number]) => Math.min(...hosts.map((h) => len(sub(h.c, x.c))));
+  while (hosts.length < Math.min(sets, cand.length)) hosts.push(cand.filter((x) => !hosts.includes(x)).reduce((a, b) => (far(b) > far(a) ? b : a)));
+  // Wegelänge: Abschnitte über 50 m von der nächsten Anlage (Luftlinie der Mitten, mit Umweg 1,3) bekommen eine weitere
+  for (let guard = 0; guard < cand.length; guard++) {
+    const out = info.filter((x) => far(x) * 1.3 > 50);
+    if (!out.length) break;
+    const next = cand.filter((x) => !hosts.includes(x)).sort((a, b) => far(b) - far(a))[0];
+    if (!next) break;
+    hosts.push(next);
+  }
+  const served = new Map(hosts.map((h) => [h.bi, 0]));
+  for (const x of info) {
+    const h = hosts.reduce((a, b) => (len(sub(b.c, x.c)) < len(sub(a.c, x.c)) ? b : a));
+    served.set(h.bi, served.get(h.bi)! + x.persons);
+  }
+  return new Map(info.map((x) => [x.bi, served.has(x.bi) ? { persons: Math.max(1, served.get(x.bi)!) } : null]));
+}
+
