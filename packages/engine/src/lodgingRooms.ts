@@ -1098,6 +1098,7 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
     out.set(bi, { rooms, walls, doors, windows, furniture, findings, workplaces: 0, ...(coreFits.length ? { coreFits } : {}) });
   }
   resolveOverlaps(out);
+  addMissingWindows(out);
   // Wohnheim: Reststücke werden Gemeinschaftsräume – am Hofring mit acht Gliedern waren es 9 auf 31 Zimmer (Zufallsprüfung 16.12.2026).
   // Je Geschoss genügen ein Gemeinschaftsraum je 8 Zimmer, mindestens 1,2 m² je Zimmer; die größten bleiben, Gruppenküchen
   // (Flurgemeinschaft) immer, die übrigen werden Abstellräume
@@ -1461,6 +1462,35 @@ function nearRing(p: V, r: readonly V[], tol = 0.03): boolean {
  * Schnittfläche ab – Flur vor Bad vor Zimmer vor Nebenraum, bei gleicher Art der größere. Möbel, die danach über den Raum ragen, rücken
  * ein oder entfallen.
  */
+/**
+ * Zimmer ohne Fenster an der Fassade (Zufallsprüfung 16.12.2026: Suite an der Gehrungsecke eines Rings, Keilzimmer nach dem Abgleich
+ * der Abschnitte – das Fenster ging beim Beschnitt verloren): ein Fenster mittig auf der längsten Kante des fertigen Raums, vor der
+ * bis 1,5 m kein Raum des Geschosses liegt
+ */
+function addMissingWindows(out: Map<number, OfficeLayout>): void {
+  const all = [...out.values()];
+  const segD = (p: V, a: V, b: V) => { const e = sub(b, a), L2 = dot(e, e); const t = L2 < 1e-9 ? 0 : Math.max(0, Math.min(1, dot(sub(p, a), e) / L2)); return len(sub(p, add(a, mul(e, t)))); };
+  const occupied = (p: V) => all.some((L) => L.rooms.some((x) => x.ring.length >= 3 && pointInRing(p, x.ring)));
+  for (const L of all) {
+    for (const rm of L.rooms) {
+      if (rm.kind !== 'guest' && rm.kind !== 'student' && rm.kind !== 'common') continue;
+      const R = rm.ring;
+      if (R.length < 3 || L.windows.some((w) => R.some((q, k) => segD(w.at, q, R[(k + 1) % R.length]!) < 0.3))) continue;
+      let best: { a: V; b: V; L: number } | null = null;
+      R.forEach((a, k) => {
+        const b = R[(k + 1) % R.length]!, d = sub(b, a), l = len(d);
+        if (l < 1.2 || (best && l <= best.L)) return;
+        const m = mul(add(a, b), 0.5);
+        for (const sg of [1, -1]) {
+          const n = { x: (sg * d.y) / l, y: (-sg * d.x) / l };
+          if (pointInRing(add(m, mul(n, -0.3)), R) && !occupied(add(m, mul(n, 0.3))) && !occupied(add(m, mul(n, 1.5)))) { best = { a, b, L: l }; break; }
+        }
+      });
+      if (best) { const { a, b, L: l } = best as { a: V; b: V; L: number }; L.windows.push({ at: rp(mul(add(a, b), 0.5)), dir: mul(sub(b, a), 1 / l), width: Math.round(Math.min(1.5, l - 0.6) * 100) / 100 }); }
+    }
+  }
+}
+
 function resolveOverlaps(out: Map<number, OfficeLayout>): void {
   const rank: Record<string, number> = { corridor: 5, lobby: 4, bath: 3, wc: 3, guest: 2, student: 2 };
   const all = [...out.values()].flatMap((L) => L.rooms.map((r) => ({ r, L })));
