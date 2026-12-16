@@ -71,6 +71,12 @@ describe('Ringteilung Vieleck mit Zentralkern', () => {
             const w = { x: c.x - a.x, y: c.y - a.y }, e = { x: h1.x - h0.x, y: h1.y - h0.y };
             expect(Math.abs(w.x * e.x + w.y * e.y) / (Math.hypot(w.x, w.y) * Math.hypot(e.x, e.y)), 'rechtwinklig zur Fassade').toBeLessThan(0.02);
           });
+        // Kernzone (Nutzer 16.12.2026): kein Vorraum-Restfeld, Nebenräume mit Tür
+        expect(L.rooms.some((r) => r.name === 'Vorraum'), 'kein Vorraum-Restfeld').toBe(false);
+        for (const r of L.rooms.filter((x) => x.kind === 'storage')) {
+          const onRing = (p: P) => r.ring.some((a, k) => { const c = r.ring[(k + 1) % r.ring.length]!, e = { x: c.x - a.x, y: c.y - a.y }, Le = Math.hypot(e.x, e.y); const t = ((p.x - a.x) * e.x + (p.y - a.y) * e.y) / (Le * Le); return t > 0 && t < 1 && Math.abs(e.x * (p.y - a.y) - e.y * (p.x - a.x)) / Le < 0.05; });
+          expect(L.doors.some((d) => onRing(d.at)), `${r.name} mit Tür`).toBe(true);
+        }
         // Flur zusammenhängend, jedes Zimmer mit eigenem Bad
         const corr = L.rooms.filter((r) => r.kind === 'corridor');
         expect(polygonClipping.union(...corr.map((r) => mm(r.ring))).length, 'Flur zusammenhängend').toBe(1);

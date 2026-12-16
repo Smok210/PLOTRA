@@ -2,7 +2,7 @@
  * Ringteilung (Dok. 124, 16.12.2026): Grundriss eines Vielecks mit Zentralkern aus einer lückenlosen Zerlegung des Geschosses statt aus
  * zusammengesetzten Riegeln (Nutzerkritik Hotel-Fünfeck: „Lücken und Löcher an den Ecken, aus mehreren Riegeln zusammengebastelt“).
  *
- * Drei Bänder aus Versätzen des Umrisses: Zimmerband (Fassade F … R), Flurring (R … K), Mitte (K: Vorraum und Kern C). Jede Zimmerwand
+ * Drei Bänder aus Versätzen des Umrisses: Zimmerband (Fassade F … R), Flurring (R … K), Kernzone (K: Flur, Nebenräume, Kern C). Jede Zimmerwand
  * steht rechtwinklig auf ihrer Fassade, keine läuft in eine Gebäudeecke (Nutzer 16.12.2026: spitze Innenwinkel und Zimmerflure, die
  * sich verengen, vermeiden). Das Eckfeld zwischen den Loten der Flurecke gehört zum Endzimmer einer Kante; hinter den Bädern dürfen die
  * Trennwände parallel zur Fassade verspringen, so verteilt sich die Fläche, und am Flur behält jedes Zimmer Bad + 1 m Durchgang.
@@ -357,39 +357,125 @@ export function ringPlanLayout(inp: RingPlanInput): OfficeLayout | null {
       }
     }
   }
-  // Flurring: Gehrungs-Trapeze je Kante
-  for (let i = 0; i < n; i++) {
-    const q = ccw([R[i]!, R[(i + 1) % n]!, K[(i + 1) % n]!, K[i]!]).map(rp);
-    rooms.push({ ring: q, kind: 'corridor', unit: 0, workplaces: 0, area: r4(areaOf(q)), window: false });
-  }
-  // Mitte: K ohne Kern = Vorraum, in zwei Hälften längs der Kernachse (jede ein einfaches Vieleck)
-  {
-    const cc = C.reduce((t, p) => add(t, mul(p, 1 / C.length)), { x: 0, y: 0 });
-    const ax = unit(sub(C[1]!, C[0]!)), nx = { x: -ax.y, y: ax.x };
-    const big = 1000;
-    const half = (sg: number): V[] => [add(cc, mul(ax, -big)), add(cc, mul(ax, big)), add(add(cc, mul(ax, big)), mul(nx, sg * big)), add(add(cc, mul(ax, -big)), mul(nx, sg * big))];
-    try {
-      const diff = polygonClipping.difference(toPoly(K), toPoly(C));
-      for (const sg of [1, -1])
-        for (const p of polygonClipping.intersection(diff, toPoly(ccw(half(sg))))) {
-          if (p.length !== 1) return null;
-          const ring = simplify(ccw(p[0]!.slice(0, -1).map(([x, y]) => ({ x, y }))));
-          if (ring.length < 3 || areaOf(ring) < 0.05) continue;
-          rooms.push({ ring: ring.map(rp), kind: 'corridor', unit: 0, workplaces: 0, area: r4(areaOf(ring)), window: false, name: 'Vorraum' });
-        }
-    } catch { return null; }
-  }
   // Kerntüren: aus dem Kernmuster, sonst eine an der längsten Kernkante
-  const onCore = (p: V) => C.some((a, i) => { const b = C[(i + 1) % C.length]!; const dd = sub(b, a), Lc = len(dd); const t = dot(sub(p, a), dd) / (Lc * Lc); return t > -0.01 && t < 1.01 && Math.abs(cross(dd, sub(p, a))) / Lc < 0.25; });
-  const cd = (inp.coreDoors ?? []).filter((x) => onCore(x.at));
+  const nC = C.length;
+  const coreEdgeOf = (p: V) => C.findIndex((a, i) => { const b = C[(i + 1) % nC]!; const dd = sub(b, a), Lc = len(dd); const t = dot(sub(p, a), dd) / (Lc * Lc); return t > -0.01 && t < 1.01 && Math.abs(cross(dd, sub(p, a))) / Lc < 0.25; });
+  // nur Türen auf den Türkanten des Kernmusters (dort liegt der Kernvorraum; die Riegeltüren an den anderen Seiten führten auf Treppe
+  // oder Aufzug), je Ort eine; ohne passende Tür eine in der Mitte der ersten Türkante
+  const spans = (inp.coreFits ?? []).flatMap((f) => f.doorSpans);
+  const onSpan = (p: V, [a, b]: [V, V]) => { const dd = sub(b, a), Ls = len(dd) || 1; const t = dot(sub(p, a), dd) / (Ls * Ls); return t >= -0.02 && t <= 1.02 && Math.abs(cross(dd, sub(p, a))) / Ls < 0.3; };
+  // Vorderkante des Kernvorraums zuerst (spans[0]); Seitenkanten nur, wenn dort keine Tür liegt
+  let cd = (inp.coreDoors ?? []).filter((x) => coreEdgeOf(x.at) >= 0 && (!spans.length || onSpan(x.at, spans[0]!)));
+  if (!cd.length) cd = (inp.coreDoors ?? []).filter((x) => coreEdgeOf(x.at) >= 0 && (!spans.length || spans.some((sp) => onSpan(x.at, sp))));
+  cd = cd.filter((x, k) => !cd.slice(0, k).some((y) => len(sub(y.at, x.at)) < 1.5));
+  if (!cd.length && spans.length) {
+    const [a, b] = spans[0]!, dd = unit(sub(b, a)), mid = mul(add(a, b), 0.5), j = coreEdgeOf(mid);
+    if (j >= 0) { const o = { x: dd.y, y: -dd.x }; const out = dot(o, sub(mid, C[j]!)) >= 0 && dot(sub(mid, C.reduce((t, p) => add(t, mul(p, 1 / nC)), { x: 0, y: 0 })), o) > 0 ? o : mul(o, -1); cd = [{ at: rp(mid), dir: dd, width: 1.01, into: rp(add(mid, out)), kind: 'treppenhaus' }]; }
+  }
   if (cd.length) doors.push(...cd);
   else {
     let bi = 0;
-    for (let i = 1; i < C.length; i++) if (len(sub(C[(i + 1) % C.length]!, C[i]!)) > len(sub(C[(bi + 1) % C.length]!, C[bi]!))) bi = i;
-    const a = C[bi]!, b = C[(bi + 1) % C.length]!, dd = unit(sub(b, a));
+    for (let i = 1; i < nC; i++) if (len(sub(C[(i + 1) % nC]!, C[i]!)) > len(sub(C[(bi + 1) % nC]!, C[bi]!))) bi = i;
+    const a = C[bi]!, b = C[(bi + 1) % nC]!, dd = unit(sub(b, a));
     const mid = mul(add(a, b), 0.5);
     doors.push({ at: rp(mid), dir: dd, width: 1.01, into: rp(add(mid, { x: dd.y, y: -dd.x })), kind: 'treppenhaus' });
   }
+  const doorEdges = new Set(doors.filter((x) => x.kind === 'treppenhaus' || coreEdgeOf(x.at) >= 0).map((x) => coreEdgeOf(x.at)).filter((j) => j >= 0));
+
+  // Kernzone (Nutzer 16.12.2026): Mitte K ohne Kern, gegliedert nach den Kernkanten. Vor jeder Kernkante ein Feld bis zur Flurlinie K
+  // (die Fassadenparallele, so folgt die Kernzone der Gebäudeform), an den Kernecken Eckfelder. Felder vor Kernkanten ohne Tür mit
+  // genug Tiefe werden Nebenräume mit Wänden (Wände rechtwinklig zum Kern, zum Flur parallel zur Fassade); alles andere ist mit dem
+  // Flurring eine einzige Flurfläche.
+  const ringP = (r: readonly V[]): [number, number][][] => [r.map((q) => [q.x, q.y] as [number, number])];
+  const big = 1000;
+  const outN = C.map((a, j) => { const dd = unit(sub(C[(j + 1) % nC]!, a)); return { x: dd.y, y: -dd.x }; });
+  const NEB_DEPTH = 1.25, NEB_AREA = 4.5;
+  type Piece = { ring: V[]; side: number | null; corner: number | null };
+  const pieces: Piece[] = [];
+  let M: ReturnType<typeof polygonClipping.difference>;
+  try {
+    M = polygonClipping.difference(toPoly(K), toPoly(C));
+    for (let j = 0; j < nC; j++) {
+      const a = C[j]!, b = C[(j + 1) % nC]!, o = outN[j]!, o2 = outN[(j + 1) % nC]!;
+      const strip = [a, b, add(b, mul(o, big)), add(a, mul(o, big))];
+      const wedge = [b, add(b, mul(o, big)), add(b, mul(add(o, o2), big)), add(b, mul(o2, big))];
+      for (const [poly, side, corner] of [[strip, j, null], [wedge, null, j]] as const)
+        for (const p of polygonClipping.intersection(M, ringP(ccw(poly as V[])))) {
+          if (p.length !== 1) return null;
+          const ring = simplify(ccw(p[0]!.slice(0, -1).map(([x, y]) => ({ x, y }))));
+          if (ring.length >= 3 && areaOf(ring) > 0.01) pieces.push({ ring, side, corner });
+        }
+    }
+  } catch { return null; }
+  // Nebenraum: Feld vor einer türlosen Kernkante, soweit es tief genug ist (Abstand Kernkante – Flurlinie ≥ NEB_DEPTH); wo die
+  // Flurlinie dem Kern nahe kommt, endet der Raum mit einer Wand rechtwinklig zum Kern, die flache Spitze bleibt Flur
+  const nebRooms: { ring: V[]; side: number }[] = [];
+  const usedCorner = new Set<Piece>();
+  const sides = pieces.filter((pc) => pc.side !== null && !doorEdges.has(pc.side)).sort((x, y) => areaOf(y.ring) - areaOf(x.ring));
+  for (const pc of sides) {
+    const j = pc.side!, a = C[j]!, b = C[(j + 1) % nC]!, ex = unit(sub(b, a)), o = outN[j]!, Lc = len(sub(b, a));
+    // Tiefe je Stelle t längs der Kernkante: Strahl aus a + t·ex in Richtung o bis zur Flurlinie K
+    const depthAt = (t: number) => {
+      const p0 = add(a, mul(ex, t));
+      let best = Infinity;
+      K.forEach((k0, i) => { const k1 = K[(i + 1) % K.length]!, ed = sub(k1, k0), den = cross(o, ed); if (Math.abs(den) < 1e-9) return; const w = sub(k0, p0); const s1 = cross(w, ed) / den, s2 = cross(w, o) / den; if (s1 > -1e-6 && s2 > -1e-6 && s2 < 1 + 1e-6) best = Math.min(best, s1); });
+      return best;
+    };
+    const STEP = 0.05, ok: number[] = [];
+    for (let t = 0; t <= Lc + 1e-9; t += STEP) if (depthAt(Math.min(t, Lc)) >= NEB_DEPTH) ok.push(Math.min(t, Lc));
+    if (ok.length < 2) continue;
+    // schmale Reste an den Kernecken (< 0,6 m) gehen in den Raum auf, sonst bliebe ein Flurschlitz
+    let t0 = ok[0]!, t1 = ok[ok.length - 1]!;
+    if (t0 < 0.6) t0 = 0;
+    if (t1 > Lc - 0.6) t1 = Lc;
+    if (t1 - t0 < 1.5) continue;
+    const cut = [add(a, mul(ex, t0 - (t0 === 0 ? 0.001 : 0))), add(a, mul(ex, t1 + (t1 === Lc ? 0.001 : 0))), add(add(a, mul(ex, t1 + (t1 === Lc ? 0.001 : 0))), mul(o, big)), add(add(a, mul(ex, t0 - (t0 === 0 ? 0.001 : 0))), mul(o, big))];
+    let parts: [number, number][][][];
+    try { parts = polygonClipping.intersection(ringP(pc.ring), ringP(ccw(cut))); } catch { continue; }
+    if (parts.length !== 1 || parts[0]!.length !== 1) continue;
+    let poly: [number, number][][][] = [parts[0]!];
+    // Eckfeld an einem ungekürzten Ende geht in den Nebenraum auf (sonst bliebe dort eine Flurnische)
+    for (const [corner, whole] of [[(j + nC - 1) % nC, t0 === 0], [j, t1 === Lc]] as const) {
+      const cn = pieces.find((x) => x.corner === corner && !usedCorner.has(x));
+      if (whole && cn) { poly.push(ringP(cn.ring)); usedCorner.add(cn); }
+    }
+    try {
+      const u = polygonClipping.union(...(poly as [[number, number][][]]));
+      if (u.length !== 1 || u[0]!.length !== 1) continue;
+      const ring = simplify(ccw(u[0]![0]!.slice(0, -1).map(([x, y]) => ({ x, y }))));
+      if (areaOf(ring) >= NEB_AREA) nebRooms.push({ ring, side: j });
+    } catch { /* Feld bleibt Flur */ }
+  }
+  // Flur: Ring R … K und alle übrigen Felder, als eine Fläche in zwei Hälften längs der Kernachse (jede ein einfaches Vieleck; die
+  // Stoßlinie ist virtuell, gezeichnet wird eine graue Fläche)
+  try {
+    const hole = polygonClipping.union(ringP(C), ...nebRooms.map((x) => ringP(x.ring)));
+    const flur = polygonClipping.difference(toPoly(R), hole);
+    const cc = C.reduce((t, p) => add(t, mul(p, 1 / nC)), { x: 0, y: 0 });
+    const ax = unit(sub(C[1]!, C[0]!)), nx = { x: -ax.y, y: ax.x };
+    const half = (sg: number): V[] => [add(cc, mul(ax, -big)), add(cc, mul(ax, big)), add(add(cc, mul(ax, big)), mul(nx, sg * big)), add(add(cc, mul(ax, -big)), mul(nx, sg * big))];
+    for (const sg of [1, -1])
+      for (const p of polygonClipping.intersection(flur, ringP(ccw(half(sg))))) {
+        if (p.length !== 1) return null;
+        const ring = simplify(ccw(p[0]!.slice(0, -1).map(([x, y]) => ({ x, y }))));
+        if (ring.length < 3 || areaOf(ring) < 0.05) continue;
+        rooms.push({ ring: ring.map(rp), kind: 'corridor', unit: 0, workplaces: 0, area: r4(areaOf(ring)), window: false, name: 'Flur' });
+      }
+  } catch { return null; }
+  // Nebenräume mit Tür zum Flur (Mitte der längsten Kante auf der Flurlinie K)
+  const onK = (p: V) => K.some((a, i) => { const b = K[(i + 1) % K.length]!; const dd = sub(b, a), Lk = len(dd); const t = dot(sub(p, a), dd) / (Lk * Lk); return t > -0.001 && t < 1.001 && Math.abs(cross(dd, sub(p, a))) / Lk < 0.02; });
+  const nebNames = student ? ['Abstellraum', 'Putzraum', 'Abstellraum'] : ['Wäschelager', 'Putzraum', 'Lager'];
+  nebRooms.sort((x, y) => areaOf(y.ring) - areaOf(x.ring)).forEach((nr, k) => {
+    const ring = nr.ring.map(rp);
+    rooms.push({ ring, kind: 'storage', unit: 0, workplaces: 0, area: r4(areaOf(ring)), window: false, name: nebNames[Math.min(k, nebNames.length - 1)]! });
+    let best: [V, V] | null = null;
+    ring.forEach((a, i) => { const b = ring[(i + 1) % ring.length]!; if (onK(a) && onK(b) && len(sub(b, a)) >= 1.1 && (!best || len(sub(b, a)) > len(sub(best[1], best[0])))) best = [a, b]; });
+    if (best) {
+      const [a, b] = best as [V, V], dd = unit(sub(b, a)), mid = mul(add(a, b), 0.5);
+      doors.push({ at: rp(mid), dir: dd, width: 0.885, into: rp(add(mid, { x: -dd.y, y: dd.x })), kind: 'innen' });
+      placeAlongWalls(ring, furniture, doors, windows, 'regal', Math.min(1.6, len(sub(b, a)) - 0.2), 0.4, 0.8);
+    } else findings.push({ kind: 'noAccess', at: mul(ring.reduce((t, q) => add(t, q), { x: 0, y: 0 }), 1 / ring.length), room: rooms.length - 1 });
+  });
   const walls = planarWalls(rooms, [{ quad: F, facade: F.map((_, i) => i) }], [C], [], doors);
   return { rooms, walls, doors, windows, furniture, findings, workplaces: 0, ...(inp.coreFits?.length ? { coreFits: inp.coreFits } : {}) };
 }
