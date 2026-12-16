@@ -3197,6 +3197,20 @@ function badCorners(b: Building): V[] {
     .map((x) => x.centerline[1]!);
 }
 
+/**
+ * Büro-Punkthaus (Dok. 121, Paritätsprüfung 16.12.2026): kleines kompaktes Vieleck unter 700 m² nur mit Bürogeschossen – vier
+ * Büroeinheiten in der Fächerteilung des Wohn-Punkthauses (Kreuz/Windmühle), je Einheit Eingang vom Kern, WC und Teeküche, offene
+ * Bürofläche (officeFan.ts). Ein Riegel quer durch den Umriss plante dort 70–80 % mit 12–24 Plätzen, die Einheiten 30–39 Plätze.
+ * Die Teilung, wenn sie trägt, sonst null.
+ */
+function officeFanFor(poly: V[], fnIds: readonly (string | undefined)[], mix: { name: string; percentage: number }[], heights: number[] | undefined): FanDivision | null {
+  if (polygonArea(poly) >= 700 || fnIds.length < 2 || !fnIds.slice(1).every((id) => !!officeSpec(id)?.workplaces)) return null;
+  const fan = fanDivision(poly, mix, heights, { preferFour: true });
+  if (!fan?.layout || fan.units.length < 3 || !fan.units.every((u) => !!u.arm)) return null;
+  const lays = [...officeFanLayouts(fan).values()];
+  return lays.every((L) => !L.findings.length && L.rooms.some((r) => r.kind === 'wc') && L.workplaces >= 4) ? fan : null;
+}
+
 /** K8: Ring-Footprint um den Zentralkern für ein massives rechteckiges Büro-Hochhaus (oberster Fußboden > 22 m), sonst null */
 export function centralCoreFootprint(b: Building, fp: Footprint | undefined): Footprint | null {
   if (fp?.type !== 'polygon') return null;
@@ -3323,7 +3337,10 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
   // Hochhaus-Zentralkern K8 (Dok. 121 Kernmuster): massives rechteckiges Büro-Hochhaus mit 32–52 m Seitenlänge → Ring in Bürotiefe
   // (8,10–12,15 m, einbündig) um einen Zentralkern; der Kern selbst entsteht in building.ts (properties.centralCore)
   {
-    const k8 = centralCoreFootprint(b, fpIn);
+    // Büro-Punkthaus vor dem Zentralkern-Ring: Achteck Ø 26 m (478 m²) trug als Ring 18 Plätze, als Punkthaus 31 (16.12.2026)
+    const fanIds = b.detailing?.type === 'basic' ? (b.detailing.floors ?? []).map((f) => f.functionId) : [];
+    const fanFirst = !opts.attach?.length && !opts.noPointHouse && fpIn?.type === 'polygon' && !!officeFanFor(fpIn.polygon, fanIds, (opts.targetUnitDistribution ?? b.targets?.targetUnitDistribution ?? DEFAULT_UNIT_DISTRIBUTION).targetDistribution, b.detailing?.type === 'basic' && b.detailing.floors?.length ? b.detailing.floors.map((f) => f.height) : undefined);
+    const k8 = fanFirst ? null : centralCoreFootprint(b, fpIn);
       if (k8) {
       fpIn = k8;
       b = { ...b, properties: { ...(b.properties ?? { isLocked: false, isVisible: true }), centralCore: true } as Building['properties'] };
@@ -3615,14 +3632,12 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
     // Büro-Punkthaus (Dok. 121, Paritätsprüfung 16.12.2026): kleines kompaktes Vieleck unter 700 m² nur mit Bürogeschossen – vier
     // Büroeinheiten in der Fächerteilung des Wohn-Punkthauses (Kreuz/Windmühle), je Einheit Eingang vom Kern, WC und Teeküche, offene
     // Bürofläche (officeFan.ts). Ein Riegel quer durch den Umriss plante dort 70–80 % mit 12–24 Plätzen, die Einheiten 30–39 Plätze.
-    if (!opts.attach?.length && !opts.noPointHouse && fpIn?.type === 'polygon' && polygonArea(fpIn.polygon) < 700 && fnIds.length > 1 && fnIds.slice(1).every((id) => !!officeSpec(id)?.workplaces)) {
-      const fan = fanDivision(fpIn.polygon, mixIn, basicFl, { preferFour: true });
-      if (fan?.layout && fan.units.length >= 3 && fan.units.every((u) => !!u.arm)) {
+    if (!opts.attach?.length && !opts.noPointHouse && fpIn?.type === 'polygon') {
+      const fan = officeFanFor(fpIn.polygon, fnIds, mixIn, basicFl);
+      if (fan) {
         const lays = [...officeFanLayouts(fan).values()];
-        if (lays.every((L) => !L.findings.length && L.rooms.some((r) => r.kind === 'wc') && L.workplaces >= 4)) {
-          const r = fanResult(fan);
-          return { ...r, messages: [{ message: `Small compact office outline: ${fan.units.length} office units around the central core (${lays.reduce((t, L) => t + L.workplaces, 0)} workplaces per floor), each with WC and tea kitchen.` }] };
-        }
+        const r = fanResult(fan);
+        return { ...r, messages: [{ message: `Small compact office outline: ${fan.units.length} office units around the central core (${lays.reduce((t, L) => t + L.workplaces, 0)} workplaces per floor), each with WC and tea kitchen.` }] };
       }
     }
     if (deepConv && !noDwellings && !isDeepPointBlock(deepConv.width, dist(deepConv.points[0]!, deepConv.points[1]!))) {
