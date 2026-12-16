@@ -9,8 +9,6 @@ export interface MixShare {
   use: string;
   /** Anteil an der BGF, 0–1 (normiert) */
   share: number;
-  /** Untergrenze (Raumprogramm, Dok. 125 Stufe 5): weniger als der Anteil kostet ohne Toleranz */
-  min?: boolean;
 }
 
 /** Hallen haben einen eigenen Generator und mischen sich nicht in eine Zone mit Häusern */
@@ -20,19 +18,17 @@ const HALL_FAMILY = 'halle';
 export const isResidentialUse = (use: string | undefined): boolean => !use || use === 'apartments' || (!officeSpec(use) && !lodgingSpec(use) && (!useOf(use) || useOf(use)!.family === 'wohnen'));
 
 /** aktiver Mix: mindestens zwei verschiedene Nutzungen mit Anteil, keine Halle; Anteile auf 1 normiert; sonst null */
-export function activeMix(inputs: { useMix?: { use: string; share: number; min?: boolean }[] }): MixShare[] | null {
+export function activeMix(inputs: { useMix?: { use: string; share: number }[] }): MixShare[] | null {
   const raw = (inputs.useMix ?? []).filter((m) => m && typeof m.use === 'string' && m.share > 0);
   const byUse = new Map<string, number>();
-  const mins = new Set<string>();
   for (const m of raw) {
     const u = m.use || 'apartments';
     if (useOf(u)?.family === HALL_FAMILY) return null;
     byUse.set(u, (byUse.get(u) ?? 0) + m.share);
-    if (m.min) mins.add(u);
   }
   if (byUse.size < 2) return null;
   const tot = [...byUse.values()].reduce((s, x) => s + x, 0);
-  return [...byUse].map(([use, s]) => ({ use, share: s / tot, ...(mins.has(use) ? { min: true } : {}) }));
+  return [...byUse].map(([use, s]) => ({ use, share: s / tot }));
 }
 
 /**
@@ -67,7 +63,7 @@ export function mixCost(houses: MixHouse[], uses: string[], mix: MixShare[], lin
   let cost = 0;
   for (const m of mix) {
     const a = houses.reduce((s, h, i) => s + (uses[i] === m.use ? h.gfa : 0), 0) / tot;
-    cost += MIX_WEIGHT * (m.min && a < m.share ? m.share - a + Math.max(0, a - m.share - MIX_TOL) : Math.max(0, Math.abs(a - m.share) - MIX_TOL));
+    cost += MIX_WEIGHT * Math.max(0, Math.abs(a - m.share) - MIX_TOL);
     // eine gewählte Nutzung kommt vor, solange es mehr als ein Haus gibt
     if (houses.length > 1 && a === 0) cost += 1;
   }
@@ -111,7 +107,7 @@ export function assignUses(houses: MixHouse[], mix: MixShare[], links: [number, 
   for (const m of mix.filter((x) => !isResidentialUse(x.use))) {
     let a = 0;
     for (const i of order) {
-      if (a >= m.share - (m.min ? 0 : MIX_TOL / 2)) break;
+      if (a >= m.share - MIX_TOL / 2) break;
       if (!isResidentialUse(out[i]) || houses[i]!.point) continue;
       out[i] = m.use;
       a += houses[i]!.gfa / tot;

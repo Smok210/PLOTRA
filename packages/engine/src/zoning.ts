@@ -18,7 +18,6 @@ import { buildingTotals } from './statistics.js';
 import { zoneNufByFloor } from './office.js';
 import { footprintOutline } from './stack.js';
 import type { Building } from './types.js';
-import { floorUsesOf, useOf } from './uses.js';
 
 export interface StackFloor {
   /** Geschoss (0 = EG) */
@@ -349,68 +348,19 @@ export function buildingFloorCount(b: Building): number {
  * verfügbare NUF je Geschoss über alle Gebäude: mit Zonenplan (Büro, Gemeinbedarf) die Arbeits- und Mittelzonen ohne Flure, in die
  * das Programm Räume legt (N6); sonst die NUF des Gebäudes gleich auf seine Geschosse verteilt
  */
-export function programFloors(buildings: Building[], use?: string): StackFloor[] {
+export function programFloors(buildings: Building[]): StackFloor[] {
   const per = new Map<number, number>();
-  // Nutzungsmix (Dok. 125 Stufe 5): mit `use` nur der Anteil je Geschoss, den Abschnitte dieser Nutzung haben – ein Haus mit
-  // Kita- und Wohnabschnitten gibt dem Kita-Programm nur die Kita-Abschnitte. Hat kein Haus die Nutzung, zählt alles (wie bisher)
-  const own = use ? buildings.some((b) => floorUsesOf(b as never).some((u) => u.use === use)) : false;
   for (const b of buildings) {
-    const fu = own ? floorUsesOf(b as never) : null;
-    const frac = (k: number): number => {
-      if (!fu) return 1;
-      const at = fu.filter((u) => u.floor === k);
-      const tot = at.reduce((t, u) => t + u.weight, 0);
-      return tot > 0 ? at.filter((u) => u.use === use).reduce((t, u) => t + u.weight, 0) / tot : 0;
-    };
-    const add = (k: number, a: number) => {
-      const f = frac(k);
-      if (f > 0) per.set(k, (per.get(k) ?? 0) + a * f);
-    };
     const z = b.detailing.type === 'detailed' ? zoneNufByFloor(b.detailing.meshDatas as never) : null;
     if (z) {
-      // Zonenpläne gibt es nur in Büro- und Gemeinbedarfsabschnitten: der Anteil nur unter diesen (Wohnabschnitte tragen keine Zonen)
-      const zoned = (u: string) => u === use || ZONED_USES.has(u);
-      for (const [k, a] of z) {
-        if (!fu) { per.set(k, (per.get(k) ?? 0) + a); continue; }
-        const at = fu.filter((u) => u.floor === k && zoned(u.use));
-        const tot = at.reduce((t, u) => t + u.weight, 0);
-        const f = tot > 0 ? at.filter((u) => u.use === use).reduce((t, u) => t + u.weight, 0) / tot : 0;
-        if (f > 0) per.set(k, (per.get(k) ?? 0) + a * f);
-      }
+      for (const [k, a] of z) per.set(k, (per.get(k) ?? 0) + a);
       continue;
     }
     const n = buildingFloorCount(b);
     const nia = buildingTotals(b).nia ?? 0;
-    for (let k = 0; k < n; k++) add(k, nia / n);
+    for (let k = 0; k < n; k++) per.set(k, (per.get(k) ?? 0) + nia / n);
   }
   return [...per.entries()].sort((a, b) => a[0] - b[0]).map(([index, nuf]) => ({ index, nuf }));
-}
-
-/** Nutzungen mit Zonenplan (Arbeits-/Mittelzonen, zoneNufByFloor) */
-const ZONED_USES = new Set(['office', 'civic']);
-/** Zonen-NUF (ohne Flure) zu NUF: gemessen am Kita-Abschnitt 0,60 BGF → 0,75 NUF × 0,80 (16.12.2026) */
-const ZONE_EFFICIENCY = 0.8;
-
-/** Anteil der Programmnutzung, ab dem das Programm die ganze Zone füllt (bisheriger Baukörper nach M1–M6) */
-export const PROGRAM_MIX_MAX = 0.85;
-
-/**
- * Programm als Anteil der Zone (Dok. 125 Stufe 5): braucht das Programm (NUF + 5 % Rasterverschnitt, über NUF/BGF seiner Nutzung)
- * weniger als 85 % der BGF, die die Zone mit ihrer GFZ trägt, wird es ein Nutzungsmix – Programmnutzung mit ihrem Anteil, der Rest
- * in der Nutzung der Variante (Vorgabe Wohnen). Sonst null: das Programm füllt die Zone wie bisher.
- */
-export function programMix(p: Program, zoneArea: number, far: number, restUse = 'apartments'): { use: string; share: number; min?: boolean }[] | null {
-  const nuf = programSums(p).nuf;
-  if (!(nuf > 0) || !(zoneArea > 0) || !(far > 0) || !p.nutzung || p.nutzung === restUse) return null;
-  const prof = useOf(p.nutzung);
-  if (!prof || prof.family === 'halle') return null;
-  // mit Zonenplan legt das Programm Räume nur in die Zonen (ohne Flure): entsprechend mehr BGF
-  const eff = ZONED_USES.has(p.nutzung) ? ZONE_EFFICIENCY : 1;
-  const share = (nuf * 1.05) / (prof.niaToGfa || 0.7) / eff / (far * zoneArea);
-  if (share >= PROGRAM_MIX_MAX) return null;
-  const s = Math.max(5, Math.ceil(share * 100));
-  // das Programm braucht seine Fläche: Untergrenze statt Toleranz nach unten (min)
-  return [{ use: restUse, share: 100 - s }, { use: p.nutzung, share: s, min: true }];
 }
 
 /** Flächenanteil des Umrisses links (in Hauptrichtung `angle`) vom Punkt – zum Ziehen einer Grenze im Schema */

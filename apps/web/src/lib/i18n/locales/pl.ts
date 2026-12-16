@@ -6034,6 +6034,5 @@ const dict: Record<string, string> = {
   "Share of GFA": 'Udział w powierzchni całkowitej',
   "Mixes a second use into the zone as a share of the GFA. Each building gets one use: offices and hotels towards the street, housing towards the courtyard.": 'Dodaje do strefy drugą funkcję jako udział w powierzchni całkowitej. Każdy budynek dostaje jedną funkcję: biura i hotele od ulicy, mieszkania od dziedzińca.',
   "Use mix: one use reaches {a} % instead of {b} % – too few building sections to split.": 'Mieszanka funkcji: jedna funkcja osiąga {a} % zamiast {b} % – za mało segmentów do podziału.',
-  "programme as {s} % of the GFA, the rest {rest}; each building section gets one use": 'program jako {s} % powierzchni całkowitej, reszta {rest}; każdy segment dostaje jedną funkcję',
 };
 export default dict;

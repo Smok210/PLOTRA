@@ -8,8 +8,7 @@
   import { t } from '../../lib/i18n/index.svelte';
   import { formatNumber } from '../../lib/util/math';
   import { programBereiche, programSums, type Program } from '@plotra/engine/program';
-  import { blockFloor, buildingOutline, cutShareAt, floorBereiche, floorsMissing, programFloors, programMassing, programMix, stackProgram, type BlockingResult } from '@plotra/engine/zoning';
-  import { footprintPolygon, polygonArea, transformPoints } from '../../lib/util/geo';
+  import { blockFloor, buildingOutline, cutShareAt, floorBereiche, floorsMissing, programFloors, programMassing, stackProgram, type BlockingResult } from '@plotra/engine/zoning';
   import { editProgram } from '../../lib/program/programObject';
   import { programBuildings } from '../../lib/program/programPlan';
   import { resolveTypology } from '../../lib/workspace/typologyByDensity';
@@ -23,8 +22,7 @@
   const sums = $derived(programSums(p));
   // Gebäude mit der Programmnutzung, sonst alle der Variante
   const buildings = $derived(programBuildings(ws.objects, p));
-  // nur die Geschosse der Abschnitte mit der Programmnutzung (Dok. 125 Stufe 5: Kita-Abschnitte in einem Wohnhaus)
-  const floors = $derived(programFloors(buildings as never, p.nutzung));
+  const floors = $derived(programFloors(buildings as never));
   const st = $derived(floors.length ? stackProgram(p, floors) : null);
   const perFloor = $derived(st ? floorBereiche(p, st.floorOf) : new Map());
   const missing = $derived(floorsMissing(sums.nuf, floors));
@@ -38,14 +36,6 @@
     })
   );
   const zone = $derived((ws.objects.find((o) => o.type === 'zone' && (o as ZoneObject).properties.type === 'generative-zone') as ZoneObject | undefined) ?? null);
-  // Programm als Anteil der Zone (Dok. 125 Stufe 5): kleiner als die Zone → Mix mit der Nutzung der Variante (Vorgabe Wohnen)
-  const zoneInputs = $derived(zone ? ws.generatorInputsFor(zone.id).inputs : null);
-  const mix = $derived.by(() => {
-    if (!zone || !zoneInputs) return null;
-    const area = polygonArea(transformPoints(footprintPolygon(zone.footprint), zone.transformation));
-    const rest = ws.scenarioUse && ws.scenarioUse !== p.nutzung ? ws.scenarioUse : 'apartments';
-    return programMix(p, area, zoneInputs.targetFloorAreaRatio, rest);
-  });
   const maxNuf = $derived(Math.max(1, ...floors.map((f) => Math.max(f.nuf, st?.load[floors.indexOf(f)] ?? 0))));
 
   // ── Stapel bearbeiten ──
@@ -82,14 +72,6 @@
     const use: { use?: string } = p.nutzung && p.nutzung !== 'apartments' ? { use: p.nutzung } : {};
     // EG gehört zum Programm (Empfang, Kantine): kein Gewerbe-EG; Ziel ist die NUF des Programms. Bürokörper nach den Mustern
     // (Dok. 121 M1–M5): ein Riegel/Winkel (ab ~4.000 m² auch U/Hof) in Zweibund- oder Kombitiefe, 3–6 Geschosse, keine Punkthäuser
-    // Programm kleiner als die Zone (Dok. 125 Stufe 5): Nutzungsmix – Programmnutzung mit ihrem BGF-Anteil, der Rest Wohnen (bzw. die
-    // Nutzung der Variante); ohne NUF-Ziel, damit Ensembles und Einzeltypologie angeboten werden; die Zonierung stapelt danach je Haus
-    if (mix) {
-      const { use: _u, targetNia: _n, keepFloors: _k, ...rest } = base as GenerateOnParcelInputs & { use?: string; targetNia?: number; keepFloors?: boolean };
-      const main = mix[0]!.use;
-      await ws.generateOnParcel(zone, resolveTypology({ ...rest, ...(main !== 'apartments' ? { use: main } : {}), groundFloorUse: 'apartments', useMix: mix } as GenerateOnParcelInputs));
-      return;
-    }
     const inputs: GenerateOnParcelInputs = resolveTypology({ ...base, ...use, groundFloorUse: 'apartments', targetNia: Math.round(sums.nuf), ...(massing.inputs as Partial<GenerateOnParcelInputs>) });
     await ws.generateOnParcel(zone, inputs);
   }
@@ -176,7 +158,7 @@
       </div>
     </header>
     {#if zone}
-      <p class="hint">{t('Suggestion')}: {mix ? t('programme as {s} % of the GFA, the rest {rest}; each building section gets one use', { s: mix[1]!.share, rest: t(ws.buildingFunctions.find((f) => f.id === mix![0]!.use)?.name ?? 'Residential') }) : massingLine}</p>
+      <p class="hint">{t('Suggestion')}: {massingLine}</p>
     {/if}
     {#if !floors.length}
       <p class="empty">{zone ? t('No building yet. PLOTRA suggests one with {a} m² GFA from the programme.', { a: formatNumber(sums.bgf, 0) }) : t('No building yet. Draw a zone or a building first.')}</p>

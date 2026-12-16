@@ -40,7 +40,7 @@ export function programPlanOf(objects: readonly PlotraObject[]): ProgramPlanResu
   let res: ProgramPlanResult | null = null;
   try {
     const ins = bs.flatMap((b) => (b.detailing.type === 'detailed' && b.detailing.meshDatas?.length ? [{ id: b.id, meshDatas: b.detailing.meshDatas as never }] : []));
-    const floors = programFloors(bs as never, p.nutzung);
+    const floors = programFloors(bs as never);
     if (ins.length && floors.length && p.rooms.length) {
       const st = stackProgram(p, floors);
       const r = planProgram(p, ins, st.floorOf);
