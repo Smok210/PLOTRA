@@ -3,5 +3,11 @@
  "Render again without the material map": "Renderizar de nuevo sin el mapa de materiales",
  "Render again with the material map": "Renderizar de nuevo con el mapa de materiales",
  "Material map for the model": "Mapa de materiales para el modelo",
- "Ground map for the surroundings": "Mapa del suelo para el entorno"
+ "Ground map for the surroundings": "Mapa del suelo para el entorno",
+ "Image format": "Formato de imagen",
+ "{ratio} landscape": "{ratio} horizontal",
+ "{ratio} portrait": "{ratio} vertical",
+ "{ratio} square": "{ratio} cuadrado",
+ "{ratio} panorama": "{ratio} panorámico",
+ "fits the view": "según la vista"
 }

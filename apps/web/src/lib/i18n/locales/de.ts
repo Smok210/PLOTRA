@@ -5712,5 +5712,11 @@ const dict: Record<string, string> = {
   "Rotated and placed like the site plan; otherwise the building axis runs horizontally.": "Gedreht und platziert wie im Lageplan; sonst liegt die Gebäudeachse waagrecht.",
   "Wall thickness (cm)": "Wandstärke (cm)",
   "Ground map for the surroundings": "Bodenkarte für die Umgebung",
+  "Image format": "Bildformat",
+  "{ratio} landscape": "{ratio} Querformat",
+  "{ratio} portrait": "{ratio} Hochformat",
+  "{ratio} square": "{ratio} quadratisch",
+  "{ratio} panorama": "{ratio} Panorama",
+  "fits the view": "passend zur Ansicht",
 };
 export default dict;

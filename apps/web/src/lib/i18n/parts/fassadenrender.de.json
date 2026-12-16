@@ -3,5 +3,11 @@
  "Render again without the material map": "Ohne Materialkarte neu rechnen",
  "Render again with the material map": "Mit Materialkarte neu rechnen",
  "Material map for the model": "Materialkarte für das Modell",
- "Ground map for the surroundings": "Bodenkarte für die Umgebung"
+ "Ground map for the surroundings": "Bodenkarte für die Umgebung",
+ "Image format": "Bildformat",
+ "{ratio} landscape": "{ratio} Querformat",
+ "{ratio} portrait": "{ratio} Hochformat",
+ "{ratio} square": "{ratio} quadratisch",
+ "{ratio} panorama": "{ratio} Panorama",
+ "fits the view": "passend zur Ansicht"
 }

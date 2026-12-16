@@ -3,5 +3,11 @@
  "Render again without the material map": "Rendera igen utan materialkartan",
  "Render again with the material map": "Rendera igen med materialkartan",
  "Material map for the model": "Materialkarta för modellen",
- "Ground map for the surroundings": "Markkarta för omgivningen"
+ "Ground map for the surroundings": "Markkarta för omgivningen",
+ "Image format": "Bildformat",
+ "{ratio} landscape": "{ratio} liggande",
+ "{ratio} portrait": "{ratio} stående",
+ "{ratio} square": "{ratio} kvadratisk",
+ "{ratio} panorama": "{ratio} panorama",
+ "fits the view": "efter vyn"
 }

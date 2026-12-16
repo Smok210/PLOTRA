@@ -920,12 +920,60 @@
     const panel = document.querySelector('.step-panel')?.getBoundingClientRect();
     const left = panel && panel.left <= rect.left + 4 && panel.right > rect.left ? Math.min(rect.width * 0.6, panel.right - rect.left) : 0;
     const vis = { x: left, y: 0, w: rect.width - left, h: rect.height };
-    const aspectRatio = nearestRatio(vis.w, vis.h);
+    const aspectRatio = format === 'auto' ? nearestRatio(vis.w, vis.h) : format;
     const [rw, rh] = aspectRatio.split(':').map(Number) as [number, number];
     const cw = Math.min(vis.w, (vis.h * rw) / rh);
     const ch = Math.min(vis.h, (vis.w * rh) / rw);
-    return { rect, crop: { x: vis.x + (vis.w - cw) / 2, y: vis.y + (vis.h - ch) / 2, w: cw, h: ch }, aspectRatio, rw, rh };
+    return { rect, vis, crop: { x: vis.x + (vis.w - cw) / 2, y: vis.y + (vis.h - ch) / 2, w: cw, h: ch }, aspectRatio, rw, rh };
   }
+
+  /** Bildformat (Nutzer 16.12.): Automatisch = nächstes Format zur sichtbaren Ansicht, sonst fest; wird pro Browser gemerkt */
+  const FORMAT_KEY = 'plotra.renderFormat';
+  const savedFormat = typeof localStorage !== 'undefined' ? localStorage.getItem(FORMAT_KEY) : null;
+  let format = $state<'auto' | (typeof RATIOS)[number]>(RATIOS.includes(savedFormat as (typeof RATIOS)[number]) ? (savedFormat as (typeof RATIOS)[number]) : 'auto');
+  $effect(() => {
+    try {
+      localStorage.setItem(FORMAT_KEY, format);
+    } catch {
+      /* privates Fenster */
+    }
+  });
+  const FORMAT_LABEL: Record<(typeof RATIOS)[number], string> = {
+    '16:9': '{ratio} landscape',
+    '3:2': '{ratio} landscape',
+    '4:3': '{ratio} landscape',
+    '5:4': '{ratio} landscape',
+    '21:9': '{ratio} panorama',
+    '1:1': '{ratio} square',
+    '4:5': '{ratio} portrait',
+    '3:4': '{ratio} portrait',
+    '2:3': '{ratio} portrait',
+    '9:16': '{ratio} portrait'
+  };
+  const FORMAT_ORDER = ['16:9', '3:2', '4:3', '5:4', '21:9', '1:1', '4:5', '3:4', '2:3', '9:16'] as const;
+  /** Bildrahmen über der Ansicht: genau der Ausschnitt, der ans Modell geht (Bildschirm-px); null in der Innenansicht */
+  let frameBox = $state<{ x: number; y: number; w: number; h: number; vis: { x: number; y: number; w: number; h: number }; ratio: string } | null>(null);
+  $effect(() => {
+    if (ws.interior) {
+      frameBox = null;
+      return;
+    }
+    void format;
+    let raf = 0;
+    const loop = () => {
+      if (ws.view) {
+        const { rect, vis, crop, aspectRatio } = captureFrame(ws.view);
+        const b = { x: rect.left + crop.x, y: rect.top + crop.y, w: crop.w, h: crop.h };
+        const v = { x: rect.left + vis.x, y: rect.top + vis.y, w: vis.w, h: vis.h };
+        const f = frameBox;
+        if (!f || f.ratio !== aspectRatio || Math.abs(f.x - b.x) + Math.abs(f.y - b.y) + Math.abs(f.w - b.w) + Math.abs(f.h - b.h) + Math.abs(f.vis.x - v.x) + Math.abs(f.vis.w - v.w) + Math.abs(f.vis.h - v.h) > 0.5)
+          frameBox = { ...b, vis: v, ratio: aspectRatio };
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    loop();
+    return () => cancelAnimationFrame(raf);
+  });
 
   /**
    * Eigenes Foto als Hintergrund (Dok. 117 §5.5): Foto halbdurchsichtig genau über dem Aufnahme-Ausschnitt; der Nutzer dreht die Kamera
@@ -960,18 +1008,7 @@
     backdrop = null;
   }
   $effect(() => {
-    if (!backdrop) return;
-    let raf = 0;
-    const loop = () => {
-      if (ws.view) {
-        const { rect, crop } = captureFrame(ws.view);
-        const b = { x: rect.left + crop.x, y: rect.top + crop.y, w: crop.w, h: crop.h };
-        if (!backdropBox || Math.abs(backdropBox.x - b.x) + Math.abs(backdropBox.y - b.y) + Math.abs(backdropBox.w - b.w) + Math.abs(backdropBox.h - b.h) > 0.5) backdropBox = b;
-      }
-      raf = requestAnimationFrame(loop);
-    };
-    loop();
-    return () => cancelAnimationFrame(raf);
+    backdropBox = backdrop && frameBox ? { x: frameBox.x, y: frameBox.y, w: frameBox.w, h: frameBox.h } : null;
   });
   /** Foto mittig auf width × height zuschneiden (wie object-fit: cover im Overlay), als JPEG-Base64 */
   function backdropData(width: number, height: number): string {
@@ -1189,6 +1226,18 @@
 
 <PanelHeader title={t('Render view')} beta />
 <div class="form">
+  {#if !ws.interior}
+    <Select
+      size="small"
+      label={t('Image format')}
+      stretch
+      bind:value={format}
+      options={[
+        { value: 'auto', label: `${t('Automatic')} · ${format === 'auto' && frameBox ? frameBox.ratio : t('fits the view')}` },
+        ...FORMAT_ORDER.map((r) => ({ value: r, label: t(FORMAT_LABEL[r], { ratio: r }) }))
+      ]}
+    />
+  {/if}
   <Select
     size="small"
     label={t('Style')}
@@ -1547,6 +1596,14 @@
       {/if}
     {/if}
   {/if}
+  {#if frameBox && !lightbox}
+    <!-- Bildrahmen: genau der Ausschnitt, der ans Modell geht; außen abgedunkelt (nur über der sichtbaren Ansicht, nicht über dem Panel) -->
+    <div use:portal class="render-frame-dim" style="left:{frameBox.vis.x}px;top:{frameBox.vis.y}px;width:{frameBox.vis.w}px;height:{frameBox.vis.h}px" aria-hidden="true">
+      <div class="render-frame" style="left:{frameBox.x - frameBox.vis.x}px;top:{frameBox.y - frameBox.vis.y}px;width:{frameBox.w}px;height:{frameBox.h}px">
+        <span class="render-frame-label">{frameBox.ratio}</span>
+      </div>
+    </div>
+  {/if}
   {#if backdrop && backdropBox}
     <div
       use:portal
@@ -1815,6 +1872,30 @@
 </Modal>
 
 <style>
+  .render-frame-dim {
+    position: fixed;
+    z-index: 4;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  .render-frame {
+    position: absolute;
+    outline: 1px solid rgba(255, 255, 255, 0.9);
+    box-shadow:
+      0 0 0 1px rgba(0, 0, 0, 0.35),
+      0 0 0 100vmax rgba(20, 24, 26, 0.38);
+  }
+  .render-frame-label {
+    position: absolute;
+    right: 6px;
+    top: 6px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: var(--p-schrift-12, 12px);
+    font-variant-numeric: tabular-nums;
+    color: #fff;
+    background: rgba(20, 24, 26, 0.55);
+  }
   .photo-overlay {
     position: fixed;
     z-index: 5;

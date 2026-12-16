@@ -3,5 +3,11 @@
  "Render again without the material map": "Opnieuw renderen zonder materiaalkaart",
  "Render again with the material map": "Opnieuw renderen met materiaalkaart",
  "Material map for the model": "Materiaalkaart voor het model",
- "Ground map for the surroundings": "Bodemkaart voor de omgeving"
+ "Ground map for the surroundings": "Bodemkaart voor de omgeving",
+ "Image format": "Beeldformaat",
+ "{ratio} landscape": "{ratio} liggend",
+ "{ratio} portrait": "{ratio} staand",
+ "{ratio} square": "{ratio} vierkant",
+ "{ratio} panorama": "{ratio} panorama",
+ "fits the view": "passend bij de weergave"
 }
