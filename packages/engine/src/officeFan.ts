@@ -64,7 +64,8 @@ export function officeFanLayouts(fan: FanDivision): Map<number, OfficeLayout> {
     for (const e of edges) {
       if (e.kind === 'innen') {
         const j = rings.findIndex((o, k) => k !== ui && o.some((q, i) => distPointSegment(mul(add(e.a, e.b), 0.5), q, o[(i + 1) % o.length]!) < 0.15));
-        if (j >= 0 && j < ui) continue;
+        // die Nachbareinheit mit kleinerer Nummer zeichnet sie; hier unsichtbar, damit der Raum der Einheit geschlossen ist
+        if (j >= 0 && j < ui) { walls.push({ a: rp(e.a), b: rp(e.b), t: 0, kind: 'virtuell' }); continue; }
       }
       walls.push({ a: rp(e.a), b: rp(e.b), t: e.kind === 'aussen' ? 0.4 : e.kind === 'kern' ? 0.25 : 0.2, kind: e.kind === 'innen' ? 'innen' : e.kind });
     }
