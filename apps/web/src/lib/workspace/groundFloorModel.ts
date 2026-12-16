@@ -8,7 +8,7 @@
 // Gewerbeeinheiten sind „Wohnungen“ des Modells (je Einheit mit ihrem WC), die Nebenräume samt Foyer eine gemeinsame. Gespeichert
 // wird die Bearbeitung unter der Abschnittsnummer EG_BLOCK + Abschnitt (floorplan_edits.block_index), getrennt vom Regelgeschoss.
 import { derivedKey } from './derivedKey';
-import type { FpDraw, FpModel, FpModelDoor, FpModelRoom, FpModelWall, FpModelWindow, FpUnit, FpVariant, PtM } from './floorPlanDto';
+import type { FpDraw, FpModel, FpModelDoor, FpModelOpening, FpModelRoom, FpModelWall, FpModelWindow, FpUnit, FpVariant, PtM } from './floorPlanDto';
 import { parseFpModel } from './floorPlanDto';
 import type { PlanOp } from './planEdit';
 import { faceSeed, graphAndFaces, type Face } from '../planGraph/faces';
@@ -378,8 +378,27 @@ function groundVariant(bl: GroundFloorPlan['blocks'][number], upper: FpVariant, 
   // sie, kommt sie in die längste gemeinsame Wand; Kerntüren in Nebenräume entfallen, wenn der Raum eine andere Tür hat
   const typeOf = (id?: string | null) => (id ? rooms.find((x) => x.id === id)?.type : undefined);
   const doorRooms = (d: FpModelDoor) => { const w = walls.find((x) => x.id === d.wallId); return [w?.roomLeft, w?.roomRight]; };
+  // Treppenraum und Eingangshalle als Raumverbund (Nutzer 16.12.2026: „Die Treppenhäuser müssen bei Wohngebäuden nicht von der
+  // Eingangshalle getrennt sein … das kann flächensparend sein“): leichte Wände zwischen Podest und Halle entfallen (offene Raumgrenze),
+  // Kernwände bleiben tragend und bekommen statt der Tür einen Durchgang über die ganze Länge bis auf je 25 cm Wandkopf
+  const openings: FpModelOpening[] = [];
+  const lf = (x: FpModelWall) => (typeOf(x.roomLeft) === 'LANDING' && typeOf(x.roomRight) === 'FOYER') || (typeOf(x.roomLeft) === 'FOYER' && typeOf(x.roomRight) === 'LANDING');
+  for (let i = 0; i < walls.length; i++) {
+    const w = walls[i]!;
+    if (w.thickness <= 0 || !lf(w)) continue;
+    const L = len(sub(w.b, w.a));
+    if (w.kind === 'kern') {
+      if (L < 1.25) continue;
+      for (const d of doors.filter((x) => x.wallId === w.id)) doors.splice(doors.indexOf(d), 1);
+      openings.push({ id: `o${openings.length + 1}`, wallId: w.id, t: r4(L / 2), width: r4(L - 0.5), rooms: [w.roomLeft ?? null, w.roomRight ?? null] });
+    } else {
+      for (const d of doors.filter((x) => x.wallId === w.id)) doors.splice(doors.indexOf(d), 1);
+      walls[i] = { ...w, kind: 'virtuell' };
+    }
+  }
   for (const land of rooms.filter((x) => x.type === 'LANDING')) {
-    const linked = doors.some((d) => { const [l, r] = doorRooms(d); return (l === land.id && typeOf(r) === 'FOYER') || (r === land.id && typeOf(l) === 'FOYER'); });
+    const linked = openings.some((o) => o.rooms.includes(land.id)) || walls.some((x) => x.kind === 'virtuell' && lf(x) && (x.roomLeft === land.id || x.roomRight === land.id)) ||
+      doors.some((d) => { const [l, r] = doorRooms(d); return (l === land.id && typeOf(r) === 'FOYER') || (r === land.id && typeOf(l) === 'FOYER'); });
     if (!linked) {
       const w = walls.filter((x) => x.thickness > 0 && ((x.roomLeft === land.id && typeOf(x.roomRight) === 'FOYER') || (x.roomRight === land.id && typeOf(x.roomLeft) === 'FOYER'))).map((x) => ({ x, L: len(sub(x.b, x.a)) })).sort((p, q) => q.L - p.L)[0];
       if (w && w.L >= 1.15) {
@@ -398,7 +417,7 @@ function groundVariant(bl: GroundFloorPlan['blocks'][number], upper: FpVariant, 
     }
   }
 
-  const model: FpModel = { frame, walls, doors, windows, openings: [], furniture: [], balconies: [], rooms, wallsFromModel: true };
+  const model: FpModel = { frame, walls, doors, windows, openings, furniture: [], balconies: [], rooms, wallsFromModel: true };
   // Einheiten der Variante (Namen und Flächen der Räume, Umriss aus den Räumen) – gelesen von Beschriftung, Flächen und Teilung
   const ring = (r: readonly Pt[]) => r.map((p) => { const q = B(p); return { x: Math.round(q.x * 1000) / 1000, y: Math.round(q.y * 1000) / 1000 }; });
   const units: FpUnit[] = [];
