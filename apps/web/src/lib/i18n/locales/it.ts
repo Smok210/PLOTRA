@@ -6026,5 +6026,9 @@ const dict: Record<string, string> = {
   "Behind it, free-standing corner buildings follow the street lines.": 'Dietro, edifici ad angolo isolati seguono gli allineamenti stradali.',
   "Urban design variant": 'Variante urbanistica',
   "Lays out the zone as an urban composition: perimeter block, corner buildings and courtyards along the streets. Each click shows the next composition.": 'Dispone la zona come composizione urbana: isolato a corte, edifici ad angolo e cortili lungo le strade. Ogni clic mostra la composizione successiva.',
+  "None selected: each click shows the next solution – urban ensembles and a single typology.": 'Senza selezione ogni clic mostra la soluzione successiva: insiemi urbani e una tipologia singola.',
+  "Composition {k} of {n}: urban ensemble.": 'Soluzione {k} di {n}: insieme urbano.',
+  "Composition {k} of {n}: single typology.": 'Soluzione {k} di {n}: tipologia singola.',
+  "Composition {k} of {n}: single typology (no ensemble fits here).": 'Soluzione {k} di {n}: tipologia singola (qui non entra nessun insieme).',
 };
 export default dict;

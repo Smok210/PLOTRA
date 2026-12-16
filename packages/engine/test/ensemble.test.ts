@@ -138,9 +138,10 @@ describe('Ensemble-Suche', () => {
 describe('Generator-Variante (ensembleVariant)', () => {
   const trapez = { id: 'z', type: 'zone', footprint: { type: 'polygon', polygon: [{ x: -60, y: -40 }, { x: 60, y: -40 }, { x: 35, y: 40 }, { x: -45, y: 40 }] }, transformation: { position: { x: 0, y: 0 }, rotation: 0 }, properties: { streetHalfWidths: [6, 0, 6, 0] } };
   const inputs = (v: number) => ({ setbackRules: { enabled: true, factor: 0.4, minDepth: 3 }, targetFloorAreaRatio: 1.6, averageNumberOfFloorsMin: 3, averageNumberOfFloorsMax: 7, ensembleVariant: v });
-  it('Variante 1 und 2: Gebäude mit Wohnungen, ohne Verstöße, Ziel auf 5 %, aneinanderstoßende Häuser als Komplex', async () => {
+  // Angebot 1 und 3 = Ensemble 1 und 2 (Dok. 125 Stufe 3: Angebot 2 ist die Einzeltypologie)
+  it('Ensemble 1 und 2: Gebäude mit Wohnungen, ohne Verstöße, Ziel auf 5 %, aneinanderstoßende Häuser als Komplex', async () => {
     const { generateOnParcel, buildingTotals } = await import('../src/index.js');
-    for (const v of [1, 2]) {
+    for (const v of [1, 3]) {
       const res = generateOnParcel({ generativeZone: trapez, inputs: inputs(v), plotraObjects: [], contextBuildings: [], seed: 0, variation: 0, deferGarage: true } as never);
       const bs = res.plotraObjects.filter((o: { type: string }) => o.type === 'building');
       // Variante 1 ist der offene Ring (ein U, 15.12.2026): stumpfe Innenecken sind nach HBO zulässig, die Prüfung verwarf ihn früher
@@ -166,8 +167,9 @@ describe('Ensemble mit Nutzung (Dok. 125 Stufe 2)', () => {
     return { res, bs, far: gfa / 7000 };
   };
   for (const [use, depths] of [['office', [13.5, 16.2, 18.9]], ['hotel', [16.5]], ['student', [15.5]]] as const)
-    it(`${use}: Varianten 1–3 rechtmäßig, mit Grundrissen, Tiefen der Nutzung`, async () => {
-      for (const v of [1, 2, 3]) {
+    it(`${use}: Ensembles 1–3 rechtmäßig, mit Grundrissen, Tiefen der Nutzung`, async () => {
+      // Angebote 1, 3, 4 = Ensemble 1–3 (Angebot 2 ist die Einzeltypologie)
+      for (const v of [1, 3, 4]) {
         const { res, bs, far } = await gen(use, v);
         expect(bs.length).toBeGreaterThan(0);
         expect(res.messages.some((m: { message: string }) => /still violate/.test(m.message))).toBe(false);
@@ -183,4 +185,32 @@ describe('Ensemble mit Nutzung (Dok. 125 Stufe 2)', () => {
     expect(USE_FACTORS.buero).toEqual({ B: 1.5, C: 0.25 });
     expect(USE_FACTORS.wohnen).toBeUndefined();
   });
+});
+
+// Dok. 125 Stufe 3: ohne Typologiewahl zeigt „Generieren“ der Reihe nach Ensemble 1, die Einzeltypologie, Ensemble 2, Ensemble 3
+describe('Angebot ohne Typologiewahl (Dok. 125 Stufe 3)', () => {
+  const zone = { id: 'z', type: 'zone', footprint: { type: 'polygon', polygon: [{ x: -50, y: -35 }, { x: 50, y: -35 }, { x: 50, y: 35 }, { x: -50, y: 35 }] }, transformation: { position: { x: 0, y: 0 }, rotation: 0 }, properties: { streets: [{ a: 0, half: 10 }] } };
+  const base = { setbackRules: { enabled: true, factor: 0.4, minDepth: 3 }, targetFloorAreaRatio: 1.6, averageNumberOfFloorsMin: 3, averageNumberOfFloorsMax: 7 };
+  const run = async (inputs: Record<string, unknown>) => {
+    const { generateOnParcel } = await import('../src/index.js');
+    const res = generateOnParcel({ generativeZone: zone, inputs, plotraObjects: [], contextBuildings: [], seed: 0, variation: 0, deferGarage: true } as never);
+    return { note: res.messages.map((m: { message: string }) => m.message).find((m: string) => /^Composition /.test(m)) ?? null, n: res.plotraObjects.filter((o: { type: string }) => o.type === 'building').length };
+  };
+  it('Reihenfolge Ensemble, Einzeltypologie, Ensemble, Ensemble, dann von vorn', async () => {
+    const notes = [];
+    for (const v of [1, 2, 3, 4, 5]) notes.push((await run({ ...base, ensembleVariant: v })).note);
+    expect(notes[0]).toMatch(/^Composition 1 of 4: urban ensemble/);
+    expect(notes[1]).toMatch(/^Composition 2 of 4: single typology/);
+    expect(notes[2]).toMatch(/^Composition 3 of 4: urban ensemble/);
+    expect(notes[3]).toMatch(/^Composition 4 of 4: urban ensemble/);
+    expect(notes[4]).toBe(notes[0]);
+  }, 120_000);
+  it('gewählte Typologie: bisherige Suche, kein Ensemble', async () => {
+    const r = await run({ ...base, slabBuildings: true, ensembleVariant: 1 });
+    expect(r.note).toBeNull();
+    expect(r.n).toBeGreaterThan(0);
+  }, 60_000);
+  it('ohne Angebotsnummer (andere Aufrufer): bisherige Suche', async () => {
+    expect((await run(base)).note).toBeNull();
+  }, 60_000);
 });

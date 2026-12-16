@@ -1810,8 +1810,25 @@ export class WorkspaceStore {
     return true;
   }
 
-  async generateOnParcel(zone: ZoneObject, inputs: GenerateOnParcelInputs, preset?: string): Promise<boolean> {
+  /**
+   * Angebot je Zone (Dok. 125 Stufe 3): ohne Typologiewahl zeigt jeder Klick die nächste Lösung – Ensemble 1, Einzeltypologie,
+   * Ensemble 2, Ensemble 3 (die Engine zählt die Plätze und fängt von vorn an). Neue Eingaben oder eine geänderte Zone beginnen bei 1.
+   */
+  private offers = new Map<string, { key: string; n: number }>();
+  private withOffer(zone: ZoneObject, inputs: GenerateOnParcelInputs): GenerateOnParcelInputs {
+    const pick = ['pointHouseBuildings', 'slabBuildings', 'lShapedBuildings', 'uShapedBuildings', 'oShapedBuildings', 'solitaireBuildings'] as const;
+    const i = inputs as GenerateOnParcelInputs & { targetNia?: number; targetGfa?: number; keepFloors?: boolean; ensembleVariant?: number };
+    if (i.ensembleVariant !== undefined || pick.some((k) => !!i[k]) || i.targetNia || i.targetGfa || i.keepFloors) return inputs;
+    const key = JSON.stringify([this.zonePolygon(zone), inputs]);
+    const prev = this.offers.get(zone.id);
+    const n = prev && prev.key === key ? prev.n + 1 : 1;
+    this.offers.set(zone.id, { key, n });
+    return { ...inputs, ensembleVariant: n } as GenerateOnParcelInputs;
+  }
+
+  async generateOnParcel(zone: ZoneObject, inputsIn: GenerateOnParcelInputs, preset?: string): Promise<boolean> {
     this.peekAlternative(null);
+    const inputs = this.withOffer(zone, inputsIn);
     this.computing = 'generate';
     const body = {
       generativeZone: zone,
@@ -2019,7 +2036,8 @@ export class WorkspaceStore {
   private async pickResult(zone: ZoneObject, request: GenRequest, form: string, serverFallback: boolean): Promise<ComputeResult | null> {
     const body = {
       generativeZone: zone,
-      inputs: request.inputs,
+      // die engere Wahl ist eine Anordnung der bisherigen Suche, kein Ensemble-Angebot (Dok. 125 Stufe 3)
+      inputs: { ...request.inputs, ensembleVariant: undefined },
       plotraObjects: persistable(this.objects),
       globalInputs: this.globalInputs,
       contextBuildings: request.contextBuildings,

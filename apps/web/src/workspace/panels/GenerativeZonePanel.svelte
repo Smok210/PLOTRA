@@ -332,16 +332,6 @@
     const snap = resolveTypology({ ...($state.snapshot(inputs) as GenerateOnParcelInputs), plannedParking: parkingMode !== 'courtyard', ...officeDepths(), ...useInput() });
     await ws.generateOnParcel(z, snap, presetTag);
   }
-  /** Städtebauliche Variante (Dok. 121 E4): Komposition aus der Ensemble-Suche, jeder Klick die nächste; Laufzeit nur auf Anfrage */
-  let ensembleNo = $state(0);
-  async function generateEnsemble() {
-    moreOpen = false;
-    const z = inputs.setbackRules?.enabled ? await ws.ensureStreetEdges(zone) : zone;
-    const snap = resolveTypology({ ...($state.snapshot(inputs) as GenerateOnParcelInputs), plannedParking: parkingMode !== 'courtyard', ...officeDepths() });
-    ensembleNo += 1;
-    await ws.generateOnParcel(z, { ...snap, ensembleVariant: ensembleNo }, presetTag);
-  }
-
   // ---------------- Hauptnutzung der Variante (Dok. 121 §5) ----------------
   const scenarioUse = $derived(ws.scenarioUse ?? null);
   /** Wohnen (oder eine eigene Nutzung ohne Profil): Wohnungsmix wie bisher; sonst Kennzahlen der Nutzung */
@@ -544,7 +534,7 @@
     />
     <!-- gewählte Bauformen stehen schon markiert in den Kacheln: keine Wiederholung als Text (Nutzer 30.11.) -->
     {#if shapeName || autoTypology || !TYPES.some(([k]) => !!inputs[k])}
-      <p class="hint">{shapeName ? shapeName : autoTypology ? typologyReason(inputs.targetFloorAreaRatio, t) : t('None selected lets PLOTRA mix shapes.')}</p>
+      <p class="hint">{shapeName ? shapeName : autoTypology ? typologyReason(inputs.targetFloorAreaRatio, t) : t('None selected: each click shows the next solution – urban ensembles and a single typology.')}</p>
     {/if}
   </div>
 
@@ -871,9 +861,6 @@
               </ul>
             </div>
           {/if}
-            {#if !locked}
-              <button type="button" class="text-link" disabled={busy || errors.length > 0 || !!unitError || area < 400} use:tooltip={{ text: t('Urban design variant'), description: t('Lays out the zone as an urban composition: perimeter block, corner buildings and courtyards along the streets. Each click shows the next composition.') }} onclick={generateEnsemble}>{t('Urban design variant')}{ensembleNo > 0 ? ` ${ensembleNo + 1}` : ''}</button>
-            {/if}
             {#if hasBuildings && !locked}
               <button type="button" class="text-link remove" onclick={() => { moreOpen = false; clearZone(); }}>{t('Remove buildings from zone')}</button>
             {/if}

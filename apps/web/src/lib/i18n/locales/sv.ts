@@ -6026,5 +6026,9 @@ const dict: Record<string, string> = {
   "Behind it, free-standing corner buildings follow the street lines.": 'Bakom följer fristående vinkelhus gatornas linjer.',
   "Urban design variant": 'Stadsbyggnadsvariant',
   "Lays out the zone as an urban composition: perimeter block, corner buildings and courtyards along the streets. Each click shows the next composition.": 'Ordnar zonen som en stadsbyggnadskomposition: kvartersrand, vinkelhus och gårdar längs gatorna. Varje klick visar nästa komposition.',
+  "None selected: each click shows the next solution – urban ensembles and a single typology.": 'Utan val visar varje klick nästa lösning – stadsbyggnadsensembler och en enskild typologi.',
+  "Composition {k} of {n}: urban ensemble.": 'Lösning {k} av {n}: stadsbyggnadsensemble.',
+  "Composition {k} of {n}: single typology.": 'Lösning {k} av {n}: enskild typologi.',
+  "Composition {k} of {n}: single typology (no ensemble fits here).": 'Lösning {k} av {n}: enskild typologi (ingen ensemble passar här).',
 };
 export default dict;

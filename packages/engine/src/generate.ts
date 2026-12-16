@@ -1303,12 +1303,27 @@ function generateZone(
   const fh = { first: inputs.firstFloorHeight, floor: inputs.floorHeight };
   // Bewertung mit den Gewichten der Nutzung (Dok. 125 Stufe 2: Büro/Handel ohne besonnte Mitte, mit Adresse an der Straße)
   const sited = <R>(fn: () => R): R => withSite(site, inputs.volumePriority, fh, fn, useOf(inputs.use)?.family);
-  // Variante (Dok. 121 E4): Ensemble-Suche nur auf Anfrage, die gewählte Komposition ersetzt die Anordnung der Zone
-  const variantNo = Math.max(0, Math.floor(inputs.ensembleVariant ?? 0));
+  // Angebot (Dok. 125 Stufe 3): ohne Typologiewahl ist `ensembleVariant` die Nummer der Lösung, die der Klick zeigt – Reihenfolge
+  // Ensemble 1, Einzeltypologie (bisherige Suche), Ensemble 2, Ensemble 3, dann von vorn. Mit gewählter Typologie, Solitär oder
+  // Raumprogramm (NUF-/BGF-Ziel, Geschosse halten) die bisherige Suche: Die Wahl des Nutzers gilt.
+  const offerNo = ensembleOffer(inputs);
+  let variantNo = 0;
+  let offerNote: string | null = null;
+  // vier feste Plätze; der Platz der Einzeltypologie rechnet keine Ensemble-Suche
+  const SLOTS = [0, 'mono', 1, 2] as const;
+  const slot = offerNo > 0 ? SLOTS[(offerNo - 1) % SLOTS.length]! : 'mono';
+  const ensembleRes = offerNo > 0 && slot !== 'mono' ? sited(() => ensembleOf(polyLocal, inputs, site, alignPolys, trees, existing)) : null;
+  if (offerNo > 0) {
+    const k = ((offerNo - 1) % SLOTS.length) + 1;
+    offerNote = `Composition ${k} of ${SLOTS.length}: ${slot === 'mono' ? 'single typology' : 'urban ensemble'}.`;
+    // Ensemble-Platz ohne eigene Komposition (weniger übernehmbare als Plätze): die Einzeltypologie, so benannt
+    if (slot !== 'mono' && slot < ensembleRes!.ensembles.filter(usableEnsemble).length) variantNo = slot + 1;
+    else if (slot !== 'mono') offerNote = MONO_NOTE(offerNote);
+  }
   if (variantNo > 0) {
-    const r = sited(() => ensembleOf(polyLocal, inputs, site, alignPolys, trees, existing));
+    const r = ensembleRes!;
     // höchstens ein Vieleck (Kopf, 15.12.2026): es entsteht wie im Kopfpfad als Solitär, der Rest des Ensembles dahinter
-    const usable = r.ensembles.filter((e) => e.houses.filter((h) => h.kind === 'polygon').length <= 1 && e.houses.every((h) => h.kind === 'polygon' || h.kind === 'point' || h.points.length >= 2));
+    const usable = r.ensembles.filter(usableEnsemble);
     // die gewählte Variante, sonst die nächste, deren Übernahme die Abstandsflächen einhält (höchstens drei Versuche)
     const violates = (z: ZoneResult) => z.messages.some((m) => /still violate the setback rules/.test(m.message));
     const nonRes = !!officeSpec(inputs.use) || !!lodgingSpec(inputs.use);
@@ -1320,7 +1335,7 @@ function generateZone(
       return f.some((x) => x.kind === 'route' || x.kind === 'stairs');
     };
     // Ersatz zuerst aus den nicht angebotenen Ensembles (4., 5.), damit keine Variante die einer anderen wiederholt
-    const shown = Math.min(ENSEMBLE_SHOWN, usable.length);
+    const shown = Math.max(1, Math.min(ENSEMBLE_SHOWN, usable.length));
     const first = (variantNo - 1) % shown;
     const order = [first, ...usable.map((_, i) => i).filter((i) => i >= shown), ...Array.from({ length: shown - 1 }, (_, k) => (first + 1 + k) % shown)];
     const T = inputs.targetFloorAreaRatio * polygonArea(polyLocal);
@@ -1346,7 +1361,7 @@ function generateZone(
       // zwei Geschosse, die die übrigen Häuser nicht auffangen: trapez-tief V3 1,40); sonst das nächste, am Ende das beste
       // Büro, Hotel, Wohnheim (Dok. 125 Stufe 2): auch jedes Haus mit Grundriss der Nutzung und ohne Befund zu Rettungsweg/Treppe
       const gap = violates(out) || unplanned(out) ? Infinity : T > 0 ? Math.max(0, 1 - gfaOf(out) / T) : 0;
-      if (gap <= 0.05) return out;
+      if (gap <= 0.05) return noted(out, offerNote);
       if (!fallback || gap < fbGap) { fallback = out; fbGap = gap; }
     }
     // keine Komposition auf 5 % am Ziel: die beste übernehmbare gegen die bisherige Suche (halbrund Hotel V3: 1,40 gegen 1,57);
@@ -1354,14 +1369,37 @@ function generateZone(
     if (fallback && fbGap < Infinity) {
       const res = sited(() => generateZoneDepths(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees, site));
       const resGap = violates(res) || !res.objects.some((o) => o.type === 'building') ? Infinity : T > 0 ? Math.max(0, 1 - gfaOf(res) / T) : 0;
-      return resGap < fbGap ? res : fallback;
+      return resGap < fbGap ? noted(res, offerNote && MONO_NOTE(offerNote)) : noted(fallback, offerNote);
     }
   }
-  const ens = ensembleSink ? sited(() => ensembleOf(polyLocal, inputs, site, alignPolys, trees, existing)) : null;
+  const ens = ensembleSink ? (ensembleRes ?? sited(() => ensembleOf(polyLocal, inputs, site, alignPolys, trees, existing))) : null;
   const res = sited(() => generateZoneDepths(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees, site));
   // Prüflauf: die Wahl der bisherigen Suche mit derselben Bewertung wie die Ensembles (Eichung, Dok. 121 §11.15)
   if (ensembleSink && ens) ensembleSink(polyLocal, ens, sited(() => scoreZoneResult(res, frame, inputs, inputs.targetFloorAreaRatio * polygonArea(cleanPolygon(ensureCCW(polyLocal))))));
-  return res;
+  // im Ensemble-Platz ohne übernehmbare Komposition: die bisherige Suche, so benannt
+  return noted(res, offerNote && (variantNo > 0 ? MONO_NOTE(offerNote) : offerNote));
+}
+
+/** Meldung des Angebots vor die Meldungen der Zone */
+function noted(z: ZoneResult, note: string | null): ZoneResult {
+  return note ? { ...z, messages: [{ message: note }, ...z.messages] } : z;
+}
+/** Ensemble-Platz, aber keine Komposition übernehmbar: die Lösung ist die Einzeltypologie */
+const MONO_NOTE = (note: string) => note.replace('urban ensemble', 'single typology (no ensemble fits here)');
+
+/**
+ * Nummer der angebotenen Lösung (Dok. 125 Stufe 3), 0 = bisherige Suche: nur ohne Typologiewahl (keine der fünf Bauformen, kein
+ * Solitär) und ohne Raumprogramm-Ziel
+ */
+function ensembleOffer(inputs: GenerateOnParcelInputs): number {
+  const n = Math.max(0, Math.floor(inputs.ensembleVariant ?? 0));
+  if (!n || inputs.solitaireBuildings || inputs.targetNia || inputs.targetGfa || inputs.keepFloors) return 0;
+  return allowedShapes(inputs).noneSelected ? n : 0;
+}
+
+/** übernehmbar: höchstens ein Vieleck (Kopf, als Solitär gebaut), alle übrigen Häuser mit Mittellinie */
+function usableEnsemble(e: Ensemble): boolean {
+  return e.houses.filter((h) => h.kind === 'polygon').length <= 1 && e.houses.every((h) => h.kind === 'polygon' || h.kind === 'point' || h.points.length >= 2);
 }
 
 /** Büro (wt/nutzungen): dieselbe Zone in mehreren Bürotiefen; sonst eine Rechnung (Dok. 125 Stufe 1: unter dem Grundstückskontext) */

@@ -180,6 +180,10 @@ export function t(src: string, params?: Record<string, string | number>): string
  * (the numbers are re-inserted).
  */
 const SERVER_PATTERNS: [RegExp, string, string[]][] = [
+  // Angebot ohne Typologiewahl (Dok. 125 Stufe 3)
+  [/^Composition (\d+) of (\d+): urban ensemble\.$/, 'Composition {k} of {n}: urban ensemble.', ['k', 'n']],
+  [/^Composition (\d+) of (\d+): single typology\.$/, 'Composition {k} of {n}: single typology.', ['k', 'n']],
+  [/^Composition (\d+) of (\d+): single typology \(no ensemble fits here\)\.$/, 'Composition {k} of {n}: single typology (no ensemble fits here).', ['k', 'n']],
   // Hallen-Generator (Dok. 121 N7): Zahlen ohne Tausenderzeichen, werden im Format der Sprache eingesetzt (HALL_NUMBERS)
   [/^Data center: (\d+(?:\.\d+)?) MW IT, (\d+(?:\.\d+)?) racks, (\d+(?:\.\d+)?) storeys, (\d+(?:\.\d+)?) emergency generators\.$/, 'Data center: {mw} MW IT, {r} racks, {f} storeys, {g} emergency generators.', ['mw', 'r', 'f', 'g']],
   [/^Retail store: (\d+(?:\.\d+)?) m² sales area, (\d+(?:\.\d+)?) parking spaces in front\.$/, 'Retail store: {a} m² sales area, {n} parking spaces in front.', ['a', 'n']],
