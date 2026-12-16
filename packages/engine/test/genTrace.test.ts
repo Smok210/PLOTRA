@@ -70,3 +70,20 @@ describe('Höhenstaffel ohne Mehrfläche', () => {
     expect(gfa).toBeLessThanOrEqual(Math.max(1.03 * T, searched) + 1);
   });
 });
+
+// Nutzer 16.12.2026: auch das Ensemble-Angebot zeigt vor dem Ergebnis die geprüften Figuren (nicht nur das Ergebnis)
+describe('Suchspur der Ensemble-Angebote', () => {
+  it('Angebot 1 und 3: viele geprüfte Ensembles, genau eines gewählt, zuletzt', async () => {
+    const { generateOnParcel } = await import('../src/generate.js');
+    const zone = { id: 'z', type: 'zone', footprint: { type: 'polygon', polygon: [{ x: -50, y: -35 }, { x: 50, y: -35 }, { x: 50, y: 35 }, { x: -50, y: 35 }] }, transformation: { position: { x: 0, y: 0 }, rotation: 0 }, properties: { streets: [{ a: 0, half: 10 }] } };
+    for (const v of [1, 3]) {
+      const res = generateOnParcel({ generativeZone: zone, inputs: { setbackRules: { enabled: true, factor: 0.4, minDepth: 3 }, targetFloorAreaRatio: 1.6, averageNumberOfFloorsMin: 3, averageNumberOfFloorsMax: 7, ensembleVariant: v }, plotraObjects: [], contextBuildings: [], seed: 0, variation: 0, deferGarage: true, trace: true } as never);
+      expect(res.messages.some((m) => /urban ensemble/.test(m.message)), `Angebot ${v}`).toBe(true);
+      expect(res.trace?.length).toBe(1);
+      const e = res.trace![0]!.entries;
+      expect(e.length).toBeGreaterThan(10);
+      expect(e.filter((x) => x.chosen).length).toBe(1);
+      expect(e[e.length - 1]!.chosen).toBe(true);
+    }
+  }, 120_000);
+});

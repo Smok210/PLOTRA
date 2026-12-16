@@ -99,6 +99,8 @@ export interface EnsembleOptions {
 export interface EnsembleResult {
   roles: Role[];
   ensembles: Ensemble[];
+  /** alle fertig bewerteten Ensembles (verschiedene Figuren, nach Bewertung); `cut` = mehr als PICK_SLACK hinter dem besten (Suchspur) */
+  tried?: { e: Ensemble; cut: boolean }[];
   stats: { states: number; candidates: number; ms: number; levels: number[] };
 }
 
@@ -2758,6 +2760,7 @@ export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): 
   const near = (e: Ensemble) => (Math.abs(e.gfa / inp.target - 1) <= 0.05 ? 0 : 1);
   const rest = ensembles.slice(1).sort((a, b) => near(a) - near(b) || a.score - b.score);
   ensembles.splice(1, rest.length, ...rest);
-  return { roles, ensembles, stats: { states, candidates: cands, ms: performance.now() - t0, levels } };
+  const tried = unique.slice(0, 160).map((e) => ({ e, cut: e.score > best + PICK_SLACK }));
+  return { roles, ensembles, tried, stats: { states, candidates: cands, ms: performance.now() - t0, levels } };
 }
 

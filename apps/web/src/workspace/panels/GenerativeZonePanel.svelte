@@ -338,11 +338,13 @@
   const residential = $derived(!scenarioUse || scenarioUse === 'apartments' || !useOf(scenarioUse));
   const useOptions = $derived(ws.buildingFunctions.filter((f) => f.catalog || f.id === 'apartments').map((f) => ({ value: f.id as string | null, label: t(f.name) })));
   /** Generator-Eingabe `use`: nur bei einer anderen Nutzung als Wohnen */
+  // ausdrücklich undefined statt weglassen: gespeicherte Eingaben eines früheren Laufs (z. B. use 'hotel', useMix mit Büro) würden
+  // sonst bleiben – Wohnen ohne zweite Nutzung erzeugte dann weiter Bürohäuser (16.12.2026)
   const useInput = (): { use?: string; useMix?: { use: string; share: number }[] } => ({
-    ...(scenarioUse && scenarioUse !== 'apartments' ? { use: scenarioUse } : {}),
+    use: scenarioUse && scenarioUse !== 'apartments' ? scenarioUse : undefined,
     // Nutzungsmix (Dok. 125 Stufe 4): zweite Nutzung mit Anteil an der BGF; die Engine vergibt je Haus eine Nutzung (Büro und Hotel
     // an die Straße, Wohnen an den Hof)
-    ...(mixUse ? { useMix: [{ use: scenarioUse ?? 'apartments', share: 100 - mixShare }, { use: mixUse, share: mixShare }] } : {}),
+    useMix: mixUse ? [{ use: scenarioUse ?? 'apartments', share: 100 - mixShare }, { use: mixUse, share: mixShare }] : undefined,
   });
   /** zweite Nutzung: nur Nutzungen mit Grundrissen in Häusern (keine Hallen), nicht die Hauptnutzung */
   const HALL_USES = new Set(['datacenter', 'logistics', 'production', 'retail']);

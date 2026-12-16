@@ -1171,6 +1171,27 @@ function allowedShapes(inputs: GenerateOnParcelInputs): { allowed: Set<Shape>; n
 }
 
 /** Spur einer Zone in Szenariokoordinaten: höchstens ~120 Anordnungen (alle der engeren Wahl, der Rest gleichmäßig verteilt) */
+/** Suchspur eines Ensemble-Angebots: die geprüften Ensembles (Körper als Grundflächen), zuletzt das übernommene */
+function ensembleTrace(r: EnsembleResult, chosen: Ensemble, failed: Set<Ensemble>, frame: ZoneFrame, inputs: GenerateOnParcelInputs, zoneArea: number): GenTrace {
+  const toWorld = toWorldFn(frame);
+  const r1 = (n: number) => Math.round(n * 10) / 10 + 0;
+  const entry = (e: Ensemble, violations: number, isChosen: boolean, i: number): GenTraceEntry => ({
+    buildings: e.houses.map((h) => ({ quads: h.bars.map((q) => q.map((pt) => { const w = toWorld(pt); return { x: r1(w.x), y: r1(w.y) }; })), height: r1(heightOf(h.floors, inputs)), floors: h.floors })),
+    gfa: Math.round(e.gfa) + 0,
+    footprint: Math.round(e.houses.reduce((a, h) => a + h.area, 0)) + 0,
+    violations,
+    score: Math.round(e.score * 1000) / 1000 + 0,
+    form: `ensemble-${i}`,
+    shapes: [...new Set(e.houses.map((h) => h.kind))],
+    ...(isChosen ? { chosen: true } : {}),
+  });
+  const tried = (r.tried ?? r.ensembles.map((e) => ({ e, cut: false }))).filter((x) => x.e !== chosen);
+  // schlechtere zuerst, die besten zuletzt (die Suche „läuft auf das Ergebnis zu“)
+  const entries = tried.slice(0, 119).reverse().map((x, i) => entry(x.e, failed.has(x.e) ? 1 : x.cut ? -1 : 0, false, i));
+  entries.push(entry(chosen, 0, true, entries.length));
+  return { zoneArea: Math.round(zoneArea), tested: Math.max(entries.length, r.stats.states), entries };
+}
+
 function traceOf(sink: NonNullable<typeof traceSink>, chosen: ScoredLayout, frame: ZoneFrame, inputs: GenerateOnParcelInputs, zoneArea: number): GenTrace {
   const toWorld = toWorldFn(frame);
   // + 0: kein −0 (JSON macht daraus 0)
@@ -1403,6 +1424,9 @@ function generateZoneBase(
     if (slot !== 'mono' && slot < ensembleRes!.ensembles.filter(usableEnsemble).length) variantNo = slot + 1;
     else if (slot !== 'mono') offerNote = MONO_NOTE(offerNote);
   }
+  // Spuren der verworfenen Ensemble-Übernahmen gehören nicht in die Suchspur der Einzeltypologie
+  const traceAt = traceOut?.length ?? 0;
+  const dropTraces = () => traceOut?.splice(traceAt);
   if (variantNo > 0) {
     const r = ensembleRes!;
     // höchstens ein Vieleck (Kopf, 15.12.2026): es entsteht wie im Kopfpfad als Solitär, der Rest des Ensembles dahinter
@@ -1429,7 +1453,15 @@ function generateZoneBase(
     const T = inputs.targetFloorAreaRatio * polygonArea(polyLocal);
     const gfaOf = (z: ZoneResult) => z.objects.reduce((s, o) => s + (o.type === 'building' ? (buildingTotals(o as Building).gfa ?? 0) : 0), 0);
     let fallback: ZoneResult | null = null;
+    let fallbackPick: Ensemble | null = null;
     let fbGap = Infinity;
+    // Suchspur (Nutzer 16.12.2026): die geprüften Ensembles werden wie die Anordnungen der Einzeltypologie vor dem Ergebnis gezeigt –
+    // übernommen grün, beim Übernehmen verworfen orange, nach der Bewertung aussortiert grau
+    const failed = new Set<Ensemble>();
+    const withTrace = (out: ZoneResult, chosen: Ensemble): ZoneResult => {
+      if (traceOut) traceOut.splice(traceAt, traceOut.length - traceAt, ensembleTrace(r, chosen, failed, frame, inputs, polygonArea(polyLocal)));
+      return out;
+    };
     for (let j = 0; j < Math.min(3, order.length); j++) {
       const pick = usable[order[j]];
       let out: ZoneResult | null = null;
@@ -1449,17 +1481,22 @@ function generateZoneBase(
       // zwei Geschosse, die die übrigen Häuser nicht auffangen: trapez-tief V3 1,40); sonst das nächste, am Ende das beste
       // Büro, Hotel, Wohnheim (Dok. 125 Stufe 2): auch jedes Haus mit Grundriss der Nutzung und ohne Befund zu Rettungsweg/Treppe
       const gap = violates(out) || unplanned(out) ? Infinity : T > 0 ? Math.max(0, 1 - gfaOf(out) / T) : 0;
-      if (gap <= 0.05) return noted(out, offerNote);
-      if (!fallback || gap < fbGap) { fallback = out; fbGap = gap; }
+      if (gap <= 0.05) return noted(withTrace(out, pick), offerNote);
+      failed.add(pick);
+      if (!fallback || gap < fbGap) { fallback = out; fbGap = gap; fallbackPick = pick; }
     }
     // keine Komposition auf 5 % am Ziel: die beste übernehmbare gegen die bisherige Suche (halbrund Hotel V3: 1,40 gegen 1,57);
     // nie eine mit Verstoß (baulücke Büro: GFZ 1,79 mit Verstoß)
     if (fallback && fbGap < Infinity) {
+      dropTraces();
       const res = sited(() => generateZoneDepths(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees, site));
       const resGap = violates(res) || !res.objects.some((o) => o.type === 'building') ? Infinity : T > 0 ? Math.max(0, 1 - gfaOf(res) / T) : 0;
-      return resGap < fbGap ? noted(res, offerNote && MONO_NOTE(offerNote)) : noted(fallback, offerNote);
+      if (resGap < fbGap) return noted(res, offerNote && MONO_NOTE(offerNote));
+      failed.delete(fallbackPick!);
+      return noted(withTrace(fallback, fallbackPick!), offerNote);
     }
   }
+  dropTraces();
   const ens = ensembleSink ? (ensembleRes ?? sited(() => ensembleOf(polyLocal, inputs, site, alignPolys, trees, existing))) : null;
   const res = sited(() => generateZoneDepths(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees, site));
   // Prüflauf: die Wahl der bisherigen Suche mit derselben Bewertung wie die Ensembles (Eichung, Dok. 121 §11.15)
