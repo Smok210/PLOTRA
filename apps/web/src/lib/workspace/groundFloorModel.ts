@@ -458,10 +458,13 @@ function groundVariant(bl: GroundFloorPlan['blocks'][number], upper: FpVariant, 
   for (const sh of drw.core.filter((x) => x.k === 'poly' && x.s === 'shaft' && x.p.length >= 3 && x.p.every((p) => inBlock(p)))) {
     const ring = sh.p.map((q) => M([q.x, q.y]));
     const ccw = ring.reduce((t, p, i) => { const q = ring[(i + 1) % ring.length]!; return t + p[0] * q[1] - q[0] * p[1]; }, 0) > 0;
+    // je Kante: Lage der Schachtwand (Mitte c, Stärke T, nach außen gemessen), freie Abschnitte
+    const plan: { a: Pt; u: Pt; n: Pt; L: number; T: number; c: number; free: [number, number][] }[] = [];
     for (let i = 0; i < ring.length; i++) {
       const a = ring[i]!, b = ring[(i + 1) % ring.length]!, d = sub(b, a), L = len(d);
-      if (L < 0.2) continue;
-      const u: Pt = [d[0] / L, d[1] / L];
+      const u: Pt = L > 1e-9 ? [d[0] / L, d[1] / L] : [1, 0];
+      const n: Pt = ccw ? [u[1], -u[0]] : [-u[1], u[0]];
+      if (L < 0.2) { plan.push({ a, u, n, L, T: SHAFT_WALL_M, c: SHAFT_WALL_M / 2, free: [] }); continue; }
       // abgedeckte Abschnitte der Kante (Wand parallel, Kante in ihrer Stärke)
       const cov: [number, number][] = [];
       for (const o of walls) {
@@ -479,15 +482,36 @@ function groundVariant(bl: GroundFloorPlan['blocks'][number], upper: FpVariant, 
       let t0 = 0;
       for (const [lo, hi] of cov) { if (lo > t0) free.push([t0, lo]); t0 = Math.max(t0, hi); }
       if (t0 < L) free.push([t0, L]);
-      // außen: Normale weg vom Schacht
-      const n: Pt = ccw ? [u[1], -u[0]] : [-u[1], u[0]];
-      const off = SHAFT_WALL_M / 2;
+      // Außenseite in der Flucht einer Wand, die die Kante fortsetzt (Aufzugs-/Kernwand daneben): Schachtwand so dick, dass ihre
+      // Außenfläche bündig weiterläuft (Nutzer 16.12.2026: „auch hier den Versatz in der Wand vermeiden“)
+      let T = SHAFT_WALL_M, c = SHAFT_WALL_M / 2;
+      for (const o of walls) {
+        if (!(o.thickness > 0) || o.kind === 'virtuell') continue;
+        const od = sub(o.b, o.a), oL = len(od);
+        if (oL < 0.3 || Math.abs(cross(u, od)) / oL > 0.05) continue;
+        const sN = (o.a[0] - a[0]) * n[0] + (o.a[1] - a[1]) * n[1];
+        const face = sN + o.thickness / 2;
+        if (face < -0.03 || face > 0.32 || sN - o.thickness / 2 > 0.02) continue;
+        const ta = (o.a[0] - a[0]) * u[0] + (o.a[1] - a[1]) * u[1], tb = (o.b[0] - a[0]) * u[0] + (o.b[1] - a[1]) * u[1];
+        const w0 = Math.min(ta, tb), w1 = Math.max(ta, tb);
+        // setzt die Kante fort: endet an einem Kantenende (± Wandstärke) und liegt sonst außerhalb
+        const cont = (Math.abs(w1) < 0.3 && w0 < -0.2) || (Math.abs(w0 - L) < 0.3 && w1 > L + 0.2);
+        if (!cont) continue;
+        // Außenfläche der Nachbarwand liegt auf der Kante: Schachtwand nach innen; sonst nach außen, bis zu ihrer Außenfläche
+        if (face < 0.08) { T = SHAFT_WALL_M; c = face - T / 2; } else { T = Math.max(SHAFT_WALL_M, face); c = face - T / 2; }
+        break;
+      }
+      plan.push({ a, u, n, L, T, c, free });
+    }
+    for (let i = 0; i < plan.length; i++) {
+      const { a, u, n, L, T, c: off, free } = plan[i]!;
+      // Ecken: bis an die Außenfläche der Nachbarkante verlängert, wo die Kante frei an einer Ecke endet
+      const prev = plan[(i - 1 + plan.length) % plan.length]!, next = plan[(i + 1) % plan.length]!;
       for (const [lo, hi] of free) {
         if (hi - lo < 0.15) continue;
-        // Ecken: um die halbe Stärke verlängert, wo die Kante frei an einer Ecke endet
-        const l2 = lo < 0.01 ? -off : lo, h2 = hi > L - 0.01 ? L + off : hi;
+        const l2 = lo < 0.01 ? -(prev.c + prev.T / 2) : lo, h2 = hi > L - 0.01 ? L + next.c + next.T / 2 : hi;
         const pa: Pt = [a[0] + u[0] * l2 + n[0] * off, a[1] + u[1] * l2 + n[1] * off], pb: Pt = [a[0] + u[0] * h2 + n[0] * off, a[1] + u[1] * h2 + n[1] * off];
-        walls.push({ id: `s${++sid}`, a: rp(pa), b: rp(pb), thickness: SHAFT_WALL_M, kind: 'kern', tragend: false });
+        walls.push({ id: `s${++sid}`, a: rp(pa), b: rp(pb), thickness: Math.round(T * 1000) / 1000, kind: 'kern', tragend: false });
       }
     }
   }
