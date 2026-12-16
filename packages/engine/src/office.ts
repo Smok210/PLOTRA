@@ -82,8 +82,12 @@ export function officeZones(y0: number, y1: number, einbund = 0, open = false): 
       zones: [z(y0, y0 + fz, 'Work'), z(y0 + fz, y0 + fz + c, 'Corridor'), z(y0 + fz + c, y1 - fz - c, 'Middle'), z(y1 - fz - c, y1 - fz, 'Corridor'), z(y1 - fz, y1, 'Work')],
     };
   }
-  // Open Space: Fassadenzonen bis 7,50 m Tiefe, Mittelzone für Besprechung, Teeküche, WC
-  const fz = Math.min(7.5, (D - 3) / 2);
+  // Open Space: Fassadenzonen bis 7,50 m Tiefe, Mittelzone für Besprechung, Teeküche, WC. Die Mittelzone ist mindestens 4 Achsen
+  // (5,40 m) breit, damit der Kern ganz innen liegt und die Fassade ringsum durchgehend verglast bleibt (Nutzer 16.12.2026: „Variante
+  // mit Kern in der Mitte“); vorher 3 m – der Kern rückte als Bucht an die Fassade
+  const g = 1.35;
+  // nur wenn die Fassadenzonen dabei ≥ 4 Achsen tief bleiben (flache Läden ab 9 m behalten die schmale Mittelzone)
+  const fz = (D - 4 * g) / 2 >= 4 * g - 1e-6 ? Math.min(7.5, (D - 4 * g) / 2) : Math.min(7.5, (D - 3) / 2);
   return { form, zones: [z(y0, y0 + fz, 'Work'), z(y0 + fz, y1 - fz, 'Middle'), z(y1 - fz, y1, 'Work')] };
 }
 

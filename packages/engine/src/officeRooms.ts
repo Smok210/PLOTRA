@@ -2623,7 +2623,9 @@ export function columnsOutOfCorridors(columns: readonly V[][], rooms: readonly O
  * bleiben, ebenso Rauchschutztüren.
  */
 export function openPlanWalls(lay: OfficeLayout): void {
-  const open = (r: OfficeRoom | undefined) => !!r && (r.kind === 'open' || r.kind === 'corridor');
+  // durchlässige Mittelzone (Nutzer 16.12.2026): Teeküche, Kopie und Kombizone ohne Wand zum Open Space – geschlossen bleiben Kern,
+  // WC-Anlage, Besprechung, Lager
+  const open = (r: OfficeRoom | undefined) => !!r && (r.kind === 'open' || r.kind === 'corridor' || r.kind === 'kitchen' || r.kind === 'copy' || r.kind === 'kombi');
   const roomAt = (p: V) => lay.rooms.find((r) => pointInRing(p, r.ring));
   for (const w of lay.walls) {
     if (w.kind !== 'innen') continue;
@@ -2632,7 +2634,8 @@ export function openPlanWalls(lay: OfficeLayout): void {
     const n = { x: (-d.y / L) * (w.t / 2 + 0.2), y: (d.x / L) * (w.t / 2 + 0.2) };
     // an mehreren Stellen prüfen: die Wand kann an zwei Räume je Seite grenzen
     const sides = [0.2, 0.5, 0.8].map((t) => { const p = add(w.a, mul(d, t)); return [roomAt(add(p, n)), roomAt(sub(p, n))] as const; });
-    const ok = sides.every(([A, B]) => open(A) && open(B) && A!.unit === B!.unit && (A!.kind === 'open' || B!.kind === 'open'));
+    const perm = (r: OfficeRoom) => r.kind === 'kitchen' || r.kind === 'copy' || r.kind === 'kombi';
+    const ok = sides.every(([A, B]) => open(A) && open(B) && A!.unit === B!.unit && (A!.kind === 'open' || B!.kind === 'open' || (perm(A!) && perm(B!))));
     if (!ok || lay.doors.some((x) => x.smoke && segDistance(x.at, w.a, w.b) < 0.15)) continue;
     // die Türen bleiben als Durchgänge in den Daten (Erreichbarkeit); gezeichnet wird eine Tür nur in einer festen Wand
     w.kind = 'virtuell';
