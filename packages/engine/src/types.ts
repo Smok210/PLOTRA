@@ -420,6 +420,11 @@ export interface GenerateOnParcelInputs {
   groundFloorUse?: GroundFloorUse;
   /** Hauptnutzung des Szenarios (Dok. 121, uses.ts): ersetzt Wohnen in den Obergeschossen (und im EG, wenn dort Wohnen gälte) */
   use?: string;
+  /**
+   * Nutzungsmix der Zone (Dok. 125 Stufe 4): Nutzungen mit Anteil an der BGF (beliebige Einheit, normiert); ab zwei Nutzungen
+   * bekommt jedes Haus eine Nutzung nach Mix und Straßenlage (useMix.ts). Hallen mischen sich nicht.
+   */
+  useMix?: { use: string; share: number }[];
   /** Hallen-Nutzungen (Dok. 121 N7, halls.ts): Leitgröße und Optionen des Hallen-Generators (Rechenzentrum, Logistik, Produktion, Fachmarkt) */
   hall?: import('./halls.js').HallInputs;
   /** BGF-Ziel (m²) statt GFZ (Dok. 121 N5, Volumenvorschlag aus dem Raumprogramm): mehrere Läufe mit nachgeregelter GFZ */

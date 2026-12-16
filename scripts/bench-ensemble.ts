@@ -88,6 +88,42 @@ if (clicks) {
   console.log(`Mittel je Klick: ${tot.map((t) => Math.round(t / runs.length)).join(' / ')} ms`);
   process.exit(0);
 }
+// Nutzungsmix (Dok. 125 Stufe 4): MIX=office:40 → Wohnen 60 %, Büro 40 %; VARIANT = Angebotsplatz
+if (process.env.MIX) {
+  const [mu, ms] = process.env.MIX.split(':');
+  const share = Number(ms ?? 40);
+  const mixV = Number(process.env.VARIANT ?? 1);
+  const U = await import('../packages/engine/src/uses.js');
+  let bad = 0;
+  for (const c of runs) {
+    if (only && c.name !== only) continue;
+    const t0 = performance.now();
+    const mixIn = { use: undefined, useMix: [{ use: 'apartments', share: 100 - share }, { use: mu, share }], ensembleVariant: mixV };
+    const req = c.req ? { ...c.req, inputs: { ...c.req.inputs, ...mixIn } } : { generativeZone: c.zone, inputs: { ...inputs, ...mixIn }, plotraObjects: [], contextBuildings: c.ctx, seed: 0, variation: 0, deferGarage: true };
+    const res = eng.generateOnParcel(req);
+    const ms2 = performance.now() - t0;
+    const bs = res.plotraObjects.filter((o: any) => o.type === 'building');
+    const zp: P[] = c.zone.footprint.polygon;
+    const area = Math.abs(zp.reduce((s2, p, i, a) => s2 + p.x * a[(i + 1) % a.length].y - a[(i + 1) % a.length].x * p.y, 0) / 2);
+    const gfa = bs.reduce((s2: number, b: any) => s2 + (eng.buildingTotals(b).gfa ?? 0), 0);
+    const viol = res.messages.some((m: any) => /still violate the setback rules/.test(m.message));
+    const w = new Map<string, number>();
+    for (const b of bs) for (const u of U.floorUsesOf(b)) if (u.floor > 0) w.set(u.use, (w.get(u.use) ?? 0) + u.weight);
+    const tot = [...w.values()].reduce((a, x) => a + x, 0) || 1;
+    const sh = Math.round(((w.get(mu) ?? 0) / tot) * 100);
+    const has = (b: any, f: (fn: string) => boolean) => U.floorUsesOf(b).some((u: any) => f(u.use));
+    const off = bs.filter((b: any) => has(b, (fn) => fn === 'office'));
+    const lod = bs.filter((b: any) => has(b, (fn) => fn === 'hotel' || fn === 'student'));
+    const routes = [...(off.length ? U.officeFindings(off) : []), ...(lod.length ? U.lodgingFindings(lod) : [])].filter((f: any) => f.kind === 'route' || f.kind === 'stairs').length;
+    const undet = bs.filter((b: any) => b.footprint.type === 'polyline' && b.detailing.type !== 'detailed').length;
+    const note = (res.messages.find((m: any) => /^Composition/.test(m.message))?.message ?? '').replace(/^Composition (\d) of 4: /, 'P$1 ').replace(/\.$/, '');
+    if (viol || undet || routes || Math.abs(sh - share) > 10 || Math.abs(gfa / area - 1.6) > 0.08) bad++;
+    if (process.env.DETAIL) for (const b of bs) { const by: Record<string, number> = {}; for (const u of U.floorUsesOf(b)) by[u.use] = (by[u.use] ?? 0) + Math.round(u.weight); console.log('   ', b.footprint.type, b.detailing.type, (b.detailing.blocks ?? []).length, JSON.stringify(by)); }
+    console.log(`${c.name.padEnd(22)} GFZ ${(gfa / area).toFixed(2)} ${viol ? 'VERSTOSS' : 'ok'} Häuser ${bs.length} ${mu} ${sh} % ohne Grundriss ${undet} Wege ${routes} ${note} ${Math.round(ms2)} ms`);
+  }
+  console.log(`auffällig: ${bad}`);
+  process.exit(0);
+}
 for (const c of runs) {
   if (only && c.name !== only) continue;
   if (useRun && useMods) {

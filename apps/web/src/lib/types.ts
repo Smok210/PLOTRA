@@ -581,6 +581,12 @@ export interface GenerateOnParcelInputs {
   solitaireBuildings?: boolean;
   /** Städtebauliche Variante (Dok. 121 E4): ab 1 die n-te Komposition der Ensemble-Suche statt der üblichen Anordnung */
   ensembleVariant?: number;
+  /** Nutzungsmix (Dok. 125 Stufe 4): zweite Nutzung neben der Hauptnutzung der Variante, nur App (wird zu `useMix`) */
+  mixUse?: string;
+  /** Anteil der zweiten Nutzung an der BGF in % (10–90) */
+  mixShare?: number;
+  /** Nutzungsmix an den Generator: Nutzungen mit Anteil an der BGF (%); die Engine vergibt je Haus eine Nutzung */
+  useMix?: { use: string; share: number }[];
   /** Typologie nach Dichte (Planimetric „Auto typology FAR“): Bauformen aus der Ziel-GFZ (lib/workspace/typologyByDensity.ts); nur App */
   autoTypology?: boolean;
   /** Bestandsbäume schützen (Krone + 1,50 m frei, DIN 18920); Standard an */

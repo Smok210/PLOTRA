@@ -338,7 +338,17 @@
   const residential = $derived(!scenarioUse || scenarioUse === 'apartments' || !useOf(scenarioUse));
   const useOptions = $derived(ws.buildingFunctions.filter((f) => f.catalog || f.id === 'apartments').map((f) => ({ value: f.id as string | null, label: t(f.name) })));
   /** Generator-Eingabe `use`: nur bei einer anderen Nutzung als Wohnen */
-  const useInput = (): { use?: string } => (scenarioUse && scenarioUse !== 'apartments' ? { use: scenarioUse } : {});
+  const useInput = (): { use?: string; useMix?: { use: string; share: number }[] } => ({
+    ...(scenarioUse && scenarioUse !== 'apartments' ? { use: scenarioUse } : {}),
+    // Nutzungsmix (Dok. 125 Stufe 4): zweite Nutzung mit Anteil an der BGF; die Engine vergibt je Haus eine Nutzung (Büro und Hotel
+    // an die Straße, Wohnen an den Hof)
+    ...(mixUse ? { useMix: [{ use: scenarioUse ?? 'apartments', share: 100 - mixShare }, { use: mixUse, share: mixShare }] } : {}),
+  });
+  /** zweite Nutzung: nur Nutzungen mit Grundrissen in Häusern (keine Hallen), nicht die Hauptnutzung */
+  const HALL_USES = new Set(['datacenter', 'logistics', 'production', 'retail']);
+  const mixOptions = $derived([{ value: null as string | null, label: t('None') }, ...useOptions.filter((o) => o.value && o.value !== (scenarioUse ?? 'apartments') && !HALL_USES.has(o.value) && (o.value === 'apartments' || !!useOf(o.value)))]);
+  const mixUse = $derived(inputs.mixUse && inputs.mixUse !== (scenarioUse ?? 'apartments') && !HALL_USES.has(scenarioUse ?? '') ? inputs.mixUse : null);
+  const mixShare = $derived(Math.min(90, Math.max(10, Math.round(inputs.mixShare ?? 40))));
   function pickUse(v: string | null) {
     if (!v || v === scenarioUse) return;
     void ws.setScenarioUse(v);
@@ -474,6 +484,14 @@
   <div class="group use">
     <span class="hk-group-title">{scenarioUse ? t('Use') : t('What should be built?')}</span>
     <Select size="small" stretch ariaLabel={t('Use')} value={scenarioUse} placeholder={t('Residential (default)')} options={useOptions} onchange={(v) => pickUse(v)} disabled={locked} />
+    {#if !hallUse}
+      <!-- Nutzungsmix (Dok. 125 Stufe 4): eine zweite Nutzung mit Anteil an der BGF, je Haus eine Nutzung -->
+      <span class="hk-group-title" use:tooltip={{ text: t('Second use'), description: t('Mixes a second use into the zone as a share of the GFA. Each building gets one use: offices and hotels towards the street, housing towards the courtyard.') }}>{t('Second use')}</span>
+      <Select size="small" stretch ariaLabel={t('Second use')} value={mixUse} options={mixOptions} onchange={(v) => (inputs.mixUse = v ?? undefined)} disabled={locked} />
+      {#if mixUse}
+        <Slider label={t('Share of GFA')} unit="%" value={mixShare} min={10} max={90} step={5} decimals={0} disabled={locked} onchange={(v) => (inputs.mixShare = v)} />
+      {/if}
+    {/if}
   </div>
   {#if genPreset === 'yield' && residential}
     <!-- 0 · Entwicklung: drei Mix-Vorschläge (höchste Ausnutzung im zulässigen Rahmen; Vorauswahl nach dem Eignungsprofil) -->

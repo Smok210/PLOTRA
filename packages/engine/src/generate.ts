@@ -88,6 +88,8 @@ import { planGarageNet, NET_ARRANGEMENT, planGarageSized, garageSizeProps, planS
 import { garageLevels } from './basement.js';
 import { sectionToTower } from './tower.js';
 import { innerCoreRect } from './coreRect.js';
+import { activeMix, assignUses, isResidentialUse, mixMinDepth, type MixHouse } from './useMix.js';
+import { floorUsesOf } from './uses.js';
 import { coverageTerm, dropStraightCorners, floorBounds, formKey, generateCandidates, mitredParts, maxStories, OFFICE_POINT, officeCompactTerm, pickDiverse, pickVariant, pointHouseSpec, rankLayouts, scoreLayouts, type Gaps, type Layout, type LayoutBuilding, type ScoredLayout, type Shape, clipHalfPlane, makeBuilding } from './layout.js';
 import { buildingSolid, contextSolids, mergeComplexes, roofAdditionParts } from './abstandScenario.js';
 import { areaOfBoundaryWall, checkSetbacks, edgeListed, firewallEdges, insetPolygonVar, insetPolygonClip, partRoof, setbackAreas, resolveSetbackRules, setbackDepth, storeyHeight, streetHalfFor, type SetbackArea, type SetbackBuilding, type SetbackRules } from './abstand.js';
@@ -1227,6 +1229,68 @@ function traceOf(sink: NonNullable<typeof traceSink>, chosen: ScoredLayout, fram
  */
 /** Nutzung als ein Baukörper ohne Teilung: Hallen, Parkhaus, Technik */
 const VOLUME_USE = (id: string | undefined): boolean => { const p = useOf(id ?? ''); return !!p && (p.family === 'halle' || p.id === 'parking' || p.id === 'technical'); };
+/**
+ * Nutzungsmix auf fertige Häuser (Pfade am Generatorkern vorbei, etwa die Winkelbauten hinter einem Kopf): je Abschnitt eine
+ * Nutzung nach Mix und Straßenlage, betroffene Häuser mit der neuen Geschossnutzung neu geplant (wie die Zuordnung im 3D)
+ */
+function mixFinished(objects: PlotraObject[], inputs: GenerateOnParcelInputs, rules: { streets?: { a: V; b: V; half: number }[] }, frame: ZoneFrame, global: GlobalInputs): PlotraObject[] {
+  const mix = activeMix(inputs);
+  if (!mix) return objects;
+  const toLocal = (p: V): V => rotate(sub(p, frame.position), -frame.rotation);
+  type Det = { blocks?: { centerline: V[]; numberOfFloors: number; floorFunctionIds: string[]; widths?: number[] }[] };
+  const bs = objects.filter((o): o is Building => o.type === 'building' && o.footprint.type === 'polyline' && o.detailing.type === 'detailed' && !!(o.detailing as Det).blocks?.length);
+  const units: { b: Building; k: number }[] = bs.flatMap((b) => (b.detailing as Det).blocks!.map((_, k) => ({ b, k })));
+  if (units.length < 2) return objects;
+  const links: [number, number][] = [];
+  units.forEach((u, j) => { if (j > 0 && units[j - 1]!.b === u.b) links.push([j - 1, j]); });
+  const world = (b: Building, p: V): V => add(rotate(p, b.transformation.rotation ?? 0), b.transformation.position);
+  const houses = units.map(({ b, k }): MixHouse => {
+    const bl = (b.detailing as Det).blocks![k]!;
+    const w = bl.widths?.[0] ?? (b.footprint as PolylineFootprint).width;
+    return { gfa: bl.numberOfFloors * polylineLength(bl.centerline) * w, exposure: streetExposure({ points: bl.centerline.map((p) => toLocal(world(b, p))), width: w }, rules.streets ?? []), point: false };
+  });
+  const uses = assignUses(houses, mix, links);
+  const changed = new Map<Building, Building>();
+  units.forEach(({ b, k }, j) => {
+    const bl = (b.detailing as Det).blocks![k]!;
+    const next = mainUseFloors(bl.floorFunctionIds[0] === 'commercial' ? 'commercial' : 'apartments', uses[j]);
+    if (JSON.stringify(adjustFloorFunctions(bl.floorFunctionIds, 2).slice(0, 2)) === JSON.stringify(adjustFloorFunctions(next, 2).slice(0, 2))) return;
+    const nb = changed.get(b) ?? structuredClone(b);
+    (nb.detailing as Det).blocks![k]!.floorFunctionIds = next;
+    changed.set(b, nb);
+  });
+  if (!changed.size) return objects;
+  return objects.map((o) => {
+    const nb = o.type === 'building' ? changed.get(o as Building) : undefined;
+    if (!nb) return o;
+    try {
+      const r = regenerateBuilding({ building: nb, userProjectDefaults: global, options: { changedParameter: "building_function", keepLength: false } });
+      const out = r.plotraObjects?.find((x) => x.type === 'building' && x.id === nb.id);
+      return out ?? o;
+    } catch {
+      return o;
+    }
+  });
+}
+
+/** Anteil der Mittellinie eines Hauses, der an einer Straße liegt (Fassade höchstens 8 m von der Straßenkante; Nutzungsmix L1) */
+function streetExposure(b: { points: V[]; width: number }, streets: { a: V; b: V; half: number }[]): number {
+  const st = streets.filter((x) => x.half > 0);
+  if (!st.length) return 0.5;
+  const pts = b.points;
+  let on = 0, all = 0;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const L = dist(pts[i], pts[i + 1]);
+    const n = Math.max(1, Math.ceil(L / 3));
+    for (let k = 0; k < n; k++) {
+      const p = add(pts[i], mul(sub(pts[i + 1], pts[i]), (k + 0.5) / n));
+      all += L / n;
+      if (st.some((x) => distPointSegment(p, x.a, x.b) <= b.width / 2 + 8)) on += L / n;
+    }
+  }
+  return all > 0 ? on / all : 0;
+}
+
 export function mainUseFloors(eg: string, use: string | undefined): string[] {
   if (!use || use === 'apartments') return [eg];
   // Hallen, Parkhaus, Einfamilienhaus, Technik: kein Laden im Erdgeschoss
@@ -1271,7 +1335,22 @@ export function groundFloorFunctionFor(
  *  Zweibund 13,5 m, Kombi 16,2 m (2 × 8,10-m-Feld), Dreibund / Open Space 18,9 m */
 const OFFICE_DEPTHS = [13.5, 16.2, 18.9];
 
-function generateZone(
+/** Zone erzeugen; mit Nutzungsmix ein Hinweis, wenn eine Nutzung ihren Anteil um mehr als 10 Punkte verfehlt (Dok. 125 Stufe 4) */
+function generateZone(...args: Parameters<typeof generateZoneBase>): ZoneResult {
+  const r = generateZoneBase(...args);
+  const mix = activeMix(args[1]);
+  if (!mix) return r;
+  const w = new Map<string, number>();
+  for (const o of r.objects) if (o.type === 'building') for (const u of floorUsesOf(o as never)) if (u.floor > 0) w.set(u.use, (w.get(u.use) ?? 0) + u.weight);
+  const tot = [...w.values()].reduce((a, x) => a + x, 0);
+  if (!tot) return r;
+  const miss = mix.filter((m) => Math.abs((w.get(m.use) ?? 0) / tot - m.share) > 0.1 + 1e-9);
+  if (!miss.length) return r;
+  const m = miss.sort((a, b) => Math.abs((w.get(b.use) ?? 0) / tot - b.share) - Math.abs((w.get(a.use) ?? 0) / tot - a.share))[0]!;
+  return { ...r, messages: [...r.messages, { message: `Use mix: one use reaches ${Math.round(((w.get(m.use) ?? 0) / tot) * 100)} % instead of ${Math.round(m.share * 100)} % – too few building sections to split.` }] };
+}
+
+function generateZoneBase(
   polyLocal: V[],
   inputs: GenerateOnParcelInputs,
   global: GlobalInputs,
@@ -1285,6 +1364,10 @@ function generateZone(
   trees: SolitaireTree[] = [],
   farMaxHeight = 0,
 ): ZoneResult {
+  // Nutzungsmix mit Beherbergung (Dok. 125 Stufe 4): alle Häuser mindestens im Mittelflurband (14 m), damit jedes Haus jede Nutzung
+  // des Mix tragen kann und die Abstandsflächen der Vergabe nicht nachträglich wachsen
+  const mixD = mixMinDepth(activeMix(inputs));
+  if (mixD) inputs = { ...inputs, slabDepth: Math.max(inputs.slabDepth || 0, mixD), lDepth: Math.max(inputs.lDepth || 0, mixD), uDepth: Math.max(inputs.uDepth || 0, mixD), oDepth: Math.max(inputs.oDepth || 0, mixD) };
   // Grundstückskontext (Dok. 121 §11 S0, Schritt R1): einmal je Zone gebaut und gemerkt; noch ohne Wirkung auf die Wahl
   const site = siteContext({
     zone: polyLocal,
@@ -1326,12 +1409,17 @@ function generateZone(
     const usable = r.ensembles.filter(usableEnsemble);
     // die gewählte Variante, sonst die nächste, deren Übernahme die Abstandsflächen einhält (höchstens drei Versuche)
     const violates = (z: ZoneResult) => z.messages.some((m) => /still violate the setback rules/.test(m.message));
-    const nonRes = !!officeSpec(inputs.use) || !!lodgingSpec(inputs.use);
+    const mixNonRes = (activeMix(inputs) ?? []).some((m) => !isResidentialUse(m.use));
+    const nonRes = !!officeSpec(inputs.use) || !!lodgingSpec(inputs.use) || mixNonRes;
     const unplanned = (z: ZoneResult) => {
       if (!nonRes) return false;
       const bs = z.objects.filter((o): o is Building => o.type === 'building');
       if (bs.some((b) => b.detailing.type !== 'detailed')) return true;
-      const f = officeSpec(inputs.use) ? officeFindings(bs as never) : lodgingFindings(bs as never);
+      // je Haus nach seiner Nutzung (Mix): Büro- und Beherbergungsbefunde nur für die Häuser dieser Nutzung
+      const fnOf = (b: Building) => floorUsesOf(b as never).map((u) => u.use);
+      const offices = bs.filter((b) => (mixNonRes ? fnOf(b).some((fn) => !!officeSpec(fn)) : !!officeSpec(inputs.use)));
+      const lodgings = bs.filter((b) => (mixNonRes ? fnOf(b).some((fn) => !!lodgingSpec(fn)) : !!lodgingSpec(inputs.use)));
+      const f = [...(offices.length ? officeFindings(offices as never) : []), ...(lodgings.length ? lodgingFindings(lodgings as never) : [])];
       return f.some((x) => x.kind === 'route' || x.kind === 'stairs');
     };
     // Ersatz zuerst aus den nicht angebotenen Ensembles (4., 5.), damit keine Variante die einer anderen wiederholt
@@ -1796,7 +1884,8 @@ function ensembleSearchFor(polyLocal: V[], inputs: GenerateOnParcelInputs, site:
     : lodgingS
       ? [inputs.slabDepth >= LODGING_DEPTH[0] && inputs.slabDepth <= LODGING_DEPTH[1] ? inputs.slabDepth : lodgingS.use === 'hotel' ? 16.5 : 15.5]
       : [inputs.slabDepth > 0 ? inputs.slabDepth : 13];
-  const runs = depths.map((depth) => ensembleSearchAt(depth, office || !!lodgingS ? 0 : undefined));
+  // im Mix eine Tiefe für alle Häuser (ohne Zuschlag nach Ausrichtung): die Nutzung wird erst nach der Suche je Haus vergeben
+  const runs = depths.map((depth) => ensembleSearchAt(depth, office || !!lodgingS || !!activeMix(inputs) ? 0 : undefined));
   if (runs.length === 1) return runs[0]!;
   return mergeEnsembleRuns(runs);
   function ensembleSearchAt(depth: number, depthSpread: number | undefined): EnsembleResult {
@@ -1954,6 +2043,8 @@ function headComposition(
     }
   }
   if (!rest || !rest.objects.some((o) => o.type === 'building')) return null;
+  // Nutzungsmix (Dok. 125 Stufe 4): die Winkelbauten entstehen am Generatorkern vorbei – Mix nachträglich je Abschnitt
+  if (wings && activeMix(inputs)) rest = { ...rest, objects: mixFinished(rest.objects, inputs, rules, frame, global) };
   const floors = (heads[0].detailing as { floors?: unknown[] }).floors?.length ?? hi;
   return {
     objects: [...headRes.objects, ...rest.objects],
@@ -2277,6 +2368,7 @@ function generateZoneCore(
   // Beherbergung (Dok. 121 §2.1/§2.2, N1): Zweibund mit Mittelflur braucht 2 × Zimmertiefe + Flur – Tiefen außerhalb 14–19 m werden
   // auf Hotel 16,5 m / Wohnheim 15,5 m gesetzt (Laubengang behält sein Band: Zimmer über die ganze Tiefe)
   const lodging = lodgingSpec(inputs.use);
+  const zoneMix = activeMix(inputs);
   // Büro (§2.3): Zweibund 12–14 m, Kombi 14–18 m, Open Space bis 20 m – außerhalb 12–20 m Kombi mit 15 m
   if (officeSpec(inputs.use))
     for (const k of Object.keys(depth) as (keyof typeof depth)[]) if (depth[k] < 12 || depth[k] > 20) depth[k] = 15;
@@ -2617,6 +2709,14 @@ function generateZoneCore(
   const plast = plasticityOf(inputs.plasticity);
   const assembleAll = (level: Plasticity = plast, only?: ReadonlySet<number>): AssembledBuilding[] => {
     const counter = emptyCounter();
+    // Nutzungsmix (Dok. 125 Stufe 4): je Haus eine Nutzung nach Mix und Straßenlage, aus den Geschossen dieses Stands
+    // je Abschnitt (eigener Kern): ein großer Block allein träfe den Mix sonst nur ganz oder gar nicht; Wechsel zwischen Nachbarn kosten
+    const units: { i: number; k: number }[] = best.buildings.flatMap((b, i) => b.blocks.map((_, k) => ({ i, k })));
+    const links: [number, number][] = [];
+    units.forEach((u, j) => { if (j > 0 && units[j - 1]!.i === u.i) links.push([j - 1, j]); });
+    best.buildings.forEach((b, i) => { if (b.closed && b.blocks.length > 2) links.push([units.findIndex((u) => u.i === i), units.findIndex((u) => u.i === i && u.k === b.blocks.length - 1)]); });
+    const unitUse = zoneMix ? assignUses(units.map(({ i, k }): MixHouse => ({ gfa: (blockFloors[i][k] ?? best.floors[i]) * sectionArea(i, k), exposure: streetExposure({ points: best.buildings[i].blocks[k].centerline, width: best.buildings[i].width }, rules.streets ?? []), point: best.buildings[i].shape === 'point' })), zoneMix, links) : null;
+    const useAt = (i: number, k: number) => (unitUse ? unitUse[units.findIndex((u) => u.i === i && u.k === k)] : undefined);
     return best.buildings.map((b, i) =>
       assembleBuilding({
         ...((only ? only.has(i) : true) && level !== 'off'
@@ -2629,7 +2729,7 @@ function generateZoneCore(
         width: b.width,
         blocks: segBlocksToSpecs(b.blocks, best.floors[i], toWorld, b.shape !== 'point').map((bs, k) => {
           const eg = groundFloorFunctionFor(inputs.groundFloorUse, b.blocks[k]?.centerline ?? [], b.width, inputs.accessStreets);
-          const withFloors = { ...bs, numberOfFloors: blockFloors[i][k] ?? bs.numberOfFloors, floorFunctionIds: mainUseFloors(eg, inputs.use) };
+          const withFloors = { ...bs, numberOfFloors: blockFloors[i][k] ?? bs.numberOfFloors, floorFunctionIds: mainUseFloors(eg, useAt(i, k) ?? inputs.use) };
           return inputs.roof && inputs.roof.type !== 'flat' ? { ...withFloors, roof: inputs.roof } : withFloors;
         }),
         firstFloorHeight: inputs.firstFloorHeight,

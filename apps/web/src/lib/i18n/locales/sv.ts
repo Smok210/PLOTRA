@@ -6030,5 +6030,9 @@ const dict: Record<string, string> = {
   "Composition {k} of {n}: urban ensemble.": 'Lösning {k} av {n}: stadsbyggnadsensemble.',
   "Composition {k} of {n}: single typology.": 'Lösning {k} av {n}: enskild typologi.',
   "Composition {k} of {n}: single typology (no ensemble fits here).": 'Lösning {k} av {n}: enskild typologi (ingen ensemble passar här).',
+  "Second use": 'Andra användning',
+  "Share of GFA": 'Andel av BTA',
+  "Mixes a second use into the zone as a share of the GFA. Each building gets one use: offices and hotels towards the street, housing towards the courtyard.": 'Blandar in en andra användning i zonen som andel av BTA. Varje hus får en användning: kontor och hotell mot gatan, bostäder mot gården.',
+  "Use mix: one use reaches {a} % instead of {b} % – too few building sections to split.": 'Användningsmix: en användning når {a} % i stället för {b} % – för få sektioner att fördela.',
 };
 export default dict;

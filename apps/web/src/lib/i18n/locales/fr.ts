@@ -6030,5 +6030,9 @@ const dict: Record<string, string> = {
   "Composition {k} of {n}: urban ensemble.": 'Solution {k} sur {n} : ensemble urbain.',
   "Composition {k} of {n}: single typology.": 'Solution {k} sur {n} : typologie unique.',
   "Composition {k} of {n}: single typology (no ensemble fits here).": 'Solution {k} sur {n} : typologie unique (aucun ensemble ne convient ici).',
+  "Second use": 'Second usage',
+  "Share of GFA": 'Part de la SdP',
+  "Mixes a second use into the zone as a share of the GFA. Each building gets one use: offices and hotels towards the street, housing towards the courtyard.": 'Mélange un second usage dans la zone en part de la SdP. Chaque bâtiment reçoit un usage : bureaux et hôtels côté rue, logements côté cour.',
+  "Use mix: one use reaches {a} % instead of {b} % – too few building sections to split.": 'Mixité : un usage atteint {a} % au lieu de {b} % – trop peu de tronçons à répartir.',
 };
 export default dict;

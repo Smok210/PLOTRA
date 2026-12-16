@@ -6030,5 +6030,9 @@ const dict: Record<string, string> = {
   "Composition {k} of {n}: urban ensemble.": 'Oplossing {k} van {n}: stedenbouwkundig ensemble.',
   "Composition {k} of {n}: single typology.": 'Oplossing {k} van {n}: één typologie.',
   "Composition {k} of {n}: single typology (no ensemble fits here).": 'Oplossing {k} van {n}: één typologie (hier past geen ensemble).',
+  "Second use": 'Tweede functie',
+  "Share of GFA": 'Aandeel in het bvo',
+  "Mixes a second use into the zone as a share of the GFA. Each building gets one use: offices and hotels towards the street, housing towards the courtyard.": 'Mengt een tweede functie als aandeel in het bvo in de zone. Elk gebouw krijgt één functie: kantoren en hotels aan de straat, wonen aan de binnenhof.',
+  "Use mix: one use reaches {a} % instead of {b} % – too few building sections to split.": 'Functiemix: één functie haalt {a} % in plaats van {b} % – te weinig bouwdelen om te verdelen.',
 };
 export default dict;
