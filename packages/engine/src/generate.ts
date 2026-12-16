@@ -10,6 +10,8 @@ import { HOCHHAUS_ABOVE_M, HOCHHAUS_C_MAX_M } from './coreDepth.js';
 import { isPointBlock } from './floorplan.js';
 import { fanDivision, isCompactOutline, type FanDivision } from './fan.js';
 import { officeFanLayouts } from './officeFan.js';
+import { withOfficeOpen } from './floorplan.js';
+import { trapezFrame, trapezSplit, trapezWarp, warpDetailing } from './officeTrapez.js';
 /** Punkthaus aus dem Umriss bis zu dieser Kantenlänge (m): Kreuzteilung statt vier Feldern um den Kern */
 const SMALL_POINT_MAX = 17.5;
 /** so weit darf das Ende eines Hof-Flügels vor der Fuge zum Nachbarteil aufhören und wird bis dorthin verlängert */
@@ -4632,6 +4634,23 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       const { centralCore: _c, ...rest } = b.properties as Building['properties'] & { centralCore?: boolean };
       void _c;
       b = { ...b, properties: rest as Building['properties'] };
+    }
+  }
+  // Trapez-Bürohaus (officeTrapez.ts, Nutzer 16.12.2026): Rechteck über der rechtwinkligen Grundseite planen, Oberseite auf die Schräge ziehen
+  if (!opts.trapezRect && !opts.attach?.length && fpIn?.type === 'polygon' && b.detailing?.type === 'basic' && (b.detailing.floors?.length ?? 0) > 1 && b.detailing.floors!.every((f) => !!officeSpec(f.functionId)?.workplaces || f.functionId === 'commercial') && b.detailing.floors!.slice(1).every((f) => !!officeSpec(f.functionId)?.workplaces)) {
+    const t = trapezFrame(fpIn.polygon);
+    if (t) {
+      const rr = withOfficeOpen(() => regenerateBuilding({ ...req, building: b, options: { ...opts, trapezRect: true, noPointHouse: true, editedFootprint: { type: 'polygon', polygon: t.rect } as never } }));
+      const objs = rr.plotraObjects.filter((o) => o.type === 'building');
+      const ob = objs.length === 1 && objs[0]!.detailing?.type === 'detailed' ? objs[0]! : null;
+      const yW = ob ? trapezSplit(t, (ob.detailing as unknown as { meshDatas: never[] }).meshDatas) : null;
+      if (ob && yW !== null) {
+        const warp = trapezWarp(t, yW);
+        const ratio = 1;
+        const poly = [t.a, { x: t.a.x + t.ex.x * t.L, y: t.a.y + t.ex.y * t.L }, ...[t.rect[2]!, t.rect[3]!].map(warp)];
+        const nb = { ...ob, footprint: { type: 'polygon', polygon: poly }, detailing: warpDetailing(ob.detailing as never, warp, ratio), properties: { ...(ob.properties ?? { isLocked: false, isVisible: true }), trapez: { a: t.a, ex: t.ex, L: t.L, h0: t.h0, h1: t.h1, yW } } } as unknown as Building;
+        return { ...rr, plotraObjects: rr.plotraObjects.map((o) => (o === ob ? nb : o)), messages: [{ message: `Trapezoid office building: planned over the right-angled base side with a central core; the upper office zone follows the slanted facade and the middle zone widens as a wedge.` }, ...(rr.messages ?? [])] };
+      }
     }
   }
   // Hallen, Parkhaus und Technik (Prüfung „alle Typologien“, 16.12.2026): der gezeichnete Umriss bleibt ein Baukörper – bisher wurde ein

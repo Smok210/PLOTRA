@@ -670,6 +670,8 @@ export interface RegenerateBuildingOptions {
    * Riegel und Kopf ein Gebäude bleiben können (Nutzer 12.12.2026: „der Baukörper wurde geteilt“)
    */
   noPointHouse?: boolean;
+  /** intern: Trapez-Bürohaus – Ersatzrechteck wird schon gerechnet (officeTrapez.ts) */
+  trapezRect?: boolean;
   /** intern: Hotel/Wohnheim – Zentralkern-Ring schon gegen den Hofring verglichen bzw. ausgeschlossen (generate.ts, 16.12.2026) */
   centralCoreChecked?: 'with' | 'without';
   changedParameter?: ChangedParameter;

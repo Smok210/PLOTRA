@@ -27,6 +27,8 @@ export interface OfficeZoneIn {
   form: OfficeForm;
   /** Längsrichtung des Flügels (Grad 0–180), aus den Meshes */
   axis?: number;
+  /** Keil über einem schrägen Kern (Trapez-Bürohaus): offene Fläche ohne WC und Diensträume */
+  plain?: boolean;
 }
 
 export type OfficeRoomKind = 'single' | 'double' | 'open' | 'meeting' | 'kitchen' | 'copy' | 'wc' | 'kombi' | 'corridor' | 'storage' | 'program' | 'reserve'
@@ -267,7 +269,11 @@ function zoneFrame(z: PZone): { f: Frame; fk: number; onFacade: boolean } {
   const longest = (ks: number[]) => ks.reduce((best, k) => (len(sub(q[(k + 1) % 4]!, q[k]!)) > len(sub(q[(best + 1) % 4]!, q[best]!)) + 1e-6 ? k : best), ks[0]!);
   const inner = [0, 1, 2, 3].filter((k) => !z.facade.includes(k));
   // Flur: längste Kante (sonst gäbe die Fassade am Flurende die Richtung vor)
-  const fk0 = z.kind === 'Middle' && inner.length ? longest(inner) : z.kind === 'Corridor' ? longest([0, 1, 2, 3]) : null;
+  // Keil (Trapez-Bürohaus, 16.12.2026): die Kante mit rechten Winkeln an beiden Enden vor einer etwas längeren schrägen – sonst ragen
+  // Räume und Möbel über die rechtwinklige Seite hinaus
+  const perp = (k: number) => [q[(k + 3) % 4]!, q[(k + 2) % 4]!].every((p, i) => { const a = q[(k + i) % 4]!, e = unit(sub(q[(k + 1) % 4]!, q[k]!)); return Math.abs(dot(unit(sub(p, a)), e)) < 0.03; });
+  const midK = (ks: number[]) => { const l = longest(ks); const pk = ks.filter(perp); if (!pk.length || perp(l)) return l; const b = longest(pk); return len(sub(q[(b + 1) % 4]!, q[b]!)) >= 0.85 * len(sub(q[(l + 1) % 4]!, q[l]!)) ? b : l; };
+  const fk0 = z.kind === 'Middle' && inner.length ? midK(inner) : z.kind === 'Corridor' ? longest([0, 1, 2, 3]) : null;
   const fk = fk0 ?? (z.facade.length ? z.facade.reduce((best, k) => (len(sub(q[(k + 1) % 4]!, q[k]!)) > len(sub(q[(best + 1) % 4]!, q[best]!)) ? k : best), z.facade[0]!) : [0, 1, 2, 3].reduce((best, k) => (len(sub(q[(k + 1) % 4]!, q[k]!)) > len(sub(q[(best + 1) % 4]!, q[best]!)) ? k : best), 0));
   return { f: frameOf(q, fk), fk, onFacade: z.facade.includes(fk) };
 }
@@ -389,7 +395,7 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     return [Math.max(2, Math.ceil((n * 1.0 + vor) / grid)), Math.max(2, Math.ceil((m * 1.0 + 0.7 * (n - m) + vor) / grid))];
   };
   {
-    const all = inset.filter((z) => z.kind === 'Middle' && zoneFrame(z).f.L >= 2 * grid - 1e-6);
+    const all = inset.filter((z) => z.kind === 'Middle' && !z.plain && zoneFrame(z).f.L >= 2 * grid - 1e-6);
     const Lz = (z: ZoneT) => zoneFrame(z).f.L;
     const dCore = (z: ZoneT) => (coreQ.length ? Math.min(...coreQ.map((cq) => len(sub(centroid(cq), centroid(z.quad))))) : 0);
     const dist = (a: ZoneT, b: ZoneT) => len(sub(centroid(a.quad), centroid(b.quad)));
@@ -402,7 +408,10 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
       const m = new Map<ZoneT, 'both' | 'D' | 'H'>();
       const ok = (z: ZoneT) => !m.has(z) && [...m.keys()].every((o) => dist(o, z) >= 20);
       for (let k = 0; k < n; k++) {
-        const one = cand.find((z) => ok(z) && Lz(z) >= need - 1e-6);
+        // tiefes Stück (Keil im Trapez-Bürohaus, 16.12.2026): Damen und Herren Rücken an Rücken brauchen weniger Länge
+        const comboLen = (() => { const p = Math.ceil(wcPersons / n), wn = wcCount(p), ch = asrMenWc(wn); return Math.ceil((Math.max(wn * CABIN_W, ch * CABIN_W + (wn - ch) * 0.7) + 0.2 + WC_VOR + INNER_WALL) / grid - 1e-6) * grid; })();
+        const deep = (z: ZoneT) => wcPersons > 10 && zoneFrame(z).f.D >= 2 * (VORWAND + CELL_CAB_D + 1.1) + INNER_WALL - 1e-6 && Lz(z) >= comboLen - 1e-6;
+        const one = cand.find((z) => ok(z) && (Lz(z) >= need - 1e-6 || deep(z)));
         if (one) { m.set(one, 'both'); continue; }
         let pair: [ZoneT, ZoneT] | null = null;
         if (wcPersons > 10)
@@ -432,7 +441,7 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     const [wd, wh] = wcAxes(setPersons);
     const free = new Map<ZoneT, number>();
     for (const z of inset) {
-      if (z.kind !== 'Middle') continue;
+      if (z.kind !== 'Middle' || z.plain) continue;
       const L = zoneFrame(z).f.L, r = wcZones.get(z);
       const used = !r ? 0 : wcPersons <= 10 ? 2 : r === 'both' ? wd + wh : r === 'D' ? wd : wh;
       free.set(z, L / grid - used);
@@ -681,7 +690,9 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
         if (uc - DESK_D - MOVE_D < 0.05) continue;
         if (groups.length >= 6 && gi % 6 === 5 && f.D >= 4.2) {
           const kind = special[si++ % special.length]!;
-          if (kind === 'meeting') put('konferenztisch', uc, f.D / 2 - 0.55, inV, 2.4, 1.1);
+          // Besprechungstisch mit Stühlen ringsum (Nutzer 16.12.2026: „richtige Besprechungstische statt der komischen Rechtecke“):
+          // Möbelmaß mit Stuhlzone 2,30 m, sonst zeichnet das Symbol nur die Platte
+          if (kind === 'meeting') put('konferenztisch', uc, f.D / 2 - 1.15, inV, 2.4, 2.3);
           else if (kind === 'lounge') put('sitzgruppe', uc, f.D / 2 - 1.2, inV, 2.4, 2.4);
           else for (const o of [-0.65, 0.65]) put('fokusbox', uc + o, f.D - 0.05, mul(inV, -1), 1.2, 1.2);
           continue;
@@ -736,11 +747,11 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
           const order: (typeof kinds)[number][] = gi % 3 === 2 ? [kinds[1 + (gk % 3)]!, 'storage'] : ['storage', kinds[1 + (gk % 3)]!];
           for (let t = 0; t < order.length; t++) {
             const kind = order[t]!;
-            const half = kind === 'lounge' ? 1.2 : kind === 'focus' ? 0.6 : kind === 'meeting' ? 0.45 : 0.45;
+            const half = kind === 'lounge' ? 1.2 : kind === 'focus' ? 0.6 : kind === 'meeting' ? 1.15 : 0.45;
             // Regale über die ganze Banklänge (Referenz: halbhohe Regalreihe zwischen den Bänken)
             const lenV = kind === 'lounge' ? 2.4 : kind === 'focus' ? 2.5 : kind === 'meeting' ? 1.8 : span;
             // Stauraum und Tisch brauchen 0,75 m Gang je Seite, Sitzgruppe und Boxen stehen frei mit 0,3 m
-            if (free < half + (kind === 'storage' || kind === 'meeting' ? 0.75 : 0.3) || span < lenV) continue;
+            if (free < half + (kind === 'storage' ? 0.75 : 0.3) || span < lenV) continue;
             const vc = 0.6 + span / 2;
             if (!fits(um - half, um + half, vc - lenV / 2, vc + lenV / 2)) continue;
             // breite Lücke (Nutzer 16.12.2026: „Mehr Möbel“): Regale an die eine Bank, daneben Stehtisch und Sessel als Treffpunkt
@@ -753,7 +764,7 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
               if (fits(ut - 0.5, ut + 0.5, v1 - 0.5, v1 + 0.5)) furniture.push({ type: 'stehtisch', back: rp(at(f, ut, v1 - 0.5)), rotation: r4(degOf(f.ex)), w: 1.0, d: 1.0, at: rp(at(f, ut, v1)) });
               if (v2 - v1 >= 1.6) for (const sgn of [-1, 1] as const) if (fits(ut - 0.4, ut + 0.4, v2 - 0.8, v2 + 0.8)) put('sessel', ut, v2 + sgn * 0.75, mul(inV, -sgn), 0.75, 0.75);
             }
-            if (kind === 'storage') { /* Regale oben gesetzt */ } else if (kind === 'meeting') put('konferenztisch', um - 0.45, vc, f.ex, 1.8, 0.9);
+            if (kind === 'storage') { /* Regale oben gesetzt */ } else if (kind === 'meeting') put('konferenztisch', um - 1.15, vc, f.ex, 1.8, 2.3);
             else if (kind === 'lounge') put('sitzgruppe', um - 1.2, vc, f.ex, 2.4, 2.4);
             else for (const o of [-0.65, 0.65]) put('fokusbox', um - 0.6, vc + o, f.ex, 1.2, 1.2);
             if (kind !== 'storage') gk++;
@@ -796,6 +807,10 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
               if (band < need) continue;
               const pts = kind === 'focus' ? [uc - 0.65, uc + 0.65] : [uc];
               if (!pts.every((u) => clear(at(f, u, back - need / 2)))) continue;
+              // ganz in der Zone und frei vom Kern (Trapez-Bürohaus, 16.12.2026: Regale standen auf der schrägen Kernwand)
+              const hw = 1.25, dep = kind === 'storage' ? 0.5 : need;
+              const corners = [at(f, uc - hw, back - 0.05), at(f, uc + hw, back - 0.05), at(f, uc + hw, back - dep), at(f, uc - hw, back - dep)];
+              if (!corners.every((p) => pointInRing(p, q)) || corners.some((p) => coreQ.some((cq) => pointInRing(p, cq) || cq.some((a, k) => segDistance(p, a, cq[(k + 1) % cq.length]!) < 0.2)))) continue;
               if (kind === 'lounge') put('sitzgruppe', uc, back - 2.45, inV, 2.4, 2.4);
               else if (kind === 'meeting') put('konferenztisch', uc, back - 2.45, inV, 2.4, 2.3);
               else if (kind === 'focus') for (const u of pts) put('fokusbox', u, back, mul(inV, -1), 1.2, 1.2);
@@ -1280,9 +1295,13 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     return best;
   };
   const coreFits: OfficeCoreFit[] = [];
-  for (const [ci, c] of coreQ.entries()) {
+  for (const [ci, cq] of coreQ.entries()) {
     let fit: OfficeCoreFit | null = null;
     let best = new Map<number, Cand>();
+    // schräge Oberkante (Trapez-Bürohaus, officeTrapez.ts): Kernräume im größten Rechteck über der rechtwinkligen Seite, der Keil
+    // darüber wird Schacht
+    const ins = cq.length === 4 ? coreRectIn(cq) : null;
+    const c = ins ? ins.rect : cq;
     if (c.length === 4) {
       const ab = len(sub(c[1]!, c[0]!)), bc = len(sub(c[2]!, c[1]!));
       const cands: OfficeCoreFit[] = [];
@@ -1337,6 +1356,7 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
         if (!fit || m.size > best.size) { fit = f; best = m; }
       }
     }
+    if (fit && ins) fit = { ...fit, items: [...fit.items, { kind: 'schacht', ring: ins.wedge, label: 'S' }] };
     if (fit) coreFits.push(fit);
     // Hochhauskern: jeder Vorraum (Feuerwehraufzug/Treppenraum, WC) braucht seine Flurtür, auch wenn dieselbe Einheit schon eine hat
     if (fit?.pattern === 'hochhaus')
@@ -1854,6 +1874,18 @@ export function officeZonesOf(meshDatas: readonly MeshLike[], floor: number, blo
     }
     else if (p.type === 'column') columns.push(...boxQuads(m.mesh.positions));
   }
+  // Kern mit schräger Oberkante (Trapez-Bürohaus, Nutzer 16.12.2026: „Kern anders legen, damit die unnötig großen Dreiecks-Schächte nicht
+  // entstehen“): Kern bleibt das Rechteck über der rechtwinkligen Seite, der Keil darüber wird offene Mittelzone (Teil des Großraums)
+  for (let i = 0; i < cores.length; i++) {
+    const ins = cores[i]!.length === 4 ? coreRectIn(cores[i]!, 0.05) : null;
+    if (!ins) continue;
+    const top = mul(add(ins.wedge[2]!, ins.wedge[3]!), 0.5), bot = mul(add(ins.wedge[0]!, ins.wedge[1]!), 0.5);
+    const probe = add(top, mul(unit(sub(top, bot)), 0.3));
+    const host = zones.find((z) => pointInRing(probe, z.quad)) ?? zones.find((z) => z.kind === 'Middle');
+    if (!host) continue;
+    cores[i] = ins.rect;
+    zones.push({ quad: ins.wedge, kind: 'Middle', unit: host.unit, form: host.form, plain: true, ...(host.axis !== undefined ? { axis: host.axis } : {}) });
+  }
   return { zones, cores, columns, sanitary, lifts };
 }
 
@@ -2077,7 +2109,7 @@ function floorAmenities(out: Map<number, OfficeLayout>, meshDatas: readonly Mesh
     for (const r of L.rooms) {
       if (r.workplaces || !['single', 'double', 'open', 'kombi'].includes(r.kind) || L.furniture.some((m) => pointInRing(m.at, r.ring))) continue;
       if (r.area < 12) { r.kind = 'storage'; r.name = 'Lager'; placeAlongWalls(r.ring, L.furniture, L.doors, L.windows, 'regal', 1.2, 0.4, 0.8); }
-      else { r.kind = 'meeting'; r.name = 'Besprechung'; placeAlongWalls(r.ring, L.furniture, L.doors, L.windows, 'konferenztisch', 2.4, 1.1, 1.0) || placeAlongWalls(r.ring, L.furniture, L.doors, L.windows, 'regal', 1.2, 0.4, 0.8); }
+      else { r.kind = 'meeting'; r.name = 'Besprechung'; placeAlongWalls(r.ring, L.furniture, L.doors, L.windows, 'konferenztisch', 2.4, 2.3, 1.0) || placeAlongWalls(r.ring, L.furniture, L.doors, L.windows, 'regal', 1.2, 0.4, 0.8); }
     }
 }
 
@@ -2808,5 +2840,24 @@ export function doorsOffColumns(lay: OfficeLayout): void {
       if (!hit(c) && ends(c)) { d.at = rp(c); break; }
     }
   }
+}
+
+/**
+ * Viereck mit zwei rechten Winkeln an einer Seite und schräger Gegenseite (Kern im Trapez-Bürohaus): größtes Rechteck über dieser Seite
+ * und der Keil darüber (Schacht). null bei Rechtecken und anderen Formen.
+ */
+export function coreRectIn(q: readonly V[], gap = 0): { rect: V[]; wedge: V[] } | null {
+  for (let i = 0; i < 4; i++) {
+    const a = q[i]!, b = q[(i + 1) % 4]!, c = q[(i + 2) % 4]!, d = q[(i + 3) % 4]!;
+    const e = unit(sub(b, a)), n = { x: -e.y, y: e.x };
+    const sb = sub(c, b), sd = sub(d, a);
+    if (Math.abs(dot(unit(sb), e)) > 0.02 || Math.abs(dot(unit(sd), e)) > 0.02) continue;
+    const hb = dot(sb, n), hd = dot(sd, n);
+    if (Math.abs(hb - hd) < 0.05 || Math.min(hb, hd) < 3) return null;
+    const h = Math.min(hb, hd) - gap;
+    const rect = [a, b, add(b, mul(n, h)), add(a, mul(n, h))].map(rp);
+    return { rect, wedge: [rect[3]!, rect[2]!, c, d].map(rp) };
+  }
+  return null;
 }
 

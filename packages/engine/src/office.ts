@@ -52,7 +52,7 @@ export function officeForm(innerDepth: number): OfficeForm {
 }
 
 /** Zonen quer zur Achse (y0 < y1, von y0 nach y1) */
-export function officeZones(y0: number, y1: number, einbund = 0, open = false): { form: OfficeForm; zones: { y0: number; y1: number; kind: OfficeZoneKind }[] } {
+export function officeZones(y0: number, y1: number, einbund = 0, open = false, coreMid = false): { form: OfficeForm; zones: { y0: number; y1: number; kind: OfficeZoneKind }[] } {
   const D = y1 - y0;
   // Handel/Gastronomie: offene Flächen wie Open Space, ab 9 m Tiefe
   const form = open && !einbund && D >= 9 ? 'OS' : officeForm(D);
@@ -87,7 +87,9 @@ export function officeZones(y0: number, y1: number, einbund = 0, open = false): 
   // mit Kern in der Mitte“); vorher 3 m – der Kern rückte als Bucht an die Fassade
   const g = 1.35;
   // nur wenn die Fassadenzonen dabei ≥ 4 Achsen tief bleiben (flache Läden ab 9 m behalten die schmale Mittelzone)
-  const fz = (D - 4 * g) / 2 >= 4 * g - 1e-6 ? Math.min(7.5, (D - 4 * g) / 2) : Math.min(7.5, (D - 3) / 2);
+  // `coreMid` (Trapez-Bürohaus nach Referenz 16.12.2026): ab 10 Achsen lichter Tiefe (13,50 m) Mittelzone weiter 4 Achsen mit dem Kern
+  // (unter 4,40 m passt kein Kern), Fassadenzonen den Rest (3–4 Achsen); Läden behalten die schmale Mittelzone
+  const fz = (D - 4 * g) / 2 >= 4 * g - 1e-6 || (coreMid && (D - 4 * g) / 2 >= 3 * g - 1e-6) ? Math.min(7.5, (D - 4 * g) / 2) : Math.min(7.5, (D - 3) / 2);
   return { form, zones: [z(y0, y0 + fz, 'Work'), z(y0 + fz, y1 - fz, 'Middle'), z(y1 - fz, y1, 'Work')] };
 }
 

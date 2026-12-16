@@ -463,7 +463,14 @@ function stripTurn(strips: readonly Strip[], k: number): { sign: number; next: S
  */
 /** Handel/Gastronomie (OfficeSpec.open): offene Zonen im gerade geplanten Abschnitt – gesetzt je Aufruf der Abschnittsplanung */
 let OFFICE_OPEN = false;
-const officeZonesFp = (y0: number, y1: number, eb = 0) => officeZones(y0, y1, eb, OFFICE_OPEN);
+/** Trapez-Bürohaus (officeTrapez.ts): Großraum mit Kern in der Mitte erzwingen, solange gesetzt (generate.ts, synchron) */
+let OFFICE_OPEN_FORCE = false;
+export function withOfficeOpen<T>(fn: () => T): T {
+  const prev = OFFICE_OPEN_FORCE;
+  OFFICE_OPEN_FORCE = true;
+  try { return fn(); } finally { OFFICE_OPEN_FORCE = prev; }
+}
+const officeZonesFp = (y0: number, y1: number, eb = 0) => officeZones(y0, y1, eb, OFFICE_OPEN, OFFICE_OPEN_FORCE);
 
 function officeKnotLanes(strips: readonly Strip[], st: Strip, y0: number, y1: number, yIn: (st: Strip) => [number, number], eb = 0): { x0: number; x1: number; kind: OfficeZoneKind }[] | null {
   const k = strips.indexOf(st);
@@ -3139,7 +3146,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
   // Arbeitszone, seine Tür lag mitten im Raum, kein Büro war erreichbar (Nutzer 15.12.2026)
   const officeAll = floors > 1 && Array.from({ length: floors - 1 }, (_, f) => input.floorFunctionIds[f + 1]).every((fn) => !!officeSpec(fn));
   const officeSkeleton = (generic || officeAll) && Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]).some((fn) => !!officeSpec(fn));
-  OFFICE_OPEN = officeSkeleton && Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]).filter((fn) => !!officeSpec(fn)).every((fn) => !!officeSpec(fn)!.open);
+  OFFICE_OPEN = officeSkeleton && (OFFICE_OPEN_FORCE || Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]).filter((fn) => !!officeSpec(fn)).every((fn) => !!officeSpec(fn)!.open));
   /** Stützen des Skelettbaus (Dok. 121 „Skelettbau“): Rechtecke je Strip */
   const columns: { strip: Strip; x0: number; x1: number; y0: number; y1: number }[] = [];
   /** Ringglied ohne eigenen Kern (Büro-Vieleck): trägt trotzdem den Zonenplan */
