@@ -1664,6 +1664,15 @@ export function groundFloorPlan(plans: readonly { blockIndex: number; variant: F
   for (const b of blocks) shaftStripToRooms(b, th);
   for (const b of blocks) straightenJogs(b);
   for (const b of blocks) fillSteps(b);
+  // eine Tür je Müllraum (Nutzer 16.12.2026: „Nur eine Tür pro Müllraum“): mit Außentür (Abholung) entfällt die Tür zur Halle
+  for (const b of blocks)
+    for (const W of b.rooms.filter((r) => r.kind === 'waste')) {
+      const onRing = (d: GroundFloorBlock['doors'][number], r: Ring) => sharedSegments([d.a, d.b], r, 0.15).reduce((t, x) => t + segLen(x), 0) > 0.5 * segLen([d.a, d.b]);
+      const own = b.doors.filter((d) => onRing(d, W.ring));
+      if (!own.some((d) => d.kind === 'outside')) continue;
+      const foyers = b.rooms.filter((r) => r.kind === 'foyer');
+      b.doors = b.doors.filter((d) => !(d.kind === 'inner' && own.includes(d) && foyers.some((f) => onRing(d, f.ring))));
+    }
   // keine Stütze in einer Türöffnung (nach dem Begradigen lag die Tür der Halle zum Gewerbe auf einer)
   for (const b of blocks) b.columns = b.columns.filter((c) => { const m = centroidOf(c); return !b.doors.some((d) => distSeg(m, d.a, d.b) < 0.4); });
   const sum = (k: GroundRoomKind[]) => blocks.reduce((s, b) => s + b.rooms.filter((r) => k.includes(r.kind)).reduce((t, r) => t + r.area, 0), 0);
@@ -2124,7 +2133,8 @@ function fillSteps(b: GroundFloorBlock): void {
   for (let guard = 0; guard < 20; guard++) {
     let done = false;
     outer: for (const A of b.rooms) {
-      if (A.kind !== 'foyer' && !ANC_KINDS.includes(A.kind)) continue;
+      // (ein Gewerbe füllt nur freie Kerben – sonst stand an der Kernecke eine Lücke zwischen Wand und Kernwand)
+      if (A.kind !== 'foyer' && A.kind !== 'commercial' && !ANC_KINDS.includes(A.kind)) continue;
       const r = A.ring, n = r.length;
       if (n < 6) continue;
       for (let i = 0; i < n; i++) {
@@ -2147,7 +2157,8 @@ function fillSteps(b: GroundFloorBlock): void {
           if (b.rooms.some((o) => o !== A && o.kind !== 'commercial' && mpArea(op('intersection', mp(Q), mp(o.ring))) > 0.003)) continue;
           const u = unionSolid(A.ring, Q);
           if (!u) continue;
-          const cuts = b.rooms.filter((o) => o.kind === 'commercial' && mpArea(op('intersection', mp(Q), mp(o.ring))) > 0.001);
+          const cuts = b.rooms.filter((o) => o !== A && o.kind === 'commercial' && mpArea(op('intersection', mp(Q), mp(o.ring))) > 0.001);
+          if (A.kind === 'commercial' && cuts.length) continue;
           const nC = cuts.map((o) => { const big = op('difference', mp(o.ring), mp(Q)).filter((pg) => mpArea([pg]) > 0.05); return big.length === 1 ? despike(outers([big[0]!])[0]!) : null; });
           if (nC.some((x) => !x)) continue;
           cuts.forEach((o, k) => { o.ring = nC[k]!; o.area = Math.round(Math.abs(area(o.ring)) * 100) / 100; });
@@ -2173,6 +2184,87 @@ function fillSteps(b: GroundFloorBlock): void {
 }
 
 /**
+ * Grenze eines Gewerbes `C` in der Box `box` auf die Gerade `line` (Achse k: 0 = u konstant) legen: Räume auf der Seite `sideA`
+ * (Halle, Nebenräume) reichen bis an die Gerade, das Gewerbe von der anderen Seite; Wände und Türen in der Box folgen. Liefert false
+ * (und ändert nichts), wenn ein Raum zerfiele oder ein Flur unter 1,45 m schmal würde (außer `wide`: der Raum wächst nur).
+ */
+function moveBand(b: GroundFloorBlock, C: GroundRoom, k: 0 | 1, line: number, box: R, sideA: number, fr: ReturnType<typeof frameOf>, wide = false): boolean {
+  const UV = (p: P): [number, number] => { const q = fr.toUV({ x: p[0], y: p[1] }); return [q[0]!, q[1]!]; };
+  const XY = (u: number, v: number): P => fr.toXY(u, v);
+  const mp = (r: Ring) => polyOf(r) as never;
+  const op = (kk: 'union' | 'difference' | 'intersection', ...a: unknown[]): MultiPolygon => { try { return (polygonClipping[kk] as (...x: unknown[]) => MultiPolygon)(...a); } catch { return []; } };
+  const one = (m: MultiPolygon): Ring | null => { const big = m.filter((pg) => mpArea([pg]) > 0.05); return big.length === 1 ? despike(outers([big[0]!])[0]!) : null; };
+  const rect = (r: R): Ring => [XY(r.u0, r.v0), XY(r.u1, r.v0), XY(r.u1, r.v1), XY(r.u0, r.v1)];
+  const boxR = rect(box);
+  const halfOf = (sgn: number): R => (k === 0 ? (sgn < 0 ? { ...box, u1: line } : { ...box, u0: line }) : sgn < 0 ? { ...box, v1: line } : { ...box, v0: line });
+  const hA = rect(halfOf(sideA)), hC = rect(halfOf(-sideA));
+  const o = 1 - k;
+  // Räume auf der A-Seite in der Box (nicht Gewerbe C, nicht Kern) und ihr Abschnitt längs der Geraden
+  const others = b.rooms.filter((r) => r !== C && r.kind !== 'ramp' && mpArea(op('intersection', mp(r.ring), mp(boxR))) > 0.002);
+  if (others.some((r) => r.kind === 'commercial' || r.kind === 'sanitary')) return false;
+  if (!others.length) return false;
+  const spans = others.map((r) => { const m = op('intersection', mp(r.ring), mp(boxR)); const pts = m.flat(2).map((p) => UV(p as unknown as P)); return [Math.min(...pts.map((p) => p[o]!)), Math.max(...pts.map((p) => p[o]!))] as [number, number]; });
+  // Abschnitte bis an die Boxenden bzw. bis zum Nachbarn ausdehnen (Ecke zum Kern)
+  const order = others.map((_, i) => i).sort((x, y) => spans[x]![0] - spans[y]![0]);
+  const bo0 = box[o === 0 ? 'u0' : 'v0'], bo1 = box[o === 0 ? 'u1' : 'v1'];
+  order.forEach((i, j) => { const sp = spans[i]!; if (j === 0) sp[0] = bo0; if (j === order.length - 1) sp[1] = bo1; else sp[1] = (sp[1] + spans[order[j + 1]!]![0]) / 2; if (j > 0) sp[0] = Math.max(sp[0], spans[order[j - 1]!]![1]); });
+  const slab = (sp: [number, number]): Ring => rect(o === 0 ? { ...box, u0: sp[0], u1: sp[1] } : { ...box, v0: sp[0], v1: sp[1] });
+  const nO: Ring[] = [];
+  for (let i = 0; i < others.length; i++) {
+    const r = others[i]!;
+    const gain = op('intersection', mp(C.ring), mp(hA), mp(slab(spans[i]!)));
+    const n = one(op('union', op('difference', mp(r.ring), mp(hC)), gain));
+    if (!n) return false;
+    if (!wide && r.kind === 'foyer' && narrowParts(n, fr, 1.45).narrow > narrowParts(r.ring, fr, 1.45).narrow + 0.05) return false;
+    nO.push(n);
+  }
+  let lost: MultiPolygon = [];
+  for (const r of others) lost = op('union', lost, op('intersection', mp(r.ring), mp(hC)));
+  const nC = one(op('union', op('difference', mp(C.ring), mp(hA)), lost));
+  if (!nC) return false;
+  // Wände in der Box neu aus den Raumgrenzen
+  const t = Math.max(0.1, ...b.partitions.filter((w) => w.kind === 'partition' && segmentsOutside(w, [boxR], 0.02).length !== 1).map((w) => w.t));
+  b.partitions = b.partitions.flatMap((w) => (w.kind === 'partition' ? segmentsOutside(w, [boxR], 0.02) : [w]));
+  others.forEach((r, i) => { r.ring = nO[i]!; r.area = Math.round(Math.abs(area(r.ring)) * 100) / 100; });
+  C.ring = nC; C.area = Math.round(Math.abs(area(nC)) * 100) / 100;
+  const clipBox = ([p, q]: [P, P]): [P, P] | null => {
+    const a = UV(p), c = UV(q);
+    let t0 = 0, t1 = 1;
+    for (const [ax, l, h] of [[0, box.u0 - 0.02, box.u1 + 0.02], [1, box.v0 - 0.02, box.v1 + 0.02]] as const) {
+      const d = c[ax] - a[ax];
+      if (Math.abs(d) < 1e-9) { if (a[ax] < l || a[ax] > h) return null; continue; }
+      let ta = (l - a[ax]) / d, tb = (h - a[ax]) / d;
+      if (ta > tb) [ta, tb] = [tb, ta];
+      t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
+    }
+    if (t1 - t0 < 1e-6) return null;
+    return [[p[0] + (q[0] - p[0]) * t0, p[1] + (q[1] - p[1]) * t0], [p[0] + (q[0] - p[0]) * t1, p[1] + (q[1] - p[1]) * t1]];
+  };
+  const touched = [C, ...others];
+  const near = b.rooms.filter((r) => !touched.includes(r) && mpArea(op('intersection', mp(r.ring), mp(offsetRing(boxR, 0.05)))) > 0);
+  const cores = [...b.stairs, ...b.landings, ...b.lifts].filter((r) => r.length >= 3);
+  for (let i = 0; i < touched.length; i++)
+    for (const r2 of [...touched.slice(i + 1), ...near]) {
+      for (const sg0 of sharedSegments(touched[i]!.ring, r2.ring, 0.03)) {
+        const sg = clipBox(sg0);
+        if (!sg || segLen(sg) < 0.05 || sharedSegments(sg as unknown as Ring, b.outline, 0.05).length) continue;
+        if (cores.some((c) => sharedSegments(sg as unknown as Ring, c, 0.03).reduce((t2, x) => t2 + segLen(x), 0) > segLen(sg) * 0.5)) continue;
+        const cover = b.partitions.filter((w) => distSeg(w.a, sg[0], sg[1]) < 0.03 && distSeg(w.b, sg[0], sg[1]) < 0.03).map((w) => [w.a, w.b] as [P, P]);
+        for (const [p0, p1] of subtractSegments(sg, cover)) if (segLen([p0, p1]) > 0.05) b.partitions.push({ a: p0, b: p1, t, kind: 'partition' });
+      }
+    }
+  // Türen in der Box längs der Geraden auf die Gerade
+  b.doors = b.doors.map((d) => {
+    const a = UV(d.a), c = UV(d.b);
+    const m = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2];
+    if (m[0]! < box.u0 - 0.05 || m[0]! > box.u1 + 0.05 || m[1]! < box.v0 - 0.05 || m[1]! > box.v1 + 0.05 || Math.abs(a[k] - c[k]) > 0.02) return d;
+    a[k] = line; c[k] = line;
+    return { ...d, a: XY(a[0], a[1]), b: XY(c[0], c[1]) };
+  });
+  return true;
+}
+
+/**
  * Zickzack in der Grenze zwischen Halle bzw. Nebenraum und Gewerbe begradigen (Nutzer 16.12.2026: „verzerrte Wand begradigen“ – an
  * der Ecke eines Winkels kamen Stücke aus zwei Rastern zusammen): kurze bzw. schräge Stücke der gemeinsamen Grenze werden auf die Flucht
  * des längsten anschließenden geraden Stücks gezogen; die Fläche dazwischen wechselt den Raum, die Wand steht auf der Geraden.
@@ -2184,6 +2276,7 @@ function straightenJogs(b: GroundFloorBlock): void {
   const mp = (r: Ring) => polyOf(r) as never;
   const op = (k: 'union' | 'difference' | 'intersection', ...a: unknown[]): MultiPolygon => { try { return (polygonClipping[k] as (...x: unknown[]) => MultiPolygon)(...a); } catch { return []; } };
   const one = (m: MultiPolygon): Ring | null => { const big = m.filter((pg) => mpArea([pg]) > 0.05); return big.length === 1 ? despike(outers([big[0]!])[0]!) : null; };
+  const coreBoxes = [...b.stairs, ...b.landings, ...b.lifts].filter((r) => r.length >= 3).map((r) => bboxUV(r.map(([x, y]) => fr.toUV({ x, y }))));
   for (let guard = 0; guard < 6; guard++) {
     let changed = false;
     for (const A of b.rooms) {
@@ -2194,63 +2287,85 @@ function straightenJogs(b: GroundFloorBlock): void {
         const axisK = (p: readonly number[], q: readonly number[]): 0 | 1 | -1 => (Math.abs(q[0]! - p[0]!) < 0.01 ? 0 : Math.abs(q[1]! - p[1]!) < 0.01 ? 1 : -1);
         const L = (p: readonly number[], q: readonly number[]) => Math.hypot(q[0]! - p[0]!, q[1]! - p[1]!);
         const bad = segs.filter(([p, q]) => axisK(p, q) < 0 || L(p, q) < 0.6);
-        if (bad.length < 2) continue;
-        const pts = bad.flat();
-        const cb = { u0: Math.min(...pts.map((p) => p[0])), u1: Math.max(...pts.map((p) => p[0])), v0: Math.min(...pts.map((p) => p[1])), v1: Math.max(...pts.map((p) => p[1])) };
-        if (cb.u1 - cb.u0 > 1.2 && cb.v1 - cb.v0 > 1.2) continue;
-        // längstes gerades Stück der Grenze, das an den Zickzack stößt
-        const touch = (p: readonly number[]) => p[0]! >= cb.u0 - 0.03 && p[0]! <= cb.u1 + 0.03 && p[1]! >= cb.v0 - 0.03 && p[1]! <= cb.v1 + 0.03;
-        const long = segs.filter(([p, q]) => axisK(p, q) >= 0 && L(p, q) >= 0.6 && (touch(p) || touch(q))).sort((x, y) => L(y[0], y[1]) - L(x[0], x[1]))[0];
-        if (!long) continue;
-        const k = axisK(long[0], long[1]) as 0 | 1; // 0: u konstant
-        const line = long[0][k]!;
-        const lo = Math.min(line, k === 0 ? cb.u0 : cb.v0) - 0.01, hi = Math.max(line, k === 0 ? cb.u1 : cb.v1) + 0.01;
-        if (hi - lo > 1.0) continue;
-        const box = k === 0 ? { u0: lo, u1: hi, v0: cb.v0, v1: cb.v1 } : { u0: cb.u0, u1: cb.u1, v0: lo, v1: hi };
-        const boxR: Ring = [XY(box.u0, box.v0), XY(box.u1, box.v0), XY(box.u1, box.v1), XY(box.u0, box.v1)];
+        let k: 0 | 1 = 0, line = 0, box: R | null = null, long: (typeof segs)[number] | undefined;
+        if (bad.length >= 2) {
+          const pts = bad.flat();
+          const cb = { u0: Math.min(...pts.map((p) => p[0])), u1: Math.max(...pts.map((p) => p[0])), v0: Math.min(...pts.map((p) => p[1])), v1: Math.max(...pts.map((p) => p[1])) };
+          if (!(cb.u1 - cb.u0 > 1.2 && cb.v1 - cb.v0 > 1.2)) {
+            // längstes gerades Stück der Grenze, das an den Zickzack stößt
+            const touch = (p: readonly number[]) => p[0]! >= cb.u0 - 0.03 && p[0]! <= cb.u1 + 0.03 && p[1]! >= cb.v0 - 0.03 && p[1]! <= cb.v1 + 0.03;
+            long = segs.filter(([p, q]) => axisK(p, q) >= 0 && L(p, q) >= 0.6 && (touch(p) || touch(q))).sort((x, y) => L(y[0], y[1]) - L(x[0], x[1]))[0];
+            if (long) {
+              k = axisK(long[0], long[1]) as 0 | 1; // 0: u konstant
+              line = long[0][k]!;
+              const lo = Math.min(line, k === 0 ? cb.u0 : cb.v0) - 0.01, hi = Math.max(line, k === 0 ? cb.u1 : cb.v1) + 0.01;
+              if (hi - lo <= 1.0) box = k === 0 ? { u0: lo, u1: hi, v0: cb.v0, v1: cb.v1 } : { u0: cb.u0, u1: cb.u1, v0: lo, v1: hi };
+            }
+          }
+        }
+        // gerade Grenze bis 30 cm neben der Flucht einer Kernwand, an der sie endet: in die Flucht (Nutzer 16.12.2026: „Alle Wände
+        // möglichst in einer Flucht. Kleine Versätze wenn möglich vermeiden“)
+        if (!box)
+          for (const S of segs.filter(([p, q]) => axisK(p, q) >= 0 && L(p, q) >= 0.6)) {
+            const kk = axisK(S[0], S[1]) as 0 | 1, o = 1 - kk, x = S[0][kk]!;
+            // (Flucht über alle Räume an diesem Gewerbe: Halle und Nebenräume wandern gemeinsam)
+            const chain = b.rooms.filter((r) => r.kind !== 'commercial' && r.kind !== 'ramp').flatMap((r) => sharedSegments(r.ring, C.ring, 0.03).map(([p, q]) => [UV(p), UV(q)] as const));
+            // (fluchtende Stücke bis 3 cm daneben, zusammenhängend mit S)
+            const col = chain.filter(([p, q]) => axisK(p, q) === kk && Math.abs(p[kk]! - x) < 0.035).map(([p, q]) => ({ a: Math.min(p[o]!, q[o]!), b: Math.max(p[o]!, q[o]!), x: p[kk]! })).sort((m1, m2) => m1.a - m2.a);
+            let s0 = Math.min(S[0][o]!, S[1][o]!), s1 = Math.max(S[0][o]!, S[1][o]!), xs0 = x, xs1 = x;
+            for (let grow = true; grow;) {
+              grow = false;
+              for (const c of col) if (c.a <= s1 + 0.1 && c.b >= s0 - 0.1 && (c.a < s0 - 1e-6 || c.b > s1 + 1e-6)) { s0 = Math.min(s0, c.a); s1 = Math.max(s1, c.b); xs0 = Math.min(xs0, c.x); xs1 = Math.max(xs1, c.x); grow = true; }
+            }
+            for (const cbx of coreBoxes) {
+              const c0 = kk === 0 ? cbx.v0 : cbx.u0, c1 = kk === 0 ? cbx.v1 : cbx.u1;
+              if (c0 > s1 + 0.4 || c1 < s0 - 0.4 || (c0 < s1 - 0.05 && c1 > s0 + 0.05)) continue; // stößt an den Kern, liegt nicht neben ihm
+              for (const e of kk === 0 ? [cbx.u0, cbx.u1] : [cbx.v0, cbx.v1]) {
+                if (Math.abs(e - x) <= 0.05 || Math.abs(e - x) > 0.3) continue;
+                const lo = Math.min(xs0, e) - 0.01, hi = Math.max(xs1, e) + 0.01;
+                // Box längs der Grenze bis an den Kern (die Ecke dazwischen gehört dazu)
+                const b0 = c1 < s0 + 0.05 ? Math.min(s0, Math.max(c1, s0 - 0.4)) : s0;
+                const b1 = c0 > s1 - 0.05 ? Math.max(s1, Math.min(c0, s1 + 0.4)) : s1;
+                box = kk === 0 ? { u0: lo, u1: hi, v0: b0, v1: b1 } : { u0: b0, u1: b1, v0: lo, v1: hi };
+                k = kk; line = e; long = S;
+                break;
+              }
+              if (box) break;
+            }
+            if (box) break;
+          }
+        if (!box || !long) continue;
         // Seite von A: Punkt 0,1 m neben der Mitte des langen Stücks
         const mid = [(long[0][0] + long[1][0]) / 2, (long[0][1] + long[1][1]) / 2];
         const probe = (sgn: number) => (k === 0 ? XY(mid[0]! + sgn * 0.1, mid[1]!) : XY(mid[0]!, mid[1]! + sgn * 0.1));
         const sideA = insideRing(probe(-1), A.ring) ? -1 : insideRing(probe(1), A.ring) ? 1 : 0;
         if (!sideA) continue;
-        const half = (sgn: number): Ring => (k === 0 ? (sgn < 0 ? [XY(box.u0, box.v0), XY(line, box.v0), XY(line, box.v1), XY(box.u0, box.v1)] : [XY(line, box.v0), XY(box.u1, box.v0), XY(box.u1, box.v1), XY(line, box.v1)])
-          : (sgn < 0 ? [XY(box.u0, box.v0), XY(box.u1, box.v0), XY(box.u1, line), XY(box.u0, line)] : [XY(box.u0, line), XY(box.u1, line), XY(box.u1, box.v1), XY(box.u0, box.v1)]));
-        const pool = op('intersection', op('union', mp(A.ring), mp(C.ring)), mp(boxR));
-        const nA = one(op('union', op('difference', mp(A.ring), mp(boxR)), op('intersection', pool, mp(half(sideA)))));
-        const nC = one(op('union', op('difference', mp(C.ring), mp(boxR)), op('intersection', pool, mp(half(-sideA)))));
-        if (!nA || !nC) continue;
-        const t = Math.max(0.1, ...b.partitions.filter((w) => w.kind === 'partition' && segmentsOutside(w, [boxR], 0.02).length !== 1).map((w) => w.t));
-        b.partitions = b.partitions.flatMap((w) => (w.kind === 'partition' ? segmentsOutside(w, [boxR], 0.02) : [w]));
-        // (Stück der gemeinsamen Grenze in der Box: dort fehlen jetzt Wände)
-        const clipBox = ([p, q]: [P, P]): [P, P] | null => {
-          const a = UV(p), c = UV(q);
-          let t0 = 0, t1 = 1;
-          for (const [ax, l, h] of [[0, box.u0 - 0.02, box.u1 + 0.02], [1, box.v0 - 0.02, box.v1 + 0.02]] as const) {
-            const d = c[ax] - a[ax];
-            if (Math.abs(d) < 1e-9) { if (a[ax] < l || a[ax] > h) return null; continue; }
-            let ta = (l - a[ax]) / d, tb = (h - a[ax]) / d;
-            if (ta > tb) [ta, tb] = [tb, ta];
-            t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
+        if (!moveBand(b, C, k, line, box, sideA, fr)) {
+          // Flur zu schmal: die Gegenseite des Flurs wandert mit (Flur verschoben statt verengt)
+          const x = long[0][k]!, delta = line - x;
+          const o = 1 - k;
+          const span0 = box[o === 0 ? 'u0' : 'v0'], span1 = box[o === 0 ? 'u1' : 'v1'];
+          let done2 = false;
+          for (const C2 of b.rooms.filter((r) => r.kind === 'commercial')) {
+            for (const [p, q] of sharedSegments(A.ring, C2.ring, 0.03).map(([p, q]) => [UV(p), UV(q)] as const)) {
+              if (axisK(p, q) !== k) continue;
+              const y = p[k]!;
+              if (Math.sign(y - x) !== sideA || Math.abs(y - x) > 2.5) continue;
+              const a0 = Math.max(span0, Math.min(p[o]!, q[o]!)), a1 = Math.min(span1, Math.max(p[o]!, q[o]!));
+              if (a1 - a0 < 0.6) continue;
+              // Gegenseite um dasselbe Maß verschieben (A wächst dort), dann die Kernseite
+              const y2 = y + delta;
+              const box2: R = k === 0 ? { u0: Math.min(y, y2) - 0.01, u1: Math.max(y, y2) + 0.01, v0: Math.min(p[1]!, q[1]!), v1: Math.max(p[1]!, q[1]!) } : { u0: Math.min(p[0]!, q[0]!), u1: Math.max(p[0]!, q[0]!), v0: Math.min(y, y2) - 0.01, v1: Math.max(y, y2) + 0.01 };
+              const snapA = A.ring, snapC2 = C2.ring, snapW = b.partitions, snapD = b.doors;
+              if (!moveBand(b, C2, k, y2, box2, -sideA, fr, true)) continue;
+              if (moveBand(b, C, k, line, box, sideA, fr)) { done2 = true; break; }
+              A.ring = snapA; C2.ring = snapC2; b.partitions = snapW; b.doors = snapD;
+              A.area = Math.round(Math.abs(area(A.ring)) * 100) / 100; C2.area = Math.round(Math.abs(area(C2.ring)) * 100) / 100;
+            }
+            if (done2) break;
           }
-          if (t1 - t0 < 1e-6) return null;
-          return [[p[0] + (q[0] - p[0]) * t0, p[1] + (q[1] - p[1]) * t0], [p[0] + (q[0] - p[0]) * t1, p[1] + (q[1] - p[1]) * t1]];
-        };
-        for (const sg0 of sharedSegments(nA, nC, 0.03)) {
-          const sg = clipBox(sg0);
-          if (!sg || segLen(sg) < 0.05) continue;
-          const cover = b.partitions.filter((w) => distSeg(w.a, sg[0], sg[1]) < 0.03 && distSeg(w.b, sg[0], sg[1]) < 0.03).map((w) => [w.a, w.b] as [P, P]);
-          for (const [p0, p1] of subtractSegments(sg, cover)) if (segLen([p0, p1]) > 0.05) b.partitions.push({ a: p0, b: p1, t, kind: 'partition' });
+          if (!done2) continue;
         }
-        // Türen auf dem Zickzack auf die Gerade
-        b.doors = b.doors.map((d) => {
-          const a = UV(d.a), c = UV(d.b);
-          const m = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2];
-          if (m[0]! < box.u0 - 0.05 || m[0]! > box.u1 + 0.05 || m[1]! < box.v0 - 0.05 || m[1]! > box.v1 + 0.05 || Math.abs(a[k] - c[k]) > 0.02) return d;
-          a[k] = line; c[k] = line;
-          return { ...d, a: XY(a[0], a[1]), b: XY(c[0], c[1]) };
-        });
-        A.ring = nA; A.area = Math.round(Math.abs(area(nA)) * 100) / 100;
-        C.ring = nC; C.area = Math.round(Math.abs(area(nC)) * 100) / 100;
         changed = true;
       }
     }
@@ -2393,6 +2508,9 @@ function ensureCoreAccess(b: GroundFloorBlock, blocks: readonly GroundFloorBlock
         const xs: number[] = [];
         for (let x = lo; x + W <= hi + 1e-6; x += 0.25) xs.push(x);
         if (hi - W > lo) xs.push(hi - W);
+        // bündig mit der Kernwand (Nutzer 16.12.2026: „Alle Wände möglichst in einer Flucht“)
+        const ce = alongU ? [cb.v0, cb.v1] : [cb.u0, cb.u1];
+        for (const e of ce) for (const x of [e, e - W]) if (x >= lo - 0.3 && x + W <= hi + 0.3) xs.push(x);
         for (const x of xs) {
           const mid = alongU ? (sb.u0 + sb.u1) / 2 : (sb.v0 + sb.v1) / 2;
           const far = dir[1] === '+' ? (alongU ? fr.L : fr.D) + 1 : -1;
@@ -2431,6 +2549,8 @@ function ensureCoreAccess(b: GroundFloorBlock, blocks: readonly GroundFloorBlock
           cost += added * 0.5;
           // nicht an der Rampe entlang (Nutzer 16.12.2026, Skizze): dort liegt besser der Nebenraum, der Flur an der Gegenseite
           if (voids.some((v) => ov(offsetRing(v, 0.6)) > 0.02)) cost += 40;
+          // Flurwand in der Flucht einer Kernwand: kein Versatz an der Kernecke
+          if (ce.some((e) => Math.abs(e - x) < 0.02 || Math.abs(e - x - W) < 0.02)) cost -= 5;
           if (!best || cost < best.cost) best = { band, src, cost, cuts, exit: ex.sort((p, q) => segLen(q) - segLen(p))[0]! };
         }
       }
