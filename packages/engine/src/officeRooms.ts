@@ -921,7 +921,13 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     const kri = push(ring, 'kombi', 0, false);
     rooms[kri]!.name = 'Kommunikation';
     // Reststreifen unter 1,8 m Breite (neben dem Kern, 1,3 × 6,2 m, Tiefenvergleich 15.12.2026): Durchgang, keine Aufenthaltsfläche
-    if (Math.min(f.L - u, f.D) < 1.8) { rooms[kri]!.kind = 'corridor'; delete rooms[kri]!.name; }
+    // (Prüfung 16.12.2026: als Flur stand er mit einer Wand ohne Tür neben dem Ringflur) – Lager mit eigener Tür
+    const narrowRest = f.L - u < 1.8 && f.D >= 1.8 && f.L - u >= DOOR_W + 0.1;
+    if (narrowRest) {
+      rooms[kri]!.kind = 'storage'; rooms[kri]!.name = 'Lager';
+      const uu = U(u + (f.L - u) / 2), into = at(f, uu, f.D / 2);
+      doorAt(uu, sideScore(uu, 0, -0.6) >= sideScore(uu, f.D, 0.6) ? 0 : f.D, into);
+    }
     // Kombizone: zu beiden Längsseiten offen, wo dahinter etwas liegt (Durchgang zwischen den Arbeitszonen)
     if (f.L - u > DOOR_W + 0.4) {
       const uu = U(u + Math.min(1.0 + DOOR_W / 2, (f.L - u) / 2));

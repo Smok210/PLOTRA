@@ -198,7 +198,8 @@ describe('Büro-Hochhaus mit Zentralkern K8', () => {
       const smoke = [...lays.values()].flatMap((L) => L.doors).filter((d) => d.smoke);
       expect(smoke.length).toBeGreaterThanOrEqual(2);
       const drawn = [...lays.values()].flatMap((L) => L.walls).filter((x: any) => x.kind === 'innen');
-      const workQ = [...lays.values()].flatMap((L) => L.rooms).filter((r) => r.kind !== 'corridor' && r.kind !== 'wc');
+      // Diensträume (Teeküche, Kopie, Lager je Geschoss, ASR A4.1) haben eigene Wände – gezählt werden nur Arbeitsflächen
+      const workQ = [...lays.values()].flatMap((L) => L.rooms).filter((r) => !['corridor', 'wc', 'kitchen', 'copy', 'storage'].includes(r.kind));
       const mid = (x: any) => ({ x: (x.a.x + x.b.x) / 2, y: (x.a.y + x.b.y) / 2 });
       const inside = (p: { x: number; y: number }, ring: { x: number; y: number }[]) => { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const a = ring[i]!, b2 = ring[j]!; if ((a.y > p.y) !== (b2.y > p.y) && p.x < ((b2.x - a.x) * (p.y - a.y)) / (b2.y - a.y) + a.x) c = !c; } return c; };
       // eine gezeichnete Innenwand, deren beide Seiten Büroflächen verschiedener Abschnitte sind, gibt es nicht (Fuge virtuell)
