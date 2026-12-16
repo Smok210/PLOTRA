@@ -835,16 +835,18 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
           if (wcSplit) {
             // Kabinen längs der Seitenwand ab der Fassade (1,00 m je Kabine, 1,30 m tief, Tür zum Gang), Urinale dahinter, Gang zur Innentür
             const vEnd = f.D - CELL_VOR - INNER_WALL / 2;
-            const nCab = Math.min(cellCab, cellCabMax);
+            // ASR A4.1 ist die Untergrenze; der Platz längs der Schachtwand wird gefüllt (Nutzer 16.12.2026: „mit weiteren WCs und Urinalen
+            // auffüllen“) – Damen nur Kabinen, Herren Kabinen (≥ ASR, ≥ 1/3 der Plätze) und Urinale
+            const [nCab, nUr] = fillWc(vEnd - INNER_WALL / 2, !!svc.men, cellCab, cellNeed);
             // Installationswand (Vorwand 15 cm) an der Schachtseite – mit der Vorwand der Nachbarzelle die doppelte Trennwand als Schacht
             const wall = wetHi ? a1 : a0, inn = wetHi ? mul(inU, -1) : inU, face = wetHi ? a1 - VORWAND : a0 + VORWAND;
             put('vorwand', wall, (INNER_WALL / 2 + vEnd) / 2, inn, vEnd - INNER_WALL / 2, VORWAND);
             put('vorwand', wall, (vEnd + INNER_WALL + f.D - INNER_WALL / 2) / 2, inn, f.D - INNER_WALL / 2 - vEnd - INNER_WALL, VORWAND);
             let v = INNER_WALL / 2;
             for (let k = 0; k < nCab; k++) { put('wc-kabine', face, v + CABIN_W / 2, inn, CABIN_W, CELL_CAB_D); put('wc', face, v + CABIN_W / 2, inn, 0.4, 0.6); v += CABIN_W; }
-            if (svc.men) for (let k = 0; k < cellNeed - nCab && v + 0.7 <= vEnd - 0.05; k++) { put('urinal', face, v + 0.35, inn, 0.4, 0.35); v += 0.7; }
+            for (let k = 0; k < nUr; k++) { put('urinal', face, v + 0.35, inn, 0.4, 0.35); v += 0.7; }
             // Handwaschbecken im Vorraum an derselben Installationswand
-            const nHw = asrBasins(Math.ceil(wcPersons / 2));
+            const nHw = Math.max(asrBasins(Math.ceil(wcPersons / 2)), Math.floor((CELL_VOR - INNER_WALL) / 0.7));
             for (let k = 0; k < nHw && 0.35 + k * 0.7 <= CELL_VOR - 0.35; k++) put('waschtisch', face, f.D - CELL_VOR + INNER_WALL / 2 + 0.4 + k * 0.7, inn, 0.6, 0.45);
           } else if (svc.kind === 'wc') {
             // Kabinen 1,0 m an der Fassade (Fenster über der Kabinenreihe), Urinale an der Seitenwand, Waschtische am Vorraum zur Tür
@@ -994,8 +996,10 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
         const [i0, i1] = inner(0, 0);
         const dir = coreEnd ? -1 : 1;
         let x = coreEnd ? i1 : i0;
-        for (let k = 0; k < wcCab; k++) { atWall('wc-kabine', x + dir * CABIN_W / 2, dv, CABIN_W, CABIN_D); atWall('wc', x + dir * CABIN_W / 2, dv, 0.4, 0.6, 0.05); x += dir * CABIN_W; }
-        for (let k = 0; k < wcUr; k++) { atWall('urinal', x + dir * 0.45, dv, 0.4, 0.35, 0.05); x += dir * 0.7; }
+        // ASR als Untergrenze, der Rest des Raums aufgefüllt (Nutzer 16.12.2026)
+        const [fc, fu] = fillWc(w - WC_VOR - INNER_WALL - 0.1, !!svc.men, wcCab, wcN);
+        for (let k = 0; k < fc; k++) { atWall('wc-kabine', x + dir * CABIN_W / 2, dv, CABIN_W, CABIN_D); atWall('wc', x + dir * CABIN_W / 2, dv, 0.4, 0.6, 0.05); x += dir * CABIN_W; }
+        for (let k = 0; k < fu; k++) { atWall('urinal', x + dir * 0.35, dv, 0.4, 0.35, 0.05); x += dir * 0.7; }
         // Handwaschbecken (ASR A4.1 Tabelle 2) im Vorraum an der Wand gegenüber der Flurtür, von der Stirnwand aus gereiht
         const nHw = asrBasins(Math.ceil(persons / 2));
         const ue = coreEnd ? i0 : i1;
@@ -2622,5 +2626,24 @@ export function floorWcPlan(per: ReadonlyMap<number, { zones: readonly OfficeZon
     served.set(h.bi, served.get(h.bi)! + x.persons);
   }
   return new Map(info.map((x) => [x.bi, served.has(x.bi) ? { persons: Math.max(1, served.get(x.bi)!) } : null]));
+}
+
+/**
+ * Belegung einer WC-Reihe der Länge `len` (Kabine 1,00 m, Urinal 0,70 m): mindestens `cabMin` Kabinen bzw. `need` Plätze nach ASR A4.1,
+ * dann aufgefüllt, solange Platz ist. Damen nur Kabinen; Herren Urinale, bis eine weitere Kabine nötig ist, damit ≥ 1/3 der Plätze
+ * Kabinen bleiben (ASR A4.1 Nr. 5.2). Gibt [Kabinen, Urinale] zurück; passt nicht einmal die Mindestzahl, so viel wie passt.
+ */
+export function fillWc(len: number, men: boolean, cabMin: number, need: number): [number, number] {
+  const room = len + 1e-6;
+  if (!men) return [Math.max(1, Math.floor(room / 1.0)), 0];
+  let c = Math.max(1, cabMin), u = Math.max(0, need - c);
+  while (c * 1.0 + u * 0.7 > room && u > 0) u--;
+  while (c * 1.0 + u * 0.7 > room && c > 1) c--;
+  for (;;) {
+    if (c < Math.ceil((c + u + 1) / 3) && c * 1.0 + 1.0 + u * 0.7 <= room) c++;
+    else if (c * 1.0 + (u + 1) * 0.7 <= room) u++;
+    else break;
+  }
+  return [c, u];
 }
 
