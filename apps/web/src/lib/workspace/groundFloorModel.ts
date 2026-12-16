@@ -58,6 +58,53 @@ function hit(p: Pt, u: Pt, a: Pt, b: Pt): Pt | null {
  * Modell hat (mehrere Teilstücke, schiefe Ecke), fehlen – dort bleibt das EG ein reines Anzeigeblatt.
  */
 type Seg = { a: Pt; b: Pt; t: number; core: boolean };
+/**
+ * Wandstücke an ihren Knoten ordnen (Nutzer 16.12.2026: „Versätze bei Zweispännern löschen“): zwei fluchtende Stücke gleicher Art und
+ * Stärke, an deren Stoß keine dritte Wand endet, werden eine Wand (sonst stand ein Stummel von 12 cm ohne Raum in der Kernwand); eine
+ * Wand, an deren Innerem eine andere endet (T-Stoß), wird dort geteilt – sonst lag die Wand der Halle zu Müll- und Kinderwagenraum mit der
+ * zum Treppenraum in einem Stück und wurde mit ihr offen.
+ */
+function joinAndSplit(ws: Seg[]): Seg[] {
+  const TOL = 0.03;
+  const out = ws.map((w) => ({ ...w }));
+  const same = (p: Pt, q: Pt) => len(sub(p, q)) < TOL;
+  const dirOf = (w: Seg): Pt => { const d = sub(w.b, w.a), L = len(d) || 1; return [d[0] / L, d[1] / L]; };
+  const endsAt = (p: Pt, skip: Seg[]) => out.filter((o) => !skip.includes(o) && (same(o.a, p) || same(o.b, p)));
+  const passes = (p: Pt, skip: Seg[]) => out.some((o) => { if (skip.includes(o)) return false; const q = lineDist(p, o.a, o.b); return q.d < TOL && q.s > 0.01 && q.s < 0.99; });
+  for (let again = true; again;) {
+    again = false;
+    for (let i = 0; i < out.length && !again; i++)
+      for (let j = 0; j < out.length && !again; j++) {
+        if (i === j) continue;
+        const s = out[i]!, o = out[j]!;
+        if (s.core !== o.core || Math.abs(s.t - o.t) > 1e-3 || Math.abs(cross(dirOf(s), dirOf(o))) > 0.01) continue;
+        // Stoß: Ende von s = Anfang/Ende von o, Richtungen fortgesetzt
+        const pairs: [Pt, Pt, Pt][] = [];
+        if (same(s.b, o.a)) pairs.push([s.a, s.b, o.b]);
+        else if (same(s.b, o.b)) pairs.push([s.a, s.b, o.a]);
+        if (!pairs.length) continue;
+        const [a, m, b] = pairs[0]!;
+        const d1 = sub(m, a), d2 = sub(b, m);
+        if (d1[0] * d2[0] + d1[1] * d2[1] <= 0) continue;
+        if (endsAt(m, [s, o]).length || passes(m, [s, o])) continue;
+        out.splice(Math.max(i, j), 1);
+        out.splice(Math.min(i, j), 1, { ...s, a: rp(a), b: rp(b) });
+        again = true;
+      }
+  }
+  // T-Stöße: Enden anderer Wände im Inneren einer Wand teilen sie
+  const res: Seg[] = [];
+  for (const w of out) {
+    const L = len(sub(w.b, w.a));
+    const ts = out.filter((o) => o !== w).flatMap((o) => [o.a, o.b]).map((p) => ({ p, q: lineDist(p, w.a, w.b) })).filter(({ q }) => q.d < TOL && q.s * L > 0.1 && (1 - q.s) * L > 0.1).map(({ q }) => q.s).sort((x, y) => x - y);
+    let t0 = 0;
+    const at = (t: number): Pt => rp([w.a[0] + (w.b[0] - w.a[0]) * t, w.a[1] + (w.b[1] - w.a[1]) * t]);
+    for (const t of ts) { if ((t - t0) * L < 0.1) continue; res.push({ ...w, a: t0 ? at(t0) : w.a, b: at(t) }); t0 = t; }
+    res.push({ ...w, a: t0 ? at(t0) : w.a, b: w.b });
+  }
+  return res;
+}
+
 /** Teilweise überdeckende Stücke auf einer Linie vereinigen (siehe groundVariant); `eg` wird verändert */
 function mergeCollinear(eg: Seg[]): void {
   const TOL = 0.02;
@@ -283,7 +330,7 @@ function groundVariant(bl: GroundFloorPlan['blocks'][number], upper: FpVariant, 
   };
   const walls0: FpModelWall[] = [
     ...outer,
-    ...inner.flatMap(besideCore).map((w, i): FpModelWall => ({ id: `e${i + 1}`, a: w.a, b: w.b, thickness: w.t, kind: w.core ? 'kern' : 'innen', tragend: w.core || w.t >= 0.2 }))
+    ...joinAndSplit(inner.flatMap(besideCore)).map((w, i): FpModelWall => ({ id: `e${i + 1}`, a: w.a, b: w.b, thickness: w.t, kind: w.core ? 'kern' : 'innen', tragend: w.core || w.t >= 0.2 }))
   ];
   // Aufzugswände wie im Regelgeschoss (Nutzer 16.12.2026: „Treppenhäuser im EG auch mit Wandstärken für Aufzüge darstellen“): die
   // gezeichneten Kernwandstücke am Aufzug (mit Türöffnung) als Kernwände, soweit nicht schon eine Kernwand des EG dort liegt
