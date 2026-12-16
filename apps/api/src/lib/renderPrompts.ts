@@ -574,7 +574,8 @@ export function buildRenderPrompt(p: RenderPromptInput): string {
       'Edit only the white area of the mask (the second image); everything outside it must stay exactly as it is in the first image. ' +
         'The first image is a finished photograph of a real place. Inside the mask it shows the proposed new buildings as plain coloured 3D volumes with simple shading, and a rough darkening where their shadows fall. ' +
         'Turn the volumes into finished, real buildings that sit naturally in this photograph: same light direction, colour temperature, sharpness, depth of field and grain as the rest of the image. ' +
-        'Draw their cast shadows and contact shadows on the ground within the mask, consistent with the shadows in the photograph.',
+        'Draw their cast shadows and contact shadows on the ground within the mask, consistent with the shadows in the photograph. ' +
+        'The volumes are the exact geometry: keep every window, balcony, storey line, recess and roof edge at its position and size; only change surfaces, never shapes.',
     );
   } else if (p.withPhoto) {
     lines.push(

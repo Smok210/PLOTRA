@@ -237,7 +237,7 @@ describe('vollständige Objekte (Dok. 117 E2–E3)', () => {
 });
 
 describe('lesbare Materialkarte (Dok. 117 §10)', () => {
-  it('nur bei zwei Fassadenmaterialien; gleiche Materialien gleiche Signalfarbe', async () => {
+  it('schon bei einem Material; ohne beschreibbares Material keine Karte; gleiche Materialien gleiche Signalfarbe', async () => {
     const { readableMaterialMap } = await import('../src/lib/renderLayers.js');
     const { createCanvas } = await import('@napi-rs/canvas');
     const c = createCanvas(4, 2);
@@ -249,7 +249,8 @@ describe('lesbare Materialkarte (Dok. 117 §10)', () => {
     const map = await c.encode('png');
     const describe = (m: string) => ({ 'panel:redBrick': 'red brick', 'panel:whiteRender': 'white render', 'roof:green': 'green roof' })[m] ?? null;
     const one = await readableMaterialMap(map, [{ colour: '#0a0a3c', building: 'b1', part: 'walls', material: 'panel:redBrick' }, { colour: '#140a3c', building: 'b1', part: 'roof', material: 'roof:green' }], 4, 2, describe);
-    expect(one).toBeNull();
+    expect(one!.text).toContain('blue: red brick; magenta: green roof');
+    expect(await readableMaterialMap(map, [{ colour: '#0a0a3c', building: 'b1', part: 'walls', material: 'unknown' }], 4, 2, describe)).toBeNull();
     const two = await readableMaterialMap(
       map,
       [

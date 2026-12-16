@@ -507,10 +507,20 @@ export function renderRouter(ctx: Ctx): Router {
     const mask = await maskPng(masks.edit, w, h);
     // Materialkarte als drittes Bild, wenn ein Neubau mehrere Fassadenmaterialien hat (Probe 11.12.: färbt nicht durch)
     const matMap = await readableMaterialMap(o.parts.map, o.parts.legend, w, h, (m) => materialInfo(m)?.text ?? null).catch(() => null);
-    const prompt = [buildRenderPrompt({ ...o.promptInput, layerStep: 'insert', withPhoto: false, withMaterialMap: false, reference: undefined, references: [] }), ...(matMap ? [matMap.text] : [])].join('\n');
+    // Linienzeichnung als Formvorlage (Nutzer 16.12.: Geometrie verschob sich beim Einsetzen): Kanten, Geschosse, Fenster, Balkone
+    const linesText = o.lines
+      ? `The ${matMap ? 'fourth' : 'third'} image is a line drawing of the same view, not a picture to reproduce: its black lines are the exact edges of the new buildings – outline, storey lines, windows, balconies and roof edges. ` +
+        'Keep every one of these edges exactly where the drawing shows it; do not move, add, merge or drop windows, balconies or storeys. Never draw the lines themselves.'
+      : null;
+    const prompt = [
+      buildRenderPrompt({ ...o.promptInput, layerStep: 'insert', withPhoto: false, withMaterialMap: false, reference: undefined, references: [] }),
+      ...(matMap ? [matMap.text] : []),
+      ...(linesText ? [linesText] : []),
+    ].join('\n');
+    const extraImages = [...(matMap ? [matMap.png] : []), ...(o.lines ? [o.lines] : [])];
     const inserted = await generateRenderImage(nb3Opts(), {
-      images: matMap ? [baseImage, mask, matMap.png] : [baseImage, mask],
-      roles: matMap ? ['BASE_IMAGE', 'MASK', undefined] : ['BASE_IMAGE', 'MASK'],
+      images: [baseImage, mask, ...extraImages],
+      roles: ['BASE_IMAGE', 'MASK', ...extraImages.map(() => undefined)],
       thinking: 'HIGH',
       prompt,
       imageSize: o.size,
@@ -2146,8 +2156,12 @@ export function renderRouter(ctx: Ctx): Router {
     );
     const decode = (v: string) => Buffer.from(v.replace(/^data:image\/[a-z+]+;base64,/i, ''), 'base64');
     const parts = await partInputs(body.partMap ? decode(body.partMap) : undefined, body.partLegend, body.partPositions);
+    // Ebenen: die lesbare Materialkarte, die wirklich ans Modell geht (in der Größe der Bauteilkarte)
+    const size = body.layered && parts ? await loadImage(parts.map).catch(() => null) : null;
+    const matMap = size && parts ? await readableMaterialMap(parts.map, parts.legend, size.width, size.height, (m) => materialInfo(m)?.text ?? null).catch(() => null) : null;
     res.json({
       partRegions: parts?.regions ?? [],
+      ...(matMap ? { materialMap: `data:image/png;base64,${matMap.png.toString('base64')}`, materialMapText: matMap.text } : {}),
       prompt: buildRenderPrompt({
         ...body,
         partRegions: parts?.regions,

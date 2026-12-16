@@ -1,7 +1,7 @@
 // Three.js-Szene des Arbeitsbereichs. Koordinaten: lokal (x Ost, y Nord, z oben) → three (x, z, −y).
 import * as THREE from 'three';
 import polygonClipping from 'polygon-clipping';
-import { GoogleTiles, type ClipAreas, type PhotorealSource } from './googleTiles';
+import { GoogleTiles, clipLikeTiles, type ClipAreas, type PhotorealSource } from './googleTiles';
 import { baseHeight, drape, type HeightFn } from './relief';
 import { contourStep, contourUniforms, installContours, nearestContour } from './contours';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -6328,7 +6328,7 @@ export class SceneView {
         }
         if (!m.isMesh || !m.material || m.material === ident) return;
         swapped.push([m, m.material]);
-        m.material = black;
+        m.material = this.isTileMesh(o) ? this.tileOccluder(THREE.DoubleSide) : black;
       });
       this.scene.background = new THREE.Color(0, 0, 0);
       this.scene.fog = null;
@@ -6445,7 +6445,7 @@ export class SceneView {
         if ((o as THREE.Sprite).isSprite || (o as THREE.Points).isPoints || m.isLine || (m.material && (m.material as LineMaterial).isLineMaterial)) return hide(o);
         if (!m.isMesh || !m.material) return;
         if (o.userData.category === 'contact-shadow') return hide(o);
-        let mat: THREE.Material = black;
+        let mat: THREE.Material = this.isTileMesh(o) ? this.tileOccluder(THREE.DoubleSide) : black;
         const ow = own.get(o);
         if (ow) {
           let lvs = this.explodeLevels.get(ow.id);
@@ -6490,6 +6490,23 @@ export class SceneView {
       this.scene.background = bg;
       this.scene.fog = fog;
     }
+  }
+
+  /** Schwarzer Verdecker für Karten-Durchgänge; auf Google-3D-Kacheln mit deren Ausschnitt (abgerissener Bestand fehlt wie im Bild) */
+  private tileOccluders = new Map<THREE.Side, THREE.MeshBasicMaterial>();
+  private isTileMesh(o: THREE.Object3D): boolean {
+    const root = this.google?.root;
+    if (!root) return false;
+    for (let x: THREE.Object3D | null = o; x; x = x.parent) if (x === root) return true;
+    return false;
+  }
+  private tileOccluder(side: THREE.Side): THREE.MeshBasicMaterial {
+    let m = this.tileOccluders.get(side);
+    if (!m) {
+      m = clipLikeTiles(new THREE.MeshBasicMaterial({ color: 0x000000, toneMapped: false, fog: false, side }));
+      this.tileOccluders.set(side, m);
+    }
+    return m;
   }
 
   private capturePartMap(
@@ -6559,7 +6576,7 @@ export class SceneView {
         const side = (Array.isArray(m.material) ? m.material[0]?.side : m.material.side) ?? THREE.FrontSide;
         const id = cat === 'building' || cat === 'building-roof' || cat === 'facade' ? ownerOf(o) : null;
         const b = id ? input.buildings[id] : undefined;
-        let mat: THREE.Material = flat(-1, side);
+        let mat: THREE.Material = this.isTileMesh(o) ? this.tileOccluder(side) : flat(-1, side);
         if (id && b) {
           if (cat === 'building') {
             const wall = b.wall ? legend.add(id, 'walls', b.wall) : -1;

@@ -368,7 +368,7 @@ export const facadeStyleApi = {
 export const renderApi = {
   quota: () => http.get<RenderQuota>('/render/quota'),
   /** Admin: Prompt zu den Einstellungen, ohne Modellaufruf (Test-Capture) */
-  preview: (body: AnyObj) => http.post<{ prompt: string; model: string }>('/render/preview', body),
+  preview: (body: AnyObj) => http.post<{ prompt: string; model: string; materialMap?: string; materialMapText?: string }>('/render/preview', body),
   /** Admin: dasselbe Eingabebild mit dem anderen Modell rechnen */
   compare: (renderId: string, body: AnyObj = {}) => http.post<Render>(`/render/${renderId}/compare`, body, { timeout: TIMEOUT.render }),
   create: (body: AnyObj) => http.post<Render>('/render/image', body, { timeout: TIMEOUT.render }),

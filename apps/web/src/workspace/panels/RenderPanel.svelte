@@ -1073,9 +1073,12 @@
     if (!ws.view) return;
     try {
       const { shot, ...body } = await shoot();
-      const withParts = shot.partMap && body.partLegend ? { ...body, partMap: shot.partMap } : body;
+      const withParts = shot.partMap && body.partLegend ? { ...body, partMap: shot.partMap, ...(layeredOn ? { layered: true } : {}) } : body;
       const p = await renderApi.preview(reference ? { ...withParts, referencePurposes: references.map((r) => r.purpose) } : withParts);
-      testShot = { image: shot.image, lines: shot.lines, mask: shot.mask, partMap: shot.partMap, prompt: p.prompt, model: p.model };
+      // Ebenen: ans Modell geht die farbige Karte vom Server (die Grenzlinienkarte nur ohne Ebenen)
+      const mask = layeredOn && shot.partMap ? p.materialMap : shot.mask;
+      const prompt = p.materialMapText ? `${p.prompt}\n${p.materialMapText}` : p.prompt;
+      testShot = { image: shot.image, lines: shot.lines, mask, partMap: shot.partMap, prompt, model: p.model };
     } catch (e) {
       notify.error(tServer((e as Error).message));
     }
