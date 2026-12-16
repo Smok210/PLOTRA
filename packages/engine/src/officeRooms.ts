@@ -51,6 +51,8 @@ export interface OfficeRoom {
   ref?: string;
   name?: string;
   raumart?: string;
+  /** Teil des Großraums ohne eigene Einrichtung (Keil über dem Kern im Trapez-Bürohaus) */
+  plain?: boolean;
 }
 
 /** Vorgegebene Zelle einer Zone (Raumprogramm, N6): u längs der Bezugskante, v von ihr nach innen (Rahmen aus officeZoneFrames) */
@@ -1520,8 +1522,15 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
   addCabinets(rooms, furniture, doors);
   // Restflächen ohne Möbel (Dok. 121 §17, tiefe Geschossplatten aus gezeichneten L/T/U): schmaler als 1,80 m → Verkehrsfläche; Besprechung
   // unter 2,40 m → Lager; sonst Kommunikationsfläche mit Stehtisch bzw. Ablage an einer freien Wand
+  // Keil über dem Kern (Trapez-Bürohaus, Nutzer 16.12.2026: „Flur wird dem Open Space zugeschlagen“): Großraumfläche, kein Flur
+  const plainQ = inset.filter((z) => z.plain).map((z) => z.quad);
   for (const r of rooms) {
-    if (r.workplaces || furniture.some((m) => pointInRing(m.at, r.ring))) continue;
+    if (!plainQ.some((q) => pointInRing(centroid(r.ring), q))) continue;
+    r.kind = 'open'; r.name = 'Open Space'; r.plain = true; r.workplaces = 0;
+    for (let i = furniture.length - 1; i >= 0; i--) if (pointInRing(furniture[i]!.at, r.ring)) furniture.splice(i, 1);
+  }
+  for (const r of rooms) {
+    if (r.plain || r.workplaces || furniture.some((m) => pointInRing(m.at, r.ring))) continue;
     // Zellensplitter ohne Arbeitsplatz (kleiner Riegel im Achteck, 2,9 m²): Lager
     if ((r.kind === 'single' || r.kind === 'double') && r.area < 8) { r.kind = 'storage'; r.name = 'Lager'; continue; }
     // Zelle ohne Arbeitsplatz (vierte Paritätsprüfung 16.12.2026: Kreuz-Innenecke 1,6 × 5,4 m, Keil-Spitze 15,6 m²): schmal (unter 2,4 m)
@@ -1534,6 +1543,8 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     if (!['open', 'kombi', 'meeting'].includes(r.kind)) continue;
     const longest = Math.max(...r.ring.map((p, k) => Math.hypot(r.ring[(k + 1) % r.ring.length]!.x - p.x, r.ring[(k + 1) % r.ring.length]!.y - p.y)));
     const narrow = r.area / Math.max(1e-6, longest);
+    // schmaler Rest der offenen Mittelzone am Großraum (Nutzer 16.12.2026: „Flur wird dem Open Space zugeschlagen“): Großraumfläche
+    if (narrow < 1.8 && r.kind === 'kombi' && rooms.some((o) => o !== r && o.kind === 'open' && sharedLen(r.ring, o.ring) >= 1.0)) { r.kind = 'open'; r.name = 'Open Space'; r.plain = true; continue; }
     if (narrow < 1.8) { r.kind = 'corridor'; delete r.name; continue; }
     if (r.kind === 'meeting' && narrow < 2.4) { r.kind = 'storage'; r.name = 'Lager'; continue; }
     if (!placeAlongWalls(r.ring, furniture, doors, windows, 'stehtisch', 0.8, 0.8, 0.8)) placeAlongWalls(r.ring, furniture, doors, windows, 'sideboard', 1.2, 0.45, 0.6);
@@ -2107,7 +2118,7 @@ function floorAmenities(out: Map<number, OfficeLayout>, meshDatas: readonly Mesh
   // Rest ohne Arbeitsplatz (Tische lagen im abgeteilten Streifen): Lager bzw. Besprechung
   for (const L of all)
     for (const r of L.rooms) {
-      if (r.workplaces || !['single', 'double', 'open', 'kombi'].includes(r.kind) || L.furniture.some((m) => pointInRing(m.at, r.ring))) continue;
+      if (r.plain || r.workplaces || !['single', 'double', 'open', 'kombi'].includes(r.kind) || L.furniture.some((m) => pointInRing(m.at, r.ring))) continue;
       if (r.area < 12) { r.kind = 'storage'; r.name = 'Lager'; placeAlongWalls(r.ring, L.furniture, L.doors, L.windows, 'regal', 1.2, 0.4, 0.8); }
       else { r.kind = 'meeting'; r.name = 'Besprechung'; placeAlongWalls(r.ring, L.furniture, L.doors, L.windows, 'konferenztisch', 2.4, 2.3, 1.0) || placeAlongWalls(r.ring, L.furniture, L.doors, L.windows, 'regal', 1.2, 0.4, 0.8); }
     }
