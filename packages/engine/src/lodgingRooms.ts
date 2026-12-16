@@ -1100,6 +1100,7 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
   resolveOverlaps(out);
   addMissingWindows(out);
   furnishEmptyBaths(out);
+  ensureOwnBath(out);
   // Wohnheim: Reststücke werden Gemeinschaftsräume – am Hofring mit acht Gliedern waren es 9 auf 31 Zimmer (Zufallsprüfung 16.12.2026).
   // Je Geschoss genügen ein Gemeinschaftsraum je 8 Zimmer, mindestens 1,2 m² je Zimmer; die größten bleiben, Gruppenküchen
   // (Flurgemeinschaft) immer, die übrigen werden Abstellräume
@@ -1608,7 +1609,24 @@ function resolveOverlaps(out: Map<number, OfficeLayout>): void {
     // Gästezimmer, das keines ist
     for (const r of L.rooms) {
       if (r.kind !== 'guest' && r.kind !== 'student') continue;
-      const bed = L.furniture.some((m) => m.type.startsWith('bett') && pointInRing(m.at, r.ring));
+      let bed = L.furniture.some((m) => m.type.startsWith('bett') && pointInRing(m.at, r.ring));
+      // Eckzimmer am kleinen Ring (Fünfeck 454 m², Zufallsprüfung 16.12.2026: drei Zimmer mit 16–18 m² wurden Lager): Bett neu an einer
+      // freien Wand, notfalls nach Räumen des Zimmers; Schrank und Tisch danach
+      if (!bed && r.area >= (r.kind === 'guest' ? HOTEL_ROOM_MIN : STUDENT_ROOM_MIN) - 1e-6) {
+        const P = (t: string, w: number, d: number, c: number) => placeAlongWalls(r.ring, L.furniture, L.doors, L.windows, t, w, d, c);
+        const tryBed = () => (r.kind === 'guest' && (P('bett-doppel', 1.6, 2.0, 0.6) || P('bett-doppel', 1.4, 2.0, 0.5))) || P('bett-einzel', 0.9, 2.0, 0.5);
+        bed = tryBed();
+        if (!bed) {
+          const loose = L.furniture.filter((m) => pointInRing(m.at, r.ring));
+          L.furniture.splice(0, L.furniture.length, ...L.furniture.filter((m) => !loose.includes(m)));
+          bed = tryBed();
+          if (bed) {
+            if (r.kind === 'guest') P('nachttisch', 0.5, 0.4, 0.3);
+            P('kleiderschrank', 1.0, 0.6, 0.6) || P('kleiderschrank', 0.6, 0.6, 0.4);
+            P('schreibtisch', 1.0, 0.6, 0.6) || P('schreibtisch', 0.8, 0.5, 0.5);
+          } else L.furniture.push(...loose);
+        }
+      }
       if (bed && r.area >= (r.kind === 'guest' ? HOTEL_ROOM_MIN : STUDENT_ROOM_MIN) - 1e-6) continue;
       if (r.kind === 'student' && bed && r.name === 'Zweier-Apartment') continue;
       for (const x of L.rooms.filter((y) => y.unit === r.unit && (y === r || y.kind === 'bath'))) {
@@ -1629,6 +1647,44 @@ function perimeterOf(r: readonly V[]): number {
 
 /** Bad ohne Einrichtung nach dem Beschnitt (Zufallsprüfung 16.12.2026: 1,5 × 1,9 m am kleinen Ring; 0,7-m²-Keil am Vieleck): Keil unter
  * 1,5 m² wird Schacht, sonst WC und Waschtisch an die Wand */
+/**
+ * Zimmer ohne eigenes Bad (Zufallsprüfung 16.12.2026: 19 Zimmer in 16 von 140 Fällen, fast alle am kleinen Ring – das Bad wurde beim
+ * Beschnitt zum Abstellraum oder, zu klein für ein WC, zum Schacht): ein Abstellraum der Einheit ab 2,4 m² wird das Bad (WC, Waschtisch,
+ * Dusche, wenn sie passt); sonst ist es kein Hotel- bzw. Wohnheimzimmer, sondern ein Lager
+ */
+function ensureOwnBath(out: Map<number, OfficeLayout>): void {
+  for (const L of out.values())
+    for (const r of L.rooms) {
+      if (r.kind !== 'guest' && r.kind !== 'student') continue;
+      if (L.rooms.some((y) => y.unit === r.unit && y.kind === 'bath')) continue;
+      const P = (ring: readonly V[], t: string, w: number, d: number, c: number) => placeAlongWalls(ring, L.furniture, L.doors, L.windows, t, w, d, c);
+      const cands = L.rooms.filter((y) => y.unit === r.unit && y.kind === 'service' && y.name === 'Abstellraum' && y.area >= 2.4 - 1e-6).sort((a, b) => b.area - a.area);
+      let ok = false;
+      for (const s of cands) {
+        const was = L.furniture.filter((m) => pointInRing(m.at, s.ring));
+        L.furniture.splice(0, L.furniture.length, ...L.furniture.filter((m) => !was.includes(m)));
+        if (P(s.ring, 'wc', 0.4, 0.6, 0.5)) {
+          P(s.ring, 'waschtisch', 0.5, 0.4, 0.45) || P(s.ring, 'waschtisch', 0.45, 0.35, 0.3);
+          P(s.ring, 'dusche', 0.9, 0.9, 0.3) || P(s.ring, 'dusche', 0.8, 0.8, 0.2);
+          s.kind = 'bath';
+          delete s.name;
+          ok = true;
+          break;
+        }
+        L.furniture.push(...was);
+      }
+      if (ok) continue;
+      for (const x of L.rooms.filter((y) => y.unit === r.unit && (y === r || y.kind === 'service'))) {
+        if (x.name === 'Schacht') continue;
+        for (let k = L.furniture.length - 1; k >= 0; k--) if (pointInRing(L.furniture[k]!.at, x.ring)) L.furniture.splice(k, 1);
+        x.kind = 'service';
+        x.name = x === r ? 'Lager' : 'Abstellraum';
+        delete (x as { roomType?: unknown }).roomType;
+        placeAlongWalls(x.ring, L.furniture, L.doors, L.windows, 'regal', 1.2, 0.4, 0.8);
+      }
+    }
+}
+
 function furnishEmptyBaths(out: Map<number, OfficeLayout>): void {
   for (const L of out.values())
     for (const rm of L.rooms) {

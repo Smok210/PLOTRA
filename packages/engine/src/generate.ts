@@ -3219,7 +3219,7 @@ export function centralCoreFootprint(b: Building, fp: Footprint | undefined): Fo
   if (q.length === 5 && Math.hypot(q[0]!.x - q[4]!.x, q[0]!.y - q[4]!.y) < 1e-3) q = q.slice(0, 4);
   const fl = b.detailing?.type === 'basic' ? b.detailing.floors ?? [] : [];
   if (fl.length < 2) return null;
-  if (q.length >= 5) return compactCoreFootprint(q, fl);
+  if (q.length >= 5) return compactCoreFootprint(q, fl) ?? compactCoreFootprint(q, fl, true);
   if (q.length !== 4) return null;
   // schiefes Viereck (Drachen, Trapez – Zufallsprüfung 16.12.2026: zwei Riegel planten 34 %): wie ein kompaktes Vieleck. Büro erst ab
   // 750 m²: kleinere Vierecke trugen als Großraum ohne Ring mehr Plätze (634 m²: 39 statt 26)
@@ -3266,7 +3266,7 @@ export function centralCoreFootprint(b: Building, fp: Footprint | undefined): Fo
  * rund 60 % des Umrisses): Ring in Bürotiefe bzw. Zimmer + Flur um einen Zentralkern wie beim rechteckigen Turm (K8). Der Kern ist das
  * größte Rechteck im inneren Vieleck (building.ts centralCoreRing); mindestens 8 m, im Hochhaus 12,1 m.
  */
-function compactCoreFootprint(q0: V[], fl: { height: number; functionId: string }[]): Footprint | null {
+function compactCoreFootprint(q0: V[], fl: { height: number; functionId: string }[], small = false): Footprint | null {
   // Rundbau: auf acht gleichmäßig verteilte Ecken (Ringglieder ≥ 3 m)
   const q = ensureCCW(q0.length > 8 ? Array.from({ length: 8 }, (_, i) => q0[Math.round((i * q0.length) / 8) % q0.length]!) : q0);
   // konvex und kompakt (Seitenverhältnis des umschließenden Rechtecks ≤ 1,6; Büro bis 46 m – Zufallsprüfung 16.12.2026: frei gezeichnete
@@ -3294,7 +3294,9 @@ function compactCoreFootprint(q0: V[], fl: { height: number; functionId: string 
   // als Riegel 7 AP, als Platte 42 AP)
   // Hotel/Wohnheim-Punkthaus ab 20 m (Paritätsprüfung 16.12.2026: Fünfeck 30 × 21 m wurde ein L um einen offenen Hof mit 7 Zimmern):
   // Ring 6,6 m = Flur 1,4 + Zimmermodul 5,2 (Bad 2,4 + Zimmer), innen 7 m für den Kern
-  const smallLodging = lodging && !hh && Math.min(bw, bh) >= 20 && Math.min(bw, bh) < 23;
+  // kleines kompaktes Vieleck unter 600 m² mit Ø 23–28 (Zufallsprüfung 16.12.2026, Fünfeck 480 m²: kein 7-m-Kern im 6,5-m-Ring, als L um
+  // einen offenen Hof 10 Zimmer) – nur als Rückfall, wenn der normale Ring keinen Kern findet (sonst R27 Seed 7: 14 → 11 Zimmer)
+  const smallLodging = lodging && !hh && Math.min(bw, bh) >= 20 && (Math.min(bw, bh) < 23 || (small && Math.abs(polygonArea(q)) < 600));
   if (Math.max(bw, bh) / Math.min(bw, bh) > 2.2 || (Math.min(bw, bh) < (hh && fl.slice(1).every((f) => !!officeSpec(f.functionId)?.workplaces) ? 21 : 23) && !smallLodging) || Math.max(bw, bh) > 50) return null;
   const lodgingWide = lodging && (Math.max(bw, bh) / Math.min(bw, bh) > 1.6 || Math.max(bw, bh) > 37);
   // Handel/Gastro (offene Fläche) und Gemeinbedarf behalten ihre Riegel
@@ -3357,7 +3359,10 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
     const k8 = fanFirst || opts.centralCoreChecked === 'without' ? null : centralCoreFootprint(b, fpIn);
     // Hotel/Wohnheim (Zufallsprüfung 16.12.2026): der einhüftige Ring um den Zentralkern gegen die Fassung ohne ihn (Hofring, Zerlegung)
     // – Neuneck 918 m²: Ring 7,9 m 17 Zimmer, NUF/BGF 0,54; Hofring 12 m 22 Zimmer, 0,68. Es gilt die Fassung mit mehr Zimmern.
-    if (k8 && !opts.centralCoreChecked && !opts.attach?.length && fpIn?.type === 'polygon' && fanIds.length > 1 && fanIds.slice(1).every((id) => !!lodgingSpec(id))) {
+    // nur unter der Hochhausgrenze: der Hotel-/Wohnheimturm (K8, Prüfstand kernTueren 34 × 34 m) behält seinen Zentralkern – zerlegt
+    // bekäme er Abschnittskerne ohne Sicherheitstreppenraum in der Mitte
+    const fanTop = b.detailing?.type === 'basic' ? (b.detailing.floors ?? []).slice(0, -1).reduce((t, f) => t + f.height, 0) : 0;
+    if (k8 && fanTop <= 22 + 1e-6 && !opts.centralCoreChecked && !opts.attach?.length && fpIn?.type === 'polygon' && fanIds.length > 1 && fanIds.slice(1).every((id) => !!lodgingSpec(id))) {
       const rWith = regenerateBuilding({ ...req, options: { ...opts, centralCoreChecked: 'with' } });
       const rWithout = regenerateBuilding({ ...req, options: { ...opts, centralCoreChecked: 'without' } });
       return lodgingRoomsOf(rWithout) > lodgingRoomsOf(rWith) ? rWithout : rWith;
