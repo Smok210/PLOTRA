@@ -5711,5 +5711,6 @@ const dict: Record<string, string> = {
   "Floor plans as in the site plan": "Rzuty zorientowane jak plan sytuacyjny",
   "Rotated and placed like the site plan; otherwise the building axis runs horizontally.": "Obrócone i umieszczone jak na planie sytuacyjnym; w przeciwnym razie oś budynku jest pozioma.",
   "Wall thickness (cm)": "Grubość ściany (cm)",
+  "Ground map for the surroundings": "Mapa podłoża dla otoczenia",
 };
 export default dict;

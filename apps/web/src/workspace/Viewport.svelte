@@ -456,7 +456,10 @@
         groundBase = { seq, canvas: ground };
         ground = withAnalysis(ground);
       }
-      if (ground) view.setGround(w, h, ground, center);
+      if (ground) {
+        view.groundBounds = b;
+        view.setGround(w, h, ground, center);
+      }
       // Isometrie der Projektübersicht ist immer die helle Karte im Kartenmodell (eine Bildsprache für alle Projekte, Nutzer 30.11.):
       // weicht der Boden davon ab (dunkel, Luftbild, Straßenkarte, Modellplatte), das helle Kartenbild zusätzlich bereithalten
       view.setIsoGround(null);

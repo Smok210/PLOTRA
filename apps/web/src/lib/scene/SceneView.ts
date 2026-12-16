@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import polygonClipping from 'polygon-clipping';
 import { GoogleTiles, clipLikeTiles, type ClipAreas, type PhotorealSource } from './googleTiles';
+import { GROUND_CLASS_COLORS, renderGroundClassMap } from './vectorBasemap';
 import { baseHeight, drape, type HeightFn } from './relief';
 import { contourStep, contourUniforms, installContours, nearestContour } from './contours';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -5883,12 +5884,16 @@ export class SceneView {
     streetFurniture?: StreetItem[];
     /** Dok. 117 E8: Geschosskarte der geplanten Gebäude (Bauablauf, Schnitt) */
     floors?: boolean;
+    /** Bodenkarte (Ebenen, Nutzer 16.12.): vorher prepareGroundClasses() aufrufen */
+    groundClasses?: boolean;
     /** Dok. 117 E5: Gehwegpunkte (Szenario) → Weltpunkte auf dem Gelände zum Beleben */
     walk?: Point2[];
   }): {
     image: string;
     /** Geschosskarte: Rot = Gebäude + 1, Grün = Geschoss ab 1 (255 = Dach), Blau = 77 */
     floorMap?: string;
+    /** Bodenkarte: Bodenarten in Kennfarben (GROUND_CLASS_COLORS), Gebäude schwarz */
+    groundMap?: string;
     walkPoints?: number[][];
     /** Sonnenstand der Szene (Azimut ab Nord im Uhrzeigersinn, Höhe) für Tag bis Nacht */
     sun?: { azimuthDeg: number; elevationDeg: number };
@@ -6102,6 +6107,7 @@ export class SceneView {
 
       // 1b'') Geschosskarte (Dok. 117 E8), ebenfalls mit allen Verdeckern
       const floorMap = opts.floors ? (this.captureFloorMap(width, height, opts.crop) ?? undefined) : undefined;
+      const groundMap = opts.groundClasses ? (this.captureGroundClassMap(width, height, opts.crop) ?? undefined) : undefined;
       const walkPoints = opts.walk?.slice(0, 300).map((p) => [p.x, this.heightAt(p), -p.y]);
       const sunDir = this.sun.position.clone().sub(this.sun.target.position).normalize();
       const sun = { azimuthDeg: ((Math.atan2(sunDir.x, -sunDir.z) * 180) / Math.PI + 360) % 360, elevationDeg: (Math.asin(sunDir.y) * 180) / Math.PI };
@@ -6203,7 +6209,7 @@ export class SceneView {
         });
         legend = maskLegend(opts.maskMaterials, present);
       }
-      return { image, lines, positions, mask, maskLegend: legend, partMap, partLegend, environment, environmentModel, treeMap, withoutTrees, trees, viewProj: treeMap || walkPoints ? viewProj : undefined, floorMap, walkPoints, sun };
+      return { image, lines, positions, mask, maskLegend: legend, partMap, partLegend, environment, environmentModel, treeMap, withoutTrees, trees, viewProj: treeMap || walkPoints ? viewProj : undefined, floorMap, groundMap, walkPoints, sun };
     } finally {
       restoreMaterials();
       this.scene.background = bg;
@@ -6490,6 +6496,134 @@ export class SceneView {
       for (const [o, m] of swapped) o.material = m;
       for (const m of temp) m.dispose();
       hidden.forEach((o) => (o.visible = true));
+      this.scene.background = bg;
+      this.scene.fog = fog;
+    }
+  }
+
+  /** Ausschnitt des Kartenbilds (w, s, e, n), vom Viewport gesetzt: daraus die Bodenkarte fürs Rendern */
+  groundBounds: [number, number, number, number] | null = null;
+  private groundClass: { key: string; tex: THREE.Texture } | null = null;
+  /**
+   * Bodenkarte vorbereiten (Nutzer 16.12.: Gleise wurden zu Straßen): Kartenbild in Kennfarben je Bodenart für denselben Ausschnitt
+   * und dieselbe Auflösung wie der Boden, zwischengespeichert. false ohne Kartenbild, Token oder bei Fehler.
+   */
+  async prepareGroundClasses(): Promise<boolean> {
+    const b = this.groundBounds;
+    const img = this.groundTex?.tex.image as { width?: number; height?: number } | undefined;
+    if (!b || !img?.width || !img.height) return false;
+    const w = Math.min(4096, img.width);
+    const h = Math.min(4096, Math.round((img.height * w) / img.width));
+    const key = `${b.join(',')}|${w}x${h}`;
+    if (this.groundClass?.key === key) return true;
+    const canvas = await renderGroundClassMap(b, w, h).catch(() => null);
+    if (!canvas) return false;
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    this.groundClass?.tex.dispose();
+    this.groundClass = { key, tex };
+    return true;
+  }
+
+  /**
+   * Bodenkarte aus der Render-Kamera: Boden in den Kennfarben (GROUND_CLASS_COLORS), Bäume Türkis, alles andere schwarz und verdeckend.
+   * Ohne Google 3D, mit den LoD2-Nachbarn (die Kacheln verdecken den Boden sonst ganz). null ohne vorbereitete Bodenkarte.
+   */
+  private captureGroundClassMap(width: number, height: number, crop: { x: number; y: number; w: number; h: number } | undefined): string | null {
+    if (!this.groundClass) return null;
+    const plane = this.ground.children.find((o) => (o as THREE.Mesh).isMesh && ((o as THREE.Mesh).material as THREE.MeshBasicMaterial).map) as THREE.Mesh | undefined;
+    if (!plane) return null;
+    const black = new THREE.MeshBasicMaterial({ color: 0x000000, toneMapped: false, fog: false, side: THREE.DoubleSide });
+    const groundMat = new THREE.MeshBasicMaterial({ map: this.groundClass.tex, toneMapped: false, fog: false });
+    const treeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(GROUND_CLASS_COLORS.tree), toneMapped: false, fog: false, side: THREE.DoubleSide });
+    const temp: THREE.Material[] = [black, groundMat, treeMat];
+    const swapped: [THREE.Mesh, THREE.Material | THREE.Material[]][] = [];
+    const hidden: THREE.Object3D[] = [];
+    const hide = (o: THREE.Object3D) => {
+      if (o.visible) {
+        o.visible = false;
+        hidden.push(o);
+      }
+    };
+    const shown: [THREE.Object3D, boolean][] = [];
+    const show = (o: THREE.Object3D | undefined, v: boolean) => {
+      if (!o) return;
+      shown.push([o, o.visible]);
+      o.visible = v;
+    };
+    const bg = this.scene.background;
+    const fog = this.scene.fog;
+    const css = new THREE.Vector2();
+    this.renderer.getSize(css);
+    const view = crop ?? { x: 0, y: 0, w: css.x, h: css.y };
+    const cam = this.camera as THREE.PerspectiveCamera | THREE.OrthographicCamera;
+    const prevAspect = this.perspective.aspect;
+    const prevTarget = this.renderer.getRenderTarget();
+    const rt = new THREE.WebGLRenderTarget(width, height, { samples: 0, depthBuffer: true });
+    try {
+      show(this.google?.root, false);
+      show(this.google?.fill, false);
+      show(this.ground, true);
+      show(this.context, true);
+      // Planungs-Überlagerungen (Flurstücke, Abstandsflächen, Analysen) sind kein Boden
+      for (const g of [this.overlay, this.parcelGroup, this.setbackGroup, this.analysis, this.envBands]) show(g, false);
+      const flat = new Map<string, THREE.MeshBasicMaterial>();
+      const flatOf = (hex: string) => {
+        let f = flat.get(hex);
+        if (!f) {
+          f = new THREE.MeshBasicMaterial({ color: new THREE.Color(hex), toneMapped: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+          flat.set(hex, f);
+          temp.push(f);
+        }
+        return f;
+      };
+      // gezeichnete Flächen des Szenarios in ihrer Bodenart
+      const drawn: Record<string, string> = { road: GROUND_CLASS_COLORS.road, park: GROUND_CLASS_COLORS.green, parking: GROUND_CLASS_COLORS.parking };
+      this.scene.traverse((o) => {
+        if (!o.visible) return;
+        const m = o as THREE.Mesh & THREE.Line;
+        if ((o as THREE.Sprite).isSprite || (o as THREE.Points).isPoints || m.isLine || (m.material && (m.material as LineMaterial).isLineMaterial)) return hide(o);
+        if (!m.isMesh || !m.material) return;
+        const cat = (o.userData.category as string | undefined) ?? '';
+        if (o === plane) {
+          swapped.push([m, m.material]);
+          m.material = groundMat;
+          return;
+        }
+        if (o.parent === this.ground || cat === 'contact-shadow' || cat === 'surround' || o.parent === this.surround) return hide(o);
+        swapped.push([m, m.material]);
+        m.material = cat === 'tree' || cat === 'context-tree' ? treeMat : drawn[cat] ? flatOf(drawn[cat]!) : black;
+      });
+      this.scene.background = new THREE.Color(0, 0, 0);
+      this.scene.fog = null;
+      if (cam === this.perspective) this.perspective.aspect = css.x / css.y;
+      cam.setViewOffset(css.x, css.y, view.x, view.y, view.w, view.h);
+      this.renderer.setRenderTarget(rt);
+      this.renderer.render(this.scene, this.camera);
+      const buf = new Uint8Array(width * height * 4);
+      this.renderer.readRenderTargetPixels(rt, 0, 0, width, height, buf);
+      const px = new Uint8ClampedArray(buf.length);
+      const row = width * 4;
+      for (let y = 0; y < height; y++) px.set(buf.subarray((height - 1 - y) * row, (height - y) * row), y * row);
+      for (let i = 3; i < px.length; i += 4) px[i] = 255;
+      const c = document.createElement('canvas');
+      c.width = width;
+      c.height = height;
+      c.getContext('2d')!.putImageData(new ImageData(px, width, height), 0, 0);
+      return c.toDataURL('image/png');
+    } finally {
+      this.renderer.setRenderTarget(prevTarget);
+      rt.dispose();
+      cam.clearViewOffset();
+      this.perspective.aspect = prevAspect;
+      this.perspective.updateProjectionMatrix();
+      for (const [o, m] of swapped) o.material = m;
+      for (const m of temp) m.dispose();
+      hidden.forEach((o) => (o.visible = true));
+      for (const [o, v] of shown.reverse()) o.visible = v;
       this.scene.background = bg;
       this.scene.fog = fog;
     }

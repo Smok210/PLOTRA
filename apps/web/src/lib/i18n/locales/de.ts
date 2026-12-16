@@ -5711,5 +5711,6 @@ const dict: Record<string, string> = {
   "Floor plans as in the site plan": "Grundrisse lagerichtig wie im Lageplan",
   "Rotated and placed like the site plan; otherwise the building axis runs horizontally.": "Gedreht und platziert wie im Lageplan; sonst liegt die Gebäudeachse waagrecht.",
   "Wall thickness (cm)": "Wandstärke (cm)",
+  "Ground map for the surroundings": "Bodenkarte für die Umgebung",
 };
 export default dict;

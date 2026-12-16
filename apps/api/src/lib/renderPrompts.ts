@@ -704,7 +704,32 @@ export function buildRenderPrompt(p: RenderPromptInput): string {
  * saubere Modell (LoD2-Nachbarn, Gelände, Straßen); eine Google-3D-Ansicht derselben Kamera dient – falls dabei – nur als Vorlage für
  * Charakter und Farben, nie für ihre Pixel.
  */
-export function buildPlatePrompt(p: RenderPromptInput & { withScanReference?: boolean; withModelReference?: boolean; baseIsScan?: boolean }): string {
+/**
+ * Bodenkarte (Nutzer 16.12.): Kennfarben der Bodenarten – muss mit GROUND_CLASS_COLORS in apps/web/src/lib/scene/vectorBasemap.ts
+ * übereinstimmen. Schwarz = Gebäude und alles ohne Aussage.
+ */
+export const GROUND_CLASSES: readonly (readonly [colour: string, name: string, meaning: string])[] = [
+  ['#ff0000', 'red', 'railway tracks – steel rails on sleepers in a grey ballast bed, one strip per track'],
+  ['#ffff00', 'yellow', 'roads – asphalt carriageways'],
+  ['#ff8000', 'orange', 'footpaths, pavements and pedestrian areas'],
+  ['#ff00ff', 'magenta', 'car parks'],
+  ['#00ff00', 'green', 'lawns, parks, planting and woodland'],
+  ['#0000ff', 'blue', 'water'],
+  ['#00ffff', 'cyan', 'trees – each cyan blob is one tree with that crown size'],
+  ['#ffffff', 'white', 'other open ground – take its surface from the first image'],
+];
+
+export function groundMapText(ordinal: string): string {
+  return (
+    `The ${ordinal} image is a ground map of exactly the same view, not a picture to reproduce: each flat colour marks what the ground really is – ` +
+    GROUND_CLASSES.map(([, n, m]) => `${n}: ${m}`).join('; ') +
+    '; black: buildings, carries no instruction about the ground. ' +
+    'The ground map decides the type of every ground area: where it is red there are railway tracks, even if the scan looks like a road or a field; never turn tracks, roads, paths or green areas into something else, and keep their edges where the map shows them. ' +
+    'Never show the map colours in the result.'
+  );
+}
+
+export function buildPlatePrompt(p: RenderPromptInput & { withScanReference?: boolean; withModelReference?: boolean; baseIsScan?: boolean; groundMapOrdinal?: string }): string {
   const aerial = (p.cameraPitchDeg ?? 30) >= 35;
   const lines: string[] = [LOCK, STYLE.photorealistic[aerial ? 'aerial' : 'eye'].replace('of a newly completed residential scheme', `of an existing neighbourhood${p.locationName ? ` in ${p.locationName}` : ''}`)];
   if (p.baseIsScan)
@@ -721,8 +746,9 @@ export function buildPlatePrompt(p: RenderPromptInput & { withScanReference?: bo
     );
   if (p.withModelReference)
     lines.push(
-      'The second image is a clean 3D model of exactly the same view (pale volumes = existing buildings, coloured shapes = trees). Use it only for the exact outlines, heights and roof shapes of the buildings, which the scan blurs; take everything else – ground, tracks, trees, colours, materials – from the first image. Never copy its pale colours.',
+      'The second image is a clean 3D model of exactly the same view (pale volumes = existing buildings, coloured shapes = trees). Use it only for the exact outlines, heights and roof shapes of the buildings, which the scan blurs; take colours, materials and the look of trees and ground from the first image. Never copy its pale colours.',
     );
+  if (p.groundMapOrdinal) lines.push(groundMapText(p.groundMapOrdinal));
   if (p.withScanReference)
     lines.push(
       'The second image is a photogrammetric scan of exactly the same view. Use it only as a reference for the real character of the place – facade colours and materials, roof colours, trees, hedges, street furniture – never copy its blurry pixels or its artefacts.',

@@ -233,6 +233,8 @@ const renderFields = z
       .optional(),
     environment: png64.optional(),
     environmentModel: png64.optional(),
+    /** Bodenkarte (Ebenen, Nutzer 16.12.): Bodenarten in Kennfarben aus derselben Kamera (GROUND_CLASSES), Gebäude schwarz */
+    groundMap: png64.optional(),
     /** Bildposition je Gebäude (−1…1, Mitte der Hülle) für die Nummerierung von links nach rechts */
     partPositions: z.record(z.string().max(64), z.object({ x: z.number().min(-2).max(2), y: z.number().min(-2).max(2) })).optional(),
     adherence: z.enum(ADHERENCES).optional(),
@@ -452,6 +454,8 @@ export function renderRouter(ctx: Ctx): Router {
     capture: Buffer;
     environment: Buffer;
     environmentModel?: Buffer;
+    /** Bodenkarte (GROUND_CLASSES) */
+    groundMap?: Buffer;
     parts: PartInputs;
     lines?: Buffer;
     promptInput: RenderPromptInput;
@@ -474,11 +478,13 @@ export function renderRouter(ctx: Ctx): Router {
     const base = o.environment;
     const modelRef = o.environmentModel;
     const refText = referenceText(o.referencePurposes);
+    // Bodenkarte als nächstes Bild: sagt eindeutig, wo Gleise, Straßen, Wege, Grün und Wasser liegen (Scan ist dort zu unscharf)
+    const groundOrdinal = o.groundMap ? (modelRef ? 'third' : 'second') : undefined;
     const platePrompt = [
-      buildPlatePrompt({ ...o.promptInput, withModelReference: !!modelRef, baseIsScan: !!modelRef || o.googleBackdrop }),
+      buildPlatePrompt({ ...o.promptInput, withModelReference: !!modelRef, baseIsScan: !!modelRef || o.googleBackdrop, groundMapOrdinal: groundOrdinal }),
       ...(refText ? [refText] : []),
     ].join('\n');
-    const images = [base, ...(modelRef ? [modelRef] : []), ...o.references];
+    const images = [base, ...(modelRef ? [modelRef] : []), ...(o.groundMap ? [o.groundMap] : []), ...o.references];
     const key = crypto.createHash('sha256').update(ctx.cfg.geminiLayerModel).update(o.size).update(o.aspectRatio).update(platePrompt);
     for (const b of images) key.update(b);
     const cacheDir = path.join(ctx.cfg.filesDir, o.projectId, 'render-plates');
@@ -644,7 +650,7 @@ export function renderRouter(ctx: Ctx): Router {
     userId: string;
     result: ModelResult;
     watermark: boolean;
-    inputs: { png: Buffer; photo?: Buffer; lines?: Buffer; mask?: Buffer; partMap?: Buffer; references?: Buffer[]; environment?: Buffer; environmentModel?: Buffer; treeMap?: Buffer; withoutTrees?: Buffer; extra?: Record<string, Buffer> };
+    inputs: { png: Buffer; photo?: Buffer; lines?: Buffer; mask?: Buffer; partMap?: Buffer; references?: Buffer[]; environment?: Buffer; environmentModel?: Buffer; groundMap?: Buffer; treeMap?: Buffer; withoutTrees?: Buffer; extra?: Record<string, Buffer> };
     params: Record<string, unknown>;
     charge: { credits: number; free: boolean } | null;
     size: RenderSize;
@@ -680,6 +686,7 @@ export function renderRouter(ctx: Ctx): Router {
     if (o.inputs.withoutTrees) fs.writeFileSync(path.join(abs, 'without-trees.png'), o.inputs.withoutTrees);
     for (const [f, b] of Object.entries(o.inputs.extra ?? {})) fs.writeFileSync(path.join(abs, f), b);
     if (o.inputs.environmentModel) fs.writeFileSync(path.join(abs, 'environment-model.png'), o.inputs.environmentModel);
+    if (o.inputs.groundMap) fs.writeFileSync(path.join(abs, 'ground-map.png'), o.inputs.groundMap);
     const layers = o.result.layers;
     let layerFiles: { environment: string; building: string } | undefined;
     if (layers) {
@@ -778,7 +785,8 @@ export function renderRouter(ctx: Ctx): Router {
     // Ebenen (Dok. 115 Stufe B): nur zahlende Konten, fotorealistisch, Gemini, bis 2K, mit Bauteilkarte und Umgebungsansicht
     const environment = body.environment ? decode(body.environment) : undefined;
     const environmentModel = body.environmentModel ? decode(body.environmentModel) : undefined;
-    if ((environment && !isPng(environment)) || (environmentModel && !isPng(environmentModel))) throw new HttpError(400, 'environment must be a base64 encoded PNG image');
+    const groundMap = body.groundMap ? decode(body.groundMap) : undefined;
+    if ((environment && !isPng(environment)) || (environmentModel && !isPng(environmentModel)) || (groundMap && !isPng(groundMap))) throw new HttpError(400, 'environment must be a base64 encoded PNG image');
     const treeMap = body.treeMap ? decode(body.treeMap) : undefined;
     const withoutTrees = body.withoutTrees ? decode(body.withoutTrees) : undefined;
     if ((treeMap && !isPng(treeMap)) || (withoutTrees && !isPng(withoutTrees))) throw new HttpError(400, 'treeMap must be a base64 encoded PNG image');
@@ -818,6 +826,7 @@ export function renderRouter(ctx: Ctx): Router {
             capture: png,
             environment: environment!,
             environmentModel,
+            groundMap,
             parts: parts!,
             lines,
             promptInput: { ...body, references: undefined, partRegions: parts!.regions },
@@ -845,7 +854,7 @@ export function renderRouter(ctx: Ctx): Router {
         interior: !!body.interior,
       });
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { colorCoded, capture, lineDrawing, materialMask, partMap: _pm, environment: _env, environmentModel: _envm, treeMap: _tm, withoutTrees: _wt, trees: _tr, viewProj: _vp, floorMap: _fm, backdropPhoto: _bp, contextPhoto, referenceImage, referencePurpose: _rp, references: _refs, referencePurposes: _rps, evaluationId, ...params } = body;
+      const { colorCoded, capture, lineDrawing, materialMask, partMap: _pm, environment: _env, environmentModel: _envm, groundMap: _gm, treeMap: _tm, withoutTrees: _wt, trees: _tr, viewProj: _vp, floorMap: _fm, backdropPhoto: _bp, contextPhoto, referenceImage, referencePurpose: _rp, references: _refs, referencePurposes: _rps, evaluationId, ...params } = body;
       const row = await storeRender({
         ev,
         userId: user.id,
@@ -860,6 +869,7 @@ export function renderRouter(ctx: Ctx): Router {
           references,
           environment: layered ? environment : undefined,
           environmentModel: layered ? environmentModel : undefined,
+          groundMap: layered ? groundMap : undefined,
           ...(withTrees ? { treeMap, withoutTrees } : {}),
           ...(floorMap && layered ? { extra: { 'floors.png': floorMap } } : {}),
         },

@@ -1035,7 +1035,10 @@
               skipPlainFrames: windowFrames !== 'auto'
             };
       const furnish = walking && streetFurnitureOn && (style === 'photorealistic' || style === 'collage');
+      // Bodenkarte für die Umgebungsplatte (Nutzer 16.12.: Gleise wurden zu Straßen); ohne Kartenbild einfach ohne
+      const groundClasses = layeredOn && !!parts && (await view.prepareGroundClasses());
       const shot = view.captureForRender({
+        groundClasses,
         width, height, crop, buildingColors, buildingColor: FACADE_COLOR[facadeMaterial] ?? FACADE_COLOR.mixed,
         environment: layeredOn && !!parts,
         // Bäume als verschiebbare Ebenen (Stufe C): Baumkarte und Ansicht ohne Bäume, nur fotorealistisch
@@ -1078,7 +1081,7 @@
   }
 
   // Admin: Test-Capture – Eingabebild, Linienzeichnung und Prompt ansehen, ohne das Modell aufzurufen
-  let testShot = $state<{ image: string; lines: string; mask?: string; partMap?: string; prompt: string; model: string } | null>(null);
+  let testShot = $state<{ image: string; lines: string; mask?: string; partMap?: string; groundMap?: string; prompt: string; model: string } | null>(null);
   async function testCapture() {
     if (!ws.view) return;
     try {
@@ -1088,7 +1091,7 @@
       // Ebenen: ans Modell geht die farbige Karte vom Server (die Grenzlinienkarte nur ohne Ebenen)
       const mask = layeredOn && shot.partMap ? p.materialMap : shot.mask;
       const prompt = p.materialMapText ? `${p.prompt}\n${p.materialMapText}` : p.prompt;
-      testShot = { image: shot.image, lines: shot.lines, mask, partMap: shot.partMap, prompt, model: p.model };
+      testShot = { image: shot.image, lines: shot.lines, mask, partMap: shot.partMap, groundMap: 'groundMap' in shot ? shot.groundMap : undefined, prompt, model: p.model };
     } catch (e) {
       notify.error(tServer((e as Error).message));
     }
@@ -1118,6 +1121,7 @@
           : {}),
         ...(reference ? { references: references.map((r) => ({ image: r.src, purpose: r.purpose })) } : {}),
         ...('floorMap' in shot && shot.floorMap && layeredOn ? { floorMap: b64(shot.floorMap) } : {}),
+        ...('groundMap' in shot && shot.groundMap && layeredOn ? { groundMap: b64(shot.groundMap) } : {}),
         ...('walkPoints' in shot && shot.walkPoints?.length && shot.viewProj ? { walkPoints: shot.walkPoints, viewProj: shot.viewProj } : {}),
         ...('sun' in shot && shot.sun ? { sunAzimuthDeg: shot.sun.azimuthDeg, sunElevationDeg: shot.sun.elevationDeg } : {}),
         ...(backdrop && layeredOn && shot.environment && 'width' in shot ? { backdropPhoto: backdropData(shot.width, shot.height) } : {})
@@ -1796,6 +1800,7 @@
       <figure><img src={testShot.lines} alt={t('Line drawing for the edge check')} /><figcaption>{t('Line drawing for the edge check')}</figcaption></figure>
       {#if testShot.mask}<figure><img src={testShot.mask} alt={t('Material map for the model')} /><figcaption>{t('Material map for the model')}</figcaption></figure>{/if}
       {#if testShot.partMap}<figure><img src={testShot.partMap} alt={t('Part map (not sent to the model)')} /><figcaption>{t('Part map (not sent to the model)')}</figcaption></figure>{/if}
+      {#if testShot.groundMap}<figure><img src={testShot.groundMap} alt={t('Ground map for the surroundings')} /><figcaption>{t('Ground map for the surroundings')}</figcaption></figure>{/if}
     </div>
     <p class="meta">{testShot.model} · {testShot.prompt.length} {t('characters')}</p>
     <pre class="test-prompt">{testShot.prompt}</pre>

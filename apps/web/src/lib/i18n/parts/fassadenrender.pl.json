@@ -2,5 +2,6 @@
  "The materials come from the facade design of the buildings.": "Materiały pochodzą z projektu elewacji budynków.",
  "Render again without the material map": "Renderuj ponownie bez mapy materiałów",
  "Render again with the material map": "Renderuj ponownie z mapą materiałów",
- "Material map for the model": "Mapa materiałów dla modelu"
+ "Material map for the model": "Mapa materiałów dla modelu",
+ "Ground map for the surroundings": "Mapa podłoża dla otoczenia"
 }
