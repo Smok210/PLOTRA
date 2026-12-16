@@ -1758,8 +1758,29 @@ function mergeEnsembleRuns(runs: EnsembleResult[]): EnsembleResult {
   };
 }
 
+/**
+ * gemerkte Ensemble-Suchen je Grundstückskontext (der Kontext ist selbst je Eingabe gemerkt und kommt als flache Kopie zurück –
+ * daher an seinen Kanten festgemacht, die alle Kopien teilen): Die Suche hängt nicht vom Seed ab –
+ * die Plätze 1, 3 und 4 des Angebots (Dok. 125 Stufe 3) rechnen dieselbe Suche, nur einmal (höchstens 8 je Kontext)
+ */
+const ENSEMBLE_CACHE = new WeakMap<object, Map<string, EnsembleResult>>();
+const ENSEMBLE_CACHE_MAX = 8;
+
 /** Ensemble-Suche für eine Zone mit den Eingaben des Generators (noch ohne Grundrisse, E4) */
 function ensembleOf(polyLocal: V[], inputs: GenerateOnParcelInputs, site: SiteContext, alignPolys: V[][], trees: SolitaireTree[], existing: SetbackBuilding[] = []): EnsembleResult {
+  const { ensembleVariant: _v, ...rest } = inputs;
+  const key = JSON.stringify([polyLocal, rest, alignPolys, trees, existing]);
+  let m = ENSEMBLE_CACHE.get(site.edges);
+  if (!m) ENSEMBLE_CACHE.set(site.edges, (m = new Map()));
+  const hit = m.get(key);
+  if (hit) return hit;
+  const r = ensembleSearchFor(polyLocal, inputs, site, alignPolys, trees, existing);
+  if (m.size >= ENSEMBLE_CACHE_MAX) m.delete(m.keys().next().value!);
+  m.set(key, r);
+  return r;
+}
+
+function ensembleSearchFor(polyLocal: V[], inputs: GenerateOnParcelInputs, site: SiteContext, alignPolys: V[][], trees: SolitaireTree[], existing: SetbackBuilding[]): EnsembleResult {
   const zone = cleanPolygon(ensureCCW(polyLocal));
   const rules = resolveSetbackRules(inputs.setbackRules);
   const { lo, hi } = floorBounds(inputs);

@@ -66,6 +66,28 @@ if (proj) {
   const p = loadProject(proj);
   runs.push({ name: 'projekt', zone: { ...p.zone, footprint: { type: 'polygon', polygon: p.zpoly } }, ctx: p.near, req: p.request });
 }
+// Durchklicken wie im Worker der App (CLICKS=1,2,3,4): je Ort die Plätze nacheinander in einem Prozess, Zeit je Klick
+const clicks = process.env.CLICKS ? process.env.CLICKS.split(',').map(Number) : null;
+if (clicks) {
+  const tot = clicks.map(() => 0);
+  const sig: string[] = [];
+  for (const c of runs) {
+    if (only && c.name !== only) continue;
+    const ms = clicks.map((v, i) => {
+      const t0 = performance.now();
+      const seed = process.env.CLICK_SEED ? Number(process.env.CLICK_SEED) : i;
+      const res = eng.generateOnParcel(c.req ? { ...c.req, inputs: { ...c.req.inputs, ...(process.env.USE ? { use: process.env.USE } : {}), ensembleVariant: v } } : { generativeZone: c.zone, inputs: { ...inputs, ensembleVariant: v }, plotraObjects: [], contextBuildings: c.ctx, seed, variation: process.env.CLICK_SEED ? 0 : 0.12, deferGarage: true });
+      const t = performance.now() - t0;
+      tot[i] += t;
+      // Kennung des Ergebnisses (Häuser, BGF), damit gemerkte und frische Läufe vergleichbar sind
+      if (process.env.CLICK_SEED) sig.push(res.plotraObjects.filter((o: any) => o.type === 'building').map((b: any) => Math.round(eng.buildingTotals(b).gfa ?? 0)).join(','));
+      return Math.round(t);
+    });
+    console.log(`${c.name.padEnd(22)} ${ms.join(' / ')} ms${process.env.CLICK_SEED ? ` ${sig.splice(0).join(' | ')}` : ''}`);
+  }
+  console.log(`Mittel je Klick: ${tot.map((t) => Math.round(t / runs.length)).join(' / ')} ms`);
+  process.exit(0);
+}
 for (const c of runs) {
   if (only && c.name !== only) continue;
   if (useRun && useMods) {

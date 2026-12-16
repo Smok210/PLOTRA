@@ -227,20 +227,41 @@ const subtractIv = (A: [number, number][], cut: [number, number]): [number, numb
 
 /** Ausdehnung eines konvexen Vielecks längs d im Band |lateral − t| ≤ half (Ecken im Band und Kantenschnitte mit den Bandrändern) */
 function bandExtent(q: V[], n: V, d: V, t: number, half: number): [number, number] | null {
+  // ohne Hilfsobjekte (Tempo, Dok. 125: die Ensemble-Suche ruft das je Kandidat und Abstandsfläche auf)
   let lo = Infinity, hi = -Infinity;
-  const take = (p: V) => {
-    const s = dot(p, d);
-    if (s < lo) lo = s;
-    if (s > hi) hi = s;
-  };
-  q.forEach((a, i) => {
-    const b = q[(i + 1) % q.length];
-    const la = dot(a, n) - t;
-    const lb = dot(b, n) - t;
-    if (Math.abs(la) <= half) take(a);
-    for (const edge of [-half, half]) if ((la - edge) * (lb - edge) < 0) take(add(a, mul(sub(b, a), (edge - la) / (lb - la))));
-  });
+  const L = q.length;
+  for (let i = 0; i < L; i++) {
+    const a = q[i]!;
+    const b = q[i + 1 < L ? i + 1 : 0]!;
+    const la = a.x * n.x + a.y * n.y - t;
+    const lb = b.x * n.x + b.y * n.y - t;
+    if (Math.abs(la) <= half) {
+      const s = a.x * d.x + a.y * d.y;
+      if (s < lo) lo = s;
+      if (s > hi) hi = s;
+    }
+    for (let e = 0; e < 2; e++) {
+      const edge = e ? half : -half;
+      if ((la - edge) * (lb - edge) < 0) {
+        const k = (edge - la) / (lb - la);
+        const s = (a.x + (b.x - a.x) * k) * d.x + (a.y + (b.y - a.y) * k) * d.y;
+        if (s < lo) lo = s;
+        if (s > hi) hi = s;
+      }
+    }
+  }
   return lo <= hi ? [lo, hi] : null;
+}
+
+/** Querlage (Normale) eines Umrisses: kleinster und größter Wert */
+function qLateral(q: V[], n: V): [number, number] {
+  let lo = Infinity, hi = -Infinity;
+  for (const p of q) {
+    const v = p.x * n.x + p.y * n.y;
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
+  return [lo, hi];
 }
 
 /**
@@ -257,24 +278,20 @@ export function freeIntervals(inp: Pick<SolitaireInput, 'area' | 'obstacles' | '
   }
   let free = iv ?? [];
   for (const q of inp.obstacles ?? []) {
-    // Ausdehnung des Hindernisses im Band |lateral − t| ≤ w/2 (konservativ: Ecken und Kantenschnitte im Band)
-    const ss: number[] = [];
-    q.forEach((a, i) => {
-      const b = q[(i + 1) % q.length];
-      const la = dot(a, n) - t;
-      const lb = dot(b, n) - t;
-      if (Math.abs(la) <= w / 2) ss.push(dot(a, d));
-      for (const edge of [-w / 2, w / 2]) {
-        if ((la - edge) * (lb - edge) < 0) {
-          const k = (edge - la) / (lb - la);
-          ss.push(dot(add(a, mul(sub(b, a), k)), d));
-        }
-      }
-    });
-    if (ss.length) free = subtractIv(free, [Math.min(...ss), Math.max(...ss)]);
+    // Ausdehnung des Hindernisses im Band |lateral − t| ≤ w/2 (konservativ: Ecken und Kantenschnitte im Band) – dieselbe Rechnung
+    // wie bandExtent
+    const [ql, qh] = qLateral(q, n);
+    if (qh - t < -(w / 2) || ql - t > w / 2) continue;
+    const ext = bandExtent(q, n, d, t, w / 2);
+    if (ext) free = subtractIv(free, ext);
   }
   // Abstandsflächen des Riegels liegen vor seinen Wänden: quer (Band um g breiter) und längs (Ausdehnung um g länger), nicht an den Ecken
   for (const { q, g } of inp.soft ?? []) {
+    // ganz außerhalb des verbreiterten Bands: beide Ausdehnungen leer (gleiches Ergebnis, ohne die Kanten zu gehen)
+    // in derselben Rechnung wie bandExtent (Lage − t gegen die halbe Breite), sonst entscheidet die Rundung an anliegenden Kanten anders
+    const [ql, qh] = qLateral(q, n);
+    const hw = w / 2 + g;
+    if (qh - t < -hw || ql - t > hw) continue;
     const wide = bandExtent(q, n, d, t, w / 2 + g);
     if (wide) free = subtractIv(free, wide);
     const own = bandExtent(q, n, d, t, w / 2);
