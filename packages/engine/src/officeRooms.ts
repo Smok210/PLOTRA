@@ -178,6 +178,8 @@ const mul = (a: V, k: number): V => ({ x: a.x * k, y: a.y * k });
 const dot = (a: V, b: V) => a.x * b.x + a.y * b.y;
 const cross = (a: V, b: V) => a.x * b.y - a.y * b.x;
 const len = (a: V) => Math.hypot(a.x, a.y);
+/** Open Space: Zonenfläche je Arbeitsplatz (Nutzer 16.12.2026: „Ja, dichter“ – 7 statt 8 m²; ASR A1.2 verlangt im Großraum keine feste Zahl, Zellenbüros bleiben bei 8 + 6 m²) */
+export const OPEN_M2 = 7;
 const unit = (a: V): V => mul(a, 1 / (len(a) || 1));
 const r4 = (n: number) => Math.round(n * 10000) / 10000;
 const rp = (p: V): V => ({ x: r4(p.x), y: r4(p.y) });
@@ -662,7 +664,7 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
       // Gruppenabstand: mindestens 3 Achsen und ≥ 8 m² Raumfläche je Arbeitsplatz (ASR A1.2 Untergrenze; 10 m² hätte Open Space unter die Zellenbüros gedrückt; unabhängige Prüfung
       // 16.12.2026: tiefe Ringzonen hatten 5,5–6 m² je Platz)
       const perGroup = 2 * perSide;
-      const pitch = Math.max(3, Math.ceil((8 * perGroup) / Math.max(1e-6, grid * f.D) - 1e-9)) * grid;
+      const pitch = Math.max(3, Math.ceil((OPEN_M2 * perGroup) / Math.max(1e-6, grid * f.D) - 1e-9)) * grid;
       const groups: number[] = [];
       for (let u = grid * 1.5; u + 1.6 / 2 + MOVE_D <= f.L - 0.05; u += pitch) groups.push(u);
       let wp = 0;
@@ -717,7 +719,8 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
         const vTop = Math.min(f.D - 0.9, perSide ? 0.6 + perSide * DESK_W : f.D - 1.0);
         const kinds = ['storage', 'meeting', 'lounge', 'focus'] as const;
         let gk = osSpecial;
-        const taken = (u: number) => furniture.some((m) => m.type !== 'schreibtisch' && m.type !== 'stuhl' && pointInRing(m.at, q) && Math.abs(dot(sub(m.at, f.a), f.ex) - u) < 1.2 && dot(sub(m.at, f.a), f.n) < vTop);
+        // belegt: auch Möbel aus einem Nachbarstück derselben Zone (Prüfung 16.12.2026: Regal und Fokusboxen übereinander in einer Lücke)
+        const taken = (u: number) => furniture.some((m) => { if (m.type === 'schreibtisch' || m.type === 'stuhl') return false; const vv = dot(sub(m.at, f.a), f.n); return Math.abs(dot(sub(m.at, f.a), f.ex) - u) < 1.2 && vv > -0.1 && vv < f.D; });
         const fits = (u0: number, u1: number, v0: number, v1: number) => [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].every(([uu, vv]) => pointInRing(at(f, uu!, vv!), q));
         const centres = groups.filter((uc) => uc - occ >= 0.05);
         const gaps: number[] = [];
@@ -750,7 +753,7 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
               if (fits(ut - 0.5, ut + 0.5, v1 - 0.5, v1 + 0.5)) furniture.push({ type: 'stehtisch', back: rp(at(f, ut, v1 - 0.5)), rotation: r4(degOf(f.ex)), w: 1.0, d: 1.0, at: rp(at(f, ut, v1)) });
               if (v2 - v1 >= 1.6) for (const sgn of [-1, 1] as const) if (fits(ut - 0.4, ut + 0.4, v2 - 0.8, v2 + 0.8)) put('sessel', ut, v2 + sgn * 0.75, mul(inV, -sgn), 0.75, 0.75);
             }
-            else if (kind === 'meeting') put('konferenztisch', um - 0.45, vc, f.ex, 1.8, 0.9);
+            if (kind === 'storage') { /* Regale oben gesetzt */ } else if (kind === 'meeting') put('konferenztisch', um - 0.45, vc, f.ex, 1.8, 0.9);
             else if (kind === 'lounge') put('sitzgruppe', um - 1.2, vc, f.ex, 2.4, 2.4);
             else for (const o of [-0.65, 0.65]) put('fokusbox', um - 0.6, vc + o, f.ex, 1.2, 1.2);
             if (kind !== 'storage') gk++;
@@ -1523,7 +1526,7 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     // 8 m²; überzählige Tische fallen zuerst fern vom Fenster weg
     if (r.kind === 'open') {
       // nur ganze Paare Rücken an Rücken (gleiche Rückkante) entfallen – keine 3er-Gruppen (Nutzer 16.12.2026)
-      let allowed = Math.floor((r.area + 1e-6) / 8);
+      let allowed = Math.floor((r.area + 1e-6) / OPEN_M2);
       if (r.workplaces <= allowed) continue;
       const desks = furniture.filter((m) => m.type === 'schreibtisch' && pointInRing(m.at, r.ring));
       const winD = (p: V) => Math.min(...windows.map((w) => Math.hypot(w.at.x - p.x, w.at.y - p.y)), 99);
@@ -1569,7 +1572,7 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     if (!r.workplaces) return;
     const c = centroid(r.ring);
     if (!r.window) findings.push({ kind: 'noSight', at: c, room: i });
-    if (r.kind !== 'open' ? r.area + 1e-6 < 8 + 6 * (r.workplaces - 1) : r.area + 1e-6 < 8 * r.workplaces) findings.push({ kind: 'asrArea', at: c, room: i });
+    if (r.kind !== 'open' ? r.area + 1e-6 < 8 + 6 * (r.workplaces - 1) : r.area + 1e-6 < OPEN_M2 * r.workplaces) findings.push({ kind: 'asrArea', at: c, room: i });
     if (!reached.has(i) && !coreless.has(r.unit)) findings.push({ kind: 'noAccess', at: c, room: i });
   });
   // Bewegungsfläche: vor jedem Tisch 1,0 m frei (keine Wand, kein anderer Tisch)
