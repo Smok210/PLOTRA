@@ -3737,7 +3737,7 @@
             <span class="hint" title={t('Drag along the facade to move the window. Del removes it.')}>{t('Drag along the facade to move the window. Del removes it.')}</span>
           {:else if sel?.kind === 'wall'}
             {@const nMulti = multiIds(sel.blockIndex).length}
-            <span class="wall-label">{nMulti > 1 ? t('{n} walls selected', { n: nMulti }) : sel.wall.kind === 'trenn' ? (groundLv || groundGp ? t('Partition wall') : t('Party wall')) : sel.wall.kind === 'kern' ? t('Stairwell wall') : sel.wall.kind === 'schacht' ? t('Shaft wall') : t('Interior wall')}</span>
+            <span class="wall-label">{nMulti > 1 ? t('{n} walls selected', { n: nMulti }) : sel.wall.kind === 'trenn' ? (groundLv || groundGp || floorUse ? t('Partition wall') : t('Party wall')) : sel.wall.kind === 'kern' ? t('Stairwell wall') : sel.wall.kind === 'schacht' ? t('Shaft wall') : t('Interior wall')}</span>
             {#if !groundLv && !groundGp && (sel.wall.kind === 'trenn' || sel.wall.kind === 'kern')}<span class="division" title={t('Moving this wall changes the floor areas of both units and the key figures.')}>{t('Changes the unit division')}</span>{/if}
             {#if sel.wall.kind === 'kern'}<span use:tooltip={t('Stair, landing, lift and all core walls move together; the room depth next to it or the arrow keys move the whole core.')}><Checkbox bind:checked={coreMode} label={t('Whole stairwell')} /></span>{/if}
             {#if sel.removable}<IconButton size="small" icon="trash" label={t('Delete wall')} description={t('Del key')} placement="bottom" onclick={removeWallSel} />{/if}
@@ -3826,7 +3826,7 @@
           {#if activeEntry && (activeEntry.ops.length || activeEntry.revision > 0)}<IconButton size="small" icon="eraser" label={t('Reset edits')} placement="bottom" onclick={resetEdits} />{/if}
           <Button variant="primary" size="small" onclick={stopEditing}>{t('Done')}</Button>
         </div>
-        <PlanEditFindings buildingId={building.id} blocks={shown.map((x) => x.blockIndex)} />
+        <PlanEditFindings buildingId={building.id} blocks={shown.map((x) => x.blockIndex)} nonResidential={!!floorUse} />
         </div>
       {/if}
       {#if editing && dim}

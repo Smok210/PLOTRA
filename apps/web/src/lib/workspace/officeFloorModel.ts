@@ -306,8 +306,10 @@ const adjKey = (adj: readonly { quad: V[]; draw: boolean }[]) => (adj.length ? J
  */
 export function officePlansOf(b: BuildingObject, floor: number, plan?: ProgramPlanResult | null, objects?: readonly unknown[]): { blockIndex: number; variant: FpVariant }[] | null {
   if (officeFanBuilding(b, floor)) {
-    const vs = [...officeFanLayoutsOf(b)].flatMap(([bi, lay]) => { const v = officeVariant(lay, bi, b.id); return v ? [{ blockIndex: officeBlockIndex(bi, floor, floor === 0), variant: v }] : []; });
-    return vs.length ? vs : null;
+    // alle Einheiten in einem Abschnitt: die Trennwand gehört beiden Seiten, Ziehen verschiebt beide Räume (Browserprüfung 16.12.2026:
+    // je Einheit ein Abschnitt ließ beim Verschieben eine Lücke im Nachbarn)
+    const v = officeVariant(mergedFan(officeFanLayoutsOf(b)), 0, b.id);
+    return v ? [{ blockIndex: officeBlockIndex(0, floor, floor === 0), variant: v }] : null;
   }
   if (volumeBuilding(b)) {
     const lays = volumeLayoutsOf(b, floor);
@@ -363,6 +365,15 @@ function officeFanLayoutsOf(b: BuildingObject): Map<number, OfficeLayout> {
     fanCache.set(fan, m);
   }
   return m;
+}
+/** Einheiten des Punkthauses als eine Raumaufteilung; die unsichtbaren Gegenwände der Trennwände entfallen (die Wand zeichnet die andere Einheit) */
+function mergedFan(m: Map<number, OfficeLayout>): OfficeLayout {
+  const all = [...m.values()];
+  return {
+    rooms: all.flatMap((L) => L.rooms), walls: all.flatMap((L) => L.walls.filter((w) => w.kind !== 'virtuell')), doors: all.flatMap((L) => L.doors),
+    windows: all.flatMap((L) => L.windows), furniture: all.flatMap((L) => L.furniture), findings: all.flatMap((L) => L.findings),
+    workplaces: all.reduce((t, L) => t + L.workplaces, 0),
+  } as OfficeLayout;
 }
 /** Parkhaus, Technik, Halle (volumeRooms.ts): ein Plan je Geschoss aus dem Umriss, gemerkt je Umriss und Nutzung */
 const volumeCache = new Map<string, OfficeLayout | null>();

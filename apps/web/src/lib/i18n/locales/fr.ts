@@ -6015,5 +6015,6 @@ const dict: Record<string, string> = {
   'Halls, car parks and plant buildings keep their drawn outline as one volume.': 'Halles, parkings et bâtiments techniques conservent leur contour dessiné comme un seul volume.',
   'spaces (count)': 'places',
   'areas (count)': 'locaux',
+  "Office point house: four office units around the core. All units of a floor are edited together in the plan editor; moving a partition wall changes both units.": "Immeuble de bureaux compact : quatre unités de bureaux autour du noyau. Toutes les unités d’un étage se modifient ensemble dans l’éditeur de plans ; déplacer une cloison modifie les deux unités."
 };
 export default dict;

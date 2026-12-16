@@ -25,7 +25,7 @@
   import PatternLibrary from './PatternLibrary.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
   import { objectLabel } from '../../lib/workspace/factory';
-  import { extractFloor, hasPlanDivision, pinwheelFan, roomSchema, unitFloors, type Issue, type PlanUnit } from '../../lib/workspace/floorPlan';
+  import { extractFloor, hasPlanDivision, officeFanBuilding, pinwheelFan, roomSchema, unitFloors, type Issue, type PlanUnit } from '../../lib/workspace/floorPlan';
   import { plan } from '../../lib/workspace/planState.svelte';
   import { sectionFocus } from '../../lib/workspace/sectionFocus.svelte';
   import { untrack } from 'svelte';
@@ -118,6 +118,8 @@
   const fp = $derived(building ? extractFloor(building, plan.floor) : null);
   /** Windmühlen-Punkthaus (Dok. 69 §13): eine Wohnung je Grundriss-Block */
   const pinwheel = $derived(!!building && !!pinwheelFan(building));
+  /** Büro-Punkthaus (officeFan.ts): Bürogeschosse statt Wohnungen */
+  const officeFan = $derived(!!building && officeFanBuilding(building));
   const order = $derived(ws.unitAreaSpans.map((a) => a.name));
 
   const mix = $derived.by(() => {
@@ -258,7 +260,9 @@
   </div>
 
   <DetailedPlansCard {building} projectId={ws.projectId} readOnly={ws.readOnly} {order} />
-  {#if pinwheel}
+  {#if pinwheel && officeFan}
+    <p class="hint">{t('Office point house: four office units around the core. All units of a floor are edited together in the plan editor; moving a partition wall changes both units.')}</p>
+  {:else if pinwheel}
     <!-- Windmühle (Dok. 69 §13): Editor, Fassade aus dem Grundriss und Umweltwerte je Fassade arbeiten mit Hausabschnitten (detailing.blocks) -->
     <p class="hint">{t('Point house as a pinwheel: one floor plan per unit, the four units together form the floor. Each unit can be edited in the plan editor; the facade from the floor plan and facade values in the card “Environment” are not available for point houses yet.')}</p>
   {:else}

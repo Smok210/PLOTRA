@@ -9,6 +9,7 @@
   import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
   import { lodgingGroupOf, lodgingMixOf, officeFitOutOf, planCheckSummary, planVariantRanking } from '../../lib/workspace/officeFloorModel';
   import { programPlanOf } from '../../lib/program/programPlan';
+  import { officeFanBuilding } from '../../lib/workspace/floorPlan';
   import { officeWings } from '@plotra/engine/officeRooms';
 
   let { building }: { building: BuildingObject } = $props();
@@ -108,7 +109,9 @@
     noAccess: '{n} rooms without access from the corridor',
     unitNoCore: '{n} tenant units without direct stair access'
   };
-  const massingOnly = $derived(rows.some((r) => !planned.has(r.use) && !office.has(r.use)));
+  // Büro-Punkthaus (officeFan.ts): Bürogeschosse haben Grundrisse, auch ohne detaillierte Teilung
+  const fanOffice = $derived(officeFanBuilding(building as never));
+  const massingOnly = $derived(rows.some((r) => !planned.has(r.use) && !office.has(r.use) && !fanOffice));
   const lead = (r: (typeof rows)[number]) =>
     (useOf(r.use)?.leads ?? [])
       .filter((l) => r.leads[l.id] !== undefined)

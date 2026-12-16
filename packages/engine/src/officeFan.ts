@@ -4,8 +4,8 @@
  * Fläche). Hier wird dieselbe Fächerteilung zu vier Büroeinheiten: je Einheit Eingang vom Kern, WC und Teeküche am Kern, der Rest
  * eine offene Bürofläche mit Arbeitsplätzen bis 7,5 m hinter der Fassade (ASR A3.4 Sichtverbindung).
  */
-import { add, dist, distPointSegment, dot, ensureCCW, len, mul, norm, pointInPolygon, polygonArea, sub, type V } from './geometry.js';
-import { DESK_D, DESK_W, type OfficeDoor, type OfficeFurniture, type OfficeLayout, type OfficeRoom, type OfficeWall, type OfficeWindow } from './officeRooms.js';
+import { add, dist, distPointSegment, dot, ensureCCW, insetPolygon, len, mul, norm, pointInPolygon, polygonArea, sub, type V } from './geometry.js';
+import { DESK_D, DESK_W, placeAlongWalls, type OfficeDoor, type OfficeFurniture, type OfficeLayout, type OfficeRoom, type OfficeWall, type OfficeWindow } from './officeRooms.js';
 import type { FanDivision } from './fan.js';
 import { officeSpec } from './office.js';
 
@@ -120,8 +120,11 @@ export function officeFanLayouts(fan: FanDivision): Map<number, OfficeLayout> {
         const dKi = add(add(san[3]!, mul(fx, WC_W + KI_W / 2)), mul(fy, 0));
         doors.push({ at: rp(dWc), dir: rp(fx), width: 0.8, into: rp(add(dWc, mul(fy, -0.6))), kind: 'innen' });
         doors.push({ at: rp(dKi), dir: rp(fx), width: 0.9, into: rp(add(dKi, mul(fy, -0.6))), kind: 'innen' });
-        furniture.push({ type: 'wc', back: rp(add(add(san[0]!, mul(fx, WC_W / 2)), mul(fy, 0.05))), rotation: r4(degOf(fx)), w: 0.4, d: 0.6, at: rp(add(add(san[0]!, mul(fx, WC_W / 2)), mul(fy, 0.35))) });
-        furniture.push({ type: 'kuechenzeile', back: rp(add(add(san[0]!, mul(fx, WC_W + KI_W / 2)), mul(fy, 0.05))), rotation: r4(degOf(fx)), w: KI_W - 0.3, d: 0.6, at: rp(add(add(san[0]!, mul(fx, WC_W + KI_W / 2)), mul(fy, 0.35))) });
+        // Möbel im lichten Raum (Achsmaß minus halbe Wand, Kernwand bis 0,25 m), Richtung aus der Kante – vorher ragten WC und Küchenzeile
+        // in die Kernwand (Editorprüfung 16.12.2026: „WC ragt in eine Wand“, seitlich 0 cm)
+        const clearOf = (q: V[]) => insetPolygon(q, 0.13)?.polygon ?? q;
+        placeAlongWalls(clearOf(wc), furniture, doors, [], 'wc', 0.4, 0.6, 0.55);
+        placeAlongWalls(clearOf(ki), furniture, doors, [], 'kuechenzeile', Math.min(KI_W - 0.4, 1.8), 0.6, 0.9);
       }
     } else findings.push({ kind: 'unitNoCore', at: rp(cen), room: 0 });
     // Bürofläche: der Einheitsring ohne den Sanitärblock (der Block liegt an einer Kante: Kerbe in den Ring)
@@ -145,12 +148,20 @@ export function officeFanLayouts(fan: FanDivision): Map<number, OfficeLayout> {
     }
     // Arbeitsplätze: Tischpaare (Rücken an Rücken) im Raster längs der längsten Fassadenkante, 1 m Abstand zu Wänden, Tischmitte höchstens
     // 7,5 m hinter einer Fassade, frei von Tür- und Sanitärzonen
-    const main = facades.slice().sort((x, y) => dist(y.a, y.b) - dist(x.a, x.b))[0];
-    const placed: V[][] = [];
-    let wp = 0;
+    // Rasterrichtung: jede Fassadenkante ab 2 m, die meisten Plätze gewinnen, bei Gleichstand die längere Kante (Achteck 16.12.2026: an der
+    // längsten Schrägkante blieb das Raster lückig, an der Geraden daneben passen mehr Tische)
     // ASR A1.2 (Großraum): 12 m² Grundfläche je Arbeitsplatz einschließlich Verkehrs- und Möblierungsflächen
     const maxWp = Math.floor(polygonArea(openRing) / ASR_AREA);
-    if (main) {
+    const base = furniture.length;
+    let best: { wp: number; skew: number; furn: typeof furniture } | null = null;
+    // Abweichung einer Richtung von der Kernachse (0 = parallel oder senkrecht zum Kern)
+    const ka = norm(sub(core[1]!, core[0]!));
+    const skewOf = (d: V) => { const c = Math.abs(dot(d, ka)); return Math.min(c, Math.sqrt(Math.max(0, 1 - c * c))); };
+    for (const main of facades.filter((e) => dist(e.a, e.b) >= 2).sort((x, y) => dist(y.a, y.b) - dist(x.a, x.b))) {
+    furniture.length = base;
+    const placed: V[][] = [];
+    let wp = 0;
+    {
       const ex = norm(sub(main.b, main.a)), ey = { x: -ex.y, y: ex.x };
       const us = openRing.map((p) => dot(sub(p, main.a), ex)), vs = openRing.map((p) => dot(sub(p, main.a), ey));
       const u0 = Math.min(...us), u1 = Math.max(...us), v1 = Math.max(...vs);
@@ -164,13 +175,15 @@ export function officeFanLayouts(fan: FanDivision): Map<number, OfficeLayout> {
           for (const side of [0, 1] as const) {
             const o = P(u, v + side * DESK_D);
             const q = rect(o, ex, ey, DESK_W, DESK_D);
-            // Stuhlfläche vor dem Tisch
-            const chairQ = side === 0 ? rect(P(u, v - 0.9), ex, ey, DESK_W, 0.9) : rect(P(u, v + 2 * DESK_D), ex, ey, DESK_W, 0.9);
+            // Stuhl- und Bewegungsfläche vor dem Tisch: 1,0 m frei bis Wand und Möbel (ASR A1.2 Nr. 5.3); der Ring läuft auf der
+            // Wandachse, daher 1,15 m bis zur Achse
+            const CHAIR_Z = 1.15;
+            const chairQ = side === 0 ? rect(P(u, v - CHAIR_Z), ex, ey, DESK_W, CHAIR_Z) : rect(P(u, v + 2 * DESK_D), ex, ey, DESK_W, CHAIR_Z);
             const all = [...q, ...chairQ];
             if (wp >= maxWp) continue;
             if (!rectIn(q, openRing) || !rectIn(chairQ, openRing) || !wallClear(q)) continue;
             const c = mul(add(q[0]!, q[2]!), 0.5);
-            if (!dayOk(c) || keep.some((k) => overlaps(k, q) || overlaps(k, chairQ)) || placed.some((p) => overlaps(p, q))) continue;
+            if (!dayOk(c) || keep.some((k) => overlaps(k, q) || overlaps(k, chairQ)) || placed.some((p) => overlaps(p, q) || overlaps(p, chairQ))) continue;
             void all;
             placed.push(q);
             // Rückseite des Tischs an der Paarmitte, Tiefe zeigt links der Längsrichtung
@@ -188,6 +201,12 @@ export function officeFanLayouts(fan: FanDivision): Map<number, OfficeLayout> {
         }
       }
     }
+    const skew = skewOf(norm(sub(main.b, main.a)));
+    if (!best || wp > best.wp || (wp === best.wp && skew < best.skew - 0.05)) best = { wp, skew, furn: furniture.slice(base) };
+    }
+    furniture.length = base;
+    if (best) furniture.push(...best.furn);
+    const wp = best?.wp ?? 0;
     rooms.unshift({ ring: openRing.map(rp), kind: wp >= 3 ? 'open' : wp === 2 ? 'double' : 'single', unit: ui, workplaces: wp, area: r4(polygonArea(openRing)), window: windows.length > 0, name: 'Bürofläche' });
     out.set(ui, { rooms, walls, doors, windows, furniture, findings, workplaces: wp });
     void len;
