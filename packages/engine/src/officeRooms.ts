@@ -734,12 +734,22 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
           for (let t = 0; t < order.length; t++) {
             const kind = order[t]!;
             const half = kind === 'lounge' ? 1.2 : kind === 'focus' ? 0.6 : kind === 'meeting' ? 0.45 : 0.45;
-            const lenV = kind === 'lounge' ? 2.4 : kind === 'focus' ? 2.5 : kind === 'meeting' ? 1.8 : Math.min(2.4, span);
+            // Regale über die ganze Banklänge (Referenz: halbhohe Regalreihe zwischen den Bänken)
+            const lenV = kind === 'lounge' ? 2.4 : kind === 'focus' ? 2.5 : kind === 'meeting' ? 1.8 : span;
             // Stauraum und Tisch brauchen 0,75 m Gang je Seite, Sitzgruppe und Boxen stehen frei mit 0,3 m
             if (free < half + (kind === 'storage' || kind === 'meeting' ? 0.75 : 0.3) || span < lenV) continue;
             const vc = 0.6 + span / 2;
             if (!fits(um - half, um + half, vc - lenV / 2, vc + lenV / 2)) continue;
-            if (kind === 'storage') for (const sgn of [-1, 1] as const) put('regal', um, vc + (sgn * lenV) / 4 - (sgn * lenV) / 4, mul(f.ex, sgn), lenV, 0.45);
+            // breite Lücke (Nutzer 16.12.2026: „Mehr Möbel“): Regale an die eine Bank, daneben Stehtisch und Sessel als Treffpunkt
+            const wide = kind === 'storage' && free >= 2.1;
+            const us = wide ? um - 0.75 : um;
+            if (kind === 'storage') for (const sgn of [-1, 1] as const) put('regal', us, vc, mul(f.ex, sgn), lenV, 0.45);
+            if (wide) {
+              const ut = um + 0.8;
+              const v1 = 0.6 + Math.min(1.3, span * 0.3), v2 = 0.6 + span - 1.0;
+              if (fits(ut - 0.5, ut + 0.5, v1 - 0.5, v1 + 0.5)) furniture.push({ type: 'stehtisch', back: rp(at(f, ut, v1 - 0.5)), rotation: r4(degOf(f.ex)), w: 1.0, d: 1.0, at: rp(at(f, ut, v1)) });
+              if (v2 - v1 >= 1.6) for (const sgn of [-1, 1] as const) if (fits(ut - 0.4, ut + 0.4, v2 - 0.8, v2 + 0.8)) put('sessel', ut, v2 + sgn * 0.75, mul(inV, -sgn), 0.75, 0.75);
+            }
             else if (kind === 'meeting') put('konferenztisch', um - 0.45, vc, f.ex, 1.8, 0.9);
             else if (kind === 'lounge') put('sitzgruppe', um - 1.2, vc, f.ex, 2.4, 2.4);
             else for (const o of [-0.65, 0.65]) put('fokusbox', um - 0.6, vc + o, f.ex, 1.2, 1.2);
@@ -993,8 +1003,19 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     // ASR A4.1 (Toilettenräume, vereinfachte Tabelle je Geschlecht): ≤ 10 → 1, ≤ 25 → 2, ≤ 50 → 3, ≤ 75 → 4, sonst je 25 eine mehr
     const wcN = wcCount(persons);
     const [axD, axH] = wcAxes(persons);
-    type Svc = { kind: OfficeRoomKind; ax: number; name?: string; men?: boolean };
-    const seq: Svc[] = !wcRole ? [] : persons <= 10
+    type Svc = { kind: OfficeRoomKind; ax: number; name?: string; men?: boolean; combo?: { w: number } };
+    // Damen und Herren Rücken an Rücken an einer Schachtwand längs der Zonenmitte (Referenz, Nutzer 16.12.2026: „WCs korrekt zeichnen“):
+    // je Seite Vorraum mit Waschtischen am kernfernen Ende, Innentür, Kabinenreihe an der Schachtwand, Gang zur Außenseite
+    const comboD = 2 * (VORWAND + CELL_CAB_D + 1.1) + INNER_WALL;
+    const combo = wcRole === 'both' && persons > 10 && f.D >= comboD - 1e-6
+      ? (() => {
+          const cabH = asrMenWc(wcN);
+          const row = Math.max(wcN * CABIN_W, cabH * CABIN_W + (wcN - cabH) * 0.7) + 0.2;
+          const ax = Math.ceil((row + WC_VOR + INNER_WALL) / grid - 1e-6);
+          return { w: ax * grid, ax };
+        })()
+      : null;
+    const seq: Svc[] = !wcRole ? [] : combo ? [{ kind: 'wc', ax: combo.ax, name: 'WC', combo: { w: combo.w } }] : persons <= 10
       ? [{ kind: 'wc', ax: 2, name: 'WC' }]
       : [
           // je Kabine 1,0 m + Vorraum mit Waschtisch 1,35 m; Herren mit Urinalen (gleiche Zahl wie Kabinen, eine Kabine weniger)
@@ -1005,6 +1026,46 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     let u = 0;
     for (const svc of seq) {
       const w = svc.ax * grid;
+      if (svc.combo) {
+        if (f.L - u - w < 0) break;
+        const rectU = (a: number, b: number, v0: number, v1: number) => rect(f, Math.min(U(u + a), U(u + b)), Math.max(U(u + a), U(u + b)), v0, v1);
+        const half = f.D / 2;
+        const rowEnd = w - WC_VOR;
+        const fx = (type: string, uu: number, vb: number, sgn: 1 | -1, ww: number, dd: number) =>
+          furniture.push({ type, back: rp(at(f, U(u + uu), vb)), rotation: r4(degOf(sgn > 0 ? f.ex : mul(f.ex, -1))), w: ww, d: dd, at: rp(at(f, U(u + uu), vb + (sgn * dd) / 2)) });
+        for (const men of [false, true]) {
+          const v0 = men ? half : 0, v1 = men ? f.D : half;
+          const name = men ? 'WC H' : 'WC D';
+          const wi = push(rectU(0, rowEnd, v0, v1), 'wc', 0, false);
+          rooms[wi]!.name = name;
+          const vi = push(rectU(rowEnd, w, v0, v1), 'vorraum', 0, false);
+          rooms[vi]!.name = `Vorraum ${name}`;
+          // Schachtseite: Vorwand an der gemeinsamen Wand, Möbel mit dem Rücken daran, Tiefe zur Außenseite
+          const sgn: 1 | -1 = men ? 1 : -1;
+          const wallV = half + sgn * (INNER_WALL / 2);
+          const face = wallV + sgn * VORWAND;
+          fx('vorwand', (INNER_WALL / 2 + rowEnd - INNER_WALL / 2) / 2, wallV, sgn, rowEnd - INNER_WALL, VORWAND);
+          fx('vorwand', (rowEnd + w) / 2, wallV, sgn, WC_VOR - INNER_WALL, VORWAND);
+          const [nc, nu] = fillWc(rowEnd - INNER_WALL - 0.1, men, men ? asrMenWc(wcN) : wcN, wcN);
+          let x = INNER_WALL / 2;
+          for (let k = 0; k < nc; k++) { fx('wc-kabine', x + CABIN_W / 2, face, sgn, CABIN_W, CELL_CAB_D); fx('wc', x + CABIN_W / 2, face, sgn, 0.4, 0.6); x += CABIN_W; }
+          for (let k = 0; k < nu; k++) { fx('urinal', x + 0.35, face, sgn, 0.4, 0.35); x += 0.7; }
+          // Waschtische im Vorraum an der Vorwand (ASR A4.1 als Untergrenze, aufgefüllt)
+          const nHw = Math.max(asrBasins(Math.ceil(persons / 2)), Math.floor((WC_VOR - INNER_WALL - 0.1) / 0.7));
+          for (let k = 0; k < nHw && 0.45 + k * 0.7 <= WC_VOR - INNER_WALL / 2 - 0.3; k++) fx('waschtisch', rowEnd + INNER_WALL / 2 + 0.45 + k * 0.7, face, sgn, 0.6, 0.45);
+          // Innentür im Gang vor den Kabinen
+          const outer = men ? f.D - INNER_WALL / 2 : INNER_WALL / 2;
+          const front = face + sgn * CELL_CAB_D;
+          const vAisle = (outer + front) / 2;
+          doors.push({ at: rp(at(f, U(u + rowEnd), vAisle)), dir: f.n, width: DOOR_W, into: rp(centroid(rooms[wi]!.ring)), kind: 'innen' });
+          // Eingang in den Vorraum von der eigenen Längsseite (Open Space bzw. Flur), sonst an der Stirn
+          const outV = men ? f.D : 0;
+          if (sideScore(U(u + rowEnd + WC_VOR / 2), outV, men ? 0.6 : -0.6)) doorAt(U(u + rowEnd + WC_VOR / 2), outV, centroid(rooms[vi]!.ring));
+          else doors.push({ at: rp(at(f, U(u + w), (v0 + v1) / 2)), dir: f.n, width: DOOR_W, into: rp(centroid(rooms[vi]!.ring)), kind: 'innen' });
+        }
+        u += w;
+        continue;
+      }
       if (f.L - u - w < 2 * grid) {
         // zu kurz: WC hat Vorrang, die übrigen Räume entfallen
         if (svc.kind !== 'wc') break;
@@ -1119,6 +1180,13 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
         const sg = Math.min(2.4, len - 2.2), sd = Math.min(2.6, f.D - 0.6);
         const uc = U(u + 1.4 + sg / 2);
         furniture.push({ type: 'sitzgruppe', back: rp(at(f, uc, f.D / 2 - sd / 2)), rotation: r4(degOf(f.ex)), w: sg, d: sd, at: rp(at(f, uc, f.D / 2)) });
+        // dahinter bis zur Ruhezone (Nutzer 16.12.2026: „Mehr Möbel“): Stehtische als Treffpunkt und ein Sideboard an der Stirnwand
+        const restU0 = u + 1.4 + sg + 0.9, restU1 = f.L - INNER_WALL / 2 - (len >= 9 ? 4.2 : 0.6);
+        if (restU1 - restU0 >= 1.0 && f.D >= 4.0)
+          for (let x = restU0 + 0.45; x + 0.45 <= restU1 + 1e-6; x += 1.9)
+            for (const vv of f.D >= 5 ? [f.D / 2 - 1.1, f.D / 2 + 1.1] : [f.D / 2])
+              furniture.push({ type: 'stehtisch', back: rp(at(f, U(x), vv - 0.45)), rotation: r4(degOf(f.ex)), w: 0.9, d: 0.9, at: rp(at(f, U(x), vv)) });
+        if (len < 9 && len >= 6.5 && f.D >= 3.6) atEnd('sideboard', U(f.L - INNER_WALL / 2), (U(f.L) > U(u) ? -1 : 1) as 1 | -1, f.D / 2, Math.min(2.4, f.D - 2.4), 0.45);
       }
       // kurzes Stück (Mittelzone zwischen zwei Kernen, 2,7 × 6,2 m, Formvergleich 15.12.2026: blieb leer): Stehtisch und Sideboard an der
       // kernfernen Stirnwand, der Durchgang quer zur Zone bleibt ≥ 1,2 m frei
