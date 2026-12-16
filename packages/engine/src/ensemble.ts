@@ -15,7 +15,7 @@ import { segmentRun, type SegBlock } from './segmentation.js';
 import { mitredParts } from './layout.js';
 import { DEFAULT_BLOCK_PLAN_CONFIG } from './defaults.js';
 import { freeIntervals, type SolitaireTree } from './solitaer.js';
-import { FREE, attachedGroups, mainEnclosed, siteSpace, siteTerms, spaceBound, type SiteBuilding, type SiteContext } from './siteRules.js';
+import { FREE, attachedGroups, buildingGroups, mainEnclosed, siteSpace, siteTerms, spaceBound, type SiteBuilding, type SiteContext } from './siteRules.js';
 
 export type RoleKind = 'head' | 'street' | 'corner' | 'firewall' | 'fill' | 'rand';
 export interface Role {
@@ -1899,7 +1899,7 @@ export function scoreBuildings(inp: Pick<EnsembleInput, 'target'> & { zone?: V[]
   const raum = space ? siteSpace(sb, fl, detail, false, true) : 0;
   // keine zu kleinen Häuser (Nutzer 14.12.2026): vier frei, auf großen Zonen eines je 3000 m² (Blockrand mit Fugen)
   const free = Math.max(4, inp.zone ? Math.round(Math.abs(polygonArea(inp.zone)) / 3000) : 4);
-  const many = Math.max(0, new Set(attachedGroups(sb.map((b) => b.parts.map((p) => p.quad)))).size - free) * HOUSE_MALUS;
+  const many = Math.max(0, new Set(buildingGroups(sb)).size - free) * HOUSE_MALUS;
   if (many) detail.haeuser = many;
   return { score: target + lage + raum + many, detail };
 }
@@ -2507,6 +2507,9 @@ export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): 
       const next: State[] = [];
       for (const s of beam) {
         let grown = false;
+        /* gleiche Häuser aus verschiedenen Rollen (Randwinkel = Gegenwinkel an derselben Ecke) einmal bewerten: die Bewertung
+           hängt nur an Lage und Geschossen (16.12.2026) */
+        const seen = new Map<string, { score: number; detail: Record<string, number> }>();
         for (const role of roles) {
           if (role.kind !== 'fill' && s.used.has(role.id)) continue;
           // Winkel an freien Ecken: höchstens zwei je Ensemble (Gegenwinkel), nicht als Füllung des vierten Hauses
@@ -2514,16 +2517,19 @@ export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): 
           // Kopf nur als erstes Haus (er braucht die Spitze frei)
           if (role.kind === 'head' && s.houses.length) continue;
           const need = inp.target - s.gfa;
-          // Masse statt kleiner Häuser (Nutzer 14.12.2026, §12.7): Straßen- und Füllhäuser auch ein Geschoss höher
+          // Masse statt kleiner Häuser (Nutzer 14.12.2026, §12.7): Straßen- und Füllhäuser auch ein Geschoss höher; Randhäuser nicht
+          // (16.12.2026: kostete den Rechteck-Test +35 % Laufzeit, kein Sieger und kein Freiraumplan ändert sich ohne)
           const cs = candidates(inp, role, s, f, need);
-          if ((role.kind === 'street' || role.kind === 'fill' || role.kind === 'corner' || role.kind === 'rand') && f + 1 <= inp.hi) cs.push(...candidates(inp, role, s, f + 1, need));
+          if ((role.kind === 'street' || role.kind === 'fill' || role.kind === 'corner') && f + 1 <= inp.hi) cs.push(...candidates(inp, role, s, f + 1, need));
           cands += cs.length;
           const scored = cs
             .map((h) => {
               const houses = [...s.houses, h];
               const gfa = s.gfa + h.area * h.floors;
-              const { score, detail } = scoreState(inp, { houses, gfa }, f, false, s.cover.free - coverDelta(inp.site, s.cover, h.bars, gap));
-              return { h, houses, gfa, score, detail };
+              const key = `${h.floors}|${h.bars.map((q) => q.map((p) => `${p.x.toFixed(3)},${p.y.toFixed(3)}`).join(';')).join('/')}`;
+              let sc = seen.get(key);
+              if (!sc) seen.set(key, (sc = scoreState(inp, { houses, gfa }, f, false, s.cover.free - coverDelta(inp.site, s.cover, h.bars, gap))));
+              return { h, houses, gfa, score: sc.score, detail: sc.detail };
             })
             .sort((a, b) => a.score - b.score);
           // je Typologie zuerst die beste (Kopf: Vieleck und Bugbau gleichauf), dann nach Bewertung auffüllen

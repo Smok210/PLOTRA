@@ -560,15 +560,54 @@ export function attachedGroups(quads: readonly (readonly V[][])[]): number[] {
   const n = quads.length;
   const g = Array.from({ length: n }, (_, i) => i);
   const find = (i: number): number => (g[i] === i ? i : (g[i] = find(g[i])));
-  /* Hüllkasten zuerst: freistehende Häuser (der Normalfall) kosten keine Polygonabstände */
-  const box = quads.map((qs) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const q of qs) for (const p of q) { if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y; } return [x0, y0, x1, y1]; });
+  /* Hüllkästen je Bauteil: freistehende Häuser (der Normalfall) und die fernen Schenkel eines Winkels kosten keine
+     Polygonabstände (16.12.2026: je Haus gerechnet waren das ~15 % von siteTerms) */
+  const qb = quads.map((qs) => qs.map(quadBox));
+  const box = qb.map((bs) => { if (bs.length === 1) return bs[0]; const r = [Infinity, Infinity, -Infinity, -Infinity]; for (const b of bs) { if (b[0] < r[0]) r[0] = b[0]; if (b[1] < r[1]) r[1] = b[1]; if (b[2] > r[2]) r[2] = b[2]; if (b[3] > r[3]) r[3] = b[3]; } return r; });
+  const near = (a0: readonly number[], b0: readonly number[]) => !(a0[0] > b0[2] + 0.3 || b0[0] > a0[2] + 0.3 || a0[1] > b0[3] + 0.3 || b0[1] > a0[3] + 0.3);
   for (let i = 0; i < n; i++)
     for (let j = i + 1; j < n; j++) {
-      const a0 = box[i], b0 = box[j];
-      if (a0[0] > b0[2] + 0.3 || b0[0] > a0[2] + 0.3 || a0[1] > b0[3] + 0.3 || b0[1] > a0[3] + 0.3) continue;
-      if (find(i) !== find(j) && quads[i].some((a) => quads[j].some((b) => polygonDistance(a as V[], b as V[]) < 0.3))) g[find(i)] = find(j);
+      if (!near(box[i], box[j]) || find(i) === find(j)) continue;
+      if (quads[i].some((a, ia) => quads[j].some((b, jb) => near(qb[i][ia], qb[j][jb]) && touching(a, b)))) g[find(i)] = find(j);
     }
   return g.map((_, i) => find(i));
+}
+
+const QBOX = new WeakMap<readonly V[], readonly number[]>();
+function quadBox(q: readonly V[]): readonly number[] {
+  let r = QBOX.get(q);
+  if (r) return r;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of q) { if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y; }
+  QBOX.set(q, (r = [x0, y0, x1, y1]));
+  return r;
+}
+
+/* Bauteile sind unveränderliche Arrays der Häuser (EnsembleHouse.bars) und kehren in tausenden Suchzuständen wieder:
+   der Abstand eines Paars wird einmal gerechnet */
+const TOUCH = new WeakMap<readonly V[], WeakMap<readonly V[], boolean>>();
+function touching(a: readonly V[], b: readonly V[]): boolean {
+  let m = TOUCH.get(a);
+  const hit = m?.get(b);
+  if (hit !== undefined) return hit;
+  const t = polygonDistance(a as V[], b as V[]) < 0.3;
+  if (!m) TOUCH.set(a, (m = new WeakMap()));
+  m.set(b, t);
+  let n = TOUCH.get(b);
+  if (!n) TOUCH.set(b, (n = new WeakMap()));
+  n.set(a, t);
+  return t;
+}
+
+const GROUPS = new WeakMap<readonly SiteBuilding[], { parts: unknown[]; g: number[] }>();
+/** `attachedGroups` der Bauteile eines Layouts, je Gebäudeliste nur einmal gerechnet (E8, E3, Häuserzahl in scoreBuildings);
+ *  wiederverwendet nur, wenn die Liste dieselben Bauteile hält */
+export function buildingGroups(buildings: readonly SiteBuilding[]): number[] {
+  const c = GROUPS.get(buildings);
+  if (c && c.parts.length === buildings.length && c.parts.every((p, i) => p === buildings[i].parts)) return c.g;
+  const g = attachedGroups(buildings.map((b) => b.parts.map((p) => p.quad)));
+  GROUPS.set(buildings, { parts: buildings.map((b) => b.parts), g });
+  return g;
 }
 
 let ACTIVE: SiteContext | null = null;
@@ -904,7 +943,7 @@ export function siteTerms(buildings: readonly SiteBuilding[], floors: readonly n
   if (buildings.length >= 2) {
     const own = quads.map((qs) => qs.reduce((s0, q) => s0 + Math.abs(polygonArea(q)), 0));
     /* angebaute Teile zählen mit ihrem Haus (Gruppe) */
-    const grp = attachedGroups(quads);
+    const grp = buildingGroups(buildings);
     const areas = own.map((_, i) => own.reduce((t, a, j) => (grp[j] === grp[i] ? t + a : t), 0));
     const sorted = [...areas].sort((a, b) => a - b);
     // zwei Häuser (15.12.2026): Median wäre das größere – ein üblicher Riegel neben einem großen Winkel galt als zu klein
@@ -1090,7 +1129,7 @@ export function siteTerms(buildings: readonly SiteBuilding[], floors: readonly n
   // E3 Typologien
   {
     /* angebaute Teile (Eckhaus + Schenkel) sind ein Winkel, keine drei Typologien */
-    const grp = attachedGroups(quads);
+    const grp = buildingGroups(buildings);
     const shapeOf = (i: number) => (grp.filter((x) => x === grp[i]).length > 1 ? 'L' : buildings[i].shape);
     add('E3', ramp('E3', new Set(buildings.map((_, i) => shapeOf(i))).size));
   }
@@ -1277,12 +1316,7 @@ export function siteSpace(buildings: readonly SiteBuilding[], floors: readonly n
       const zoned = (T - main.area) / T;
       // Mitte: von Häusern gefasst (Ränder an Häusern) und kompakt (keine Häuser als Halbinseln darin)
       /* einspringende Ecke (Jury A+B 15.12.2026, innen-eck): eine einzige große Mitte im Knick (r ≥ 18 m) gilt ab 55 % Fassung als gefasst */
-      const zv = c.edges.map((e) => e.a), zvn = zv.length;
-      const turn = zv.map((p, i) => { const pr = zv[(i - 1 + zvn) % zvn], nx = zv[(i + 1) % zvn]; return Math.atan2((p.x - pr.x) * (nx.y - p.y) - (p.y - pr.y) * (nx.x - p.x), (p.x - pr.x) * (nx.x - p.x) + (p.y - pr.y) * (nx.y - p.y)); });
-      const tsum = turn.reduce((t, x) => t + x, 0);
-      /* genau eine Innenecke über 240° (Wendung gegen den Umlaufsinn > 60°) */
-      const reflex = turn.filter((t) => t * tsum < 0 && Math.abs(t) > Math.PI / 3).length === 1;
-      const big = reflex && main.peak >= 18 && rooms.length === 1;
+      const big = oneReflex(c) && main.peak >= 18 && rooms.length === 1;
       const hof = clamp01(((big ? 0.55 : ROOM_HOF) - main.enclosed) / 0.3);
       const zon = clamp01((ROOM_ZONED - zoned) / ROOM_ZONED);
       // Kompaktheit relativ zur Zone: auf einem L-Grundstück ist auch der beste Hof L-förmig (Jury 15.12.2026)
@@ -1475,6 +1509,18 @@ function zoneConvexity(ring: V[]): number {
   const hull = [...lo.slice(0, -1), ...hi.slice(0, -1)];
   const h = Math.abs(polygonArea(hull));
   return h > 0 ? Math.max(0.3, Math.min(1, Math.abs(polygonArea(ring)) / h)) : 1;
+}
+
+const REFLEX = new WeakMap<SiteContext, boolean>();
+/** Zone mit genau einer Innenecke über 240° (Wendung gegen den Umlaufsinn > 60°), je Kontext einmal gerechnet */
+function oneReflex(c: SiteContext): boolean {
+  let r = REFLEX.get(c);
+  if (r !== undefined) return r;
+  const zv = c.edges.map((e) => e.a), zvn = zv.length;
+  const turn = zv.map((p, i) => { const pr = zv[(i - 1 + zvn) % zvn], nx = zv[(i + 1) % zvn]; return Math.atan2((p.x - pr.x) * (nx.y - p.y) - (p.y - pr.y) * (nx.x - p.x), (p.x - pr.x) * (nx.x - p.x) + (p.y - pr.y) * (nx.y - p.y)); });
+  const tsum = turn.reduce((t, x) => t + x, 0);
+  REFLEX.set(c, (r = turn.filter((t) => t * tsum < 0 && Math.abs(t) > Math.PI / 3).length === 1));
+  return r;
 }
 
 /** gefasster Anteil der größten Mitte (0…1), für Endvarianten, die nur übernommen werden, wenn sie die Mitte besser fassen */
