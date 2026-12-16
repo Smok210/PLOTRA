@@ -47,6 +47,8 @@ export interface EnsembleHouse {
   widths?: number[];
   area: number;
   floors: number;
+  /** feste Nutzung (vorgesetztes Bürohaus im Nutzungsmix, Nutzer 16.12.2026); sonst nach der Suche vergeben */
+  use?: string;
 }
 export interface Ensemble {
   houses: EnsembleHouse[];
@@ -82,6 +84,8 @@ export interface EnsembleInput {
   depthSpread?: number;
   /** Kopfumrisse in den Fluchten der Spitze (aus dem Kopfpfad), schon an der eingerückten Spitze gelegen */
   headShapes?: V[][];
+  /** vorgesetzte Häuser je Geschosszahl (Bürohaus mit eigener Tiefe im Nutzungsmix); null = mit dieser Geschosszahl nicht möglich */
+  fixed?: (floors: number) => EnsembleHouse[] | null;
 }
 
 export interface EnsembleOptions {
@@ -2455,7 +2459,7 @@ export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): 
     if (grz > 0.6 || grz < 0.1) continue;
     levels.push(f);
     const gap = inp.setback(H(inp, f)) * 2 + 2;
-    const root: State = { houses: [], solids: [], cover: rootCover(inp.site), gfa: 0, used: new Set(), score: 0, detail: {}, done: false };
+    const root0: State = { houses: [], solids: [], cover: rootCover(inp.site), gfa: 0, used: new Set(), score: 0, detail: {}, done: false };
     // Zustand nach einem weiteren Haus (Körper, Abstandsflächen, Belegung, Bewertung)
     const grow = (s: State, h: EnsembleHouse): State => {
       const houses = [...s.houses, h];
@@ -2470,6 +2474,12 @@ export function ensembleSearch(inp: EnsembleInput, opts: EnsembleOptions = {}): 
       states++;
       return { houses, solids, cover, gfa, used, score, detail, done: gfa >= inp.target * (1 - TARGET_SOFT / 2) };
     };
+    // vorgesetzte Häuser (Bürohaus im Mix): jeder Zustand beginnt mit ihnen
+    const fixedHouses = inp.fixed ? inp.fixed(f) : [];
+    if (!fixedHouses) continue;
+    let root = root0;
+    for (const h of fixedHouses) root = grow(root, h);
+    if (root.done) { finish(root); continue; }
     // Gegenwinkel als Startfiguren: Winkel an der ersten Ecke mit halbem Bedarf, dann der Gegenwinkel mit dem Rest
     const seeds: State[] = [];
     if (!inp.allowed.point && !inp.allowed.slab && !inp.allowed.L && !inp.allowed.U ? true : inp.allowed.L)

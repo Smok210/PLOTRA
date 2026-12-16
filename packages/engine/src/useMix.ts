@@ -47,6 +47,8 @@ export interface MixHouse {
   /** Anteil der Mittellinie an einer Straße, 0–1 */
   exposure: number;
   point: boolean;
+  /** feste Nutzung (Bürohaus mit Bürotiefe aus dem Ensemble) */
+  fixed?: string;
 }
 
 /** Abzug der Mix-Abweichung über der Toleranz (Anteilspunkte), je Nutzung */
@@ -69,6 +71,7 @@ export function mixCost(houses: MixHouse[], uses: string[], mix: MixShare[], lin
   }
   const hasRes = mix.some((m) => isResidentialUse(m.use));
   houses.forEach((h, i) => {
+    if (h.fixed && uses[i] !== h.fixed) cost += 100;
     const res = isResidentialUse(uses[i]);
     // L1: Wohnen an der Straße (Lärm, keine Adresse nötig) leicht schlechter, Büro/Hotel im Hof deutlich
     cost += res ? 0.15 * h.exposure : 0.3 * (1 - h.exposure);
@@ -103,9 +106,9 @@ export function assignUses(houses: MixHouse[], mix: MixShare[], links: [number, 
   // gierig: Büro/Hotel an die Häuser mit der meisten Straße, bis ihr Anteil erreicht ist; der Rest Wohnen (bzw. erste Nutzung)
   const tot = houses.reduce((s, h) => s + h.gfa, 0) || 1;
   const order = houses.map((_, i) => i).sort((a, b) => houses[b]!.exposure - houses[a]!.exposure || a - b);
-  const out = houses.map(() => (mix.find((m) => isResidentialUse(m.use)) ?? mix[0]!).use);
+  const out = houses.map((h) => h.fixed ?? (mix.find((m) => isResidentialUse(m.use)) ?? mix[0]!).use);
   for (const m of mix.filter((x) => !isResidentialUse(x.use))) {
-    let a = 0;
+    let a = houses.reduce((t, h, i) => t + (h.fixed === m.use && out[i] === m.use ? h.gfa / tot : 0), 0);
     for (const i of order) {
       if (a >= m.share - MIX_TOL / 2) break;
       if (!isResidentialUse(out[i]) || houses[i]!.point) continue;

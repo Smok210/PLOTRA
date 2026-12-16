@@ -32,7 +32,7 @@ const DEEP_LINE_MAX = 18.5;
 const POINT_MAX_RATIO = 1.8;
 import { decomposePolygon } from './decompose.js';
 import { type SiteBuilding, DOMINANT_RADIUS, siteContext, siteSpace, siteTerms, spaceBound, withSite, type SiteContext } from './siteRules.js';
-import { ensembleSearch, scoreBuildings, type Ensemble, type EnsembleResult, barAxes } from './ensemble.js';
+import { ensembleSearch, scoreBuildings, type Ensemble, type EnsembleHouse, type EnsembleResult, barAxes } from './ensemble.js';
 import { protectedRadius, solitaireCompositions, type SolitaireComposition, type SolitaireTree } from './solitaer.js';
 import { buildingTotals } from './statistics.js';
 import { DEFAULT_INPUTS, DEFAULT_UNIT_DISTRIBUTION } from './defaults.js';
@@ -1876,6 +1876,9 @@ function mergeEnsembleRuns(runs: EnsembleResult[]): EnsembleResult {
   const sig = (e: Ensemble) => e.houses.map((h) => `${h.role.id}:${h.kind}:${h.floors}`).sort().join('|');
   const seen = new Set<string>();
   const ensembles = runs.flatMap((r) => r.ensembles).sort((a, b) => a.score - b.score).filter((e) => (seen.has(sig(e)) ? false : (seen.add(sig(e)), true)));
+  // Bürohaus mit eigener Tiefe (Nutzer 16.12.2026): das beste solche Ensemble ist unter den angebotenen, wenn es eines gibt
+  const withOffice = ensembles.findIndex((e) => e.houses.some((h) => h.use));
+  if (withOffice >= ENSEMBLE_SHOWN) ensembles.splice(ENSEMBLE_SHOWN - 1, 0, ...ensembles.splice(withOffice, 1));
   return {
     roles: runs[0]!.roles,
     ensembles: ensembles.slice(0, ENSEMBLE_KEEP),
@@ -1923,10 +1926,68 @@ function ensembleSearchFor(polyLocal: V[], inputs: GenerateOnParcelInputs, site:
       : [inputs.slabDepth > 0 ? inputs.slabDepth : 13];
   // im Mix eine Tiefe für alle Häuser (ohne Zuschlag nach Ausrichtung): die Nutzung wird erst nach der Suche je Haus vergeben
   const runs = depths.map((depth) => ensembleSearchAt(depth, office || !!lodgingS || !!activeMix(inputs) ? 0 : undefined));
+  runs.push(...officeHouseRuns(depths[0]!));
   if (runs.length === 1) return runs[0]!;
   return mergeEnsembleRuns(runs);
-  function ensembleSearchAt(depth: number, depthSpread: number | undefined): EnsembleResult {
+  /**
+   * Bürohaus mit eigener Tiefe im Nutzungsmix (Nutzer 16.12.2026: „Bürogebäude … mit innenliegendem Kern und 1–2 Wohnriegel“): je
+   * Kante der Baufläche an einer Straße (sonst die längste) eine Suche, die mit einem Büroriegel dieser Tiefe beginnt; die Wohnhäuser
+   * wachsen in der Wohntiefe um ihn. Tiefe aus dem Ausbauraster: zwei Fassadenzonen à 5 Achsen (Open Space, Kombizone) und eine
+   * Mittelzone à 4 Achsen (Kern, WC, Teeküche). Der Lärm zählt nur als kleiner Bonus (breitere Straße), die Bewertung entscheidet.
+   */
+  function officeHouseRuns(resDepth: number): EnsembleResult[] {
+    const mix = activeMix(inputs);
+    const off = mix?.find((m) => !!officeSpec(m.use));
+    if (!mix || !off || !mix.some((m) => isResidentialUse(m.use)) || office || lodgingS) return [];
+    const grid = officeSpec(off.use)!.grid;
+    const D = 14 * grid;
+    const T = inputs.targetFloorAreaRatio * polygonArea(zone);
+    const streets = (rules.streets ?? []).filter((x) => x.half > 0);
+    const maxHalf = Math.max(1, ...streets.map((x) => x.half));
+    // Kanten der Zone mit Straße (Lärm: halbe Straßenbreite), sonst die längste Kante
+    const edges = zone.map((a, i) => ({ a, b: zone[(i + 1) % zone.length]!, i }))
+      .map((e) => ({ ...e, len: dist(e.a, e.b), half: Math.max(0, ...streets.filter((st) => distPointSegment(mul(add(e.a, e.b), 0.5), st.a, st.b) < st.half + 3).map((st) => st.half)) }))
+      .filter((e) => e.len >= 30);
+    const pick = (streets.length ? edges.filter((e) => e.half > 0) : [...edges].sort((x, y) => y.len - x.len).slice(0, 1)).sort((x, y) => y.half - x.half || y.len - x.len).slice(0, 3);
+    const out: EnsembleResult[] = [];
+    for (const e of pick) {
+      const u = norm(sub(e.b, e.a));
+      const nIn = { x: -u.y, y: u.x };
+      const fixed = (f: number): EnsembleHouse[] | null => {
+        const d = rules.enabled ? setbackDepth(heightOf(f, inputs), rules) : 3;
+        const area = insetPolygonVar(zone, (a, b) => (rules.enabled ? Math.max(1, d - streetHalfFor(a, b, rules.streets)) : 3)) ?? null;
+        if (!area) return null;
+        // Bauflächenkante parallel zur Zonenkante, ihr am nächsten
+        let best: { a: V; b: V } | null = null, bd = Infinity;
+        for (let i = 0; i < area.length; i++) {
+          const a = area[i]!, b = area[(i + 1) % area.length]!;
+          const v = norm(sub(b, a));
+          if (Math.abs(v.x * u.x + v.y * u.y) < 0.98 || dist(a, b) < SLAB_MIN_OFFICE) continue;
+          const dd = distPointSegment(mul(add(a, b), 0.5), e.a, e.b);
+          if (dd < bd) { bd = dd; best = { a, b }; }
+        }
+        if (!best) return null;
+        const el = dist(best.a, best.b);
+        const L = Math.max(SLAB_MIN_OFFICE, Math.min(el - 0.2, (off.share * T) / (f * D)));
+        if (L > el) return null;
+        const mid = mul(add(best.a, best.b), 0.5), ub = norm(sub(best.b, best.a));
+        const p0 = sub(mid, mul(ub, L / 2)), p1 = add(mid, mul(ub, L / 2));
+        const q = [p0, p1, add(p1, mul(nIn, D)), add(p0, mul(nIn, D))];
+        const probe = q.map((p) => add(p, mul(sub(mul(add(add(p0, p1), mul(nIn, D)), 0.5), p), 0.002)));
+        if (!probe.every((p) => pointInPolygon(p, area))) return null;
+        return [{ role: { kind: 'street', id: `buero@${e.i}` }, kind: 'slab', bars: [q], points: [add(p0, mul(nIn, D / 2)), add(p1, mul(nIn, D / 2))], widths: [D], area: L * D, floors: f, use: off.use }];
+      };
+      const r = ensembleSearchAt(resDepth, 0, fixed);
+      // Lärm als ein Faktor (Nutzer 16.12.2026): Bonus bis 0,02 für das Bürohaus an der breitesten Straße
+      const bonus = 0.02 * (e.half / maxHalf);
+      for (const en of r.ensembles) { en.score -= bonus; en.detail.buero = -bonus; }
+      out.push(r);
+    }
+    return out;
+  }
+  function ensembleSearchAt(depth: number, depthSpread: number | undefined, fixed?: (f: number) => EnsembleHouse[] | null): EnsembleResult {
   return ensembleSearch({
+    ...(fixed ? { fixed } : {}),
     zone,
     site,
     depth,
@@ -1966,6 +2027,8 @@ function ensembleSearchFor(polyLocal: V[], inputs: GenerateOnParcelInputs, site:
 }
 /** Ensembles für die Varianten: drei werden angeboten, zwei weitere sind Ersatz, wenn die Übernahme scheitert (Verstoß, Fehlbetrag) */
 const ENSEMBLE_KEEP = 5;
+/** kürzestes Bürohaus im Ensemble (m) */
+const SLAB_MIN_OFFICE = 20;
 const ENSEMBLE_SHOWN = 3;
 
 /** Prüflauf (Dok. 121 §11.9): erhält den Grundstückskontext jeder Zone */
@@ -2752,7 +2815,13 @@ function generateZoneCore(
     const links: [number, number][] = [];
     units.forEach((u, j) => { if (j > 0 && units[j - 1]!.i === u.i) links.push([j - 1, j]); });
     best.buildings.forEach((b, i) => { if (b.closed && b.blocks.length > 2) links.push([units.findIndex((u) => u.i === i), units.findIndex((u) => u.i === i && u.k === b.blocks.length - 1)]); });
-    const unitUse = zoneMix ? assignUses(units.map(({ i, k }): MixHouse => ({ gfa: (blockFloors[i][k] ?? best.floors[i]) * sectionArea(i, k), exposure: streetExposure({ points: best.buildings[i].blocks[k].centerline, width: best.buildings[i].width }, rules.streets ?? []), point: best.buildings[i].shape === 'point' })), zoneMix, links) : null;
+    // Bürohaus des Ensembles (eigene Tiefe): seine Abschnitte behalten die Büronutzung
+    const fixedOf = (i: number, k: number): string | undefined => {
+      const cl = best.buildings[i]!.blocks[k]!.centerline;
+      const m = mul(add(cl[0]!, cl[cl.length - 1]!), 0.5);
+      return ensembleVariantPick?.houses.find((h) => h.use && h.bars.some((q) => pointInPolygon(m, q)))?.use;
+    };
+    const unitUse = zoneMix ? assignUses(units.map(({ i, k }): MixHouse => ({ fixed: fixedOf(i, k), gfa: (blockFloors[i][k] ?? best.floors[i]) * sectionArea(i, k), exposure: streetExposure({ points: best.buildings[i].blocks[k].centerline, width: best.buildings[i].width }, rules.streets ?? []), point: best.buildings[i].shape === 'point' })), zoneMix, links) : null;
     const useAt = (i: number, k: number) => (unitUse ? unitUse[units.findIndex((u) => u.i === i && u.k === k)] : undefined);
     return best.buildings.map((b, i) =>
       assembleBuilding({
