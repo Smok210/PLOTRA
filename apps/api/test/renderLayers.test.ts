@@ -94,6 +94,9 @@ describe('Ebenen (Dok. 115 Stufe B)', () => {
     expect(plate).toMatch(/do not add any building there/);
     expect(plate).toMatch(/No people and no cars/);
     expect(buildPlatePrompt({ baseIsScan: true })).toMatch(/Redraw it as a new, sharp/);
+    const scanBase = buildPlatePrompt({ baseIsScan: true, withModelReference: true });
+    expect(scanBase).toMatch(/railway tracks stay railway tracks/);
+    expect(scanBase).toMatch(/second image is a clean 3D model/);
     const insert = buildRenderPrompt({ layerStep: 'insert', facadeMaterial: 'redBrick' });
     expect(insert).toMatch(/^Edit only the white area of the mask/);
     expect(insert).toMatch(/red|brick/i);

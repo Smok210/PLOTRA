@@ -704,18 +704,24 @@ export function buildRenderPrompt(p: RenderPromptInput): string {
  * saubere Modell (LoD2-Nachbarn, Gelände, Straßen); eine Google-3D-Ansicht derselben Kamera dient – falls dabei – nur als Vorlage für
  * Charakter und Farben, nie für ihre Pixel.
  */
-export function buildPlatePrompt(p: RenderPromptInput & { withScanReference?: boolean; baseIsScan?: boolean }): string {
+export function buildPlatePrompt(p: RenderPromptInput & { withScanReference?: boolean; withModelReference?: boolean; baseIsScan?: boolean }): string {
   const aerial = (p.cameraPitchDeg ?? 30) >= 35;
   const lines: string[] = [LOCK, STYLE.photorealistic[aerial ? 'aerial' : 'eye'].replace('of a newly completed residential scheme', `of an existing neighbourhood${p.locationName ? ` in ${p.locationName}` : ''}`)];
   if (p.baseIsScan)
     lines.push(
       'The input image is a photogrammetric 3D scan of a real place with typical artefacts (blobby trees, blurry and smeared textures, melted cars, jagged roof edges). ' +
-        'Redraw it as a new, sharp, high-resolution photograph: keep every building, street and tree where it is, with the same outline and height, but draw every surface anew instead of copying the scan pixels.',
+        'Redraw it as a new, sharp, high-resolution photograph: keep every building, street and tree where it is, with the same outline and height, but draw every surface anew instead of copying the scan pixels. ' +
+        'Keep what the ground really is: railway tracks stay railway tracks with rails, sleepers and ballast, roads stay roads, green areas stay green, open lots stay open; never turn one into another. ' +
+        'Each blobby tree in the scan stays one tree at that spot with that crown size and height – do not add, remove, move or reshape trees.',
     );
   else
     lines.push(
       'The input image is a plain 3D model of a real place: pale volumes are the existing buildings, the ground is a pale map where white bands are streets and pale green areas are lawns and planting. ' +
         'Render it as a high-resolution photograph of this place: every volume becomes a plausible existing building with windows, facade materials and its roof; streets get asphalt, pavements and kerbs. Keep every volume where it is, with its exact outline, height and roof shape.',
+    );
+  if (p.withModelReference)
+    lines.push(
+      'The second image is a clean 3D model of exactly the same view (pale volumes = existing buildings, coloured shapes = trees). Use it only for the exact outlines, heights and roof shapes of the buildings, which the scan blurs; take everything else – ground, tracks, trees, colours, materials – from the first image. Never copy its pale colours.',
     );
   if (p.withScanReference)
     lines.push(

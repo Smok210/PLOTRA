@@ -544,6 +544,15 @@
   let wipe = $state(50);
   let wipeDrag = false;
   let resultAspect = $state(4 / 3);
+  /** angezeigte Größe des Ergebnisbilds: der Modellvergleich liegt genau darüber (der Rahmen kann breiter sein als das Bild, 16.12.) */
+  let resultBox = $state<{ w: number; h: number } | null>(null);
+  let resultObserver: ResizeObserver | null = null;
+  function watchResult(im: HTMLImageElement) {
+    resultObserver?.disconnect();
+    resultObserver = new ResizeObserver(() => (resultBox = { w: im.clientWidth, h: im.clientHeight }));
+    resultObserver.observe(im);
+    resultBox = { w: im.clientWidth, h: im.clientHeight };
+  }
   function wipeAt(e: PointerEvent) {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     wipe = Math.min(100, Math.max(0, ((e.clientX - r.left) / r.width) * 100));
@@ -816,6 +825,7 @@
     }
   });
   onDestroy(() => {
+    resultObserver?.disconnect();
     if (switchedGoogleOn) ws.showGoogle3d = false;
   });
 
@@ -1568,6 +1578,7 @@
           const im = e.currentTarget as HTMLImageElement;
           resultW = im.naturalWidth * Math.min(1, 2048 / Math.max(im.naturalWidth, im.naturalHeight));
           resultAspect = im.naturalWidth / Math.max(1, im.naturalHeight);
+          watchResult(im);
         }}
         onclick={(e) => (planting ? plantClick(e) : arranging ? (selectedTree = null) : pickAt(e))}
       />
@@ -1594,7 +1605,7 @@
       {#if wipeOn && lightbox.modelUrl && !arranging && !seqOn}
         <!-- Vergleich wie auf der Website: Modell links, Rendering rechts, Griff in der Mitte der Linie, im Bild ziehen -->
         <!-- nur über dem Bild, nicht über den Zusatzknöpfen darunter (die liegen im selben Rahmen) -->
-        <div class="wipe-box" style="aspect-ratio: {resultAspect}">
+        <div class="wipe-box" style={resultBox ? `width: ${resultBox.w}px; height: ${resultBox.h}px` : `aspect-ratio: ${resultAspect}`}>
         <img class="wipe-model" src={lightbox.modelUrl} alt={t('Model view')} style="clip-path: inset(0 {100 - wipe}% 0 0)" />
         <span class="wipe-label a">{t('Model')}</span>
         <span class="wipe-label b">{t('Rendering')}</span>

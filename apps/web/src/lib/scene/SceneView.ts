@@ -6239,7 +6239,8 @@ export class SceneView {
     const colours = new Map<THREE.InstancedMesh, THREE.Color[]>();
     const m4 = new THREE.Matrix4();
     let k = 0;
-    for (const ci of meshes) {
+    // nur Kronen (tragen die Baum-IDs); die Stämme haben dieselbe Kategorie und folgen ihrer Krone
+    for (const ci of meshes.filter((m) => m.userData.treeIds)) {
       const ids = (ci.userData.treeIds as string[] | undefined) ?? [];
       const ti = ci.parent?.children.find((c) => c !== ci && (c as THREE.InstancedMesh).isInstancedMesh) as THREE.InstancedMesh | undefined;
       ci.geometry.computeBoundingBox();
@@ -6299,10 +6300,12 @@ export class SceneView {
       for (const [ci, list] of colours) {
         const ti = ci.parent?.children.find((c) => c !== ci && (c as THREE.InstancedMesh).isInstancedMesh) as THREE.InstancedMesh | undefined;
         for (const mesh of ti ? [ci, ti] : [ci]) {
-          saved.push([mesh, mesh.instanceColor]);
+          // eine Gruppe kann mehrere Kronen haben: jede Instanzfarbe nur einmal sichern, sonst stellt der zweite Eintrag die
+          // Kennfarben wieder her (blaue Bäume in Umgebungsansicht, Platte und Szene, 16.12.)
+          if (!saved.some(([x]) => x === mesh)) saved.push([mesh, mesh.instanceColor]);
           mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(mesh.count * 3), 3);
           list.forEach((c, i) => mesh.setColorAt(i, c));
-          swapped.push([mesh, mesh.material]);
+          if (mesh.material !== ident) swapped.push([mesh, mesh.material]);
           mesh.material = ident;
         }
       }

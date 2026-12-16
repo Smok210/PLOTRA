@@ -468,15 +468,17 @@ export function renderRouter(ctx: Ctx): Router {
     const started = Date.now();
     let calls = 0;
     let usd = 0;
-    // 1) Platte: Grundlage = Modell ohne Google (falls Google an war), sonst die Umgebungsansicht; Nutzer-Referenzbilder dahinter
-    const base = o.environmentModel ?? o.environment;
-    const scanRef = o.environmentModel ? o.environment : undefined;
+    // 1) Platte: Grundlage = Umgebungsansicht – mit Google 3D der Scan selbst (Gleise, echte Bäume, Straßen bleiben, Nutzer 16.12.;
+    // vorher war das Modell die Grundlage und der Scan nur Stilvorlage → Gleisfeld und Bäume frei erfunden); das Modell ohne Google
+    // geht dann als Formvorlage für die Gebäudeumrisse mit. Nutzer-Referenzbilder dahinter
+    const base = o.environment;
+    const modelRef = o.environmentModel;
     const refText = referenceText(o.referencePurposes);
     const platePrompt = [
-      buildPlatePrompt({ ...o.promptInput, withScanReference: !!scanRef, baseIsScan: !o.environmentModel && o.googleBackdrop }),
+      buildPlatePrompt({ ...o.promptInput, withModelReference: !!modelRef, baseIsScan: !!modelRef || o.googleBackdrop }),
       ...(refText ? [refText] : []),
     ].join('\n');
-    const images = [base, ...(scanRef ? [scanRef] : []), ...o.references];
+    const images = [base, ...(modelRef ? [modelRef] : []), ...o.references];
     const key = crypto.createHash('sha256').update(ctx.cfg.geminiLayerModel).update(o.size).update(o.aspectRatio).update(platePrompt);
     for (const b of images) key.update(b);
     const cacheDir = path.join(ctx.cfg.filesDir, o.projectId, 'render-plates');
