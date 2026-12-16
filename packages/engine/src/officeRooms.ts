@@ -1133,10 +1133,18 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
           atEnd('waschtisch', uw, coreEnd ? 1 : -1, vk, 0.6, 0.45);
         }
       } else if (svc.kind === 'kitchen') {
-        // Teeküche: Zeile an der Wand gegenüber der Tür, Stehtisch davor, wenn Platz
+        // Teeküche: Zeile an der Wand gegenüber der Tür, Stehtisch davor, wenn Platz. Grenzt sie an den Kern (Nutzer 16.12.2026: „Küche
+        // an die Wand vom Kern über die gesamte Länge“): Zeile über die ganze Kernwand, davor 1,20 m frei und ein langer Stehtisch
         const [i0, i1] = inner(0.1, 0.1);
-        atWall('kuechenzeile', (i0 + i1) / 2, dv, Math.min(2.4, i1 - i0), 0.6);
-        if (f.D >= 3.6 && i1 - i0 >= 1.6) {
+        const atCore = u < 0.05 && coreQ.some((cq) => [0.25, 0.5, 0.75].every((k) => pointInRing(at(f, U(-0.4), f.D * k), cq)));
+        if (atCore) {
+          const [c0, c1] = inner(0, 0);
+          const uw = coreEnd ? c1 : c0, sg = (coreEnd ? -1 : 1) as 1 | -1;
+          atEnd('kuechenzeile', uw, sg, f.D / 2, f.D - INNER_WALL - 0.1, 0.65);
+          const tw = Math.min(2.4, f.D - 2.4), ut = uw + sg * (0.65 + 1.2);
+          if (c1 - c0 >= 0.65 + 1.2 + 0.8 + 0.6 && tw >= 1.2) atEnd('stehtisch', ut, sg, f.D / 2, tw, 0.8);
+        } else atWall('kuechenzeile', (i0 + i1) / 2, dv, Math.min(2.4, i1 - i0), 0.6);
+        if (!atCore && f.D >= 3.6 && i1 - i0 >= 1.6) {
           const vb = dv < f.D / 2 ? f.D / 2 - 0.1 : f.D / 2 + 0.1;
           furniture.push({ type: 'stehtisch', back: rp(at(f, (i0 + i1) / 2, vb - 0.35)), rotation: r4(degOf(f.ex)), w: 0.7, d: 0.7, at: rp(at(f, (i0 + i1) / 2, vb)) });
         }
