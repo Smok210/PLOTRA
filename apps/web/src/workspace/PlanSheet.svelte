@@ -13,7 +13,7 @@
   import IconButton from '../components/ui/IconButton.svelte';
   import Button from '../components/ui/Button.svelte';
   import { garageEdgeAt, movedGarageOutline } from '../lib/workspace/garageOutline';
-  import { bendLength, rampCoverFrom, rampLaneMarks, rampOutline, rampSections } from '../lib/workspace/rampCover';
+  import { alignRampPart, bendLength, rampCoverFrom, rampLaneMarks, rampOutline, rampSections } from '../lib/workspace/rampCover';
   import { RAMP_SLOPE } from '@plotra/engine/garage';
   import Select from '../components/ui/Select.svelte';
   import DivisionEditLayer from './DivisionEditLayer.svelte';
@@ -155,20 +155,22 @@
     // Hausumrisse auf dem Blatt: liegt der hintere Rampenteil darunter, ist er überbaut
     const houseRings = plan.floor !== 0 ? [] : planHouses.flatMap((b) => { const hf = houseTf(b); return sheetFrame(b, ws.objects).rings.map((r) => r.map(([x, y]) => hf(x, y))); });
     const inSheetRing = (q: [number, number], r: [number, number][]) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i]!, e = r[j]!; if (a[1] > q[1] !== e[1] > q[1] && q[0] < ((e[0] - a[0]) * (q[1] - a[1])) / (e[1] - a[1]) + a[0]) c = !c; } return c; };
+    const houseWorld = plan.floor !== 0 ? [] : planHouses.flatMap((b) => { const hw = worldOfObj(b as never); return sheetFrame(b, ws.objects).rings.map((r) => r.map(([x, y]) => { const v = hw({ x, y }); return [v.x, v.y] as [number, number]; })); });
     const ramps = plan.floor !== 0 ? [] : ws.objects.flatMap((o) => {
       if (o.type !== 'parking') return [];
       const pr = (o as ParkingObject).properties;
       const r = pr.garage?.ramp;
       if (!r || r.length !== 4 || pr.isVisible === false) return [];
-      const w = worldOfObj(o as never);
-      const ring = r.map((q) => { const v = w(q); return tf(v.x, v.y); });
+      const w0 = worldOfObj(o as never);
+      // parallel zur Außenwand des Hauses gedreht wie im EG/UG (alignRampPart, Nutzer 16.12.2026): Garagenkoordinaten → Welt → ausgerichtet
+      const al = alignRampPart({ ramp: r.map((q) => { const v = w0(q); return [v.x, v.y] as [number, number]; }), bend: rampBendOf(pr.garage)?.map((q) => { const v = w0(q); return [v.x, v.y] as [number, number]; }) ?? null }, houseWorld);
+      const ring = al.ramp.map(([x, y]) => tf(x, y));
       const mid = (p: [number, number], q: [number, number]): [number, number] => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
       const top = mid(ring[0]!, ring[1]!), low = mid(ring[2]!, ring[3]!);
       const L = Math.hypot(low[0] - top[0], low[1] - top[1]) || 1;
       const u: [number, number] = [(low[0] - top[0]) / L, (low[1] - top[1]) / L];
       // offen bis zum Deckenbeginn, dahinter unter einem Haus überbaut und gestrichelt (rampCover.ts, Nutzer 13.12.2026)
-      const bw = rampBendOf(pr.garage);
-      const bend = bw ? bw.map((q) => { const v = w(q); return tf(v.x, v.y); }) : null;
+      const bend = al.bend ? al.bend.map(([x, y]) => tf(x, y)) : null;
       const sec = rampSections(ring, 1 / RAMP_SLOPE, Math.max(0, rampCoverFrom() - (bend ? bendLength(bend) : 0)));
       const cm = sec.cut ? mid(sec.cut[0], sec.cut[1]) : null;
       const cl = sec.covered && cm ? mid(cm, mid(sec.covered[2]!, sec.covered[3]!)) : null;
@@ -176,7 +178,7 @@
       const openL = under && sec.cut ? Math.hypot(sec.cut[0][0] - ring[0]![0], sec.cut[0][1] - ring[0]![1]) : L;
       void openL;
       // Mittellinie und Pfeile in Weltkoordinaten (Rechtsverkehr), dann aufs Blatt
-      const mk = rampLaneMarks({ ramp: r.map((q) => { const v = w(q); return [v.x, v.y] as [number, number]; }), bend: bw ? bw.map((q) => { const v = w(q); return [v.x, v.y] as [number, number]; }) : null });
+      const mk = rampLaneMarks(al);
       const toS = (ps: [number, number][]) => ps.map(([x, y]) => tf(x, y));
       const lanes = { centre: toS(mk.centre), twoLane: mk.twoLane, arrows: mk.arrows.map((a) => ({ shaft: toS(a.shaft), head: pathOf(toS(a.head)) })) };
       return [{ bend, outline: bend && !under ? rampOutline(ring, bend) : null, lanes, ring: under ? (sec.open as [number, number][]) : ring, covered: under ? (sec.covered as [number, number][]) : null, cut: under ? (sec.cut as [[number, number], [number, number]]) : null, coverLabel: under ? cl : null, label: under && cm ? mid(top, cm) : mid(top, low) }];
