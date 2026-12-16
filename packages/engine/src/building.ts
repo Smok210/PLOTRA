@@ -456,7 +456,8 @@ function centralCoreRing(spec: BuildingSpec): V[] | null {
   const skewQuad = pts.length === 5 && [0, 1, 2, 3].some((i) => { const a = sub(pts[(i + 1) % 4]!, pts[i]!), b = sub(pts[(i + 3) % 4]!, pts[i]!); return Math.abs(a.x * b.x + a.y * b.y) > 0.2 * Math.hypot(a.x, a.y) * Math.hypot(b.x, b.y); });
   if ((pts.length > 5 || skewQuad) && dist(pts[0]!, pts[pts.length - 1]!) < 1e-3 && !spec.widths?.some((x) => Math.abs(x - spec.width) > 1e-6)) {
     const inner = insetPolygon(pts.slice(0, -1), spec.width / 2);
-    return inner ? innerCoreRect(inner.polygon, 7) : null;
+    // kleines Hotel/Wohnheim-Punkthaus (Ring 6,6 m auf 20–23 m, 16.12.2026): Kern wie das Wohn-Punkthaus ab 6 m (Treppe + Aufzug)
+    return inner ? innerCoreRect(inner.polygon, 7) ?? innerCoreRect(inner.polygon, 6) : null;
   }
   if (pts.length !== 5 || dist(pts[0]!, pts[4]!) > 1e-3 || spec.widths?.some((x) => Math.abs(x - spec.width) > 1e-6)) return null;
   const q = pts.slice(0, 4);

@@ -71,7 +71,8 @@ function measure(form: { poly: P[]; floors: number }, use: string) {
     }
   }
   const fps = r.plotraObjects.filter((o) => o.type === 'building').map((b) => b.footprint);
-  return { fps, eff: gfa ? (use === 'apartments' ? unitArea : nia) / gfa : 0, gfa, units, rooms, furnished, simple, findings, cellDesks, cabinets, beds, wardrobes };
+  const central = r.plotraObjects.some((o) => o.type === 'building' && o.properties?.centralCore);
+  return { central, fps, eff: gfa ? (use === 'apartments' ? unitArea : nia) / gfa : 0, gfa, units, rooms, furnished, simple, findings, cellDesks, cabinets, beds, wardrobes };
 }
 
 
@@ -115,7 +116,9 @@ describe('Büro, Hotel und Wohnheim auf jeder Geometrie (Dok. 121 §17)', () => 
         if (process.env.PRINT) console.log('M', n, u, (m.eff*100).toFixed(0), m.units, m.furnished + '/' + m.rooms, m.simple, m.wardrobes + '/' + m.beds, m.findings.join(','));
         if (process.env.PRINT) continue;
         expect(m.simple, `${n} ${u}: alle Teile mit Grundriss`).toBe(0);
-        expect(m.eff, `${n} ${u}: NUF/BGF`).toBeGreaterThanOrEqual(MIN[u]!);
+        // Ring um den Mittelkern (kleines Hotel/Wohnheim-Punkthaus ab 20 m, 16.12.2026) wie Türme mit Zentralkern 4 Punkte darunter: er
+        // füllt das gezeichnete Vieleck, die Zeile davor nur 60 %
+        expect(m.eff, `${n} ${u}: NUF/BGF`).toBeGreaterThanOrEqual(MIN[u]! - (m.central && u !== 'office' ? 0.04 : 0));
         expect(m.furnished, `${n} ${u}: jeder Aufenthaltsraum möbliert`).toBe(m.rooms);
         expect(m.findings, `${n} ${u}: keine Befunde`).toEqual([]);
         if (u !== 'office') expect(m.wardrobes, `${n}: Schrank in jedem Zimmer`).toBe(m.beds);

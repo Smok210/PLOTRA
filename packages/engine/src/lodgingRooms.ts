@@ -1099,6 +1099,7 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
   }
   resolveOverlaps(out);
   addMissingWindows(out);
+  furnishEmptyBaths(out);
   // Wohnheim: Reststücke werden Gemeinschaftsräume – am Hofring mit acht Gliedern waren es 9 auf 31 Zimmer (Zufallsprüfung 16.12.2026).
   // Je Geschoss genügen ein Gemeinschaftsraum je 8 Zimmer, mindestens 1,2 m² je Zimmer; die größten bleiben, Gruppenküchen
   // (Flurgemeinschaft) immer, die übrigen werden Abstellräume
@@ -1624,4 +1625,16 @@ function resolveOverlaps(out: Map<number, OfficeLayout>): void {
 
 function perimeterOf(r: readonly V[]): number {
   return r.reduce((t, p, i) => t + len(sub(r[(i + 1) % r.length]!, p)), 0);
+}
+
+/** Bad ohne Einrichtung nach dem Beschnitt (Zufallsprüfung 16.12.2026: 1,5 × 1,9 m am kleinen Ring; 0,7-m²-Keil am Vieleck): Keil unter
+ * 1,5 m² wird Schacht, sonst WC und Waschtisch an die Wand */
+function furnishEmptyBaths(out: Map<number, OfficeLayout>): void {
+  for (const L of out.values())
+    for (const rm of L.rooms) {
+      if (rm.kind !== 'bath' || L.furniture.some((x) => pointInRing(x.at, rm.ring))) continue;
+      if (rm.area < 1.5) { rm.kind = 'service'; rm.name = 'Schacht'; continue; }
+      if (placeAlongWalls(rm.ring, L.furniture, L.doors, L.windows, 'wc', 0.4, 0.6, 0.5)) placeAlongWalls(rm.ring, L.furniture, L.doors, L.windows, 'waschtisch', 0.5, 0.4, 0.45);
+      else { rm.kind = 'service'; rm.name = 'Schacht'; }
+    }
 }

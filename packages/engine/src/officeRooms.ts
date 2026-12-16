@@ -1646,6 +1646,12 @@ export function officeBlockLayouts(meshDatas: readonly MeshLike[], floor: number
     if (lay.rooms.length) out.set(bi, lay);
   }
   if (!blocks.some((bi) => tradeUseOf(meshDatas, floor, bi))) { fillCells(out); floorAmenities(out, meshDatas, floor); }
+  // Teeküche ohne Küchenzeile (Zufallsprüfung 16.12.2026: schiefe Keilräume 2,3–2,7 m breit, 7–8 m²): Küchenzeile an eine freie Wand,
+  // notfalls kürzer
+  for (const L of out.values())
+    for (const r of L.rooms)
+      if (r.kind === 'kitchen' && !L.furniture.some((m) => m.type === 'kuechenzeile' && pointInRing(m.at, r.ring)))
+        [2.4, 1.8, 1.2].some((w) => placeAlongWalls(r.ring, L.furniture, L.doors, L.windows, 'kuechenzeile', w, 0.6, 0.9));
   return out;
 }
 

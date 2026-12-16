@@ -3277,7 +3277,10 @@ function compactCoreFootprint(q0: V[], fl: { height: number; functionId: string 
   // (nur Büro: 6 m Ring tragen 4,5-m-Zellen + Flur, für Zimmer mit Bad zu flach)
   // gestreckte Platte bis 1 : 2,2 und 50 m (Fünfeck 48 × 24: 41 % → voll geplant) (zwei Bürobänder um einen langen Mittelkern; Zufallsprüfung 16.12.2026: Fünfeck 47 × 26 m
   // als Riegel 7 AP, als Platte 42 AP)
-  if (Math.max(bw, bh) / Math.min(bw, bh) > 2.2 || Math.min(bw, bh) < (hh && fl.slice(1).every((f) => !!officeSpec(f.functionId)?.workplaces) ? 21 : 23) || Math.max(bw, bh) > 50) return null;
+  // Hotel/Wohnheim-Punkthaus ab 20 m (Paritätsprüfung 16.12.2026: Fünfeck 30 × 21 m wurde ein L um einen offenen Hof mit 7 Zimmern):
+  // Ring 6,6 m = Flur 1,4 + Zimmermodul 5,2 (Bad 2,4 + Zimmer), innen 7 m für den Kern
+  const smallLodging = lodging && !hh && Math.min(bw, bh) >= 20 && Math.min(bw, bh) < 23;
+  if (Math.max(bw, bh) / Math.min(bw, bh) > 2.2 || (Math.min(bw, bh) < (hh && fl.slice(1).every((f) => !!officeSpec(f.functionId)?.workplaces) ? 21 : 23) && !smallLodging) || Math.max(bw, bh) > 50) return null;
   const lodgingWide = lodging && (Math.max(bw, bh) / Math.min(bw, bh) > 1.6 || Math.max(bw, bh) > 37);
   // Handel/Gastro (offene Fläche) und Gemeinbedarf behalten ihre Riegel
   const office = fl.slice(1).every((f) => !!officeSpec(f.functionId)?.workplaces);
@@ -3287,15 +3290,17 @@ function compactCoreFootprint(q0: V[], fl: { height: number; functionId: string 
   // und Aufzug ab 8,5 m – mit 12,1 m (zwei Kerne) passte er erst ab Ø 34, darunter zerfiel der Turm in Riegel (Achteck Ø 32, 14 G.:
   // zwei Häuser mit zusammen 13 Arbeitsplätzen je Geschoss)
   // schlankes Vieleck unter Ø 23: der Hochhauskern selbst braucht nur 6,80 × 6,05 m (officeCore HH_CORE_L/W) – 7 m genügen
-  const coreMin = hh ? (Math.min(bw, bh) < 23 && top <= 60 ? 7 : Math.min(bw, bh) < 34 && top <= 60 ? 8.5 : 12.1) : 7;
+  const coreMin = smallLodging ? 6 : hh ? (Math.min(bw, bh) < 23 && top <= 60 ? 7 : Math.min(bw, bh) < 34 && top <= 60 ? 8.5 : 12.1) : 7;
   const std = office ? 12.15 : Math.round(((lsp!.use === 'hotel' ? 16.5 : 15.5) / 2 + lsp!.corridor / 2) * 100) / 100;
   // kleiner Umriss (Achteck/Fünfeck Ø 24, vierte/fünfte Paritätsprüfung 16.12.2026): schmalerer Ring, damit der Kern in die Mitte passt
-  const lo = Math.min(bw, bh) < 23 ? 6 : Math.min(bw, bh) < 28 ? 6.5 : office ? 7.5 : std - 1.5;
+  const lo = smallLodging ? 6.6 : Math.min(bw, bh) < 23 ? 6 : Math.min(bw, bh) < 28 ? 6.5 : office ? 7.5 : std - 1.5;
   for (let w = std; w >= lo - 1e-6; w = w - 0.25 < lo - 1e-6 && w > lo + 1e-6 ? lo : Math.round((w - 0.25) * 100) / 100) {
     const inner = insetPolygon(q, w);
     const mid = insetPolygon(q, w / 2);
       if (!inner || !mid || inner.polygon.length < 3 || mid.polygon.length !== q.length) continue;
-    if (!innerCoreRect(inner.polygon, coreMin)) continue;
+    // verschobene Kernlage nur für Büro und das kleine Hotel/Wohnheim-Punkthaus (Zufallsprüfung 16.12.2026: Hotel 700–900 m² hatte als
+    // Ring 3–4 Zimmer weniger als zerlegt)
+    if (!innerCoreRect(inner.polygon, coreMin, office || smallLodging)) continue;
     // Hotel/Wohnheim über 37 m bzw. 1 : 1,6 (Zufallsprüfung 16.12.2026): nur, wenn die Mitte (Kern + Vorraum) höchstens 19 % des Umrisses
     // einnimmt – sonst trägt die Zerlegung mehr Zimmer (Fünfeck 45 × 30: Mitte 20 %, Ring 19 statt 25 Zimmer)
     if (lodgingWide && Math.abs(polygonArea(inner.polygon)) > 0.19 * Math.abs(polygonArea(q))) continue;
