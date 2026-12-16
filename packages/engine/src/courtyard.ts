@@ -49,7 +49,7 @@ export function courtyardRing(poly: V[], o: { courtMin?: number; depths?: readon
   // statt Ring ein Riegel mit 47 % Planfläche): die Ecke mit der kleinsten Flächenwirkung weglassen, solange die Fläche um höchstens
   // 4 % abweicht
   const A0 = Math.abs(polygonArea(P0));
-  for (let n = P0.length - 1; n >= 5 && P0.length <= MAX_VERTICES; n--) {
+  for (let n = Math.min(P0.length - 1, MAX_VERTICES); n >= 5; n--) {
     const S = simplify(P0, n);
     if (Math.abs(Math.abs(polygonArea(S)) - A0) > 0.04 * A0) break;
     const r = ringOf(S, o);
