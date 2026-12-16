@@ -1301,14 +1301,24 @@ function generateZone(
   });
   siteContextSink?.(site);
   const fh = { first: inputs.firstFloorHeight, floor: inputs.floorHeight };
+  // Bewertung mit den Gewichten der Nutzung (Dok. 125 Stufe 2: Büro/Handel ohne besonnte Mitte, mit Adresse an der Straße)
+  const sited = <R>(fn: () => R): R => withSite(site, inputs.volumePriority, fh, fn, useOf(inputs.use)?.family);
   // Variante (Dok. 121 E4): Ensemble-Suche nur auf Anfrage, die gewählte Komposition ersetzt die Anordnung der Zone
   const variantNo = Math.max(0, Math.floor(inputs.ensembleVariant ?? 0));
   if (variantNo > 0) {
-    const r = withSite(site, inputs.volumePriority, fh, () => ensembleOf(polyLocal, inputs, site, alignPolys, trees, existing));
+    const r = sited(() => ensembleOf(polyLocal, inputs, site, alignPolys, trees, existing));
     // höchstens ein Vieleck (Kopf, 15.12.2026): es entsteht wie im Kopfpfad als Solitär, der Rest des Ensembles dahinter
     const usable = r.ensembles.filter((e) => e.houses.filter((h) => h.kind === 'polygon').length <= 1 && e.houses.every((h) => h.kind === 'polygon' || h.kind === 'point' || h.points.length >= 2));
     // die gewählte Variante, sonst die nächste, deren Übernahme die Abstandsflächen einhält (höchstens drei Versuche)
     const violates = (z: ZoneResult) => z.messages.some((m) => /still violate the setback rules/.test(m.message));
+    const nonRes = !!officeSpec(inputs.use) || !!lodgingSpec(inputs.use);
+    const unplanned = (z: ZoneResult) => {
+      if (!nonRes) return false;
+      const bs = z.objects.filter((o): o is Building => o.type === 'building');
+      if (bs.some((b) => b.detailing.type !== 'detailed')) return true;
+      const f = officeSpec(inputs.use) ? officeFindings(bs as never) : lodgingFindings(bs as never);
+      return f.some((x) => x.kind === 'route' || x.kind === 'stairs');
+    };
     // Ersatz zuerst aus den nicht angebotenen Ensembles (4., 5.), damit keine Variante die einer anderen wiederholt
     const shown = Math.min(ENSEMBLE_SHOWN, usable.length);
     const first = (variantNo - 1) % shown;
@@ -1321,10 +1331,10 @@ function generateZone(
       const pick = usable[order[j]];
       let out: ZoneResult | null = null;
       try {
-        if (pick.houses.some((h) => h.kind === 'polygon')) out = withSite(site, inputs.volumePriority, fh, () => ensembleWithHead(pick, polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees));
+        if (pick.houses.some((h) => h.kind === 'polygon')) out = sited(() => ensembleWithHead(pick, polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees));
         else {
           ensembleVariantPick = pick;
-          out = withSite(site, inputs.volumePriority, fh, () => generateZoneCore(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees));
+          out = sited(() => generateZoneCore(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees));
         }
       } finally {
         ensembleVariantPick = null;
@@ -1334,16 +1344,23 @@ function generateZone(
       if (!out) continue;
       // übernommen, wenn rechtmäßig und höchstens 5 % unter dem Ziel (der Generator senkt nach der eigenen Teilung manchmal
       // zwei Geschosse, die die übrigen Häuser nicht auffangen: trapez-tief V3 1,40); sonst das nächste, am Ende das beste
-      const gap = violates(out) ? Infinity : T > 0 ? Math.max(0, 1 - gfaOf(out) / T) : 0;
+      // Büro, Hotel, Wohnheim (Dok. 125 Stufe 2): auch jedes Haus mit Grundriss der Nutzung und ohne Befund zu Rettungsweg/Treppe
+      const gap = violates(out) || unplanned(out) ? Infinity : T > 0 ? Math.max(0, 1 - gfaOf(out) / T) : 0;
       if (gap <= 0.05) return out;
       if (!fallback || gap < fbGap) { fallback = out; fbGap = gap; }
     }
-    if (fallback) return fallback;
+    // keine Komposition auf 5 % am Ziel: die beste übernehmbare gegen die bisherige Suche (halbrund Hotel V3: 1,40 gegen 1,57);
+    // nie eine mit Verstoß (baulücke Büro: GFZ 1,79 mit Verstoß)
+    if (fallback && fbGap < Infinity) {
+      const res = sited(() => generateZoneDepths(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees, site));
+      const resGap = violates(res) || !res.objects.some((o) => o.type === 'building') ? Infinity : T > 0 ? Math.max(0, 1 - gfaOf(res) / T) : 0;
+      return resGap < fbGap ? res : fallback;
+    }
   }
-  const ens = ensembleSink ? withSite(site, inputs.volumePriority, fh, () => ensembleOf(polyLocal, inputs, site, alignPolys, trees, existing)) : null;
-  const res = withSite(site, inputs.volumePriority, fh, () => generateZoneDepths(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees, site));
+  const ens = ensembleSink ? sited(() => ensembleOf(polyLocal, inputs, site, alignPolys, trees, existing)) : null;
+  const res = sited(() => generateZoneDepths(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees, site));
   // Prüflauf: die Wahl der bisherigen Suche mit derselben Bewertung wie die Ensembles (Eichung, Dok. 121 §11.15)
-  if (ensembleSink && ens) ensembleSink(polyLocal, ens, withSite(site, inputs.volumePriority, fh, () => scoreZoneResult(res, frame, inputs, inputs.targetFloorAreaRatio * polygonArea(cleanPolygon(ensureCCW(polyLocal))))));
+  if (ensembleSink && ens) ensembleSink(polyLocal, ens, sited(() => scoreZoneResult(res, frame, inputs, inputs.targetFloorAreaRatio * polygonArea(cleanPolygon(ensureCCW(polyLocal))))));
   return res;
 }
 
@@ -1688,6 +1705,21 @@ function ensembleLayout(e: Ensemble, cfg: GlobalInputs['blockPlanConfig'], input
   return { layout: { buildings, floors, gfa: e.gfa, score: e.score }, groups };
 }
 
+/**
+ * Suchen derselben Zone in mehreren Tiefen (Büro) zusammenführen: nach Bewertung, dieselbe Figur (Rollen, Bauformen, Geschosse) nur
+ * in ihrer besten Tiefe – sonst belegte ein Ensemble in drei Tiefen die angebotenen Plätze
+ */
+function mergeEnsembleRuns(runs: EnsembleResult[]): EnsembleResult {
+  const sig = (e: Ensemble) => e.houses.map((h) => `${h.role.id}:${h.kind}:${h.floors}`).sort().join('|');
+  const seen = new Set<string>();
+  const ensembles = runs.flatMap((r) => r.ensembles).sort((a, b) => a.score - b.score).filter((e) => (seen.has(sig(e)) ? false : (seen.add(sig(e)), true)));
+  return {
+    roles: runs[0]!.roles,
+    ensembles: ensembles.slice(0, ENSEMBLE_KEEP),
+    stats: runs.reduce((t, r) => ({ states: t.states + r.stats.states, candidates: t.candidates + r.stats.candidates, ms: t.ms + r.stats.ms, levels: t.levels }), { states: 0, candidates: 0, ms: 0, levels: runs[0]!.stats.levels }),
+  };
+}
+
 /** Ensemble-Suche für eine Zone mit den Eingaben des Generators (noch ohne Grundrisse, E4) */
 function ensembleOf(polyLocal: V[], inputs: GenerateOnParcelInputs, site: SiteContext, alignPolys: V[][], trees: SolitaireTree[], existing: SetbackBuilding[] = []): EnsembleResult {
   const zone = cleanPolygon(ensureCCW(polyLocal));
@@ -1695,10 +1727,25 @@ function ensembleOf(polyLocal: V[], inputs: GenerateOnParcelInputs, site: SiteCo
   const { lo, hi } = floorBounds(inputs);
   const fwEdges = rules.boundaryEdges ?? [];
   const near = (a: V, b: V, e: { a: V; b: V }) => Math.min(dist(a, e.a) + dist(b, e.b), dist(a, e.b) + dist(b, e.a)) < 2;
+  // Tiefe nach Nutzung (Dok. 125 §4.4): Wohnen wie bisher (± 1 m nach Ausrichtung); Beherbergung Mittelflur 16,5 / 15,5 m (Vorgabe
+  // im Band 14–19 m gilt); Büro die drei Bürotiefen, jede eine eigene Suche, dann zusammen nach Bewertung – ohne Ausrichtungszuschlag,
+  // weil die Tiefe aus dem Ausbau folgt, nicht aus dem Licht der durchgesteckten Wohnung
+  const lodgingS = lodgingSpec(inputs.use);
+  const office = !!officeSpec(inputs.use);
+  const depths = office
+    ? (() => { const raw = inputs.slabDepth > 0 ? inputs.slabDepth : 16.2; const given = OFFICE_DEPTHS.reduce((m, d) => (Math.abs(d - raw) < Math.abs(m - raw) ? d : m)); return [given, ...OFFICE_DEPTHS.filter((d) => d !== given)]; })()
+    : lodgingS
+      ? [inputs.slabDepth >= LODGING_DEPTH[0] && inputs.slabDepth <= LODGING_DEPTH[1] ? inputs.slabDepth : lodgingS.use === 'hotel' ? 16.5 : 15.5]
+      : [inputs.slabDepth > 0 ? inputs.slabDepth : 13];
+  const runs = depths.map((depth) => ensembleSearchAt(depth, office || !!lodgingS ? 0 : undefined));
+  if (runs.length === 1) return runs[0]!;
+  return mergeEnsembleRuns(runs);
+  function ensembleSearchAt(depth: number, depthSpread: number | undefined): EnsembleResult {
   return ensembleSearch({
     zone,
     site,
-    depth: inputs.slabDepth > 0 ? inputs.slabDepth : 13,
+    depth,
+    ...(depthSpread !== undefined ? { depthSpread } : {}),
     target: inputs.targetFloorAreaRatio * polygonArea(zone),
     lo,
     hi,
@@ -1730,6 +1777,7 @@ function ensembleOf(polyLocal: V[], inputs: GenerateOnParcelInputs, site: SiteCo
       return headOutlines(t.lines, norm(add(t.uA, t.uB)), side);
     })(),
   }, { keep: ENSEMBLE_KEEP });
+  }
 }
 /** Ensembles für die Varianten: drei werden angeboten, zwei weitere sind Ersatz, wenn die Übernahme scheitert (Verstoß, Fehlbetrag) */
 const ENSEMBLE_KEEP = 5;

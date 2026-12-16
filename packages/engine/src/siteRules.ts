@@ -104,6 +104,18 @@ export const GROUP_FACTORS: Record<'targets' | 'targetsAndSkyViewFactor' | 'targ
   targetsAndDirectSun: { A: 1.2, B: 0.8, C: 2, D: 1, E: 1, F: 1 },
 };
 
+/**
+ * Gewichte nach Nutzungsfamilie (Dok. 125 §5.2, Stufe 2), mit denen nach `volumePriority` multipliziert: Die Freiraumregeln (C: Mitte,
+ * Sonne, Spielplatz) sind auf Wohnen geeicht – Büro und Handel brauchen keine besonnte Mitte, aber Adresse und gefasste
+ * Straßenkante (B); Beherbergung dazwischen. Fluchten, Fugen, Schluchten und Keile (E) gelten für alle. Ohne Familie (Wohnen,
+ * eigene Nutzungen, Gemeinbedarf) bleibt alles wie bisher.
+ */
+export const USE_FACTORS: Partial<Record<string, Partial<Record<RuleGroup, number>>>> = {
+  buero: { B: 1.5, C: 0.25 },
+  handel: { B: 1.5, C: 0.25 },
+  beherbergung: { B: 1.25, C: 0.5 },
+};
+
 /** Malus einer Rampe: 0 bis `at`, linear bis 1 bei `at + width` */
 export function rampOf(rule: SiteRule, x: number): number {
   if (!rule.ramp) return x > 0 ? 1 : 0;
@@ -631,12 +643,14 @@ const RULE = new Map(SITE_RULES.map((r) => [r.id, r]));
 
 /**
  * Kontext für die Bewertung der Zone setzen (generateZone), `fn` damit ausführen, danach zurücksetzen. Ohne Kontext rechnet
- * `siteTerms` 0 (Aufrufe außerhalb einer Zone, Tests der Bausteine).
+ * `siteTerms` 0 (Aufrufe außerhalb einer Zone, Tests der Bausteine). `family`: Nutzungsfamilie der Zone (USE_FACTORS).
  */
-export function withSite<T>(ctx: SiteContext | null, priority: keyof typeof GROUP_FACTORS | undefined, fh: { first: number; floor: number }, fn: () => T): T {
+export function withSite<T>(ctx: SiteContext | null, priority: keyof typeof GROUP_FACTORS | undefined, fh: { first: number; floor: number }, fn: () => T, family?: string | null): T {
   const prev = [ACTIVE, ACTIVE_FACTORS, ACTIVE_BOUND, ACTIVE_FH] as const;
   ACTIVE = ctx;
-  ACTIVE_FACTORS = GROUP_FACTORS[priority ?? 'targets'] ?? GROUP_FACTORS.targets;
+  const base = GROUP_FACTORS[priority ?? 'targets'] ?? GROUP_FACTORS.targets;
+  const uf = family ? USE_FACTORS[family] : undefined;
+  ACTIVE_FACTORS = uf ? (Object.fromEntries(Object.entries(base).map(([g, f]) => [g, f * (uf[g as RuleGroup] ?? 1)])) as Record<RuleGroup, number>) : base;
   ACTIVE_FH = fh;
   ACTIVE_BOUND = ctx ? S1_RULES.filter((id) => ctx.active.includes(id)).reduce((s, id) => s + RULE.get(id)!.weight * ACTIVE_FACTORS[RULE.get(id)!.group], 0) : 0;
   try {

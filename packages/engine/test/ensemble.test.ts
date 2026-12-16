@@ -152,3 +152,35 @@ describe('Generator-Variante (ensembleVariant)', () => {
     }
   });
 });
+
+// Dok. 125 Stufe 2: die Ensemble-Suche kennt die Hauptnutzung der Zone – Tiefe nach Nutzung, Regeln nach Nutzung gewichtet, eine
+// Komposition nur mit Grundrissen der Nutzung
+describe('Ensemble mit Nutzung (Dok. 125 Stufe 2)', () => {
+  const zone = { id: 'z', type: 'zone', footprint: { type: 'polygon', polygon: [{ x: -50, y: -35 }, { x: 50, y: -35 }, { x: 50, y: 35 }, { x: -50, y: 35 }] }, transformation: { position: { x: 0, y: 0 }, rotation: 0 }, properties: { streets: [{ a: 0, half: 10 }] } };
+  const gen = async (use: string, v: number) => {
+    const { generateOnParcel, buildingTotals } = await import('../src/index.js');
+    const inputs = { setbackRules: { enabled: true, factor: 0.4, minDepth: 3 }, targetFloorAreaRatio: 1.6, averageNumberOfFloorsMin: 3, averageNumberOfFloorsMax: 7, use, ensembleVariant: v };
+    const res = generateOnParcel({ generativeZone: zone, inputs, plotraObjects: [], contextBuildings: [], seed: 0, variation: 0, deferGarage: true } as never);
+    const bs = res.plotraObjects.filter((o: { type: string }) => o.type === 'building') as never[];
+    const gfa = bs.reduce((s: number, b: never) => s + (buildingTotals(b).gfa ?? 0), 0);
+    return { res, bs, far: gfa / 7000 };
+  };
+  for (const [use, depths] of [['office', [13.5, 16.2, 18.9]], ['hotel', [16.5]], ['student', [15.5]]] as const)
+    it(`${use}: Varianten 1–3 rechtmäßig, mit Grundrissen, Tiefen der Nutzung`, async () => {
+      for (const v of [1, 2, 3]) {
+        const { res, bs, far } = await gen(use, v);
+        expect(bs.length).toBeGreaterThan(0);
+        expect(res.messages.some((m: { message: string }) => /still violate/.test(m.message))).toBe(false);
+        expect(Math.abs(far - 1.6)).toBeLessThan(0.08);
+        for (const b of bs as { detailing: { type: string }; footprint: { type: string; width?: number } }[]) {
+          expect(b.detailing.type).toBe('detailed');
+          if (b.footprint.type === 'polyline') expect(depths.some((d) => Math.abs(d - b.footprint.width!) < 0.6), `${use} V${v} Tiefe ${b.footprint.width}`).toBe(true);
+        }
+      }
+    }, 120_000);
+  it('Freiraumregeln (C) für Büro auf ein Viertel, Straßenkante (B) anderthalbfach', async () => {
+    const { USE_FACTORS } = await import('../src/siteRules.js');
+    expect(USE_FACTORS.buero).toEqual({ B: 1.5, C: 0.25 });
+    expect(USE_FACTORS.wohnen).toBeUndefined();
+  });
+});

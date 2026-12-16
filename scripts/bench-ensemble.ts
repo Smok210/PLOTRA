@@ -1,6 +1,7 @@
 // Ensemble-Suche (Dok. 121 §9 E1–E3, R4) auf den Prüffällen aus §9.9: Rollen, die besten Ensembles als Umrisse, Zeit – und je
 // Fall ein Lageplan als SVG (links die Wahl des Generators, daneben die Ensembles).
 // Aufruf: npx tsx scripts/bench-ensemble.ts [--svg=<ordner>] [--only=<name>] [--project=<darmstadt.json>]
+// Nutzung (Dok. 125 Stufe 2): USE=office|hotel|student [VARIANT=1..3] – je Ort eine Zeile: Verstöße, GFZ, Räume im 1. OG, Rettungswege
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { loadProject } from './projekt-laden.js';
 import { freiraumPlan, freiraumNote, type PlanSpace } from './freiraumplan.js';
@@ -55,7 +56,9 @@ const CASES: { name: string; zone: any; ctx: any[] }[] = [
   { name: 'trapez-tief', zone: zone([{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 75, y: 100 }, { x: -45, y: 100 }], [8, 0, 0, 0]), ctx: [box(36, 0, 16, 30, 12, 'o'), box(-22, 0, 16, 30, 12, 'w')] },
   { name: 'knick-streifen', zone: zone([{ x: 0, y: 0 }, { x: 80, y: 0 }, { x: 155, y: -27 }, { x: 167, y: 6 }, { x: 92, y: 33 }, { x: 0, y: 35 }], [8, 8, 0, 0, 0, 0]), ctx: [...row(0, 80, 50, 12, 'n')] },
 ];
-const inputs = { setbackRules: { enabled: true, factor: 0.4, minDepth: 3 }, targetFloorAreaRatio: 1.6, averageNumberOfFloorsMin: 3, averageNumberOfFloorsMax: 7 };
+const inputs: Record<string, unknown> = { setbackRules: { enabled: true, factor: 0.4, minDepth: 3 }, targetFloorAreaRatio: 1.6, averageNumberOfFloorsMin: 3, averageNumberOfFloorsMax: 7, ...(process.env.USE ? { use: process.env.USE } : {}) };
+const useRun = process.env.USE ? { use: process.env.USE, variant: Number(process.env.VARIANT ?? 0) } : null;
+const useMods = useRun ? { lodging: await import('../packages/engine/src/lodgingRooms.js'), office: await import('../packages/engine/src/officeRooms.js'), uses: await import('../packages/engine/src/uses.js') } : null;
 type Run = { name: string; zone: any; ctx: any[]; req?: any };
 const runs: Run[] = CASES.map((c) => ({ ...c }));
 const proj = arg('project', '');
@@ -65,6 +68,23 @@ if (proj) {
 }
 for (const c of runs) {
   if (only && c.name !== only) continue;
+  if (useRun && useMods) {
+    const t0 = performance.now();
+    const req = c.req ? { ...c.req, inputs: { ...c.req.inputs, use: useRun.use, ensembleVariant: useRun.variant } } : { generativeZone: c.zone, inputs: { ...inputs, ensembleVariant: useRun.variant }, plotraObjects: [], contextBuildings: c.ctx, seed: 0, variation: 0, deferGarage: true };
+    const res = eng.generateOnParcel(req);
+    const ms = performance.now() - t0;
+    const bs = res.plotraObjects.filter((o: any) => o.type === 'building');
+    const zp: P[] = c.zone.footprint.polygon;
+    const area = Math.abs(zp.reduce((s, p, i, a) => s + p.x * a[(i + 1) % a.length].y - a[(i + 1) % a.length].x * p.y, 0) / 2);
+    const gfa = bs.reduce((s: number, b: any) => s + (eng.buildingTotals(b).gfa ?? 0), 0);
+    const viol = res.messages.some((m: any) => /still violate the setback rules/.test(m.message));
+    const office = useRun.use === 'office';
+    const rooms = bs.map((b: any) => b.detailing.type === 'detailed' ? [...(office ? useMods.office.officeBlockLayouts(b.detailing.meshDatas, 1) : useMods.lodging.lodgingBlockLayouts(b.detailing.meshDatas, 1)).values()].reduce((s: number, L: any) => s + L.rooms.length, 0) : 0);
+    const routes = (office ? useMods.uses.officeFindings(bs) : useMods.uses.lodgingFindings(bs)).filter((f: any) => f.kind === 'route' || f.kind === 'stairs').length;
+    const ens = res.messages.find((m: any) => /Urban design variant/.test(m.message)) ? ' Kopf' : '';
+    console.log(`${c.name.padEnd(22)} GFZ ${(gfa / area).toFixed(2)} ${viol ? 'VERSTOSS' : 'ok'} Häuser ${bs.length} [${bs.map((b: any) => (b.footprint.type === 'polygon' ? 'V' : `${b.footprint.points.length - 1}S`)).join(' ')}] Tiefe ${bs.map((b: any) => (b.footprint.type === 'polygon' ? '–' : Number(b.footprint.width ?? 0).toFixed(1))).join('/')}${ens} Räume ${rooms.join('/')} ohne Grundriss ${rooms.filter((r: number) => r === 0).length} Wege ${routes} ${ms.toFixed(0)} ms`);
+    continue;
+  }
   const got: { zone: P[]; r: any; g: any }[] = [];
   eng.setEnsembleSink((z: P[], r: any, g: any) => got.push({ zone: z, r, g }));
   // Nordrichtung im Zonenrahmen (Freiraumplan, Sonne): aus dem Grundstückskontext der Zone
