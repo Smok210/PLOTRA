@@ -1817,8 +1817,12 @@ export class WorkspaceStore {
   private offers = new Map<string, { key: string; n: number }>();
   private withOffer(zone: ZoneObject, inputs: GenerateOnParcelInputs): GenerateOnParcelInputs {
     const pick = ['pointHouseBuildings', 'slabBuildings', 'lShapedBuildings', 'uShapedBuildings', 'oShapedBuildings', 'solitaireBuildings'] as const;
-    const i = inputs as GenerateOnParcelInputs & { targetNia?: number; targetGfa?: number; keepFloors?: boolean; ensembleVariant?: number };
-    if (i.ensembleVariant !== undefined || pick.some((k) => !!i[k]) || i.targetNia || i.targetGfa || i.keepFloors) return inputs;
+    // eine gespeicherte Angebotsnummer (Zonenziele aus einem früheren Klick) zählt nicht – sonst bliebe jeder Klick beim selben Angebot
+    // (Nutzer 16.12.2026: „bleibt bei einer stehen“); die Nummer vergibt nur diese Methode
+    const { ensembleVariant: _old, ...rest } = inputs as GenerateOnParcelInputs & { ensembleVariant?: number };
+    inputs = rest as GenerateOnParcelInputs;
+    const i = inputs as GenerateOnParcelInputs & { targetNia?: number; targetGfa?: number; keepFloors?: boolean };
+    if (pick.some((k) => !!i[k]) || i.targetNia || i.targetGfa || i.keepFloors) return inputs;
     const key = JSON.stringify([this.zonePolygon(zone), inputs]);
     const prev = this.offers.get(zone.id);
     const n = prev && prev.key === key ? prev.n + 1 : 1;
@@ -1878,7 +1882,7 @@ export class WorkspaceStore {
       if (!this.readOnly) this.rememberVariant(zone, body.variantSeed, res);
       if (res.garageJobs?.length && !this.readOnly) void this.planGarageAfter(zone, body.variantSeed, res);
       // Ziele an der Variante (Server) – Projektübersicht „GRZ / GFZ gegen Ziel“, andere Geräte und Bearbeiter
-      void this.saveGeneratorTargets(zone.id, inputs, preset);
+      void this.saveGeneratorTargets(zone.id, { ...inputs, ensembleVariant: undefined } as GenerateOnParcelInputs, preset);
       if (res.messages?.length) notify.info(res.messages.map((m) => tServer(m.message)).join(' '));
       return true;
     } catch (e) {

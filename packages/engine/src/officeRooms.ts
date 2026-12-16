@@ -811,8 +811,17 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
         rooms[ri]!.window = onFacade && addWindows(f, u0, u1);
         // Tische an den Seitenwänden, Rückseite an der Wand, Längsrichtung quer zur Fassade (Blick parallel zum Fenster)
         const vMid = 0.25 + DESK_W / 2;
-        if (wpN >= 1) desk(at(f, u0 + INNER_WALL / 2, vMid), degOf(mul(f.n, -1)), ri);
-        if (wpN === 2) desk(at(f, u1 - INNER_WALL / 2, vMid), degOf(f.n), ri);
+        // Doppelbüro (Nutzer 16.12.2026: „Im Doppelbüro die Tische Rücken an Rücken stellen“): Tischgruppe in der Raummitte, Stirnseite
+        // zum Fenster, beidseits 1,0 m Bewegungsfläche (ASR A1.2); zu schmal dafür: wie bisher an beiden Seitenwänden
+        const pair = wpN === 2 && u1 - u0 - INNER_WALL >= 2 * DESK_D + 2 * 1.0 - 1e-6;
+        if (pair) {
+          const uc = (u0 + u1) / 2;
+          desk(at(f, uc, vMid), degOf(f.n), ri);
+          desk(at(f, uc, vMid), degOf(mul(f.n, -1)), ri);
+        } else {
+          if (wpN >= 1) desk(at(f, u0 + INNER_WALL / 2, vMid), degOf(mul(f.n, -1)), ri);
+          if (wpN === 2) desk(at(f, u1 - INNER_WALL / 2, vMid), degOf(f.n), ri);
+        }
         // Tür zum Flur, sonst zur Mittel- bzw. Nachbarzone: Rückwand der Zelle abtasten (0,6 m dahinter), Flur bevorzugt, nahe der
         // Seitenwand ohne Tisch; ohne Zugang (Zelle vor dem Kern) eine Tür zum Nachbarbüro
         const lo = u0 + INNER_WALL / 2 + 0.1 + DOOR_W / 2, hi = u1 - INNER_WALL / 2 - 0.1 - DOOR_W / 2;
@@ -1634,6 +1643,7 @@ export function officeBlockLayouts(meshDatas: readonly MeshLike[], floor: number
   const out = new Map<number, OfficeLayout>();
   if (!blocks.length) return out;
   const per = new Map(blocks.map((bi) => [bi, officeZonesOf(meshDatas, floor, [bi])]));
+  const otherRooms: V[][] = meshDatas.filter((m) => (m.properties.type === 'GIA' || m.properties.type === 'apartment') && m.properties.floorIndex === floor && !blocks.includes(m.properties.blockIndex)).flatMap((m) => boxQuads(m.mesh.positions));
   // Staffelgeschoss bzw. Rücksprung (Geschossstapel, Dok. 68): Zonen auf den Umriss dieses Geschosses beschneiden – die Meshes tragen
   // den Regelgrundriss; Kerne gehen durch
   if (outline?.size)
@@ -1658,6 +1668,9 @@ export function officeBlockLayouts(meshDatas: readonly MeshLike[], floor: number
       for (const z of o.zones) neighbours.push({ quad: z.quad, draw: bi < bj && !(central && z.kind !== 'Corridor'), kind: z.kind });
       for (const c of o.cores) neighbours.push({ quad: c, draw: false });
     }
+    // Nutzungsmix (Nutzer 16.12.2026: „Zwischen Wohnen und Büro werden Fassaden statt Innenwände gezeichnet“): Räume der übrigen
+    // Abschnitte dieses Geschosses (Wohnen, Hotel …) sind Nachbarn – an der Fuge Innenwand, keine Fenster
+    for (const q of otherRooms) neighbours.push({ quad: q, draw: true });
     const axes = own.columns.map((c) => mul(c.reduce((q, p) => add(q, p), { x: 0, y: 0 }), 1 / c.length));
     // Handel/Gastronomie (unabhängige Prüfung 15.12.2026): ein offener Raum je Zone, danach Verkaufs- bzw. Gastraum (tradeFitOut)
     const trade = tradeUseOf(meshDatas, floor, bi);
