@@ -57,10 +57,10 @@ describe('gen/unit Raumgrößen (AP-5, RFC 011)', () => {
     expect(unitParams(P0).room('BAD', 3).sizeSource).toBe('builtin');
   });
 
-  it('D1: Abstellraum nach Option – an: Ziel ≈ 5 m² abzüglich Nische, aus: kleiner Abstellraum; HWR mit Geräteplatz', () => {
+  it('D1: Abstellraum nach Option – an: Abstellraum 5 m² (Stauraumziel 3 m²), aus: kleiner Abstellraum; HWR mit Geräteplatz', () => {
     const on = unitParams(P, resolveProjectOptions(undefined));
     const off = unitParams(P, resolveProjectOptions({ storage: { enabled: false } }));
-    expect(on.room('ABSTELL', 3).targetA).toBeGreaterThan(3_500_000);
+    expect(on.room('ABSTELL', 3).targetA).toBeGreaterThanOrEqual(2_500_000);
     expect(off.room('ABSTELL', 3).targetA).toBeLessThan(on.room('ABSTELL', 3).targetA);
     const hwr = on.roomOf(HWR_TAG, 'ABSTELL', 3, ['d', 'b', HWR_TAG, 'a']);
     expect(hwr.minA).toBeGreaterThanOrEqual(2_500_000);
@@ -68,7 +68,8 @@ describe('gen/unit Raumgrößen (AP-5, RFC 011)', () => {
     // the separate storage room of a unit with an HWR is smaller (the HWR counts 0,5)
     expect(on.roomOf('a', 'ABSTELL', 3, ['d', 'b', HWR_TAG, 'a']).targetA).toBeLessThan(on.roomOf('a', 'ABSTELL', 3, ['d', 'b', 'a']).targetA);
     const cellar = unitParams(P, resolveProjectOptions({ storage: { cellarM2: 6 } }));
-    expect(cellar.room('ABSTELL', 3).targetA).toBe(1_000_000);
+    // Keller zählt zum Stauraum, ändert aber nicht die Größe eines Abstellraums, den die Geometrie hergibt (17.12.2026)
+    expect(cellar.room('ABSTELL', 3).targetA).toBe(5_000_000);
   });
 
   it('Optionen gehen in den Memo-Schlüssel ein; gleiche Optionen ⇒ identisches Ergebnis (Determinismus)', () => {

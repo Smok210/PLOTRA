@@ -6,7 +6,7 @@ describe('resolveProjectOptions (RFC 011)', () => {
   it('absent input yields the office defaults', () => {
     const o = resolveProjectOptions(undefined);
     expect(o).toEqual({
-      storage: { enabled: true, targetM2: 5, cellarM2: 0, countNiches: true, hwr: 'auto' },
+      storage: { enabled: true, targetM2: 3, cellarM2: 0, countNiches: true, hwr: 'auto' },
       avoidPassThrough: true,
       kitchenMode: 'auto',
       dataPatternsPreview: false,
@@ -64,7 +64,7 @@ describe('resolveProjectOptions (RFC 011)', () => {
 
   it('merges partial input field by field', () => {
     const o = resolveProjectOptions({ storage: { cellarM2: 4, enabled: false }, kitchenMode: 'geschlossen' });
-    expect(o.storage).toEqual({ enabled: false, targetM2: 5, cellarM2: 4, countNiches: true, hwr: 'auto' });
+    expect(o.storage).toEqual({ enabled: false, targetM2: 3, cellarM2: 4, countNiches: true, hwr: 'auto' });
     expect(o.kitchenMode).toBe('geschlossen');
     expect(o.avoidPassThrough).toBe(true);
     expect(resolveProjectOptions({ avoidPassThrough: false }).avoidPassThrough).toBe(false);
@@ -73,7 +73,7 @@ describe('resolveProjectOptions (RFC 011)', () => {
   it('falls back to defaults for invalid values (old or hand-edited UI state)', () => {
     const bad = { storage: { targetM2: -1, cellarM2: Number.NaN, hwr: 'immer' }, kitchenMode: 'offen' } as unknown as ProjectOptionsInput;
     const o = resolveProjectOptions(bad);
-    expect(o.storage.targetM2).toBe(5);
+    expect(o.storage.targetM2).toBe(3);
     expect(o.storage.cellarM2).toBe(0);
     expect(o.storage.hwr).toBe('auto');
     expect(o.kitchenMode).toBe('auto');
@@ -82,7 +82,7 @@ describe('resolveProjectOptions (RFC 011)', () => {
   it('defaultProjectOptions returns independent copies', () => {
     const a = defaultProjectOptions();
     a.storage.targetM2 = 6;
-    expect(defaultProjectOptions().storage.targetM2).toBe(5);
+    expect(defaultProjectOptions().storage.targetM2).toBe(3);
   });
 });
 

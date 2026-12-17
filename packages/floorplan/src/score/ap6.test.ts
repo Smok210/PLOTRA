@@ -134,14 +134,14 @@ function metricsOf(opts?: { storage?: Partial<StorageOptions>; kitchenMode?: 'au
 }
 
 describe('computeMetrics with options and priors', () => {
-  it('storage balance from the default options (on, target 5 m²); off ⇒ no balance, s_storage 1', () => {
+  it('storage balance from the default options (on, target 3 m², Nutzer 17.12.2026); off ⇒ no balance, s_storage 1', () => {
     const { df, m } = metricsOf();
     const u0 = m.units['unit:0']!;
     const abst = df.units[0]!.rooms.filter((r) => r.type === 'ABSTELL').reduce((a, r) => a + r.areaNet, 0);
     expect(u0.storage).toBeDefined();
-    expect(u0.storage!.targetM2).toBe(5);
+    expect(u0.storage!.targetM2).toBe(3);
     expect(u0.storage!.roomM2).toBeCloseTo(abst, 4);
-    expect(u0.terms.s_storage).toBeCloseTo(Math.min(1, abst / 5), 8);
+    expect(u0.terms.s_storage).toBeCloseTo(Math.min(1, abst / 3), 8);
     const off = metricsOf({ storage: { enabled: false } }).m.units['unit:0']!;
     expect(off.storage).toBeUndefined();
     expect(off.terms.s_storage).toBe(1);
@@ -175,13 +175,13 @@ describe('computeMetrics with options and priors', () => {
     expect(metricsOf(undefined, onTarget).m.units['unit:0']!.terms.s_size).toBeCloseTo(1, 9);
     const off: ProfileView = { ...base, roomPrior: (t, zi) => (t === 'ZIMMER' ? { ...prior('ZIMMER', zimmer.areaNet * Math.exp(0.15)), zi } : null) };
     expect(metricsOf(undefined, off).m.units['unit:0']!.terms.s_size).toBeCloseTo(Math.exp(-0.5), 6);
-    // a storage room is not pulled back to the small Swiss median while the option asks for 5 m²
+    // a storage room is not pulled back to the small Swiss median while the option asks for 3 m²
     const abst = rooms.find((r) => r.type === 'ABSTELL')!;
     const swiss: ProfileView = { ...base, roomPrior: (t, zi) => (t === 'ABSTELL' ? { ...prior('ABSTELL', 2.1), zi, sigmaLn: 0.55 } : null) };
     const withOpt = metricsOf(undefined, swiss).m.units['unit:0']!.terms.s_size!;
     const withoutOpt = metricsOf({ storage: { enabled: false } }, swiss).m.units['unit:0']!.terms.s_size!;
     expect(withOpt).toBeGreaterThan(withoutOpt);
-    expect(withOpt).toBeCloseTo(terms.sizeLikelihood({ area: abst.areaNet, target: 5, sigmaLn: 0.55 }), 6);
+    expect(withOpt).toBeCloseTo(terms.sizeLikelihood({ area: abst.areaNet, target: 3, sigmaLn: 0.55 }), 6);
   });
 
   it('kitchen mode: a merged kitchen without bay fails in "wohnkueche" and – Phase C Fixer 2 – in "auto" from 3 Zi', () => {

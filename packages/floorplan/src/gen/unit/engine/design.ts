@@ -15,6 +15,7 @@
  */
 import type { CostTerms, Mm, RoomType } from '@/model';
 import { HWR_TAG } from '@/model';
+import { HWR_CAP_MIN_M2 } from '@/core';
 import type { UnitParams } from './params';
 import { NOISE_BEFORE_SHAFT, NOISE_QUIET_TERM } from '../noise';
 
@@ -63,7 +64,7 @@ export function designFlags(rooms: readonly DesignRoom[], params: UnitParams, zi
     const wet = r.type === 'BAD' || r.type === 'WC' || r.tag === HWR_TAG;
     if (wet && r.dayFacade > 0) out.add('wetDay');
     if (r.tag === HWR_TAG && params.options.storage.enabled) {
-      const cap = HWR_TARGET_FACTOR * params.options.storage.targetM2 * 1e6;
+      const cap = Math.max(HWR_CAP_MIN_M2, HWR_TARGET_FACTOR * params.options.storage.targetM2) * 1e6;
       if (r.area > cap || r.aspect > HWR_MAX_ASPECT + 1e-9) out.add('hwr');
     }
   }

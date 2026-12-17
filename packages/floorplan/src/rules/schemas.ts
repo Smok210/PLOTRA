@@ -151,6 +151,8 @@ export const storageRulesSchema = z.looseObject({
     shaftMaxDist: num.nonnegative(),
   }),
   roomCapM2: num.positive(),
+  roomTargetMinM2: num.positive().optional(),
+  roomTargetM2: num.positive().optional(),
   warnBelowShare: num.min(0).max(1),
 });
 

@@ -529,6 +529,10 @@ export interface StorageRules {
   };
   /** separate room target cap (m²): the room never grows beyond this even if the target is larger */
   roomCapM2: number;
+  /** recommended size of a separate storage room: its target never falls below this (Nutzer 17.12.2026: 2,5–5 m²) */
+  roomTargetMinM2?: number;
+  /** target size of a separate storage room when the unit has one (independent of the unit's storage target, 17.12.2026) */
+  roomTargetM2?: number;
   /** below this share of the target EV-STORAGE fails (warning); s_storage is continuous */
   warnBelowShare: number;
 }
@@ -1257,7 +1261,8 @@ export interface ProjectOptionsInput {
 
 /** Office defaults (decision 2026-10-30, D1–D4; RFC 012; RFC 013; RFC 014; RFC 017 E3). Single source for UI defaults and core.resolveProjectOptions(). */
 export const DEFAULT_PROJECT_OPTIONS: Readonly<{ storage: Readonly<StorageOptions>; avoidPassThrough: boolean; kitchenMode: KitchenMode; dataPatternsPreview: boolean; templateVariants: TemplateVariantMode; mixStrict: boolean; referenceMode: boolean; strategies: StrategyMode; liftFromStoreys: number | null; allThrough: boolean; freisitz: FreisitzMode; secondEscape: SecondEscapeMode; galleryAttitude: GalleryAttitude }> = {
-  storage: { enabled: true, targetM2: 5.0, cellarM2: 0, countNiches: true, hwr: 'auto' },
+  // Stauraum 3 m² (Nutzer 17.12.2026: „3 qm reichen meist“, 5 m² war eine Empfehlung; Stauraum darf gestückelt sein, Keller zählt mit)
+  storage: { enabled: true, targetM2: 3.0, cellarM2: 0, countNiches: true, hwr: 'auto' },
   avoidPassThrough: true,
   kitchenMode: 'auto',
   dataPatternsPreview: false,
