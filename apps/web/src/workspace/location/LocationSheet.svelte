@@ -170,11 +170,9 @@
             </div>
           {:else if siteMap.reason === 'no-plan-data'}
             <strong>{t('No surroundings data for this place yet')}</strong>
-            <span>{t('Our own map file does not cover this location yet. It is updated weekly; the plan is calculated as soon as data is available. The fact sheet on the right already works.')}</span>
             <Button variant="secondary" size="small" onclick={openProfile}>{t('Open fact sheet')}</Button>
           {:else}
             <strong>{t('The analysis plan could not be calculated')}</strong>
-            <span>{t('Something went wrong during the calculation. Try again; if it keeps failing, we look into it.')}</span>
             <Button variant="secondary" size="small" icon="refresh" onclick={retry}>{t('Try again')}</Button>
           {/if}
         </div>

@@ -123,7 +123,6 @@
     { value: 'vsc', label: t('Sky') }
   ]}
 />
-{#if ws.sun.mode !== 'shadows'}<p class="desc">{t(DESCRIPTIONS[ws.sun.mode])}</p>{/if}
 
 <!-- Dok. 74 Stufe 5: Datum über die vier Jahreszeiten (21.3., 21.6., 23.9., 21.12.) statt Tag-im-Jahr-Regler bzw. Monat/Tag -->
 <div class="section">
@@ -174,14 +173,15 @@
     </div>
     <Button stretch onclick={remove}>{t('Remove simulation')}</Button>
   {:else}
-    <Button variant="primary" stretch icon="play" loading={ws.analysisRunning} onclick={run}>{t('Run simulation')}</Button>
+    <span class="improve-tip" use:tooltip={{ text: t('Run simulation'), description: t(DESCRIPTIONS[ws.sun.mode]), placement: 'top' }}>
+      <Button variant="primary" stretch icon="play" loading={ws.analysisRunning} onclick={run}>{t('Run simulation')}</Button>
+    </span>
   {/if}
 {/if}
 
 <!-- Besonnung verbessern (Planimetric „Improve sunlight“): Verschatter je Runde um ein Geschoss absenken, Vorschlag mit Vorher/Nachher -->
 <div class="section">
-  <span class="lbl">{t('Sunlight per apartment')}</span>
-  <p class="desc">{t('First re-divides sections so that no apartment faces only the side with less than 1.5 h of sun on 21 March. Then lowers buildings or sections that still shade apartments of other buildings, one storey per round (at most 6 rounds, not below 3 storeys).')}</p>
+  <span class="lbl has-hint" use:tooltip={{ text: t('Sunlight per apartment'), description: t('First re-divides sections so that no apartment faces only the side with less than 1.5 h of sun on 21 March. Then lowers buildings or sections that still shade apartments of other buildings, one storey per round (at most 6 rounds, not below 3 storeys).') }}>{t('Sunlight per apartment')}</span>
   {#if current === null}
     <p class="muted small">{t('No apartments to assess. Detailed floor plans are needed.')}</p>
   {:else if current && !hasProposal}
@@ -224,19 +224,21 @@
   }
   /* Website-Sprache (18.11.2026): Abschnitte zwischen Haarlinien, Vorgaben als Segmentschiene (gewählt weiß mit
      violettem Ring), Zeiten/Achsen in Geist Mono Variable. Die Sonnenstunden-Farbskala ist eine Datenskala, kein Schmuckverlauf. */
-  .desc {
-    font-size: var(--ui-fs-1);
-    line-height: var(--p-zeile-klein);
-    color: var(--tinte-2);
-    margin: 8px 0 0;
-  }
+  /* Abschnitt wie PanelSection: Haarlinie über die Panelbreite, Abstand 16 */
   .section {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    margin: 12px 0;
-    padding-top: 12px;
+    gap: var(--p-abstand-bedien);
+    margin: var(--p-abstand-gruppe) calc(-1 * var(--p-abstand-gruppe));
+    padding: var(--p-abstand-gruppe) var(--p-abstand-gruppe) 0;
     border-top: 1px solid var(--linie-2);
+    min-width: 0;
+  }
+  .has-hint {
+    align-self: flex-start;
+    text-decoration: underline dotted var(--fog);
+    text-underline-offset: 3px;
+    cursor: help;
   }
   .lbl {
     font-size: var(--fs-wert);
@@ -329,8 +331,8 @@
   }
   .proposal {
     display: grid;
-    grid-template-columns: auto 1fr;
-    gap: 4px 12px;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--p-abstand-inline) var(--p-abstand-zeile);
     margin: 0;
     font-size: var(--ui-fs-1);
   }
@@ -340,6 +342,9 @@
   .proposal dd {
     margin: 0;
     text-align: right;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     font-variant-numeric: tabular-nums;
   }
   .row {

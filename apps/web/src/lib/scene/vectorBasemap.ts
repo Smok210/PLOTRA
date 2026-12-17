@@ -82,6 +82,80 @@ function style(zoom: number, lat: number, pal: MapPalette = BASEMAP_COLORS): map
   };
 }
 
+/**
+ * Bodenkarte fürs Rendern (Nutzer 16.12.: Gleise wurden zu Straßen): Bodenarten in Kennfarben, Gleise als eigene Linien.
+ * Muss mit GROUND_CLASSES in apps/api/src/lib/renderPrompts.ts übereinstimmen.
+ */
+export const GROUND_CLASS_COLORS = {
+  rail: '#ff0000',
+  road: '#ffff00',
+  path: '#ff8000',
+  parking: '#ff00ff',
+  green: '#00ff00',
+  water: '#0000ff',
+  tree: '#00ffff',
+  other: '#ffffff'
+} as const;
+
+function groundClassStyle(zoom: number, lat: number): mapboxgl.StyleSpecification {
+  const mpp = metersPerPixel(lat, zoom);
+  const px = (m: number) => Math.max(1, m / mpp);
+  const c = GROUND_CLASS_COLORS;
+  const roads = ROAD_WIDTH_M.map(([classes, m], i): mapboxgl.LayerSpecification => ({
+    id: `road-${i}`,
+    type: 'line',
+    source: 'streets',
+    'source-layer': 'road',
+    filter: ['all', ['match', ['get', 'class'], classes, true, false], ['!=', ['get', 'structure'], 'tunnel']],
+    layout: { 'line-cap': 'butt', 'line-join': 'round' },
+    paint: { 'line-color': m <= 3 && !['service', 'track'].some((k) => classes.includes(k)) ? c.path : c.road, 'line-width': px(m) }
+  }));
+  roads.reverse();
+  return {
+    version: 8,
+    sources: { streets: { type: 'vector', url: 'mapbox://mapbox.mapbox-streets-v8' } },
+    layers: [
+      { id: 'background', type: 'background', paint: { 'background-color': c.other } },
+      {
+        id: 'landuse-green',
+        type: 'fill',
+        source: 'streets',
+        'source-layer': 'landuse',
+        filter: ['match', ['get', 'class'], ['park', 'grass', 'wood', 'scrub', 'cemetery', 'pitch', 'agriculture', 'garden'], true, false],
+        paint: { 'fill-color': c.green, 'fill-antialias': false }
+      },
+      { id: 'landuse-parking', type: 'fill', source: 'streets', 'source-layer': 'landuse', filter: ['match', ['get', 'class'], ['parking'], true, false], paint: { 'fill-color': c.parking, 'fill-antialias': false } },
+      { id: 'water', type: 'fill', source: 'streets', 'source-layer': 'water', paint: { 'fill-color': c.water, 'fill-antialias': false } },
+      { id: 'waterway', type: 'line', source: 'streets', 'source-layer': 'waterway', paint: { 'line-color': c.water, 'line-width': px(4) } },
+      ...roads,
+      // Gleise: je Gleis ein Streifen in Schotterbettbreite (≈ 3,5 m); Bahnhofs- und Abstellgleise etwas schmaler
+      {
+        id: 'rail',
+        type: 'line',
+        source: 'streets',
+        'source-layer': 'road',
+        filter: ['all', ['match', ['get', 'class'], ['major_rail', 'minor_rail', 'service_rail'], true, false], ['!=', ['get', 'structure'], 'tunnel']],
+        layout: { 'line-cap': 'butt', 'line-join': 'round' },
+        paint: { 'line-color': c.rail, 'line-width': ['match', ['get', 'class'], 'service_rail', px(3), px(3.5)] }
+      }
+    ]
+  };
+}
+
+/** Bodenkarte (Kennfarben je Bodenart) für denselben Ausschnitt wie das Kartenbild; null ohne Token/WebGL */
+export async function renderGroundClassMap(bounds: [number, number, number, number], widthPx: number, heightPx: number): Promise<HTMLCanvasElement | null> {
+  if (!MAPBOX_TOKEN || typeof document === 'undefined') return null;
+  const run = queue.then(async () => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const r = await renderBasemapOnce(bounds, widthPx, heightPx, false, 'map', false, attempt > 0, groundClassStyle);
+      if (r) return r.canvas;
+    }
+    return null;
+  });
+  queue = run.catch(() => null);
+  return run;
+}
+
 /** pixels per metre = max(min(4, 4096 / side), 2048 / side); vector rendering lets us go to 4096 px. */
 export function basemapPixelsPerMeter(widthM: number, heightM: number) {
   const side = Math.max(widthM, heightM, 1);
@@ -143,7 +217,9 @@ async function renderBasemapOnce(
   dark: boolean,
   model: ModelStyle,
   withMask: boolean,
-  retry: boolean
+  retry: boolean,
+  /** eigener Stil (Bodenkarte); sonst Studio-Stil bzw. eingebauter Stil der Modellart */
+  customStyle?: (zoom: number, lat: number) => mapboxgl.StyleSpecification
 ): Promise<{ canvas: HTMLCanvasElement; mask: HTMLCanvasElement | null } | null> {
   mapboxgl.accessToken = MAPBOX_TOKEN;
   // Mapbox GL renders at window.devicePixelRatio → size the (hidden) container in CSS px accordingly
@@ -164,7 +240,7 @@ async function renderBasemapOnce(
       // and ignores unknown query parameters, so a cache key does not help: `fresh=true` is its documented switch
       // for the current published version (no-cache). One style request per ground texture, so the lower rate
       // limit of fresh requests does not matter here.
-      style: dark || model !== 'map' ? style(zoom, lat, mapPaletteFor(model, dark)) : MAPBOX_TERRAIN_STYLE ? (retry ? MAPBOX_TERRAIN_STYLE : `${MAPBOX_TERRAIN_STYLE}${MAPBOX_TERRAIN_STYLE.includes('?') ? '&' : '?'}fresh=true`) : style(zoom, lat),
+      style: customStyle ? customStyle(zoom, lat) : dark || model !== 'map' ? style(zoom, lat, mapPaletteFor(model, dark)) : MAPBOX_TERRAIN_STYLE ? (retry ? MAPBOX_TERRAIN_STYLE : `${MAPBOX_TERRAIN_STYLE}${MAPBOX_TERRAIN_STYLE.includes('?') ? '&' : '?'}fresh=true`) : style(zoom, lat),
       bounds: [
         [bounds[0], bounds[1]],
         [bounds[2], bounds[3]]
@@ -174,11 +250,11 @@ async function renderBasemapOnce(
       attributionControl: false,
       preserveDrawingBuffer: true,
       fadeDuration: 0,
-      antialias: true,
+      antialias: !customStyle,
       projection: 'mercator'
     });
     const m = map;
-    const studio = !(dark || model !== 'map') && !!MAPBOX_TERRAIN_STYLE;
+    const studio = !customStyle && !(dark || model !== 'map') && !!MAPBOX_TERRAIN_STYLE;
     await new Promise<void>((resolve, reject) => {
       const t = setTimeout(() => reject(new Error('basemap timeout')), retry ? 40000 : 30000);
       m.once('idle', () => {

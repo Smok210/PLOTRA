@@ -9,25 +9,12 @@ import path from 'node:path';
 import { fromArrayBuffer } from 'geotiff';
 import type { AppConfig } from '../config.js';
 import { bridgeDecks, fetchBridgeOsm, type BridgeDeck, type HeightGrid } from './bridges.js';
-import { stateAt, type StateCode } from './germanStates.js';
+import { stateAt, statesNear } from './germanStates.js';
+import { SOURCES, type DemSource } from './dgmSources.js';
 import { fromUtm, toUtm, utmBox, zipDirectory, zipEntries, zipEntryData } from './lod2.js';
 
 export type Bounds = [number, number, number, number];
-
-export interface DemSource {
-  id: string;
-  state: StateCode;
-  label: string;
-  attribution: string;
-  license: string;
-  zone: 32 | 33;
-  /** Kachelkante in m */
-  tileM: number;
-  /** URL der Kachel mit der linken unteren Ecke (E, N) in km */
-  dgmUrl: (e: number, n: number) => string;
-  domUrl?: (e: number, n: number) => string;
-  domLabel?: string;
-}
+export { SOURCES, type DemSource };
 
 /** ein UTM-Raster: Höhen zeilenweise, Norden oben, Pixelmitten */
 export interface UtmRaster {
@@ -41,56 +28,18 @@ export interface UtmRaster {
   nodata: number | null;
 }
 
-// Freigabe-Token der GeoCloud (Nextcloud) – ändern sich, wenn GeoSN die Freigaben neu anlegt; dann hier nachtragen
-const SN_DGM = process.env.SN_DGM1_SHARE ?? 'https://geocloud.landesvermessung.sachsen.de/public.php/dav/files/JCcXyifaNdLDnxZ';
-const SN_DOM = process.env.SN_DOM1_SHARE ?? 'https://geocloud.landesvermessung.sachsen.de/public.php/dav/files/S6wwnFwX7882sZm';
-const nrwWcs = (cov: 'nw_dgm' | 'nw_dom') => (e: number, n: number) =>
-  `https://www.wcs.nrw.de/geobasis/wcs_${cov}?SERVICE=WCS&VERSION=2.0.1&REQUEST=GetCoverage&COVERAGEID=${cov}&FORMAT=image/tiff&SUBSET=x(${e * 1000},${(e + 1) * 1000})&SUBSET=y(${n * 1000},${(n + 1) * 1000})`;
-
-export const SOURCES: DemSource[] = [
-  {
-    // 2-km-Kacheln, Float32-GeoTIFF (LZW) im ZIP, Befliegung Nov. 2024
-    id: 'sn',
-    state: 'SN',
-    label: 'Sachsen – DGM1 (GeoSN, 1 m)',
-    attribution: 'Quelle: GeoSN, dl-de/by-2-0',
-    license: 'dl-de/by-2-0',
-    zone: 33,
-    tileM: 2000,
-    dgmUrl: (e, n) => `${SN_DGM}/dgm1_33${e}_${n}_2_sn_tiff.zip`,
-    domUrl: (e, n) => `${SN_DOM}/dom1_33${e}_${n}_2_sn_tiff.zip`,
-    domLabel: 'DOM1 Sachsen (GeoSN), dl-de/by-2-0',
-  },
-  {
-    // WCS 2.0.1, beliebiger Ausschnitt bis 2 × 2 km – hier je 1-km-Kachel abgefragt
-    id: 'nw',
-    state: 'NW',
-    label: 'Nordrhein-Westfalen – DGM1 (Geobasis NRW, 1 m)',
-    attribution: '© Geobasis NRW',
-    license: 'dl-de/zero-2-0',
-    zone: 32,
-    tileM: 1000,
-    dgmUrl: nrwWcs('nw_dgm'),
-    domUrl: nrwWcs('nw_dom'),
-    domLabel: 'DOM1 NRW (Geobasis NRW), dl-de/zero-2-0',
-  },
-  {
-    // 1-km-Kacheln; ein offenes DOM gibt es in Bayern nicht → Brückenhöhe nur aus den Widerlagern
-    id: 'by',
-    state: 'BY',
-    label: 'Bayern – DGM1 (Bayerische Vermessungsverwaltung, 1 m)',
-    attribution: '© Bayerische Vermessungsverwaltung – www.geodaten.bayern.de',
-    license: 'CC BY 4.0',
-    zone: 32,
-    tileM: 1000,
-    dgmUrl: (e, n) => `https://download1.bayernwolke.de/a/dgm/dgm1/${e}_${n}.tif`,
-  },
-];
-
-export const demSourceFor = (b: Bounds): DemSource | null => {
-  const st = stateAt([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]);
-  return SOURCES.find((s) => s.state === st) ?? null;
+/**
+ * Quellen für einen Ausschnitt: zuerst das Land am Mittelpunkt, dann Nachbarländer bis 3 km (Ausschnitte über eine Landesgrenze,
+ * Mittelpunkt im Wasser – Flensburger Hafen, 17.12.2026: die Förde gehört zu keiner Landfläche, stateAt gab null).
+ */
+export const demSourcesFor = (b: Bounds): DemSource[] => {
+  const c: [number, number] = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+  const at = stateAt(c);
+  const near = statesNear(c, 3000).near;
+  const order = at ? [at, ...near.filter((s) => s !== at)] : near;
+  return order.map((st) => SOURCES.find((s) => s.state === st)).filter((s): s is DemSource => !!s);
 };
+export const demSourceFor = (b: Bounds): DemSource | null => demSourcesFor(b)[0] ?? null;
 
 const UA = 'plotra/0.1 (terrain model)';
 
@@ -131,15 +80,114 @@ async function download(url: string): Promise<Buffer | null> {
   return null;
 }
 
-/** erstes GeoTIFF eines ZIP-Archivs (oder die Datei selbst, wenn sie schon ein TIFF ist) */
-export function tiffFromPayload(buf: Buffer): Buffer | null {
-  const isTiff = (b: Buffer) => b.length > 4 && ((b[0] === 0x49 && b[1] === 0x49) || (b[0] === 0x4d && b[1] === 0x4d));
-  if (isTiff(buf)) return buf;
-  if (buf.readUInt32LE(0) !== 0x04034b50) return null;
+const isTiff = (b: Buffer) => b.length > 4 && ((b[0] === 0x49 && b[1] === 0x49) || (b[0] === 0x4d && b[1] === 0x4d));
+const isZip = (b: Buffer) => b.length > 4 && b.readUInt32LE(0) === 0x04034b50;
+
+/** Einträge eines ZIP-Archivs, deren Name passt (erster Treffer) */
+function zipEntry(buf: Buffer, re: RegExp): Buffer | null {
   const tailOffset = Math.max(0, buf.length - 66_000);
   const { cdOffset, cdSize } = zipDirectory(buf.subarray(tailOffset), tailOffset);
-  const e = zipEntries(buf.subarray(cdOffset, cdOffset + cdSize)).find((x) => /\.tiff?$/i.test(x.name));
+  const e = zipEntries(buf.subarray(cdOffset, cdOffset + cdSize)).find((x) => re.test(x.name));
   return e ? zipEntryData(e, buf.subarray(e.local)) : null;
+}
+
+/** alle Einträge eines ZIP-Archivs, deren Name passt */
+function zipEntriesMatching(buf: Buffer, re: RegExp): Buffer[] {
+  const tailOffset = Math.max(0, buf.length - 66_000);
+  const { cdOffset, cdSize } = zipDirectory(buf.subarray(tailOffset), tailOffset);
+  return zipEntries(buf.subarray(cdOffset, cdOffset + cdSize))
+    .filter((x) => re.test(x.name))
+    .map((e) => zipEntryData(e, buf.subarray(e.local)));
+}
+
+/** erstes GeoTIFF eines ZIP-Archivs (oder die Datei selbst, wenn sie schon ein TIFF ist) */
+export function tiffFromPayload(buf: Buffer): Buffer | null {
+  if (isTiff(buf)) return buf;
+  if (!isZip(buf)) return null;
+  return zipEntry(buf, /\.tiff?$/i);
+}
+
+/**
+ * XYZ-Text (Rechtswert Hochwert Höhe je Zeile, Pixelmitten, Trenner Leerzeichen/Tab/Komma/Semikolon) → UTM-Raster.
+ * So geben Schleswig-Holstein, Berlin, Hamburg, Bremen u. a. ihr DGM1 heraus. Fehlende Punkte bleiben NaN.
+ */
+export function parseXyz(buf: Buffer): UtmRaster | null {
+  const n0 = buf.length;
+  const xs: number[] = [];
+  const ys: number[] = [];
+  const zs: number[] = [];
+  let i = 0;
+  const num = (): number => {
+    while (i < n0) {
+      const c = buf[i]!;
+      if (c === 32 || c === 9 || c === 44 || c === 59) i++;
+      else break;
+    }
+    const s = i;
+    while (i < n0) {
+      const c = buf[i]!;
+      if ((c >= 48 && c <= 57) || c === 46 || c === 45 || c === 43 || c === 101 || c === 69) i++;
+      else break;
+    }
+    return s === i ? NaN : Number(buf.toString('latin1', s, i));
+  };
+  while (i < n0) {
+    const x = num();
+    const y = num();
+    const z = num();
+    while (i < n0 && buf[i] !== 10) i++;
+    i++;
+    if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) {
+      xs.push(x);
+      ys.push(y);
+      zs.push(z);
+    }
+  }
+  if (xs.length < 4) return null;
+  // Rechtswert mit Zonenkennung (Bremerhaven: 32466000.5) → ohne
+  if (xs[0]! > 1e7) for (let k = 0; k < xs.length; k++) xs[k] = xs[k]! - Math.floor(xs[k]! / 1e6) * 1e6;
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (let k = 0; k < xs.length; k++) {
+    if (xs[k]! < minX) minX = xs[k]!;
+    if (xs[k]! > maxX) maxX = xs[k]!;
+    if (ys[k]! < minY) minY = ys[k]!;
+    if (ys[k]! > maxY) maxY = ys[k]!;
+  }
+  // Rasterweite: kleinster Abstand zweier aufeinanderfolgender Punkte in einer Achse (meist 1 m)
+  let res = Infinity;
+  for (let k = 1; k < Math.min(xs.length, 5000); k++) {
+    const d = Math.max(Math.abs(xs[k]! - xs[k - 1]!), Math.abs(ys[k]! - ys[k - 1]!));
+    if (d > 1e-6 && d < res) res = d;
+  }
+  if (!Number.isFinite(res)) return null;
+  const width = Math.round((maxX - minX) / res) + 1;
+  const height = Math.round((maxY - minY) / res) + 1;
+  if (width * height > 25_000_000) return null;
+  const data = new Float32Array(width * height).fill(NaN);
+  for (let k = 0; k < xs.length; k++) {
+    const c = Math.round((xs[k]! - minX) / res);
+    const r = Math.round((maxY - ys[k]!) / res);
+    data[r * width + c] = zs[k]!;
+  }
+  return { data, width, height, x0: minX - res / 2, y0: maxY + res / 2, res, nodata: null };
+}
+
+/** Kachel-Inhalt (TIFF, ZIP mit TIFF oder XYZ, XYZ-Text) → TIFF zum Ablegen oder fertiges Raster */
+export function decodePayload(buf: Buffer): { tif: Buffer } | { raster: UtmRaster } | null {
+  if (isTiff(buf)) return { tif: buf };
+  if (isZip(buf)) {
+    const tif = zipEntry(buf, /\.tiff?$/i);
+    if (tif) return { tif };
+    // alle XYZ-Einträge zusammen (Baden-Württemberg: vier 1-km-Dateien je 2-km-ZIP)
+    const txts = zipEntriesMatching(buf, /\.(xyz|txt|asc)$/i);
+    const r = txts.length ? parseXyz(txts.length === 1 ? txts[0]! : Buffer.concat(txts.flatMap((t) => [t, Buffer.from('\n')]))) : null;
+    return r ? { raster: r } : null;
+  }
+  // Fehlerseiten (HTML/XML) sind keine Höhen
+  const head = buf.toString('latin1', 0, Math.min(200, buf.length)).trimStart();
+  if (head.startsWith('<')) return null;
+  const r = parseXyz(buf);
+  return r ? { raster: r } : null;
 }
 
 /** GeoTIFF → UTM-Raster (eine Bandebene, Float) */
@@ -156,39 +204,83 @@ export async function readTiff(buf: Buffer): Promise<UtmRaster | null> {
   return { data, width, height, x0: ox!, y0: oy!, res: Math.abs(rx!), nodata: nd };
 }
 
-/** Kachel aus dem Zwischenspeicher (data/dgm/<id>/<kind>_<E>_<N>.tif) oder vom Landesdienst */
+/* Zwischenspeicher für Raster aus XYZ: 48 Byte Kopf (Kennung, Breite, Höhe, x0, y0, Pixelgröße), dann Float32 */
+const R32 = 0x32335250; // "PR32"
+function writeR32(file: string, r: UtmRaster) {
+  const head = Buffer.alloc(48);
+  head.writeUInt32LE(R32, 0);
+  head.writeUInt32LE(r.width, 4);
+  head.writeUInt32LE(r.height, 8);
+  head.writeDoubleLE(r.x0, 16);
+  head.writeDoubleLE(r.y0, 24);
+  head.writeDoubleLE(r.res, 32);
+  fs.writeFileSync(file, Buffer.concat([head, Buffer.from(r.data.buffer, r.data.byteOffset, r.data.byteLength)]));
+}
+function readR32(buf: Buffer): UtmRaster | null {
+  if (buf.length < 48 || buf.readUInt32LE(0) !== R32) return null;
+  const width = buf.readUInt32LE(4);
+  const height = buf.readUInt32LE(8);
+  const body = buf.subarray(48, 48 + width * height * 4);
+  const data = new Float32Array(width * height);
+  Buffer.from(data.buffer).set(body);
+  return { data, width, height, x0: buf.readDoubleLE(16), y0: buf.readDoubleLE(24), res: buf.readDoubleLE(32), nodata: null };
+}
+
+/** Kachel aus dem Zwischenspeicher (data/dgm/<id>/<kind>_<E>_<N>.tif bzw. .r32) oder vom Landesdienst */
 async function tile(cacheDir: string, src: DemSource, kind: 'dgm' | 'dom', e: number, n: number): Promise<UtmRaster | null> {
-  const url = kind === 'dgm' ? src.dgmUrl(e, n) : src.domUrl?.(e, n);
-  if (!url) return null;
   const dir = path.join(cacheDir, src.id);
   const file = path.join(dir, `${kind}_${e}_${n}.tif`);
+  const fileR = path.join(dir, `${kind}_${e}_${n}.r32`);
   const none = `${file}.none`;
   if (fs.existsSync(none)) return null;
-  let tif: Buffer | null = fs.existsSync(file) ? fs.readFileSync(file) : null;
-  if (!tif) {
-    const raw = await download(url);
-    if (!raw) return null; // Dienst gestört: nicht merken
-    tif = tiffFromPayload(raw);
-    fs.mkdirSync(dir, { recursive: true });
-    if (!tif) {
-      fs.writeFileSync(none, '');
-      return null;
-    }
-    fs.writeFileSync(file, tif);
+  try {
+    if (fs.existsSync(fileR)) return readR32(fs.readFileSync(fileR));
+    if (fs.existsSync(file)) return await readTiff(fs.readFileSync(file));
+  } catch {
+    /* kaputte Datei: neu holen */
+  }
+  const getUrl = kind === 'dgm' ? src.dgmUrl : src.domUrl;
+  if (!getUrl) return null;
+  let url: Awaited<ReturnType<typeof getUrl>>;
+  try {
+    url = await getUrl(e, n, cacheDir);
+  } catch {
+    return null;
+  }
+  fs.mkdirSync(dir, { recursive: true });
+  if (!url) {
+    // nicht im Kachelverzeichnis (außerhalb des Landes / auf See): merken
+    fs.writeFileSync(none, '');
+    return null;
+  }
+  const raw = typeof url === 'string' ? await download(url) : await url.fetch().catch(() => null);
+  if (!raw) return null; // Dienst gestört: nicht merken
+  // Wartungs-/Fehlerseite statt Daten (Thüringen 17.12.): ebenfalls nicht merken
+  if (raw.toString('latin1', 0, Math.min(200, raw.length)).trimStart().startsWith('<')) return null;
+  const dec = decodePayload(raw);
+  if (!dec) {
+    fs.writeFileSync(none, '');
+    return null;
   }
   try {
-    return await readTiff(tif);
+    if ('raster' in dec) {
+      writeR32(fileR, dec.raster);
+      return dec.raster;
+    }
+    fs.writeFileSync(file, dec.tif);
+    return await readTiff(dec.tif);
   } catch {
     return null;
   }
 }
 
 /** Kacheln (linke untere Ecke in km) für einen UTM-Kasten */
-function tilesFor(box: [number, number, number, number], tileM: number): [number, number][] {
+export function tilesFor(box: [number, number, number, number], tileM: number, originKm: [number, number] = [0, 0]): [number, number][] {
   const out: [number, number][] = [];
   const k = tileM / 1000;
-  for (let x = Math.floor(box[0] / tileM) * k; x * 1000 <= box[2]; x += k)
-    for (let y = Math.floor(box[1] / tileM) * k; y * 1000 <= box[3]; y += k) out.push([Math.round(x), Math.round(y)]);
+  const [ox, oy] = originKm;
+  for (let x = Math.floor((box[0] - ox * 1000) / tileM) * k + ox; x * 1000 <= box[2]; x += k)
+    for (let y = Math.floor((box[1] - oy * 1000) / tileM) * k + oy; y * 1000 <= box[3]; y += k) out.push([Math.round(x), Math.round(y)]);
   return out;
 }
 
@@ -224,28 +316,47 @@ function gridSize(b: Bounds, res: number, maxPx = 2048) {
   return { width: Math.max(2, Math.round(wM / r)), height: Math.max(2, Math.round(hM / r)), res: r };
 }
 
-/** Höhenraster (Lon/Lat, Pixelmitten) über den Projektgrenzen aus den Kacheln einer Art */
-export async function heightGrid(cacheDir: string, src: DemSource, kind: 'dgm' | 'dom', b: Bounds, res = 1): Promise<HeightGrid | null> {
+/** Höhen einer Quelle auf dem Lon/Lat-Raster der Projektgrenzen; NaN, wo die Quelle nichts hat. Füllt nur Pixel, die noch NaN sind. */
+async function sampleInto(cacheDir: string, src: DemSource, kind: 'dgm' | 'dom', b: Bounds, data: Float32Array, width: number, height: number): Promise<boolean> {
   const box = utmBox(b, src.zone);
-  const keys = tilesFor([box[0] - 2, box[1] - 2, box[2] + 2, box[3] + 2], src.tileM);
-  if (keys.length > 16) return null;
+  const keys = tilesFor([box[0] - 2, box[1] - 2, box[2] + 2, box[3] + 2], src.tileM, src.tileOriginKm);
+  if (keys.length > 16) return false;
   const tiles = (await Promise.all(keys.map(([e, n]) => tile(cacheDir, src, kind, e, n)))).filter((t): t is UtmRaster => !!t);
-  if (!tiles.length) return null;
+  if (!tiles.length) return false;
   const at = utmSampler(tiles);
-  const { width, height } = gridSize(b, res);
-  const data = new Float32Array(width * height);
-  let missing = 0;
   for (let j = 0; j < height; j++) {
     const lat = b[3] - ((j + 0.5) / height) * (b[3] - b[1]);
     for (let i = 0; i < width; i++) {
+      const k = j * width + i;
+      if (Number.isFinite(data[k]!)) continue;
       const lon = b[0] + ((i + 0.5) / width) * (b[2] - b[0]);
       const [x, y] = toUtm(lon, lat, src.zone);
-      const v = at(x, y);
-      if (!Number.isFinite(v)) missing++;
-      data[j * width + i] = v;
+      data[k] = at(x, y);
     }
   }
-  if (missing > width * height * 0.2) return null;
+  return true;
+}
+
+/**
+ * Höhenraster (Lon/Lat, Pixelmitten) über den Projektgrenzen aus den Kacheln einer Art. Mehrere Quellen: die erste zuerst, die
+ * weiteren (Nachbarländer) füllen nur, was noch fehlt. Wasserflächen ohne Höhe (Hafenbecken, Seen) werden aus dem Ufer gefüllt.
+ */
+export async function heightGrid(cacheDir: string, srcs: DemSource | DemSource[], kind: 'dgm' | 'dom', b: Bounds, res = 1): Promise<HeightGrid | null> {
+  const list = Array.isArray(srcs) ? srcs : [srcs];
+  const { width, height } = gridSize(b, res);
+  const data = new Float32Array(width * height).fill(NaN);
+  let any = false;
+  for (const src of list) {
+    if (await sampleInto(cacheDir, src, kind, b, data, width, height)) any = true;
+    let missing = 0;
+    for (const v of data) if (!Number.isFinite(v)) missing++;
+    if (!missing) break;
+  }
+  if (!any) return null;
+  let missing = 0;
+  for (const v of data) if (!Number.isFinite(v)) missing++;
+  // fast nichts gedeckt (Ausschnitt fast ganz außerhalb der Länderdaten): lieber die groben Kacheln der Szene
+  if (missing > width * height * 0.5) return null;
   if (missing) fillGaps(data, width, height);
   return { data, width, height, bounds: b };
 }
@@ -285,7 +396,8 @@ const info = (s: DemSource) => ({ id: s.id, label: s.label, attribution: s.attri
 
 /** Gelände des Projektausschnitts als Float32-Datei (files/dgm/<hash>.f32 + .json) */
 export async function projectDgm(cfg: AppConfig, b: Bounds): Promise<DgmMeta | null> {
-  const src = demSourceFor(b);
+  const srcs = demSourcesFor(b);
+  const src = srcs[0];
   if (!src) return null;
   const rel = `dgm/${hash(`${src.id}|${b.map((v) => v.toFixed(7)).join(',')}`)}`;
   const abs = path.join(cfg.filesDir, rel);
@@ -295,7 +407,7 @@ export async function projectDgm(cfg: AppConfig, b: Bounds): Promise<DgmMeta | n
   } catch {
     /* noch nicht abgelegt */
   }
-  const g = await heightGrid(cacheDirOf(cfg), src, 'dgm', b);
+  const g = await heightGrid(cacheDirOf(cfg), srcs, 'dgm', b);
   if (!g) return null;
   let min = Infinity;
   let max = -Infinity;
@@ -312,7 +424,8 @@ export async function projectDgm(cfg: AppConfig, b: Bounds): Promise<DgmMeta | n
 
 /** Brückendecks des Projektausschnitts (files/dgm/<hash>.bridges.json) */
 export async function projectBridges(cfg: AppConfig, b: Bounds): Promise<{ decks: BridgeDeck[]; source: { dem: ReturnType<typeof info> | null; dom: string | null; osm: string } | null }> {
-  const src = demSourceFor(b);
+  const srcs = demSourcesFor(b);
+  const src = srcs[0];
   if (!src) return { decks: [], source: null };
   const abs = path.join(cfg.filesDir, `dgm/${hash(`${src.id}|${b.map((v) => v.toFixed(7)).join(',')}`)}.bridges.json`);
   try {
@@ -324,7 +437,7 @@ export async function projectBridges(cfg: AppConfig, b: Bounds): Promise<{ decks
   // etwas Rand, damit Brücken an der Kante ihre Widerlager finden
   const pad = 0.0006;
   const bb: Bounds = [b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad];
-  const [dgm, dom, osm] = await Promise.all([heightGrid(cache, src, 'dgm', bb), heightGrid(cache, src, 'dom', bb), fetchBridgeOsm(b)]);
+  const [dgm, dom, osm] = await Promise.all([heightGrid(cache, srcs, 'dgm', bb), heightGrid(cache, src, 'dom', bb), fetchBridgeOsm(b)]);
   if (!dgm || !osm) return { decks: [], source: null };
   const decks = bridgeDecks(osm, dgm, dom, bb);
   const out = { decks, source: { dem: info(src), dom: dom ? src.domLabel ?? null : null, osm: '© OpenStreetMap-Mitwirkende, ODbL' } };

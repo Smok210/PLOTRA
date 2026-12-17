@@ -136,7 +136,7 @@
 
   <footer class="ss-foot">
     <p>
-      {#if study}{t('Viewpoint: current 3D view. Times as standard time (UTC{off}), without daylight saving time.', { off: study.utc >= 0 ? `+${study.utc}` : `${study.utc}` })}{/if}
+      {#if study}{t('Viewpoint: current 3D view in the map view. Times as standard time (UTC{off}), without daylight saving time.', { off: study.utc >= 0 ? `+${study.utc}` : `${study.utc}` })}{/if}
     </p>
     {#if part === 'shadows'}<div class="ss-tools no-print">
       <SegmentedControl

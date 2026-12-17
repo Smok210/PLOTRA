@@ -167,9 +167,10 @@ export function betterStage(cur: StageKey, best: StageKey | undefined): boolean 
 
 /** Treppe und Aufzug eines Kerns (gebäudelokal, m) – Kernlage des Regelgeschosses für das Staffelgeschoss */
 export type CoreLayoutRef = { stair: { x: number; y: number }[]; lift?: { x: number; y: number }[] };
-const CORE_SAME_TOL = 0.3;
+/** Abweichung der Ecken von Treppe und Aufzug gegen das Geschoss darunter (m): nur Rundung – die Lage ist exakt dieselbe */
+const CORE_SAME_TOL = 0.05;
 /**
- * Hat die erste Variante die Kerne des Geschosses darunter – je Kern Treppe und Aufzug an derselben Stelle (Schwerpunkt ±0,3 m)?
+ * Hat die erste Variante die Kerne des Geschosses darunter – je Kern Treppe und Aufzug exakt an derselben Stelle (jede Ecke ±5 cm)?
  * undefined ohne Bezug oder ohne Kerne im Plan.
  */
 export function sameCoresAsBelow(plan: FloorplanDTO | undefined, ref: readonly CoreLayoutRef[] | undefined): boolean | undefined {
@@ -186,17 +187,151 @@ export function byCoreMatch<V extends FloorplanVariantDTO>(variants: V[], ref: r
   return order.map((v, i) => (ranks[i] !== undefined && (v as { rank?: number }).rank !== undefined ? { ...v, rank: ranks[i] } : v));
 }
 
+/**
+ * Nur Varianten mit Treppe und Aufzug exakt wie im Geschoss darunter (Nutzer 17.12.2026, Regel für die ganze App: „Die Position der
+ * Treppen und Aufzüge müssen in ALLEN Geschossen EXAKT an der gleichen Stelle liegen“) – ein anderes Treppenhaus ist kein schlechterer
+ * Rang, sondern unzulässig. Varianten ohne Kerne im Plan (Kern außerhalb des Umrisses) bleiben.
+ */
+export function onlySameCores<V extends FloorplanVariantDTO>(variants: V[], ref: readonly CoreLayoutRef[] | undefined): V[] {
+  if (!ref?.length) return variants;
+  return variants.filter((v) => variantSameCores(v, ref) !== false);
+}
+
+type XY = { x: number; y: number };
+/** Kern weiter als PIN_MAX_M von der Lage darunter: ein anderes Treppenhaus, nicht zurechtrücken */
+const PIN_MAX_M = 0.15;
+/** Verschiebungsfeld: voll bis PIN_NEAR_M um den Kern (Kernwände), dann weich auslaufend bis PIN_FAR_M */
+const PIN_NEAR_M = 0.35;
+const PIN_FAR_M = 2.5;
+/** Punkte bis FACADE_BAND_M an einer Umrisskante gleiten nur längs der Fassade (die Fassade bleibt gerade) */
+const FACADE_BAND_M = 0.4;
+
+/**
+ * Staffelgeschoss an einer schiefen Ecke (Nutzer 17.12.2026): die Rückverformung der Gehrung (skewDTO) hängt von den Räumen des
+ * Geschosses ab – derselbe Kern landet im Staffelgeschoss einige Zentimeter neben dem Kern darunter. Liegt jeder Kern der Variante
+ * höchstens PIN_MAX_M neben einem Kern von unten, rückt ein starres Verschiebungsfeld ihn exakt darauf: Kern und Kernwände voll,
+ * nach außen weich auslaufend, an der Fassade nur längs. Gibt die Variante unverändert zurück, wenn ein Kern weiter weg liegt.
+ */
+export function pinCoresToBelow<V extends FloorplanVariantDTO>(v: V, ref: readonly CoreLayoutRef[] | undefined): V {
+  const cores = (v['cores'] as (CoreLayoutRef & Record<string, unknown>)[] | undefined) ?? [];
+  if (!ref?.length || !cores.length) return v;
+  const near = (p: XY, ring: readonly XY[]) => ring.reduce((b, q) => (Math.hypot(p.x - q.x, p.y - q.y) < Math.hypot(p.x - b.x, p.y - b.y) ? q : b), ring[0]!);
+  const fits: { rings: XY[][]; T: (p: XY) => XY; snap: Map<XY, XY>[] }[] = [];
+  let worst = 0;
+  for (const c of cores) {
+    let best: { pairs: [XY, XY][]; err: number } | null = null;
+    for (const r of ref) {
+      if (!c.stair?.length || !r.stair?.length || !!c.lift?.length !== !!r.lift?.length) continue;
+      const pairs: [XY, XY][] = [...c.stair.map((p) => [p, near(p, r.stair)] as [XY, XY]), ...(c.lift ?? []).map((p) => [p, near(p, r.lift!)] as [XY, XY])];
+      const err = Math.max(...pairs.map(([a, b]) => Math.hypot(a.x - b.x, a.y - b.y)));
+      if (!best || err < best.err) best = { pairs, err };
+    }
+    if (!best || best.err > PIN_MAX_M) return v;
+    worst = Math.max(worst, best.err);
+    // starre Passung (Drehung + Verschiebung, kleinste Quadrate)
+    const n = best.pairs.length;
+    const ca = best.pairs.reduce((s, [a]) => ({ x: s.x + a.x / n, y: s.y + a.y / n }), { x: 0, y: 0 });
+    const cb = best.pairs.reduce((s, [, b]) => ({ x: s.x + b.x / n, y: s.y + b.y / n }), { x: 0, y: 0 });
+    let sxx = 0, sxy = 0;
+    for (const [a, b] of best.pairs) {
+      const ax = a.x - ca.x, ay = a.y - ca.y, bx = b.x - cb.x, by = b.y - cb.y;
+      sxx += ax * bx + ay * by;
+      sxy += ax * by - ay * bx;
+    }
+    const th = Math.atan2(sxy, sxx);
+    const co = Math.cos(th), si = Math.sin(th);
+    const T = (p: XY): XY => ({ x: cb.x + co * (p.x - ca.x) - si * (p.y - ca.y), y: cb.y + si * (p.x - ca.x) + co * (p.y - ca.y) });
+    const rings = Object.values(c).filter((x): x is XY[] => Array.isArray(x) && x.length >= 3 && x.every((q) => typeof (q as XY)?.x === 'number'));
+    fits.push({ rings, T, snap: [new Map(best.pairs)] });
+  }
+  if (worst <= 0.001) return v;
+  const inRing = (p: XY, r: readonly XY[]) => {
+    let inside = false;
+    for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+      const a = r[i]!, b = r[j]!;
+      if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+    }
+    return inside;
+  };
+  const segDist = (p: XY, a: XY, b: XY) => {
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const l2 = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
+    return Math.hypot(p.x - a.x - dx * t, p.y - a.y - dy * t);
+  };
+  const ringDist = (p: XY, r: readonly XY[]) => (inRing(p, r) ? 0 : Math.min(...r.map((a, i) => segDist(p, a, r[(i + 1) % r.length]!))));
+  const outline = (v['outline'] as XY[] | undefined) ?? [];
+  const edges = outline.map((a, i) => [a, outline[(i + 1) % outline.length]!] as [XY, XY]).filter(([a, b]) => Math.hypot(b.x - a.x, b.y - a.y) > 1e-6);
+  const coreRings = new Set(fits.flatMap((f) => f.rings));
+  const move = (p: XY, exact: boolean): XY => {
+    let dx = 0, dy = 0;
+    for (const f of fits) {
+      const d = Math.min(...f.rings.map((r) => ringDist(p, r)));
+      const t = Math.max(0, Math.min(1, (d - PIN_NEAR_M) / (PIN_FAR_M - PIN_NEAR_M)));
+      const w = exact ? 1 : 1 - t * t * (3 - 2 * t);
+      if (w <= 0) continue;
+      const q = f.T(p);
+      dx += w * (q.x - p.x);
+      dy += w * (q.y - p.y);
+    }
+    if (!exact && (dx || dy)) {
+      const near = edges.filter(([a, b]) => segDist(p, a, b) <= FACADE_BAND_M);
+      for (const [a, b] of near) {
+        const l = Math.hypot(b.x - a.x, b.y - a.y);
+        const nx = -(b.y - a.y) / l, ny = (b.x - a.x) / l;
+        const k = dx * nx + dy * ny;
+        dx -= k * nx;
+        dy -= k * ny;
+      }
+      if (near.length >= 2) dx = dy = 0;
+    }
+    return { x: Math.round((p.x + dx) * 1000) / 1000, y: Math.round((p.y + dy) * 1000) / 1000 };
+  };
+  const isXY = (o: unknown): o is XY => !!o && typeof o === 'object' && typeof (o as XY).x === 'number' && typeof (o as XY).y === 'number';
+  const isPair = (o: unknown): o is [number, number] => Array.isArray(o) && o.length === 2 && typeof o[0] === 'number' && typeof o[1] === 'number';
+  const SKIP = new Set(['frame', 'skew', 'metrics', 'findings', 'outline']);
+  const walk = (o: unknown, exact: boolean): unknown => {
+    if (isXY(o)) return { ...o, ...move(o, exact) };
+    if (Array.isArray(o)) return o.map((x) => walk(x, exact));
+    if (!o || typeof o !== 'object') return o;
+    const out: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(o)) {
+      if (SKIP.has(k)) out[k] = x;
+      else if ((k === 'a' || k === 'b' || k === 'at') && isPair(x)) {
+        const q = move({ x: x[0], y: x[1] }, false);
+        out[k] = [q.x, q.y];
+      } else out[k] = walk(x, exact);
+    }
+    return out;
+  };
+  const next = { ...v } as Record<string, unknown>;
+  for (const [k, x] of Object.entries(v)) {
+    if (k === 'cores') {
+      // Treppe und Aufzug exakt auf die Ecken von unten, Podest starr mit
+      next[k] = (x as Record<string, unknown>[]).map((c, i) => {
+        const f = fits[i]!;
+        const o: Record<string, unknown> = {};
+        for (const [ck, cv] of Object.entries(c)) {
+          o[ck] = Array.isArray(cv) && coreRings.has(cv as XY[]) ? (cv as XY[]).map((p) => f.snap[0]!.get(p) ?? move(p, true)) : walk(cv, true);
+        }
+        return o;
+      });
+    } else if (!SKIP.has(k)) next[k] = walk(x, false);
+  }
+  return next as V;
+}
+
 function variantSameCores(v: FloorplanVariantDTO | undefined, ref: readonly CoreLayoutRef[] | undefined): boolean | undefined {
   const cores = (v?.['cores'] as CoreLayoutRef[] | undefined) ?? [];
   if (!ref?.length || !cores.length) return undefined;
-  const mid = (p: { x: number; y: number }[]) => ({ x: p.reduce((s, q) => s + q.x, 0) / p.length, y: p.reduce((s, q) => s + q.y, 0) / p.length });
-  const near = (a?: { x: number; y: number }[], b?: { x: number; y: number }[]) => {
+  // dieselbe Fläche: jede Ecke des einen liegt auf einer Ecke des anderen (Reihenfolge und Startpunkt egal)
+  const sameRing = (a?: { x: number; y: number }[], b?: { x: number; y: number }[]) => {
     if (!a?.length || !b?.length) return !a?.length && !b?.length;
-    const p = mid(a), q = mid(b);
-    return Math.hypot(p.x - q.x, p.y - q.y) <= CORE_SAME_TOL;
+    const hit = (p: { x: number; y: number }, q: { x: number; y: number }[]) => q.some((r) => Math.hypot(p.x - r.x, p.y - r.y) <= CORE_SAME_TOL);
+    return a.every((p) => hit(p, b)) && b.every((p) => hit(p, a));
   };
-  // jeder Kern des Plans steht über einem Kern von unten (Treppe und Aufzug)
-  return cores.every((c) => ref.some((r) => near(c.stair, r.stair) && near(c.lift, r.lift)));
+  // jeder Kern des Plans steht exakt über einem Kern von unten (Treppe und Aufzug)
+  return cores.every((c) => ref.some((r) => sameRing(c.stair, r.stair) && sameRing(c.lift, r.lift)));
 }
 
 /** beplante Fläche eines Plans: Umriss der ersten Variante (m²); 0 ohne Umriss */
@@ -871,7 +1006,21 @@ export class FloorplanService {
     // Rückfallstufen, die die erste Variante bewerten – steht unter den regelkonformen Varianten die vorn, die die meisten Schächte
     // des Regelgeschosses weiterführt
     const frontByShafts = (b: BlockJob): void => {
-      if (b.blockIndex < STAFFEL_BLOCK || (b.plan?.variants.length ?? 0) < 2) return;
+      if (b.blockIndex < STAFFEL_BLOCK || !b.plan?.variants.length) return;
+      // Treppe und Aufzug exakt wie darunter (Nutzer 17.12.2026) – sonst kein Grundriss statt eines anderen Treppenhauses
+      if (b.coreRef?.length) {
+        // schiefe Ecke: die Rückverformung lässt den Kern um Zentimeter wandern – exakt auf die Lage darunter rücken
+        const ref = b.coreRef;
+        b.plan = { ...b.plan, variants: b.plan.variants.map((v) => pinCoresToBelow(v, ref)) };
+        const keep = onlySameCores(b.plan.variants, b.coreRef);
+        if (!keep.length) {
+          b.plan = { ...b.plan, variants: [], notice_de: 'Kein Grundriss mit dem Treppenhaus des Geschosses darunter gefunden – Treppen und Aufzüge liegen in allen Geschossen an derselben Stelle.' };
+          delete b.gapM2;
+          return;
+        }
+        if (keep.length < b.plan.variants.length) b.plan = { ...b.plan, variants: keep.map((v, i) => ((v as { rank?: number }).rank !== undefined ? { ...v, rank: i + 1 } : v)) };
+      }
+      if (b.plan.variants.length < 2) return;
       const below = job.blocks.find((x) => x.blockIndex === b.blockIndex - STAFFEL_BLOCK)?.plan;
       const sh = (below?.variants.find((v) => v.conform !== false) ?? below?.variants[0])?.['shafts'] as { x: number; y: number }[][] | undefined;
       if (sh?.length) b.plan = { ...b.plan!, variants: byShaftMatch(b.plan!.variants, sh) };
@@ -896,7 +1045,8 @@ export class FloorplanService {
           b.geom = { ...g0, ...(sh?.length ? { fixedShafts: sh } : {}), ...(cl.length ? { fixedCoreLayouts: cl } : {}) } as FloorplanBlockGeometry;
           b.shaftHint = !!sh?.length;
           if (!this.plan(mod, b, b.settings ?? {})) {
-            b.geom = g0;
+            // ohne feste Schächte erneut – die Kerne von unten bleiben fest (Nutzer 17.12.2026: Treppen in allen Geschossen gleich)
+            b.geom = { ...g0, ...(cl.length ? { fixedCoreLayouts: cl } : {}) } as FloorplanBlockGeometry;
             b.shaftHint = false;
             b.status = 'pending';
             delete b.reason;

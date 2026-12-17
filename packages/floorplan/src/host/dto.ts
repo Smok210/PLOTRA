@@ -389,6 +389,43 @@ function drawingOf(v: Variant, frame: BlockFrame, ids?: ReadonlyMap<string, stri
       else { pieces.push({ ...q, y1: a }, { ...q, y0: b }); }
     }
     for (const q of pieces) if (q.x1 - q.x0 > 1 && q.y1 - q.y0 > 1) out.push({ s: 'wallCore', k: 'poly', p: rectPts(q).map((p) => tf(toPlan(p))) });
+    // Schächte des Kerns neben dem Aufzug abgetrennt (Nutzer 16.12.2026: „die Schächte neben den Aufzügen in allen Treppenhausmustern
+    // abtrennen. Die Zweispänner z.B. haben hier keine Wände“): jede Seite ohne Wand des Geschosses und ohne Aufzugswand (Seite am
+    // Aufzugsschacht) bekommt eine Schachtwand innen im Schachtfeld
+    for (const sh of core.shafts) {
+      if (!(sh.x1 - sh.x0 > 2 * LIFT_WALL && sh.y1 - sh.y0 > 2 * LIFT_WALL)) continue;
+      const nearLift = Math.min(sh.x1, r.x1) - Math.max(sh.x0, r.x0) > -50 && Math.min(sh.y1, r.y1) - Math.max(sh.y0, r.y0) > -50;
+      if (!nearLift) continue;
+      const onLift = (side: 'S' | 'N' | 'W' | 'E'): boolean => {
+        const horiz = side === 'S' || side === 'N';
+        const edge = side === 'S' ? sh.y0 : side === 'N' ? sh.y1 : side === 'W' ? sh.x0 : sh.x1;
+        const liftEdges = horiz ? [r.y0, r.y1] : [r.x0, r.x1];
+        const lo = horiz ? sh.x0 : sh.y0, hi = horiz ? sh.x1 : sh.y1, la = horiz ? r.x0 : r.y0, lb = horiz ? r.x1 : r.y1;
+        return liftEdges.some((e) => Math.abs(e - edge) <= 50) && Math.min(hi, lb) - Math.max(lo, la) >= 0.5 * (hi - lo);
+      };
+      const coveredSh = (side: 'S' | 'N' | 'W' | 'E'): boolean => {
+        const horiz = side === 'S' || side === 'N';
+        const edge = side === 'S' ? sh.y0 : side === 'N' ? sh.y1 : side === 'W' ? sh.x0 : sh.x1;
+        const lo = horiz ? sh.x0 : sh.y0, hi = horiz ? sh.x1 : sh.y1;
+        return allWalls.some((w) => {
+          if (horiz ? w.a.y !== w.b.y : w.a.x !== w.b.x) return false;
+          const ax = horiz ? w.a.y : w.a.x;
+          if (Math.abs(ax - edge) > w.thickness / 2 + 30) return false;
+          const a = horiz ? Math.min(w.a.x, w.b.x) : Math.min(w.a.y, w.b.y), b = horiz ? Math.max(w.a.x, w.b.x) : Math.max(w.a.y, w.b.y);
+          return Math.min(hi, b) - Math.max(lo, a) >= 0.9 * (hi - lo);
+        });
+      };
+      const sq: Record<'S' | 'N' | 'W' | 'E', Rect> = {
+        S: { x0: sh.x0, y0: sh.y0, x1: sh.x1, y1: sh.y0 + LIFT_WALL },
+        N: { x0: sh.x0, y0: sh.y1 - LIFT_WALL, x1: sh.x1, y1: sh.y1 },
+        W: { x0: sh.x0, y0: sh.y0, x1: sh.x0 + LIFT_WALL, y1: sh.y1 },
+        E: { x0: sh.x1 - LIFT_WALL, y0: sh.y0, x1: sh.x1, y1: sh.y1 },
+      };
+      for (const side of ['S', 'N', 'W', 'E'] as const) {
+        if (onLift(side) || coveredSh(side)) continue;
+        out.push({ s: 'wallCore', k: 'poly', p: rectPts(sq[side]).map((p) => tf(toPlan(p))) });
+      }
+    }
   }
   // Freisitz-Türen als Fensterzeichen: Glaslinie in der Wandachse und beide Wandkanten
   const walls = new Map<string, Wall>();

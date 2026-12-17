@@ -76,6 +76,10 @@ export interface SkewBend {
   knot?: { inner: PtM; innerRect: PtM };
   /** Profil-Eingaben des Plans (Land, Förderung, Modus, Überschreibungen): daraus kommen die Schwellen der Regelprüfung */
   profile?: Record<string, unknown>;
+  /** Kerne fest wie im Geschoss darunter (Staffelgeschoss): siehe SkewOptions.coreExact */
+  coreExact?: true;
+  /** mit coreExact: Schwerpunkte der Treppen (rechtwinklige Fassung), die rectifyStaffel mit dem zweiten Schenkel gedreht hat */
+  turnedCores?: PtM[];
   /**
    * Teilung mit Vorgabe des Nutzers (Teilung.user, händisch bearbeitete Wohnungsgrenzen): an spitzen Ecken zuerst das Bauteilmodell
    * (Stufe 4) statt der Stufen 1/2 (host/index.ts skewTry, Nutzer 11.12.2026)
@@ -200,6 +204,13 @@ export interface SkewOptions {
    * (Trapez), Aufenthaltsräume bis zur Mindestfläche, Trapezkern bis 2 m. Bauteile bleiben in beiden Stufen starr.
    */
   stage?: 1 | 2;
+  /**
+   * Kerne fest wie im Geschoss darunter (Staffelgeschoss, Nutzer 17.12.2026: Treppen und Aufzüge in allen Geschossen exakt an derselben
+   * Stelle): jeder Kern geht starr mit der Lage, die rectifyStaffel beim Geradestellen verwendet hat (Schwerpunkt der Treppe jenseits des
+   * Knicks: Drehung um Δ, sonst unverändert) – ohne Verschiebung in die Innenecke und ohne Gelenkprofil. So ist das Zurückdrehen die
+   * genaue Umkehrung des Geradestellens, und der Kern liegt exakt auf der Lage darunter.
+   */
+  coreExact?: boolean;
 }
 
 type Walk = (v: unknown) => unknown;
@@ -259,7 +270,14 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
     return best;
   };
   const EPS = 1e-6;
+  const exactCores = !!(opts?.coreExact || bend.coreExact);
   const round = (p: PtM): PtM => ({ x: r3(p.x), y: r3(p.y) });
+  /** Lage eines Kerns wie in rectifyStaffel: Schwerpunkt der Treppe jenseits des Knicks */
+  const coreAfter = (pts: readonly PtM[]): boolean => {
+    const c = { x: pts.reduce((t, q) => t + q.x, 0) / (pts.length || 1), y: pts.reduce((t, q) => t + q.y, 0) / (pts.length || 1) };
+    if (bend.turnedCores) return bend.turnedCores.some((t) => Math.hypot(t.x - c.x, t.y - c.y) < 1.0);
+    return segOf(c) >= bend.index && uOf(c) > 0.05;
+  };
   // Profile je Achse: a = −v/2h (0 an der Grenze zum ersten Schenkel, 1 an der Außenfassade des zweiten), b = (u + 2h)/2h
   // (0 an der Außenfassade des ersten, 1 an der Grenze zum zweiten Schenkel). Über knappen Räumen/Kernen bleibt das Profil
   // flach (keine Verzerrung quer durch sie), solange MIN_FREE_W der Tiefe frei bleibt.
@@ -412,8 +430,10 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
       const pts = Object.values(c).filter(isPtList).flat();
       if (!pts.length) continue;
       const c0 = { x: pts.reduce((t, q) => t + q.x, 0) / pts.length, y: pts.reduce((t, q) => t + q.y, 0) / pts.length };
-      const inB = uOf(c0) > EPS && segOf(c0) >= bend.index;
-      coreFrames.push({ c0, m0: baseMap(c0), theta: inB ? delta : 0, lo: { x: Math.min(...pts.map((q) => q.x)) - 0.5, y: Math.min(...pts.map((q) => q.y)) - 0.5 }, hi: { x: Math.max(...pts.map((q) => q.x)) + 0.5, y: Math.max(...pts.map((q) => q.y)) + 0.5 } });
+      const st = (c as { stair?: unknown }).stair;
+      // Kerne fest wie darunter: Lage wie beim Geradestellen (rectifyStaffel), starr ohne Gelenkprofil
+      const inB = exactCores ? coreAfter(isPtList(st) ? st : pts) : uOf(c0) > EPS && segOf(c0) >= bend.index;
+      coreFrames.push({ c0, m0: exactCores ? (inB ? rot(c0, P, delta) : c0) : baseMap(c0), theta: inB ? delta : 0, lo: { x: Math.min(...pts.map((q) => q.x)) - 0.5, y: Math.min(...pts.map((q) => q.y)) - 0.5 }, hi: { x: Math.max(...pts.map((q) => q.x)) + 0.5, y: Math.max(...pts.map((q) => q.y)) + 0.5 } });
     }
   }
   const frameOf = (pts: readonly PtM[]): Frame | null => {
@@ -576,6 +596,7 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
       if (!polys.length) continue;
       const o = mk(polys, true, 'CORE', 0);
       const cc = c as { stair?: unknown; landing?: unknown; lift?: unknown };
+      if (exactCores) o.frame = coreAfter(isPtList(cc.stair) ? cc.stair : polys.flat()) ? 'B' : 'A';
       o.hard = [cc.stair, cc.lift].filter(isPtList);
       if (isPtList(cc.landing)) o.land = cc.landing;
       objs.push(o);
@@ -1469,7 +1490,7 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
           for (const fr of coreFrames) {
             if (Math.hypot(fr.c0.x - c0.x, fr.c0.y - c0.y) > 1e-6) continue;
             // Kern im Gelenk: Drehung seiner Lage, Lage seines Schwerpunkts aus der Gelenkabbildung (wie die Wände, anchored)
-            fr.m0 = STAGE2 && pts.every(inJointStrict) ? baseMap(c0) : o.frame === 'B' ? rot(c0, P, delta) : c0;
+            fr.m0 = STAGE2 && pts.every(inJointStrict) && !exactCores ? baseMap(c0) : o.frame === 'B' ? rot(c0, P, delta) : c0;
             fr.theta = o.frame === 'B' ? delta : 0;
           }
         }
@@ -1478,7 +1499,7 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
         // rechtwinkligen Plans; nach dem Zurückdrehen eines Schenkels liegt die Innenecke einige Zentimeter woanders. Die Ecke des ganzen
         // Kerns (Treppe, Podest, Aufzug), die der Innenecke am nächsten ist, rückt längs der Fassade seines Schenkels auf die
         // zurückgedrehte Fassade des anderen Schenkels; alle Teile des Kerns gehen mit.
-        for (const F of ['A', 'B'] as const) {
+        for (const F of exactCores ? [] : (['A', 'B'] as const)) {
           const objs = jobjs.filter((o) => o.core && o.inJ && o.frame === F && !(STAGE2 && o.polys.flat().every(inJointStrict)));
           if (!objs.length) continue;
           const pts = objs.flatMap((o) => o.polys.flat());
@@ -2058,4 +2079,98 @@ function overlapAreaM2(p: readonly PtM[], q: readonly PtM[]): number {
     poly = out;
   }
   return poly.length >= 3 ? ringAreaM2(poly) : 0;
+}
+
+/**
+ * Staffelgeschoss an einer schiefen Ecke (Nutzer 17.12.2026: „nur schematische Grundrisse, die nicht korrekt an die Eckgeometrie
+ * angepasst wurden“): Umriss, Kerne, Kernlagen und Schächte von unten in dieselbe rechtwinklige Fassung wie das Regelgeschoss
+ * (rectifyBends/rectifyTeilung). Kerne, Treppen und Schächte drehen starr mit ihrem Schenkel (Lage wie unten); jede Kante des Umrisses
+ * dreht mit ihrem Schenkel, die Ecken entstehen neu als Schnitt der Nachbarkanten – so wird die Gehrung zur rechtwinkligen Ecke.
+ */
+export function rectifyStaffel(block: BlockGeometry, bends: readonly SkewBend[]): (Pick<BlockGeometry, 'staffel' | 'fixedCoreLayouts' | 'fixedShafts'> & { turnedCores: PtM[][] }) | null {
+  if (!block.staffel?.outline || bends.some((b) => b.knot)) return null;
+  let cl = block.centerline.map((p) => ({ ...p }));
+  let ring = block.staffel.outline.map((p) => ({ ...p }));
+  let cores = block.staffel.cores.map((c) => c.map((p) => ({ ...p })));
+  let layouts = (block.fixedCoreLayouts ?? []).map((c) => ({ stair: c.stair.map((p) => ({ ...p })), ...(c.lift ? { lift: c.lift.map((p) => ({ ...p })) } : {}) }));
+  let shafts = (block.fixedShafts ?? []).map((r) => r.map((p) => ({ ...p })));
+  /** je Knick: Schwerpunkte der Treppen (rechtwinklige Fassung), die mit dem zweiten Schenkel gedreht wurden */
+  const turned: PtM[][] = [];
+  const centroid = (pts: readonly PtM[]): PtM => ({ x: pts.reduce((t, p) => t + p.x, 0) / (pts.length || 1), y: pts.reduce((t, p) => t + p.y, 0) / (pts.length || 1) });
+  for (const b of bends) {
+    const k = b.index;
+    const K = cl[k]!;
+    const dB = unit(sub(cl[k + 1]!, K));
+    const nearestSeg = (p: PtM): number => {
+      let best = 0;
+      let bd = Infinity;
+      for (let i = 0; i + 1 < cl.length; i++) {
+        const a = cl[i]!;
+        const d = sub(cl[i + 1]!, a);
+        const t = Math.max(0, Math.min(1, dot(sub(p, a), d) / (dot(d, d) || 1)));
+        const dd = Math.hypot(p.x - (a.x + d.x * t), p.y - (a.y + d.y * t));
+        if (dd < bd - 1e-9) {
+          bd = dd;
+          best = i;
+        }
+      }
+      return best;
+    };
+    const isAfter = (c: PtM): boolean => nearestSeg(c) >= k && dot(sub(c, b.P), dB) > 0.05;
+    const turnP = (p: PtM): PtM => rot(p, b.P, -b.delta);
+    const turnIf = (pts: PtM[]): PtM[] => (isAfter(centroid(pts)) ? pts.map((p) => round3(turnP(p))) : pts);
+    cores = cores.map(turnIf);
+    // Treppe von unten: ihre Lage folgt der Ausrichtung (Kanten parallel zum zweiten Schenkel = mit ihm gedreht), nicht dem
+    // Schwerpunkt – ein Kern im Gelenk liegt sonst um Δ verdreht im rechtwinkligen Plan (Neustadt 17.12.2026: 6° gegen die Treppe darunter)
+    const turnedLayout = (c: { stair: PtM[] }): boolean => {
+      const st = c.stair;
+      let e = { x: 0, y: 0 };
+      for (let i = 0; i < st.length; i++) {
+        const d = sub(st[(i + 1) % st.length]!, st[i]!);
+        if (Math.hypot(d.x, d.y) > Math.hypot(e.x, e.y)) e = d;
+      }
+      const off = (u: PtM): number => {
+        const a = Math.abs(Math.atan2(e.x * u.y - e.y * u.x, e.x * u.x + e.y * u.y)) % (Math.PI / 2);
+        return Math.min(a, Math.PI / 2 - a);
+      };
+      const oA = off(b.dA);
+      const oB = off(dB);
+      return Math.abs(oA - oB) < 1e-3 ? isAfter(centroid(st)) : oB < oA;
+    };
+    const turnedHere: PtM[] = [];
+    layouts = layouts.map((c) => {
+      if (!turnedLayout(c)) return c;
+      const t = { stair: c.stair.map((p) => round3(turnP(p))), ...(c.lift ? { lift: c.lift.map((p) => round3(turnP(p))) } : {}) };
+      turnedHere.push(centroid(t.stair));
+      return t;
+    });
+    turned.push(turnedHere);
+    shafts = shafts.map(turnIf);
+    // Umriss: Kante mit ihrem Schenkel drehen (Mitte jenseits des Gelenks), Ecken als Schnitt der Nachbarkanten
+    const n = ring.length;
+    const edges = ring.map((p, i) => {
+      const q = ring[(i + 1) % n]!;
+      // Schenkel der Kante: weiter in Richtung B als zurück in Richtung A (Kanten an der Gehrung liegen von beiden Mittellinien
+      // gleich weit entfernt – der nächste Abschnitt entschied dort zufällig)
+      const m = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+      const after = dot(sub(m, K), dB) > -dot(sub(m, K), b.dA);
+      const a = after ? turnP(p) : p;
+      const c = after ? turnP(q) : q;
+      return { a, d: unit(sub(c, a)) };
+    });
+    ring = ring.map((_, i) => {
+      const e0 = edges[(i - 1 + n) % n]!;
+      const e1 = edges[i]!;
+      // (fast) parallel: Anfang der Kante
+      return Math.abs(e0.d.x * e1.d.y - e0.d.y * e1.d.x) < 1e-6 ? round3(e1.a) : round3(lineX(e0.a, e0.d, e1.a, e1.d));
+    });
+    const Kr = lineX(K, b.dA, rot(cl[k + 1]!, b.P, -b.delta), b.dBrect);
+    cl = cl.map((p, j) => (j < k ? p : j === k ? round3(Kr) : round3(rot(p, b.P, -b.delta))));
+  }
+  return {
+    staffel: { ...block.staffel, outline: ring, cores, rectified: true },
+    ...(block.fixedCoreLayouts ? { fixedCoreLayouts: layouts } : {}),
+    ...(block.fixedShafts ? { fixedShafts: shafts } : {}),
+    turnedCores: turned,
+  };
 }

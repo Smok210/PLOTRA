@@ -50,4 +50,21 @@ describe('Stellplatzregeln (Daten)', () => {
     expect(parkingRulesFor('14628110', 'SN').map((r) => r.id)).toEqual(['land-sn', 'plan']);
     expect(parkingRulesFor(null, null).map((r) => r.id)).toEqual(['plan']);
   });
+  it('ÖPNV-Prüfung neuer Regeln (SH-Vollzugsbekanntmachung, Krefeld, Leverkusen)', () => {
+    const sh = parkingRuleById('land-sh')!;
+    const nah = [{ distM: 250, perHour: { bus: 3 } }];
+    expect(suggestChoices(sh, nah).choices.reductions?.['oepnv-oder-mobilitaetskonzept']).toBe(true);
+    expect(suggestChoices(sh, [{ distM: 250, perHour: { bus: 2 } }]).choices.reductions?.['oepnv-oder-mobilitaetskonzept']).toBeFalsy();
+    expect(suggestChoices(sh, [{ distM: 350, perHour: { bus: 6 } }]).choices.reductions?.['oepnv-oder-mobilitaetskonzept']).toBeFalsy(); // Fußweg 350 × 1,3 > 400
+    const kr = suggestChoices(parkingRuleById('krefeld')!, [{ distM: 150, perHour: { tram: 3 } }, { distM: 700, perHour: { rail: 2 } }]);
+    expect(Object.keys(kr.met).sort()).toEqual(['oepnv-bus', 'oepnv-spnv']);
+    const lev = suggestChoices(parkingRuleById('leverkusen')!, [{ distM: 200, perHour: { bus: 4 } }]);
+    expect(Object.keys(lev.met)).toEqual(['oepnv-gut']);
+    expect(suggestChoices(parkingRuleById('cottbus')!, [{ distM: 200, perHour: { tram: 4 } }]).choices.zone).toBe('III-oepnv');
+    expect(suggestChoices(parkingRuleById('reutlingen')!, [{ distM: 80, perHour: { bus: 6 } }]).choices.zone).toBe('bus-100');
+    expect(parkingDemand(mix, parkingRuleById('cottbus')!, {}, '2026-12-17').required).toBe(100); // Deckel 1 je Wohnung
+    // Krefeld: Zone, ÖPNV und Maßnahmen zusammen höchstens 50 %
+    const k = parkingDemand(mix, parkingRuleById('krefeld')!, { zone: 'zone-I', reductions: { 'oepnv-bus': true, 'oepnv-spnv': true, massnahmen: 45 } }, '2026-12-17');
+    expect(k.required).toBe(Math.round(parkingDemand(mix, parkingRuleById('krefeld')!, {}, '2026-12-17').required * 0.5));
+  });
 });

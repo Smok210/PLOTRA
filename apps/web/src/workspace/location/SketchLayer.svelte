@@ -333,8 +333,8 @@
       return canFinish(drawKind, ui.pts) ? t('{n} points · double-click or Enter finishes', { n }) : t('{n} points · keep clicking', { n });
     }
     if (drawKind === 'text') return t('Click where the note should go.');
-    if (tool === 'edit' && view !== 'network') return t('Suggested axes and green corridors are edited in the view Network & structure.');
-    if (tool === 'edit' && !siteMap.selectedShape) return t('Click an axis or a green corridor.');
+    if (tool === 'edit' && view !== 'network') return t('Suggested axes are edited in the view Network & structure.');
+    if (tool === 'edit' && !siteMap.selectedShape) return t('Click an axis.');
     if (editable && !editable.text) return t('Drag points or the whole line. Double-click a point removes it.');
     if (editable?.text) return t('Drag to move. Double-click to change the text.');
     return '';

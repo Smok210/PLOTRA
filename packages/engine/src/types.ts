@@ -492,6 +492,14 @@ export interface GenerateOnParcelInputs {
   /** Stagger the section heights after the neighbouring buildings (default on) */
   contextHeights?: boolean;
   /**
+   * Staffelgeschosse automatisch (Dok. 126, Vorgabe an): statt einem Abschnitt wegen der Abstandsflächen ein Geschoss zu nehmen,
+   * springt sein oberstes Geschoss auf der betroffenen Seite zurück; beim Auffüllen zum BGF-Ziel darf ein zusätzliches Geschoss
+   * als Staffel kommen. Die Staffel zählt als Geschoss (Höchstzahl gilt).
+   */
+  autoStaffel?: boolean;
+  /** intern: Drehung des Zonenrahmens (Grad), für die Himmelsrichtung der Staffelseiten */
+  frameRotation?: number;
+  /**
    * „Überbauung“ (0 … 1, default 0.5): 0 = little footprint, taller; 1 = much footprint, lower.
    * Weights the layout scoring (footprint share vs. preference for few storeys).
    */

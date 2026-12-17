@@ -60,6 +60,22 @@ function sideWidths(fp: { points: V[]; width: number; widths?: number[] }): numb
   });
 }
 
+/** Teilflächen je Abschnitt eines Zeilen-/Winkelgebäudes ohne Stapel (lokale Koordinaten) */
+function plainBlockQuads(b: Building): V[][][] | null {
+  const d = b.detailing;
+  const fp = b.footprint;
+  if (d.type !== 'detailed' || fp.type !== 'polyline' || !d.blocks.length) return null;
+  const closed = closedLine(d.blocks.flatMap((bl) => bl.centerline));
+  return d.blocks.map((bl, bi) => {
+    // plastische Fassade (Dok. 68 §5.4): ein Teil mit Sprüngen; Vorsprünge können als Vorbauten außer Betracht bleiben
+    if (bl.relief?.length && bl.centerline.length === 2) return [blockOutline(bl, fp.width)];
+    const quads = stripQuads(bl.centerline, bl.widths?.length ? bl.widths : fp.width, !closed && bi === 0, !closed && bi === d.blocks.length - 1);
+    // Gelenk (Dok. 68 §5.2): Abschnittsenden auf der Winkelhalbierenden, keine Keile an der Fuge
+    const mw = hasMitre(bl.mitre) && bl.centerline.length === 2 ? mitreWarp(bl.centerline[0], bl.centerline[1], bl.mitre) : null;
+    return quads.map((q) => (mw ? q.map(mw) : q));
+  });
+}
+
 /** A scenario building as solids in world coordinates. */
 export function buildingSolid(b: Building): SetbackBuilding | null {
   const w2 = toWorld(b.transformation);
@@ -73,10 +89,16 @@ export function buildingSolid(b: Building): SetbackBuilding | null {
     const depth = b.footprint.type === 'polyline' ? b.footprint.width : 12;
     const topOf = new Map<number, number>();
     for (const p of st.parts) topOf.set(p.blockIndex ?? -1, Math.max(topOf.get(p.blockIndex ?? -1) ?? 0, p.floorTo));
+    // unveränderte Teile eines Abschnitts (z. B. die Geschosse unter einer Staffel, der Knoten daneben) mit denselben Teilflächen wie
+    // ohne Stapel: sonst prüft die Abstandsfläche hier andere Wände (Kerben am Knoten) als der Generator und das Gebäude ohne Stapel
+    const plain = d.type === 'detailed' && b.footprint.type === 'polyline' ? plainBlockQuads(b) : null;
     for (const p of st.parts) {
       const top = p.floorTo === topOf.get(p.blockIndex ?? -1);
       const extra = top ? roofAddition(roofOf(p.blockIndex), depth) : 0;
-      parts.push({ quad: p.polygon.map(w2), height: p.z1 + extra, base: p.z0 });
+      const same = !p.modified && p.blockIndex !== null ? plain?.[p.blockIndex] : undefined;
+      const block = p.blockIndex ?? undefined;
+      if (same?.length) for (const q of same) parts.push({ quad: q.map(w2), height: p.z1 + extra, base: p.z0, block });
+      else parts.push({ quad: p.polygon.map(w2), height: p.z1 + extra, base: p.z0, block });
     }
     const complex = (b.properties as { complexId?: string } | undefined)?.complexId;
     return complex ? { id: b.id, parts, complex } : { id: b.id, parts };
@@ -86,19 +108,11 @@ export function buildingSolid(b: Building): SetbackBuilding | null {
     if (d.type === 'detailed' && d.blocks.length) {
       const all = d.blocks.flatMap((bl) => bl.centerline);
       const closed = closedLine(all);
+      const plain = plainBlockQuads(b)!;
       d.blocks.forEach((bl, bi) => {
         const H = blockHeight(bl.numberOfFloors, bl.firstFloorHeight, bl.floorHeight) + (bl.zOffset ?? 0);
-        if (bl.relief?.length && bl.centerline.length === 2) {
-          // plastische Fassade (Dok. 68 §5.4): ein Teil mit Sprüngen; Vorsprünge können als Vorbauten außer Betracht bleiben
-          const quad = blockOutline(bl, fp.width).map(w2);
-          parts.push({ quad, height: H, roof: partRoof(bl.roof, quad) });
-          return;
-        }
-        const quads = stripQuads(bl.centerline, bl.widths?.length ? bl.widths : fp.width, !closed && bi === 0, !closed && bi === d.blocks.length - 1);
-        // Gelenk (Dok. 68 §5.2): Abschnittsenden auf der Winkelhalbierenden, keine Keile an der Fuge
-        const mw = hasMitre(bl.mitre) && bl.centerline.length === 2 ? mitreWarp(bl.centerline[0], bl.centerline[1], bl.mitre) : null;
-        for (const q of quads) {
-          const quad = (mw ? q.map(mw) : q).map(w2);
+        for (const q of plain[bi]!) {
+          const quad = q.map(w2);
           parts.push({ quad, height: H, roof: partRoof(bl.roof, quad) });
         }
       });

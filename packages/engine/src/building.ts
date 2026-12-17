@@ -35,7 +35,7 @@ import {
 } from './typologies.js';
 import type { Block, BlockPlanConfig, Building, LineData, MeshData, Roof, TargetUnitDistribution } from './types.js';
 import { blockNoisePlan, mergeSideNoise, type SideNoiseMap } from './noiseDivision.js';
-import { blockSunPlan, type SunSides } from './sunDivision.js';
+import { blockSunPlan, orientationSunSides, type SunSides } from './sunDivision.js';
 
 import { lodgingAxisOf, lodgingBfAxisOf, lodgingSpec as lodgingSpecOf } from './lodging.js';
 /** Zimmerachse des Gebäudes für die Grundrissblöcke (Hotel/Wohnheim, Raumprogramm) */
@@ -660,7 +660,8 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
     const sideNoise = mergeSideNoise(bs.sideNoise, bs.serviceNoise);
     // (mit der Kernvorgabe des Verbunds, Dok. 69 §8 – sie gilt für jede Probeteilung wie die Lärmwerte)
     // Regel BES-T1: dunkle Längsseite wie die laute Seite (planBlock: nur ohne Lärmlage)
-    const sunSides = bs.sunSides;
+    // gerechnete Sonnenstunden (Besonnung verbessern) vor der reinen Himmelsrichtung (Nutzer 17.12.2026)
+    const sunSides = bs.sunSides ?? orientationSunSides(centerline, spec.rotation ?? 0);
     const sunRule = !!sunSides && !(sideNoise && blockNoisePlan(sideNoise)) && !!blockSunPlan(sunSides);
     // Hotel/Wohnheim (Dok. 121, Nutzer 16.12.2026): kein Kern an der verdeckten Strecke – dort läuft der Flur des anstoßenden Flügels
     // als Querflur in den Mittelflur (floorplan.ts, Beherbergung); der Kern an der Stoßstelle hatte Türen ohne Flur dahinter

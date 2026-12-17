@@ -8,12 +8,16 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { closeGtfsDb, gtfsDepartures, gtfsInfo, gtfsStationsAround, importGtfsZip, parseCsvLine, serviceActive, transitModeOf } from '../src/lib/site/gtfs.js';
+import { closeGtfsDb, gtfsDepartures, gtfsInfo, gtfsMapStops, gtfsStationsAround, importGtfsZip, parseCsvLine, serviceActive, transitModeOf } from '../src/lib/site/gtfs.js';
 import { closePlanDb, CROSSING_ISLAND, CROSSING_MARKED, CROSSING_PLAIN, CROSSING_SIGNALS, crossingFlags, importPlanGeojsonSeq, planCrossingsAround, planIncomplete } from '../src/lib/site/planDb.js';
 import { computePlotSun, sunGrid } from '../src/lib/site/plotSun.js';
 import { countRouteCrossings, mainRoadChains, type CrossingNode, type SchoolRouteStreet } from '../src/lib/site/schoolRoute.js';
 import { computeProfile, PROFILES, SCHOOL_SECURED_PENALTY, type SuitabilityInputs } from '../src/lib/site/suitability.js';
 import { zipEntries } from '../src/lib/site/zipStream.js';
+import { nameScore, transitStopInfo } from '../src/lib/site/transitStop.js';
+import { withTransitStops } from '../src/lib/site/siteMap.js';
+import { localFrame } from '../src/lib/site/geo.js';
+import type { MapPoi } from '../src/lib/site/mapTypes.js';
 import { Readable } from 'node:stream';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'plotra-stage3-'));
@@ -331,6 +335,100 @@ describe('GTFS: Import und Zählung', () => {
     expect(s.map((d) => d.mode).sort()).toEqual(['bus', 'bus']);
     // beide Stationen: je Fahrt einmal (b1 fährt beide an)
     expect(gtfsDepartures(db, [markt.id, schule.id])).toHaveLength(6);
+  });
+
+  it('Haltestelle im Plan: Linien mit Takt, Name vor Entfernung, ohne Station in der Nähe none', () => {
+    expect(nameScore('Dresden, Markt Mitte', 'Markt, Mitte')).toBe(1);
+    expect(nameScore('Schule', 'Markt, Mitte')).toBe(0);
+    // Klick zwischen beiden Stationen, näher an „Schule“, Name „Markt“: Markt gewinnt
+    const r = transitStopInfo(db, [13.7415, 51.0607], 'Markt Mitte')!;
+    expect(r.info?.name).toBe('Markt, Mitte');
+    const lines = r.info!.lines;
+    // S-Bahn vor Straßenbahn vor Bus; Tram 7: t1, t2, x1 = 3 Abfahrten in 2 h → 1,5/h, je Richtung 0,75/h → kein Takt
+    expect(lines.map((l) => `${l.mode} ${l.name}`)).toEqual(['rail S1', 'tram 7', 'bus 61']);
+    expect(lines[1]).toMatchObject({ perHour: 1.5, everyMin: null });
+    expect(r.info!.perHour).toBe(2.5);
+    // ohne Namen: die nächste
+    expect(transitStopInfo(db, [13.7419, 51.0609])!.info?.name).toBe('Schule');
+    expect(transitStopInfo(db, [13.8, 51.1])!.info).toBeNull();
+    // OSM-Halt, den der Fahrplan nicht kennt (nur bei Umleitungen bedient): keine fremden Abfahrten der nächsten Station …
+    expect(transitStopInfo(db, [13.7414, 51.0612], 'Eisenbahnstraße')!.info).toBeNull();
+    // … außer die Station liegt praktisch am Punkt (anders geschriebener Name)
+    expect(transitStopInfo(db, [13.7419, 51.0609], 'Eisenbahnstraße')!.info?.name).toBe('Schule');
+    expect(transitStopInfo(path.join(tmp, 'fehlt.sqlite'), [13.74, 51.06])).toBeNull();
+  });
+
+  it('Haltestellen im Plan aus dem Fahrplan: Verkehrsmittel und Linien; OSM-Halte ersetzt, OSM-Name bei Übereinstimmung', () => {
+    const st = gtfsMapStops(db, [13.74, 51.06], 500)!;
+    const markt = st.find((s) => s.name === 'Markt, Mitte')!;
+    expect(markt.modes).toContain('tram');
+    expect(markt.lines.tram).toEqual(['7']);
+    expect(markt.lines.rail).toEqual(['S1']);
+    expect(st.find((s) => s.name === 'Schule')!.modes).toEqual(['bus']);
+    // Fern liegt außerhalb
+    expect(st.some((s) => s.name === 'Fern')).toBe(false);
+    const f = localFrame([13.74, 51.06]);
+    const to = (p: [number, number]) => f.to(p);
+    const osm: MapPoi[] = [
+      { id: 'o1', category: 'tram', group: 'mobility', name: 'Markt Mitte', at: [3, 2], air: 3 },
+      { id: 'o2', category: 'tram', group: 'mobility', name: 'Eisenbahnstraße', at: [100, 120], air: 150 },
+      { id: 'o3', category: 'school', group: 'education', name: 'Grundschule', at: [50, 50], air: 60 },
+    ];
+    const pois = withTransitStops(osm, st, to, [{ x: -5, y: -5 }, { x: 5, y: -5 }, { x: 5, y: 5 }, { x: -5, y: 5 }], 1600);
+    const stops = pois.filter((p) => p.group === 'mobility');
+    // Eisenbahnstraße (nur OSM) fällt weg; Markt mit S-Bahn → Bahn, Name aus OSM, Lage aus dem Fahrplan; Schule als Bushalt
+    expect(stops.map((p) => `${p.category} ${p.name}`).sort()).toEqual(['bus Schule', 'rail Markt Mitte']);
+    const m = stops.find((p) => p.category === 'rail')!;
+    expect(Math.hypot(m.at[0], m.at[1])).toBeLessThan(1);
+    expect(m.lines).toEqual(['S1']);
+    expect(pois.some((p) => p.category === 'school')).toBe(true);
+    // ohne Fahrplan bleibt OSM
+    expect(withTransitStops(osm, null, to, [], 1600)).toBe(osm);
+  });
+
+  it('Zusatzfeed: Station gleichen Namens zusammengelegt, gleiche Abfahrt nicht doppelt, neue Station, Stichtag außerhalb → übersprungen', async () => {
+    const extra = path.join(tmp, 'extra.zip');
+    // VVO-artig: Straßenbahn 3 an „Markt Mitte“ (40 m neben P), Bus 61 um 7:40 an Markt (gibt es im Hauptfeed schon), neue Station Neumarkt
+    writeZip(extra, {
+      'routes.txt': 'route_id,route_short_name,route_long_name,route_type\nV3,3,,0\nV61,61,,3\n',
+      'calendar.txt': 'service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\nW,1,1,1,1,1,0,0,20261101,20261231\n',
+      'trips.txt': 'route_id,service_id,trip_id\nV3,W,v1\nV3,W,v2\nV61,W,v3\n',
+      'stops.txt': 'stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station\nM,Markt Mitte,51.06035,13.74,0,\nN,Neumarkt,51.0620,13.7380,0,\n',
+      'stop_times.txt': [
+        'trip_id,arrival_time,departure_time,stop_id,stop_sequence',
+        'v1,07:05:00,07:05:00,M,1',
+        'v1,07:08:00,07:08:00,N,2',
+        'v2,07:35:00,07:35:00,N,1',
+        'v2,07:38:00,07:38:00,M,2',
+        'v3,07:40:00,07:40:00,M,1',
+        'v3,07:45:00,07:45:00,N,2',
+      ].join('\n') + '\n',
+    });
+    const both = path.join(tmp, 'both.sqlite');
+    await importGtfsZip([zip, extra], both, {}, { from: new Date(Date.UTC(2026, 10, 23)) });
+    const st = gtfsStationsAround(both, [13.74, 51.06], 500)!;
+    // Markt einmal (Zusatzstation auf die Hauptstation gelegt), Neumarkt neu
+    expect(st.filter((s) => s.name?.startsWith('Markt'))).toHaveLength(1);
+    expect(st.find((s) => s.name === 'Neumarkt')).toBeTruthy();
+    const info = transitStopInfo(both, [13.74, 51.06], 'Markt')!.info!;
+    // Hauptfeed 5 Abfahrten + Straßenbahn 3 (v1); v2 endet an Markt, v3 = b1 (61, 7:40) zählt nicht doppelt
+    expect(info.lines.map((l) => `${l.mode} ${l.name}`)).toEqual(['rail S1', 'tram 3', 'tram 7', 'bus 61']);
+    expect(info.perHour).toBe(3);
+    closeGtfsDb();
+    // Zusatzfeed, der den Stichtag nicht abdeckt
+    const old = path.join(tmp, 'old.zip');
+    writeZip(old, {
+      'routes.txt': 'route_id,route_short_name,route_long_name,route_type\nX,9,,0\n',
+      'calendar.txt': 'service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\nW,1,1,1,1,1,0,0,20250101,20250131\n',
+      'trips.txt': 'route_id,service_id,trip_id\nX,W,x\n',
+      'stops.txt': 'stop_id,stop_name,stop_lat,stop_lon\nA,A,51.06,13.74\nB,B,51.07,13.75\n',
+      'stop_times.txt': 'trip_id,arrival_time,departure_time,stop_id,stop_sequence\nx,07:00:00,07:00:00,A,1\nx,07:05:00,07:05:00,B,2\n',
+    });
+    const skip = path.join(tmp, 'skip.sqlite');
+    const stats = await importGtfsZip([zip, old], skip, {}, { from: new Date(Date.UTC(2026, 10, 23)) });
+    // nur der Hauptfeed: Markt 5 + Schule 2
+    expect(stats.departuresWindow).toBe(7);
+    closeGtfsDb();
   });
 });
 

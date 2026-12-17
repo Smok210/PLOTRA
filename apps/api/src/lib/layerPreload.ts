@@ -11,6 +11,7 @@ import type { Ctx } from '../context.js';
 import { fromJson, toJson } from '../db.js';
 import { nowIso, objectId, sha256 } from './ids.js';
 import { isMapLayer, layerCatalog, layersAt, type CatalogLayer, type LayerGroup } from './layerCatalog.js';
+import { renderMinimalBackdrop } from './layerBackdrop.js';
 import { fetchLayerImage, imageSizeFor, isFullyTransparent, layerImageSize, mapLimit, pngSize, toMercator, writeLayerFile } from './layerImages.js';
 
 export type LayerStatus = 'data' | 'noData' | 'unknown';
@@ -51,7 +52,10 @@ const statusJobs = new Map<string, Promise<Record<string, LayerStatus>>>();
  * Status jeder statischen Katalogebene am Projektort (data | noData | unknown) mit 256-px-Vorschaubild, je Projekt und Gelände
  * zwischengespeichert. 'unknown' (Dienst antwortet nicht) wird beim nächsten Abruf erneut geprüft.
  */
-export async function projectLayerStatuses(ctx: Ctx, projectId: string): Promise<{ layers: CatalogLayer[]; status: Record<string, LayerStatus>; dir: string } | null> {
+export async function projectLayerStatuses(
+  ctx: Ctx,
+  projectId: string,
+): Promise<{ layers: CatalogLayer[]; status: Record<string, LayerStatus>; dir: string; backdrop: string | null } | null> {
   const frame = projectLayerFrame(contextBoundsOf(ctx, projectId));
   if (!frame) return null;
   const { bbox, bounds: b } = frame;
@@ -63,6 +67,8 @@ export async function projectLayerStatuses(ctx: Ctx, projectId: string): Promise
   const statusFile = path.join(ctx.cfg.filesDir, dir, `status-${sha256(bbox.join(',')).slice(0, 12)}.json`);
   const read = () => fromJson<Record<string, LayerStatus>>(fs.existsSync(statusFile) ? fs.readFileSync(statusFile, 'utf8') : null, {});
   let status = read();
+  // doppelte Auflösung: die große Vorschau beim Überfahren bleibt scharf
+  const backdropJob = projectLayerBackdrop(ctx, `${dir}/grund2-${sha256(bbox.join(',')).slice(0, 12)}.png`, frame.center, bbox, tw * 2, th * 2);
   const missing = layers.filter((l) => !status[l.layerId]);
   if (missing.length) {
     let job = statusJobs.get(statusFile);
@@ -97,7 +103,39 @@ export async function projectLayerStatuses(ctx: Ctx, projectId: string): Promise
     }
     status = await job;
   }
-  return { layers, status, dir };
+  return { layers, status, dir, backdrop: await backdropJob };
+}
+
+/** laufende Abrufe der Grundkarte je Datei */
+const backdropJobs = new Map<string, Promise<string | null>>();
+
+/**
+ * Schlichte Grundkarte im selben Ausschnitt wie die Vorschaubilder: Die Fachkarten sind transparent und dünn besetzt; erst
+ * auf einer Karte darunter erkennt man in der Ebenenliste, was sie am Ort zeigen. 17.12.2026: selbst gezeichnet aus Mapbox
+ * Streets (Gebäude, Straßen, Wasser, ohne Schrift; layerBackdrop.ts); ohne Mapbox die hellgraue TopPlusOpen-Variante.
+ */
+function projectLayerBackdrop(ctx: Ctx, rel: string, center: [number, number], bbox: number[], w: number, h: number): Promise<string | null> {
+  const file = path.join(ctx.cfg.filesDir, rel);
+  if (fs.existsSync(file)) return Promise.resolve(rel);
+  let job = backdropJobs.get(rel);
+  if (!job) {
+    job = (async () => {
+      let png = await renderMinimalBackdrop(bbox, w, h, ctx.cfg).catch(() => null);
+      if (!png) {
+        const topo = layersAt(ctx.cfg, center[0], center[1]).find((l) => l.layerId === 'de-topplus');
+        const light = topo && { ...topo, serviceUrl: topo.serviceUrl.replace(/([?&]LAYERS=)web\b/i, '$1web_light_grau') };
+        const img = light ? await fetchLayerImage(light, bbox, w, h, ctx.cfg, 15_000) : null;
+        png = img && !isFullyTransparent(img.buffer) ? img.buffer : null;
+      }
+      if (!png) return null;
+      writeLayerFile(ctx.cfg, rel, png);
+      return rel;
+    })()
+      .catch(() => null)
+      .finally(() => backdropJobs.delete(rel));
+    backdropJobs.set(rel, job);
+  }
+  return job;
 }
 
 /* ---------------- Kartenbild holen ---------------- */

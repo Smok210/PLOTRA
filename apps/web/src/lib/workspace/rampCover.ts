@@ -187,3 +187,44 @@ export function rampLaneMarks(part: { ramp: Ring; bend: Ring | null }): { centre
   }
   return { centre: pts, twoLane, arrows };
 }
+
+/**
+ * Rampe parallel zur nächsten Außenwand eines Hauses drehen (Nutzer 16.12.2026: „Die Rampe verschneidet sich mit der Wand, da sie nicht
+ * parallel zur oberen Außenwand eingedreht wurde“). Die Garage steht oft um Bruchteile eines Grades schräg zum Haus; die Rampe folgt
+ * der Garage. Weicht ihre Achse um weniger als `maxDeg` von einer Hauskante ab, die höchstens `reach` m entfernt ist, dreht sie um die
+ * Mitte ihrer Längsseite an dieser Kante – die Seite bleibt bündig, die Enden wandern um wenige Zentimeter. Bogen dreht mit.
+ */
+export function alignRampPart<T extends { ramp: Ring; bend: Ring | null }>(part: T, houses: readonly Ring[], maxDeg = 5, reach = 3): T {
+  const r = part.ramp;
+  if (r.length !== 4 || !houses.length) return part;
+  const mid = (a: P, b: P): P => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const ax = Math.atan2(mid(r[2]!, r[3]!)[1] - mid(r[0]!, r[1]!)[1], mid(r[2]!, r[3]!)[0] - mid(r[0]!, r[1]!)[0]);
+  const segDist = (q: P, a: P, b: P) => {
+    const ex = b[0] - a[0], ey = b[1] - a[1], l2 = ex * ex + ey * ey || 1;
+    const t = Math.max(0, Math.min(1, ((q[0] - a[0]) * ex + (q[1] - a[1]) * ey) / l2));
+    return Math.hypot(q[0] - a[0] - ex * t, q[1] - a[1] - ey * t);
+  };
+  // Längsseiten 1→2 und 3→0
+  const sides: [P, P][] = [[r[1]!, r[2]!], [r[3]!, r[0]!]];
+  let best: { off: number; pivot: P; d: number } | null = null;
+  for (const h of houses) for (let i = 0; i < h.length; i++) {
+    const a = h[i]!, b = h[(i + 1) % h.length]!;
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (L < 3) continue;
+    const rel = Math.atan2(b[1] - a[1], b[0] - a[0]) - ax;
+    const off = rel - Math.round(rel / (Math.PI / 2)) * (Math.PI / 2);
+    if (Math.abs(off) < 1e-5 || Math.abs(off) > (maxDeg * Math.PI) / 180) continue;
+    for (const [p, q] of sides) {
+      const m = mid(p, q);
+      // Kante liegt neben der Seite (Mitte der Seite projiziert auf die Kante)
+      const ex = b[0] - a[0], ey = b[1] - a[1], t = ((m[0] - a[0]) * ex + (m[1] - a[1]) * ey) / (L * L);
+      if (t < -0.25 || t > 1.25) continue;
+      const d = Math.min(segDist(p, a, b), segDist(q, a, b), segDist(m, a, b));
+      if (d <= reach && (!best || d < best.d)) best = { off, pivot: m, d };
+    }
+  }
+  if (!best) return part;
+  const c = Math.cos(best.off), s = Math.sin(best.off), [px, py] = best.pivot;
+  const rot = (q: P): P => [px + (q[0] - px) * c - (q[1] - py) * s, py + (q[0] - px) * s + (q[1] - py) * c];
+  return { ...part, ramp: r.map(rot), bend: part.bend ? part.bend.map(rot) : null };
+}

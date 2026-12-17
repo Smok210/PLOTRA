@@ -208,8 +208,10 @@ export function buildCoreBaustein(kind: CoreKind, P: ProfileView, b: BuildingPar
       stair = rect(0, 0, w, st.stairD);
       landing = rect(0, st.stairD, w, st.stairD + ld);
       d = st.stairD + ld + l.d;
-      const lx = up(Math.floor((w - l.w) / 2 / GRID_MM) * GRID_MM);
-      liftR = rect(lx, st.stairD + ld, lx + l.w, d);
+      // Aufzug an eine Kernseite, nicht mittig (Nutzer 16.12.2026: „Bei dem Zweispänner mit mittigem Aufzug den Aufzug an eine Seite
+      // schieben“) – die Restbreite daneben am Stück wird Installationsschacht
+      liftR = rect(0, st.stairD + ld, l.w, d);
+      if (w - l.w >= 400) restShafts.push(rect(l.w, st.stairD + ld, w, d));
       break;
     }
     case 'stairQuer+lift':

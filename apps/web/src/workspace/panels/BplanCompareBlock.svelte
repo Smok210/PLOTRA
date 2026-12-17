@@ -14,6 +14,7 @@
   import { formatNumber } from '../../lib/util/math';
   import { t } from '../../lib/i18n/index.svelte';
   import FixWithAgent from '../agent/FixWithAgent.svelte';
+  import { tooltip } from '../../lib/actions/tooltip';
 
   const ws = getWorkspace();
   $effect(() => {
@@ -71,11 +72,11 @@
     <h3>
       {zone ? t('Zoning plan') : around?.count ? t('Surroundings') : t('Zoning plan')}
       {#if zone}
-        <span class="aside" class:warn={off > 0}>
+        <span class="aside" class:warn={off > 0} use:tooltip={{ text: zone.name, description: off > 0 ? t('Deviations from the plan are possible with the consent of the municipality under § 31 (3) or § 246e BauGB (until 31 December 2030). PLOTRA shows the deviation, not whether it is permissible.') : undefined }}>
           {zone.name}{#if rows.length}{' · '}{off ? t('{n} deviations', { n: off }) : t('kept')}{/if}
         </span>
       {:else if around?.count}
-        <span class="aside" class:warn={off > 0}>§ 34 BauGB{#if off}{' · '}{t('{n} deviations', { n: off })}{/if}</span>
+        <span class="aside" class:warn={off > 0} use:tooltip={{ text: t('{n} buildings in the block and across the street, {l} with a storey count.', { n: around.count, l: around.withLevels }), description: off > 0 ? t('Deviating from the surroundings is possible for housing with the consent of the municipality under § 34 (3b) BauGB. PLOTRA shows the deviation, not whether it is permissible.') : undefined }}>§ 34 BauGB{#if off}{' · '}{t('{n} deviations', { n: off })}{/if}</span>
       {/if}
     </h3>
 
@@ -98,16 +99,8 @@
     {#if zone}
       {#if !rows.length}<p class="note">{t('No provisions on the extent of use entered for this zone yet.')}</p>{/if}
       {#if !zone.confirmed}<p class="note warn"><Icon name="alert" size={13} />{t('Values not yet checked against the plan.')}</p>{/if}
-      {#if off > 0}
-        <p class="note">{t('Deviations from the plan are possible with the consent of the municipality under § 31 (3) or § 246e BauGB (until 31 December 2030). PLOTRA shows the deviation, not whether it is permissible.')}</p>
-      {/if}
-    {:else if around?.count}
-      <p class="note">
-        {t('{n} buildings in the block and across the street, {l} with a storey count.', { n: around.count, l: around.withLevels })}
-        {#if off > 0}{t('Deviating from the surroundings is possible for housing with the consent of the municipality under § 34 (3b) BauGB. PLOTRA shows the deviation, not whether it is permissible.')}{/if}
-      </p>
-    {:else}
-      <p class="note">{t('A zoning plan applies at the plot. Enter its provisions to compare the design with them.')}</p>
+    {:else if !around?.count}
+      <p class="note">{t('A zoning plan applies – enter its provisions.')}</p>
     {/if}
 
     <div class="actions">
@@ -118,13 +111,14 @@
 {/if}
 
 <style>
+  /* wie `.block` in StatisticsPanel: Haarlinie über die Panelbreite, Abstand 16, Inhalt 12 */
   .block {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    margin-top: 12px;
-    padding-top: 12px;
-    border-top: 1px solid var(--linie-2);
+    gap: var(--p-abstand-zeile);
+    margin: var(--p-abstand-gruppe) calc(-1 * var(--p-abstand-gruppe)) 0;
+    padding: var(--p-abstand-gruppe) var(--p-abstand-gruppe) 0;
+    border-top: 1px solid var(--fog);
   }
   h3 {
     display: flex;
@@ -138,6 +132,10 @@
   }
   .aside {
     margin-left: auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: var(--ui-fs-1);
     font-weight: var(--p-gewicht-normal);
     color: var(--tinte-2);
@@ -162,6 +160,10 @@
     border-top: 1px solid var(--linie-2);
   }
   dt {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: var(--fs-ui);
     color: var(--tinte);
   }

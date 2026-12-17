@@ -213,7 +213,6 @@ export function sheetLegend(map: SiteMap, view: MapView, r: RenderedPlan, st: Sh
     if (s.transit.lines.some((l) => l.kind !== 'bus')) items.push({ sym: 'tram', label: t('Tram and rail') });
     if (s.transit.lines.some((l) => l.kind === 'bus')) items.push({ sym: 'bus', label: t('Bus') });
     if (s.transit.stops.length) items.push({ sym: 'stop', label: t('Stop') });
-    if (s.corridors.length) items.push({ sym: 'corridor', label: t('Green corridor') });
     if (s.barriers.length) items.push({ sym: 'barrier', label: t('Barrier') });
     if (s.bridges.length) items.push({ sym: 'bridge', label: t('Bridge') });
   } else
@@ -265,7 +264,6 @@ export function sheetFacts(map: SiteMap, view: MapView, st: SheetState = liveSta
       const kind = { tram: t('Nearest tram stop'), rail: t('Nearest railway station'), bus: t('Nearest bus stop') }[f.nearestStop.kind];
       out.push({ label: kind, value: formatRoute(f.nearestStop.net / mpm('walk'), f.nearestStop.net, formatNumber) });
     }
-    out.push({ label: t('Green corridors within 400 m'), value: formatNumber(f.corridorsWithin400, 0) });
     if (f.nearestBridge) out.push({ label: t('Nearest bridge'), value: dist(f.nearestBridge.net) });
     return out;
   }

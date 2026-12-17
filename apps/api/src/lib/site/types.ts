@@ -130,6 +130,27 @@ export interface LandValues {
   source: SiteSource;
   /** kein Bodenrichtwertdienst für das Land angebunden */
   unavailable?: boolean;
+  /** amtliches Auskunftsportal des Landes (zum Nachsehen, auch ohne offenen Dienst) */
+  portal?: { name: string; url: string };
+  /** BORIS-D an diesem Punkt (Ansicht) */
+  viewUrl?: string;
+  /** eigene Eingabe im Projekt; `current` ist dann dieser Wert, `official` der abgefragte */
+  manual?: ManualLandValue;
+  official?: LandValue;
+}
+
+/** selbst eingetragener Bodenrichtwert (aus dem Landesportal, einem Gutachten o. Ä.) */
+export interface ManualLandValue {
+  value: number;
+  /** Stichtag, z. B. „01.01.2026“ */
+  stand?: string;
+  use?: string;
+  wgfz?: string;
+  /** Herkunft, z. B. „BORIS-Bayern, Zone 123“ */
+  source?: string;
+  note?: string;
+  enteredBy?: string;
+  enteredAt: string;
 }
 
 export interface PlanningHit {

@@ -111,6 +111,16 @@ const isJpeg = (b: Buffer) => b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && 
 export const RENDER_PROVIDERS = ['gemini', 'qwen'] as const;
 type RenderProvider = (typeof RENDER_PROVIDERS)[number];
 
+/** Kamera einer Ansicht in Szenenmetern (three.js: y oben); Fußgänger mit Blickrichtung, Format des Bildrahmens */
+const vec3 = z.array(z.number().finite().min(-1e6).max(1e6)).length(3);
+export const cameraPoseSchema = z.object({
+  pos: vec3,
+  target: vec3,
+  fov: z.number().min(10).max(120),
+  walk: z.object({ yaw: z.number().finite(), pitch: z.number().min(-1.6).max(1.6) }).optional(),
+  format: z.string().regex(/^(auto|\d{1,2}:\d{1,2})$/).optional(),
+});
+
 const renderFields = z
   .object({
     evaluationId: objectIdSchema,
@@ -205,6 +215,10 @@ const renderFields = z
      * darauf eingepasst). Mit Ebenen ist das Foto die Platte: kein Plattenaufruf, nur der Neubau wird eingesetzt.
      */
     backdropPhoto: png64.optional(),
+    /** Umgebung festhalten (Nutzer 16.12.): Platte eines früheren Ebenen-Renderings derselben Variante wiederverwenden, nur der Neubau wird neu eingesetzt */
+    plateFrom: objectIdSchema.optional(),
+    /** Kamera der Aufnahme (Szenenmeter): stellt dieselbe Ansicht wieder her (gespeicherte Ansichten, Umgebung festhalten) */
+    cameraPose: cameraPoseSchema.optional(),
     /** Fußgänger (Stufe D §6.1): Erdgeschoss je Gebäude mit Bildposition, Stadtmöbel im Bild */
     groundFloors: z
       .array(z.object({ x: z.number().min(-1.5).max(1.5), y: z.number().min(-1.5).max(1.5), use: z.enum(['shops', 'homes', 'offices']) }))
@@ -233,6 +247,8 @@ const renderFields = z
       .optional(),
     environment: png64.optional(),
     environmentModel: png64.optional(),
+    /** Bodenkarte (Ebenen, Nutzer 16.12.): Bodenarten in Kennfarben aus derselben Kamera (GROUND_CLASSES), Gebäude schwarz */
+    groundMap: png64.optional(),
     /** Bildposition je Gebäude (−1…1, Mitte der Hülle) für die Nummerierung von links nach rechts */
     partPositions: z.record(z.string().max(64), z.object({ x: z.number().min(-2).max(2), y: z.number().min(-2).max(2) })).optional(),
     adherence: z.enum(ADHERENCES).optional(),
@@ -243,6 +259,11 @@ const renderFields = z
     contextPhoto: z.string().max(20_000_000).optional(),
     /** Capture enthält die Google-3D-Umgebung (Photogrammetrie) – eigener Baustein für den Hintergrund */
     googleBackdrop: z.boolean().optional(),
+    /**
+     * Grundlage der Umgebungsplatte bei Google 3D (Nutzer 17.12.): `photo` (Vorgabe) = sauberes Modell + Bodenkarte, Scan nur als
+     * Vorlage für Farben und Charakter – fotografisch; `scan` = der Scan selbst als Grundlage – nah an der echten Umgebung
+     */
+    environmentSource: z.enum(['photo', 'scan']).optional(),
     /**
      * Referenzbild des Nutzers (JPEG/PNG, base64, Nutzer 29.11.2026): geht als letztes Bild an Gemini, nur als Vorlage.
      * Rechte am Bild regeln die Nutzungsbedingungen (§ 6), kein Hinweis in der App.
@@ -341,6 +362,42 @@ export function renderRouter(ctx: Ctx): Router {
       ...(admin ? { prompt, platePrompt, model, attempts, elapsedMs, fidelity, materialFidelity: matFid, partRegions, layerFixes } : {}),
     };
   };
+
+  /** Umgebung festhalten: Platte (layer-environment) eines Ebenen-Renderings desselben Projekts */
+  const lockedPlate = (renderId: string, projectId: string): { data: Buffer; mimeType: string } => {
+    const row = ctx.db.prepare('SELECT * FROM renders WHERE id = ?').get(renderId) as RenderRow | undefined;
+    const lf = row ? (fromJson<Record<string, unknown>>(row.params, {}).layerFiles as { environment?: string } | undefined) : undefined;
+    if (!row || row.project_id !== projectId || !lf?.environment) throw new HttpError(404, 'The locked surroundings are no longer available.');
+    const file = path.join(ctx.cfg.filesDir, path.posix.dirname(row.image_path), lf.environment);
+    if (!fs.existsSync(file)) throw new HttpError(404, 'The locked surroundings are no longer available.');
+    return { data: fs.readFileSync(file), mimeType: file.endsWith('.jpg') ? 'image/jpeg' : file.endsWith('.webp') ? 'image/webp' : 'image/png' };
+  };
+
+  // Gespeicherte Ansichten je Projekt (Nutzer 16.12.): Kamera + Bildformat, für Varianten und spätere Stände aus derselben Position
+  const viewOf = (v: { id: string; name: string; pose: string; created_at: string; user_id: string }) => ({ _id: v.id, name: v.name, pose: fromJson(v.pose, {}), createdAt: v.created_at, userId: v.user_id });
+  r.get('/render/views/:projectId', (req, res) => {
+    const { user } = authOf(req);
+    requireProject(ctx, user.id, req.params.projectId);
+    const rows = ctx.db.prepare('SELECT * FROM render_views WHERE project_id = ? ORDER BY created_at').all(req.params.projectId) as Parameters<typeof viewOf>[0][];
+    res.json({ views: rows.map(viewOf) });
+  });
+  r.post('/render/views/:projectId', (req, res) => {
+    const { user } = authOf(req);
+    requireProject(ctx, user.id, req.params.projectId, PERMISSIONS.CREATE_EVALUATION);
+    const body = parse(z.object({ name: z.string().trim().min(1).max(60), pose: cameraPoseSchema }), req.body);
+    const n = (ctx.db.prepare('SELECT COUNT(*) AS n FROM render_views WHERE project_id = ?').get(req.params.projectId) as { n: number }).n;
+    if (n >= 50) throw new HttpError(400, 'A project can keep up to 50 views.');
+    const row = { id: objectId(), project_id: req.params.projectId, user_id: user.id, name: body.name, pose: toJson(body.pose), created_at: nowIso() };
+    ctx.db.prepare('INSERT INTO render_views (id, project_id, user_id, name, pose, created_at) VALUES (@id, @project_id, @user_id, @name, @pose, @created_at)').run(row);
+    res.json(viewOf(row));
+  });
+  r.delete('/render/views/:projectId/:viewId', (req, res) => {
+    const { user } = authOf(req);
+    requireProject(ctx, user.id, req.params.projectId, PERMISSIONS.CREATE_EVALUATION);
+    const n = ctx.db.prepare('DELETE FROM render_views WHERE id = ? AND project_id = ?').run(req.params.viewId, req.params.projectId).changes;
+    if (!n) throw new HttpError(404, 'View not found');
+    res.json({ success: true });
+  });
 
   const qwenReady = () => !!ctx.cfg.falKey;
   /** Modell verfügbar? Gemini braucht GEMINI_API_KEY, Qwen (fal.ai) FAL_KEY */
@@ -452,6 +509,8 @@ export function renderRouter(ctx: Ctx): Router {
     capture: Buffer;
     environment: Buffer;
     environmentModel?: Buffer;
+    /** Bodenkarte (GROUND_CLASSES) */
+    groundMap?: Buffer;
     parts: PartInputs;
     lines?: Buffer;
     promptInput: RenderPromptInput;
@@ -462,28 +521,46 @@ export function renderRouter(ctx: Ctx): Router {
     allowFix: boolean;
     /** Umgebungsansicht ist ein Google-3D-Scan (ohne Modellansicht daneben) */
     googleBackdrop: boolean;
+    /** Grundlage der Platte, s. Body `environmentSource` */
+    environmentSource?: 'photo' | 'scan';
     /** Dok. 117 §5.5: eigenes Foto als fertige Platte */
     backdropPhoto?: Buffer;
+    /** festgehaltene Umgebung eines früheren Renderings: fertige Platte, kein Plattenaufruf */
+    fixedPlate?: { data: Buffer; mimeType: string };
   }): Promise<ModelResult & { prompt: string; platePrompt: string }> {
     const started = Date.now();
     let calls = 0;
     let usd = 0;
-    // 1) Platte: Grundlage = Modell ohne Google (falls Google an war), sonst die Umgebungsansicht; Nutzer-Referenzbilder dahinter
-    const base = o.environmentModel ?? o.environment;
-    const scanRef = o.environmentModel ? o.environment : undefined;
+    // 1) Platte: Grundlage = Umgebungsansicht – mit Google 3D der Scan selbst (Gleise, echte Bäume, Straßen bleiben, Nutzer 16.12.;
+    // vorher war das Modell die Grundlage und der Scan nur Stilvorlage → Gleisfeld und Bäume frei erfunden); das Modell ohne Google
+    // geht dann als Formvorlage für die Gebäudeumrisse mit. Nutzer-Referenzbilder dahinter
+    // Nutzer 17.12.: mit Bodenkarte wieder das Modell als Grundlage (fotografisch, Gleise sagt die Karte), der Scan nur Vorlage;
+    // „nah am Scan“ behält den Weg vom 16.12. für Orte, an denen die Nachbarn wiedererkennbar sein müssen
+    const fromModel = !!o.environmentModel && (o.environmentSource ?? 'photo') === 'photo';
+    const base = fromModel ? o.environmentModel! : o.environment;
+    const second = fromModel ? o.environment : o.environmentModel;
     const refText = referenceText(o.referencePurposes);
+    // Bodenkarte als nächstes Bild: sagt eindeutig, wo Gleise, Straßen, Wege, Grün und Wasser liegen (Scan ist dort zu unscharf)
+    const groundOrdinal = o.groundMap ? (second ? 'third' : 'second') : undefined;
     const platePrompt = [
-      buildPlatePrompt({ ...o.promptInput, withScanReference: !!scanRef, baseIsScan: !o.environmentModel && o.googleBackdrop }),
+      buildPlatePrompt({
+        ...o.promptInput,
+        withModelReference: !fromModel && !!second,
+        withScanReference: fromModel,
+        baseIsScan: !fromModel && (!!second || o.googleBackdrop),
+        groundMapOrdinal: groundOrdinal,
+      }),
       ...(refText ? [refText] : []),
     ].join('\n');
-    const images = [base, ...(scanRef ? [scanRef] : []), ...o.references];
+    const images = [base, ...(second ? [second] : []), ...(o.groundMap ? [o.groundMap] : []), ...o.references];
     const key = crypto.createHash('sha256').update(ctx.cfg.geminiLayerModel).update(o.size).update(o.aspectRatio).update(platePrompt);
     for (const b of images) key.update(b);
     const cacheDir = path.join(ctx.cfg.filesDir, o.projectId, 'render-plates');
     const stem = key.digest('hex').slice(0, 40);
     const hit = ['jpg', 'png', 'webp'].map((e) => path.join(cacheDir, `${stem}.${e}`)).find((f) => fs.existsSync(f));
     let plate: { data: Buffer; mimeType: string };
-    if (o.backdropPhoto) {
+    if (o.fixedPlate) plate = o.fixedPlate;
+    else if (o.backdropPhoto) {
       // Foto auf höchstens 2048 px lange Seite; Seitenverhältnis hat der Client schon zugeschnitten
       const img = await loadImage(o.backdropPhoto);
       const k = Math.min(1, 2048 / Math.max(img.width, img.height));
@@ -501,16 +578,30 @@ export function renderRouter(ctx: Ctx): Router {
     const plateImg = await loadImage(plate.data);
     const w = plateImg.width;
     const h = plateImg.height;
+    if (o.fixedPlate) {
+      const [aw, ah] = o.aspectRatio.split(':').map(Number);
+      if (Math.abs(w / h / (aw / ah) - 1) > 0.03) throw new HttpError(400, 'The locked surroundings need the same image format.');
+    }
     const masks = await layerMasks({ capture: o.capture, environment: o.environment, partMap: o.parts.map, width: w, height: h });
     if (coverage(masks.silhouette) < 0.0005) throw new HttpError(422, 'No new building is visible in this view.');
     const baseImage = await composeBase({ plate: plate.data, capture: o.capture, environment: o.environment, masks });
     const mask = await maskPng(masks.edit, w, h);
     // Materialkarte als drittes Bild, wenn ein Neubau mehrere Fassadenmaterialien hat (Probe 11.12.: färbt nicht durch)
     const matMap = await readableMaterialMap(o.parts.map, o.parts.legend, w, h, (m) => materialInfo(m)?.text ?? null).catch(() => null);
-    const prompt = [buildRenderPrompt({ ...o.promptInput, layerStep: 'insert', withPhoto: false, withMaterialMap: false, reference: undefined, references: [] }), ...(matMap ? [matMap.text] : [])].join('\n');
+    // Linienzeichnung als Formvorlage (Nutzer 16.12.: Geometrie verschob sich beim Einsetzen): Kanten, Geschosse, Fenster, Balkone
+    const linesText = o.lines
+      ? `The ${matMap ? 'fourth' : 'third'} image is a line drawing of the same view, not a picture to reproduce: its black lines are the exact edges of the new buildings – outline, storey lines, windows, balconies and roof edges. ` +
+        'Keep every one of these edges exactly where the drawing shows it; do not move, add, merge or drop windows, balconies or storeys. Never draw the lines themselves.'
+      : null;
+    const prompt = [
+      buildRenderPrompt({ ...o.promptInput, layerStep: 'insert', withPhoto: false, withMaterialMap: false, reference: undefined, references: [] }),
+      ...(matMap ? [matMap.text] : []),
+      ...(linesText ? [linesText] : []),
+    ].join('\n');
+    const extraImages = [...(matMap ? [matMap.png] : []), ...(o.lines ? [o.lines] : [])];
     const inserted = await generateRenderImage(nb3Opts(), {
-      images: matMap ? [baseImage, mask, matMap.png] : [baseImage, mask],
-      roles: matMap ? ['BASE_IMAGE', 'MASK', undefined] : ['BASE_IMAGE', 'MASK'],
+      images: [baseImage, mask, ...extraImages],
+      roles: ['BASE_IMAGE', 'MASK', ...extraImages.map(() => undefined)],
       thinking: 'HIGH',
       prompt,
       imageSize: o.size,
@@ -542,7 +633,7 @@ export function renderRouter(ctx: Ctx): Router {
       model: ctx.cfg.geminiLayerModel,
       costUsd: usd,
       elapsedMs: Date.now() - started,
-      layers: { plate, plateCached: !!hit || !!o.backdropPhoto, building, mask, fixes },
+      layers: { plate, plateCached: !!hit || !!o.backdropPhoto || !!o.fixedPlate, building, mask, fixes },
       prompt,
       platePrompt,
     };
@@ -632,7 +723,7 @@ export function renderRouter(ctx: Ctx): Router {
     userId: string;
     result: ModelResult;
     watermark: boolean;
-    inputs: { png: Buffer; photo?: Buffer; lines?: Buffer; mask?: Buffer; partMap?: Buffer; references?: Buffer[]; environment?: Buffer; environmentModel?: Buffer; treeMap?: Buffer; withoutTrees?: Buffer; extra?: Record<string, Buffer> };
+    inputs: { png: Buffer; photo?: Buffer; lines?: Buffer; mask?: Buffer; partMap?: Buffer; references?: Buffer[]; environment?: Buffer; environmentModel?: Buffer; groundMap?: Buffer; treeMap?: Buffer; withoutTrees?: Buffer; extra?: Record<string, Buffer> };
     params: Record<string, unknown>;
     charge: { credits: number; free: boolean } | null;
     size: RenderSize;
@@ -668,6 +759,7 @@ export function renderRouter(ctx: Ctx): Router {
     if (o.inputs.withoutTrees) fs.writeFileSync(path.join(abs, 'without-trees.png'), o.inputs.withoutTrees);
     for (const [f, b] of Object.entries(o.inputs.extra ?? {})) fs.writeFileSync(path.join(abs, f), b);
     if (o.inputs.environmentModel) fs.writeFileSync(path.join(abs, 'environment-model.png'), o.inputs.environmentModel);
+    if (o.inputs.groundMap) fs.writeFileSync(path.join(abs, 'ground-map.png'), o.inputs.groundMap);
     const layers = o.result.layers;
     let layerFiles: { environment: string; building: string } | undefined;
     if (layers) {
@@ -766,7 +858,8 @@ export function renderRouter(ctx: Ctx): Router {
     // Ebenen (Dok. 115 Stufe B): nur zahlende Konten, fotorealistisch, Gemini, bis 2K, mit Bauteilkarte und Umgebungsansicht
     const environment = body.environment ? decode(body.environment) : undefined;
     const environmentModel = body.environmentModel ? decode(body.environmentModel) : undefined;
-    if ((environment && !isPng(environment)) || (environmentModel && !isPng(environmentModel))) throw new HttpError(400, 'environment must be a base64 encoded PNG image');
+    const groundMap = body.groundMap ? decode(body.groundMap) : undefined;
+    if ((environment && !isPng(environment)) || (environmentModel && !isPng(environmentModel)) || (groundMap && !isPng(groundMap))) throw new HttpError(400, 'environment must be a base64 encoded PNG image');
     const treeMap = body.treeMap ? decode(body.treeMap) : undefined;
     const withoutTrees = body.withoutTrees ? decode(body.withoutTrees) : undefined;
     if ((treeMap && !isPng(treeMap)) || (withoutTrees && !isPng(withoutTrees))) throw new HttpError(400, 'treeMap must be a base64 encoded PNG image');
@@ -777,6 +870,7 @@ export function renderRouter(ctx: Ctx): Router {
       body.layered === true && !free && provider === 'gemini' && size !== '4K' && !!parts && !!environment && (body.style ?? 'photorealistic') === 'photorealistic';
     if (body.layered && !layered) console.log(`[render] Ebenen nicht möglich (free=${free} provider=${provider} size=${size} parts=${!!parts} env=${!!environment} style=${body.style})`);
     if (backdropPhoto && !layered) throw new HttpError(400, 'Placing the design in your own photo needs a paid plan, photorealistic style and layers.');
+    const fixedPlate = body.plateFrom && layered && !backdropPhoto ? lockedPlate(body.plateFrom, ev.project_id) : undefined;
     // Platte kostet wie ein Bild, aber nur, wenn sie nicht schon zwischengespeichert ist – vorab mit vollem Preis geprüft
     const cost = creditsFor(provider, size) * (layered ? 2 : 1);
     // Vorab-Prüfung: ohne genug Credits kein (kostenpflichtiger) Aufruf beim Bilddienst
@@ -806,16 +900,19 @@ export function renderRouter(ctx: Ctx): Router {
             capture: png,
             environment: environment!,
             environmentModel,
+            groundMap,
             parts: parts!,
             lines,
             promptInput: { ...body, references: undefined, partRegions: parts!.regions },
             googleBackdrop: body.googleBackdrop === true,
+            environmentSource: body.environmentSource,
             size: size as '1K' | '2K',
             aspectRatio,
             references,
             referencePurposes,
             allowFix: true,
             backdropPhoto,
+            fixedPlate,
           })
         : null;
       const result = layeredResult ?? await runModel({
@@ -833,7 +930,7 @@ export function renderRouter(ctx: Ctx): Router {
         interior: !!body.interior,
       });
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { colorCoded, capture, lineDrawing, materialMask, partMap: _pm, environment: _env, environmentModel: _envm, treeMap: _tm, withoutTrees: _wt, trees: _tr, viewProj: _vp, floorMap: _fm, backdropPhoto: _bp, contextPhoto, referenceImage, referencePurpose: _rp, references: _refs, referencePurposes: _rps, evaluationId, ...params } = body;
+      const { colorCoded, capture, lineDrawing, materialMask, partMap: _pm, environment: _env, environmentModel: _envm, groundMap: _gm, treeMap: _tm, withoutTrees: _wt, trees: _tr, viewProj: _vp, floorMap: _fm, backdropPhoto: _bp, plateFrom, contextPhoto, referenceImage, referencePurpose: _rp, references: _refs, referencePurposes: _rps, evaluationId, ...params } = body;
       const row = await storeRender({
         ev,
         userId: user.id,
@@ -848,6 +945,7 @@ export function renderRouter(ctx: Ctx): Router {
           references,
           environment: layered ? environment : undefined,
           environmentModel: layered ? environmentModel : undefined,
+          groundMap: layered ? groundMap : undefined,
           ...(withTrees ? { treeMap, withoutTrees } : {}),
           ...(floorMap && layered ? { extra: { 'floors.png': floorMap } } : {}),
         },
@@ -856,6 +954,7 @@ export function renderRouter(ctx: Ctx): Router {
           ...(withTrees ? { trees: body.trees, viewProj: body.viewProj } : {}),
           ...(floorMap && layered ? { hasFloorMap: true } : {}),
           ...(backdropPhoto ? { ownPhoto: true } : {}),
+          ...(fixedPlate ? { plateFrom } : {}),
           layered,
           ...(parts ? { partRegions: parts.regions } : {}),
           ...(reference ? { referencePurpose: referencePurposes[0], referencePurposes } : {}),
@@ -2146,8 +2245,12 @@ export function renderRouter(ctx: Ctx): Router {
     );
     const decode = (v: string) => Buffer.from(v.replace(/^data:image\/[a-z+]+;base64,/i, ''), 'base64');
     const parts = await partInputs(body.partMap ? decode(body.partMap) : undefined, body.partLegend, body.partPositions);
+    // Ebenen: die lesbare Materialkarte, die wirklich ans Modell geht (in der Größe der Bauteilkarte)
+    const size = body.layered && parts ? await loadImage(parts.map).catch(() => null) : null;
+    const matMap = size && parts ? await readableMaterialMap(parts.map, parts.legend, size.width, size.height, (m) => materialInfo(m)?.text ?? null).catch(() => null) : null;
     res.json({
       partRegions: parts?.regions ?? [],
+      ...(matMap ? { materialMap: `data:image/png;base64,${matMap.png.toString('base64')}`, materialMapText: matMap.text } : {}),
       prompt: buildRenderPrompt({
         ...body,
         partRegions: parts?.regions,

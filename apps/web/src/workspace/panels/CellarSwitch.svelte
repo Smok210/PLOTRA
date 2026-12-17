@@ -3,7 +3,10 @@
   // lassen und die Raumplanung muss darauf reagieren“). Keller: properties.cellar (Vorgabe an, Engine hasCellar). Die Tiefgarage
   // ist ein eigenes Parkobjekt (Stellplatzlösung im Generator bzw. Parkobjekt „Tiefgarage“); hier ihr Stand.
   import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
+  import Row from '../../components/panel/Row.svelte';
+  import Rows from '../../components/panel/Rows.svelte';
   import { t } from '../../lib/i18n/index.svelte';
+  import { tooltip } from '../../lib/actions/tooltip';
   import type { BuildingObject, ParkingObject } from '../../lib/types';
   import { getWorkspace } from '../../lib/workspace/context';
   import { effectivePlans } from '../../lib/workspace/effectivePlans.svelte';
@@ -67,67 +70,38 @@
 
 <div class="group">
   <span class="hk-group-title">{t('Ground floor and basement')}</span>
-  {#if blocks.length}
-    <div class="row">
-      <span class="lbl">{t('Ground floor')}</span>
-      <SegmentedControl label={t('Ground floor')} value={commercial ? 'commercial' : 'apartments'} onchange={(v) => setGround(v as 'commercial' | 'apartments')} options={[{ value: 'apartments', label: t('Residential') }, { value: 'commercial', label: t('Commercial') }]} />
-    </div>
-  {/if}
-  <div class="row">
-    <span class="lbl">{t('Cellar')}</span>
-    <SegmentedControl label={t('Cellar')} value={on ? 'on' : 'off'} onchange={(v) => setCellar(v as 'on' | 'off')} options={[{ value: 'on', label: t('On') }, { value: 'off', label: t('Off') }]} />
-  </div>
-  <div class="kv"><span>{t('Underground garage')}</span><b>{garages.length ? t('{n} levels · {s} spaces', { n: levels, s: spots }) : t('none')}{#if garages.length && edited}<span class="ed"> · {t('edited')}</span>{/if}</b></div>
-  {#if overlapping}<p class="hint warn">{t('Two underground garages lie on top of each other (two ramps, fewer parking spaces). Delete one of them in the parking step.')}</p>{/if}
-  <p class="hint">
-    {#if on}
-      {garages.length ? t('Cellar compartments only for apartments without a storage room; plant rooms and bicycle room in the basement.') : t('Cellar without garage: plant rooms and cellar compartments below, bicycle room on the ground floor.')}
-    {:else}
-      {t('Without cellar: utility connection, plant, bicycle and storage rooms are planned on the ground floor.')}
+  <!-- Wertzeilen (Panel-Inhalt 17.12.2026): was Keller an/aus bewirkt, steht im Tooltip am Namen -->
+  <Rows>
+    {#if blocks.length}
+      <Row label={t('Ground floor')}>
+        <SegmentedControl label={t('Ground floor')} value={commercial ? 'commercial' : 'apartments'} onchange={(v) => setGround(v as 'commercial' | 'apartments')} options={[{ value: 'apartments', label: t('Residential') }, { value: 'commercial', label: t('Commercial') }]} />
+      </Row>
     {/if}
-    {#if !garages.length}{t('An underground garage comes from the parking solution of the generator or a parking object “underground garage”.')}{/if}
-  </p>
+    <Row label={t('Cellar')} hint={on ? (garages.length ? t('Cellar compartments only for apartments without a storage room; plant rooms and bicycle room in the basement.') : t('Cellar without garage: plant rooms and cellar compartments below, bicycle room on the ground floor.')) : t('Without cellar: utility connection, plant, bicycle and storage rooms are planned on the ground floor.')}>
+      <SegmentedControl label={t('Cellar')} value={on ? 'on' : 'off'} onchange={(v) => setCellar(v as 'on' | 'off')} options={[{ value: 'on', label: t('On') }, { value: 'off', label: t('Off') }]} />
+    </Row>
+    <Row label={t('Underground garage')} hint={garages.length ? undefined : t('An underground garage comes from the parking solution of the generator or a parking object “underground garage”.')}>
+      {garages.length ? t('{n} levels · {s} spaces', { n: levels, s: spots }) : t('none')}{#if garages.length && edited}<span class="ed">· {t('edited')}</span>{/if}
+    </Row>
+  </Rows>
+  {#if overlapping}<p class="hint warn" use:tooltip={{ text: t('Underground garage'), description: t('Two underground garages lie on top of each other (two ramps, fewer parking spaces). Delete one of them in the parking step.') }}>{t('Two garages overlap – delete one')}</p>{/if}
 </div>
 
 <style>
-  .ed { font-weight: 400; color: var(--tinte-2); }
+  .ed { font-weight: var(--p-gewicht-normal); color: var(--tinte-2); }
   .group {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    min-width: 0;
   }
-  .row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 4px 0 8px;
-  }
-  .lbl {
-    color: var(--tinte-2);
-    font-size: var(--fs-wert);
-  }
-  .kv {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 0;
-    border-bottom: 1px solid var(--linie-2);
-    color: var(--tinte-2);
-    font-size: var(--fs-wert);
-  }
-  .kv b {
-    font: 500 var(--fs-wert) var(--font-family-mono);
-    font-variant-numeric: tabular-nums;
-    color: var(--tinte);
-    white-space: nowrap;
+  .group > .hk-group-title {
+    margin-bottom: 4px;
   }
   .hint {
-    margin: 8px 0 0;
+    margin: 4px 0 0;
     font-size: var(--ui-fs-1);
     line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
   }
-  .hint.warn { color: var(--ui-warn); }
+  .hint.warn { color: var(--ui-warn-text); }
 </style>

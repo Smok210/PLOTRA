@@ -240,6 +240,22 @@ describe('Datenbasis, Gesamtnote', () => {
     expect(crit(p, 'flood')).toMatchObject({ valueClass: 'none', score: 100 });
     expect(crit(p, 'flood').source?.id).toBe('planning-flood');
   });
+
+  it('Überschwemmungsgebiete der übrigen Länder (Dok. 128 §C2): Treffer = festgesetzt, Antwort ohne Treffer klärt HQ100', () => {
+    const hit: PlanningHit = { layerId: 'ni-uesg', layerName: 'Überschwemmungsgebiete Niedersachsen', group: 'environment', label: 'Leine (Landeshauptstadt Hannover)', details: [] };
+    const ok = { layerId: 'ni-uesg', layerName: 'Überschwemmungsgebiete Niedersachsen', ok: true };
+    // Umweltdaten: BfG sieht HQ100, kein Landesdienst (floodDesignated offen)
+    const env = environment({ hazards: { floodHQ100: true, floodHQextrem: true, radon: { potential: 10, precautionArea: false } } });
+    expect(crit(computeProfile('family', inputs({ environment: env })), 'flood').valueClass).toBe('hq100-open');
+    const des = computeProfile('family', inputs({ environment: env, planning: { hits: [hit], checked: [...CHECKED_ALL, ok] } }));
+    expect(crit(des, 'flood')).toMatchObject({ valueClass: 'designated', score: 0 });
+    expect(crit(des, 'flood').source?.name).toContain('Leine');
+    const clear = computeProfile('family', inputs({ environment: env, planning: { hits: [], checked: [...CHECKED_ALL, ok] } }));
+    expect(crit(clear, 'flood').valueClass).toBe('hq100');
+    // Rückfall ohne Umweltdaten
+    const fb = computeProfile('family', inputs({ environment: null, environmentMissing: 'service-off', planning: { hits: [{ ...hit, layerId: 'hh-uesg' }], checked: [...CHECKED_ALL, { ...ok, layerId: 'hh-uesg' }] } }));
+    expect(crit(fb, 'flood')).toMatchObject({ valueClass: 'designated', source: { id: 'planning-flood' } });
+  });
 });
 
 /* ------------------------------------------------------------------ */

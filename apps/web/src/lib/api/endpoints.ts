@@ -1,6 +1,7 @@
 // Typisierte Endpunkt-Funktionen (Pfade relativ zu /api).
 import { http, TIMEOUT } from './http';
 import { jobWithModelAreas } from '../workspace/planAreas';
+import type { CameraPose } from '../scene/SceneView';
 import type {
   AgentMode,
   BuildingFunction,
@@ -14,6 +15,7 @@ import type {
   Project,
   ProjectMember,
   Render,
+  RenderView,
   ShareLink,
   User,
   UserSettings,
@@ -148,6 +150,8 @@ export interface SetbackAreaJson {
   notes?: ('street' | 'boundary')[];
   /** m² past the street middle */
   streetExcess?: number;
+  /** Teile der Fläche jenseits der Straßenmitte */
+  streetParts?: { x: number; y: number }[][];
 }
 export interface SetbackCheckJson {
   areas: SetbackAreaJson[];
@@ -159,6 +163,8 @@ export interface SetbackCheckJson {
   rules: { factor: number; minDepth: number };
   /** areas of context (neighbour) buildings reaching onto the plot */
   context?: SetbackAreaJson[];
+  /** Linie der Straßenmitte vor den Straßenkanten (Linienstücke) */
+  streetMiddles?: [{ x: number; y: number }, { x: number; y: number }][];
   /** Vorbauten, die nach Landesrecht außer Betracht blieben (Dok. 68 §5.5) */
   projections?: { buildingId: string; a: { x: number; y: number }; c: { x: number; y: number }; depth: number; law: string }[];
   /** angewandte Vorbauten-Regel; exact = eigenes Landesrecht, sonst MBO als Näherung */
@@ -277,7 +283,10 @@ export const environmentApi = {
   /** Hauptwindrichtung am Bezugspunkt des Projekts mit Herkunft (reine Auskunft: ändert weder Umweltdaten noch Teilung) */
   wind: (projectId: string) => http.get<{ wind: import('../workspace/siteWind').SiteWind }>(`/environment/wind/${projectId}`),
   /** WorldCover-Klassen und blau-grüne OSM-Flächen der Projektgrenzen (Oberflächenwärme, Blau-grünes Gerüst) */
-  landcover: (projectId: string) => http.get<import('../scene/terrainAnalysis').LandcoverResponse>(`/environment/landcover/${projectId}`, { timeout: TIMEOUT.long })
+  landcover: (projectId: string) => http.get<import('../scene/terrainAnalysis').LandcoverResponse>(`/environment/landcover/${projectId}`, { timeout: TIMEOUT.long }),
+  /** PV-Ertrag (kWh/kWp) je Neigung/Ausrichtung am Bezugspunkt aus PVGIS (Dok. 129 S2) */
+  solarYield: (projectId: string, orientations: { tilt: number; azimuth: number }[]) =>
+    http.post<import('../workspace/solarYield').SolarYieldResponse>(`/environment/solar-yield/${projectId}`, { orientations }, { timeout: TIMEOUT.long })
 };
 
 export const computeApi = {
@@ -368,7 +377,7 @@ export const facadeStyleApi = {
 export const renderApi = {
   quota: () => http.get<RenderQuota>('/render/quota'),
   /** Admin: Prompt zu den Einstellungen, ohne Modellaufruf (Test-Capture) */
-  preview: (body: AnyObj) => http.post<{ prompt: string; model: string }>('/render/preview', body),
+  preview: (body: AnyObj) => http.post<{ prompt: string; model: string; materialMap?: string; materialMapText?: string }>('/render/preview', body),
   /** Admin: dasselbe Eingabebild mit dem anderen Modell rechnen */
   compare: (renderId: string, body: AnyObj = {}) => http.post<Render>(`/render/${renderId}/compare`, body, { timeout: TIMEOUT.render }),
   create: (body: AnyObj) => http.post<Render>('/render/image', body, { timeout: TIMEOUT.render }),
@@ -401,6 +410,10 @@ export const renderApi = {
   sequence: (renderId: string, ai: boolean, batch = false) => http.post<Render>(`/render/${renderId}/sequence`, { ai, ...(batch ? { batch } : {}) }, { timeout: TIMEOUT.render }),
   cutaway: (renderId: string) => http.post<Render>(`/render/${renderId}/cutaway`, {}, { timeout: TIMEOUT.render }),
   list: async (evaluationId: string) => unwrap<Render[]>(await http.get<AnyObj>(`/render/evaluation/${evaluationId}`), 'renders') ?? [],
+  /** gespeicherte Ansichten des Projekts (Kamera + Bildformat) */
+  views: async (projectId: string) => (await http.get<{ views: RenderView[] }>(`/render/views/${projectId}`)).views,
+  saveView: (projectId: string, name: string, pose: CameraPose) => http.post<RenderView>(`/render/views/${projectId}`, { name, pose }),
+  removeView: (projectId: string, viewId: string) => http.del(`/render/views/${projectId}/${viewId}`),
   remove: (evaluationId: string, renderId: string) => http.del(`/render/evaluation/${evaluationId}`, undefined, { query: { renderId } })
 };
 

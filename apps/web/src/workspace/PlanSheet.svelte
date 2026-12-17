@@ -13,9 +13,10 @@
   import IconButton from '../components/ui/IconButton.svelte';
   import Button from '../components/ui/Button.svelte';
   import { garageEdgeAt, movedGarageOutline } from '../lib/workspace/garageOutline';
-  import { bendLength, rampCoverFrom, rampLaneMarks, rampOutline, rampSections } from '../lib/workspace/rampCover';
+  import { alignRampPart, bendLength, rampCoverFrom, rampLaneMarks, rampOutline, rampSections } from '../lib/workspace/rampCover';
   import { RAMP_SLOPE } from '@plotra/engine/garage';
   import Select from '../components/ui/Select.svelte';
+  import NumberStepper from '../components/ui/NumberStepper.svelte';
   import DivisionEditLayer from './DivisionEditLayer.svelte';
   import { commitTeilung, editableBlocks, hasUserDivision, mergeUnits, setUnitType, splitUnit, withoutUserDivisions } from '../lib/workspace/divisionEdit';
   import { notify } from '../lib/stores/ui';
@@ -24,6 +25,7 @@
   import Modal from '../components/ui/Modal.svelte';
   import { getWorkspace } from '../lib/workspace/context';
   import { objectLabel } from '../lib/workspace/factory';
+  import { roman } from '../lib/workspace/sitePlan';
   import { extractFloor, stackChangedBlocks, hasPlanDivision, labelPoint, pinwheelFan, roomSchema, ringArea, unitFloors, type Ring } from '../lib/workspace/floorPlan';
   import { plan } from '../lib/workspace/planState.svelte';
   import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
@@ -88,7 +90,6 @@
   import { rampBendOf, rampToLocal } from '../lib/workspace/garageRamp';
   import GroundFloorLayer from './GroundFloorLayer.svelte';
   import { alignRoomPolygons } from '@plotra/planedit/planGraph/align';
-  import { drawFromModel } from '../lib/workspace/planModelDraw';
   import { groundFloorOf, hasGroundFloorPlan } from '../lib/workspace/groundFloorOf';
   import { outerWallThickness as wallOf } from '../lib/workspace/outerWall';
   import { normalizeContextBuildings } from '../lib/scene/contextData';
@@ -114,7 +115,7 @@
   import { faceAt as faceAtRoom, faceContains as faceContainsRoom, graphAndFaces as graphAndFacesRoom } from '@plotra/planedit/planGraph/faces';
   import { DrawMode, type DrawCommit, type DrawEnv } from '../lib/workspace/planDrawMode.svelte';
   import { DRAW_TOOLS, drawPreview, type DrawTool } from '../lib/workspace/planDraw';
-  import { DRAW_REASON_TEXT, DRAW_THICKNESSES, drawWhy, inTrimBand, lastReason, partHit, snapNodeDrag, orthoNodeOps, snapWallTrim, wallEnds, wallRotateSubject, type DrawReason, type TrimDragCtx, type WallEnd } from '../lib/workspace/planDrawBind';
+  import { DRAW_REASON_TEXT, DRAW_THICKNESSES, DRAW_THICKNESS_RANGE, drawWhy, inTrimBand, lastReason, partHit, snapNodeDrag, orthoNodeOps, snapWallTrim, wallEnds, wallRotateSubject, type DrawReason, type TrimDragCtx, type WallEnd } from '../lib/workspace/planDrawBind';
   import { graphCapable } from '../lib/workspace/planGraphOps';
   import { graphFailureText } from '../lib/planGraph/reasons';
   import type { SnapKind, SnapResult } from '../lib/workspace/planSnap';
@@ -158,20 +159,22 @@
     // Hausumrisse auf dem Blatt: liegt der hintere Rampenteil darunter, ist er überbaut
     const houseRings = plan.floor !== 0 ? [] : planHouses.flatMap((b) => { const hf = houseTf(b); return sheetFrame(b, ws.objects).rings.map((r) => r.map(([x, y]) => hf(x, y))); });
     const inSheetRing = (q: [number, number], r: [number, number][]) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i]!, e = r[j]!; if (a[1] > q[1] !== e[1] > q[1] && q[0] < ((e[0] - a[0]) * (q[1] - a[1])) / (e[1] - a[1]) + a[0]) c = !c; } return c; };
+    const houseWorld = plan.floor !== 0 ? [] : planHouses.flatMap((b) => { const hw = worldOfObj(b as never); return sheetFrame(b, ws.objects).rings.map((r) => r.map(([x, y]) => { const v = hw({ x, y }); return [v.x, v.y] as [number, number]; })); });
     const ramps = plan.floor !== 0 ? [] : ws.objects.flatMap((o) => {
       if (o.type !== 'parking') return [];
       const pr = (o as ParkingObject).properties;
       const r = pr.garage?.ramp;
       if (!r || r.length !== 4 || pr.isVisible === false) return [];
-      const w = worldOfObj(o as never);
-      const ring = r.map((q) => { const v = w(q); return tf(v.x, v.y); });
+      const w0 = worldOfObj(o as never);
+      // parallel zur Außenwand des Hauses gedreht wie im EG/UG (alignRampPart, Nutzer 16.12.2026): Garagenkoordinaten → Welt → ausgerichtet
+      const al = alignRampPart({ ramp: r.map((q) => { const v = w0(q); return [v.x, v.y] as [number, number]; }), bend: rampBendOf(pr.garage)?.map((q) => { const v = w0(q); return [v.x, v.y] as [number, number]; }) ?? null }, houseWorld);
+      const ring = al.ramp.map(([x, y]) => tf(x, y));
       const mid = (p: [number, number], q: [number, number]): [number, number] => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
       const top = mid(ring[0]!, ring[1]!), low = mid(ring[2]!, ring[3]!);
       const L = Math.hypot(low[0] - top[0], low[1] - top[1]) || 1;
       const u: [number, number] = [(low[0] - top[0]) / L, (low[1] - top[1]) / L];
       // offen bis zum Deckenbeginn, dahinter unter einem Haus überbaut und gestrichelt (rampCover.ts, Nutzer 13.12.2026)
-      const bw = rampBendOf(pr.garage);
-      const bend = bw ? bw.map((q) => { const v = w(q); return tf(v.x, v.y); }) : null;
+      const bend = al.bend ? al.bend.map(([x, y]) => tf(x, y)) : null;
       const sec = rampSections(ring, 1 / RAMP_SLOPE, Math.max(0, rampCoverFrom() - (bend ? bendLength(bend) : 0)));
       const cm = sec.cut ? mid(sec.cut[0], sec.cut[1]) : null;
       const cl = sec.covered && cm ? mid(cm, mid(sec.covered[2]!, sec.covered[3]!)) : null;
@@ -179,7 +182,7 @@
       const openL = under && sec.cut ? Math.hypot(sec.cut[0][0] - ring[0]![0], sec.cut[0][1] - ring[0]![1]) : L;
       void openL;
       // Mittellinie und Pfeile in Weltkoordinaten (Rechtsverkehr), dann aufs Blatt
-      const mk = rampLaneMarks({ ramp: r.map((q) => { const v = w(q); return [v.x, v.y] as [number, number]; }), bend: bw ? bw.map((q) => { const v = w(q); return [v.x, v.y] as [number, number]; }) : null });
+      const mk = rampLaneMarks(al);
       const toS = (ps: [number, number][]) => ps.map(([x, y]) => tf(x, y));
       const lanes = { centre: toS(mk.centre), twoLane: mk.twoLane, arrows: mk.arrows.map((a) => ({ shaft: toS(a.shaft), head: pathOf(toS(a.head)) })) };
       return [{ bend, outline: bend && !under ? rampOutline(ring, bend) : null, lanes, ring: under ? (sec.open as [number, number][]) : ring, covered: under ? (sec.covered as [number, number][]) : null, cut: under ? (sec.cut as [[number, number], [number, number]]) : null, coverLabel: under ? cl : null, label: under && cm ? mid(top, cm) : mid(top, low) }];
@@ -315,17 +318,14 @@
   const groundPlans = $derived(ground?.plans ?? null);
   /** EG-Plan: Stützen, Achsen und Briefkästen zeichnet das Blatt zusätzlich (wie das EG-Blatt) */
   const groundGp = $derived(ground?.gp ?? null);
-  /** UG: Wände des 1. Obergeschosses gestrichelt einblenden (Nutzer 13.12.2026: „im UG die Obergeschosse gestrichelt einblenden“) */
+  /** UG: Umriss des 1. Obergeschosses gestrichelt einblenden (Nutzer 13.12.2026: „im UG die Obergeschosse gestrichelt einblenden“;
+   * 16.12.2026: nur der Gebäudeumriss, nicht jede Wand) – Höfe bleiben als eigene Ringe */
   let showUpper = $state(true);
   const upperPaths = $derived.by(() => {
     if (!groundLv || !showUpper || !building) return [];
-    const out: string[] = [];
-    for (const p of plansOnFloor(building, 1)) {
-      let dr: ReturnType<typeof drawFromModel> = null;
-      try { dr = drawFromModel(p.variant); } catch { dr = null; }
-      for (const w of dr?.walls ?? []) out.push(w.ring.map((q, i) => { const [X, Y] = rot(q.x, q.y); return `${i ? 'L' : 'M'}${X.toFixed(3)} ${Y.toFixed(3)}`; }).join(' ') + 'Z');
-    }
-    return out;
+    let up: ReturnType<typeof extractFloor> = null;
+    try { up = extractFloor(building, 1); } catch { up = null; }
+    return (up?.outline ?? []).filter((r) => r.length >= 3).map((r) => d(r));
   });
   /** EG: Garagen des 1. UG, deren Rampe sich hier ziehen lässt (Nutzer 13.12.2026: „Sogar die Rampe sollte sich bearbeiten lassen und der
    * UG-Grundriss daraufhin anpassen“) – commitRamp plant das UG neu */
@@ -717,6 +717,8 @@
   }
   // ---- E3: Zeichenwerkzeuge (planDrawMode.svelte.ts), Knotengriffe, Prüfung der Vorschau ----
   const draw = new DrawMode();
+  /** freie Eingabe der Wandstärke gewählt (auch bei einem Wert aus der Liste) */
+  let freeThickness = $state(false);
   /** Grund aus einer Aktion, die gar nicht erst beginnt (z. B. Drehen auf gesperrtem Plan) – bis zur nächsten Auswahl */
   let lockReason = $state<DrawReason | null>(null);
   $effect(() => { void planEditor.selection; untrack(() => (lockReason = null)); });
@@ -3400,6 +3402,8 @@
               <g class="house" role="button" tabindex="0" aria-label={objectLabel(h.b)} onclick={() => openHouse(h.b.id)} onkeydown={(e) => e.key === 'Enter' && openHouse(h.b.id)} onmouseenter={() => (hoverHouse = h.b.id)} onmouseleave={() => hoverHouse === h.b.id && (hoverHouse = null)} onfocus={() => (hoverHouse = h.b.id)} onblur={() => hoverHouse === h.b.id && (hoverHouse = null)}>
                 <!-- Dachaufsicht wie beim gewählten Haus (Nutzer 12.12.2026: „die Dachaufsicht ist nur in der Ansicht des jeweiligen Gebäudes sichtbar“) -->
                 {#each hfp.roofs ?? [] as r, i (i)}<path class="roof-below" d={dTf(r, h.tf)} fill="url(#roof-hatch)" stroke={SK.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke" pointer-events="none"><title>{t('Roof terrace')}</title></path>{/each}
+                <!-- niedrigere Hausteile ohne dieses Geschoss: schlichte Dachaufsicht ohne Kerne (Nutzer 17.12.2026) -->
+                {#each hfp.lowerRoofs ?? [] as r, i (i)}<path class="roof-lower" d={dTf(r.ring, h.tf)} fill={SK.fog10} stroke={SK.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke" pointer-events="none"><title>{t('Roof')} {roman(r.top + 1)}</title></path>{/each}
                 <path d={hfp.outline.map((r) => dTf(r, h.tf)).join(' ')} fill={SK.white} fill-rule="evenodd" stroke={SK.graphite100} stroke-width="1.6" vector-effect="non-scaling-stroke" />
                 {#each hfp.units.filter((u) => !h.done.has(u.blockIndex)) as u, ui (u.key)}
                   <path d={u.rings.map((r) => dTf(r, h.tf)).join(' ')} fill={unitTypeColor(u.type, order)} fill-opacity={unitOp} stroke={SK.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke" />
@@ -3455,8 +3459,9 @@
         {/if}
         <!-- alle Häuser auf derselben Arbeitsfläche (Nutzer 11.12.2026), ein Klick wählt das Haus und dreht das Blatt dazu -->
         {#if plan.floor < 0}{@render ugOthers()}{:else}{@render upperOthers()}{/if}
-        {#if siteLayer}
-          {#each siteLayer.ramps as rm, i (i)}
+        <!-- Rampe der Tiefgarage: unter dem Plan; mit EG-Grundriss darüber, sonst verdecken Wände und Räume sie (Nutzer 16.12.2026) -->
+        {#snippet rampLayer()}
+          {#each siteLayer?.ramps ?? [] as rm, i (i)}
             <g pointer-events="none">
               {#if rm.outline}
                 <!-- Bogen und gerades Stück als eine Fläche, ohne Stoßkante (Nutzer 13.12.2026) -->
@@ -3480,7 +3485,8 @@
               <text x={rm.label[0]} y={rm.label[1]} font-size={fs * 0.6} text-anchor="middle" fill={SK.graphite100} paint-order="stroke" stroke={SK.white} stroke-width={fs * 0.2}>{t('Garage ramp')}</text>
             </g>
           {/each}
-        {/if}
+        {/snippet}
+        {#if siteLayer && !groundGp}{@render rampLayer()}{/if}
         {#if fp && selfMain}
         <!-- Wände weiß mit dunkler Kontur: ein Gebäudeumriss (Höfe als Löcher), Wohnungen mit Kontur darauf (Nutzer 11.11.2026) -->
         <!-- Stufe 5: Graphite-Kante um den Sonnen-/Lärmstreifen, damit er sich von orangen Wohnungen abhebt -->
@@ -3490,6 +3496,12 @@
         {/each}
         <!-- Dachaufsicht des Geschosses darunter (Nutzer 12.12.2026): neben dem zurückgesetzten Geschoss bleibt die Dachterrasse sichtbar -->
         {#each fp.roofs ?? [] as r, i (i)}<path class="roof-below" d={d(r)} fill="url(#roof-hatch)" stroke={SK.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke" pointer-events="none"><title>{t('Roof terrace')}</title></path>{/each}
+        <!-- niedrigere Hausteile ohne dieses Geschoss: schlichte Dachaufsicht ohne Kerne (Nutzer 17.12.2026) -->
+        {#each fp.lowerRoofs ?? [] as r, i (i)}<path class="roof-lower" d={d(r.ring)} fill={SK.fog10} stroke={SK.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke" pointer-events="none"><title>{t('Roof')} {roman(r.top + 1)}</title></path>{/each}
+        {#each (fp.lowerRoofs ?? []).filter((r) => r.label) as r, i (i)}
+          {@const c = rot(...r.label!)}
+          <text class="roof-level" x={c[0]} y={c[1]} font-size={fs * 0.7} text-anchor="middle" fill={SK.graphite75} pointer-events="none">{roman(r.top + 1)}</text>
+        {/each}
         <path d={rp(fp.outline)} fill={SK.white} fill-rule="evenodd" stroke={SK.graphite100} stroke-width="1.6" vector-effect="non-scaling-stroke" />
         {#each zoned as { u, s } (u.key)}
           <g class="unit" class:sel={plan.unitKey === u.key} class:nofit={u.fit && !u.fit.ok} role="button" tabindex="0" aria-label={`${t(u.type)} ${formatNumber(u.nia, 0)} m²${u.fit && !u.fit.ok ? `, ${t('not plannable')}` : ''}`} onclick={() => (plan.unitKey = plan.unitKey === u.key ? null : u.key)} onkeydown={(e) => e.key === 'Enter' && (plan.unitKey = u.key)}>
@@ -3537,6 +3549,7 @@
         {#if detailed.length}
           <g class="detailed-wrap" class:interim={mode === 'interim'}>
             <DetailedPlanLayer items={shown} tf={rot} {fs} {px} ugOuter={!!groundLv} labels={plan.layers.labels} roomColors={plan.layers.roomColors} {order} selectedKey={editing ? null : plan.unitKey} onselect={(k) => (plan.unitKey = k)} edits={editMap} {editing} selectedFp={editing ? (planEditor.selection?.id ?? null) : null} selectedBlock={editing && planEditor.selection ? (sel?.blockIndex ?? -1) : null} selectedLine={editing ? selectedLine : null} {flagged} />
+            {#if siteLayer && groundGp}{@render rampLayer()}{/if}
             {#if upperPaths.length}
               <g class="upper-dashed" pointer-events="none">
                 {#each upperPaths as pd, i (i)}<path d={pd} fill="none" stroke={SK.graphite75} stroke-width="0.7" stroke-dasharray="5 4" vector-effect="non-scaling-stroke" />{/each}
@@ -3653,7 +3666,9 @@
             {@const dt = DRAW_TOOLS.find((x) => x.tool === draw.tool)}
             <span class="wall-label">{dt ? t(dt.label) : ''}</span>
             {#if draw.wallTool}
-              <div class="sel" use:tooltip={t('Wall thickness')}><Select stretch size="small" ariaLabel={t('Wall thickness')} value={String(draw.thickness)} options={DRAW_THICKNESSES.map((th) => ({ value: String(th), label: `${formatNumber(th * 100, th * 100 === Math.round(th * 100) ? 0 : 1)} cm` }))} onchange={(v) => { draw.thickness = Number(v); }} /></div>
+              {@const preset = !freeThickness && DRAW_THICKNESSES.some((th) => Math.abs(th - draw.thickness) < 1e-6)}
+              <div class="sel" use:tooltip={t('Wall thickness')}><Select stretch size="small" ariaLabel={t('Wall thickness')} value={preset ? String(draw.thickness) : 'free'} options={[...DRAW_THICKNESSES.map((th) => ({ value: String(th), label: `${formatNumber(th * 100, th * 100 === Math.round(th * 100) ? 0 : 1)} cm` })), { value: 'free', label: t('Custom') }]} onchange={(v) => { if (v === 'free') freeThickness = true; else { freeThickness = false; draw.thickness = Number(v); } }} /></div>
+              {#if !preset}<span class="thick-free"><NumberStepper size="sm" value={Math.round(draw.thickness * 1000) / 10} min={DRAW_THICKNESS_RANGE.min * 100} max={DRAW_THICKNESS_RANGE.max * 100} step={0.5} decimals={1} label={t('Wall thickness (cm)')} onchange={(n) => { draw.thickness = n / 100; }} /></span>{/if}
               <span use:tooltip={t('Insert a door into the longest new wall')}><Checkbox checked={draw.door} label={t('With door')} onchange={(v) => { draw.door = v; }} /></span>
             {/if}
             {#if draw.wallTool && draw.env && !graphOk(draw.env.blockIndex, draw.env.part)}

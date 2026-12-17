@@ -12,6 +12,9 @@
   import ProgramPanel from './program/ProgramPanel.svelte';
   import StatisticsPanel, { statisticsView } from './panels/StatisticsPanel.svelte';
   import SunShadowPanel from './panels/SunShadowPanel.svelte';
+  import SolarPanel from './panels/SolarPanel.svelte';
+  import { solarFor, solarLand, solarSettingsOf, solarSettingsStore } from '../lib/workspace/solarSettings';
+  import { solarState } from '../lib/workspace/solarState.svelte';
   import RenderPanel from './panels/RenderPanel.svelte';
   import DesignPanel from './panels/DesignPanel.svelte';
   import FloorPlanPanel from './panels/FloorPlanPanel.svelte';
@@ -39,7 +42,7 @@
   let { contextBuildings, onClose, onExport, onReport }: Props = $props();
   const ws = getWorkspace();
 
-  type Sub = 'objects' | 'layers' | 'analysis' | 'program' | 'generator' | 'plans' | 'overview' | 'figures' | 'sun' | 'render';
+  type Sub = 'objects' | 'layers' | 'analysis' | 'program' | 'generator' | 'plans' | 'overview' | 'figures' | 'sun' | 'solar' | 'render';
   /** `step`: Unterreiter, der in einen anderen Schritt wechselt (eingeklappte Grundrisse, Dok. 61 §5.2) */
   type SubTab = { key: Sub; icon: string; label: string; step?: Step };
   const mode = $derived(ws.project?.effectiveMode);
@@ -74,7 +77,9 @@
       // Übersicht des Arbeitsmodus steht seit Dok. 74 Stufe 5 oben in „Kennzahlen“ (kein eigener Reiter mehr)
       { key: 'figures', icon: 'chart', label: t('Key figures') },
       // kurze Namen, damit vier Reiter in die 300 px passen (vorher „KI-R…“ abgeschnitten, Dok. 74 §8)
-      { key: 'sun', icon: 'sun', label: t('Sun') }
+      { key: 'sun', icon: 'sun', label: t('Sun') },
+      // Solar (Dok. 129): Dachflächen, Belegung, Solarpflicht
+      { key: 'solar', icon: 'solar', label: t('Solar') }
     ],
     // Visualisierung als eigenes Werkzeug (11.12.2026, Nutzer: „Auswerten › Bilder zu versteckt“)
     visualize: [{ key: 'render', icon: 'camera', label: t('Visualise') }]
@@ -135,6 +140,15 @@
     return { name: own.length > 1 ? `${own[0].properties.name} +${own.length - 1}` : own[0].properties.name || (ws.project?.name ?? ''), area };
   });
 
+  // Prüfzeile Solarpflicht in den Kennzahlen (nur, wenn im Land eine Pflicht gilt und sie die Gebäude trifft)
+  // Prüfzeile: dieselbe Rechnung wie der Reiter (mit Ertrag und Verschattung, sobald der Reiter sie einmal geholt hat)
+  const solarCheck = $derived.by(() => {
+    if (ws.step !== 'review' || sub !== 'figures') return null;
+    const s = solarSettingsOf($solarSettingsStore, ws.evaluationId);
+    const withYield = !!solarState.yields || !!solarState.shade || solarState.approx;
+    return solarFor(ws.objects, s, solarLand(), withYield ? solarState.kwhOf(s.racking, ws.referencePoint[1]) : undefined).result.duty;
+  });
+
   // Sonnenanalyse läuft nur, solange ihre Seite offen ist (vorher: rechtes Panel „Sonne“)
   $effect(() => {
     if (!(ws.step === 'review' && sub === 'sun')) ws.sun.active = false;
@@ -188,6 +202,16 @@
       </span>
     </div>
   {/if}
+  {#if ws.step === 'review' && sub === 'figures' && solarCheck}
+    <!-- Solarpflicht (Dok. 129 §2): gleiche Rechnung wie der Reiter Solar; Klick öffnet ihn -->
+    <button type="button" class="check-row check-btn" class:bad={!solarCheck.ok} onclick={() => subStore.update((m) => ({ ...m, [subKey]: 'solar' }))}>
+      <span class="check-text">
+        <span class="check-title">{t('Solar obligation')}</span>
+        <span class="check-state">{solarCheck.ok ? t('Met') : t('Not met')}{#if solarCheck.quota}{' · '}{t('{a} of {b} of the roof area', { a: `${formatNumber(Math.round(solarCheck.basisArea ? (solarCheck.achieved / solarCheck.basisArea) * 100 : 0), 0)} %`, b: `${formatNumber(Math.round(solarCheck.share * 100), 0)} %` })}{/if}</span>
+      </span>
+      <Icon name="chevron-right" size={14} />
+    </button>
+  {/if}
 
   <!-- Schritt- oder Reiterwechsel per Zeiger: die Bausteine steigen gestaffelt auf (Briefing 83 §2.6, 02.12.2026) -->
   {#key bodyKey}
@@ -202,6 +226,7 @@
     {:else if sub === 'plans'}<FloorPlanPanel />
     {:else if sub === 'figures'}<StatisticsPanel />
     {:else if sub === 'sun'}<SunShadowPanel {contextBuildings} />
+    {:else if sub === 'solar'}<SolarPanel {contextBuildings} />
     {:else}<RenderPanel />{/if}
   </div>
   {/key}
@@ -233,6 +258,9 @@
     background: var(--white);
     border-right: 1px solid var(--fog);
     color: var(--tinte);
+    /* Grundschrift des Panels (17.12.2026): ohne sie erbten Bausteine ohne eigene Größe 16 px vom Browser (Solar lief über den Rand) */
+    font-size: var(--p-text-ui);
+    line-height: var(--p-zeile-ui);
   }
   .head {
     display: flex;
@@ -288,6 +316,25 @@
     border-bottom: 1px solid var(--fog);
     color: var(--tinte-2);
     flex: none;
+  }
+  .check-btn {
+    width: 100%;
+    text-align: left;
+    background: none;
+    border-left: 0;
+    border-right: 0;
+    border-top: 0;
+    font: inherit;
+    cursor: pointer;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .check-btn:hover {
+      background: var(--hover);
+    }
+  }
+  .check-btn:focus-visible {
+    outline: 2px solid var(--fokus);
+    outline-offset: -2px;
   }
   .check-row::before {
     content: '';

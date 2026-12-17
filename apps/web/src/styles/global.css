@@ -219,6 +219,26 @@ small { font-size: var(--p-schrift-12); line-height: 1rem; }
   color: var(--g-text);
 }
 .hk-tooltip-desc { font-weight: var(--p-gewicht-normal); color: var(--g-text-2); margin-top: 0.2rem; }
+/* Tooltip mit Vorschaubild (Kartenebenen, 17.12.2026): feste Bildgröße, damit die Lage vor dem Laden stimmt;
+   transparente Kartenbilder liegen auf der schlichten Grundkarte des Servers (layerBackdrop.ts), sonst auf Papier */
+.hk-tooltip--bild { width: 260px; padding: 6px 6px 8px; }
+.hk-tooltip--bild .hk-tooltip-title,
+.hk-tooltip--bild .hk-tooltip-desc { padding: 0 4px; }
+.hk-tooltip-bild {
+  position: relative;
+  height: 172px;
+  margin-bottom: 8px;
+  border-radius: calc(var(--r-knopf-s) - 2px);
+  overflow: hidden;
+  background: var(--flaeche-plan);
+}
+.hk-tooltip-bild img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
 
 /* Abgeschnittene Hinweise aufklappen (lib/actions/expandable.ts) */
 .hk-expandable {

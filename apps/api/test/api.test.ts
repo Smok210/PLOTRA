@@ -659,6 +659,24 @@ describe('share links', () => {
 /* ---------------- render / chat / misc ---------------- */
 
 describe('render, chat, misc', () => {
+  it('saved render views: list, save with camera and format, delete; foreign projects and bad poses refused', async () => {
+    const { token } = await loginAs(DEMO_EMAIL);
+    const { projectId } = await demoScenario(token);
+    const pose = { pos: [120, 45, -80], target: [10, 0, -5], fov: 35, format: '16:9' };
+    expect((await request(app).get(`/api/render/views/${projectId}`).set(bearer(token)).expect(200)).body.views).toEqual([]);
+    const saved = await request(app).post(`/api/render/views/${projectId}`).set(bearer(token)).send({ name: ' Ecke Bahnseite ', pose }).expect(200);
+    expect(saved.body.name).toBe('Ecke Bahnseite');
+    expect(saved.body.pose).toEqual(pose);
+    await request(app).post(`/api/render/views/${projectId}`).set(bearer(token)).send({ name: 'x', pose: { ...pose, fov: 500 } }).expect(400);
+    await request(app).post(`/api/render/views/${projectId}`).set(bearer(token)).send({ name: 'x', pose: { ...pose, format: '16:9; drop' } }).expect(400);
+    const list = await request(app).get(`/api/render/views/${projectId}`).set(bearer(token)).expect(200);
+    expect(list.body.views.map((v: { name: string }) => v.name)).toEqual(['Ecke Bahnseite']);
+    const other = await signupAndLogin();
+    await request(app).get(`/api/render/views/${projectId}`).set(bearer(other.token)).expect((r) => expect(r.status).toBeGreaterThanOrEqual(403));
+    await request(app).delete(`/api/render/views/${projectId}/${saved.body._id}`).set(bearer(token)).expect(200);
+    await request(app).delete(`/api/render/views/${projectId}/${saved.body._id}`).set(bearer(token)).expect(404);
+  });
+
   it('render calls Gemini, stores the image and costs 3 credits only on success', async () => {
     const { token } = await loginAs(DEMO_EMAIL);
     const { evaluation } = await demoScenario(token);
@@ -1066,6 +1084,20 @@ describe('render, chat, misc', () => {
       expect(calls[0].body.contents[0].parts[1].imageMetadata).toEqual({ referenceType: 'BASE_IMAGE' });
       expect(await license()).toBe(100 - 9);
 
+      // Umgebung festhalten (Nutzer 16.12.): andere Umgebungsansicht, aber Platte aus r1 – kein Plattenaufruf, Kamera gespeichert
+      calls.length = 0;
+      const cameraPose = { pos: [100, 80, 60], target: [0, 0, 0], fov: 35, format: '4:3' };
+      const otherEnv = img(() => [90, 90, 90]);
+      const locked = await request(app).post('/api/render/image').set(bearer(token)).send({ ...body, environment: otherEnv, plateFrom: r1.body._id, cameraPose }).expect(200);
+      expect(calls).toHaveLength(1);
+      expect(calls[0].body.contents[0].parts[1].imageMetadata).toEqual({ referenceType: 'BASE_IMAGE' });
+      expect(locked.body).toMatchObject({ plateCached: true, plateFrom: r1.body._id, cameraPose });
+      expect(await license()).toBe(100 - 12);
+      // anderes Bildformat passt nicht zur festgehaltenen Platte; unbekanntes Rendering → 404 (nichts abgerechnet)
+      await request(app).post('/api/render/image').set(bearer(token)).send({ ...body, aspectRatio: '9:16', plateFrom: r1.body._id }).expect(400);
+      await request(app).post('/api/render/image').set(bearer(token)).send({ ...body, plateFrom: '6b22f9990000000000000009' }).expect(404);
+      expect(await license()).toBe(100 - 12);
+
       // Fläche anklicken und nachbessern
       const hit = await request(app).post(`/api/render/${r2.body._id}/part`).set(bearer(token)).send({ x: 15 / W, y: 15 / H }).expect(200);
       expect(hit.body.part).toEqual({ building: 1, part: 'walls', material: 'panel:redBrick' });
@@ -1076,11 +1108,25 @@ describe('render, chat, misc', () => {
       expect(calls[0].body.contents[0].parts[0].text).toContain('white mineral render');
       expect(fixed.body).toMatchObject({ fixedFrom: r2.body._id, fix: { part: 'walls', from: 'panel:redBrick', to: 'panel:whiteRender' }, editableParts: true });
       expect(fixed.body.layers).toBeTruthy();
-      expect(await license()).toBe(100 - 9 - 2);
+      expect(await license()).toBe(100 - 12 - 2);
       const again = await request(app).post(`/api/render/${fixed.body._id}/part`).set(bearer(token)).send({ x: 15 / W, y: 15 / H }).expect(200);
       expect(again.body.part.material).toBe('panel:whiteRender');
       await request(app).post(`/api/render/${r2.body._id}/fix`).set(bearer(token)).send({ x: 0.9, y: 0.9, material: 'panel:whiteRender' }).expect(404);
       await request(app).post(`/api/render/${r2.body._id}/fix`).set(bearer(token)).send({ x: 0.5, y: 0.5, material: 'panel:gold' }).expect(400);
+
+      // Grundlage der Platte mit Google 3D (Nutzer 17.12.): Vorgabe = Modell, Scan nur Vorlage; „nah am Scan“ = Scan als Grundlage
+      const scan = img(() => [90, 120, 80]);
+      const modelView = img(() => [200, 200, 200]);
+      const googleBody = { ...body, environment: scan, environmentModel: modelView, googleBackdrop: true };
+      const firstImage = () => calls[0].body.contents[0].parts[1].inlineData.data;
+      calls.length = 0;
+      await request(app).post('/api/render/image').set(bearer(token)).send(googleBody).expect(200);
+      expect(calls[0].body.contents[0].parts[0].text).toMatch(/plain 3D model of a real place[\s\S]*second image is a photogrammetric scan/);
+      expect(firstImage()).toBe(modelView);
+      calls.length = 0;
+      await request(app).post('/api/render/image').set(bearer(token)).send({ ...googleBody, environmentSource: 'scan' }).expect(200);
+      expect(calls[0].body.contents[0].parts[0].text).toMatch(/Redraw it as a new, sharp/);
+      expect(firstImage()).toBe(scan);
     } finally {
       vi.stubGlobal('fetch', realFetch);
       Object.assign(ctx.cfg, prev);

@@ -103,13 +103,13 @@
         ];
       case 'network':
         return [
-          { svg: `<path d="M2 6h16" class="axis" stroke-width="5" marker-end="url(#${uid}-arr-accent-s)"/>`, label: t('Main axis') },
-          { svg: '<path d="M2 6h22" class="axis axis-minor" stroke-width="2.5"/>', label: t('Secondary axis') },
-          { svg: '<circle cx="13" cy="6" r="4.5" class="knot"/>', label: t('Node') },
-          { svg: '<path d="M1 6h24" class="tram"/><circle cx="13" cy="6" r="2.4" class="stop stop-tram"/>', label: t('Tram with stop') },
+          { svg: `<path d="M2 6h16" class="axis" stroke-width="5" marker-end="url(#${uid}-arr-accent-s)"/>`, label: t('Main axis (street)') },
+          { svg: '<path d="M2 6h22" class="axis axis-minor" stroke-width="2.5"/>', label: t('Secondary axis (street)') },
+          { svg: '<path d="M1 6h24" class="tram"/><circle cx="13" cy="6" r="4" class="stop stop-tram"/>', label: t('Tram with stop') },
+          { svg: '<circle cx="13" cy="6" r="2.8" class="stop stop-bus"/>', label: t('Bus stop') },
+          { svg: '<path d="M13 1.5L17.5 6L13 10.5L8.5 6Z" class="knot"/>', label: t('Node (axis crossing)') },
           { svg: '<path d="M1 6h24" class="rail-t"/><path d="M1 6h24" class="rail-l"/>', label: t('Rail') },
           { svg: '<path d="M1 6h24" class="bus"/>', label: t('Bus') },
-          { svg: '<path d="M2 6h18" class="corr" stroke-width="3.5"/>', label: t('Green corridor') },
           { svg: '<path d="M1 6h24" class="barrier"/>', label: t('Barrier') },
           plot
         ];

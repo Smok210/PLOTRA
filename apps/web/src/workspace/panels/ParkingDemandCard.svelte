@@ -146,7 +146,7 @@
       onchange={(v) => pick(String(v ?? ''))}
     />
     {#if !rule && local && !local.obligation}
-      <p class="hint">{local.name}: {local.note ?? t('No obligation to build car parking for dwellings here; the figure is a planning value.')}</p>
+      <p class="hint" use:tooltip={{ text: local.name, description: local.note ?? '' }}>{local.name}: {t('No parking obligation – planning value')}</p>
     {:else if !rule && local}
       <div class="offer">
         <span>{t('At this location: {name}', { name: local.source.title })}</span>
@@ -156,11 +156,7 @@
   {/if}
 
   {#if rule && demand}
-    <p class="src">
-      {#if rule.source.url}<a href={rule.source.url} target="_blank" rel="noreferrer">{rule.source.title}</a>{:else}{rule.source.title}{/if}{#if rule.source.date}, {rule.source.date}{/if}
-      {#if !rule.verified}<span class="tag">{t('not checked against the legal text')}</span>{/if}
-    </p>
-    {#if !rule.obligation && rule.scope !== 'model'}<p class="hint">{t('No obligation to build car parking for dwellings here; the figure is a planning value.')}</p>{/if}
+    {#if !rule.obligation && rule.scope !== 'model'}<p class="hint">{t('No parking obligation – planning value')}</p>{/if}
 
     {#if rule.zones?.length}
       <Select
@@ -225,31 +221,15 @@
     flex-direction: column;
     gap: var(--p-abstand-zeile); /* 02.12.2026: unter Disclosure-Inhalt 16 */
   }
-  .hint,
-  .src {
+  .hint {
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
     line-height: var(--p-zeile-klein);
     margin: 0;
   }
-  .src a {
-    color: inherit;
-    text-decoration: underline;
-  }
   .red small {
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
-  }
-  .tag {
-    display: inline-block;
-    align-self: flex-start;
-    margin-left: 4px;
-    padding: 1px 6px;
-    border: 1px solid var(--linie, currentColor);
-    border-radius: var(--r-marke);
-    font-size: var(--p-schrift-11);
-    color: var(--tinte-2);
-    white-space: nowrap;
   }
   .offer {
     display: flex;
@@ -280,6 +260,12 @@
     justify-content: space-between;
     gap: 8px;
   }
+  .count > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .sum {
     display: flex;
     flex-direction: column;
@@ -291,6 +277,7 @@
   }
   .sum strong {
     font-size: var(--fs-ui);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
 </style>

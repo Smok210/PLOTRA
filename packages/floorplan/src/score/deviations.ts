@@ -15,7 +15,7 @@
  * Pure: room and unit-metric data only (rescore gives the same result).
  */
 import type { Candidate, FreisitzMode, ScoreGroupId, SonderloesungDeviation, SonderloesungInfo, Unit, UnitTypeKey } from '@/model';
-import { ASPECT_DEVIATION_PREFIX, isCirculationRoom, UNIT_NET_TARGET_M2 } from '@/core';
+import { ASPECT_DEVIATION_PREFIX, isCirculationRoom, UNIT_NET_TARGET_M2, ZIMMER_FREE_M2 } from '@/core';
 import { bboxOf, fluchtNearMisses, partyWallLines } from '@/geom';
 import { isAllThrough } from './policy';
 
@@ -115,7 +115,8 @@ function unitDeviations(u: Unit, requested: ReadonlySet<UnitTypeKey>, freisitz?:
   }
   const sl = max('SCHLAFEN');
   const zi = max('ZIMMER');
-  if (sl > 0 && zi > sl + HIER_TOL) {
+  // Nutzer 17.12.2026: Zimmer bis ZIMMER_FREE_M2 (16,7 m²) sind keine Hierarchieabweichung, auch neben einem kleineren Schlafraum
+  if (sl > 0 && zi > sl + HIER_TOL && zi > ZIMMER_FREE_M2) {
     add({ ruleId: 'ENTWURF-HIERARCHIE', klasse: 'entwurf', measured: r2(zi), target: r2(sl), unit: 'm²', delta: rel(zi, sl), begruendung_de: `Zimmer ${fmt(zi)} m² größer als das Elternschlafzimmer ${fmt(sl)} m²` });
   }
   if (dayArea > 0 && Math.max(sl, zi) > dayArea + HIER_TOL) {

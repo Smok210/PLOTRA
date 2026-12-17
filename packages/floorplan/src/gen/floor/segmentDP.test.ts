@@ -185,3 +185,17 @@ describe('Phase C: net-area bands of the Segment-DP', () => {
     expect(any4).toBe(true);
   });
 });
+
+describe('fewestRects (Staffelecke 17.12.2026: L-Wohnung aus drei Kacheln)', () => {
+  it('ein L aus drei Kacheln sind zwei Rechtecke', async () => {
+    const { fewestRects } = await import('./segmentDP');
+    const r = fewestRects([
+      { x0: 4125, y0: 10500, x1: 16375, y1: 14000 },
+      { x0: 125, y0: 4250, x1: 4125, y1: 14000 },
+      { x0: 4125, y0: 4250, x1: 9625, y1: 10500 },
+    ]);
+    expect(r).toHaveLength(2);
+    const area = r.reduce((s, q) => s + (q.x1 - q.x0) * (q.y1 - q.y0), 0);
+    expect(area).toBe(12250 * 3500 + 4000 * 9750 + 5500 * 6250);
+  });
+});

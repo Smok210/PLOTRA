@@ -129,7 +129,7 @@
   }
   .row {
     display: grid;
-    grid-template-columns: 14px 4.6rem 1fr 3.4rem;
+    grid-template-columns: 14px 4.6rem minmax(0, 1fr) 3.4rem;
     align-items: center;
     gap: 8px;
     color: var(--tinte);

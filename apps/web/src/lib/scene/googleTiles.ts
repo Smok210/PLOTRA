@@ -59,6 +59,13 @@ const clipUniforms = {
 };
 const CLIPPED = Symbol('plotraClip');
 
+/** Ausschnitt der Kacheln (Abriss, Grundstück, Ausblendflächen) auch auf ein Ersatzmaterial übertragen – sonst verdecken
+ * abgerissene Gebäude des Google-Meshes in Karten-Durchgängen (Bauteil-, Geschoss-, Baumkarte), die die Materialien tauschen */
+export function clipLikeTiles<T extends THREE.Material>(m: T): T {
+  patchMaterial(m);
+  return m;
+}
+
 function patchMaterial(m: THREE.Material) {
   const mm = m as THREE.Material & { [CLIPPED]?: boolean };
   if (mm[CLIPPED]) return;

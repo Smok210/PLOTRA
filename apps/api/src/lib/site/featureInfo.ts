@@ -21,6 +21,8 @@ export interface FeatureInfoQuery {
   /** halbe Kantenlänge des Abfrageausschnitts (m) */
   halfM?: number;
   featureCount?: number;
+  /** FORMAT des eingebetteten GetMap-Teils; manche Dienste (LGLN Niedersachsen/Bremen) verlangen ihn */
+  mapFormat?: string;
 }
 
 export function featureInfoUrl(q: FeatureInfoQuery): string {
@@ -43,6 +45,7 @@ export function featureInfoUrl(q: FeatureInfoQuery): string {
     [v === '1.3.0' ? 'J' : 'Y']: '5',
     INFO_FORMAT: q.format,
     FEATURE_COUNT: String(q.featureCount ?? 5),
+    ...(q.mapFormat ? { FORMAT: q.mapFormat } : {}),
   });
   return `${q.base}${q.base.includes('?') ? '&' : '?'}${p.toString()}`;
 }
@@ -125,11 +128,11 @@ export function parseGeobak(text: string): InfoFeature[] | null {
  * (gml:*) bleibt weg. Eine leere FeatureCollection ist eine gültige leere Antwort.
  */
 export function parseGml(text: string): InfoFeature[] | null {
-  if (!/<(?:[\w-]+:)?FeatureCollection[\s>]/.test(text)) return null;
+  if (!/<(?:[\w.-]+:)?FeatureCollection[\s>]/.test(text)) return null;
   const out: InfoFeature[] = [];
-  for (const fm of text.matchAll(/<(?:[\w-]+:)?featureMembers?>([\s\S]*?)<\/(?:[\w-]+:)?featureMembers?>/g)) {
+  for (const fm of text.matchAll(/<(?:[\w.-]+:)?featureMembers?>([\s\S]*?)<\/(?:[\w.-]+:)?featureMembers?>/g)) {
     const props: Record<string, string> = {};
-    for (const m of fm[1]!.matchAll(/<(?!gml:)(?:[\w-]+:)?([\w.-]+)(?:\s[^>]*)?>([^<>]{1,400})<\/(?:[\w-]+:)?\1>/g)) {
+    for (const m of fm[1]!.matchAll(/<(?!gml:)(?:[\w.-]+:)?([\w-]+)(?:\s[^>]*)?>([^<>]{1,400})<\/(?:[\w.-]+:)?\1>/g)) {
       const v = decodeXml(m[2]!).trim();
       if (v) props[m[1]!] = v;
     }

@@ -37,8 +37,9 @@ import type { BlockEnvironment, EnvDeps, EnvQuery, EnvSource, FacadeSegment, Fac
  *     detail.din, Orientierungswerte als „nicht nach DIN 4109“ gekennzeichnet (Prüfung 16.11.2026);
  * 3 = nichts kartiert bei beantworteter Abfrage → Kartenwert „unter der Kartierungsschwelle“ (Klasse ruhig) statt der Annahme
  *     „Straße laut“; Ballungsraum-Abfrage (Ebene 2200) für den Hinweistext; Stand der Karte in `noise` (Nutzer 17.11.2026)
+ * 4 = Klasse auch aus dem Feld `category` (der Dienst liefert `Lärmpegelklasse` nicht mehr; vorher kam jede Seite als „nicht kartiert“ an)
  */
-export const NOISE_REVISION = 3;
+export const NOISE_REVISION = 4;
 
 export const UBA_NOISE_WMS = 'https://datahub.uba.de/server/services/VeLa/LK/MapServer/WMSServer';
 /** ArcGIS-REST-Zugang desselben Dienstes (identify mit Liniengeometrie) */
@@ -193,6 +194,15 @@ export function parseNoiseClass(s: unknown): ParsedClass | null {
   return null;
 }
 
+/**
+ * Lärmpegelklasse eines Merkmals: früher Feld `Lärmpegelklasse`, seit Dezember 2026 liefert der UBA-Dienst sie als `category`
+ * (Prüfung 17.12.2026, Dresden Leipziger Straße: alle Fassaden kamen als „nicht kartiert“ an, obwohl die Karte 60–74 dB zeigte).
+ */
+export function classOfFeature(f: WmsFeature): ParsedClass | null {
+  const p = f.properties;
+  return parseNoiseClass(p['Lärmpegelklasse']) ?? parseNoiseClass(p['category']) ?? parseNoiseClass(p['Laermpegelklasse']) ?? parseNoiseClass(p['CATEGORY']);
+}
+
 /** Quelle und Größe eines Merkmals: aus layerName (LK_BLR_road_Den …), sonst aus `source` und der Klasse. */
 export function featureSource(f: WmsFeature, layerIds: readonly string[] = []): { source: NoiseSource; metric: NoiseMetric } | null {
   const m = /_(road|rail|air|ind|industry)_(Den|Night)$/i.exec(f.layer);
@@ -202,7 +212,7 @@ export function featureSource(f: WmsFeature, layerIds: readonly string[] = []): 
   }
   const byId = LAYER_BY_ID[f.layer];
   if (byId) return byId;
-  const cls = parseNoiseClass(f.properties['Lärmpegelklasse']);
+  const cls = classOfFeature(f);
   const src = String(f.properties['source'] ?? '').toLowerCase();
   const source: NoiseSource | null = src.includes('road') ? 'road' : src.includes('rail') ? 'rail' : src.includes('air') ? 'air' : src.includes('ind') ? 'industry' : null;
   if (cls && source) return { source, metric: cls.metric };
@@ -216,7 +226,7 @@ export type SourceLevels = Partial<Record<NoiseSource, Partial<Record<NoiseMetri
 export function levelsOfFeatures(fs: readonly WmsFeature[], layerIds: readonly string[] = []): SourceLevels {
   const out: SourceLevels = {};
   for (const f of fs) {
-    const cls = parseNoiseClass(f.properties['Lärmpegelklasse']);
+    const cls = classOfFeature(f);
     const sm = featureSource(f, layerIds);
     if (!cls || !sm || cls.metric !== sm.metric) continue;
     const cur = (out[sm.source] ??= {});

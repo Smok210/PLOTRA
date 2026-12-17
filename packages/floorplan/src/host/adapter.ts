@@ -6,9 +6,10 @@
  * Der Umriss wird in diesem Rahmen achsparallel aufgebaut, auf das 125-mm-Raster gerundet und an (0, 0) verschoben.
  * `BlockFrame` bildet Generator-Koordinaten (Plan, mm) zurück auf gebäudelokale Meter ab.
  */
+import { teilungWithRectFields } from './fieldRects';
 import { validCustomPatterns } from './customPatterns';
 import { UPGRADE_PATTERNS } from './upgradePatterns';
-import { MAX_SKEW_DEG, rectifyBends, rectifyTeilung, skewRoomMinScale, type SkewBend } from './skew';
+import { MAX_SKEW_DEG, rectifyBends, rectifyStaffel, rectifyTeilung, skewRoomMinScale, type SkewBend } from './skew';
 import type { FacadeNoiseInput, FacadeNoiseLevel, FacadeSunInput, FacadeSunLevel, SiteHazardsInput, FacadeTag, NoiseClass, FacadeTagInput, FundingId, GenInput, MixTarget, PartyWallSpanInput, Polygon, RoomType, RulesJson, ScoreTermId, SkewJointInput, StateId, UnitTypeKey, Vec2 } from '@/model';
 import { AXIS_GRID_MM, GRID_MM, LEARNED_ROOM_SCALE_MAX, LEARNED_ROOM_SCALE_MIN, MODEL_SCHEMA_VERSION } from '@/model';
 import { resolveWeights, SCORE_TERM_IDS } from '@/score';
@@ -90,6 +91,8 @@ export interface BlockGeometry {
     outline?: PtM[];
     /** Kanten von `outline`, die an einen anderen Abschnitt stoßen (Trennwand, keine Fenster) */
     party?: number[];
+    /** aus der schiefen Ecke in die rechtwinklige Fassung gedreht (staffelSkewInput): Felder an den Umriss rücken */
+    rectified?: true;
   };
   /**
    * Gesetzt von splitObliqueCorners an jedem Teilstück eines Blocks MIT Teilung (auch wenn das Stück weder Kern noch
@@ -642,9 +645,82 @@ export function blockToGenInput(blockIn: BlockGeometry, project: ProjectSettings
     const outCores = block.staffel.cores.filter((c) => !tc.length || tc.some((q) => len(sub(q, cen(c))) < 0.05));
     const r = staffelOutline(input, outCores, frame, block.staffel.outline, block.staffel.party);
     if (!r) return { ok: false, reason_de: 'Staffelgeschoss: Umriss und Treppenkern lassen sich nicht vereinigen' };
+    if (block.staffel.rectified && input.anchoredDivision) snapStaffelFields(input.anchoredDivision.fields, r, (input.fixedCores ?? []).map((c) => c.polygon.outer));
     return { ok: true, input, frame, outlineM: r.map((p) => planToBuilding(p, frame)), approximated: oblique };
   }
   return { ok: true, input, frame, outlineM: outer.map((p) => planToBuilding(p, frame)), approximated: oblique };
+}
+
+/**
+ * Felder eines gedrehten Staffelgeschosses (schiefe Ecke) an das Raster der rechtwinkligen Fassung: die Engine schnitt sie in der
+ * schiefen Fassung zu (Vierecke an der Gehrung, Enden vor der schrägen Stirn) – gedreht bleiben schräge Kanten und Lücken bis 0,5 m,
+ * an denen kein Grundgerüst die Teilung trägt (ANCHOR-INCOMPATIBLE). Je Feldrechteck: Hüllrechteck; jede Seite auf die nächste
+ * Achse der Nachbarn (Felder, Kerne, Wandachse des Umrisses) bis 0,3 m; danach freie Seiten bis 0,8 m an die Wandachse des Umrisses.
+ */
+export function snapStaffelFields(fields: { rect: { outer: Vec2[] }; rects?: { outer: Vec2[] }[] }[], ring: readonly Vec2[], cores: readonly (readonly Vec2[])[]): void {
+  const INSET = 125;
+  const box = (pts: readonly Vec2[]) => ({ x0: Math.min(...pts.map((p) => p.x)), x1: Math.max(...pts.map((p) => p.x)), y0: Math.min(...pts.map((p) => p.y)), y1: Math.max(...pts.map((p) => p.y)) });
+  type B = ReturnType<typeof box>;
+  const tiles = (f: (typeof fields)[number]) => f.rects ?? [f.rect];
+  const all: B[][] = fields.map((f) => tiles(f).map((r) => box(r.outer)));
+  const coreB = cores.map(box);
+  const ob = box(ring);
+  // Wandachsen des Umrisses: senkrechte/waagrechte Kanten, um INSET nach innen
+  const edgesX: { c: number; lo: number; hi: number; inward: 1 | -1 }[] = [];
+  const edgesY: { c: number; lo: number; hi: number; inward: 1 | -1 }[] = [];
+  let area2 = 0;
+  for (let i = 0; i < ring.length; i++) { const a = ring[i]!, b = ring[(i + 1) % ring.length]!; area2 += a.x * b.y - b.x * a.y; }
+  const ccw = area2 > 0;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i]!, b = ring[(i + 1) % ring.length]!;
+    // Innen liegt links der Kante (gegen den Uhrzeigersinn)
+    if (a.x === b.x) edgesX.push({ c: a.x, lo: Math.min(a.y, b.y), hi: Math.max(a.y, b.y), inward: (b.y > a.y) === ccw ? -1 : 1 });
+    else if (a.y === b.y) edgesY.push({ c: a.y, lo: Math.min(a.x, b.x), hi: Math.max(a.x, b.x), inward: (b.x > a.x) === ccw ? 1 : -1 });
+  }
+  const xs = new Set<number>(), ys = new Set<number>();
+  for (const e of edgesX) xs.add(e.c + e.inward * INSET);
+  for (const e of edgesY) ys.add(e.c + e.inward * INSET);
+  for (const c of coreB) { xs.add(c.x0); xs.add(c.x1); ys.add(c.y0); ys.add(c.y1); }
+  const snap = (v: number, set: Set<number>, own: number[]) => {
+    let best = v, bd = 301;
+    for (const c of set) if (!own.includes(c) && Math.abs(c - v) < bd) { bd = Math.abs(c - v); best = c; }
+    return best;
+  };
+  // Achsen der übrigen Felder (genau rechteckige zuerst – sie sind schon im Raster)
+  all.forEach((rs, fi) => rs.forEach((b, ri) => {
+    const exact = tiles(fields[fi]!)[ri]!.outer.every((p) => (p.x === b.x0 || p.x === b.x1) && (p.y === b.y0 || p.y === b.y1));
+    if (exact) { xs.add(b.x0); xs.add(b.x1); ys.add(b.y0); ys.add(b.y1); }
+  }));
+  for (const rs of all) for (const b of rs) {
+    const own = { x: [] as number[], y: [] as number[] };
+    b.x0 = snap(b.x0, xs, own.x); b.x1 = snap(b.x1, xs, own.x); b.y0 = snap(b.y0, ys, own.y); b.y1 = snap(b.y1, ys, own.y);
+  }
+  const free = (q: B, self: B) => q.x1 > q.x0 && q.y1 > q.y0 && ![...all.flat(), ...coreB].some((o) => o !== self && Math.min(o.x1, q.x1) - Math.max(o.x0, q.x0) > 1 && Math.min(o.y1, q.y1) - Math.max(o.y0, q.y0) > 1);
+  for (const rs of all) for (const b of rs) {
+    for (const e of edgesX) {
+      const t = e.c + e.inward * INSET;
+      if (Math.min(e.hi, b.y1) - Math.max(e.lo, b.y0) < (b.y1 - b.y0) * 0.5) continue;
+      if (e.inward === -1 && t > b.x1 && t - b.x1 <= 800 && free({ ...b, x0: b.x1, x1: t }, b)) b.x1 = t;
+      if (e.inward === 1 && t < b.x0 && b.x0 - t <= 800 && free({ ...b, x0: t, x1: b.x0 }, b)) b.x0 = t;
+    }
+    for (const e of edgesY) {
+      const t = e.c + e.inward * INSET;
+      if (Math.min(e.hi, b.x1) - Math.max(e.lo, b.x0) < (b.x1 - b.x0) * 0.5) continue;
+      if (e.inward === -1 && t > b.y1 && t - b.y1 <= 800 && free({ ...b, y0: b.y1, y1: t }, b)) b.y1 = t;
+      if (e.inward === 1 && t < b.y0 && b.y0 - t <= 800 && free({ ...b, y0: t, y1: b.y0 }, b)) b.y0 = t;
+    }
+    void ob;
+  }
+  fields.forEach((f, fi) => {
+    tiles(f).forEach((r, ri) => {
+      const b = all[fi]![ri]!;
+      r.outer = [{ x: b.x0, y: b.y0 }, { x: b.x1, y: b.y0 }, { x: b.x1, y: b.y1 }, { x: b.x0, y: b.y1 }];
+    });
+    if (f.rects) {
+      const bb = box(f.rects.flatMap((r) => r.outer));
+      f.rect = { outer: [{ x: bb.x0, y: bb.y0 }, { x: bb.x1, y: bb.y0 }, { x: bb.x1, y: bb.y1 }, { x: bb.x0, y: bb.y1 }] };
+    }
+  });
 }
 
 /**
@@ -906,7 +982,8 @@ export function blocksOfBuilding(b: EngineBuildingLike): BlockGeometry[] {
     ...sideSunOf(bl.sideSun),
     ...hazardsOf(b.environment?.hazards, i),
     buildingRotationDeg: b.transformation?.rotation ?? 0,
-    ...(bl.teilung ? { teilung: bl.teilung } : {}),
+    // Feldstücke als Rechtecke (Editor „Wohnung teilen“ schrieb Vielecke, fieldRects.ts)
+    ...(bl.teilung ? { teilung: teilungWithRectFields(bl.teilung) } : {}),
     // Staffelgeschoss (Dok. 118, Engine staffelPlanBuilding): herausragende Kerne
     ...(bl.staffelCores || bl.staffelOutline?.length
       ? {
@@ -1329,9 +1406,34 @@ export function skewJointsOf(bends: readonly SkewBend[], frame: BlockFrame): Ske
  * (`placeDTO(dto, frame, skew)`); die Übergangswohnung des zweiten Schenkels wird zum Trapez. Liegt ein Knick darüber,
  * wird wie bisher geteilt (siehe splitObliqueCorners).
  */
+/** Vieleck-Staffelgeschoss an einer schiefen Ecke: rechtwinklige Fassung mit Knickdaten zum Zurückdrehen (null: nicht schief / nicht planbar) */
+function staffelSkewInput(block: BlockGeometry, project: ProjectSettings): Extract<ReturnType<typeof blockToGenInputs>, { ok: true }> | null {
+  const r = rectifyBends(block);
+  if (!r?.bends.length) return null;
+  const st = rectifyStaffel(block, r.bends);
+  if (!st) return null;
+  const { turnedCores, ...stGeom } = st;
+  const rect: BlockGeometry = { ...r.block, ...stGeom, ...(block.teilung ? { teilung: rectifyTeilung(block.teilung, block, r.bends) } : {}) };
+  const a = blockToGenInput(rect, project);
+  if (!a.ok) return null;
+  const i = a.input;
+  const profile: Record<string, unknown> = { state: i.state, funding: i.funding, mode: i.mode };
+  for (const k of ['municipality', 'projectOverrides', 'overrideJustifications', 'ruleOverrides', 'deviations', 'learnedRoomScale'] as const) if (i[k] !== undefined) profile[k] = i[k];
+  // zurückgedrehte Ecke: Kern an die Fassadeninnenkante wie im Regelgeschoss (Nutzer 12.12.2026)
+  const { coreFacadeFlush: flush, ...plain } = i;
+  const input = flush && process.env['SKEW_CORE_INNER'] !== '0' && project.skewCoreInner !== false ? { ...plain, coreInnerFlush: true } : i;
+  // Kerne von unten (Nutzer 17.12.2026: Treppen in allen Geschossen exakt gleich): Zurückdrehen als genaue Umkehrung von rectifyStaffel
+  const exact = (i: number) => (block.fixedCoreLayouts?.length ? { coreExact: true as const, turnedCores: turnedCores[i] ?? [] } : {});
+  return { ok: true, parts: [{ ...a, input, skew: r.bends.map((b, bi) => ({ ...b, profile, ...exact(bi), ...(block.teilung?.user ? { userTeilung: true as const } : {}) })) }], split: false, skewed: true };
+}
+
 export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings): { ok: true; parts: (Extract<AdapterResult, { ok: true }> & { skew?: SkewBend[] })[]; split: boolean; skewed?: boolean; /** schiefe Ecke mit Lärmangaben: ohne Grundriss mit skewNoise false erneut rechnen */ quietRetry?: true; /** spitzes Gelenk mit Reserve geplant (skewRoomMinScale); Rückfall ohne Reserve möglich */ reserved?: boolean } | { ok: false; reason_de: string } {
   // Vieleck-Staffelgeschoss (Dok. 118): ein Lauf über den ganzen Umriss, ohne Teilen an Ecken und ohne Knotenmodule
   if (block.staffel?.outline) {
+    // schiefe Ecke (Nutzer 17.12.2026): wie das Regelgeschoss rechtwinklig planen und zurückdrehen – sonst bekam der Generator ein
+    // Vieleck mit schrägen Kanten, fand kein Grundgerüst (A-10, ANCHOR-INCOMPATIBLE) und die Ecke blieb schematisch
+    const sk = project.splitCorners !== 'all' && process.env['STAFFEL_SKEW'] !== '0' ? staffelSkewInput(block, project) : null;
+    if (sk) return sk;
     const a = blockToGenInput(block, project);
     return a.ok ? { ok: true, parts: [a], split: false } : a;
   }

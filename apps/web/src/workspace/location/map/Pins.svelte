@@ -37,7 +37,8 @@
     dots?: PinItem[];
     selected?: string | null;
     interactive?: boolean;
-    onselect?: (id: string) => void;
+    /** Auswahl; `at` = Bildschirmpunkt des Klicks (für Karten wie die Haltestellen-Abfahrten) */
+    onselect?: (id: string, at?: { x: number; y: number }) => void;
     onhover?: (p: PinItem | null) => void;
   } = $props();
 
@@ -47,7 +48,8 @@
   function key(e: KeyboardEvent, p: MapPoi) {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      onselect?.(p.id);
+      const r = (e.currentTarget as Element).getBoundingClientRect();
+      onselect?.(p.id, { x: r.x + r.width / 2, y: r.y + r.height / 2 });
     }
   }
 </script>
@@ -60,7 +62,7 @@
         class="pin-dot-g {GROUP_CLASS[d.poi.group]}"
         onclick={(e) => {
           e.stopPropagation();
-          onselect?.(d.poi.id);
+          onselect?.(d.poi.id, { x: e.clientX, y: e.clientY });
         }}
         onpointerdown={(e) => e.stopPropagation()}
         onpointerenter={() => onhover?.(d)}
@@ -93,7 +95,7 @@
         aria-pressed={selected === it.poi.id}
         onclick={(e) => {
           e.stopPropagation();
-          onselect?.(it.poi.id);
+          onselect?.(it.poi.id, { x: e.clientX, y: e.clientY });
         }}
         onpointerdown={(e) => e.stopPropagation()}
         onkeydown={(e) => key(e, it.poi)}

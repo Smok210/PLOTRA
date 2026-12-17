@@ -758,7 +758,10 @@ const FIELD_SNAP_MM = 650;
  */
 const USER_CORE_SNAP_MM = 350;
 /** größte Überlappung zweier Feldkacheln (Bounding-Boxen schräg geschnittener Felder), die zugeschnitten statt abgelehnt wird */
-const FIELD_OVERLAP_TOL_MM = 300;
+// 500 statt 300 (Prüfung 17.12.2026, Dresden Leipziger Straße): eine im Editor geteilte Eckwohnung rastete am Kern auf 10,50 m, das
+// Nachbarstück blieb auf 10,875 m – 375 mm Überlappung, „Felder überlappen sich“. Unter einem Achsraster (625 mm) ist das ein
+// Rasterversatz derselben Trennwand, keine echte Überlappung.
+const FIELD_OVERLAP_TOL_MM = 500;
 /** kleinste Kante einer Feldkachel nach dem Zuschnitt am Kern */
 const FIELD_MIN_PIECE_MM = 625;
 /** Mindestanteil der Armfläche, den Felder und Kerne zusammen belegen müssen */
@@ -778,6 +781,42 @@ function rectMinus(r: Rect, c: Rect): Rect[] {
   if (ix1 < r.x1) out.push({ x0: ix1, y0: iy0, x1: r.x1, y1: iy1 });
   return out;
 }
+
+/**
+ * Zerlegt die Vereinigung sich nicht überlappender Rechtecke in Streifen (waagrecht oder senkrecht geschnitten, die kleinere
+ * Zerlegung gewinnt): an jeder Kante wird geschnitten, je Streifen fortlaufende Spannen gebildet, gleiche Spannen benachbarter
+ * Streifen verschmolzen.
+ */
+export function fewestRects(rs: readonly Rect[]): Rect[] {
+  const slabs = (rects: readonly Rect[], swap: boolean): Rect[] => {
+    const T = (r: Rect): Rect => (swap ? { x0: r.y0, y0: r.x0, x1: r.y1, y1: r.x1 } : r);
+    const src = rects.map(T);
+    const ys = [...new Set(src.flatMap((r) => [r.y0, r.y1]))].sort((a, b) => a - b);
+    const out: Rect[] = [];
+    for (let k = 0; k + 1 < ys.length; k++) {
+      const y0 = ys[k] as number, y1 = ys[k + 1] as number;
+      const iv = src.filter((r) => r.y0 <= y0 && r.y1 >= y1).map((r) => [r.x0, r.x1] as [number, number]).sort((a, b) => a[0] - b[0]);
+      const spans: [number, number][] = [];
+      for (const [a, b] of iv) {
+        const last = spans[spans.length - 1];
+        if (last && a <= last[1]) last[1] = Math.max(last[1], b);
+        else spans.push([a, b]);
+      }
+      for (const [a, b] of spans) {
+        const prev = out.find((r) => r.y1 === y0 && r.x0 === a && r.x1 === b);
+        if (prev) prev.y1 = y1;
+        else out.push({ x0: a, y0, x1: b, y1 });
+      }
+    }
+    return out.map(T);
+  };
+  const h = slabs(rs, false);
+  const v = slabs(rs, true);
+  return v.length < h.length ? v : h;
+}
+
+/** Streifen zwischen Kern und Fassade (Staffelecke): Kachel bis zu dieser Tiefe (mm) */
+const CORE_STRIP_MAX_MM = 4500;
 
 /** Fasst Rechtecke zusammen, die gemeinsam wieder ein Rechteck bilden (gleiche Spanne, gemeinsame Kante). */
 function mergeRects(rs: Rect[]): Rect[] {
@@ -923,6 +962,9 @@ export function partitionFromFields(sk: Skeleton, plate: PlateContext, P: Profil
     rects = rects.reduce<Rect[]>((acc, r) => [...acc, ...acc.reduce<Rect[]>((rest, a) => rest.flatMap((q) => rectMinus(q, a)), [r])], []);
     rects = mergeRects(rects).filter((r) => r.x1 - r.x0 >= FIELD_MIN_PIECE_MM && r.y1 - r.y0 >= FIELD_MIN_PIECE_MM);
     if (!rects.length) return fail(`Feld ${i + 1} liegt vollständig im Kern`);
+    // L-Wohnung aus drei Kacheln (Staffelecke, Nutzer 17.12.2026: Engine-Teilung um den Eckkern): dieselbe Fläche in Streifen neu
+    // zerlegen – ein L sind immer zwei Rechtecke, egal wie die Engine es gekachelt hat
+    if (rects.length > 2) rects = fewestRects(rects).filter((r) => r.x1 - r.x0 >= FIELD_MIN_PIECE_MM && r.y1 - r.y0 >= FIELD_MIN_PIECE_MM);
     if (rects.length > 2) return fail(`Feld ${i + 1} zerfällt in ${rects.length} Rechtecke`);
     const sorted = sortRects(rects);
     const bbox = bboxOf(sorted);
@@ -988,7 +1030,13 @@ export function partitionFromFields(sk: Skeleton, plate: PlateContext, P: Profil
     // Laubengang: die Wohnung liegt zwischen Galerie und Gartenfassade wie im freien Laubengang-Slot ('dual', auch mit der Kerbe
     // hinter dem Kern und am Giebel); Eingang von der Galerie (der Galeriestreifen ist keine Fassade der Wohnung)
     const kind: SlotKind = gallerySkeleton ? 'dual' : b.rects.length === 2 ? 'L' : facadeSides.length >= 3 ? 'head' : facadeSides.length === 2 ? (opposite ? 'dual' : 'corner') : 'single';
-    const e = entryContact(b.rects, layout.circulation, { kind: gallerySkeleton ? 'GALLERY' : mittelgang ? 'CORRIDOR' : 'LANDING', minLen: layout.entryMin });
+    const pref = { kind: (gallerySkeleton ? 'GALLERY' : mittelgang ? 'CORRIDOR' : 'LANDING') as 'GALLERY' | 'CORRIDOR' | 'LANDING', minLen: layout.entryMin };
+    // Staffelecke (Nutzerskizze 17.12.2026): im flachen Streifen vor dem Kern liegt ein Zimmer – der Eingang liegt an der Flanke des
+    // Podests im tiefen Teil der L-Wohnung, auch wenn die Kante am Streifen länger ist
+    const thin = (r: Rect) => Math.min(r.x1 - r.x0, r.y1 - r.y0) <= CORE_STRIP_MAX_MM;
+    const deepIdx = b.rects.length === 2 && thin(b.rects[0]!) !== thin(b.rects[1]!) ? (thin(b.rects[0]!) ? 1 : 0) : -1;
+    const deep = deepIdx >= 0 ? entryContact([b.rects[deepIdx]!], layout.circulation, pref) : null;
+    const e = deep && deep.len >= layout.entryMin && deep.circ.kind === pref.kind ? { ...deep, rectIndex: deepIdx } : entryContact(b.rects, layout.circulation, pref);
     if (!e || e.len < layout.entryMin) return fail(`Feld ${i + 1} (${b.type}) ohne Eingang am ${gallerySkeleton ? 'Laubengang' : mittelgang ? 'Flur' : 'Podest'}`);
     const side = sideOfSegment(b.rects[e.rectIndex] as Rect, e.seg);
     const iv = segInterval(e.seg);

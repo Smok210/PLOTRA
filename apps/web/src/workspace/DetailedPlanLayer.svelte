@@ -14,6 +14,7 @@
   // Detaillierter Grundriss (Ergebnis des Grundrissgenerators auf dem Server) im Plan-Blatt.
   // Koordinaten: gebäudelokale Meter; `tf` bildet sie auf das (gedrehte) Blatt ab, wie im übrigen PlanSheet.
   import { formatNumber } from '../lib/util/math';
+  import { labelPoint } from '../lib/workspace/floorPlan';
   import { roomLabelBaselines, roomLabelLayout } from '../lib/workspace/planRoomLabel';
   import { unitTypeColor } from '../lib/scene/SceneView';
   import { roomFill } from '../lib/workspace/roomColors';
@@ -76,7 +77,17 @@
       const f = p.x * q.y - q.x * p.y;
       a += f; cx += (p.x + q.x) * f; cy += (p.y + q.y) * f;
     }
-    return a ? tf(cx / (3 * a), cy / (3 * a)) : P(ring[0]);
+    if (!a) return P(ring[0]);
+    const x = cx / (3 * a), y = cy / (3 * a);
+    // L-förmige Räume: liegt der Schwerpunkt außerhalb (z. B. auf dem Kern), in die Fläche ziehen (Nutzer 16.12.2026)
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const u = ring[i], v = ring[j];
+      if (u.y > y !== v.y > y && x < ((v.x - u.x) * (y - u.y)) / (v.y - u.y) + u.x) inside = !inside;
+    }
+    if (inside) return tf(x, y);
+    const [lx, ly] = labelPoint(ring.map((q) => [q.x, q.y] as [number, number]));
+    return tf(lx, ly);
   };
   const span = (ring: PtM[]): [number, number] => {
     const pts = ring.map(P);
@@ -288,7 +299,7 @@
         onclick={() => !editing && onselect(selectedKey === key ? null : key)} onkeydown={(e) => !editing && e.key === 'Enter' && onselect(key)}>
         {#if !v.drawing?.length}<path d={d(u.polygon)} fill={unitTypeColor(ZI_TO_UNIT[u.unitType], order)} fill-opacity="1" stroke="none" />{/if}
         {#each u.rooms as r, k (k)}
-          <path d={d(r.polygon)} fill={unitFill ? unitTypeColor(ZI_TO_UNIT[u.unitType], order) : roomColors ? roomFill(r.type) : PAL.white} fill-opacity={roomColors && !unitFill ? 0.92 : 1} stroke={PAL.graphite50} stroke-width="0.5" vector-effect="non-scaling-stroke" />
+          <path d={d(r.polygon)} fill={unitFill ? (u.name ? PAL.fog25 : unitTypeColor(ZI_TO_UNIT[u.unitType], order)) : roomColors ? roomFill(r.type) : PAL.white} fill-opacity={roomColors && !unitFill ? 0.92 : 1} stroke={PAL.graphite50} stroke-width="0.5" vector-effect="non-scaling-stroke" />
         {/each}
         {#each u.freisitze as f, k (k)}
           <!-- Freisitz (Balkon, Loggia) im Außenton: hebt sich vom Innenraum ab (Nutzer 13.12.2026) -->
@@ -452,7 +463,8 @@
           {/each}
           {#if main}
             {@const c = centroid(main.polygon)}
-            <text x={c[0]} y={c[1] - fs * 0.08} font-size={fs * 0.78} font-weight="600" text-anchor="middle" fill={PAL.graphite100}>{t(ZI_TO_UNIT[u.unitType])}</text>
+            <!-- benannte Einheiten (Gewerbe, Allgemeinflächen) mit Namen statt Zimmerzahl (Nutzer 17.12.2026: „beim Gewerbe steht überall 1 Zi“) -->
+            <text x={c[0]} y={c[1] - fs * 0.08} font-size={fs * 0.78} font-weight="600" text-anchor="middle" fill={PAL.graphite100}>{u.name ?? t(ZI_TO_UNIT[u.unitType])}</text>
             <text x={c[0]} y={c[1] + fs * 0.78} font-size={fs * 0.62} text-anchor="middle" fill={PAL.graphite100}>{formatNumber(u.woflvM2, 1)} m²</text>
           {/if}
         {/each}

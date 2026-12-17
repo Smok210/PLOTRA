@@ -15,7 +15,9 @@ import { fromJson, toJson } from '../../db.js';
 import { fromLocal, outerRing } from '../geo.js';
 import { nowIso } from '../ids.js';
 import { EMPTY_EDITS, SITE_MAP_RADIUS, SITE_MAP_REVISION, type BuildingUse, type Flat, type LayerStats, type MapPoi, type RawPlanFeatures, type SiteMap, type SiteMapBase, type SiteMapEdits, type TravelMode } from './mapTypes.js';
+import { gtfsDbPath, gtfsInfo, gtfsMapStops, type GtfsMapStop } from './gtfs.js';
 import { openOsmDb, osmDbPath, osmElementsAround } from './osmDb.js';
+import { nameScore } from './transitStop.js';
 import { openPlanDb, planDbPath, planFeaturesAround } from './planDb.js';
 import { CATEGORY_GROUP, classifyArea, classifyPoi, MIN_GREEN_HA, OSM_SOURCE, type OsmElement } from './poi.js';
 import { buildGraph, computeReach, costAt, simplifyLine, toFlat, type ReachField, type WaterInput, type XY } from './routing.js';
@@ -243,10 +245,69 @@ export interface SiteMapInput {
   raw: RawPlanFeatures;
   /** Objekte der eigenen OSM-Datei (osmElementsAround) */
   elements: OsmElement[];
+  /** Haltestellen aus dem Fahrplan (gtfsMapStops); ersetzt die OSM-Haltestellen, wenn im Umkreis welche liegen */
+  transit?: GtfsMapStop[] | null;
   radius?: number;
 }
 
 const tick = () => new Promise<void>((ok) => setImmediate(ok));
+
+/** OSM-Name behalten, wenn er zur Fahrplan-Station passt (lesbarer als die Kürzel im Fahrplan): so weit darf er weg liegen (m) */
+const OSM_NAME_M = 200;
+
+/** Fahrplanname ohne Ortsvorsatz („Dresden Bf Neustadt (Hansastr)“ → „Bf Neustadt (Hansastr)“), wenn der Rest lesbar bleibt */
+function gtfsStopName(name: string | undefined, place: string | undefined): string | undefined {
+  if (!name) return undefined;
+  if (place && name.startsWith(`${place} `) && name.length > place.length + 3) return name.slice(place.length + 1);
+  return name.replace(/^[^,]{2,30},\s+/, '');
+}
+
+/**
+ * Haltestellen im Plan aus dem Fahrplan statt aus OSM (Nutzer 17.12.2026): OSM führt auch Halte, die nur bei Umleitungen bedient
+ * werden, und liegt mit Punkten oft daneben; der Klick zeigte dann die Abfahrten einer anderen Station. Mit Fahrplan: Lage und
+ * Linien aus dem Fahrplan, Name aus OSM, wenn ein gleichnamiger OSM-Halt in der Nähe liegt. Ohne Fahrplan im Umkreis
+ * (Datei fehlt, Gebiet nicht abgedeckt) bleiben die OSM-Haltestellen.
+ */
+export function withTransitStops(pois: MapPoi[], transit: GtfsMapStop[] | null | undefined, to: (p: [number, number]) => XY, plot: XY[], R: number): MapPoi[] {
+  if (!transit?.length) return pois;
+  const isStop = (p: MapPoi) => p.category === 'bus' || p.category === 'tram' || p.category === 'rail';
+  const osmStops = pois.filter(isStop);
+  const local = transit.map((s) => ({ s, xy: to([s.lon, s.lat]) })).filter((x) => Math.hypot(x.xy.x, x.xy.y) <= R);
+  if (!local.length) return pois;
+  // häufigster erster Namensteil = Ort („Dresden“), um ihn aus den Fahrplannamen zu kürzen
+  const firstWords = new Map<string, number>();
+  for (const { s } of local) {
+    const w = s.name?.split(' ')[0];
+    if (w && w.length > 2) firstWords.set(w, (firstWords.get(w) ?? 0) + 1);
+  }
+  const place = [...firstWords.entries()].sort((a, b) => b[1] - a[1])[0];
+  const placeName = place && place[1] >= local.length / 2 ? place[0] : undefined;
+  const used = new Set<string>();
+  const stops: MapPoi[] = local.map(({ s, xy }) => {
+    const mode = s.modes[0]!;
+    const category: 'rail' | 'tram' | 'bus' = s.modes.some((m) => m === 'rail' || m === 'subway') ? 'rail' : s.modes.includes('tram') ? 'tram' : 'bus';
+    const lineMode = category === 'rail' ? (s.lines.rail?.length ? 'rail' : 'subway') : category === 'tram' ? 'tram' : mode;
+    const lines = s.lines[lineMode] ?? [];
+    const osm = osmStops
+      .map((p) => ({ p, d: Math.hypot(p.at[0] - xy.x, p.at[1] - xy.y) }))
+      .filter((x) => x.d <= OSM_NAME_M && nameScore(x.p.name, s.name) >= 0.5)
+      .sort((a, b) => a.d - b.d)[0];
+    const name = osm?.p.name ?? gtfsStopName(s.name, placeName);
+    let id = `g${shortHash(`${s.lon.toFixed(5)}|${s.lat.toFixed(5)}|${s.name ?? ''}`)}`;
+    for (let k = 2; used.has(id); k++) id = `${id.replace(/~\d+$/, '')}~${k}`;
+    used.add(id);
+    return {
+      id,
+      category,
+      group: CATEGORY_GROUP[category],
+      ...(name ? { name } : {}),
+      ...(lines.length ? { detail: lines.join(', '), lines } : {}),
+      at: [Math.round(xy.x * 10) / 10, Math.round(xy.y * 10) / 10],
+      air: Math.round(distToPlot(xy, plot)),
+    };
+  });
+  return [...pois.filter((p) => !isStop(p)), ...stops].sort((a, b) => a.air - b.air);
+}
 
 /**
  * 2D-Analyseplan rechnen. `pause` wird zwischen den Rechenschritten abgewartet (Standard: ein Durchlauf der Ereignisschleife),
@@ -320,7 +381,7 @@ export async function computeSiteMap(input: SiteMapInput, pause: () => Promise<v
   }
   lap('base');
 
-  const pois = mapPoisFrom(input.elements, input.origin, plot, R);
+  const pois = withTransitStops(mapPoisFrom(input.elements, input.origin, plot, R), input.transit, to, plot, R);
   lap('pois');
   await pause();
 
@@ -382,6 +443,8 @@ export interface SiteMapDeps {
    * dann bleibt der gespeicherte Plan gültig (eine fehlende Datei soll vorhandene Pläne nicht verstecken).
    */
   stamp?(): string | null;
+  /** Haltestellen aus dem Fahrplan (gtfsMapStops); null ohne Fahrplandatei */
+  transitStops?(center: LonLat, radiusM: number): GtfsMapStop[] | null;
 }
 
 let depsOverride: SiteMapDeps | undefined;
@@ -394,19 +457,22 @@ function depsFor(ctx: Ctx): SiteMapDeps {
   if (depsOverride) return depsOverride;
   const planFile = planDbPath(ctx.cfg);
   const osmFile = osmDbPath(ctx.cfg);
+  const gtfsFile = gtfsDbPath(ctx.cfg);
   return {
     planFeatures: (c, r) => planFeaturesAround(planFile, c, r),
     osmElements: (c, r) => osmElementsAround(osmFile, c, r),
-    stamp: () => fileStamp(planFile, osmFile),
+    transitStops: (c, r) => gtfsMapStops(gtfsFile, c, r),
+    stamp: () => fileStamp(planFile, osmFile, gtfsFile),
   };
 }
 
-/** Stand der Plan- und der OSM-Datei: Aufbauzeit (meta.builtAt) und Linien-Import (meta.routes); null ohne Plan-Datei */
-export function fileStamp(planFile: string, osmFile: string): string | null {
+/** Stand der Plan-, OSM- und Fahrplandatei: Aufbauzeit (meta.builtAt) und Linien-Import (meta.routes); null ohne Plan-Datei */
+export function fileStamp(planFile: string, osmFile: string, gtfsFile?: string): string | null {
   const plan = openPlanDb(planFile);
   if (!plan) return null;
   const osm = openOsmDb(osmFile);
-  return `${plan.meta.builtAt ?? ''}|${plan.meta.routes ?? ''}|${osm?.meta.builtAt ?? ''}`;
+  const gtfs = gtfsFile ? gtfsInfo(gtfsFile) : null;
+  return `${plan.meta.builtAt ?? ''}|${plan.meta.routes ?? ''}|${osm?.meta.builtAt ?? ''}${gtfs ? `|${gtfs.builtAt}` : ''}`;
 }
 
 /** aktueller Stand der Grundlagen für dieses Projekt (Tests: aus der Ersatzquelle) */
@@ -598,7 +664,8 @@ export function startSiteMap(ctx: Ctx, projectId: string, force = false, plotIn?
     // Lesezeit beider Dateien mit protokollieren (auf dem Server der größte Posten neben dem Rechnen)
     const timings: Record<string, number> = { read: Math.round(performance.now() - t0) };
     const t = performance.now();
-    const map = await computeSiteMap({ origin: plot.origin, plot: plot.plot, raw, elements }, tick, timings);
+    const transit = deps.transitStops?.(plot.origin, SITE_MAP_RADIUS + 50) ?? null;
+    const map = await computeSiteMap({ origin: plot.origin, plot: plot.plot, raw, elements, transit }, tick, timings);
     console.log(`[api] site map ${projectId} (${plot.source}): ${Math.round(performance.now() - t0)} ms gesamt, Rechnen ${Math.round(performance.now() - t)} ms`, JSON.stringify(timings));
     if (!ctx.db.prepare('SELECT 1 FROM projects WHERE id = ?').get(projectId)) return;
     ctx.db.transaction(() => {

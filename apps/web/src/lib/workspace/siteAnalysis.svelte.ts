@@ -77,6 +77,17 @@ export interface LandValue {
   committee?: string;
   link?: string;
 }
+export interface ManualLandValue {
+  value: number;
+  stand?: string;
+  use?: string;
+  wgfz?: string;
+  source?: string;
+  note?: string;
+  enteredBy?: string;
+  enteredAt: string;
+}
+export type ManualLandValueInput = Pick<ManualLandValue, 'value' | 'stand' | 'use' | 'wgfz' | 'source' | 'note'>;
 export interface PlanningHit {
   layerId: string;
   layerName: string;
@@ -94,7 +105,19 @@ export interface SiteAnalysis {
   computedAt: string;
   accessibility?: { radius: number; method: 'airline'; topics: PoiTopic[]; greenShare300?: number; source: SiteSource };
   demography?: { cell: ZensusCell; km: ZensusCell; stand: string; source: SiteSource };
-  landValues?: { current?: LandValue; series: { year: number; value: number }[]; changePa?: number; source: SiteSource; unavailable?: boolean };
+  landValues?: {
+    current?: LandValue;
+    series: { year: number; value: number }[];
+    changePa?: number;
+    source: SiteSource;
+    unavailable?: boolean;
+    /** Landesportal zum Nachsehen und BORIS-D am Punkt */
+    portal?: { name: string; url: string };
+    viewUrl?: string;
+    /** eigene Eingabe; official = abgefragter Wert */
+    manual?: ManualLandValue;
+    official?: LandValue;
+  };
   planning?: {
     hits: PlanningHit[];
     checked: { layerId: string; layerName: string; ok: boolean }[];
@@ -234,6 +257,21 @@ class SiteAnalysisStore {
       this.poll = r.status === 'running' ? setTimeout(() => void this.load(), 8000) : null;
     } catch {
       if (this.projectId === id && this.scenarioId === sc) this.status = this.analysis ? 'ready' : 'error';
+    }
+  }
+
+  /** eigenen Bodenrichtwert speichern (null = entfernen) */
+  async setLandValue(input: ManualLandValueInput | null): Promise<boolean> {
+    const id = this.projectId;
+    if (!id) return false;
+    try {
+      const r = input
+        ? await http.put<{ analysis: SiteAnalysis | null }>(`/site-analysis/${id}/land-value${this.qs()}`, input)
+        : await http.del<{ analysis: SiteAnalysis | null }>(`/site-analysis/${id}/land-value${this.qs()}`);
+      if (this.projectId === id && r.analysis) this.analysis = r.analysis;
+      return true;
+    } catch {
+      return false;
     }
   }
 

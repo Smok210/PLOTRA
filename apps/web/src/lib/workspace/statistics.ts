@@ -42,7 +42,13 @@ export interface Areas {
   footprintArea: number;
   parkArea: number;
   roadArea: number;
+  /** oberirdische Stellplatzflächen (Parkplatz, Parkhaus, Parkdeck); Tiefgaragen stehen in undergroundParkingArea */
   parkingArea: number;
+  /**
+   * Tiefgaragen (Nutzer 17.12.2026): unterbauen die Fläche, verbrauchen aber keine Freifläche – eine Grünfläche über der TG bleibt
+   * Freifläche (oberirdisch bemessen). Zählt zur GRZ II (§ 19 Abs. 4 BauNVO), nicht zur Flächennutzung.
+   */
+  undergroundParkingArea?: number;
   openArea?: number;
   siteArea?: number;
   /** BGF Regelfall (DIN 277: allseitig umschlossen) = BGF ohne Loggien; BGF Sonderfall = Balkone und Loggien (aus den Grundrissen) */
@@ -280,6 +286,7 @@ function aggregate(objects: PlotraObject[], plotArea: number | undefined, outerW
   let park = 0;
   let road = 0;
   let parking = 0;
+  let underground = 0;
   let spots = 0;
   let required = 0;
   let nBuildings = 0;
@@ -327,7 +334,8 @@ function aggregate(objects: PlotraObject[], plotArea: number | undefined, outerW
       const fp = o.footprint;
       road += fp.type === 'polyline' ? polylineLength(fp.points) * fp.width : polygonArea(fp.polygon); // dgt
     } else if (o.type === 'parking') {
-      parking += objArea(o);
+      if (o.properties.type === 'underground-parking') underground += objArea(o);
+      else parking += objArea(o);
       spots += parkingSpots(o, objects);
       required += Number(o.properties.requiredSpots ?? 0) - Number(o.properties.usesSpots ?? 0);
     }
@@ -344,6 +352,7 @@ function aggregate(objects: PlotraObject[], plotArea: number | undefined, outerW
     parkArea: park,
     roadArea: road,
     parkingArea: parking,
+    ...(underground > 0 ? { undergroundParkingArea: underground } : {}),
     ...(totals.roofGfa > 0 ? { roofStoreyArea: totals.roofGfa, roofStoreyLiving: totals.roofLiving } : {})
   };
   if (plotArea !== undefined) {

@@ -757,6 +757,10 @@
           {#each stops as st (st.id)}
             {#if st.kind !== 'bus'}<circle cx={st.p[0]} cy={st.p[1]} r="4.5" class="stop" vector-effect="non-scaling-stroke" />{/if}
           {/each}
+          <!-- Trefferflächen wie auf der ÖPNV-Ebene (nur die hier gezeichneten Bahn-/Straßenbahnhalte) -->
+          {#each stops as st (st.id)}
+            {#if st.kind !== 'bus'}<circle cx={st.p[0]} cy={st.p[1]} r="9" class="stop-hit" data-stop={st.id} data-x={st.at[0]} data-y={st.at[1]} data-kind={st.kind} data-name={st.name ?? ''}><title>{st.name ?? ''}</title></circle>{/if}
+          {/each}
           <path d={warp('plot', paths.plot, 10)} class="m-plot" vector-effect="non-scaling-stroke" />
         {:else if s === 'transit'}
           <path d={catchment} class="catch" vector-effect="non-scaling-stroke" />
@@ -765,6 +769,10 @@
           <path d={transit.tram} class="tram" stroke-width="1.6" vector-effect="non-scaling-stroke" />
           {#each stops as st (st.id)}
             <circle cx={st.p[0]} cy={st.p[1]} r={st.kind === 'bus' ? 3 : 4.5} class="stop" class:stop-bus={st.kind === 'bus'} vector-effect="non-scaling-stroke" />
+          {/each}
+          <!-- Trefferflächen: Klick zeigt Linien und Takt (LocationMap → TransitStopCard) -->
+          {#each stops as st (st.id)}
+            <circle cx={st.p[0]} cy={st.p[1]} r="9" class="stop-hit" data-stop={st.id} data-x={st.at[0]} data-y={st.at[1]} data-kind={st.kind} data-name={st.name ?? ''}><title>{st.name ?? ''}</title></circle>
           {/each}
           <path d={warp('plot', paths.plot, 10)} class="m-plot" vector-effect="non-scaling-stroke" />
         {:else if s === 'reach'}

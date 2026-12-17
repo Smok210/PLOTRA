@@ -22,6 +22,7 @@ import type { Point2 } from '../geo.js';
 import type { SiteMap, StreetClass } from './mapTypes.js';
 import type { PlotMining, PlotMonument } from './stateSources.js';
 import type { Planning, PlanningHit, PoiCategory } from './types.js';
+import { FLOOD_ZONE_LAYERS } from './planning.js';
 import {
   CHECKLIST_GROUP,
   CHECKLIST_ITEM_IDS,
@@ -983,7 +984,18 @@ function planningLayer(inp: SuitabilityInputs, ids: readonly string[]): { checke
   return { checked: ok, failed: !ok, hits: p.hits.filter((h) => ids.includes(h.layerId)), name: checked.find((c) => c.ok)?.layerName ?? checked[0]!.layerName };
 }
 
-const FLOOD_LAYERS = ['saxony-flood-zones', 'by-ueg', 'germany-flood-hazard-bfg'];
+const FLOOD_LAYERS = ['saxony-flood-zones', 'by-ueg', 'germany-flood-hazard-bfg', ...FLOOD_ZONE_LAYERS];
+
+/**
+ * Überschwemmungsgebiete der übrigen Länder und der BfG (Punktabfrage in der Mitte des Flurstücks, Dok. 128 §C2): ein Treffer heißt
+ * festgesetzt oder vorläufig gesichert (§ 76 WHG, beides mit den Bauverboten des § 78 WHG); eine Antwort ohne Treffer klärt die
+ * Festsetzung (eine HQ100-Fläche ist dann nur Gefahrenfläche).
+ */
+function floodZones(inp: SuitabilityInputs): { hit?: PlanningHit; checked: boolean } {
+  const pl = planningLayer(inp, FLOOD_ZONE_LAYERS);
+  const hit = pl?.hits.find((h) => h.layerId !== 'de-uesg-bfg') ?? pl?.hits[0];
+  return { ...(hit ? { hit } : {}), checked: !!pl?.checked };
+}
 
 function floodRaw(inp: SuitabilityInputs): Raw {
   const env = inp.environment;
@@ -994,16 +1006,20 @@ function floodRaw(inp: SuitabilityInputs): Raw {
   if (h && h.floodHQ100 !== undefined) {
     const names = [bfg && bfg.ok ? 'BfG Hochwassergefahrenflächen' : null, ...state.filter((s) => s.ok).map((s) => (s.id === 'hazards-sn-ueg' ? 'LfULG Sachsen, Überschwemmungsgebiete' : 'LfU Bayern, Überschwemmungsgebiete'))].filter(Boolean);
     const source: CriterionSource = { id: 'hazards-flood', name: `${names.join('; ')} – am Grundstück` };
-    const cls = h.floodDesignated ? 'designated' : h.floodHQ100 ? (h.floodDesignated === false ? 'hq100' : 'hq100-open') : h.floodHQextrem ? 'extreme' : 'none';
+    const zones = floodZones(inp);
+    if (zones.checked) source.name = `${source.name}; Überschwemmungsgebiete ${zones.hit ? `(${zones.hit.layerName}: ${zones.hit.label})` : 'der Länder/BfG'} – Mitte des Flurstücks`;
+    const designated = h.floodDesignated || !!zones.hit;
+    const cleared = h.floodDesignated === false || zones.checked;
+    const cls = designated ? 'designated' : h.floodHQ100 ? (cleared ? 'hq100' : 'hq100-open') : h.floodHQextrem ? 'extreme' : 'none';
     return { unit: 'class', value: null, valueClass: cls, classScore: classes[cls], classes, source, excluded: EXCLUSION_CLASSES.flood!.includes(cls) };
   }
   // Rückfall: Punktabfrage der Standortanalyse (Mitte des Flurstücks)
   const pl = planningLayer(inp, FLOOD_LAYERS);
   if (pl?.checked) {
-    const designated = pl.hits.some((x) => x.layerId === 'by-ueg' || (x.layerId === 'saxony-flood-zones' && /festgesetzt|^1$|überschwemmungsgebiet(?!.*gefährdet)/i.test(`${x.sublayer ?? ''} ${x.label}`)));
+    const designated = pl.hits.some((x) => x.layerId === 'by-ueg' || (FLOOD_ZONE_LAYERS as readonly string[]).includes(x.layerId) || (x.layerId === 'saxony-flood-zones' && /festgesetzt|^1$|überschwemmungsgebiet(?!.*gefährdet)/i.test(`${x.sublayer ?? ''} ${x.label}`)));
     const endangered = pl.hits.some((x) => x.layerId === 'saxony-flood-zones') && !designated;
     const hq100 = pl.hits.some((x) => x.layerId === 'germany-flood-hazard-bfg');
-    const stateChecked = inp.planning!.checked.some((c) => (c.layerId === 'saxony-flood-zones' || c.layerId === 'by-ueg') && c.ok);
+    const stateChecked = inp.planning!.checked.some((c) => (c.layerId === 'saxony-flood-zones' || c.layerId === 'by-ueg' || (FLOOD_ZONE_LAYERS as readonly string[]).includes(c.layerId)) && c.ok);
     const cls = designated ? 'designated' : hq100 ? (stateChecked ? 'hq100' : 'hq100-open') : endangered ? 'extreme' : 'none';
     return { unit: 'class', value: null, valueClass: cls, classScore: classes[cls], classes, source: { id: 'planning-flood', name: 'Kartendienste Hochwasser (BfG, Länder) – Punktabfrage in der Mitte des Flurstücks' }, excluded: EXCLUSION_CLASSES.flood!.includes(cls) };
   }

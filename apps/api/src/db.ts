@@ -173,6 +173,17 @@ CREATE TABLE IF NOT EXISTS renders (
   created_at TEXT NOT NULL
 );
 
+-- gespeicherte Render-Ansichten je Projekt: Kamera + Bildformat (JSON)
+CREATE TABLE IF NOT EXISTS render_views (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  pose TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS render_views_project ON render_views(project_id);
+
 CREATE TABLE IF NOT EXISTS share_links (
   id TEXT PRIMARY KEY,
   project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -382,6 +393,12 @@ CREATE TABLE IF NOT EXISTS site_market (
   revision INTEGER NOT NULL,
   data TEXT NOT NULL,
   updated_at TEXT NOT NULL
+);
+-- PV-Ertrag aus PVGIS je gerundetem Standort/Neigung/Ausrichtung (Dok. 129 S2), ein Jahr gültig
+CREATE TABLE IF NOT EXISTS pvgis_cache (
+  key TEXT PRIMARY KEY,
+  data TEXT NOT NULL,
+  fetched_at TEXT NOT NULL
 );
 -- Zensus-Datenbank (GENESIS): Wohnungskennzahlen je Tabelle, Ebene (municipality/district/germany) und Gebietsschlüssel, 30 Tage gültig
 CREATE TABLE IF NOT EXISTS zensus_db_cache (
@@ -840,6 +857,8 @@ function migrate(db: DB) {
   migratePlanTypes(db);
   // Isometrie der geplanten Gebäude für die Projektübersicht (relativer Pfad unter filesDir)
   if (!cols('projects').has('iso_image')) db.exec('ALTER TABLE projects ADD COLUMN iso_image TEXT');
+  // eigener Bodenrichtwert (Länder ohne offenen Dienst oder abweichende Auskunft, Dok. 128 §C1): JSON, NULL = keiner
+  if (!cols('projects').has('land_value_manual')) db.exec('ALTER TABLE projects ADD COLUMN land_value_manual TEXT');
   // Arbeitsmodi (Dok. 61): Modus am Projekt (NULL = Modus des Erstellers)
   if (!cols('projects').has('mode')) db.exec("ALTER TABLE projects ADD COLUMN mode TEXT CHECK (mode IS NULL OR mode IN ('development','design','urban','review'))");
   // Arbeitsmodus „Prüfung“ (Dok. 75 §4.5): die Prüfregel der Spalte kennt ältere Datenbanken nur mit drei Modi. SQLite kann eine

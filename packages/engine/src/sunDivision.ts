@@ -68,3 +68,53 @@ export function teilungSunOf(n: TeilungNoise): TeilungSun {
     out.befund_de = `Regel BES-T1: ${n.loudOnly} Wohnung(en) je Geschoss nur an der Seite mit weniger als 1,5 h Sonne am 21. März (DIN EN 17037) – keine andere Teilung dieses Abschnitts hält Wohnungsmix und Kernzugang.`;
   return out;
 }
+
+/** Nordlage: Fassadennormale höchstens 60° neben Nord (Nordkomponente ≥ cos 60°) */
+const NORTH_MIN = 0.5;
+/** angesetzte Stunden für die Orientierung (keine Rechnung): Nordseite 0 h, andere Seiten über dem Mindestwert */
+const ORIENT_DARK_H = 0;
+const ORIENT_LIGHT_H = 4;
+
+/**
+ * Sonnenlage aus der reinen Himmelsrichtung (Nutzer 17.12.2026: „Sonne sollte auch bei der Teilung mit reinspielen, zumindest die reine
+ * Orientierung“ – vorher griff Regel BES-T1 nur nach „Besonnung verbessern“, ohne sie plante die Teilung reine Nordwohnungen).
+ * Längsseiten: links/rechts der Mittellinie; bei einem Eckabschnitt die Mittelrichtung beider Schenkel. Eine Seite, deren Normale
+ * nach Norden zeigt (±60°), gilt als dunkel, die gegenüberliegende als hell; Giebel nach ihrer eigenen Richtung. Ost/West-Lagen
+ * lösen nichts aus (beide Seiten hell). `rotationDeg`: Drehung lokal → Welt (Welt +y = Nord), wie chooseCoreSide.
+ * Ein gerechneter Wert (Block.sunSides aus „Besonnung verbessern“) geht immer vor.
+ */
+export function orientationSunSides(centerline: readonly { x: number; y: number }[], rotationDeg = 0): SunSides | undefined {
+  if (centerline.length < 2) return undefined;
+  const rot = (v: { x: number; y: number }) => {
+    const a = (rotationDeg * Math.PI) / 180;
+    return { x: v.x * Math.cos(a) - v.y * Math.sin(a), y: v.x * Math.sin(a) + v.y * Math.cos(a) };
+  };
+  const unit = (a: { x: number; y: number }, b: { x: number; y: number }) => {
+    const l = Math.hypot(b.x - a.x, b.y - a.y);
+    return l > 1e-9 ? { x: (b.x - a.x) / l, y: (b.y - a.y) / l } : null;
+  };
+  // Normale links (+90°) je Segment, nach Länge gewichtet
+  let nx = 0, ny = 0;
+  for (let i = 1; i < centerline.length; i++) {
+    const a = centerline[i - 1]!, b = centerline[i]!;
+    const l = Math.hypot(b.x - a.x, b.y - a.y);
+    const d = unit(a, b);
+    if (!d) continue;
+    nx += -d.y * l;
+    ny += d.x * l;
+  }
+  const nl = Math.hypot(nx, ny);
+  if (nl < 1e-9) return undefined;
+  const left = rot({ x: nx / nl, y: ny / nl });
+  const hours = (northness: number) => (northness >= NORTH_MIN ? ORIENT_DARK_H : ORIENT_LIGHT_H);
+  const d0 = unit(centerline[0]!, centerline[1]!);
+  const d1 = unit(centerline[centerline.length - 2]!, centerline[centerline.length - 1]!);
+  const start = d0 ? rot({ x: -d0.x, y: -d0.y }) : null;
+  const end = d1 ? rot(d1) : null;
+  return {
+    left: hours(left.y),
+    right: hours(-left.y),
+    ...(start ? { start: hours(start.y) } : {}),
+    ...(end ? { end: hours(end.y) } : {}),
+  };
+}

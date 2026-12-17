@@ -26,6 +26,7 @@ export { BIKE_M2, BIKES_PER_UNIT, CELLAR_M2, CELLAR_W, CORRIDOR_W, AISLE_W, UTIL
 import { CELLAR_M2 } from '@plotra/engine/basement';
 import { garageTick } from '../engine/garageJobs.svelte';
 import { rampBendOf } from './garageRamp';
+import { alignRampPart } from './rampCover';
 import { plansWithCoreMoves } from './coreMoves';
 
 export interface BasementGarage {
@@ -180,7 +181,7 @@ export function garageRampsOf(b: BuildingObject, objects: readonly PlotraObject[
     if (!r || r.length !== 4 || seen.has(g.o.id)) continue;
     seen.add(g.o.id);
     const w = worldOf(g.o);
-    out.push(r.map((q) => loc(w(q))));
+    out.push(alignRampPart({ ramp: r.map((q) => loc(w(q))), bend: null }, bb.outline).ramp);
   }
   return out;
 }
@@ -198,7 +199,8 @@ export function garageRampPartsOf(b: BuildingObject, objects: readonly PlotraObj
     if (!r || r.length !== 4 || seen.has(g.o.id)) continue;
     seen.add(g.o.id);
     const w = worldOf(g.o);
-    out.push({ ramp: r.map((q) => loc(w(q))), bend: rampBendOf(gp)?.map((q) => loc(w(q))) ?? null });
+    // parallel zur Außenwand des Hauses (Garage oft leicht schräg zum Haus, Nutzer 16.12.2026)
+    out.push(alignRampPart({ ramp: r.map((q) => loc(w(q))), bend: rampBendOf(gp)?.map((q) => loc(w(q))) ?? null }, bb.outline));
   }
   return out;
 }
@@ -275,8 +277,11 @@ export function basementPlan(
       firstLanes: lanesOf(gl?.first),
       restLanes: lanesOf(gl?.rest),
       aisles: (gl?.rest.perimeterLines ?? []).map(locRing),
-      ramp: p.garage?.ramp ? p.garage.ramp.map((q) => loc(worldOf(g.o)(q))) : null,
-      bend: rampBendOf(p.garage)?.map((q) => loc(worldOf(g.o)(q))) ?? null,
+      ...(() => {
+        if (!p.garage?.ramp || p.garage.ramp.length !== 4) return { ramp: p.garage?.ramp ? p.garage.ramp.map((q) => loc(worldOf(g.o)(q))) : null, bend: rampBendOf(p.garage)?.map((q) => loc(worldOf(g.o)(q))) ?? null };
+        // wie im EG parallel zur Außenwand (garageRampPartsOf)
+        return alignRampPart({ ramp: p.garage.ramp.map((q) => loc(worldOf(g.o)(q))), bend: rampBendOf(p.garage)?.map((q) => loc(worldOf(g.o)(q))) ?? null }, bb.outline);
+      })(),
       areaSpots: Math.max(0, Math.floor(area / Math.max(1, p.areaPerParkingSpot || 25))),
       areaOnly: !gl
     };

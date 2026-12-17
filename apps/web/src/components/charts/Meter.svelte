@@ -106,7 +106,7 @@
   .val b {
     font-family: var(--font-family-num);
     font-variant-numeric: tabular-nums;
-    font-size: var(--chart-fs-strong, 15px);
+    font-size: var(--chart-fs-strong, var(--p-text-ui)); /* Panel 13 px (17.12.2026, vorher 15), Berichtsblatt setzt 21 */
     font-weight: var(--p-gewicht-betont);
     letter-spacing: -0.02em;
   }

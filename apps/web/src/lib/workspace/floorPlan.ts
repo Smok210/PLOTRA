@@ -47,6 +47,11 @@ export interface FloorPlan {
   outline: Ring[];
   /** Dachaufsicht unter diesem Geschoss (Geschossstapel): Umrisse der Teile, die direkt darunter enden – Dachterrasse der Staffel */
   roofs?: Ring[];
+  /**
+   * Abschnitte, die unter diesem Geschoss enden (niedrigere Hausteile): schlichte Dachaufsicht ohne Kerne und ohne Wohnungen
+   * (Nutzer 17.12.2026: „Die Gebäude, die nicht so hoch sind … als einfache Dachaufsicht ohne Treppenkerne“)
+   */
+  lowerRoofs?: LowerRoof[];
   bounds: { minX: number; minY: number; maxX: number; maxY: number };
 }
 
@@ -77,6 +82,42 @@ export function mergeTouching(rs: Ring[]): Ring[] {
   } catch {
     return rs;
   }
+}
+
+/**
+ * Brücken zwischen Kacheln eines Felds, die sich nur fast berühren (verschiedene Rahmen an der schiefen Ecke): je Paar fast
+ * gegenläufiger Kanten mit höchstens 0,6 m Abstand das Viereck aus der kürzeren Kante und ihrer Projektion auf die längere.
+ */
+export function seamBridges(rs: Ring[], maxGap = 0.6): Ring[] {
+  const out: Ring[] = [];
+  // gleicher Umlaufsinn: einander zugewandte Kanten laufen gegenläufig, Fassadenkanten in einer Flucht gleichläufig (keine Brücke)
+  const ccw = (r: Ring) => (ringArea(r) < 0 ? [...r].reverse() : r);
+  const edges = (r: Ring) => ccw(r).map((a, i, rr) => [a, rr[(i + 1) % rr.length]!] as [P, P]);
+  for (let i = 0; i < rs.length; i++)
+    for (let j = i + 1; j < rs.length; j++)
+      for (const ea of edges(rs[i]!))
+        for (const eb of edges(rs[j]!)) {
+          const la = Math.hypot(ea[1][0] - ea[0][0], ea[1][1] - ea[0][1]);
+          const lb = Math.hypot(eb[1][0] - eb[0][0], eb[1][1] - eb[0][1]);
+          if (la < 0.3 || lb < 0.3) continue;
+          const [s, l] = la <= lb ? [ea, eb] : [eb, ea];
+          const ux = (l[1][0] - l[0][0]) / Math.max(la, lb), uy = (l[1][1] - l[0][1]) / Math.max(la, lb);
+          const sx = (s[1][0] - s[0][0]) / Math.min(la, lb), sy = (s[1][1] - s[0][1]) / Math.min(la, lb);
+          if (ux * sx + uy * sy > -Math.cos((12 * Math.PI) / 180)) continue;
+          // Projektion der kürzeren Kante auf die Gerade der längeren, innerhalb der längeren
+          const proj = (p: P): [P, number, number] => {
+            const t = (p[0] - l[0][0]) * ux + (p[1] - l[0][1]) * uy;
+            const q: P = [l[0][0] + ux * t, l[0][1] + uy * t];
+            return [q, t, Math.hypot(p[0] - q[0], p[1] - q[1])];
+          };
+          const [q0, t0, d0] = proj(s[0]);
+          const [q1, t1, d1] = proj(s[1]);
+          const L = Math.max(la, lb);
+          if (d0 > maxGap || d1 > maxGap || Math.max(d0, d1) < 1e-4) continue;
+          if (Math.min(t0, t1) < -0.05 || Math.max(t0, t1) > L + 0.05) continue;
+          out.push([s[0], s[1], q1, q0]);
+        }
+  return out;
 }
 
 export function labelPoint(r: Ring): P {
@@ -215,11 +256,72 @@ export function stackChangedBlocks(b: BuildingObject, floor: number): Map<number
  * ihnen steht das zurückgesetzte Geschoss; was daneben frei bleibt, ist die Dachterrasse (Nutzer 12.12.2026: „Die Dachterrasse bzw.
  * Dachaufsicht sollte trotzdem zu sehen sein“). Leer ohne Stapel oder bei gedrehten Teilen.
  */
-export function stackRoofsBelow(b: BuildingObject, floor: number): Ring[] {
+export function stackRoofsBelow(b: BuildingObject, floor: number, skipBlock?: (k: number) => boolean): Ring[] {
   if (b.detailing.type !== 'detailed') return [];
   const st = stackParts(b as never);
   if (!st || st.rotation) return [];
-  return st.parts.filter((q) => q.floorTo === floor - 1 && q.polygon.length >= 3).map((q) => q.polygon.map((v) => [v.x, v.y] as P));
+  return st.parts.filter((q) => q.floorTo === floor - 1 && q.polygon.length >= 3 && !(skipBlock && q.blockIndex !== null && skipBlock(q.blockIndex))).map((q) => q.polygon.map((v) => [v.x, v.y] as P));
+}
+
+/**
+ * Dachfläche eines niedrigeren Hausteils: je Höhenstufe ein eigener Umriss (Abschnitte verschiedener Höhe, Staffelgeschosse), damit
+ * die Dachaufsicht die Höhensprünge zeigt (Nutzer 17.12.2026). `top` = oberstes Geschoss darunter, `z` = Oberkante über Gelände (m).
+ */
+export interface LowerRoof {
+  ring: Ring;
+  top: number;
+  z: number;
+  /** Ort der Geschosszahl (römisch, wie im Lageplan): im sichtbaren Teil (ohne die höheren Stufen darüber); fehlt, wenn dort kein Platz ist */
+  label?: P;
+}
+
+/**
+ * Höhenstufen der niedrigeren Abschnitte: mit Geschossstapel die Stapel-Teile (Staffel, Rücksprung) je Abschnitt, sonst je
+ * Abschnittshöhe ein Umriss aus den Blockvolumen. Aufsteigend nach Höhe (die höheren liegen beim Zeichnen oben).
+ */
+function lowerRoofLevels(b: BuildingObject, below: (k: number) => boolean, topOf: Map<number, number>, tris: Map<number, P[][]>): LowerRoof[] {
+  const out: LowerRoof[] = [];
+  const blocks = b.detailing.type === 'detailed' ? b.detailing.blocks : [];
+  const st = stackParts(b as never);
+  if (st && !st.rotation) {
+    // gleicher Umriss über mehrere Teile: nur der oberste
+    const seen = new Map<string, LowerRoof>();
+    for (const q of st.parts) {
+      if (q.blockIndex === null || !below(q.blockIndex) || q.polygon.length < 3) continue;
+      const ring = q.polygon.map((v) => [v.x, v.y] as P);
+      const key = `${q.blockIndex}:${ring.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(';')}`;
+      const prev = seen.get(key);
+      if (!prev || prev.top < q.floorTo) seen.set(key, { ring, top: q.floorTo, z: q.z1 });
+    }
+    out.push(...seen.values());
+  }
+  if (!out.length) {
+    // ohne Stapel: Abschnitte gleicher Höhe zu einem Umriss (gemeinsame Trennwände entfallen), verschiedene Höhen getrennt
+    const byTop = new Map<number, P[][]>();
+    for (const [k, ts] of tris) {
+      const top = topOf.get(k) ?? 0;
+      byTop.set(top, [...(byTop.get(top) ?? []), ...ts]);
+    }
+    for (const [top, ts] of byTop) {
+      const bl = blocks.find((_, k) => topOf.get(k) === top) as { firstFloorHeight?: number; floorHeight?: number } | undefined;
+      const z = (bl?.firstFloorHeight ?? 3) + (bl?.floorHeight ?? 3) * top;
+      for (const ring of boundaryRings(ts)) out.push({ ring, top, z });
+    }
+  }
+  out.sort((x, y) => x.z - y.z);
+  // Geschosszahl in den sichtbaren Teil jeder Stufe (die höheren liegen darüber)
+  out.forEach((r, i) => {
+    let vis: Ring[] = [r.ring];
+    const higher = out.slice(i + 1).filter((o) => o.z > r.z + 0.05).map((o) => [[...o.ring, o.ring[0]!]] as Polygon);
+    if (higher.length) {
+      try {
+        vis = polygonClipping.difference([[...r.ring, r.ring[0]!]] as Polygon, ...higher).map((pg) => pg[0]!.slice(0, -1) as Ring);
+      } catch { /* ganzer Umriss */ }
+    }
+    const big = vis.sort((x, y) => Math.abs(ringArea(y)) - Math.abs(ringArea(x)))[0];
+    if (big && Math.abs(ringArea(big)) >= 12) r.label = labelPoint(big);
+  });
+  return out;
 }
 
 /** Volumen, die adoptFloorplan in einem Abschnitt ersetzt: Wohnungen, Gewerbe und Treppenräume */
@@ -265,8 +367,20 @@ export function extractFloor(b: BuildingObject, floor: number, division?: Readon
   // Staffelgrundrisses (stackPlan); der Umriss ist der des Geschosses (Browserprüfung 12.12.2026: Vorschau zeigte im Staffelgeschoss
   // die Regelwohnungen im vollen Umriss)
   const changed = stackChangedBlocks(b, floor);
+  // oberstes Wohn-/Gewerbegeschoss je Abschnitt: Abschnitte, die darunter enden, zeigt der Plan nur als Dachaufsicht
+  const topOf = new Map<number, number>();
   for (const m of md) {
     const p = m.properties;
+    if ((p.type === 'apartment' || p.type === 'commercial') && p.floorIndex >= 0) topOf.set(p.blockIndex, Math.max(topOf.get(p.blockIndex) ?? -1, p.floorIndex));
+  }
+  const below = (k: number) => floor > 0 && topOf.has(k) && topOf.get(k)! < floor;
+  const lowerTris = new Map<number, P[][]>();
+  for (const m of md) {
+    const p = m.properties;
+    if (below(p.blockIndex)) {
+      if (p.type === 'block-volume') lowerTris.set(p.blockIndex, [...(lowerTris.get(p.blockIndex) ?? []), ...bottomTriangles(m.mesh.positions, m.mesh.indices)]);
+      continue;
+    }
     if (changed.has(p.blockIndex) && !p.stackPlan && p.floorIndex === floor && (p.type === 'apartment' || p.type === 'commercial' || p.type === 'gallery')) continue;
     if (p.type === 'block-volume' && changed.has(p.blockIndex)) continue;
     if ((p.type === 'apartment' || p.type === 'commercial') && p.floorIndex === floor) {
@@ -310,7 +424,10 @@ export function extractFloor(b: BuildingObject, floor: number, division?: Readon
         if (!rs.length) return;
         // Umriss des Felds: Vereinigung seiner Kacheln, größte Teilfläche
         let rings: Ring[] = rs;
-        try { rings = polygonClipping.union(...(rs.map((r) => [[...r, r[0]!]]) as [Polygon, ...Polygon[]])).map((pg) => pg[0]!.slice(0, -1) as Ring); } catch { /* Kacheln einzeln */ }
+        // Kacheln in eigenen Rahmen (schiefe Ecke) berühren sich nicht genau: den Keil dazwischen schließen, sonst bleibt in der
+        // L-Wohnung eine Trennlinie (Nutzer 17.12.2026)
+        const all = [...rs, ...seamBridges(rs)];
+        try { rings = polygonClipping.union(...(all.map((r) => [[...r, r[0]!]]) as [Polygon, ...Polygon[]])).map((pg) => pg[0]!.slice(0, -1) as Ring); } catch { /* Kacheln einzeln */ }
         rings.sort((x, y) => Math.abs(ringArea(y)) - Math.abs(ringArea(x)));
         const ring = rings[0]!;
         const tris = rs.flatMap((r) => r.slice(1, -1).map((_, k) => [r[0]!, r[k + 1]!, r[k + 2]!]));
@@ -319,17 +436,18 @@ export function extractFloor(b: BuildingObject, floor: number, division?: Readon
       });
     }
   }
-  if (!units.length && !outline.length) return null;
-  const roofs = stackRoofsBelow(b, floor);
+  const lowerRoofs = lowerTris.size ? lowerRoofLevels(b, below, topOf, lowerTris) : [];
+  if (!units.length && !outline.length && !lowerRoofs.length) return null;
+  const roofs = stackRoofsBelow(b, floor, below);
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  for (const r of [...outline, ...roofs, ...units.map((u) => u.ring), ...cores])
+  for (const r of [...outline, ...roofs, ...lowerRoofs.map((r) => r.ring), ...units.map((u) => u.ring), ...cores])
     for (const [x, y] of r) {
       minX = Math.min(minX, x);
       minY = Math.min(minY, y);
       maxX = Math.max(maxX, x);
       maxY = Math.max(maxY, y);
     }
-  return { floors: unitFloors(b).length, floor, units, cores, coreBlocks, ...(galleries.length ? { galleries } : {}), outline, ...(roofs.length ? { roofs } : {}), bounds: { minX, minY, maxX, maxY } };
+  return { floors: unitFloors(b).length, floor, units, cores, coreBlocks, ...(galleries.length ? { galleries } : {}), outline, ...(roofs.length ? { roofs } : {}), ...(lowerRoofs.length ? { lowerRoofs } : {}), bounds: { minX, minY, maxX, maxY } };
 }
 
 // ---------------- room schema (stage 1) ----------------

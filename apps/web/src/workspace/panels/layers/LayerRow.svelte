@@ -1,7 +1,9 @@
 <script lang="ts">
   import { expandable } from '../../../lib/actions/expandable';
   // Eine Zeile im Kartenebenen-Panel: Schalter, Name, Gebiet · Quelle, Zustand (lädt / Fehler / Dienst ungeprüft).
-  // Ist die Karte an, klappt darunter die Deckkraft samt Neu-laden/Entfernen auf. Keine Vorschaubilder.
+  // Ist die Karte an, klappt darunter die Deckkraft samt Neu-laden/Entfernen auf.
+  // 17.12.2026: links ein Vorschaubild genau am Projektort (aus der Datenprüfung des Servers), groß beim Überfahren –
+  // so sieht man vor dem Einschalten, was die Karte hier zeigt. Klick aufs Bild schaltet die Karte.
   import Icon from '../../../components/ui/Icon.svelte';
   import ReglerSpur from '../../../components/ui/ReglerSpur.svelte';
   import Toggle from '../../../components/ui/Toggle.svelte';
@@ -37,24 +39,71 @@
     /** Name anklickbar: Objekt in der Szene anwählen (eigene Pläne, 3D-Modelle, Zeichnungen) */
     onSelect?: () => void;
     selected?: boolean;
+    /** Kartenbild am Projektort (256 px) */
+    thumb?: string;
+    /** ruhige Grundkarte unter transparenten Kartenbildern (gleicher Ausschnitt) */
+    thumbBackdrop?: string;
+    /** Symbol, wenn es (noch) kein Bild gibt */
+    thumbIcon?: string;
   }
   let {
     name, meta, description, on, opacity = 1, busy = false, failed = false, unknown = false, disabled = false, locked, removeLabel,
-    onToggle, onOpacityInput, onOpacityCommit, onRefresh, onRemove, onToggleLock, legend = null, legendOpen = false, onToggleLegend, onSelect, selected = false
+    onToggle, onOpacityInput, onOpacityCommit, onRefresh, onRemove, onToggleLock, legend = null, legendOpen = false, onToggleLegend, onSelect, selected = false, thumb, thumbBackdrop, thumbIcon
   }: Props = $props();
   const pct = $derived(Math.round(opacity * 100));
   const legendId = `lg-${Math.random().toString(36).slice(2, 8)}`;
+  /** Zeigt der Dienst im Überblick nichts, holt der Server 400 × 400 m um die Mitte (512 × 512 px, Dok. 46) –
+   *  anderer Ausschnitt, also ohne Grundkarte darunter */
+  let near = $state(false);
+  let thumbFailed = $state(false);
+  const backdrop = $derived(near || thumb === thumbBackdrop ? undefined : thumbBackdrop);
+  const showThumb = $derived(!!thumb && !thumbFailed);
+  const tip = $derived(
+    showThumb
+      ? { text: name, description: [description, near ? t('Preview: 400 m around the site') : t('Preview: site and surroundings')].filter(Boolean).join(' '), placement: 'right' as const, image: thumb, imageBackdrop: backdrop, delay: 150 }
+      : description
+        ? { text: name, description, placement: 'right' as const }
+        : { text: '' }
+  );
 </script>
 
-<li class="lrow" class:on class:selected>
+<!-- Vorschau/Beschreibung an der ganzen Zeile: geht rechts neben dem Panel auf, statt die Liste zu verdecken -->
+<li class="lrow" class:on class:selected use:tooltip={onSelect ? { text: '' } : tip}>
   <div class="main">
+    {#if thumb || thumbIcon}
+      <button
+        type="button"
+        class="thumb"
+        class:empty={!showThumb}
+        tabindex="-1"
+        aria-hidden="true"
+        {disabled}
+        onclick={() => onToggle?.(!on)}
+      >
+        {#if showThumb}
+          {#if backdrop}<img class="grund" src={backdrop} alt="" loading="lazy" />{/if}
+          <img
+            src={thumb}
+            alt=""
+            loading="lazy"
+            onload={(e) => {
+              const i = e.currentTarget as HTMLImageElement;
+              near = i.naturalWidth === 512 && i.naturalHeight === 512;
+            }}
+            onerror={() => (thumbFailed = true)}
+          />
+        {:else if thumbIcon}
+          <Icon name={thumbIcon} size={16} />
+        {/if}
+      </button>
+    {/if}
     {#if onSelect}
       <button type="button" class="text pick" aria-pressed={selected} title={t('Select in the model')} onclick={onSelect}>
         <span class="name" use:expandable>{name}</span>
         {#if meta}<span class="meta" use:expandable>{meta}</span>{/if}
       </button>
     {:else}
-      <div class="text" use:tooltip={description ? { text: name, description, placement: 'right' } : { text: '' }}>
+      <div class="text">
         <span class="name" title={name} use:expandable>{name}</span>
         {#if meta}<span class="meta" title={meta} use:expandable>{meta}</span>{/if}
       </div>
@@ -181,6 +230,50 @@
     align-items: center;
     gap: 8px;
     min-height: var(--h-bedien);
+  }
+  /* Vorschaubild: 40 px, Radius wie Bedienelemente, Haarlinie; aus = leicht entsättigt, an = volle Farbe + Akzentrand */
+  .thumb {
+    position: relative;
+    flex: none;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 1px solid var(--linie-2);
+    border-radius: var(--r-knopf-s);
+    overflow: hidden;
+    background: var(--flaeche-plan);
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    color: var(--tinte-2);
+    transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus);
+  }
+  .thumb:disabled {
+    cursor: default;
+  }
+  .thumb img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: saturate(0.55);
+    transition: filter var(--p-dauer-bedien) var(--p-kurve-aus);
+  }
+  /* Grundkarte kommt schon schlicht vom Server (layerBackdrop.ts): ohne Filter */
+  .thumb img.grund {
+    filter: none;
+  }
+  .on .thumb {
+    border-color: var(--v-500);
+  }
+  .on .thumb img:not(.grund) {
+    filter: none;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .lrow:hover .thumb img:not(.grund) {
+      filter: none;
+    }
   }
   .text {
     display: flex;

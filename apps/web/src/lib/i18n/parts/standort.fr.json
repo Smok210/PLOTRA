@@ -24,7 +24,6 @@
  "Updating…": "Mise à jour…",
  "Reload": "Recharger",
  "Not reachable right now: {parts}. Reload later.": "Actuellement inaccessible : {parts}. Rechargez plus tard.",
- "No official land value service is connected for this state yet (available: Saxony, Berlin, North Rhine-Westphalia).": "Aucun service officiel de valeurs foncières de référence n’est encore connecté pour ce Land (disponibles : Saxe, Berlin, Rhénanie-du-Nord-Westphalie).",
  "Reference date {date}": "Date de référence {date}",
  "Type of use": "Type d’usage",
  "Development stage": "Stade d’aménagement",
@@ -93,5 +92,16 @@
  "Maps": "Cartes",
  "Loading destinations from OpenStreetMap… the public servers are slow at times.": "Chargement des destinations depuis OpenStreetMap… les serveurs publics sont parfois lents.",
  "General practitioner": "Médecin généraliste",
- "Other doctor": "Autre cabinet médical"
+ "Other doctor": "Autre cabinet médical",
+ "No open land value service for this state. Look up the value in the official portal and enter it here:": "Aucun service ouvert de valeurs foncières pour ce Land. Consultez la valeur sur le portail officiel et saisissez-la ici :",
+ "BORIS-D at the site": "BORIS-D au terrain",
+ "Land value (€/m²)": "Valeur foncière de référence (€/m²)",
+ "Reference date": "Date de référence",
+ "e.g. BORIS-Bayern, zone 123, appraisal": "p. ex. BORIS-Bayern, zone 123, expertise",
+ "Enter land value": "Saisir la valeur foncière",
+ "Own entry": "Saisie propre",
+ "Officially queried: {value} €/m² ({date})": "Valeur officielle : {value} €/m² ({date})",
+ "Change value": "Modifier la valeur",
+ "Enter a different value (e.g. from an appraisal)": "Saisir une autre valeur (p. ex. d’une expertise)",
+ "Could not save the land value.": "Impossible d’enregistrer la valeur foncière."
 }

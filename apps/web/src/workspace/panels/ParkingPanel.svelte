@@ -162,14 +162,13 @@
       <Disclosure id="pk-sizes" icon="spot-width" title={t('Spot sizes')} summary={`${autoAngle ? t('Automatic') : `${angle}°`} · ${formatNumber(gsize?.spotWidth ?? p.spotWidth ?? PARKING_DEFAULTS.spotWidth, 2)} × ${formatNumber(gsize?.spotDepth ?? p.spotDepth ?? PARKING_DEFAULTS.spotDepth, 2)} m`}>
       {#if garage}
         <div class="row">
-          <span class="lbl" use:tooltip={{ text: t('Size standard'), description: t('Spot and aisle sizes from the garage regulation of the state and the EAR recommendations. Spots next to a wall, core or column get the wider size of bounded spots.') }}>{t('Size standard')}</span>
+          <span class="lbl" use:tooltip={{ text: t('Size standard'), description: t('Spot and aisle sizes from the garage regulation of the state and the EAR recommendations. Spots next to a wall, core or column get the wider size of bounded spots.') + (gsize?.edgeWidths ? `\n${t('Next to a wall or column {one} m, between two {both} m', { one: formatNumber(gsize.edgeWidths.one, 2), both: formatNumber(gsize.edgeWidths.both, 2) })}${gsize.edgeWidths.end ? ` · ${t('end spot at the wall {e} m', { e: formatNumber(gsize.edgeWidths.end, 2) })}` : ''}` : '') }}>{t('Size standard')}</span>
           <div class="chips" role="radiogroup" aria-label={t('Size standard')}>
             {#each LEVELS as l (l.key)}
               <button role="radio" aria-checked={level === l.key} class:on={level === l.key} disabled={locked} onclick={() => setLevel(l.key)} use:tooltip={{ text: t(l.label), description: t(l.tip) }}><span>{t(l.label)}</span></button>
             {/each}
           </div>
         </div>
-        {#if gsize?.edgeWidths}<p class="muted small">{t('Next to a wall or column {one} m, between two {both} m', { one: formatNumber(gsize.edgeWidths.one, 2), both: formatNumber(gsize.edgeWidths.both, 2) })}{#if gsize.edgeWidths.end} · {t('end spot at the wall {e} m', { e: formatNumber(gsize.edgeWidths.end, 2) })}{/if}{#if gsize.sizeVariants?.length}{#if gsize.sizeVariants.every((v) => v.spotWidth === gsize.spotWidth)} · {t('aisle {a} or {b} m, whichever gives more spots', { a: formatNumber(gsize.aisleWidth ?? 6, 2), b: gsize.sizeVariants.map((v) => formatNumber(v.aisleWidth, 2)).join(' / ') })}{:else} · {t('spot/aisle {pairs} m calculated, whichever gives more spots', { pairs: [{ spotWidth: gsize.spotWidth ?? 2.5, aisleWidth: gsize.aisleWidth ?? 6.5 }, ...gsize.sizeVariants].map((v) => `${formatNumber(v.spotWidth, 2)}/${formatNumber(v.aisleWidth, 2)}`).join(', ') })}{/if}{/if}</p>{/if}
         <div class="row">
           <span class="lbl" use:tooltip={{ text: t('Column grid'), description: t('Columns in the joint after every three spots, set back from the aisle (short span). Spots next to a column get the wider size of bounded spots. Without columns the spot count is optimistic.') }}>{t('Column grid')}</span>
           <div class="chips" role="radiogroup" aria-label={t('Column grid')}>
@@ -251,11 +250,9 @@
           {/each}
         </div>
       {/if}
-      {#if garageLv && (garageLv.rest.deadEnds ?? 0) > 0}<p class="muted small">{t('{n} drive aisle(s) are reached from one end only (dead end): provide a turning area at the end.', { n: garageLv.rest.deadEnds ?? 0 })}</p>{/if}
-      {#if garageLv && garageLv.displaced > 0}<p class="muted small">{t('{n} parking spaces of the garage layout give way to the cellar zone here.', { n: garageLv.displaced })}</p>{/if}
-      {#if rampOffStreet}<p class="small warn">{t('The ramp does not start at a street – the access would cross a neighbouring plot. Place it automatically or move it to a street edge.')}</p>{/if}
-      <p class="muted small">{t('Move the ramp with its grip in the underground view; it snaps to the garage edge.')}</p>
-      <button class="link" disabled={locked} onclick={autoRamp}>{t('Place ramp automatically')}</button>
+      {#if garageLv && (garageLv.rest.deadEnds ?? 0) > 0}<p class="muted small">{t('{n} dead end(s) · add a turning area', { n: garageLv.rest.deadEnds ?? 0 })}</p>{/if}
+      {#if rampOffStreet}<p class="small warn">{t('Ramp not at a street – move it to a street edge')}</p>{/if}
+      <button class="link" disabled={locked} onclick={autoRamp} use:tooltip={{ text: t('Place ramp automatically'), description: t('Move the ramp with its grip in the underground view; it snaps to the garage edge.') }}>{t('Place ramp automatically')}</button>
     {:else}
       <Slider label={t('Area per parking spot')} unit="m²" value={p.areaPerParkingSpot ?? 25} min={10} max={40} step={1} decimals={0} disabled={locked} onchange={(v) => set({ areaPerParkingSpot: v })} />
     {/if}

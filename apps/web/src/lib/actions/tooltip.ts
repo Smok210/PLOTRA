@@ -9,6 +9,10 @@ export interface TooltipOpts {
   shortcut?: string;
   placement?: 'top' | 'bottom' | 'left' | 'right';
   disabled?: boolean;
+  /** Vorschaubild über dem Titel (Kartenebenen: das Kartenbild am Projektort, 17.12.2026) */
+  image?: string;
+  /** ruhiger Hintergrund unter dem Vorschaubild (transparente Kartenbilder brauchen eine Grundkarte) */
+  imageBackdrop?: string;
   /** Verzögerung bis zum Erscheinen in ms (Standard 250; Hauptnavigation länger, damit der Hinweis beim Überstreichen nicht aufspringt) */
   delay?: number;
 }
@@ -37,6 +41,23 @@ export function tooltip(node: HTMLElement, initial: TooltipOpts | string) {
     timer = setTimeout(() => {
       const t = ensureEl();
       t.innerHTML = '';
+      t.classList.toggle('hk-tooltip--bild', !!opts.image);
+      if (opts.image) {
+        const fig = document.createElement('div');
+        fig.className = 'hk-tooltip-bild';
+        if (opts.imageBackdrop) {
+          const b = document.createElement('img');
+          b.className = 'hk-tooltip-bild-grund';
+          b.src = opts.imageBackdrop;
+          b.alt = '';
+          fig.appendChild(b);
+        }
+        const i = document.createElement('img');
+        i.src = opts.image;
+        i.alt = '';
+        fig.appendChild(i);
+        t.appendChild(fig);
+      }
       const title = document.createElement('div');
       title.className = 'hk-tooltip-title';
       title.textContent = opts.text;

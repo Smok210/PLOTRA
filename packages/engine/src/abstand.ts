@@ -124,7 +124,8 @@ export interface SetbackBuilding {
   /** Id of the building complex (abutting parts of a split block) – merged before the check */
   complex?: string;
   /** `base`: Unterkante (m über Gelände) eines Teils im Geschossstapel (Dok. 68); fehlt = 0 */
-  parts: { quad: V[]; height: number; roof?: PartRoof; base?: number }[];
+  /** `block`: Hausabschnitt des Teils (gestapelte Gebäude, Dok. 126) – nur zur Zuordnung, die Prüfung liest es nicht */
+  parts: { quad: V[]; height: number; roof?: PartRoof; base?: number; block?: number }[];
 }
 
 
@@ -185,6 +186,8 @@ export interface SetbackArea {
   notes?: ('street' | 'boundary')[];
   /** area (m²) beyond the street middle (note 'street') */
   streetExcess?: number;
+  /** Teile der Fläche jenseits der Straßenmitte (Hinweis 'street'), zum Markieren im Plan (Nutzer 17.12.2026) */
+  streetParts?: V[][];
   /** Unterkante der Wand über Gelände (Geschossstapel, Dok. 68); fehlt = 0 */
   base?: number;
   /**
@@ -224,6 +227,8 @@ export interface SetbackCheck {
   streetExcessArea: number;
   /** setback areas of existing (context) buildings that reach onto the checked plots, with their conflicts */
   context?: SetbackArea[];
+  /** Straßenmitte vor den Straßenkanten der geprüften Grundstücke (Linienstücke), damit Überschreitungen erkennbar sind */
+  streetMiddles?: [V, V][];
   /** Vorbauten, die nach Landesrecht außer Betracht blieben (Dok. 68 §5.5) */
   projections?: ProjectionInfo[];
   /** angewandte Vorbauten-Regel; `exact` = eigenes Landesrecht, sonst MBO als Näherung */
@@ -540,6 +545,57 @@ function streetStrips(plot: V[], streets: { a: V; b: V; half: number }[]): V[][]
 }
 
 /**
+ * Linie der Straßenmitte (Nutzer 17.12.2026: „Die Straßenmitte sollte erkennbar sein“) und der Streifen dahinter: je Straßenkante die
+ * um die halbe Straßenbreite nach außen versetzte Kante; an Kreuzungsecken (zwei Straßenkanten, konvex) die Außenkanten des
+ * Eckparallelogramms wie in `streetStrips`.
+ */
+function streetMiddleParts(plot: V[], streets: { a: V; b: V; half: number }[]): { lines: [V, V][]; beyond: V[][] } {
+  const P = ensureCCW(plot);
+  const lines: [V, V][] = [];
+  const beyond: V[][] = [];
+  const out = (a: V, b: V) => {
+    const d = norm(sub(b, a));
+    return { x: d.y, y: -d.x };
+  };
+  for (let i = 0; i < P.length; i++) {
+    const a = P[i];
+    const b = P[(i + 1) % P.length];
+    const h = streetHalfFor(a, b, streets);
+    if (h <= 0) continue;
+    const n = out(a, b);
+    const a1 = add(a, mul(n, h));
+    const b1 = add(b, mul(n, h));
+    lines.push([a1, b1]);
+    beyond.push([a1, b1, add(b1, mul(n, FAR_STREET)), add(a1, mul(n, FAR_STREET))]);
+  }
+  for (let i = 0; i < P.length; i++) {
+    const prev = P[(i - 1 + P.length) % P.length];
+    const c = P[i];
+    const next = P[(i + 1) % P.length];
+    const h1 = streetHalfFor(prev, c, streets);
+    const h2 = streetHalfFor(c, next, streets);
+    if (h1 <= 0 || h2 <= 0) continue;
+    const d1 = norm(sub(c, prev));
+    const d2 = norm(sub(next, c));
+    if (d1.x * d2.y - d1.y * d2.x <= 1e-9) continue;
+    const n1 = mul(out(prev, c), h1);
+    const n2 = mul(out(c, next), h2);
+    const corner = add(add(c, n1), n2);
+    lines.push([add(c, n1), corner], [corner, add(c, n2)]);
+  }
+  return { lines, beyond };
+}
+const middleCache = new WeakMap<SetbackPlot, { lines: [V, V][]; beyond: V[][] }>();
+const middleOf = (plot: SetbackPlot) => {
+  let m = middleCache.get(plot);
+  if (!m) {
+    m = streetMiddleParts(plot.polygon, plot.streets?.filter((x) => x.half > 0) ?? []);
+    middleCache.set(plot, m);
+  }
+  return m;
+};
+
+/**
  * Half street width for a plot edge. The edge counts as a street edge if at least 60 % of its length runs parallel
  * (≤ ~11°) and within `tol` metres of street segments – so edges of a simplified / trimmed zone (chords across slightly
  * kinked street edges) are still recognised. Returns the smallest half width along the matched part (conservative).
@@ -745,6 +801,10 @@ export function checkSetbacks(
         if (street > tolArea) {
           a.notes = ['street'];
           a.streetExcess = street;
+          const parts = middleOf(plotCCW)
+            .beyond.map((q) => clipPolygon(ensureCCW(a.polygon), ensureCCW(q)))
+            .filter((c) => c.length >= 3 && polygonArea(c) > 0.05);
+          if (parts.length) a.streetParts = parts;
         }
       }
     }
@@ -855,7 +915,10 @@ export function checkSetbacks(
     streetExcessArea += a.streetExcess ?? 0;
   }
   for (const a of exempt) a.ok = true;
+  const usedPlots = [...new Set(buildings.map((b) => plotFor(b.id)).filter((p): p is SetbackPlot => !!p && !!p.streets?.length))];
+  const streetMiddles = usedPlots.flatMap((p) => middleOf(p).lines);
   return {
+    ...(streetMiddles.length ? { streetMiddles } : {}),
     areas: [...areas, ...exempt],
     violations,
     conflictArea: Math.round(conflictArea * 10) / 10,

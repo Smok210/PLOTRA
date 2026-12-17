@@ -1031,6 +1031,9 @@
   .scene-page {
     --topbar-height: 48px;
     background: var(--flaeche);
+    /* Grundschrift der Arbeitsfläche (17.12.2026): Panels, Leisten und schwebende Kästen erben 13 px statt 16 px vom Browser */
+    font-size: var(--p-text-ui);
+    line-height: var(--p-zeile-ui);
   }
   .scene-top {
     position: absolute;

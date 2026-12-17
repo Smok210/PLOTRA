@@ -8,13 +8,14 @@
 // Gewerbeeinheiten sind „Wohnungen“ des Modells (je Einheit mit ihrem WC), die Nebenräume samt Foyer eine gemeinsame. Gespeichert
 // wird die Bearbeitung unter der Abschnittsnummer EG_BLOCK + Abschnitt (floorplan_edits.block_index), getrennt vom Regelgeschoss.
 import { derivedKey } from './derivedKey';
-import type { FpDraw, FpModel, FpModelDoor, FpModelRoom, FpModelWall, FpModelWindow, FpUnit, FpVariant, PtM } from './floorPlanDto';
+import type { FpDraw, FpModel, FpModelDoor, FpModelOpening, FpModelRoom, FpModelWall, FpModelWindow, FpUnit, FpVariant, PtM } from './floorPlanDto';
 import { parseFpModel } from './floorPlanDto';
 import type { PlanOp } from './planEdit';
 import { faceSeed, graphAndFaces, type Face } from '../planGraph/faces';
 import { toBuilding, toModelPt } from '../planGraph/sync';
 import type { GroundFloorPlan, GroundRoom, GroundRoomKind } from './groundFloorPlan';
 import { groundFloorDrawing } from './groundFloorDraw';
+import { drawFromModel } from './planModelDraw';
 import { commercialGroundBlocks, groundFloorOf, hasGroundFloorPlan } from './groundFloorOf';
 import { outerWallThickness } from './outerWall';
 import type { BuildingObject, PlotraObject } from '../types';
@@ -57,6 +58,53 @@ function hit(p: Pt, u: Pt, a: Pt, b: Pt): Pt | null {
  * Modell hat (mehrere Teilstücke, schiefe Ecke), fehlen – dort bleibt das EG ein reines Anzeigeblatt.
  */
 type Seg = { a: Pt; b: Pt; t: number; core: boolean };
+/**
+ * Wandstücke an ihren Knoten ordnen (Nutzer 16.12.2026: „Versätze bei Zweispännern löschen“): zwei fluchtende Stücke gleicher Art und
+ * Stärke, an deren Stoß keine dritte Wand endet, werden eine Wand (sonst stand ein Stummel von 12 cm ohne Raum in der Kernwand); eine
+ * Wand, an deren Innerem eine andere endet (T-Stoß), wird dort geteilt – sonst lag die Wand der Halle zu Müll- und Kinderwagenraum mit der
+ * zum Treppenraum in einem Stück und wurde mit ihr offen.
+ */
+function joinAndSplit(ws: Seg[]): Seg[] {
+  const TOL = 0.03;
+  const out = ws.map((w) => ({ ...w }));
+  const same = (p: Pt, q: Pt) => len(sub(p, q)) < TOL;
+  const dirOf = (w: Seg): Pt => { const d = sub(w.b, w.a), L = len(d) || 1; return [d[0] / L, d[1] / L]; };
+  const endsAt = (p: Pt, skip: Seg[]) => out.filter((o) => !skip.includes(o) && (same(o.a, p) || same(o.b, p)));
+  const passes = (p: Pt, skip: Seg[]) => out.some((o) => { if (skip.includes(o)) return false; const q = lineDist(p, o.a, o.b); return q.d < TOL && q.s > 0.01 && q.s < 0.99; });
+  for (let again = true; again;) {
+    again = false;
+    for (let i = 0; i < out.length && !again; i++)
+      for (let j = 0; j < out.length && !again; j++) {
+        if (i === j) continue;
+        const s = out[i]!, o = out[j]!;
+        if (s.core !== o.core || Math.abs(s.t - o.t) > 1e-3 || Math.abs(cross(dirOf(s), dirOf(o))) > 0.01) continue;
+        // Stoß: Ende von s = Anfang/Ende von o, Richtungen fortgesetzt
+        const pairs: [Pt, Pt, Pt][] = [];
+        if (same(s.b, o.a)) pairs.push([s.a, s.b, o.b]);
+        else if (same(s.b, o.b)) pairs.push([s.a, s.b, o.a]);
+        if (!pairs.length) continue;
+        const [a, m, b] = pairs[0]!;
+        const d1 = sub(m, a), d2 = sub(b, m);
+        if (d1[0] * d2[0] + d1[1] * d2[1] <= 0) continue;
+        if (endsAt(m, [s, o]).length || passes(m, [s, o])) continue;
+        out.splice(Math.max(i, j), 1);
+        out.splice(Math.min(i, j), 1, { ...s, a: rp(a), b: rp(b) });
+        again = true;
+      }
+  }
+  // T-Stöße: Enden anderer Wände im Inneren einer Wand teilen sie
+  const res: Seg[] = [];
+  for (const w of out) {
+    const L = len(sub(w.b, w.a));
+    const ts = out.filter((o) => o !== w).flatMap((o) => [o.a, o.b]).map((p) => ({ p, q: lineDist(p, w.a, w.b) })).filter(({ q }) => q.d < TOL && q.s * L > 0.1 && (1 - q.s) * L > 0.1).map(({ q }) => q.s).sort((x, y) => x - y);
+    let t0 = 0;
+    const at = (t: number): Pt => rp([w.a[0] + (w.b[0] - w.a[0]) * t, w.a[1] + (w.b[1] - w.a[1]) * t]);
+    for (const t of ts) { if ((t - t0) * L < 0.1) continue; res.push({ ...w, a: t0 ? at(t0) : w.a, b: at(t) }); t0 = t; }
+    res.push({ ...w, a: t0 ? at(t0) : w.a, b: w.b });
+  }
+  return res;
+}
+
 /** Teilweise überdeckende Stücke auf einer Linie vereinigen (siehe groundVariant); `eg` wird verändert */
 function mergeCollinear(eg: Seg[]): void {
   const TOL = 0.02;
@@ -254,10 +302,45 @@ function groundVariant(bl: GroundFloorPlan['blocks'][number], upper: FpVariant, 
   const inner = eg.filter((s, i) => !eg.some((o, j) => inside(s, o) && (!same(s, o) || (o.core !== s.core ? o.core : o.t !== s.t ? o.t > s.t : j < i))));
   for (const s of inner) for (const o of eg) if (o !== s && same(s, o)) { s.t = Math.max(s.t, o.t); s.core ||= o.core; }
 
+  // Trennwand dicht neben einer Kernwand (Spalt unter 0,45 m, Nutzer 16.12.2026: weiß zerschnittener Treppenraum mit Streifen zwischen
+  // zwei Wänden): längs der Kernwand trennt die Kernwand allein, die Trennwand behält nur ihre Stücke darüber hinaus
+  const besideCore = (w: (typeof inner)[number]): (typeof inner)[number][] => {
+    if (w.core) return [w];
+    const wu = sub(w.b, w.a), wl = len(wu);
+    const cuts: [number, number][] = [];
+    for (const o of inner) {
+      if (!o.core || o === w) continue;
+      const ou = sub(o.b, o.a), L = len(ou);
+      if (L < 0.5 || Math.abs(cross(ou, wu)) / (L * wl) > 0.03) continue;
+      const da = lineDist(w.a, o.a, o.b), db = lineDist(w.b, o.a, o.b);
+      if (Math.max(da.d, db.d) > (w.t + o.t) / 2 + 0.45 || Math.min(da.d, db.d) < (w.t + o.t) / 2 - 0.02) continue;
+      // Lage der Kernwand-Enden auf w
+      const sa = lineDist(o.a, w.a, w.b).s, sb = lineDist(o.b, w.a, w.b).s;
+      const lo = Math.max(0, Math.min(sa, sb)), hi = Math.min(1, Math.max(sa, sb));
+      if ((hi - lo) * wl > 1) cuts.push([lo, hi]);
+    }
+    if (!cuts.length) return [w];
+    cuts.sort((p, q) => p[0] - q[0]);
+    const out: (typeof inner)[number][] = [];
+    const at = (t: number): Pt => rp([w.a[0] + wu[0] * t, w.a[1] + wu[1] * t]);
+    let t0 = 0;
+    for (const [lo, hi] of cuts) { if ((lo - t0) * wl > 0.1) out.push({ ...w, a: at(t0), b: at(lo) }); t0 = Math.max(t0, hi); }
+    if ((1 - t0) * wl > 0.1) out.push({ ...w, a: at(t0), b: w.b });
+    return out;
+  };
   const walls0: FpModelWall[] = [
     ...outer,
-    ...inner.map((w, i): FpModelWall => ({ id: `e${i + 1}`, a: w.a, b: w.b, thickness: w.t, kind: w.core ? 'kern' : 'innen', tragend: w.core || w.t >= 0.2 }))
+    ...joinAndSplit(inner.flatMap(besideCore)).map((w, i): FpModelWall => ({ id: `e${i + 1}`, a: w.a, b: w.b, thickness: w.t, kind: w.core ? 'kern' : 'innen', tragend: w.core || w.t >= 0.2 }))
   ];
+  // Aufzugswände wie im Regelgeschoss (Nutzer 16.12.2026: „Treppenhäuser im EG auch mit Wandstärken für Aufzüge darstellen“): die
+  // gezeichneten Kernwandstücke am Aufzug (mit Türöffnung) als Kernwände, soweit nicht schon eine Kernwand des EG dort liegt
+  // (liegt dort schon eine Wand des EG, bleibt sie – auch zur Halle hin, s. Raumverbund unten)
+  const liftIds = new Set<string>();
+  for (const lw of liftWalls(upper, bl.lifts, M)) {
+    const on = walls0.filter((o) => o.kind !== 'aussen' && len(sub(o.b, o.a)) > 0.05 && [lw.a, lw.b].every((p) => { const q = lineDist(p, o.a, o.b); return q.d < 0.1 && q.s > -0.05 && q.s < 1.05; }));
+    if (on.length) on.forEach((o) => liftIds.add(o.id));
+    else { walls0.push(lw); liftIds.add(lw.id); }
+  }
   const { faces } = graphAndFaces(walls0 as never);
   // Räume: je Fläche der EG-Raum an derselben Stelle; Flächen im Kern des EG (Treppe, Podest, Aufzug) sind der Treppenraum
   const coreRings = [...bl.stairs, ...bl.landings, ...bl.lifts, ...bl.shafts];
@@ -268,8 +351,11 @@ function groundVariant(bl: GroundFloorPlan['blocks'][number], upper: FpVariant, 
     const seed = faceSeed(f) as Pt;
     const s = B(seed);
     if (!inBlock(s)) continue;
-    const g = bl.rooms.find((r) => pointInRing([s.x, s.y], r.ring)) ?? null;
-    const core = !g && coreRings.some((r) => pointInRing([s.x, s.y], r));
+    // Kern vor Raum (Nutzer 16.12.2026: „Gewerbe 2 120,8 m²“ stand im Treppenraum, weil der Ring des Ladens um den Kern ihn überdeckte):
+    // eine Fläche, die überwiegend im Kern liegt, ist Treppenraum
+    const inCore = coreRings.some((r) => pointInRing([s.x, s.y], r)) && coreShare(f, coreRings, B) > 0.5;
+    const g = inCore ? null : (bl.rooms.find((r) => pointInRing([s.x, s.y], r.ring)) ?? null);
+    const core = !g && (inCore || coreRings.some((r) => pointInRing([s.x, s.y], r)));
     rs.push({ f, seed, g, core });
   }
   if (!rs.some((r) => r.g)) return null;
@@ -286,7 +372,10 @@ function groundVariant(bl: GroundFloorPlan['blocks'][number], upper: FpVariant, 
     }
   }
   const common = commercial.length + 1;
-  for (const r of rs) if (!unitOf.has(r) && !r.core) unitOf.set(r, common);
+  // Rampenöffnung: kein Raum der Allgemeinflächen – das Blatt zeichnet dort die Rampe (Nutzer 16.12.2026: „Die Rampe wird nicht als
+  // Rampe, sondern als Räume, die ‚Rampe‘ heißen, angezeigt“)
+  const isRamp = (r: R) => r.g?.kind === 'ramp';
+  for (const r of rs) if (!unitOf.has(r) && !r.core && !isRamp(r)) unitOf.set(r, common);
 
   const rooms: FpModelRoom[] = [];
   const roomOf = new Map<R, string>();
@@ -294,7 +383,7 @@ function groundVariant(bl: GroundFloorPlan['blocks'][number], upper: FpVariant, 
     const id = `r${i + 1}`;
     roomOf.set(r, id);
     const kind = r.g?.kind;
-    rooms.push({ id, type: r.core ? 'LANDING' : kind ? TYPE[kind] : 'NEBENRAUM', unitId: r.core ? null : `u${unitOf.get(r)}`, wallIds: r.f.wallIds, at: rp(r.seed), areaM2: Math.round(r.f.area * 1000) / 1000 });
+    rooms.push({ id, type: r.core ? 'LANDING' : kind ? TYPE[kind] : 'NEBENRAUM', unitId: r.core || isRamp(r) ? null : `u${unitOf.get(r)}`, wallIds: r.f.wallIds, at: rp(r.seed), areaM2: Math.round(r.f.area * 1000) / 1000 });
   });
   // Räume links/rechts jeder Wand; Wände zwischen zwei Einheiten sind Trennwände (verschieben führt die Einheiten nach)
   const faceSide = (w: FpModelWall, side: 1 | -1): R | undefined => {
@@ -342,7 +431,113 @@ function groundVariant(bl: GroundFloorPlan['blocks'][number], upper: FpVariant, 
     } as FpModelDoor);
   }
 
-  const model: FpModel = { frame, walls, doors, windows, openings: [], furniture: [], balconies: [], rooms, wallsFromModel: true };
+  // Treppenraum mit Tür zur Eingangshalle (Nutzer 16.12.2026: „Auch andere Treppenräume sind nicht mehr von außen erschlossen“): fehlt
+  // sie, kommt sie in die längste gemeinsame Wand; Kerntüren in Nebenräume entfallen, wenn der Raum eine andere Tür hat
+  const typeOf = (id?: string | null) => (id ? rooms.find((x) => x.id === id)?.type : undefined);
+  const doorRooms = (d: FpModelDoor) => { const w = walls.find((x) => x.id === d.wallId); return [w?.roomLeft, w?.roomRight]; };
+  // Treppenraum und Eingangshalle als Raumverbund (Nutzer 16.12.2026: „Die Treppenhäuser müssen bei Wohngebäuden nicht von der
+  // Eingangshalle getrennt sein … das kann flächensparend sein“): leichte Wände zwischen Podest und Halle entfallen (offene Raumgrenze),
+  // Kernwände bleiben tragend und bekommen statt der Tür einen Durchgang über die ganze Länge bis auf je 25 cm Wandkopf
+  const openings: FpModelOpening[] = [];
+  const lf = (x: FpModelWall) => (typeOf(x.roomLeft) === 'LANDING' && typeOf(x.roomRight) === 'FOYER') || (typeOf(x.roomLeft) === 'FOYER' && typeOf(x.roomRight) === 'LANDING');
+  for (let i = 0; i < walls.length; i++) {
+    const w = walls[i]!;
+    if (w.thickness <= 0 || !lf(w) || liftIds.has(w.id)) continue;
+    const L = len(sub(w.b, w.a));
+    // Halle gehört zum Treppenhaus (Nutzer 16.12.2026): auch die Kernwand dazwischen entfällt ganz – Wandköpfe von 25 cm standen als
+    // Versprung zwischen Treppenhaus und Halle
+    void L;
+    for (const d of doors.filter((x) => x.wallId === w.id)) doors.splice(doors.indexOf(d), 1);
+    walls[i] = { ...w, kind: 'virtuell' };
+  }
+  // (nach dem Öffnen der Halle zum Treppenraum: dort fehlt die Wand am Schacht)
+  // Schächte am Kern ringsum gemauert (Nutzer 16.12.2026: „die Schächte sind immer noch nicht mit Wänden geschlossen“): auf jeder
+  // Kante eines gezeichneten Schachts, an der keine Wand des EG steht, eine Schachtwand 12,5 cm, außen an der Schachtfläche
+  const SHAFT_WALL_M = 0.125;
+  let sid = 0;
+  for (const sh of drw.core.filter((x) => x.k === 'poly' && x.s === 'shaft' && x.p.length >= 3 && x.p.every((p) => inBlock(p)))) {
+    const ring = sh.p.map((q) => M([q.x, q.y]));
+    const ccw = ring.reduce((t, p, i) => { const q = ring[(i + 1) % ring.length]!; return t + p[0] * q[1] - q[0] * p[1]; }, 0) > 0;
+    // je Kante: Lage der Schachtwand (Mitte c, Stärke T, nach außen gemessen), freie Abschnitte
+    const plan: { a: Pt; u: Pt; n: Pt; L: number; T: number; c: number; free: [number, number][] }[] = [];
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i]!, b = ring[(i + 1) % ring.length]!, d = sub(b, a), L = len(d);
+      const u: Pt = L > 1e-9 ? [d[0] / L, d[1] / L] : [1, 0];
+      const n: Pt = ccw ? [u[1], -u[0]] : [-u[1], u[0]];
+      if (L < 0.2) { plan.push({ a, u, n, L, T: SHAFT_WALL_M, c: SHAFT_WALL_M / 2, free: [] }); continue; }
+      // abgedeckte Abschnitte der Kante (Wand parallel, Kante in ihrer Stärke)
+      const cov: [number, number][] = [];
+      for (const o of walls) {
+        if (!(o.thickness > 0) || o.kind === 'virtuell') continue;
+        const od = sub(o.b, o.a), oL = len(od);
+        if (oL < 0.05 || Math.abs(cross(u, od)) / oL > 0.05) continue;
+        if (lineDist(a, o.a, o.b).d > o.thickness / 2 + 0.08 && Math.abs(cross(od, sub(a, o.a))) / oL > o.thickness / 2 + 0.08) continue;
+        if (Math.abs(cross(od, sub(a, o.a))) / oL > o.thickness / 2 + 0.08) continue;
+        const ta = ((o.a[0] - a[0]) * u[0] + (o.a[1] - a[1]) * u[1]), tb = ((o.b[0] - a[0]) * u[0] + (o.b[1] - a[1]) * u[1]);
+        // (genau bis zum Wandende: sonst bleibt zwischen Schachtwand und Wandkopf eine Lücke)
+        const lo = Math.max(0, Math.min(ta, tb)), hi = Math.min(L, Math.max(ta, tb));
+        if (hi - lo > 0.02) cov.push([lo, hi]);
+      }
+      cov.sort((x, y) => x[0] - y[0]);
+      const free: [number, number][] = [];
+      let t0 = 0;
+      for (const [lo, hi] of cov) { if (lo > t0) free.push([t0, lo]); t0 = Math.max(t0, hi); }
+      if (t0 < L) free.push([t0, L]);
+      // Außenseite in der Flucht einer Wand, die die Kante fortsetzt (Aufzugs-/Kernwand daneben): Schachtwand so dick, dass ihre
+      // Außenfläche bündig weiterläuft (Nutzer 16.12.2026: „auch hier den Versatz in der Wand vermeiden“)
+      let T = SHAFT_WALL_M, c = SHAFT_WALL_M / 2;
+      for (const o of walls) {
+        if (!(o.thickness > 0) || o.kind === 'virtuell') continue;
+        const od = sub(o.b, o.a), oL = len(od);
+        if (oL < 0.3 || Math.abs(cross(u, od)) / oL > 0.05) continue;
+        const sN = (o.a[0] - a[0]) * n[0] + (o.a[1] - a[1]) * n[1];
+        const face = sN + o.thickness / 2;
+        if (face < -0.03 || face > 0.32 || sN - o.thickness / 2 > 0.02) continue;
+        const ta = (o.a[0] - a[0]) * u[0] + (o.a[1] - a[1]) * u[1], tb = (o.b[0] - a[0]) * u[0] + (o.b[1] - a[1]) * u[1];
+        const w0 = Math.min(ta, tb), w1 = Math.max(ta, tb);
+        // setzt die Kante fort: endet an einem Kantenende (± Wandstärke) und liegt sonst außerhalb
+        const cont = (Math.abs(w1) < 0.3 && w0 < -0.2) || (Math.abs(w0 - L) < 0.3 && w1 > L + 0.2);
+        if (!cont) continue;
+        // Außenfläche der Nachbarwand liegt auf der Kante: Schachtwand nach innen; sonst nach außen, bis zu ihrer Außenfläche
+        if (face < 0.08) { T = SHAFT_WALL_M; c = face - T / 2; } else { T = Math.max(SHAFT_WALL_M, face); c = face - T / 2; }
+        break;
+      }
+      plan.push({ a, u, n, L, T, c, free });
+    }
+    for (let i = 0; i < plan.length; i++) {
+      const { a, u, n, L, T, c: off, free } = plan[i]!;
+      // Ecken: bis an die Außenfläche der Nachbarkante verlängert, wo die Kante frei an einer Ecke endet
+      const prev = plan[(i - 1 + plan.length) % plan.length]!, next = plan[(i + 1) % plan.length]!;
+      for (const [lo, hi] of free) {
+        if (hi - lo < 0.15) continue;
+        const l2 = lo < 0.01 ? -(prev.c + prev.T / 2) : lo, h2 = hi > L - 0.01 ? L + next.c + next.T / 2 : hi;
+        const pa: Pt = [a[0] + u[0] * l2 + n[0] * off, a[1] + u[1] * l2 + n[1] * off], pb: Pt = [a[0] + u[0] * h2 + n[0] * off, a[1] + u[1] * h2 + n[1] * off];
+        walls.push({ id: `s${++sid}`, a: rp(pa), b: rp(pb), thickness: Math.round(T * 1000) / 1000, kind: 'kern', tragend: false });
+      }
+    }
+  }
+  for (const land of rooms.filter((x) => x.type === 'LANDING')) {
+    const linked = openings.some((o) => o.rooms.includes(land.id)) || walls.some((x) => x.kind === 'virtuell' && lf(x) && (x.roomLeft === land.id || x.roomRight === land.id)) ||
+      doors.some((d) => { const [l, r] = doorRooms(d); return (l === land.id && typeOf(r) === 'FOYER') || (r === land.id && typeOf(l) === 'FOYER'); });
+    if (!linked) {
+      const w = walls.filter((x) => x.thickness > 0 && ((x.roomLeft === land.id && typeOf(x.roomRight) === 'FOYER') || (x.roomRight === land.id && typeOf(x.roomLeft) === 'FOYER'))).map((x) => ({ x, L: len(sub(x.b, x.a)) })).sort((p, q) => q.L - p.L)[0];
+      if (w && w.L >= 1.15) {
+        const width = Math.min(1.01, w.L - 0.14);
+        const foyer = w.x.roomLeft === land.id ? w.x.roomRight! : w.x.roomLeft!;
+        doors.push({ id: `t${doors.length + 1}`, wallId: w.x.id, t: r4(w.L / 2), width: r4(width + 0.075), height: 2.135, clearWidth: r4(width), clearHeight: 2.06, hinge: 'a', swing: 'in', swingInto: foyer, kind: 'treppenhaus', rooms: [w.x.roomLeft ?? null, w.x.roomRight ?? null] } as FpModelDoor);
+      }
+    }
+    for (const d of [...doors]) {
+      const [l, r] = doorRooms(d);
+      const other = l === land.id ? r : r === land.id ? l : undefined;
+      const ot = typeOf(other);
+      if (!other || !ot || ot === 'FOYER' || ot === 'LANDING') continue;
+      // in die Rampenöffnung nie; in andere Räume nur, wenn sie eine weitere Tür haben
+      if (ot === 'RAMPE' || doors.some((e) => e !== d && doorRooms(e).includes(other))) doors.splice(doors.indexOf(d), 1);
+    }
+  }
+
+  const model: FpModel = { frame, walls, doors, windows, openings, furniture: [], balconies: [], rooms, wallsFromModel: true };
   // Einheiten der Variante (Namen und Flächen der Räume, Umriss aus den Räumen) – gelesen von Beschriftung, Flächen und Teilung
   const ring = (r: readonly Pt[]) => r.map((p) => { const q = B(p); return { x: Math.round(q.x * 1000) / 1000, y: Math.round(q.y * 1000) / 1000 }; });
   const units: FpUnit[] = [];
@@ -363,7 +558,30 @@ function groundVariant(bl: GroundFloorPlan['blocks'][number], upper: FpVariant, 
     units.push({ index: k, unitType: '1Zi', name, woflvM2: Math.round(fr.reduce((s, r) => s + r.areaM2, 0) * 100) / 100, persons: 0, polygon: ring(outline), rooms: fr, freisitze: [] });
   }
   const pts = (r: readonly P[]) => r.map(([x, y]) => ({ x, y }));
-  const drawing: FpDraw[] = drw.core.filter((x) => x.p.every((p) => inBlock(p)));
+  // Treppenraum ganz grau (Nutzer 16.12.2026: „Manche Treppenräume werden nicht grau, sondern seltsam weiß zerschnitten angezeigt“):
+  // die Podestform darüber ist an der Kernrückwand schräg, das EG zwischen rechtwinkligen Kernwänden – zuerst die ganze Fläche des
+  // Treppenraums füllen, Öffnungsflächen (weiß) darin entfallen
+  const coreFaces = rs.filter((r) => r.core).map((r) => r.f.axis.map((p) => B(p as Pt)));
+  // Eingangshalle gehört zum Treppenhaus und ist grau hinterlegt wie der Treppenraum (Nutzer 16.12.2026)
+  const hallFaces = rs.filter((r) => !r.core && r.g?.kind === 'foyer').map((r) => r.f.axis.map((p) => B(p as Pt)));
+  const inCoreFace = (x: FpDraw) => { const c = { x: x.p.reduce((t, q) => t + q.x, 0) / x.p.length, y: x.p.reduce((t, q) => t + q.y, 0) / x.p.length }; return coreFaces.some((r) => pointInRing([c.x, c.y], r.map((q) => [q.x, q.y] as P))); };
+  // Formen der Kernzeichnung nur im Treppenraum: die schräge Podestform darüber ragte sonst über die Kernwand ins Gewerbe
+  const faceRings = coreFaces.map((r) => r.map((q) => [q.x, q.y] as [number, number]));
+  let coreU: [number, number][][][] = [];
+  try { if (faceRings.length) coreU = polygonClipping.union(...(faceRings.map((r) => [[...r, r[0]!]]) as [Polygon, ...Polygon[]])); } catch { coreU = []; }
+  const nearFace = (q: PtM) => faceRings.some((r) => pointInRing([q.x, q.y], r) || r.some((a, i) => lineDist([q.x, q.y], a, r[(i + 1) % r.length]!).d < 0.15 && lineDist([q.x, q.y], a, r[(i + 1) % r.length]!).s > -0.01 && lineDist([q.x, q.y], a, r[(i + 1) % r.length]!).s < 1.01));
+  const clipCore = (x: FpDraw): FpDraw[] => {
+    if (!coreU.length || x.s === 'shaft' || x.k === 'text') return [x];
+    if (x.k !== 'poly') return x.p.every(nearFace) ? [x] : [];
+    try {
+      const m = polygonClipping.intersection([[...x.p.map((q) => [q.x, q.y] as [number, number]), [x.p[0]!.x, x.p[0]!.y]]], coreU);
+      return m.filter((pg) => Math.abs(area2(pg[0]!)) > 0.02).map((pg) => ({ ...x, p: pg[0]!.slice(0, -1).map(([px, py]) => ({ x: px, y: py })) }));
+    } catch { return [x]; }
+  };
+  const drawing: FpDraw[] = [
+    ...[...hallFaces, ...coreFaces].map((r): FpDraw => ({ k: 'poly', s: 'coreBase', p: r }) as FpDraw),
+    ...drw.core.filter((x) => x.p.every((p) => inBlock(p)) && !(x.k === 'poly' && x.s === 'gap' && inCoreFace(x))).flatMap(clipCore)
+  ];
   return {
     key: derivedKey(`eg:${upper.key}`, model),
     rank: 1,
@@ -383,6 +601,18 @@ function groundVariant(bl: GroundFloorPlan['blocks'][number], upper: FpVariant, 
     conform: true,
     model: [model]
   };
+}
+
+/** Anteil der Fläche `f`, der in den Kernringen liegt */
+function coreShare(f: Face, coreRings: readonly (readonly P[])[], B: (p: Pt) => PtM): number {
+  try {
+    const ring = (f.clear.length ? f.clear : f.axis).map((p) => { const q = B(p as Pt); return [q.x, q.y] as [number, number]; });
+    const fa = Math.abs(area2(ring));
+    if (fa < 1e-6) return 0;
+    const core = polygonClipping.union(...(coreRings.filter((r) => r.length >= 3).map((r) => [[...r.map(([x, y]) => [x, y] as [number, number]), [r[0]![0], r[0]![1]] as [number, number]]]) as [Polygon, ...Polygon[]]));
+    const inter = polygonClipping.intersection([[...ring, ring[0]!]], core);
+    return inter.reduce((t, pg) => t + Math.abs(area2(pg[0]!)) - pg.slice(1).reduce((h, x) => h + Math.abs(area2(x)), 0), 0) / fa;
+  } catch { return 0; }
 }
 
 function pip(p: Pt, r: readonly Pt[]): boolean {
@@ -414,4 +644,25 @@ export function groundPlansOf(b: BuildingObject, objects: readonly PlotraObject[
   const gp = groundFloorOf(b, objects, plans);
   const variants = gp ? groundFloorVariants(gp, plans, outerWallThickness(plans)) : [];
   return gp && variants.length ? { gp, variants } : null;
+}
+
+/** Wandstücke am Aufzug aus der Zeichnung des Regelgeschosses (Rechtecke der Kernwand) als Modellwände im Rahmen `M` */
+function liftWalls(upper: FpVariant, lifts: readonly P[][], M: (p: P) => Pt): FpModelWall[] {
+  if (!lifts.length) return [];
+  let d: ReturnType<typeof drawFromModel> = null;
+  try { d = drawFromModel(upper); } catch { d = null; }
+  if (!d) return [];
+  const nearLift = (q: PtM) => lifts.some((r) => pointInRing([q.x, q.y], r) || r.some((a, i) => lineDist([q.x, q.y], a, r[(i + 1) % r.length]!).d < 0.35));
+  const out: FpModelWall[] = [];
+  for (const x of d.extraWalls) {
+    if (x.s !== 'wallCore' || x.k !== 'poly' || x.p.length !== 4 || !x.p.every(nearLift)) continue;
+    const p = x.p.map((q) => M([q.x, q.y]));
+    const e01 = len(sub(p[1]!, p[0]!)), e12 = len(sub(p[2]!, p[1]!));
+    const [a, b, t] = e01 >= e12
+      ? [[(p[0]![0] + p[3]![0]) / 2, (p[0]![1] + p[3]![1]) / 2], [(p[1]![0] + p[2]![0]) / 2, (p[1]![1] + p[2]![1]) / 2], e12]
+      : [[(p[0]![0] + p[1]![0]) / 2, (p[0]![1] + p[1]![1]) / 2], [(p[3]![0] + p[2]![0]) / 2, (p[3]![1] + p[2]![1]) / 2], e01];
+    if (len(sub(b as Pt, a as Pt)) < 0.3 || t < 0.08 || t > 0.4) continue;
+    out.push({ id: `l${out.length + 1}`, a: rp(a as Pt), b: rp(b as Pt), thickness: Math.round(t * 1000) / 1000, kind: 'kern', tragend: true });
+  }
+  return out;
 }

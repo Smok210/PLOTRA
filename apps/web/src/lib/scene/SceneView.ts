@@ -1,7 +1,8 @@
 // Three.js-Szene des Arbeitsbereichs. Koordinaten: lokal (x Ost, y Nord, z oben) → three (x, z, −y).
 import * as THREE from 'three';
 import polygonClipping from 'polygon-clipping';
-import { GoogleTiles, type ClipAreas, type PhotorealSource } from './googleTiles';
+import { GoogleTiles, clipLikeTiles, type ClipAreas, type PhotorealSource } from './googleTiles';
+import { GROUND_CLASS_COLORS, renderGroundClassMap } from './vectorBasemap';
 import { baseHeight, drape, type HeightFn } from './relief';
 import { contourStep, contourUniforms, installContours, nearestContour } from './contours';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -449,7 +450,10 @@ export const SETBACK_STYLE = {
   existing: { fill: COLORS.setbackExisting, line: COLORS.setbackExisting, fillOpacity: 0, hatch: 0.5, lineOpacity: 0.8, lineWidth: 1, dashed: true },
   conflict: { fill: PALN.orange500, line: PALN.orange500, fillOpacity: 0.22, hatch: 0, lineOpacity: 0.95, lineWidth: 2, dashed: false },
   /** Hinweis, kein Verstoß (Nutzer 20.11.2026): Fläche reicht über die Straßenmitte – ocker schraffiert, gestrichelt */
-  street: { fill: PALN.graphite75, line: PALN.graphite75, fillOpacity: 0.08, hatch: 0.55, lineOpacity: 0.95, lineWidth: 1.4, dashed: true }
+  street: { fill: PALN.graphite75, line: PALN.graphite75, fillOpacity: 0.08, hatch: 0.55, lineOpacity: 0.95, lineWidth: 1.4, dashed: true },
+  /** Nutzer 17.12.2026: der Teil jenseits der Straßenmitte flächig markiert, die Straßenmitte als Linie – die Überlagerung wird sichtbar */
+  streetPart: { fill: PALN.indigo100, line: PALN.indigo100, fillOpacity: 0.32, hatch: 0, lineOpacity: 1, lineWidth: 1.8, dashed: false },
+  streetMiddle: { fill: PALN.indigo100, line: PALN.indigo100, fillOpacity: 0, hatch: 0, lineOpacity: 0.95, lineWidth: 1.8, dashed: true }
 } as const;
 
 /** Schraffur der Abstandsflächen: Linien „/“ im Abstand von HATCH_M Metern (UV der ShapeGeometry = Weltmeter) */
@@ -537,7 +541,8 @@ export interface RenderTree {
 
 /** direct-manipulation handle of the selected object (world x/y, z above ground) */
 export interface EditHandle {
-  kind: 'height' | 'section' | 'vertex' | 'wall' | 'ramp';
+  /** staffel: Wand eines Staffelgeschosses (Tiefe ziehen, Nutzer 17.12.2026); die Fläche reicht von faceBottom bis faceTop */
+  kind: 'height' | 'section' | 'vertex' | 'wall' | 'ramp' | 'staffel';
   /** wall push/pull (context buildings): the wall edge (local metres) and its outward normal */
   wall?: { a: { x: number; y: number }; b: { x: number; y: number }; n: { x: number; y: number } };
   at: { x: number; y: number };
@@ -549,6 +554,8 @@ export interface EditHandle {
   index?: number;
   /** wall faces: height of the face top above ground (the face spans 0 … faceTop) */
   faceTop?: number;
+  /** staffel faces: height of the face bottom above ground */
+  faceBottom?: number;
 }
 
 /**
@@ -1237,11 +1244,44 @@ export class SceneView {
   // ---------------- Abstandsflächen ----------------
   /** Setback areas on the ground: dark-green hatch where free, red where they leave the plot or overlap. null clears. */
   /** `existing`: areas of context (neighbour) buildings – grey hatch with a dashed edge; red when in conflict */
-  private lastSetbacks: { polygon: Point2[]; ok: boolean; existing?: boolean; notes?: string[] }[] | null = null;
-  setSetbackAreas(areas: { polygon: Point2[]; ok: boolean; existing?: boolean; notes?: string[] }[] | null) {
+  private lastSetbacks: { polygon: Point2[]; ok: boolean; existing?: boolean; notes?: string[]; streetParts?: Point2[][] }[] | null = null;
+  /** `streetMiddles`: Linie der Straßenmitte vor den Straßenkanten (Linienstücke) */
+  setSetbackAreas(areas: { polygon: Point2[]; ok: boolean; existing?: boolean; notes?: string[]; streetParts?: Point2[][] }[] | null, streetMiddles?: [Point2, Point2][] | null) {
     this.lastSetbacks = areas;
     disposeObject(this.setbackGroup);
     this.setbackGroup.clear();
+    const fatLines = (segs: number[], st: { line: number; lineWidth: number; lineOpacity: number; dashed: boolean }, dash: [number, number], order: number) => {
+      const lg = new LineSegmentsGeometry();
+      lg.setPositions(segs);
+      const lm = new LineMaterial({ color: st.line, linewidth: st.lineWidth, transparent: true, opacity: st.lineOpacity, depthWrite: false, dashed: st.dashed, dashSize: dash[0], gapSize: dash[1] });
+      lm.resolution.set(this.container.clientWidth || 800, this.container.clientHeight || 600);
+      this.fatLineMaterials.add(lm);
+      lm.addEventListener('dispose', () => this.fatLineMaterials.delete(lm));
+      const line = new LineSegments2(lg, lm);
+      if (st.dashed) line.computeLineDistances();
+      line.renderOrder = order;
+      this.setbackGroup.add(line);
+    };
+    // Straßenmitte und die Teile der Flächen dahinter (Hinweis „über die Straßenmitte“)
+    if (areas?.length && streetMiddles?.length) {
+      const y = 0.25;
+      fatLines(streetMiddles.flatMap(([a, b]) => [a.x, y, -a.y, b.x, y, -b.y]), SETBACK_STYLE.streetMiddle, [3, 1.2], 7);
+    }
+    const parts = (areas ?? []).filter((a) => a.ok && !a.existing).flatMap((a) => a.streetParts ?? []).filter((q) => q.length >= 3);
+    if (parts.length) {
+      const y = 0.24;
+      const st = SETBACK_STYLE.streetPart;
+      const geos = parts.map((q) => {
+        const g = new THREE.ShapeGeometry(new THREE.Shape(q.map((p) => new THREE.Vector2(p.x, p.y))));
+        g.rotateX(-Math.PI / 2);
+        g.translate(0, y, 0);
+        return g;
+      });
+      const fill = new THREE.Mesh(geos.length === 1 ? geos[0] : mergeGeometries(geos), new THREE.MeshBasicMaterial({ color: st.fill, transparent: true, opacity: st.fillOpacity, depthWrite: false, side: THREE.DoubleSide }));
+      fill.renderOrder = 5;
+      this.setbackGroup.add(fill);
+      fatLines(parts.flatMap((q) => q.flatMap((p, i) => { const r = q[(i + 1) % q.length]; return [p.x, y + 0.01, -p.y, r.x, y + 0.01, -r.y]; })), st, [1, 1], 6);
+    }
     if (areas?.length) {
       const y = 0.22;
       // Hinweis „über die Straßenmitte“: eigene Fläche ohne Verstoß, aber mit Notiz
@@ -4970,6 +5010,15 @@ export class SceneView {
     return { id, height: info?.height ?? 0, area: info?.area ?? 0 };
   }
 
+  /** Punkt unter dem Zeiger auf der waagrechten Ebene `z` m über dem Gelände des Objekts `id` (Staffelgeschoss ziehen) */
+  planePoint(clientX: number, clientY: number, z: number, id?: string): Point2 | null {
+    this.raycaster.setFromCamera(this.ndc(clientX, clientY), this.camera);
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(this.baseOf(id) + z));
+    const v = new THREE.Vector3();
+    if (!this.raycaster.ray.intersectPlane(plane, v)) return null;
+    return { x: v.x, y: -v.z };
+  }
+
   groundPoint(clientX: number, clientY: number): Point2 | null {
     this.raycaster.setFromCamera(this.ndc(clientX, clientY), this.camera);
     if (this.relief) {
@@ -5318,7 +5367,7 @@ export class SceneView {
 
   // ---- draw-tool markers (marker styles: Vertex, Hover, Snapped, Closing + ClosingHalo) ----
   private static markerTextures = new Map<string, THREE.Texture>();
-  private static markerTexture(kind: 'vertex' | 'hover' | 'snapped' | 'closing' | 'halo' | 'height' | 'section' | 'grenzpunkt' | 'eckpunkt') {
+  private static markerTexture(kind: 'vertex' | 'hover' | 'snapped' | 'closing' | 'halo' | 'height' | 'section' | 'push' | 'grenzpunkt' | 'eckpunkt') {
     const cached = SceneView.markerTextures.get(kind);
     if (cached) return cached;
     const size = 64;
@@ -5327,7 +5376,26 @@ export class SceneView {
     const g = c.getContext('2d')!;
     const mid = size / 2;
     const blue = PAL.graphite100;
-    if (kind === 'height' || kind === 'section') {
+    if (kind === 'push') {
+      // Schiebegriff an Wänden (Staffelgeschoss, Umgebungsgebäude): wie der Höhengriff, Doppelpfeil waagrecht
+      g.fillStyle = PAL.white;
+      g.beginPath();
+      g.arc(mid, mid, mid - 3, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = blue;
+      g.lineWidth = 4;
+      g.stroke();
+      g.fillStyle = blue;
+      for (const dir of [1, -1]) {
+        g.beginPath();
+        g.moveTo(mid + dir * 22, mid);
+        g.lineTo(mid + dir * 9, mid - 11);
+        g.lineTo(mid + dir * 9, mid + 11);
+        g.closePath();
+        g.fill();
+      }
+      g.fillRect(mid - 10, mid - 3.5, 20, 7);
+    } else if (kind === 'height' || kind === 'section') {
       // height handle (blue double arrow on the roof of the selected building); sections: smaller, lighter
       g.fillStyle = PAL.white;
       g.beginPath();
@@ -5437,8 +5505,9 @@ export class SceneView {
     const ray = new THREE.Raycaster();
     ray.setFromCamera(this.ndc(clientX, clientY), this.camera);
     let best: { h: EditHandle; p: THREE.Vector3; d: number } | null = null;
+    let bestSt: { h: EditHandle; p: THREE.Vector3; d: number } | null = null;
     for (const h of this.handles) {
-      if (h.kind !== 'wall' || !h.wall) continue;
+      if ((h.kind !== 'wall' && h.kind !== 'staffel') || !h.wall) continue;
       const { a, b, n } = h.wall;
       const N = new THREE.Vector3(n.x, 0, -n.y);
       if (ray.ray.direction.dot(N) >= 0) continue; // back face
@@ -5450,11 +5519,16 @@ export class SceneView {
       const L = Math.hypot(b.x - a.x, b.y - a.y);
       const t = ((hit.x - a.x) * (b.x - a.x) + (-hit.z - a.y) * (b.y - a.y)) / Math.max(L, 1e-9);
       const top = h.faceTop ?? h.z * 2;
-      if (t < 0 || t > L || hit.y < base || hit.y > base + top) continue;
+      const bottom = h.faceBottom ?? 0;
+      if (t < 0 || t > L || hit.y < base + bottom || hit.y > base + top) continue;
       const d = hit.distanceTo(ray.ray.origin);
-      if (!best || d < best.d) best = { h, p: hit, d };
+      // das Staffelgeschoss steht hinter der Fassadenebene darunter, die bis zur Abschnittsoberkante reicht: es geht vor
+      if (h.kind === 'staffel') {
+        if (!bestSt || d < bestSt.d) bestSt = { h, p: hit, d };
+      } else if (!best || d < best.d) best = { h, p: hit, d };
     }
-    return best ? { h: best.h, p: best.p } : null;
+    const win = bestSt ?? best;
+    return win ? { h: win.h, p: win.p } : null;
   }
 
   /** pointer moved (no drag): show the corner near it or tint the face under it with a push/pull arrow */
@@ -5462,7 +5536,7 @@ export class SceneView {
     if (!this.hoverGroup.parent) this.scene.add(this.hoverGroup);
     // height / section arrows and the ramp grip within 70 px of the pointer
     const arrows = this.handles.filter((h) => {
-      if (h.kind === 'vertex' || h.kind === 'wall') return false;
+      if (h.kind === 'vertex' || h.kind === 'wall' || h.kind === 'staffel') return false;
       const s = this.toScreen(h.at, h.z);
       return Math.hypot(s.x - clientX, s.y - clientY) < 70;
     });
@@ -5473,7 +5547,10 @@ export class SceneView {
       v ? `v:${v.objectId ?? v.contextId}:${v.index}` : '',
       f ? `f:${f.h.objectId ?? f.h.contextId}:${f.h.index ?? ''}:${f.h.wall!.a.x.toFixed(2)},${f.h.wall!.a.y.toFixed(2)},${f.h.wall!.b.x.toFixed(2)}` : '',
     ].join('|');
-    if (key === this.hoverKey) return;
+    if (key === this.hoverKey) {
+      for (const c of this.hoverGroup.children) if (c.userData.pushDir) this.orientPush(c as THREE.Sprite);
+      return;
+    }
     this.clearHover();
     this.hoverKey = key;
     for (const h of arrows) {
@@ -5490,33 +5567,36 @@ export class SceneView {
     if (f) {
       const { a, b, n } = f.h.wall!;
       const top = f.h.faceTop ?? f.h.z * 2;
+      const bot = f.h.faceBottom ?? 0;
       const o = 0.06; // just in front of the facade
-      const q = [toV3(a.x + n.x * o, a.y + n.y * o, 0), toV3(b.x + n.x * o, b.y + n.y * o, 0), toV3(b.x + n.x * o, b.y + n.y * o, top), toV3(a.x + n.x * o, a.y + n.y * o, top)];
+      const q = [toV3(a.x + n.x * o, a.y + n.y * o, bot), toV3(b.x + n.x * o, b.y + n.y * o, bot), toV3(b.x + n.x * o, b.y + n.y * o, top), toV3(a.x + n.x * o, a.y + n.y * o, top)];
       const g = new THREE.BufferGeometry().setFromPoints([q[0], q[1], q[2], q[0], q[2], q[3]]);
       const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: PALN.fog100, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false, depthTest: false }));
       m.raycast = () => {};
       m.renderOrder = 5;
       m.userData.solidOf = f.h.objectId ?? f.h.contextId;
       this.hoverGroup.add(m);
-      // push/pull arrow from the face centre along the normal (both ways)
-      const c = toV3((a.x + b.x) / 2 + n.x * o, (a.y + b.y) / 2 + n.y * o, top / 2);
-      const dir = new THREE.Vector3(n.x, 0, -n.y);
-      const len = Math.max(2.5, Math.min(6, Math.hypot(b.x - a.x, b.y - a.y) * 0.3));
-      for (const sg of [1, -1]) {
-        const arrow = new THREE.ArrowHelper(dir.clone().multiplyScalar(sg), c, len, PALN.graphite100, len * 0.35, len * 0.25);
-        arrow.traverse((x) => {
-          const mat = (x as THREE.Mesh).material as THREE.Material | undefined;
-          if (mat) {
-            mat.depthTest = false;
-            mat.transparent = true;
-          }
-          x.renderOrder = 6;
-          (x as THREE.Mesh).raycast = () => {};
-        });
-        arrow.userData.solidOf = f.h.objectId ?? f.h.contextId;
-        this.hoverGroup.add(arrow);
-      }
+      // Schiebegriff (Nutzer 17.12.2026: Pfeil viel zu groß, im PLOTRA-Stil): bildschirmfester Kreis wie der Höhengriff,
+      // Doppelpfeil zur Wandnormalen gedreht – statt zweier ArrowHelper mit 2,5–6 m Länge
+      const cx = (a.x + b.x) / 2 + n.x * o;
+      const cy = (a.y + b.y) / 2 + n.y * o;
+      const sp = this.marker({ x: cx, y: cy }, 'push', 26);
+      sp.position.copy(toV3(cx, cy, (bot + top) / 2));
+      sp.userData.solidOf = f.h.objectId ?? f.h.contextId;
+      sp.userData.pushDir = { at: { x: cx, y: cy }, z: (bot + top) / 2, n };
+      this.orientPush(sp);
+      this.hoverGroup.add(sp);
     }
+    this.dirty = true;
+  }
+
+  /** Schiebegriff zur Wandnormalen auf dem Bildschirm drehen (Doppelpfeil der Textur liegt waagrecht) */
+  private orientPush(sp: THREE.Sprite) {
+    const d = sp.userData.pushDir as { at: Point2; z: number; n: Point2 } | undefined;
+    if (!d) return;
+    const p0 = this.toScreen(d.at, d.z);
+    const p1 = this.toScreen({ x: d.at.x + d.n.x, y: d.at.y + d.n.y }, d.z);
+    (sp.material as THREE.SpriteMaterial).rotation = -Math.atan2(p1.y - p0.y, p1.x - p0.x);
     this.dirty = true;
   }
 
@@ -5566,7 +5646,7 @@ export class SceneView {
     let best: EditHandle | null = null;
     let bestD = Infinity;
     for (const h of this.handles) {
-      if (h.kind === 'vertex' || h.kind === 'wall') continue;
+      if (h.kind === 'vertex' || h.kind === 'wall' || h.kind === 'staffel') continue;
       const s = this.toScreen(h.at, h.z);
       const rad = h.kind === 'ramp' ? 10 : h.kind === 'section' ? 13 : 16;
       const d = Math.hypot(s.x - clientX, s.y - clientY);
@@ -5624,6 +5704,15 @@ export class SceneView {
     this.dirty = true;
   }
 
+  /** Umriss eines Staffelgeschosses beim Ziehen der Tiefe, auf seiner Höhe `z` über dem Gelände des Gebäudes `id` */
+  previewStaffel(polys: Point2[][] | null, z = 0, id?: string) {
+    this.clearOverlay();
+    if (!polys?.length) return;
+    const y = this.baseOf(id) + z + 0.08;
+    for (const q of polys) if (q.length >= 3) this.overlay.add(this.fatLoop(q, y, PALN.graphite100, 2.5, false));
+    this.dirty = true;
+  }
+
   /** outline of an edited footprint while a corner is dragged (world coordinates, null = clear) */
   previewOutline(poly: Point2[] | null, closed = true, snap?: { p: Point2; snapped: boolean; guides: { from: Point2; to: Point2 }[] }, more: Point2[][] = []) {
     this.clearOverlay();
@@ -5652,7 +5741,7 @@ export class SceneView {
     this.dirty = true;
   }
 
-  private marker(p: Point2, kind: 'vertex' | 'hover' | 'snapped' | 'closing' | 'halo' | 'height' | 'section', px: number) {
+  private marker(p: Point2, kind: 'vertex' | 'hover' | 'snapped' | 'closing' | 'halo' | 'height' | 'section' | 'push', px: number) {
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: SceneView.markerTexture(kind), depthTest: false, sizeAttenuation: false, transparent: true }));
     const sc = this.spriteScaleForPx(px);
     sp.scale.set(sc, sc, 1);
@@ -6053,12 +6142,16 @@ export class SceneView {
     streetFurniture?: StreetItem[];
     /** Dok. 117 E8: Geschosskarte der geplanten Gebäude (Bauablauf, Schnitt) */
     floors?: boolean;
+    /** Bodenkarte (Ebenen, Nutzer 16.12.): vorher prepareGroundClasses() aufrufen */
+    groundClasses?: boolean;
     /** Dok. 117 E5: Gehwegpunkte (Szenario) → Weltpunkte auf dem Gelände zum Beleben */
     walk?: Point2[];
   }): {
     image: string;
     /** Geschosskarte: Rot = Gebäude + 1, Grün = Geschoss ab 1 (255 = Dach), Blau = 77 */
     floorMap?: string;
+    /** Bodenkarte: Bodenarten in Kennfarben (GROUND_CLASS_COLORS), Gebäude schwarz */
+    groundMap?: string;
     walkPoints?: number[][];
     /** Sonnenstand der Szene (Azimut ab Nord im Uhrzeigersinn, Höhe) für Tag bis Nacht */
     sun?: { azimuthDeg: number; elevationDeg: number };
@@ -6272,6 +6365,7 @@ export class SceneView {
 
       // 1b'') Geschosskarte (Dok. 117 E8), ebenfalls mit allen Verdeckern
       const floorMap = opts.floors ? (this.captureFloorMap(width, height, opts.crop) ?? undefined) : undefined;
+      const groundMap = opts.groundClasses ? (this.captureGroundClassMap(width, height, opts.crop) ?? undefined) : undefined;
       const walkPoints = opts.walk?.slice(0, 300).map((p) => [p.x, this.heightAt(p), -p.y]);
       const sunDir = this.sun.position.clone().sub(this.sun.target.position).normalize();
       const sun = { azimuthDeg: ((Math.atan2(sunDir.x, -sunDir.z) * 180) / Math.PI + 360) % 360, elevationDeg: (Math.asin(sunDir.y) * 180) / Math.PI };
@@ -6373,7 +6467,7 @@ export class SceneView {
         });
         legend = maskLegend(opts.maskMaterials, present);
       }
-      return { image, lines, positions, mask, maskLegend: legend, partMap, partLegend, environment, environmentModel, treeMap, withoutTrees, trees, viewProj: treeMap || walkPoints ? viewProj : undefined, floorMap, walkPoints, sun };
+      return { image, lines, positions, mask, maskLegend: legend, partMap, partLegend, environment, environmentModel, treeMap, withoutTrees, trees, viewProj: treeMap || walkPoints ? viewProj : undefined, floorMap, groundMap, walkPoints, sun };
     } finally {
       restoreMaterials();
       this.scene.background = bg;
@@ -6409,7 +6503,8 @@ export class SceneView {
     const colours = new Map<THREE.InstancedMesh, THREE.Color[]>();
     const m4 = new THREE.Matrix4();
     let k = 0;
-    for (const ci of meshes) {
+    // nur Kronen (tragen die Baum-IDs); die Stämme haben dieselbe Kategorie und folgen ihrer Krone
+    for (const ci of meshes.filter((m) => m.userData.treeIds)) {
       const ids = (ci.userData.treeIds as string[] | undefined) ?? [];
       const ti = ci.parent?.children.find((c) => c !== ci && (c as THREE.InstancedMesh).isInstancedMesh) as THREE.InstancedMesh | undefined;
       ci.geometry.computeBoundingBox();
@@ -6469,10 +6564,12 @@ export class SceneView {
       for (const [ci, list] of colours) {
         const ti = ci.parent?.children.find((c) => c !== ci && (c as THREE.InstancedMesh).isInstancedMesh) as THREE.InstancedMesh | undefined;
         for (const mesh of ti ? [ci, ti] : [ci]) {
-          saved.push([mesh, mesh.instanceColor]);
+          // eine Gruppe kann mehrere Kronen haben: jede Instanzfarbe nur einmal sichern, sonst stellt der zweite Eintrag die
+          // Kennfarben wieder her (blaue Bäume in Umgebungsansicht, Platte und Szene, 16.12.)
+          if (!saved.some(([x]) => x === mesh)) saved.push([mesh, mesh.instanceColor]);
           mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(mesh.count * 3), 3);
           list.forEach((c, i) => mesh.setColorAt(i, c));
-          swapped.push([mesh, mesh.material]);
+          if (mesh.material !== ident) swapped.push([mesh, mesh.material]);
           mesh.material = ident;
         }
       }
@@ -6498,7 +6595,7 @@ export class SceneView {
         }
         if (!m.isMesh || !m.material || m.material === ident) return;
         swapped.push([m, m.material]);
-        m.material = black;
+        m.material = this.isTileMesh(o) ? this.tileOccluder(THREE.DoubleSide) : black;
       });
       this.scene.background = new THREE.Color(0, 0, 0);
       this.scene.fog = null;
@@ -6615,7 +6712,7 @@ export class SceneView {
         if ((o as THREE.Sprite).isSprite || (o as THREE.Points).isPoints || m.isLine || (m.material && (m.material as LineMaterial).isLineMaterial)) return hide(o);
         if (!m.isMesh || !m.material) return;
         if (o.userData.category === 'contact-shadow') return hide(o);
-        let mat: THREE.Material = black;
+        let mat: THREE.Material = this.isTileMesh(o) ? this.tileOccluder(THREE.DoubleSide) : black;
         const ow = own.get(o);
         if (ow) {
           let lvs = this.explodeLevels.get(ow.id);
@@ -6660,6 +6757,151 @@ export class SceneView {
       this.scene.background = bg;
       this.scene.fog = fog;
     }
+  }
+
+  /** Ausschnitt des Kartenbilds (w, s, e, n), vom Viewport gesetzt: daraus die Bodenkarte fürs Rendern */
+  groundBounds: [number, number, number, number] | null = null;
+  private groundClass: { key: string; tex: THREE.Texture } | null = null;
+  /**
+   * Bodenkarte vorbereiten (Nutzer 16.12.: Gleise wurden zu Straßen): Kartenbild in Kennfarben je Bodenart für denselben Ausschnitt
+   * und dieselbe Auflösung wie der Boden, zwischengespeichert. false ohne Kartenbild, Token oder bei Fehler.
+   */
+  async prepareGroundClasses(): Promise<boolean> {
+    const b = this.groundBounds;
+    const img = this.groundTex?.tex.image as { width?: number; height?: number } | undefined;
+    if (!b || !img?.width || !img.height) return false;
+    const w = Math.min(4096, img.width);
+    const h = Math.min(4096, Math.round((img.height * w) / img.width));
+    const key = `${b.join(',')}|${w}x${h}`;
+    if (this.groundClass?.key === key) return true;
+    const canvas = await renderGroundClassMap(b, w, h).catch(() => null);
+    if (!canvas) return false;
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    this.groundClass?.tex.dispose();
+    this.groundClass = { key, tex };
+    return true;
+  }
+
+  /**
+   * Bodenkarte aus der Render-Kamera: Boden in den Kennfarben (GROUND_CLASS_COLORS), Bäume Türkis, alles andere schwarz und verdeckend.
+   * Ohne Google 3D, mit den LoD2-Nachbarn (die Kacheln verdecken den Boden sonst ganz). null ohne vorbereitete Bodenkarte.
+   */
+  private captureGroundClassMap(width: number, height: number, crop: { x: number; y: number; w: number; h: number } | undefined): string | null {
+    if (!this.groundClass) return null;
+    const plane = this.ground.children.find((o) => (o as THREE.Mesh).isMesh && ((o as THREE.Mesh).material as THREE.MeshBasicMaterial).map) as THREE.Mesh | undefined;
+    if (!plane) return null;
+    const black = new THREE.MeshBasicMaterial({ color: 0x000000, toneMapped: false, fog: false, side: THREE.DoubleSide });
+    const groundMat = new THREE.MeshBasicMaterial({ map: this.groundClass.tex, toneMapped: false, fog: false });
+    const treeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(GROUND_CLASS_COLORS.tree), toneMapped: false, fog: false, side: THREE.DoubleSide });
+    const temp: THREE.Material[] = [black, groundMat, treeMat];
+    const swapped: [THREE.Mesh, THREE.Material | THREE.Material[]][] = [];
+    const hidden: THREE.Object3D[] = [];
+    const hide = (o: THREE.Object3D) => {
+      if (o.visible) {
+        o.visible = false;
+        hidden.push(o);
+      }
+    };
+    const shown: [THREE.Object3D, boolean][] = [];
+    const show = (o: THREE.Object3D | undefined, v: boolean) => {
+      if (!o) return;
+      shown.push([o, o.visible]);
+      o.visible = v;
+    };
+    const bg = this.scene.background;
+    const fog = this.scene.fog;
+    const css = new THREE.Vector2();
+    this.renderer.getSize(css);
+    const view = crop ?? { x: 0, y: 0, w: css.x, h: css.y };
+    const cam = this.camera as THREE.PerspectiveCamera | THREE.OrthographicCamera;
+    const prevAspect = this.perspective.aspect;
+    const prevTarget = this.renderer.getRenderTarget();
+    const rt = new THREE.WebGLRenderTarget(width, height, { samples: 0, depthBuffer: true });
+    try {
+      show(this.google?.root, false);
+      show(this.google?.fill, false);
+      show(this.ground, true);
+      show(this.context, true);
+      // Planungs-Überlagerungen (Flurstücke, Abstandsflächen, Analysen) sind kein Boden
+      for (const g of [this.overlay, this.parcelGroup, this.setbackGroup, this.analysis, this.envBands]) show(g, false);
+      const flat = new Map<string, THREE.MeshBasicMaterial>();
+      const flatOf = (hex: string) => {
+        let f = flat.get(hex);
+        if (!f) {
+          f = new THREE.MeshBasicMaterial({ color: new THREE.Color(hex), toneMapped: false, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+          flat.set(hex, f);
+          temp.push(f);
+        }
+        return f;
+      };
+      // gezeichnete Flächen des Szenarios in ihrer Bodenart
+      const drawn: Record<string, string> = { road: GROUND_CLASS_COLORS.road, park: GROUND_CLASS_COLORS.green, parking: GROUND_CLASS_COLORS.parking };
+      this.scene.traverse((o) => {
+        if (!o.visible) return;
+        const m = o as THREE.Mesh & THREE.Line;
+        if ((o as THREE.Sprite).isSprite || (o as THREE.Points).isPoints || m.isLine || (m.material && (m.material as LineMaterial).isLineMaterial)) return hide(o);
+        if (!m.isMesh || !m.material) return;
+        const cat = (o.userData.category as string | undefined) ?? '';
+        if (o === plane) {
+          swapped.push([m, m.material]);
+          m.material = groundMat;
+          return;
+        }
+        if (o.parent === this.ground || cat === 'contact-shadow' || cat === 'surround' || o.parent === this.surround) return hide(o);
+        swapped.push([m, m.material]);
+        m.material = cat === 'tree' || cat === 'context-tree' ? treeMat : drawn[cat] ? flatOf(drawn[cat]!) : black;
+      });
+      this.scene.background = new THREE.Color(0, 0, 0);
+      this.scene.fog = null;
+      if (cam === this.perspective) this.perspective.aspect = css.x / css.y;
+      cam.setViewOffset(css.x, css.y, view.x, view.y, view.w, view.h);
+      this.renderer.setRenderTarget(rt);
+      this.renderer.render(this.scene, this.camera);
+      const buf = new Uint8Array(width * height * 4);
+      this.renderer.readRenderTargetPixels(rt, 0, 0, width, height, buf);
+      const px = new Uint8ClampedArray(buf.length);
+      const row = width * 4;
+      for (let y = 0; y < height; y++) px.set(buf.subarray((height - 1 - y) * row, (height - y) * row), y * row);
+      for (let i = 3; i < px.length; i += 4) px[i] = 255;
+      const c = document.createElement('canvas');
+      c.width = width;
+      c.height = height;
+      c.getContext('2d')!.putImageData(new ImageData(px, width, height), 0, 0);
+      return c.toDataURL('image/png');
+    } finally {
+      this.renderer.setRenderTarget(prevTarget);
+      rt.dispose();
+      cam.clearViewOffset();
+      this.perspective.aspect = prevAspect;
+      this.perspective.updateProjectionMatrix();
+      for (const [o, m] of swapped) o.material = m;
+      for (const m of temp) m.dispose();
+      hidden.forEach((o) => (o.visible = true));
+      for (const [o, v] of shown.reverse()) o.visible = v;
+      this.scene.background = bg;
+      this.scene.fog = fog;
+    }
+  }
+
+  /** Schwarzer Verdecker für Karten-Durchgänge; auf Google-3D-Kacheln mit deren Ausschnitt (abgerissener Bestand fehlt wie im Bild) */
+  private tileOccluders = new Map<THREE.Side, THREE.MeshBasicMaterial>();
+  private isTileMesh(o: THREE.Object3D): boolean {
+    const root = this.google?.root;
+    if (!root) return false;
+    for (let x: THREE.Object3D | null = o; x; x = x.parent) if (x === root) return true;
+    return false;
+  }
+  private tileOccluder(side: THREE.Side): THREE.MeshBasicMaterial {
+    let m = this.tileOccluders.get(side);
+    if (!m) {
+      m = clipLikeTiles(new THREE.MeshBasicMaterial({ color: 0x000000, toneMapped: false, fog: false, side }));
+      this.tileOccluders.set(side, m);
+    }
+    return m;
   }
 
   private capturePartMap(
@@ -6729,7 +6971,7 @@ export class SceneView {
         const side = (Array.isArray(m.material) ? m.material[0]?.side : m.material.side) ?? THREE.FrontSide;
         const id = cat === 'building' || cat === 'building-roof' || cat === 'facade' ? ownerOf(o) : null;
         const b = id ? input.buildings[id] : undefined;
-        let mat: THREE.Material = flat(-1, side);
+        let mat: THREE.Material = this.isTileMesh(o) ? this.tileOccluder(side) : flat(-1, side);
         if (id && b) {
           if (cat === 'building') {
             const wall = b.wall ? legend.add(id, 'walls', b.wall) : -1;
@@ -6818,6 +7060,51 @@ export class SceneView {
       this.facades.visible = facadesVisible;
       this.bridges.visible = bridgesVisible;
       if (relief) this.setRelief(relief);
+    }
+  }
+
+  /**
+   * Besonnungsstudie immer in der Standard-Kartenansicht (Nutzer 17.12.2026): für die Dauer von `fn` Kartenmodell im hellen
+   * Farbmodus und als Boden das helle Kartenbild (isoGround, sonst liegt es schon im Boden), danach Modellart, Bäume,
+   * Materialstruktur und Boden wie vorher. Kamera und Sonne bleiben dem Aufrufer.
+   */
+  async withStandardMap<T>(fn: () => Promise<T>): Promise<T> {
+    const prev = { style: modelState.style, trees: modelState.trees, detail: modelState.detail };
+    const plane = this.ground.children.find((o) => (o as THREE.Mesh).isMesh && ((o as THREE.Mesh).material as THREE.MeshBasicMaterial).map) as THREE.Mesh | undefined;
+    const mat = plane?.material as THREE.MeshBasicMaterial | undefined;
+    const swap = !!mat && !!this.isoGround;
+    if (prev.style === 'map' && !swap && !this.themeDark) return fn();
+    modelState.style = 'map';
+    modelState.trees = 'natural';
+    modelState.detail = false;
+    applySceneTheme(false);
+    this.refreshTheme();
+    const prevMap = mat?.map ?? null;
+    let tex: THREE.CanvasTexture | null = null;
+    if (mat && swap) {
+      tex = new THREE.CanvasTexture(this.isoGround!);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+      mat.map = tex;
+      mat.needsUpdate = true;
+    }
+    const surroundVisible = this.surround.visible;
+    if (swap) this.surround.visible = false;
+    try {
+      return await fn();
+    } finally {
+      this.surround.visible = surroundVisible;
+      if (mat && swap) {
+        mat.map = prevMap;
+        mat.needsUpdate = true;
+      }
+      tex?.dispose();
+      modelState.style = prev.style;
+      modelState.trees = prev.trees;
+      modelState.detail = prev.detail;
+      applySceneTheme(this.themeDark);
+      this.refreshTheme();
+      this.renderFrame(this.camera);
     }
   }
 
@@ -6968,6 +7255,60 @@ export class SceneView {
     return { x: this.camera.position.x, y: -this.camera.position.z };
   }
 
+  /** Kamera als Ansicht (Szenenmeter, three.js y oben): Orbit mit Ziel, Fußgänger mit Blickwinkeln (gespeicherte Ansichten) */
+  cameraPose(): CameraPose {
+    const cam = this.perspective;
+    const r = (v: THREE.Vector3) => [v.x, v.y, v.z].map((n) => Math.round(n * 1000) / 1000);
+    return {
+      pos: r(cam.position),
+      target: r(this.controls.target),
+      fov: this.walk ? cam.fov : this.fovDeg,
+      ...(this.walk ? { walk: { yaw: this.walk.yaw, pitch: this.walk.pitch } } : {})
+    };
+  }
+
+  /** Ansicht wiederherstellen; gibt zurück, ob danach der Fußgänger aktiv ist (Store-Schalter nachziehen) */
+  setCameraPose(p: CameraPose): boolean {
+    if (this.viewMode !== '3d') this.setViewMode('3d');
+    const cam = this.perspective;
+    const [x, y, z] = p.pos;
+    if (p.walk) {
+      if (!this.walk) this.startWalk({ x, y: -z });
+      const w = this.walk!;
+      w.yaw = p.walk.yaw;
+      w.pitch = p.walk.pitch;
+      cam.fov = p.fov;
+      cam.updateProjectionMatrix();
+      cam.position.set(x, y, z);
+      this.applyWalkView();
+      return true;
+    }
+    if (this.walk) this.stopWalk();
+    this.setFov(p.fov);
+    cam.position.set(x, y, z);
+    this.controls.target.set(p.target[0], p.target[1], p.target[2]);
+    cam.lookAt(this.controls.target);
+    this.controls.update();
+    this.dirty = true;
+    return false;
+  }
+
+  /** gleiche Ansicht? (Toleranz in Metern und Grad – für festgehaltene Umgebungen) */
+  static samePose(a: CameraPose, b: CameraPose, tolM = 0.05): boolean {
+    const d = (u: number[], v: number[]) => Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]);
+    if (!!a.walk !== !!b.walk || Math.abs(a.fov - b.fov) > 0.2 || d(a.pos, b.pos) > tolM) return false;
+    if (a.walk && b.walk) return Math.abs(a.walk.yaw - b.walk.yaw) < 0.002 && Math.abs(a.walk.pitch - b.walk.pitch) < 0.002;
+    // Blickrichtung statt Zielpunkt (Ziel darf auf der Sichtlinie wandern)
+    const dir = (q: CameraPose) => {
+      const v = [q.target[0] - q.pos[0], q.target[1] - q.pos[1], q.target[2] - q.pos[2]];
+      const l = Math.hypot(v[0], v[1], v[2]) || 1;
+      return v.map((n) => n / l);
+    };
+    const da = dir(a);
+    const db = dir(b);
+    return da[0] * db[0] + da[1] * db[1] + da[2] * db[2] > Math.cos((0.1 * Math.PI) / 180);
+  }
+
   cameraParams() {
     const t = this.controls.target;
     const off = this.camera.position.clone().sub(t);
@@ -6985,4 +7326,13 @@ export class SceneView {
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
+}
+
+/** gespeicherte Kamera (Render-Ansichten, festgehaltene Umgebung); `format` = Bildrahmen des Render-Panels */
+export interface CameraPose {
+  pos: number[];
+  target: number[];
+  fov: number;
+  walk?: { yaw: number; pitch: number };
+  format?: string;
 }

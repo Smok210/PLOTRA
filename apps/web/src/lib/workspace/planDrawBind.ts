@@ -18,8 +18,11 @@ import type { RotateSubject } from './planRotateBind';
 
 type P = [number, number];
 
-/** Wandstärken zur Wahl beim Zeichnen (m): Ausbauwand, Mauerwerk 11,5 / 17,5 / 24 cm – wie die Wandarten des Generators */
-export const DRAW_THICKNESSES = [0.1, 0.115, 0.175, 0.24] as const;
+/** Wandstärken zur Wahl beim Zeichnen (m): Ausbauwand, Mauerwerk 12,5 / 15 / 17,5 / 24 / 25 cm (Nutzer 16.12.2026: 11,5 cm durch 12,5 cm
+ *  ersetzen, 15 und 25 cm dazu, dazu eine freie Eingabe, s. DRAW_THICKNESS_RANGE) */
+export const DRAW_THICKNESSES = [0.1, 0.125, 0.15, 0.175, 0.24, 0.25] as const;
+/** freie Eingabe der Wandstärke (m) */
+export const DRAW_THICKNESS_RANGE = { min: 0.05, max: 0.5 } as const;
 export const DEFAULT_DRAW_THICKNESS = 0.1;
 /** Wandarten, die eine neue Wand nicht kreuzen darf (wie planGraph/ops.ts) */
 const NO_CROSS: ReadonlySet<string> = new Set(['aussen', 'trenn', 'kern', 'schacht', 'bruestung']);

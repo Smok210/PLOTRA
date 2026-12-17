@@ -108,7 +108,7 @@
     <section class="blk">
       <h3>{t('Materials')}<span class="aside">m²</span></h3>
       <ul class="mats">
-        {#each S.materials.slice(0, 7) as m (m.mat)}
+        {#each S.materials.filter((m) => m.area / Math.max(1e-6, matTotal) >= 0.01).slice(0, 4) as m (m.mat)}
           <li><i style:background={matOf(m.mat).color}></i><span>{t(matOf(m.mat).label)}</span><b class="num">{n0(m.area)}</b><small class="num">{pct(m.area / Math.max(1e-6, matTotal))} %</small></li>
         {/each}
       </ul>
@@ -119,9 +119,9 @@
         <p class="line" class:bad={below.length > 0}>{below.length ? t('{n} of {total} habitable rooms below {share} of the floor area', { n: below.length, total: fr.daylight.length, share }) : t('All {n} habitable rooms reach {share} of the floor area.', { n: fr.daylight.length, share })}</p>
         {#if below.length}
           <ul class="rooms">
-            {#each below.slice(0, 4) as r, i (i)}<li><span>{roomName(r)}</span><b class="num bad">{formatNumber(r.ratio * 100, 1)} %</b></li>{/each}
+            {#each below.slice(0, 2) as r, i (i)}<li><span>{roomName(r)}</span><b class="num bad">{formatNumber(r.ratio * 100, 1)} %</b></li>{/each}
           </ul>
-          {#if below.length > 4}<p class="hint small">{t('{n} more rooms below the minimum.', { n: below.length - 4 })}</p>{/if}
+          {#if below.length > 2}<p class="hint small">{t('{n} more rooms below the minimum.', { n: below.length - 2 })}</p>{/if}
         {/if}
       {:else}
         <p class="hint small">{fr.withPlans ? t('No habitable rooms on the facade.') : t('Calculate floor plans to check the daylight of the rooms.')}</p>
@@ -214,12 +214,15 @@
   .fe-side {
     flex: 1;
     min-width: 0;
+    min-height: 0;
     display: flex;
     flex-direction: column;
-    gap: 24px;
+    gap: 16px;
+    /* nie über die Fußzeile (Bericht 17.12.2026: „Dach“ lief über den Blattrand) */
+    overflow: hidden;
   }
   .fe-side > .blk {
-    padding-top: 16px;
+    padding-top: 12px;
     border-top: 1px solid var(--ui-line);
   }
   .hero {

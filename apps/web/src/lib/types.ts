@@ -477,6 +477,15 @@ export interface Render {
   [k: string]: unknown;
 }
 
+/** gespeicherte Render-Ansicht eines Projekts */
+export interface RenderView {
+  _id: string;
+  name: string;
+  pose: import('./scene/SceneView').CameraPose;
+  createdAt: string;
+  userId: string;
+}
+
 export interface ComputeResult {
   plotraObjects: PlotraObject[];
   messages: { message: string }[];
@@ -567,6 +576,8 @@ export interface GenerateOnParcelInputs {
   /** take up the neighbours' building lines along streets / stagger section heights after them (default on) */
   alignToContext?: boolean;
   contextHeights?: boolean;
+  /** Staffelgeschosse automatisch (Dok. 126, Vorgabe an): oberstes Geschoss springt zurück statt wegzufallen */
+  autoStaffel?: boolean;
   /** „Überbauung“ 0 … 1 (0 = little footprint, taller; 1 = much footprint, lower; 0.5 = neutral) */
   coverage?: number;
   /** „Höhenakzent“ 0 … 1: probability and strength of a high point per click */

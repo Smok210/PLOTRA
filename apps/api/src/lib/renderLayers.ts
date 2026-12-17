@@ -714,9 +714,7 @@ export async function readableMaterialMap(
   h: number,
   describe: (material: string) => string | null,
 ): Promise<{ png: Buffer; text: string } | null> {
-  const facade = new Map<string, Set<string>>();
-  for (const e of legend) if (e.part === 'walls' || e.part === 'trim') (facade.get(e.building) ?? facade.set(e.building, new Set()).get(e.building)!).add(e.material);
-  if (![...facade.values()].some((s) => s.size >= 2)) return null;
+  // immer, sobald ein Neubau ein beschreibbares Material hat (Nutzer 16.12.: die farbige Karte soll ans Modell, nicht erst ab zwei Fassadenmaterialien)
   const colourOf = new Map<string, number>();
   const byHex = new Map<number, number>();
   for (const e of legend) {
@@ -727,6 +725,7 @@ export async function readableMaterialMap(
     }
     byHex.set(parseInt(e.colour.replace('#', ''), 16), colourOf.get(e.material)!);
   }
+  if (!colourOf.size) return null;
   const src = await raster(partMap, w, h, true);
   const out = new Uint8ClampedArray(w * h * 4);
   const rgb = SIGNAL.map(([c]) => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)]);

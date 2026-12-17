@@ -26,3 +26,17 @@ export const CORE_HATCH = PAL.graphite25;
 export function roomFill(kind: string | null | undefined): string {
   return (kind && ROOM_FILL[kind]) || PAL.white;
 }
+
+/**
+ * Legende nach Raumart (Bericht, Nutzer 17.12.2026: „Legenden passen sich an“): Gruppen in der Reihenfolge Tag-, Nacht-, Nass-,
+ * Erschließungs-, Neben- und Außenräume; Schlüssel sind die englischen i18n-Texte, `codes` die Raumtypen der Grundrisse.
+ */
+export const ROOM_LEGEND: { label: string; fill: string; codes: string[] }[] = [
+  { label: 'Living / dining', fill: PAL.roomLiving, codes: ['WOHNEN', 'ESSEN', 'WOHNKUECHE', 'living'] },
+  { label: 'Kitchen', fill: PAL.roomKitchen, codes: ['KUECHE', 'kitchen'] },
+  { label: 'Bedroom', fill: PAL.roomSleeping, codes: ['SCHLAFEN', 'ZIMMER', 'bed'] },
+  { label: 'Bath / WC', fill: PAL.roomBath, codes: ['BAD', 'WC', 'WCC', 'WCD', 'WCW', 'bath', 'wc'] },
+  { label: 'Hall / corridor', fill: PAL.roomHall, codes: ['DIELE', 'DIELE_MITTELZONE', 'FLUR', 'hall'] },
+  { label: 'Storage / utility', fill: PAL.roomStorage, codes: ['ABSTELL', 'HWR', 'storage'] },
+  { label: 'Balcony / loggia', fill: PAL.roomOutdoor, codes: ['FREISITZ', 'balcony', 'loggia', 'freisitz'] }
+];

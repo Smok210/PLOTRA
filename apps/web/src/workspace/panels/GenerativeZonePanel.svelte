@@ -457,10 +457,18 @@
     <!-- Bestand auf der Zone: ruhige Zeile oben, Aktion rechts; Abreißen erst nach Rückfrage -->
     <div class="existing" role="status">
       <Icon name="building" size={14} />
-      <span class="existing-text">
-        {existing.length === 1
-          ? t('An existing building ({height} m) stands on this zone – the generator builds around it.', { height: formatNumber(existing[0].height, 1) })
-          : t('{n} existing buildings stand on this zone – the generator builds around them.', { n: existing.length })}
+      <!-- eine kurze Zeile, der Satz zum Generator als Tooltip (Panel-Inhalt 17.12.2026) -->
+      <span
+        class="existing-text"
+        use:tooltip={{
+          text: t('Existing buildings'),
+          description:
+            existing.length === 1
+              ? t('An existing building ({height} m) stands on this zone – the generator builds around it.', { height: formatNumber(existing[0].height, 1) })
+              : t('{n} existing buildings stand on this zone – the generator builds around them.', { n: existing.length })
+        }}
+      >
+        {existing.length === 1 ? t('Existing building · {height} m', { height: formatNumber(existing[0].height, 1) }) : t('{n} existing buildings', { n: existing.length })}
       </span>
       <Button size="small" variant="secondary" icon="trash" onclick={() => (demolishOpen = true)}>{t('Demolish')}</Button>
     </div>
@@ -577,8 +585,10 @@
       <p class="hint">{planLine}{#if planStance === 'plus'}{' · '}{t('deviation: exemption needed')}{:else if planStance === 'free'}{' · '}{t('deviations are shown in the statistics')}{/if}</p>
       {#if !locked}
         <div class="scen">
-          <Button size="small" variant="ghost" icon="scenarios" loading={!!scenarioStep} disabled={!!scenarioStep || busy} onclick={scenarioVariants}>{t('Create as variants')}</Button>
-          <span class="hint">{scenarioStep === 'conform' ? t('Generating “Plan kept” …') : scenarioStep === 'plus' ? t('Generating “One storey more” …') : t('Two copies of this variant, 1 credit each.')}</span>
+          <span use:tooltip={{ text: t('Create as variants'), description: t('Two copies of this variant, 1 credit each.'), disabled: !!scenarioStep }}>
+            <Button size="small" variant="ghost" icon="scenarios" loading={!!scenarioStep} disabled={!!scenarioStep || busy} onclick={scenarioVariants}>{t('Create as variants')}</Button>
+          </span>
+          {#if scenarioStep}<span class="hint">{scenarioStep === 'conform' ? t('Generating “Plan kept” …') : t('Generating “One storey more” …')}</span>{/if}
         </div>
       {/if}
     {/if}
@@ -637,7 +647,7 @@
           { value: 'garage', icon: 'park-garage', label: t('Underground garage') },
           { value: 'surface', icon: 'park-surface', label: t('Surface parking') },
           { value: 'both', icon: 'park-both', label: t('Surface + underground garage') },
-          { value: 'courtyard', icon: 'park-courtyard', label: t('Under courtyard') }
+          { value: 'courtyard', icon: 'park-courtyard', label: t('Under courtyard'), hint: t('A maximum of 1 will be used per parcel') }
         ]}
         disabled={locked}
         onchange={(v) => setParkingMode(v as ParkingMode)}
@@ -652,8 +662,6 @@
           <NumberStepper value={inputs.maxUndergroundLevels ?? 2} onchange={(v) => (inputs.maxUndergroundLevels = v)} min={1} max={6} size="sm" label={t('Max. basement levels')} />
         </div>
       {/if}
-      {#if parkingMode === 'courtyard'}<p class="hint">{t('A maximum of 1 will be used per parcel')}</p>
-      {:else}<p class="hint">{t('Arrangement, angle and spot sizes: on the parking area after generating.')}</p>{/if}
     </Disclosure>
 
     <Disclosure defaultOpen id="gz-setbacks" icon="setback" title={t('Setback areas')} summary={setbackSummary}>
@@ -675,7 +683,7 @@
           <span>{isLawDefault(inputs.setbackRules!.factor, inputs.setbackRules!.minDepth) ? `${setbackLaw.law} · ` : ''}{formatNumber(inputs.setbackRules!.factor, 2)} H · {t('min.')} {formatNumber(inputs.setbackRules!.minDepth, 1)} m{ws.setbackProjections ? ` · ${t('Leave projections out')}` : ''}</span>
           <button type="button" class="text-link" aria-expanded={showSetbackRule} onclick={() => (showSetbackRule = !showSetbackRule)}>{showSetbackRule ? t('Done') : t('Change')}</button>
         </div>
-        {#if !setbackLaw.exact}<p class="hint">{t('No state building code on file for this state yet – the Model Building Code is used.')}</p>{/if}
+        {#if !setbackLaw.exact}<p class="hint" use:tooltip={{ text: t('Model Building Code'), description: t('No state building code on file for this state yet – the Model Building Code is used.') }}>{t('No state code on file – MBO applies')}</p>{/if}
         {#if showSetbackRule}
           <div class="grid2">
             <label class="mini"><span class="ml"><Glyph kind="setback" value={inputs.setbackRules!.factor} size={18} />{t('Factor × H')}</span><input type="number" min="0.2" max="1" step="0.05" bind:value={inputs.setbackRules!.factor} /></label>
@@ -688,6 +696,10 @@
           <div class="box-head">
             <span class="mini-lbl" use:tooltip={{ text: t('Leave projections out'), description: t('Bays and other projections that stand at most 1.50 m in front of the wall, take at most a third of its width and keep 2 m to the neighbour boundary are left out of the setback areas (§ 6 (6) no. 2 MBO/SächsBO). Other states differ: Bavaria only subordinate, single-storey projections of at most 5 m each; NRW and Thuringia 1.60 m; Baden-Württemberg 5 m wide; Hamburg 2.50 m to the boundary. Check with the approval practice.') }}>{t('Leave projections out')}</span>
             <Toggle checked={ws.setbackProjections} label={t('Leave projections out')} hideLabel disabled={locked} onchange={(v) => ws.setSetbackProjections(v)} />
+          </div>
+          <div class="box-head">
+            <span class="mini-lbl" use:tooltip={{ text: t('Set-back top floors'), description: t('Where a section would lose its top storey to the setback areas, the top storey steps back on that side instead (by 0.4 × storey height, at least 1.50 m). When filling up to the target, an extra storey may come as a set-back top floor. It counts as a storey; the max. storeys still apply.') }}>{t('Set-back top floors')}</span>
+            <Toggle checked={inputs.autoStaffel !== false} label={t('Set-back top floors')} hideLabel disabled={locked} onchange={(v) => (inputs.autoStaffel = v ? undefined : false)} />
           </div>
         {/if}
       {/if}
@@ -809,13 +821,14 @@
         <span class="mini-lbl" use:tooltip={{ text: t('Stay below high-rise limit'), description: t('Top floor level at most 22 m above ground (SächsBO § 2 (4) No. 1); above it high-rise rules apply, e.g. a second structural escape route.') }}>{t('Stay below high-rise limit')}</span>
         <Toggle checked={!!inputs.stayBelowHighRise} label={t('Stay below high-rise limit')} hideLabel disabled={locked} onchange={(v) => (inputs.stayBelowHighRise = v)} />
       </div>
-      <p class="hint">{t('Building depths and point house size: Settings › Project defaults.')} <a class="text-link" href="/settings/project-defaults">{t('Change')}</a></p>
+      <!-- Verweis als Link, der Satz im Tooltip -->
+      <a class="text-link" href="/settings/project-defaults" use:tooltip={{ text: t('Project defaults'), description: t('Building depths and point house size: Settings › Project defaults.') }}>{t('Project defaults')}</a>
     </Disclosure>
     {/if}
   </div>
 
   {#if area < 400}
-    <Callout level="error">{t('This zone is below 400 m² and cannot be used for generation. You can still draw buildings on it manually.')}</Callout>
+    <Callout level="error"><span use:tooltip={{ text: t('Zone under 400 m² – too small to generate'), description: t('This zone is below 400 m² and cannot be used for generation. You can still draw buildings on it manually.') }}>{t('Zone under 400 m² – too small to generate')}</span></Callout>
   {/if}
 
   <!-- Fußleiste (02.12.2026): nur „Generieren“, „…“ und eine Statuszeile; die Liste der Probleme klappt darüber auf -->
@@ -1051,6 +1064,7 @@
     color: var(--tinte-2);
   }
   .hint {
+    margin: 0;
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
     line-height: var(--p-zeile-klein);
@@ -1169,6 +1183,9 @@
   .existing-text {
     flex: 1;
     min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .existing :global(.btn) {
     flex: none;

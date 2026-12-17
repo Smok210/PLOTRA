@@ -48,6 +48,15 @@ describe('Laubengang der Teilung (v2)', () => {
         expect(d).toBeDefined();
         expect(Math.abs(d.center.y - gy)).toBeLessThan(300);
       }
+      // Nutzer 17.12.2026: der Laubengang ist eine Dachaufsicht wie Balkon/Dachterrasse – auf seiner offenen Seite nur Brüstung,
+      // keine Außenwandstummel an den Ecken, keine Außenwand mit Fenster vor dem Podest
+      const line = Math.max(...gal.map((c: any) => c.rect.y1));
+      const onLine = fl.walls.filter((w: any) => Math.abs(w.a.y - w.b.y) < 1 && Math.abs(w.a.y - line) <= 400);
+      const parapets = onLine.filter((w: any) => w.kind === 'gallery');
+      expect(parapets.length).toBeGreaterThan(0);
+      const gx0 = Math.min(...[...gal, ...land].map((c: any) => c.rect.x0)), gx1 = Math.max(...[...gal, ...land].map((c: any) => c.rect.x1));
+      const outerOnGallery = onLine.filter((w: any) => w.kind === 'outer' && Math.max(w.a.x, w.b.x) > gx0 - 400 && Math.min(w.a.x, w.b.x) < gx1 + 400);
+      expect(outerOnGallery.map((w: any) => `${w.id} ${Math.abs(w.b.x - w.a.x)} mm`)).toEqual([]);
       // C-H7: keine Schlafraumfenster zur Galerie
       const rep = v!.report;
       expect([...rep.hard, ...rep.warnings].filter((f: any) => f.ruleId === 'C-H7')).toEqual([]);

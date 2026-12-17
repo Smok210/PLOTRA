@@ -6,7 +6,6 @@
   import NumberStepper from '../../components/ui/NumberStepper.svelte';
   import Slider from '../../components/ui/Slider.svelte';
   import Toggle from '../../components/ui/Toggle.svelte';
-  import Icon from '../../components/ui/Icon.svelte';
   import { tooltip } from '../../lib/actions/tooltip';
   import { getWorkspace } from '../../lib/workspace/context';
   import { t } from '../../lib/i18n/index.svelte';
@@ -23,12 +22,21 @@
   const ops = $derived(stackOps(building as any));
   const find = <K extends Kind>(k: K): OpOf<K> | undefined => ops.find((o) => o.type === k) as OpOf<K> | undefined;
   const staffel = $derived(find('staffel'));
+  /** Abschnitte mit Staffel aus dem Generator (Dok. 126); leer = Staffel für das ganze Gebäude */
+  const staffelSections = $derived(ops.flatMap((o) => (o.type === 'staffel' ? ((o as { blocks?: number[] }).blocks ?? []) : [])));
+  const sectionStaffelOps = $derived(ops.filter((o): o is OpOf<'staffel'> & { blocks: number[] } => o.type === 'staffel' && !!(o as { blocks?: number[] }).blocks?.length));
+  /** Tiefe der Staffel eines Abschnitts (die anderen bleiben) */
+  function setSectionDepth(op: OpOf<'staffel'>, depth: number) {
+    const next = ops.map((o) => (o === op ? { ...o, depth } : o));
+    ws.update(building.id, (o) => {
+      ((o as BuildingObject).properties as Record<string, unknown>).stack = next;
+      return o;
+    });
+  }
   const ruecksprung = $derived(find('ruecksprung'));
   const auskragung = $derived(find('auskragung'));
   const drehung = $derived(find('drehung'));
   const result = $derived(ops.length ? stackParts(building as any) : null);
-  const changed = $derived(!!result?.parts.some((p) => p.modified));
-  const detailed = $derived(building.detailing.type === 'detailed');
   const maxFrom = $derived(Math.max(1, floors - 1));
   const disabled = $derived(locked || floors < 2);
 
@@ -41,12 +49,16 @@
   };
 
   /** eine Operation setzen (null = entfernen); Reihenfolge fest: Auskragung, Rücksprung, Staffel, Drehung, eigene Umrisse */
-  function write<K extends Kind>(k: K, op: OpOf<K> | null) {
+  function write<K extends Kind>(k: K, op: OpOf<K> | null, fields?: Partial<OpOf<K>>) {
     const cur = new Map<Kind, StackOp>();
     for (const o of ops) if (o.type !== 'polygon' && !cur.has(o.type)) cur.set(o.type, o);
     if (op) cur.set(k, op);
     else cur.delete(k);
-    const next: StackOp[] = [...ORDER.flatMap((x) => (cur.has(x) ? [cur.get(x)!] : [])), ...ops.filter((o) => o.type === 'polygon')];
+    // Staffeln je Abschnitt aus dem Generator (Dok. 126, `blocks`): bleiben alle erhalten; eine Änderung gilt für alle
+    const sectionStaffel = ops.filter((o): o is OpOf<'staffel'> => o.type === 'staffel' && !!(o as { blocks?: number[] }).blocks?.length);
+    const keepSections = k === 'staffel' ? (op && fields ? sectionStaffel.map((o) => ({ ...o, ...(fields as Partial<OpOf<'staffel'>>) })) : []) : sectionStaffel;
+    const staffelOps: StackOp[] = keepSections.length ? keepSections : cur.has('staffel') ? [cur.get('staffel')!] : [];
+    const next: StackOp[] = [...ORDER.flatMap((x) => (x === 'staffel' ? staffelOps : cur.has(x) ? [cur.get(x)!] : [])), ...ops.filter((o) => o.type === 'polygon')];
     ws.update(building.id, (o) => {
       const p = (o as BuildingObject).properties as Record<string, unknown>;
       if (next.length) p.stack = next;
@@ -56,7 +68,7 @@
   }
   const toggle = <K extends Kind>(k: K, on: boolean) => write(k, on ? DEFAULTS[k]() : null);
   const patch = <K extends Kind>(k: K, cur: OpOf<K> | undefined, fields: Partial<OpOf<K>>) => {
-    if (cur) write(k, { ...cur, ...fields } as OpOf<K>);
+    if (cur) write(k, { ...cur, ...fields } as OpOf<K>, fields);
   };
 
   /** Seiten umschalten; alle gewählt = rundum (Feld entfällt), die letzte Seite bleibt */
@@ -90,27 +102,27 @@
 {/snippet}
 
 <div class="field stack-card">
-  <div class="pick-head">
-    <span class="lbl"
-      >{t('Floor stacking')}
-      <span
-        use:tooltip={{ text: t('Floor stacking'), description: t('Give individual floors their own outline: a set-back top floor, set-back or cantilevered upper floors, or a twist. Floor area, setback areas and sun follow the new outlines.') }}
-        class="q"><Icon name="info" size={13} /></span
-      ></span
-    >
-  </div>
+  <!-- Titel trägt der Aufklapper „Geschossstaffelung“; Erklärsätze als Tooltip bzw. entfernt (Panel-Inhalt 17.12.2026) -->
   {#if floors < 2}
     <p class="note">{t('Needs at least two floors.')}</p>
   {/if}
 
-  <Toggle checked={!!staffel} label={t('Set-back top floor')} {disabled} onchange={(v) => toggle('staffel', v)} />
+  <div use:tooltip={{ text: t('Set-back top floor'), description: t('Set back by the generator on {n} section(s) to keep the Abstandsflächen; each section can be adjusted below.', { n: staffelSections.length }), disabled: !staffel || !staffelSections.length }}>
+    <Toggle checked={!!staffel} label={t('Set-back top floor')} {disabled} onchange={(v) => toggle('staffel', v)} />
+  </div>
   {#if staffel}
     <div class="op">
       <div class="row-field">
         <span class="lbl">{t('Top floors')}</span>
         <NumberStepper value={staffel.floors} min={1} max={maxFrom} label={t('Top floors')} size="sm" {disabled} onchange={(n) => patch('staffel', staffel, { floors: n })} />
       </div>
-      <Slider label={t('Depth')} unit="m" value={staffel.depth} min={0.5} max={8} step={0.1} decimals={1} {disabled} onchange={(v) => patch('staffel', staffel, { depth: v })} />
+      <Slider label={staffelSections.length > 1 ? t('Depth (all sections)') : t('Depth')} unit="m" value={staffel.depth} min={0.5} max={8} step={0.1} decimals={1} {disabled} onchange={(v) => patch('staffel', staffel, { depth: v })} />
+      {#if staffelSections.length > 1}
+        <!-- je Abschnitt eigene Tiefe (Nutzer 17.12.2026); im 3D auch an der zurückgesetzten Wand ziehbar -->
+        {#each sectionStaffelOps as o (o.blocks.join(','))}
+          <Slider label={t('Section {n}', { n: o.blocks.map((k: number) => k + 1).join(', ') }) + (o.sides?.length ? ` · ${o.sides.join('+')}` : '')} unit="m" value={o.depth} min={0.5} max={8} step={0.1} decimals={1} {disabled} onchange={(v) => setSectionDepth(o, v)} />
+        {/each}
+      {/if}
       {@render sidePicker('staffel', staffel)}
       <div use:tooltip={{ text: t('Keep stair-core side flush'), description: t('Stair cores at the facade always stay flush. The switch also keeps the core side flush for free-standing cores (point houses).') }}>
         <Toggle checked={!!staffel.keepCoreSide} label={t('Keep stair-core side flush')} {disabled} onchange={(v) => patch('staffel', staffel, { keepCoreSide: v || undefined })} />
@@ -156,14 +168,6 @@
   {#if result?.warnings.length}
     <p class="note warn">{t('Some floors cannot step that far; they keep the outline below.')}</p>
   {/if}
-  {#if detailed && changed}
-    {#if result?.rotation}
-      <p class="note">{t('Rotated floors keep the plan of the regular floor, turned about the building centre; the core stands straight.')}</p>
-    {:else}
-      {#if staffel}<p class="note">{t('The stepped-back top floor gets its own floor plan with “Calculate floor plans”; until then the plan sheet shows its apartments as a preview.')}</p>{/if}
-      {#if ops.some((o) => o.type !== 'staffel')}<p class="note">{t('Changed floors are shown as massing without apartments; their floor plans follow in a later step.')}</p>{/if}
-    {/if}
-  {/if}
 </div>
 
 <style>
@@ -172,26 +176,15 @@
     flex-direction: column;
     gap: 8px;
   }
-  .pick-head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 8px;
-  }
   .lbl {
     font-size: var(--fs-wert);
-    color: var(--tinte-2);
-  }
-  .q {
-    display: inline-flex;
-    vertical-align: middle;
     color: var(--tinte-2);
   }
   .op {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: 2px 0 6px 12px;
+    padding: 4px 0 8px 12px;
     border-left: 1px solid var(--linie-knopf);
   }
   .row-field {
@@ -207,7 +200,7 @@
   .side {
     min-width: 28px;
     height: var(--h-mini);
-    padding: 0 6px;
+    padding: 0 4px;
     border-radius: var(--r-marke);
     border: 1px solid var(--linie-knopf);
     background: transparent;
@@ -233,6 +226,7 @@
     outline-offset: 2px;
   }
   .note {
+    margin: 0;
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
     line-height: var(--p-zeile-klein);

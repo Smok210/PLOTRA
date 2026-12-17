@@ -575,12 +575,14 @@ export function miscRouter(ctx: Ctx): Router {
       // alte 4096-px-Bilder beschrifteter Ebenen einmalig maßstabsgerecht ersetzen (Dok. 56 §1)
       void repairLayerImages(ctx, projectId, () => layersChanged(projectId));
     }
-    res.json(
-      out.layers.map((l) => {
+    res.json([
+      ...out.layers.map((l) => {
         const st = out.status[l.layerId] ?? 'unknown';
         return { layerId: l.layerId, imageUrl: st === 'data' ? `/api/files/${out.dir}/${l.layerId}.png` : null, status: st };
       }),
-    );
+      // Grundkarte unter den Vorschaubildern der Ebenenliste (gleicher Ausschnitt), kein Katalogeintrag
+      ...(out.backdrop ? [{ layerId: '_backdrop', imageUrl: `/api/files/${out.backdrop}`, status: 'backdrop' }] : []),
+    ]);
   });
 
   /** Stand des Vorladens: { running, total, done } (null: kein Lauf) */

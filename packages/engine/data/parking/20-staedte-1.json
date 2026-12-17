@@ -294,7 +294,7 @@
     "ref": "FabS Anlage Nr. 1.1"
    },
    "verified": true,
-   "note": "Zonen gelten nur für Nichtwohnen. Mit qualifiziertem Mobilitätskonzept ist von reduziertem Bedarf auszugehen (§ 3 Abs. 2), ohne Zahl; Mietwohnungen mit städtischer Bindung außerhalb BayWoFG 0,8."
+   "note": "Zonen gelten nur für Nichtwohnen. Mit qualifiziertem Mobilitätskonzept ist von reduziertem Bedarf auszugehen (§ 3 Abs. 2), ohne Zahl; Mietwohnungen mit städtischer Bindung außerhalb BayWoFG 0,8. ÖPNV-Lage (U-/S-Bahn ≤ 600 m, Tram ≤ 400 m radial ab Bahnsteigmitte, § 4 Abs. 3 c) mindert nur Nichtwohnnutzungen auf 75 %, nicht Wohnungen."
   },
   {
    "id": "nuernberg",
@@ -718,13 +718,13 @@
      "id": "zone1",
      "label": "Zone 1",
      "factor": 0.6,
-     "criteria": "Karte Nr. 892 B"
+     "criteria": "Karte Nr. 892 B; zentrale Stadtteile, abgegrenzt nach Pkw-Dichte je Stadtteil (Begründung), keine Abstandsregel"
     },
     {
      "id": "zone2",
      "label": "Zone 2",
      "factor": 0.8,
-     "criteria": "Karte Nr. 892 B"
+     "criteria": "Karte Nr. 892 B; angrenzende Stadtteile, abgegrenzt nach Pkw-Dichte je Stadtteil (Begründung), keine Abstandsregel"
     },
     {
      "id": "zone3-tram",
@@ -796,21 +796,21 @@
      "id": "zone1",
      "label": "Zone 1",
      "factor": 0.5,
-     "criteria": "Karte Anlage 3",
+     "criteria": "Karte Anlage 3 (verbindlich); Zonierung nach Begründung: Stadtbahnhaltestelle < 400 m bzw. S-Bahn < 500 m Luftlinie, Zentrum < 3 km, innerer Stadtbereich, keine Hanglage",
      "maxBuildFactor": 1.5
     },
     {
      "id": "zone2",
      "label": "Zone 2",
      "factor": 0.8,
-     "criteria": "Karte Anlage 3",
+     "criteria": "Karte Anlage 3 (verbindlich); Zonierung nach Begründung: Stadtbahnhaltestelle < 600 m bzw. S-Bahn < 700 m Luftlinie, innerer Stadtbereich",
      "maxBuildFactor": 1.5
     },
     {
      "id": "zone3",
      "label": "Zone 3",
      "factor": 1.0,
-     "criteria": "Karte Anlage 3",
+     "criteria": "Karte Anlage 3; geschlossenes inneres Stadtgebiet ohne die ÖPNV-Kriterien von Zone 1/2",
      "maxBuildFactor": 1.5
     },
     {
@@ -830,7 +830,7 @@
     "ref": "§ 3 Abs. 1"
    },
    "verified": false,
-   "note": "Satzung gilt erst bei Gebäuden mit mehr als 3 Wohnungen; Zonenwerte aus der Beschlussvorlage G-25/128. Gefördert je Zone 0,3/0,5/0,8/0,8 (hier 0,8); Wohnungen unter 35 m² minus 0,2, mindestens 0,3; höchstens das 1,5-fache darf gebaut werden. Mobilitätskonzept ab 20 Wohnungen ohne festen Wert (§ 7)."
+   "note": "Satzung gilt erst bei Gebäuden mit mehr als 3 Wohnungen; Zonenwerte aus der Beschlussvorlage G-25/128. Gefördert je Zone 0,3/0,5/0,8/0,8 (hier 0,8); Wohnungen unter 35 m² minus 0,2, mindestens 0,3; höchstens das 1,5-fache darf gebaut werden. Mobilitätskonzept ab 20 Wohnungen ohne festen Wert (§ 7). Die ÖPNV-Abstände je Zone stammen aus der Begründung (DS G-25/128, Abschn. 3) und dienten nur der Zonierung; maßgeblich ist die Karte, die Grenzen folgen Baublöcken – daher keine automatische Prüfung."
   },
   {
    "id": "heidelberg",
@@ -1284,19 +1284,19 @@
      "id": "zone1",
      "label": "Zone 1",
      "factor": 0.7,
-     "criteria": "Karte Anlage 2 (Ortsrecht 6-1.1.1)"
+     "criteria": "Karte Anlage 2 (Ortsrecht 6-1.1.1); ÖPNV-Bonus der Begründung bereits eingearbeitet"
     },
     {
      "id": "zone2",
      "label": "Zone 2",
      "factor": 0.8,
-     "criteria": "Karte Anlage 2 (Ortsrecht 6-1.1.1)"
+     "criteria": "Karte Anlage 2 (Ortsrecht 6-1.1.1); ÖPNV-Bonus der Begründung bereits eingearbeitet"
     },
     {
      "id": "zone3",
      "label": "Zone 3",
      "factor": 0.9,
-     "criteria": "Karte Anlage 2 (Ortsrecht 6-1.1.1)"
+     "criteria": "Karte Anlage 2 (Ortsrecht 6-1.1.1); ÖPNV-Bonus der Begründung bereits eingearbeitet"
     },
     {
      "id": "zone4",
@@ -1397,7 +1397,7 @@
     "note": "60 % × (4.000 € + 25 m² × Bodenrichtwert), höchstens 33.000 € je Stellplatz (§ 6)"
    },
    "verified": false,
-   "note": "Staffel nach BGF umgerechnet (unter 100 m² BGF → bis 75 m² Wohnfläche). Solange der Deckel gilt, entfallen Zonenabschlag und Minderungen (§ 3 Abs. 1a); die 50-%-Grenze betrifft nur Maßnahmen nach Anlage 3."
+   "note": "Staffel nach BGF umgerechnet (unter 100 m² BGF → bis 75 m² Wohnfläche). Solange der Deckel gilt, entfallen Zonenabschlag und Minderungen (§ 3 Abs. 1a); die 50-%-Grenze betrifft nur Maßnahmen nach Anlage 3. Laut Begründung (PIWI 3557373) rücken Grundstücke bis 600 m Laufweg zu einem Zugang der 8 Bahnhöfe eine Zone auf (−10 %, höchstens −30 %); verbindlich ist nur die parzellenscharfe Karte (§ 3 Abs. 2), daher keine automatische Prüfung."
   },
   {
    "id": "jena",

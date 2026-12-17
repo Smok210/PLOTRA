@@ -74,4 +74,25 @@ describe('plastische Fassade im Bauteilmodell', () => {
     expect(facadeY(p, 7)).toEqual([0.175]);
     expect(facadeY(p, 13)).toEqual([0.175]);
   });
+
+  it('Möbel wandern starr wie ihr Bauteil im Modell, die App erkennt alle wieder (Nutzer 17.12.2026)', () => {
+    // Spanne um den Esstisch m20 (an der Fassade w1, t = 8,925)
+    const jogs: ReliefJog[] = [{ side: -1, u0: 7.73, u1: 12.6, d: 0.54, kind: 'unit' }];
+    const v = reliefVariantModel(BASE, reliefDTO(BASE, c0, c1, 10.5, jogs), c0, c1, 10.5, jogs);
+    const pre = BASE.drawing!, post = v.drawing!;
+    let moved = 0;
+    pre.forEach((d0, k) => {
+      if (d0.s !== 'furniture') return;
+      const d1 = post[k]!;
+      expect(d1.e).toBe(d0.e);
+      const dx = d1.p.map((q, i) => q.x - d0.p[i]!.x), dy = d1.p.map((q, i) => q.y - d0.p[i]!.y);
+      // keine Verzerrung: alle Punkte gleich verschoben, entweder gar nicht oder um 0,54 m nach außen (Süden)
+      for (const x of dx) expect(x).toBeCloseTo(0, 6);
+      for (const y of dy) expect(y).toBeCloseTo(dy[0]!, 6);
+      expect([0, -0.54].some((t) => Math.abs(dy[0]! - t) < 1e-6)).toBe(true);
+      if (d0.e === 'm20') expect(dy[0]!).toBeCloseTo(-0.54, 6);
+      if (dy[0]! < -0.3) moved++;
+    });
+    expect(moved).toBeGreaterThan(0);
+  });
 });

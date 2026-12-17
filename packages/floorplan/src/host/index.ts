@@ -9,7 +9,7 @@
 import type { GenInput, GenResult, RulesJson, Variant, Candidate, StateProfilesFile, WorkerInitData } from '@/model';
 import rulesJson from '@/data/rules.json';
 import stateProfilesJson from '@/data/state-profiles.json';
-import { generateSync, newCaches, type GenerateSyncOptions, type PipelineCaches } from '@/gen/pipeline';
+import { generateSync, newCaches, type CandidateFilter, type GenerateSyncOptions, type PipelineCaches } from '@/gen/pipeline';
 import { bundledAttributionText, loadBundledData } from '@/rules';
 import { hash64Hex } from '@/core';
 import { planToBuilding, type BlockFrame } from './adapter';
@@ -539,7 +539,13 @@ function skewTryModel(v: unknown, skew: readonly SkewBend[], rules: SkewRules | 
     const c = checkSkewVariant(v, after, skew, rules, SKEW_MODEL_MAX_ROOM_LOSS);
     const violations = [...c.violations];
     const nowAll = checkPlanDTO(after);
-    trapezDiele = nowAll.filter((x) => x.rule === 'TRAPEZ' && STAGE2_TRAPEZ.has(x.code));
+    // Abstellraum als Keil am Eckkern (skewModel.ts SkewModelOptions.soft, Nutzer 17.12.2026): leicht trapezförmig wie Diele und Flur;
+    // sein schmales Ende (Prüfregel STREIFEN) zählt nur mit, wenn der Raum dabei unter 2 m² fällt – sonst Stufe 3 mit schiefen Zimmerwänden
+    const wedgeStore = nowAll.filter((x) => x.rule === 'TRAPEZ' && x.code === 'ABSTELL');
+    const storeKey = (w: string) => w.split(' (')[0]!.split(' ').slice(0, 2).join(' ');
+    const storeKeys = new Set(wedgeStore.map((x) => storeKey(x.where)));
+    const wedgeStrip = nowAll.filter((x) => x.rule === 'STREIFEN' && storeKeys.has(storeKey(x.where)) && Number.parseFloat(x.detail.split(' m²')[0]!.split(' ').pop() ?? '0') >= 2);
+    trapezDiele = [...nowAll.filter((x) => x.rule === 'TRAPEZ' && STAGE2_TRAPEZ.has(x.code)), ...wedgeStore, ...wedgeStrip];
     const now = nowAll.filter((x) => !trapezDiele.includes(x));
     const cnt = countByRule(now);
     for (const rr of SKEW_DTO_RULES) {
@@ -634,19 +640,24 @@ function skewTryStage(v: unknown, skew: readonly SkewBend[], rules: SkewRules | 
  * (dasselbe wie placeDTO danach). So rücken sichere Alternativen nach, statt dass die zuerst gewählten Top-Varianten alle
  * verworfen werden. Ohne Knickdaten: null (kein Filter). Ergebnis je Kandidat wird zwischengespeichert (Variant-Objekt).
  */
-export function skewAcceptor(frame: BlockFrame, skew: readonly SkewBend[] | undefined): ((v: Candidate['variant']) => boolean | string) | null {
+export function skewAcceptor(frame: BlockFrame, skew: readonly SkewBend[] | undefined): CandidateFilter | null {
   if (!skew?.length) return null;
   const rules = skewRulesOf(skew);
-  const memo = new WeakMap<object, boolean | string>();
-  return (v) => {
+  const memo = new WeakMap<object, { ok: boolean | string; stage?: SkewStage }>();
+  const run = (v: Candidate['variant']): { ok: boolean | string; stage?: SkewStage } => {
     const hit = memo.get(v);
     if (hit !== undefined) return hit;
     const placed = placeDTOPlain({ variants: [variantToDTO({ ...v, rank: 0, flags: { ...v.flags } as Variant['flags'] }, IDENTITY_FRAME)] }, frame).variants[0]!;
     const tr = skewTry(placed, skew, rules);
-    const ok: boolean | string = 'after' in tr ? true : [...new Set(tr.violations)].join(', ') || false;
-    memo.set(v, ok);
-    return ok;
+    const res = 'after' in tr ? { ok: true, stage: tr.stage } : { ok: [...new Set(tr.violations)].join(', ') || false };
+    memo.set(v, res);
+    return res;
   };
+  const accept: CandidateFilter = (v) => run(v).ok;
+  // Stufe 3 (Übergang, skewLegacy) verzieht Wände, Türen, Möbel und Balkone (Nutzer 17.12.2026: „Wände in Grundrissen bei Gebäuden mit
+  // Winkeln, die nicht 90° sind, merkwürdig verzerrt“): solche Kandidaten nur, wenn kein Kandidat aus Stufe 1, 2 oder 4 zugelassen ist
+  accept.preferred = (v) => { const r = run(v); return r.ok === true && r.stage !== 3; };
+  return accept;
 }
 
 function skewPlaced<T>(placed: T, skew: readonly SkewBend[]): T {
@@ -682,7 +693,9 @@ function skewPlaced<T>(placed: T, skew: readonly SkewBend[]): T {
       }
     }
   }
-  const sorted = order.map((i, r) => ({ ...(kept[i] as object), rank: r + 1 }));
+  // Stufe 3 (Übergang) verzieht Wände, Türen, Möbel und Balkone (Nutzer 17.12.2026): neben einer Variante aus Stufe 1, 2 oder 4 entfällt sie
+  const clean = order.some((i) => stages[i] !== 3);
+  const sorted = order.filter((i) => !clean || stages[i] !== 3).map((i, r) => ({ ...(kept[i] as object), rank: r + 1 }));
   kept.length = 0;
   kept.push(...sorted);
   const notice = kept.length

@@ -13,10 +13,16 @@ export interface Rng {
   next(): number;
   int(maxExclusive: number): number;
   uuid(): string;
+  /** unabhängige Kopie mit demselben Zustand (Dok. 126: Vergleichslauf ohne Staffel zieht dieselben Zahlen) */
+  fork?(): Rng;
 }
 
 export function createRng(seed: number): Rng {
-  let a = (seed >>> 0) || 0x9e3779b9;
+  return rngFromState((seed >>> 0) || 0x9e3779b9);
+}
+
+function rngFromState(state: number): Rng {
+  let a = state;
   const next = () => {
     a = (a + 0x6d2b79f5) >>> 0;
     let t = a;
@@ -33,5 +39,6 @@ export function createRng(seed: number): Rng {
     next,
     int: (m: number) => Math.floor(next() * m),
     uuid: () => `${hex(8)}-${hex(4)}-4${hex(3)}-${'89ab'[Math.floor(next() * 4)]}${hex(3)}-${hex(12)}`,
+    fork: () => rngFromState(a),
   };
 }

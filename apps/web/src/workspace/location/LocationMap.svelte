@@ -84,6 +84,8 @@
   import { siteMapContext, TERRAIN_CREDIT } from '../../lib/workspace/siteMapContext.svelte';
   import { localToLonLat } from '../../lib/workspace/siteMapTerrain';
   import { planBrief } from '../../lib/workspace/planBrief.svelte';
+  import { transitStop } from '../../lib/workspace/transitStop.svelte';
+  import TransitStopCard from './TransitStopCard.svelte';
 
   interface Props {
     /** Plan statt siteMap.map (Vorschau, Tests, Blattexport) */
@@ -338,6 +340,9 @@
   /* ---------------- Bedienung ---------------- */
   const pointers = new Map<number, { x: number; y: number }>();
   let dragDist = 0;
+  /** Klick statt Verschieben, solange der Zeiger höchstens so weit (px) vom Aufsetzpunkt wandert; echte Mäuse und Trackpads zittern beim Klicken um einige Pixel */
+  const CLICK_SLOP = 6;
+  let downAt = { x: 0, y: 0 };
   let pinch: { d: number; mx: number; my: number } | null = null;
   // Kartenfarben im Farbmodus (Farbkonzept B); der Blattexport (still) bleibt hell wie der gedruckte Bericht
   const mapPal = $derived(siteMapPalette(theme.dark && !still));
@@ -352,9 +357,55 @@
    * die Karte klappt nur auf, wenn dort ein Plan liegt (planBrief.show). Der Punkt wird über die Abbildung der Schicht
    * (isometrisch) in Planmeter und weiter in Länge/Breite zurückgerechnet.
    */
+  /** Klick in den Plan: zuerst Haltestelle (Linien und Takt), sonst auf der Ebene „Planungsrecht“ der Steckbrief des Bebauungsplans */
+  function onMapClick(e: MouseEvent) {
+    if (dragDist > CLICK_SLOP || e.defaultPrevented) return;
+    if (stopAt(e)) return;
+    if (transitStop.open) transitStop.close();
+    if (view === 'layers') planBriefAt(e);
+  }
+  /** Haltestelle unter dem Zeiger (Trefferfläche mit data-stop, auch unter darüberliegenden Ebenen des Stapels) */
+  function stopAt(e: MouseEvent): boolean {
+    const origin = m?.base.origin;
+    if (!svgEl || !origin || !siteMap.projectId || siteMap.sharedView) return false;
+    // mehrere Trefferflächen unter dem Zeiger: die Haltestelle, deren Mitte am nächsten liegt
+    let el: Element | undefined;
+    let best = Infinity;
+    for (const c of document.elementsFromPoint(e.clientX, e.clientY)) {
+      if (!svgEl.contains(c) || !c.hasAttribute('data-stop')) continue;
+      const b = c.getBoundingClientRect();
+      const d = Math.hypot(b.x + b.width / 2 - e.clientX, b.y + b.height / 2 - e.clientY);
+      if (d < best) {
+        best = d;
+        el = c;
+      }
+    }
+    if (!el) return false;
+    const x = Number(el.getAttribute('data-x'));
+    const y = Number(el.getAttribute('data-y'));
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+    openStop(x, y, el.getAttribute('data-name') || undefined, el.getAttribute('data-kind'), e.clientX, e.clientY);
+    return true;
+  }
+  /** Abfahrten einer Haltestelle (Planmeter x/y) neben dem Bildschirmpunkt cx/cy zeigen */
+  function openStop(x: number, y: number, name: string | undefined, kind: string | null | undefined, cx: number, cy: number): boolean {
+    const origin = m?.base.origin;
+    if (!origin || !siteMap.projectId || siteMap.sharedView) return false;
+    const [lon, lat] = localToLonLat(x, y, origin);
+    planBrief.close();
+    void transitStop.show(siteMap.projectId, cx, cy, lon, lat, name, kind === 'tram' || kind === 'rail' ? kind : 'bus');
+    return true;
+  }
+  /** Punkt ausgewählt (Erreichbarkeit, Wege, Netz): Haltestellen zeigen zusätzlich ihre Abfahrten */
+  function selectPoi(id: string, at?: { x: number; y: number }) {
+    siteMap.selectedPoi = siteMap.selectedPoi === id ? null : id;
+    const p = poiById.get(id);
+    if (at && p && (p.category === 'tram' || p.category === 'bus' || p.category === 'rail') && siteMap.selectedPoi === id) openStop(p.at[0], p.at[1], p.name, p.category, at.x, at.y);
+    else if (transitStop.open) transitStop.close();
+  }
   function planBriefAt(e: MouseEvent) {
     // nach einem Ziehen (Verschieben des Plans) kein Klick
-    if (dragDist > 3 || e.defaultPrevented) return;
+    if (dragDist > CLICK_SLOP || e.defaultPrevented) return;
     const origin = m?.base.origin;
     if (!svgEl || !origin || !siteMap.projectId || siteMap.sharedView || !planningRasters.length) return;
     const top = document.elementsFromPoint(e.clientX, e.clientY).find((el) => svgEl!.contains(el));
@@ -373,6 +424,7 @@
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
     pointers.set(e.pointerId, local(e));
     dragDist = 0;
+    downAt = local(e);
     if (pointers.size === 2) {
       const [a, b] = [...pointers.values()];
       pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
@@ -386,8 +438,9 @@
     if (pointers.size === 1) {
       tx += p.x - prev.x;
       ty += p.y - prev.y;
-      dragDist += Math.abs(p.x - prev.x) + Math.abs(p.y - prev.y);
-      if (dragDist > 3) userMoved = true;
+      // größter Abstand vom Aufsetzpunkt, nicht die Summe der Zitterbewegungen
+      dragDist = Math.max(dragDist, Math.hypot(p.x - downAt.x, p.y - downAt.y));
+      if (dragDist > CLICK_SLOP) userMoved = true;
     } else if (pointers.size === 2 && pinch) {
       const [a, b] = [...pointers.values()];
       const d = Math.hypot(a.x - b.x, a.y - b.y);
@@ -405,7 +458,7 @@
     pointers.delete(e.pointerId);
     if (pointers.size < 2) pinch = null;
     // Klick ins Leere hebt die Auswahl auf
-    if (pointers.size === 0 && dragDist <= 3 && !e.defaultPrevented) {
+    if (pointers.size === 0 && dragDist <= CLICK_SLOP && !e.defaultPrevented) {
       if (siteMap.selectedPoi) siteMap.selectedPoi = null;
       if (siteMap.tool === 'edit' && siteMap.selectedShape) siteMap.selectedShape = null;
     }
@@ -681,7 +734,7 @@
       onpointerdown={still ? undefined : onpointerdown}
       onpointermove={still ? undefined : onpointermove}
       onpointerup={still ? undefined : onpointerup}
-      onclick={still || view !== 'layers' ? undefined : planBriefAt}
+      onclick={still ? undefined : onMapClick}
       onpointercancel={still ? undefined : onpointerup}
     >
       <PoiSymbols {uid} />
@@ -720,7 +773,6 @@
               <NetworkLayer
                 structure={m.structure}
                 axes={edited.axes}
-                corridors={edited.corridors}
                 {k}
                 {uid}
                 selectedShape={siteMap.selectedShape}
@@ -752,7 +804,7 @@
               dots={pins.dots}
               selected={selectedId}
               interactive={!still}
-              onselect={(id) => (siteMap.selectedPoi = siteMap.selectedPoi === id ? null : id)}
+              onselect={selectPoi}
               onhover={(p) => (hover = p)}
             />
 
@@ -846,6 +898,8 @@
     </div>
   {/if}
 
+  {#if m && !still && mapProp === undefined}<TransitStopCard />{/if}
+
   {#if hud && m && !still}{@render hud(api)}{:else if m && !still && mapProp === undefined}<SketchEditor {api} part="hud" />{/if}
 </div>
 
@@ -887,6 +941,9 @@
     --m-green-case: var(--theme-grn);
     /* Erreichbarkeit: Petrol-Flächen, die sich nach innen verdichten, mit durchgezogener Kante je Stufe */
     --m-reach-line: var(--reach-line);
+    /* ÖPNV (Linien, Haltestellen, Beschriftung): Petrol wie die Erreichbarkeit – eigene Familie neben dem Netzblau der Straßen
+       (Nutzer 17.12.2026; Umkehrung Straßen Petrol / ÖPNV Blau ausprobiert und verworfen) */
+    --m-transit: var(--reach-line);
     --m-reach-fill: var(--reach-fill);
     /* Deckkraft je Stufe (0 = 5 min innen, 2 = 15 min außen) und Kante der äußeren Stufen; Dunkelmodus siehe unten */
     --m-reach-a0: 0.28;
@@ -894,7 +951,7 @@
     --m-reach-a2: 0.08;
     --m-reach-k1: 0.85;
     --m-reach-k2: 0.65;
-    /* Netz & Struktur (Nutzer 26.11.2026): Achsen und Knoten in Indigo statt Graphit, Nebenachsen zart */
+    /* Netz & Struktur (Nutzer 26.11.2026): Achsen (Straßen) und Knoten in Indigo statt Graphit, Nebenachsen zart */
     --m-net: var(--network);
     --m-net-soft: var(--network-soft);
     /* zarte Achsen (Nebenachsen ohne Bezug zur 10-Minuten-Fläche) */
@@ -977,6 +1034,8 @@
     pointer-events: none;
   }
   .lm :global(.t-lab.s) { font-family: var(--font-family-sans); font-size: var(--p-schrift-11); font-weight: var(--p-gewicht-betont); fill: var(--m-ink2); }
+  .lm :global(.t-lab.st) { font-family: var(--font-family-sans); font-size: var(--p-schrift-11); font-weight: var(--p-gewicht-betont); fill: var(--m-transit); }
+  .lm :global(.t-lab.bt) { fill: var(--m-transit); }
   .lm :global(.t-lab.b) { font-family: var(--font-family-sans); font-weight: var(--p-gewicht-betont); font-size: var(--p-schrift-12); }
   .lm :global(.t-lab.sel) { fill: var(--m-accent); }
   /* Minuten der Isochronen: Zahl in Geist Mono Variable 12 px (Breite in isoLabelItems mit ISO_FONT_PX), etwas kräftiger */
@@ -1041,15 +1100,20 @@
   .lm :global(.axis) { fill: none; stroke: var(--m-net); stroke-linecap: round; stroke-linejoin: round; }
   /* zarte Achse: Netzandeutung ohne Pfeil, tritt hinter die kräftigen zurück */
   .lm :global(.axis-minor) { stroke: var(--m-accent-minor); }
-  .lm :global(.knot) { fill: var(--m-halo); stroke: var(--m-net); stroke-width: 2.5; }
-  .lm :global(.tram) { fill: none; stroke: var(--c-mob); stroke-width: 2.4; stroke-dasharray: 10 5; }
+  /* Knoten = Achsenkreuzung: kleine Raute in Achsfarbe, bewusst leiser als Haltestellen */
+  .lm :global(.knot) { fill: var(--m-halo); stroke: var(--m-net); stroke-width: 1.6; stroke-linejoin: round; }
+  .lm :global(.tram) { fill: none; stroke: var(--m-transit); stroke-width: 2.6; stroke-linecap: round; }
   /* Eisenbahn zurückhaltend: dünne graue Linie mit Schwellen, damit Gleisbündel die Achsen nicht überdecken */
   .lm :global(.rail-l) { fill: none; stroke: var(--m-ink3); stroke-width: 1.4; }
   .lm :global(.rail-t) { fill: none; stroke: var(--m-ink3); stroke-width: 5; stroke-dasharray: 1 7; opacity: 0.6; }
-  .lm :global(.bus) { fill: none; stroke: var(--m-ink2); stroke-width: 1.6; stroke-dasharray: 5 4; }
+  .lm :global(.bus) { fill: none; stroke: var(--m-transit); stroke-width: 1.4; stroke-dasharray: 5 4; opacity: 0.75; }
   /* Haltestelle: kleiner gefüllter Punkt auf der Linie (Ringe bedeuten „Knoten“) */
-  .lm :global(.stop) { fill: var(--c-mob); stroke: var(--m-halo); stroke-width: 1; }
-  .lm :global(.stop-bus) { fill: var(--m-ink2); }
+  /* Haltestelle: gefüllter Punkt mit hellem Ring, damit er auf Linien und Achsen steht */
+  .lm :global(.stop) { fill: var(--m-transit); stroke: var(--m-halo); stroke-width: 2; paint-order: stroke; }
+  .lm :global(.stop-bus) { fill: var(--m-transit); }
+  /* Trefferfläche einer Haltestelle: unsichtbar, größer als der Punkt; nicht in Blattexporten (still) */
+  .lm :global(.stop-hit) { fill: transparent; stroke: none; cursor: pointer; }
+  .lm.still :global(.stop-hit) { display: none; }
   .lm :global(.corr) { fill: none; stroke: var(--m-green-line); stroke-width: 4; stroke-dasharray: 0.1 9; stroke-linecap: round; }
   .lm :global(.barrier) { fill: none; stroke: var(--m-ink3); stroke-width: 10; stroke-dasharray: 1.5 3.5; opacity: 0.35; }
   .lm :global(.bridge path) { fill: none; stroke: var(--m-ink); stroke-width: 1.6; stroke-linecap: round; }

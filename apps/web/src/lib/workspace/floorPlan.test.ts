@@ -120,4 +120,64 @@ describe('floorPlan', () => {
     expect(fp.bounds.maxY - fp.bounds.minY).toBeCloseTo(13, 1);
     expect(extractFloor(b, top - 1)!.roofs).toBeUndefined();
   });
+
+  // Nutzer 17.12.2026: niedrigere Hausteile „als einfache Dachaufsicht ohne Treppenkerne“
+  it('Abschnitte, die unter dem Geschoss enden, erscheinen nur als Dachaufsicht – ohne Kerne, nicht im Umriss', async () => {
+    const eng = await import('@plotra/engine');
+    const base = {
+      id: 'b2', type: 'building',
+      footprint: { type: 'polyline', points: [{ x: 0, y: 0 }, { x: 60, y: 0 }], width: 13, alignment: 'center' },
+      transformation: { position: { x: 0, y: 0 }, rotation: 0 },
+      detailing: { type: 'detailed', blocks: [], facadeAlignment: 'center' },
+      properties: {}
+    };
+    const b = eng.regenerateBuilding({ building: base as never, options: { changedParameter: 'width' } }).plotraObjects[0] as unknown as BuildingObject;
+    if (b.detailing.type !== 'detailed') throw new Error('detailed');
+    const blocks = new Set((b.detailing.meshDatas as { properties: { blockIndex: number } }[]).map((m) => m.properties.blockIndex));
+    expect(blocks.size).toBeGreaterThan(1);
+    const top = unitFloors(b).length - 1;
+    // Abschnitt 0 endet ein Geschoss tiefer: seine Wohnungen im obersten Geschoss fallen weg
+    (b.detailing as { meshDatas: unknown[] }).meshDatas = (b.detailing.meshDatas as { properties: { blockIndex: number; floorIndex: number; type: string } }[]).filter(
+      (m) => !(m.properties.blockIndex === 0 && m.properties.floorIndex === top && (m.properties.type === 'apartment' || m.properties.type === 'commercial'))
+    );
+    const fp = extractFloor(b, top)!;
+    expect(fp.lowerRoofs?.length).toBeGreaterThan(0);
+    expect(fp.units.some((u) => u.blockIndex === 0)).toBe(false);
+    expect((fp.coreBlocks ?? []).includes(0)).toBe(false);
+    const area = (rs: Ring[]) => rs.reduce((a, r) => a + Math.abs(ringArea(r)), 0);
+    expect(area(fp.outline) + area(fp.lowerRoofs!.map((r) => r.ring))).toBeCloseTo(60 * 13, 0);
+    expect(fp.lowerRoofs!.every((r) => r.top === top - 1 && r.label)).toBe(true);
+    // ein Geschoss tiefer steht der Abschnitt noch ganz da
+    expect(extractFloor(b, top - 1)!.lowerRoofs).toBeUndefined();
+    // Nutzer 17.12.2026: Höhenunterschiede bleiben sichtbar – endet ein zweiter Abschnitt zwei Geschosse tiefer, je Höhe ein Umriss
+    expect(blocks.size).toBeGreaterThan(2);
+    {
+      (b.detailing as { meshDatas: unknown[] }).meshDatas = (b.detailing.meshDatas as { properties: { blockIndex: number; floorIndex: number; type: string } }[]).filter(
+        (m) => !(m.properties.blockIndex === 2 && m.properties.floorIndex >= top - 1 && (m.properties.type === 'apartment' || m.properties.type === 'commercial'))
+      );
+      const lv = extractFloor(b, top)!.lowerRoofs!;
+      expect(new Set(lv.map((r) => r.top))).toEqual(new Set([top - 1, top - 2]));
+      expect(lv[0]!.z).toBeLessThan(lv[lv.length - 1]!.z);
+    }
+  });
+});
+
+describe('seamBridges: L-Wohnung aus Kacheln in eigenen Rahmen (schiefe Ecke, Nutzer 17.12.2026)', () => {
+  it('der Keil zwischen den Kacheln wird geschlossen: ein Umriss ohne Trennlinie, Fassadenkanten bekommen keine Brücke', async () => {
+    const { seamBridges } = await import('./floorPlan');
+    const pc = (await import('polygon-clipping')).default;
+    // Feld f2 der Trapez-Ecke 103° (Engine staffelBlocks, Seed 1)
+    const a: [number, number][] = [[-23.782, 3.535], [-15.67, 4.347], [-16.232, 9.969], [-23.063, 9.285]];
+    const b: [number, number][] = [[-24.281, -0.455], [-13.862, -1.757], [-13.13, 4.098], [-23.845, 3.027]];
+    const br = seamBridges([a, b] as never);
+    expect(br.length).toBeGreaterThan(0);
+    const u = pc.union([[...a, a[0]!]], [[...b, b[0]!]], ...br.map((r) => [[...r, r[0]!]] as [number, number][][]));
+    expect(u.length).toBe(1);
+    expect(u[0]!.length).toBe(1);
+    // nur der schmale Keil kommt dazu (< 6 m²), keine Fläche außerhalb der Fassaden
+    const area = (r: [number, number][]) => Math.abs(r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]!; return s + p[0] * q[1] - q[0] * p[1]; }, 0) / 2);
+    expect(area(u[0]![0]!) - area(a) - area(b)).toBeLessThan(6);
+    // zwei Kacheln übereinander mit 30 cm Fuge: genau eine Brücke über die Fuge, keine an den Fassadenkanten in einer Flucht
+    expect(seamBridges([[[0, 0], [5, 0], [5, 4], [0, 4]], [[0, 4.3], [5, 4.3], [5, 8], [0, 8]]] as never).length).toBe(1);
+  });
 });

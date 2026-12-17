@@ -20,6 +20,7 @@
   import { layerLegendModel, type LegendModel } from '../../lib/workspace/legends';
   import { storage, notify } from '../../lib/stores/ui';
   import { t, tServer } from '../../lib/i18n/index.svelte';
+  import { tooltip } from '../../lib/actions/tooltip';
 
   const ws = getWorkspace();
   const layers = $derived(ws.sceneLayers);
@@ -80,7 +81,6 @@
   });
   const retired = $derived(rows.filter((r) => r.imp && !r.imp.available));
   const grouped = $derived(LAYER_GROUPS.map((g) => ({ g, rows: rows.filter((r) => r.group === g && !(r.imp && !r.imp.available)) })).filter((x) => x.rows.length));
-  const hiddenCount = $derived(layers ? layers.catalogue.filter((c) => c.status === 'noData' && !layers.imported.some((l) => l.layerId === c.id)).length : 0);
   const checking = $derived(!!layers && layers.catalogue.some((c) => c.status === 'checking'));
 
   const overlays = $derived(ws.objects.filter(isImageOverlay) as ImageOverlayObject[]);
@@ -98,6 +98,12 @@
   const uploadVisible = $derived([...overlays, ...otherUploads].filter((o) => o.properties.isVisible !== false).length);
   /** live opacity while dragging an upload's slider (committed on change) */
   let refOpacity = $state<Record<string, number>>({});
+
+  /* ---------- Vorschaubilder (17.12.2026): Kartenbild am Projektort; transparente Fachkarten auf schlichter Grundkarte (Server) ---------- */
+  const thumbs = $derived(layers?.thumbs ?? {});
+  /** ruhige Grundkarte im selben Ausschnitt (Server: TopPlusOpen, `_backdrop`), sonst eine Grundkarte aus der Liste */
+  const backdrop = $derived(thumbs._backdrop ?? rows.filter((r) => r.group === 'base').map((r) => thumbs[r.key]).find(Boolean));
+  const thumbOf = (r: Row): string | undefined => thumbs[r.key] ?? (r.imp?.type === 'live' ? r.imp.previewUrl : undefined);
 
   const isOn = (r: Row) => !!r.imp && !!layers?.getState(r.imp.projectLayerId).visible;
 
@@ -266,6 +272,9 @@
               onRefresh={canEdit && r.imp && r.imp.type !== 'live' ? () => void layers.refreshLayer(r.imp!).catch(() => notify.error(t('Failed to load layer image “{name}”.', { name: r.name }))) : undefined}
               onRemove={canEdit && r.imp ? () => void layers.removeLayer(r.imp!) : undefined}
               removeLabel={t('Remove from project')}
+              thumb={thumbOf(r)}
+              thumbBackdrop={r.group === 'base' ? undefined : backdrop}
+              thumbIcon={GROUP_META[g].icon}
               legend={legendOf(r)}
               legendOpen={!!legendOpen[r.key]}
               onToggleLegend={() => toggleLegend(r.key)}
@@ -294,12 +303,12 @@
     <p class="empty">{t('No layers available for this location.')}</p>
   {/if}
 
-  <footer class="credits">
-    {#if hiddenCount}<p>{t('{n} more maps have no data at this site and are hidden.', { n: hiddenCount })}</p>{/if}
-    {#if credits.length}
-      <p><span class="lbl">{t('Sources')}:</span> {#each credits as c, i (c.text)}<span title={c.license}>{c.text}</span>{i < credits.length - 1 ? ' · ' : ''}{/each}</p>
-    {/if}
-  </footer>
+  <!-- Quellen nur als Tooltip (Panel-Inhalt 17.12.2026: kein Kleingedrucktes) -->
+  {#if credits.length}
+    <footer class="credits">
+      <span class="lbl" use:tooltip={{ text: t('Sources'), description: credits.map((c) => c.text).join(' · ') }}>{t('Sources')}</span>
+    </footer>
+  {/if}
 {/if}
 
 <Modal open={!!confirmDelete} title={t('Delete {name}?', { name: confirmDelete?.properties.name ?? '' })} width="26rem" onclose={() => (confirmDelete = null)}>
@@ -382,16 +391,15 @@
   .credits {
     border-top: 1px solid var(--linie-2);
     margin-top: var(--p-abstand-gruppe); /* 02.12.2026: Quellen als eigene Gruppe abgesetzt */
-    padding-top: 12px;
-    font-size: var(--p-schrift-11);
+    padding-top: var(--p-abstand-zeile);
+    font-size: var(--p-text-klein);
     line-height: var(--p-zeile-klein);
-    color: var(--ui-text-3);
-  }
-  .credits p {
-    margin: 0 0 4px;
   }
   .credits .lbl {
     color: var(--tinte-2);
+    text-decoration: underline dotted var(--fog);
+    text-underline-offset: 3px;
+    cursor: help;
   }
   .confirm-text {
     font-size: var(--p-schrift-13);

@@ -91,9 +91,17 @@ describe('Ebenen (Dok. 115 Stufe B)', () => {
     const plate = buildPlatePrompt({ withScanReference: true, locationName: 'Leipzig', crowd: 'none' });
     expect(plate).toMatch(/plain 3D model of a real place/);
     expect(plate).toMatch(/second image is a photogrammetric scan/);
+    expect(plate).toMatch(/real, photographic tree/);
+    expect(plate).toMatch(/same position in the scan/);
     expect(plate).toMatch(/do not add any building there/);
     expect(plate).toMatch(/No people and no cars/);
     expect(buildPlatePrompt({ baseIsScan: true })).toMatch(/Redraw it as a new, sharp/);
+    const scanBase = buildPlatePrompt({ baseIsScan: true, withModelReference: true });
+    expect(scanBase).toMatch(/railway tracks stay railway tracks/);
+    expect(scanBase).toMatch(/second image is a clean 3D model/);
+    const withGround = buildPlatePrompt({ baseIsScan: true, withModelReference: true, groundMapOrdinal: 'third' });
+    expect(withGround).toMatch(/third image is a ground map/);
+    expect(withGround).toMatch(/red: railway tracks/);
     const insert = buildRenderPrompt({ layerStep: 'insert', facadeMaterial: 'redBrick' });
     expect(insert).toMatch(/^Edit only the white area of the mask/);
     expect(insert).toMatch(/red|brick/i);
@@ -237,7 +245,7 @@ describe('vollständige Objekte (Dok. 117 E2–E3)', () => {
 });
 
 describe('lesbare Materialkarte (Dok. 117 §10)', () => {
-  it('nur bei zwei Fassadenmaterialien; gleiche Materialien gleiche Signalfarbe', async () => {
+  it('schon bei einem Material; ohne beschreibbares Material keine Karte; gleiche Materialien gleiche Signalfarbe', async () => {
     const { readableMaterialMap } = await import('../src/lib/renderLayers.js');
     const { createCanvas } = await import('@napi-rs/canvas');
     const c = createCanvas(4, 2);
@@ -249,7 +257,8 @@ describe('lesbare Materialkarte (Dok. 117 §10)', () => {
     const map = await c.encode('png');
     const describe = (m: string) => ({ 'panel:redBrick': 'red brick', 'panel:whiteRender': 'white render', 'roof:green': 'green roof' })[m] ?? null;
     const one = await readableMaterialMap(map, [{ colour: '#0a0a3c', building: 'b1', part: 'walls', material: 'panel:redBrick' }, { colour: '#140a3c', building: 'b1', part: 'roof', material: 'roof:green' }], 4, 2, describe);
-    expect(one).toBeNull();
+    expect(one!.text).toContain('blue: red brick; magenta: green roof');
+    expect(await readableMaterialMap(map, [{ colour: '#0a0a3c', building: 'b1', part: 'walls', material: 'unknown' }], 4, 2, describe)).toBeNull();
     const two = await readableMaterialMap(
       map,
       [

@@ -4,6 +4,8 @@
   import Toggle from '../../components/ui/Toggle.svelte';
   import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
   import Button from '../../components/ui/Button.svelte';
+  import Row from '../../components/panel/Row.svelte';
+  import Rows from '../../components/panel/Rows.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
   import { outdoorPlans, outdoorSettings, type OutdoorSettings } from '../../lib/workspace/outdoor';
   import type { PlotraObject, ZoneObject } from '../../lib/types';
@@ -32,7 +34,6 @@
     <Toggle checked={s.enabled} {disabled} hideLabel label={t('Plan outdoor spaces automatically')} onchange={(v) => set({ enabled: v })} />
   </div>
   {#if s.enabled}
-    <p class="muted small">{t('Green strip, entrance paths, a path around the buildings, courtyard paths and trees follow the buildings automatically.')}</p>
     <SegmentedControl
       label={t('Courtyard')}
       stretch
@@ -67,9 +68,11 @@
     <Slider label={t('Area per tree')} unit="m²" value={s.treeArea} min={0} max={400} step={10} decimals={0} {disabled} onchange={(v) => set({ treeArea: v })} />
     <Button variant="secondary" size="small" icon="refresh" stretch {disabled} onclick={() => set({ seed: (s.seed % 9999) + 1 })}>{t('New layout')}</Button>
     {#if plan}
-      <div class="kv"><span>{t('Green area')}</span><strong>{formatNumber(plan.stats.greenArea, 0)} m² · {pct(plan.stats.greenArea)}</strong></div>
-      <div class="kv"><span>{t('Paved area')}</span><strong>{formatNumber(plan.stats.pavedArea, 0)} m² · {pct(plan.stats.pavedArea)}</strong></div>
-      <div class="kv"><span>{t('Trees')}</span><strong>{formatNumber(plan.stats.trees, 0)}</strong></div>
+      <Rows>
+        <Row label={t('Green area')} value={`${formatNumber(plan.stats.greenArea, 0)} m² · ${pct(plan.stats.greenArea)}`} />
+        <Row label={t('Paved area')} value={`${formatNumber(plan.stats.pavedArea, 0)} m² · ${pct(plan.stats.pavedArea)}`} />
+        <Row label={t('Trees')} value={formatNumber(plan.stats.trees, 0)} />
+      </Rows>
       {#if !plan.stats.buildingArea}<p class="muted small">{t('No buildings on this plot yet.')}</p>{/if}
     {/if}
   {/if}
@@ -101,14 +104,5 @@
   .small {
     font-size: var(--ui-fs-1);
     margin: 0;
-  }
-  .kv {
-    display: flex;
-    justify-content: space-between;
-    font-size: var(--ui-fs-2, 13px);
-  }
-  .kv strong {
-    font-family: var(--font-mono, 'Geist Mono Variable', monospace);
-    font-weight: var(--p-gewicht-betont);
   }
 </style>

@@ -347,6 +347,33 @@ export function buildWalls(asm: FloorAssembly, P: ProfileView): { floorWalls: Wa
       cur = Math.max(cur, b);
     }
     if (cur < hi) pieces.push({ lo: cur, hi, gallery: null, kind: 'outer' });
+    // Nutzer 17.12.2026: „In den Laubengang-Mustern sollten die komischen Wandstummel und Fenster am Laubengang entfallen. Der Laubengang
+    // ist eine einfache Aufsicht einer Dachfläche wie ein Balkon oder eine Dachterrasse.“ Die offene Seite läuft deshalb als eine
+    // Brüstung durch: (a) das Reststück bis zur Gebäudeecke (Wanddicke, sonst ein Außenwandstummel) und (b) die Strecke vor dem
+    // Treppenpodest zwischen zwei Galeriestücken (sonst eine Außenwand mit Fenster mitten im Laubengang) gehören zur Galerie.
+    if (galleries.length) {
+      const gal = (p: (typeof pieces)[number] | undefined) => !!p && p.kind === 'gallery';
+      const coreFront = (a: Mm, b: Mm) => asm.skeleton.cores.some((c) => {
+        const r = c.rect;
+        const near = h ? Math.min(Math.abs(r.y0 - line), Math.abs(r.y1 - line)) : Math.min(Math.abs(r.x0 - line), Math.abs(r.x1 - line));
+        return near <= T.outer && Math.min(b, h ? r.x1 : r.y1) - Math.max(a, h ? r.x0 : r.y0) >= (b - a) - T.outer;
+      });
+      pieces.forEach((p, i) => {
+        if (p.kind !== 'outer') return;
+        const prev = pieces[i - 1], next = pieces[i + 1];
+        const stub = p.hi - p.lo <= T.outer + 5 && ((i === 0 && gal(next)) || (i === pieces.length - 1 && gal(prev)));
+        const landing = gal(prev) && gal(next) && coreFront(p.lo, p.hi);
+        if (stub || landing) Object.assign(p, { kind: 'gallery' as WallKind, gallery: (gal(prev) ? prev! : next!).gallery });
+      });
+      // aneinanderstoßende Galeriestücke zu einer Brüstung
+      for (let i = pieces.length - 1; i > 0; i--) {
+        const p = pieces[i]!, q = pieces[i - 1]!;
+        if (p.kind === 'gallery' && q.kind === 'gallery' && Math.abs(q.hi - p.lo) < 1) {
+          q.hi = p.hi;
+          pieces.splice(i, 1);
+        }
+      }
+    }
     const forward = h ? f.seg.a.x <= f.seg.b.x : f.seg.a.y <= f.seg.b.y;
     const pt = (t: Mm): Vec2 => (h ? { x: t, y: line } : { x: line, y: t });
     let nOuter = 0;

@@ -9,12 +9,16 @@
  *  - frei:     Wandende ohne Anschluss an eine andere Wand oder offene Raumgrenze
  *  - spitz:    Raumecke unter 65°
  *  - splitter: Raum unter 1 m²
+ *  - schief:   Innenwand weder parallel noch rechtwinklig zu einer Außenwand desselben Teilplans (> 2°; Nutzer 17.12.2026 „Diele wird schief“,
+ *              Abstellraum mit schräger Wand an der verzogenen Ecke)
+ *  - verzogen: Raumecke nicht rechtwinklig (> 2°), an der eine Innen- oder Trennwand beteiligt ist (Ecken zwischen zwei Fassaden zählen nicht)
+ *  - moebel:   Möbel ragt mehr als 3 cm in einen Wandkörper (Nutzer 17.12.2026: Möbel über der Wand an der verzogenen Ecke)
  */
 import { writeFileSync } from 'node:fs';
 import { modelClosureIssues, modelToBuilding, type FloorPlanModelDTO } from '@/host/model';
 
 type P = { x: number; y: number };
-export type Defect = 'doppel' | 'versatz' | 'dick' | 'loch' | 'frei' | 'spitz' | 'splitter';
+export type Defect = 'doppel' | 'versatz' | 'dick' | 'loch' | 'frei' | 'spitz' | 'splitter' | 'schief' | 'moebel' | 'verzogen';
 export interface DefectHit { kind: Defect; at: P; note: string }
 
 interface W { id: string; kind: string; A: P; B: P; t: number; L: number; d: P; md: number }
@@ -78,9 +82,60 @@ export function planDefects(variant: { model?: FloorPlanModelDTO[]; units?: { ro
       if (!joined) hits.push({ kind: 'frei', at: E, note: `${a.kind} ${a.id}` });
     }
   }
+  // schiefe Innenwände und Möbel in Wänden, je Teilplan im Modellrahmen
+  models.forEach((md) => {
+    const solid = md.walls.filter((w) => w.kind !== 'virtuell' && w.thickness > 0);
+    const dirOf = (w: { a: number[]; b: number[] }) => { const dx = w.b[0]! - w.a[0]!, dy = w.b[1]! - w.a[1]!, l = Math.hypot(dx, dy) || 1; return { x: dx / l, y: dy / l, l }; };
+    const outer = solid.filter((w) => w.kind === 'aussen').map(dirOf).filter((d) => d.l > 1);
+    for (const w of solid) {
+      if (w.kind !== 'innen') continue;
+      const d = dirOf(w);
+      if (d.l < 0.3 || !outer.length) continue;
+      const ok = outer.some((o) => Math.abs(crs(d, o)) < 0.035 || Math.abs(dot(d, o)) < 0.035);
+      if (!ok) hits.push({ kind: 'schief', at: modelToBuilding(md.frame, w.a), note: `innen ${w.id} ${d.l.toFixed(2)} m` });
+    }
+    const bandOf = (w: (typeof solid)[number]): P[] => {
+      const d = dirOf(w), n = { x: -d.y, y: d.x }, e = w.thickness / 2;
+      return [[-e, -e], [d.l + e, -e], [d.l + e, e], [-e, e]].map(([t, o]) => ({ x: w.a[0]! + d.x * t! + n.x * o!, y: w.a[1]! + d.y * t! + n.y * o! }));
+    };
+    const penetration = (A: P[], B: P[]): number => {
+      let min = Infinity;
+      for (const poly of [A, B]) for (let i = 0; i < poly.length; i++) {
+        const p0 = poly[i]!, p1 = poly[(i + 1) % poly.length]!, l = Math.hypot(p1.x - p0.x, p1.y - p0.y) || 1;
+        const ax = { x: -(p1.y - p0.y) / l, y: (p1.x - p0.x) / l };
+        const pa = A.map((q) => dot(q, ax)), pb = B.map((q) => dot(q, ax));
+        const ov = Math.min(Math.max(...pa), Math.max(...pb)) - Math.max(Math.min(...pa), Math.min(...pb));
+        if (ov < min) min = ov;
+      }
+      return min;
+    };
+    for (const f of md.furniture) {
+      const rw = f.refWallId ? md.walls.find((w) => w.id === f.refWallId) : undefined;
+      if (!rw) continue;
+      const d = dirOf(rw), n = { x: -d.y, y: d.x };
+      const back = { x: rw.a[0]! + d.x * f.t + n.x * f.offset, y: rw.a[1]! + d.y * f.t + n.y * f.offset };
+      const rad = (f.rotation * Math.PI) / 180, lx = Math.cos(rad), ly = Math.sin(rad), h = f.w / 2;
+      const R: P[] = [
+        { x: back.x - lx * h, y: back.y - ly * h }, { x: back.x + lx * h, y: back.y + ly * h },
+        { x: back.x + lx * h - ly * f.d, y: back.y + ly * h + lx * f.d }, { x: back.x - lx * h - ly * f.d, y: back.y - ly * h + lx * f.d },
+      ];
+      for (const w of solid) {
+        const pen = penetration(R, bandOf(w));
+        if (pen > 0.03) { hits.push({ kind: 'moebel', at: modelToBuilding(md.frame, [back.x, back.y]), note: `${f.type} in ${w.kind} ${w.id} ${(pen * 100).toFixed(0)} cm` }); break; }
+      }
+    }
+  });
   models.forEach((md) => {
     for (const s of modelClosureIssues(md)) hits.push({ kind: 'loch', at: { x: 0, y: 0 }, note: s.slice(0, 80) });
   });
+  // Raumkante auf einer Außenwand (Achse ± halbe Stärke + 8 cm, parallel)
+  const outerW = walls.filter((w) => w.kind === 'aussen' || w.kind === 'bruestung');
+  const onFacade = (a: P, b: P): boolean => {
+    const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const d = { x: (b.x - a.x) / L, y: (b.y - a.y) / L };
+    return outerW.some((w) => Math.abs(crs(d, w.d)) < 0.035 && dSeg(m, w.A, w.B) <= w.t / 2 + 0.08);
+  };
   for (const u of variant.units ?? []) {
     for (const r of u.rooms ?? []) {
       const p = r.polygon;
@@ -95,6 +150,10 @@ export function planDefects(variant: { model?: FloorPlanModelDTO[]; units?: { ro
         const cr = crs(w0, u0) * sgn;
         const ang = cr < 0 ? 360 - (Math.atan2(-cr, dot(u0, w0)) * 180) / Math.PI : (Math.atan2(cr, dot(u0, w0)) * 180) / Math.PI;
         if (ang < 65) hits.push({ kind: 'spitz', at: o, note: `${r.type} ${ang.toFixed(0)}°` });
+        else {
+          const dev = Math.min(...[90, 180, 270].map((x) => Math.abs(ang - x)));
+          if (dev > 2 && !(onFacade(o, p[(k + n - 1) % n]!) && onFacade(o, p[(k + 1) % n]!))) hits.push({ kind: 'verzogen', at: o, note: `${r.type} ${ang.toFixed(1)}°` });
+        }
       }
     }
   }

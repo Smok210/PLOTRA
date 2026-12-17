@@ -14,8 +14,10 @@
     designHeight?: number;
     setbackLine?: string;
     list?: Concern[];
+    /** Entscheidungsvorlage auf einem Blatt (Bericht 17.12.2026): nur das Diagramm bzw. die Belange als kleine Liste */
+    compact?: boolean;
   }
-  let { kind, around = null, designStoreys, designHeight, setbackLine = '', list = [] }: Props = $props();
+  let { kind, around = null, designStoreys, designHeight, setbackLine = '', list = [], compact = false }: Props = $props();
 
   const bars = $derived(storeyBars(around?.levels ?? [], designStoreys));
   const peak = $derived(Math.max(1, ...bars.map((b) => b.count)));
@@ -71,7 +73,7 @@
 </script>
 
 {#if kind === 'neighbours'}
-  <div class="nb" data-testid="report-bplan-neighbours">
+  <div class="nb" class:compact data-testid="report-bplan-neighbours">
     <section class="nb-main">
       <h3>{t('Storeys in the surroundings')}<span>{around ? t('{n} buildings in the block and across the street, {l} with a storey count.', { n: around.count, l: around.withLevels }) : ''}</span></h3>
       {#if bars.length}
@@ -79,7 +81,7 @@
           {#each bars as b (b.storeys)}
             <div class="col" class:design={b.design}>
               <span class="n">{b.count || ''}</span>
-              <i class="bar" style:height={`${(b.count / peak) * 100}%`}></i>
+              <i class="bar" class:zero={!b.count} style:height={`${(b.count / peak) * 100}%`}></i>
               {#if b.design}<i class="tag">{t('Design')}</i>{/if}
               <span class="x">{roman(b.storeys)}</span>
             </div>
@@ -90,6 +92,7 @@
         <p class="empty">{t('No storey counts known for the surroundings')}</p>
       {/if}
     </section>
+    {#if !compact}
     <section class="nb-side">
       <div class="fig">
         <span class="k">{t('Design')}</span>
@@ -107,19 +110,20 @@
       </div>
       <p class="ref">{t('Storey counts from OpenStreetMap; buildings without a count are missing in the chart. Sunlight on neighbouring buildings is not calculated on this sheet.')}</p>
     </section>
+    {/if}
   </div>
 {:else}
-  <div class="cn" data-testid="report-bplan-concerns">
+  <div class="cn" class:compact data-testid="report-bplan-concerns">
     <section class="cn-figs">
       {#each list as c (c.key)}
         <div class="fig" class:flag={c.flag} class:missing={c.value === null}>
           <span class="k">{LABEL[c.key]()}</span>
           <span class="v">{value(c)}{#if c.value !== null && UNIT[c.key]()}<small>{UNIT[c.key]()}</small>{/if}</span>
-          <span class="s">{sub(c)}</span>
+          {#if !compact || c.flag}<span class="s">{sub(c)}</span>{/if}
         </div>
       {/each}
     </section>
-    <p class="ref">{t('Guide values of PLOTRA for a closer look, not limits. Walking times along the path network at 4.8 km/h; noise and public transport from the suitability profile.')}</p>
+    {#if !compact}<p class="ref">{t('Guide values of PLOTRA for a closer look, not limits. Walking times along the path network at 4.8 km/h; noise and public transport from the suitability profile.')}</p>{/if}
   </div>
 {/if}
 
@@ -157,14 +161,15 @@
     max-height: 420px;
     display: flex;
     align-items: stretch;
-    gap: 10px;
-    padding-top: 32px;
+    justify-content: center;
+    gap: 16px;
+    padding-top: 40px;
     border-bottom: 1px solid var(--ui-line-strong);
   }
   .col {
     position: relative;
     flex: 1;
-    max-width: 90px;
+    max-width: 110px;
     display: flex;
     flex-direction: column;
     justify-content: flex-end;
@@ -180,6 +185,10 @@
     border-radius: var(--r-balken);
     background: var(--grey-300, var(--fog-50));
   }
+  .col:not(.design) .bar.zero {
+    min-height: 0;
+    height: 0 !important;
+  }
   .col.design .bar {
     background: var(--v-300, var(--fog-100));
     min-height: 6px;
@@ -193,11 +202,12 @@
     color: var(--tinte);
     white-space: nowrap;
   }
+  /* Marke über der Säule statt einer Linie durch Zahl und Balken (Bericht 17.12.2026: „1“ lag auf der Linie) */
   .col.design::before {
     content: '';
     position: absolute;
-    top: -10px;
-    bottom: 0;
+    top: -12px;
+    height: 8px;
     width: 2px;
     background: var(--tinte);
     opacity: 0.25;
@@ -282,5 +292,41 @@
     grid-template-columns: repeat(4, 1fr);
     column-gap: 48px;
     row-gap: 48px;
+  }
+  /* kompakt (Entscheidungsvorlage auf einem Blatt): zwei Spalten, kleinere Zahlen, Erläuterung nur bei auffälligen Werten */
+  .cn.compact {
+    flex: none;
+    padding-top: 0;
+  }
+  .cn.compact .cn-figs {
+    grid-template-columns: 1fr 1fr;
+    column-gap: 32px;
+    row-gap: 20px;
+  }
+  .cn.compact .fig {
+    gap: 2px;
+    padding-left: 12px;
+  }
+  .cn.compact .k {
+    font-size: var(--p-schrift-13);
+  }
+  .cn.compact .v {
+    font-size: var(--p-schrift-28, 28px);
+  }
+  .cn.compact .v small {
+    font-size: var(--p-schrift-13);
+    margin-left: 6px;
+  }
+  .nb.compact {
+    flex: 1;
+    min-height: 0;
+    padding-top: 0;
+  }
+  .nb.compact .hist {
+    min-height: 180px;
+    max-height: 260px;
+  }
+  .nb.compact .axis {
+    margin-top: 36px;
   }
 </style>
