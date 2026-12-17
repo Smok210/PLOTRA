@@ -140,7 +140,8 @@ export interface BenchContext {
   ctx: SlotContext;
 }
 
-interface Spec {
+/** Geometrie eines Prüffelds (Feld-lokal mm, S = Tagfassade); exportiert für eigene Prüffelder (Dok. 131 Rücktest) */
+export interface Spec {
   W: number;
   D: number;
   facades: { side: BoxSide; lo?: number; hi?: number; tags?: FacadeTag[] }[];
@@ -321,6 +322,14 @@ export function benchContext(unitType: UnitTypeKey, variant: BenchVariant, shaft
     label_de: `${BENCH_VARIANT_LABEL_DE[variant]}${n ? ` (${BENCH_NOTCH_LABEL_DE[n]})` : ''}, ${fmt(W).replace('.', ',')} × ${fmt(D).replace('.', ',')} m, ${BENCH_SHAFT_LABEL_DE[shaft]}`,
     ctx: contextOf(unitType, variant, shaft, n, s),
   };
+}
+
+/**
+ * Prüffeld aus einer eigenen Geometrie (Dok. 131: Rücktest eines Musters aus Plan im Feld des Plans). `variant` bestimmt nur
+ * Feldart und Typologie (wie im Prüfstand).
+ */
+export function benchContextOfSpec(unitType: UnitTypeKey, variant: BenchVariant, s: Spec, id: string, label_de = id): BenchContext {
+  return { id, unitType, variant, shaft: 'schacht', notch: null, W: s.W, D: s.D, label_de, ctx: contextOf(unitType, variant, 'schacht', null, s) };
 }
 
 /** The fixed test matrix of one Zi and bench variant (widths × depths × shaft variants, sorted by id). */

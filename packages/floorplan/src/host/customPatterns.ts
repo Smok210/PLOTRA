@@ -104,7 +104,8 @@ export function validCustomPatterns(list: unknown): UnitPattern[] {
   const out: UnitPattern[] = [];
   for (const raw of list.slice(0, 50)) {
     const p = unitPatternSchema.safeParse(raw);
-    if (!p.success || !p.data.id.startsWith(CUSTOM_PATTERN_PREFIX)) continue;
+    // eigene Muster: vom Assistenten (KI-) oder aus bearbeiteten Plänen (MU-, Dok. 131)
+    if (!p.success || !(p.data.id.startsWith(CUSTOM_PATTERN_PREFIX) || p.data.id.startsWith('MU-'))) continue;
     const pat = p.data as UnitPattern;
     if (patternErrors(pat).length) continue;
     try {
