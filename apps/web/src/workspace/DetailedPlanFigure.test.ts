@@ -29,3 +29,27 @@ describe('DetailedPlanFigure: Grundriss im Bericht', () => {
     }
   });
 });
+
+describe('DetailedPlanFigure: Farben und Tiefe (Nutzer 17.12.2026)', () => {
+  const items = [{ blockIndex: 0, variant }];
+  const order = ['Studio', '1-bed', '2-bed', '3-bed', '4-bed'];
+  const html = (p: Record<string, unknown>) => render(DetailedPlanFigure, { props: { building, items, order, ...p } as never }).body;
+  it('Raumart färbt nach Raumtyp, ohne Farben bleibt alles weiß, Schema ohne Beschriftung', () => {
+    const units = html({ colors: 'units' });
+    const rooms = html({ colors: 'rooms', labels: 'rooms' });
+    const none = html({ colors: 'none', labels: 'rooms' });
+    const schema = html({ colors: 'units', labels: 'none', compact: true });
+    const furn = html({ colors: 'rooms', labels: 'rooms', furniture: true });
+    const col = unitTypeColor(ZI_TO_UNIT[variant.units[0]!.unitType], order);
+    expect(units).toContain(`fill="${col}"`);
+    expect(rooms).not.toEqual(units);
+    expect(none).not.toContain(`fill="${col}" fill-opacity="1" stroke="${'#'}`);
+    expect(schema).not.toMatch(/>[^<]*m²<\/text>/);
+    expect(furn.length).toBeGreaterThan(rooms.length);
+    const out = process.env.PM_SVG_OUT;
+    if (out) {
+      mkdirSync(out, { recursive: true });
+      for (const [n, b] of Object.entries({ units, rooms, none, schema, furn })) writeFileSync(`${out}/plan-${n}.svg`, b.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="700"'));
+    }
+  });
+});

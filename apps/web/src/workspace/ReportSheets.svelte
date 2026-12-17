@@ -66,7 +66,12 @@
   import { scenarioPrisms } from '../lib/scene/scenarioPrisms';
   import type { Prism } from '../lib/scene/sunAnalysis';
   import { DEFAULT_STUDY, studyHeadline, type StudySettings } from '../lib/workspace/sunStudy';
-  import { effectivePlans } from '../lib/workspace/effectivePlans.svelte';
+  import { effectivePlans, plansOnFloor } from '../lib/workspace/effectivePlans.svelte';
+  import { groundPlansOf } from '../lib/workspace/groundFloorModel';
+  import { ugPlansOf } from '../lib/workspace/planSpots.svelte';
+  import { isStaffelBlock } from '../lib/workspace/groundBlock';
+  import { planLegend, planSettingsOf, schematicCols, SCHEMATIC_MAX, unitSummary, groupFloors, type PlanColors, type PlanDepth, type ReportPlanSettings } from '../lib/workspace/reportPlans';
+  import type { FpVariant } from '../lib/workspace/floorPlanDto';
   import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
   import { facadeReportOf, type FacadeReportBuilding } from '../lib/workspace/facadeReport';
   import { facadeContextOf } from '../lib/workspace/facadeContext';
@@ -229,8 +234,74 @@
     return fpBuilding.id === plan.buildingId && fl.includes(plan.floor) ? plan.floor : (fl.find((f) => f >= 1) ?? fl[0]);
   });
   const fp = $derived(fpBuilding ? extractFloor(fpBuilding, fpFloor) : null);
-  /** generierter Grundriss (Möbel, Wände, Räume) des Gebäudes, mit gespeicherten Bearbeitungen – sonst die Wohnungsteilung */
-  const fpDetailed = $derived(fpBuilding && fp?.units.length ? effectivePlans(fpBuilding).map((x) => ({ blockIndex: x.blockIndex, variant: x.variant })) : []);
+
+  /**
+   * Grundrisse im Bericht (Nutzer 17.12.2026): alle Geschosse aller Häuser mit Grundriss – UG, EG, Obergeschosse (gleiche hintereinander
+   * als „1.–4. OG“), Staffel. Wählbar, mit Darstellungstiefe und Farben; Einstellungen je Variante auf diesem Gerät.
+   */
+  type PlanItem = { blockIndex: number; variant: FpVariant };
+  type PlanEntry = { key: string; b: BuildingObject; floors: number[]; label: string; items: PlanItem[] };
+  const planEntries = $derived.by<PlanEntry[]>(() => {
+    if (!open) return [];
+    const many = detailed.length > 1;
+    const out: PlanEntry[] = [];
+    const pick = (xs: { blockIndex: number; variant: FpVariant }[]) => xs.map((x) => ({ blockIndex: x.blockIndex, variant: x.variant }));
+    for (const b of detailed) {
+      const name = (f: string) => (many ? `${objectLabel(b)} · ${f}` : f);
+      const fl = unitFloors(b);
+      try {
+        const u = ugPlansOf(b, ws.objects, 1);
+        if (u && u.variants.length && (!u.owner || u.owner.id === b.id)) out.push({ key: `${b.id}:ug`, b, floors: [-1], label: name(t('Basement')), items: pick(u.variants) });
+      } catch {
+        /* ohne UG */
+      }
+      let eg: PlanItem[] = [];
+      try {
+        const g = groundPlansOf(b, ws.objects, effectivePlans(b));
+        eg = g ? pick(g.variants) : fl.includes(0) ? pick(plansOnFloor(b, 0)) : [];
+      } catch {
+        eg = [];
+      }
+      if (eg.length || fl.includes(0)) out.push({ key: `${b.id}:0`, b, floors: [0], label: name(floorLabel(0)), items: eg });
+      const sig = (f: number) => plansOnFloor(b, f).map((x) => `${x.blockIndex}/${x.editKey}`).join(',');
+      for (const grp of groupFloors(fl.filter((f) => f >= 1), sig)) {
+        const items = pick(plansOnFloor(b, grp[0]!));
+        const staffel = items.some((x) => isStaffelBlock(x.blockIndex));
+        const lab = grp.length > 1 ? t('{a}.–{b}. floor', { a: grp[0]!, b: grp[grp.length - 1]! }) : floorLabel(grp[0]!);
+        out.push({ key: `${b.id}:${grp[0]}`, b, floors: grp, label: name(staffel ? `${lab} · ${t('Setback storey')}` : lab), items });
+      }
+    }
+    return out;
+  });
+  const planCfgKey = (id: string) => `reportPlans:${id}`;
+  let planCfg = $state<ReportPlanSettings>(planSettingsOf(null));
+  $effect(() => {
+    const id = ws.evaluationId;
+    planCfg = planSettingsOf(id ? storage.get<unknown>(planCfgKey(id), null) : null);
+  });
+  function setPlanCfg(patch: Partial<ReportPlanSettings>) {
+    planCfg = { ...planCfg, ...patch };
+    if (ws.evaluationId) storage.set(planCfgKey(ws.evaluationId), planCfg);
+  }
+  /** gewählte Grundrisse; ohne Wahl im Schema alle, sonst der im Schritt „Grundrisse“ gewählte */
+  const planChosen = $derived.by<PlanEntry[]>(() => {
+    const picked = planCfg.picks ? planEntries.filter((e) => planCfg.picks!.includes(e.key)) : [];
+    if (picked.length) return planCfg.depth === 'schematic' ? picked.slice(0, SCHEMATIC_MAX) : picked;
+    if (planCfg.depth === 'schematic') return planEntries.slice(0, SCHEMATIC_MAX);
+    const cur = planEntries.find((e) => e.b.id === fpBuilding?.id && e.floors.includes(fpFloor)) ?? planEntries[0];
+    return cur ? [cur] : [];
+  });
+  function togglePlanPick(k: string) {
+    const cur = planChosen.map((e) => e.key);
+    const next = cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k];
+    // Reihenfolge wie in der Liste (UG, EG, OG …)
+    setPlanCfg({ picks: planEntries.map((e) => e.key).filter((x) => next.includes(x)) });
+  }
+  /** Blätter: Schema = ein Blatt; sonst je gewähltem Grundriss eins (das erste trägt den Schalter „Grundrisse“) */
+  const planKey = (i: number): SheetKey => (i === 0 ? 'plans' : `plans-${i}`);
+  const planPages = $derived(planCfg.depth === 'schematic' ? (planChosen.length ? [planChosen] : []) : planChosen.map((e) => [e]));
+  const planOf = (k: SheetKey) => planPages.find((_, i) => planKey(i) === k) ?? null;
+  const planUnitColor = (type: string) => unitTypeColor(type, order);
   /** Hintergrund des Deckblatts (wählbar) und Schriftfarbe dazu: auf hellem Grund dunkel */
   const coverBg = $derived(cover.bg ?? PAL.petrol100);
   const coverLight = $derived.by(() => {
@@ -251,16 +322,6 @@
       context: contextBuildings
     })
   );
-  const fpTypes = $derived.by(() => {
-    const m = new Map<string, { n: number; nia: number }>();
-    for (const u of fp?.units ?? []) {
-      const e = m.get(u.type) ?? { n: 0, nia: 0 };
-      e.n += 1;
-      e.nia += u.nia;
-      m.set(u.type, e);
-    }
-    return [...m].map(([type, e]) => ({ type, n: e.n, avg: e.nia / e.n, sum: e.nia })).sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type));
-  });
   const floorLabel = (f: number) => (f === 0 ? t('Ground floor') : t('{n}. floor', { n: f }));
 
   /**
@@ -344,7 +405,7 @@
   // Standortsteckbrief (Mockup Dok. 59); der Steckbrief bleibt als abwählbare Seite erhalten und ist ohne Planblätter gewählt.
   type MapSheetKey = `map-${string}`;
   type SuitKey = 'suitability' | 'suit-location' | 'suit-risks' | 'suit-annex';
-  type SheetKey = 'cover' | 'site' | 'location' | MapSheetKey | SuitKey | 'areas' | 'setbacks' | 'view' | 'sun' | 'sun-maps' | 'plans' | 'facade' | `facade-${string}` | 'highrise' | 'env' | 'density' | 'bplan' | 'solar';
+  type SheetKey = 'cover' | 'site' | 'location' | MapSheetKey | SuitKey | 'areas' | 'setbacks' | 'view' | 'sun' | 'sun-maps' | 'plans' | `plans-${number}` | 'facade' | `facade-${string}` | 'highrise' | 'env' | 'density' | 'bplan' | 'solar';
   /** `parent`: Folgeblatt ohne eigenen Schalter (gewählt mit dem Blatt `parent`) */
   type SheetDef = { key: SheetKey; icon: string; title: string; available: boolean; map?: ReportSheet; parent?: SheetKey };
   const isMapKey = (k: SheetKey): k is MapSheetKey => k.startsWith('map-');
@@ -603,7 +664,8 @@
     { key: 'sun-maps', icon: 'sun', title: t('Sunlight hours and sky component'), available: Q.numberOfBuildings > 0, parent: 'sun' },
     // Solar (Dok. 129 S3): Leistung, Ertrag je Monat, Pflicht, Wirtschaftlichkeit und Förderung
     { key: 'solar', icon: 'solar', title: t('Solar'), available: (solarCalc?.result.kwp ?? 0) > 0 },
-    { key: 'plans', icon: 'step-plans', title: t('Floor plan'), available: !!fp },
+    { key: 'plans', icon: 'step-plans', title: t('Floor plans'), available: planEntries.length > 0 || !!fp },
+    ...planPages.slice(1).map((_, i): SheetDef => ({ key: planKey(i + 1), icon: 'step-plans', title: t('Floor plans'), available: true, parent: 'plans' })),
     // Fassade (Dok. 76 §12): ein Schalter für die Ansichten aller Gebäude und das Blatt „Fenster und Belichtung“
     ...facadeList.map((fr, i): SheetDef => ({ key: facadeKey(fr, i), icon: 'building', title: i ? `${t('Facade elevations')} · ${objectLabel(fr.building)}` : t('Facade elevations'), available: true, ...(i ? { parent: 'facade' as SheetKey } : {}) })),
     ...(facadeList.length ? [] : [{ key: 'facade', icon: 'building', title: t('Facade elevations'), available: false } as SheetDef]),
@@ -1150,6 +1212,49 @@
     <span class="p-page">{pageNo(key)} / {pages.length}</span>
   </footer>
 {/snippet}
+{#snippet planLegendRow(legend: { label: string; fill: string }[], column = false)}
+  <ul class="pl-legend" class:column>
+    {#each legend as l (l.label)}<li><i style:background={l.fill}></i>{t(l.label)}</li>{/each}
+    <li><i class="core"></i>{t('Stairs and lift')}</li>
+  </ul>
+{/snippet}
+{#snippet planControls()}
+  <!-- Einstellungen der Grundrissblätter, nur am Bildschirm -->
+  <div class="pl-ctl no-print" data-testid="report-plan-settings">
+    <div class="pl-row">
+      <span class="pl-l">{t('Depth')}</span>
+      <SegmentedControl
+        label={t('Depth')}
+        value={planCfg.depth}
+        onchange={(v) => setPlanCfg({ depth: v as PlanDepth })}
+        options={[
+          { value: 'schematic', label: t('All on one sheet') },
+          { value: 'plan', label: t('One per sheet') },
+          { value: 'furnished', label: t('Furnished') }
+        ]}
+      />
+    </div>
+    <div class="pl-row">
+      <span class="pl-l">{t('Colours')}</span>
+      <SegmentedControl
+        label={t('Colours')}
+        value={planCfg.colors}
+        onchange={(v) => setPlanCfg({ colors: v as PlanColors })}
+        options={[
+          { value: 'none', label: t('No colours') },
+          { value: 'units', label: t('Apartment size') },
+          { value: 'rooms', label: t('Room type') }
+        ]}
+      />
+    </div>
+    <div class="pl-picks" role="group" aria-label={t('Floor plans')}>
+      {#each planEntries as e (e.key)}
+        {@const on = planChosen.some((x) => x.key === e.key)}
+        <button type="button" class="pl-pick" class:on aria-pressed={on} onclick={() => togglePlanPick(e.key)}>{e.label}</button>
+      {/each}
+    </div>
+  </div>
+{/snippet}
 {#snippet figure(icon: string, label: string, value: string, unit?: string)}
   <div class="fig">
     <span class="fig-l"><Icon name={icon} size={18} />{label}</span>
@@ -1246,7 +1351,7 @@
             {:else}
             <!-- Blätter sind Papier: auch im dunklen Modus hell, ebenso im Druck (data-theme wandert mit der Kopie) -->
             <article class="page" data-theme="light" aria-label={pg.title}>
-              {#if isSuit(pg.key)}{@render suitHead(pg.key)}{:else if pg.key === 'density'}{@render statementHead(pg.key, t('Density and open space'), densHead)}{:else if pg.key === 'bplan'}{@render statementHead(pg.key, t('Decision paper'), bpHead)}{:else if pg.key === 'setbacks'}{@render statementHead(pg.key, t('Setback areas'), sbHead)}{:else if pg.key === 'highrise'}{@render statementHead(pg.key, t('High-rise'), highRiseHead)}{:else if pg.key === 'sun'}{@render statementHead(pg.key, t('Sun study'), studyHeadline(study?.rating ?? null, study?.figures ?? null))}{:else if pg.key === 'solar'}{@render statementHead(pg.key, t('Solar'), solarHead)}{:else if pg.key === 'sun-maps'}{@render pageHead(pg.key, `${t('Sun study')} · ${t('Sunlight hours and sky component')}`)}{:else if facadeOf(pg.key)}{@render pageHead(pg.key, `${t('Facade elevations')} · ${objectLabel(facadeOf(pg.key)!.building)}`)}{:else}{@render pageHead(pg.key, pg.title)}{/if}
+              {#if isSuit(pg.key)}{@render suitHead(pg.key)}{:else if pg.key === 'density'}{@render statementHead(pg.key, t('Density and open space'), densHead)}{:else if pg.key === 'bplan'}{@render statementHead(pg.key, t('Decision paper'), bpHead)}{:else if pg.key === 'setbacks'}{@render statementHead(pg.key, t('Setback areas'), sbHead)}{:else if pg.key === 'highrise'}{@render statementHead(pg.key, t('High-rise'), highRiseHead)}{:else if pg.key === 'sun'}{@render statementHead(pg.key, t('Sun study'), studyHeadline(study?.rating ?? null, study?.figures ?? null))}{:else if pg.key === 'solar'}{@render statementHead(pg.key, t('Solar'), solarHead)}{:else if pg.key === 'sun-maps'}{@render pageHead(pg.key, `${t('Sun study')} · ${t('Sunlight hours and sky component')}`)}{:else if facadeOf(pg.key)}{@render pageHead(pg.key, `${t('Facade elevations')} · ${objectLabel(facadeOf(pg.key)!.building)}`)}{:else if planOf(pg.key) && planCfg.depth !== 'schematic'}{@render pageHead(pg.key, `${t('Floor plan')} · ${planOf(pg.key)![0]!.label}`)}{:else if pg.key === 'plans'}{@render pageHead(pg.key, t('Floor plans'))}{:else}{@render pageHead(pg.key, pg.title)}{/if}
 
               {#if pg.key === 'site'}
                 <div class="p-body site">
@@ -1400,43 +1505,80 @@
                     {/each}
                   </div>
                 </div>
-              {:else if pg.key === 'plans' && fpBuilding && fp}
-                <div class="p-body plans">
-                  <div class="fp-frame">
-                    {#if fpDetailed.length}
-                      <DetailedPlanFigure building={fpBuilding} items={fpDetailed} ring={fp.outline[0]} {order} title={`${objectLabel(fpBuilding)}, ${floorLabel(fpFloor)}`} />
-                    {:else}
-                      <FloorPlanFigure building={fpBuilding} floor={fpFloor} {order} title={`${objectLabel(fpBuilding)}, ${floorLabel(fpFloor)}`} />
-                    {/if}
-                  </div>
-                  <div class="side">
-                    <div class="hero">
-                      <span class="hero-l"><Icon name="building" size={20} />{objectLabel(fpBuilding)}</span>
-                      <span class="hero-v sm">{floorLabel(fpFloor)}</span>
+              {:else if planOf(pg.key)}
+                {@const list = planOf(pg.key)!}
+                {@const allItems = list.flatMap((e) => e.items)}
+                {@const legend = planLegend(allItems, planCfg.colors, planUnitColor, order)}
+                {#if planCfg.depth === 'schematic'}
+                  <!-- Schema (Nutzer 17.12.2026): alle gewählten Grundrisse auf einem Blatt, ohne Möbel und Beschriftung -->
+                  <div class="p-body plans-schema" data-testid="report-plans-schema">
+                    <div class="ps-grid" style:--cols={schematicCols(list.length)}>
+                      {#each list as e (e.key)}
+                        <figure class="ps-cell">
+                          <div class="ps-fig">
+                            {#if e.items.length}
+                              <DetailedPlanFigure building={e.b} items={e.items} {order} title={e.label} colors={planCfg.colors} labels="none" compact />
+                            {:else if e.floors[0]! >= 0}
+                              <FloorPlanFigure building={e.b} floor={e.floors[0]!} {order} rooms={false} title={e.label} />
+                            {/if}
+                          </div>
+                          <figcaption>{e.label}</figcaption>
+                        </figure>
+                      {/each}
                     </div>
-                    <section class="blk">
-                      <h3>{t('Apartments on this floor')}</h3>
-                      <table class="tbl">
-                        <thead>
-                          <tr><th>{t('Type')}</th><th class="r">{t('Number')}</th><th class="r">{t('avg. m²')}</th><th class="r">{t('Total m²')}</th></tr>
-                        </thead>
-                        <tbody>
-                          {#each fpTypes as r (r.type)}
-                            <tr>
-                              <td><span class="ty"><span class="u-sw" style:background={unitTypeColor(r.type, order)} aria-hidden="true"></span>{t(r.type)}</span></td>
-                              <td class="r">{r.n}</td>
-                              <td class="r">{formatNumber(r.avg, 1)}</td>
-                              <td class="r">{n0(r.sum)}</td>
-                            </tr>
-                          {/each}
-                        </tbody>
-                        <tfoot>
-                          <tr><td>{t('Total')}</td><td class="r">{fp.units.length}</td><td class="r"></td><td class="r">{n0(fp.units.reduce((s, u) => s + u.nia, 0))}</td></tr>
-                        </tfoot>
-                      </table>
-                    </section>
+                    {@render planLegendRow(legend)}
+                    {#if pg.key === 'plans'}{@render planControls()}{/if}
                   </div>
-                </div>
+                {:else}
+                  {@const e = list[0]!}
+                  {@const units = unitSummary(e.items, order)}
+                  <div class="p-body plans">
+                    <div class="fp-frame">
+                      {#if e.items.length}
+                        <DetailedPlanFigure building={e.b} items={e.items} {order} title={`${objectLabel(e.b)}, ${e.label}`} colors={planCfg.colors} furniture={planCfg.depth === 'furnished'} labels={planCfg.colors === 'rooms' || planCfg.depth === 'furnished' ? 'rooms' : 'units'} />
+                      {:else if e.floors[0]! >= 0}
+                        <FloorPlanFigure building={e.b} floor={e.floors[0]!} {order} title={`${objectLabel(e.b)}, ${e.label}`} />
+                      {/if}
+                    </div>
+                    <div class="side">
+                      <div class="hero">
+                        <span class="hero-l"><Icon name="building" size={20} />{objectLabel(e.b)}</span>
+                        <span class="hero-v sm">{e.label.split(' · ').slice(-1)[0]}</span>
+                        {#if e.floors.length > 1}<span class="hero-l">{t('{n} storeys with this plan', { n: e.floors.length })}</span>{/if}
+                      </div>
+                      {#if units.length}
+                        <section class="blk">
+                          <h3>{e.floors.length > 1 ? t('Apartments per storey') : t('Apartments on this floor')}</h3>
+                          <table class="tbl">
+                            <thead>
+                              <tr><th>{t('Type')}</th><th class="r">{t('Number')}</th><th class="r">{t('avg. m²')}</th><th class="r">{t('Total m²')}</th></tr>
+                            </thead>
+                            <tbody>
+                              {#each units as r (r.type)}
+                                <tr>
+                                  <td><span class="ty">{#if planCfg.colors === 'units'}<span class="u-sw" style:background={planUnitColor(r.type)} aria-hidden="true"></span>{/if}{t(r.type)}</span></td>
+                                  <td class="r">{r.n}</td>
+                                  <td class="r">{formatNumber(r.sum / r.n, 1)}</td>
+                                  <td class="r">{n0(r.sum)}</td>
+                                </tr>
+                              {/each}
+                            </tbody>
+                            <tfoot>
+                              <tr><td>{t('Total')}</td><td class="r">{units.reduce((x, r) => x + r.n, 0)}</td><td class="r"></td><td class="r">{n0(units.reduce((x, r) => x + r.sum, 0))}</td></tr>
+                            </tfoot>
+                          </table>
+                        </section>
+                      {/if}
+                      {#if planCfg.colors === 'rooms' && legend.length}
+                        <section class="blk">
+                          <h3>{t('Room types')}</h3>
+                          {@render planLegendRow(legend, true)}
+                        </section>
+                      {/if}
+                      {#if pg.key === 'plans'}{@render planControls()}{/if}
+                    </div>
+                  </div>
+                {/if}
               {:else if pg.key === 'location' && site}
                 <div class="p-body loc loc-compact" data-testid="report-location">
                   <!-- Kennzahlen auf einen Blick; die Pläne der Ansichten folgen als eigene Blätter -->
@@ -2533,6 +2675,104 @@
     height: 100%;
     object-fit: cover;
     display: block;
+  }
+  /* Grundrisse: Schema-Blatt, Legende, Einstellungen (Nutzer 17.12.2026) */
+  .p-body.plans-schema {
+    flex-direction: column;
+    gap: 16px;
+  }
+  .ps-grid {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+    grid-auto-rows: minmax(0, 1fr);
+    gap: 20px 32px;
+  }
+  .ps-cell {
+    margin: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .ps-fig {
+    flex: 1;
+    min-height: 0;
+  }
+  .ps-cell figcaption {
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
+    text-align: center;
+  }
+  .pl-legend {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 20px;
+    font-size: var(--p-schrift-12);
+    color: var(--ui-text-2);
+  }
+  .pl-legend.column {
+    flex-direction: column;
+  }
+  .pl-legend li {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .pl-legend i {
+    width: 14px;
+    height: 10px;
+    border-radius: 2px;
+    border: 1px solid var(--ui-line-strong);
+  }
+  .pl-legend i.core {
+    background: repeating-linear-gradient(45deg, var(--ui-line-strong) 0 1px, transparent 1px 4px);
+  }
+  .pl-ctl {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: auto;
+    padding: 10px 12px;
+    border: 1px dashed var(--ui-line-strong);
+    border-radius: 8px;
+    font-size: var(--p-schrift-12);
+  }
+  .plans-schema .pl-ctl {
+    margin-top: 0;
+  }
+  .pl-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .pl-l {
+    width: 64px;
+    color: var(--ui-text-2);
+  }
+  .pl-picks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .pl-pick {
+    padding: 3px 8px;
+    border: 1px solid var(--ui-line-strong);
+    border-radius: 8px;
+    background: none;
+    font: inherit;
+    font-size: var(--p-schrift-11);
+    color: var(--ui-text-2);
+    cursor: pointer;
+  }
+  .pl-pick.on {
+    background: var(--tinte);
+    border-color: var(--tinte);
+    color: var(--ui-surface, #fff);
   }
   /* Bildauswahl am Visualisierungsblatt (nur Bildschirm) */
   .vp {

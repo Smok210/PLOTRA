@@ -164,12 +164,36 @@ export function buildingParts(b: BuildingObject): PlanPart[] | null {
   return out.length ? out : null;
 }
 
+/**
+ * Ring um `eps` nach außen versetzt (Gehrung, bei spitzen Ecken begrenzt). Abschnitte stoßen in den Daten nicht immer exakt
+ * aneinander (Eckpunkte bis einige Zentimeter versetzt); ohne Versatz bleibt in der Vereinigung eine haarfeine Lücke, und der
+ * kräftige Umriss läuft ein Stück in die Fuge hinein (Nutzer 17.12.2026: „Trennlinie auf der einen Seite dicker“).
+ */
+export function growRing(pts: Point2[], eps: number): Point2[] {
+  const n = pts.length;
+  if (n < 3) return pts;
+  let twice = 0;
+  for (let i = 0; i < n; i++) twice += pts[i]!.x * pts[(i + 1) % n]!.y - pts[(i + 1) % n]!.x * pts[i]!.y;
+  const sgn = twice >= 0 ? 1 : -1;
+  const norm = (a: Point2, b: Point2) => {
+    const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1;
+    // nach außen: Vorzeichen aus der Umlaufrichtung (polygonArea liefert den Betrag)
+    return { x: (sgn * dy) / l, y: (-sgn * dx) / l };
+  };
+  return pts.map((p, i) => {
+    const a = norm(pts[(i - 1 + n) % n]!, p), b = norm(p, pts[(i + 1) % n]!);
+    const k = Math.max(0.25, 1 + a.x * b.x + a.y * b.y);
+    return { x: p.x + ((a.x + b.x) / k) * eps, y: p.y + ((a.y + b.y) / k) * eps };
+  });
+}
+
 /** Vereinigung der Abschnitte als Ringe (außen und Höfe), null bei Fehlern der Polygonrechnung */
-function unionRings(list: Point2[][]): Point2[][] | null {
+export function unionRings(list: Point2[][]): Point2[][] | null {
   try {
-    const polys = list.map((pts) => [pts.map((p) => [p.x, p.y] as [number, number])]);
+    const polys = list.map((pts) => [growRing(pts, 0.06).map((p) => [p.x, p.y] as [number, number])]);
     const u = polygonClipping.union(polys[0] as never, ...(polys.slice(1) as never[]));
-    return u.flatMap((poly) => poly.map((ring) => ring.map(([x, y]) => ({ x, y }))));
+    // Löcher unter 2 m² sind Reste von Fugen, keine Höfe
+    return u.flatMap((poly) => poly.filter((ring, i) => i === 0 || Math.abs(polygonArea(ring.map(([x, y]) => ({ x, y })))) >= 2).map((ring) => ring.map(([x, y]) => ({ x, y }))));
   } catch {
     return null;
   }
