@@ -380,6 +380,18 @@
         el = c;
       }
     }
+    // Klick auf einen Netzknoten (großer weißer Kreis, oft eine Umsteigestelle): die nächste Haltestelle im Umkreis
+    if (!el && document.elementsFromPoint(e.clientX, e.clientY).some((c) => svgEl!.contains(c) && c.classList.contains('knot'))) {
+      best = 40;
+      for (const c of svgEl.querySelectorAll('[data-stop]')) {
+        const b = c.getBoundingClientRect();
+        const d = Math.hypot(b.x + b.width / 2 - e.clientX, b.y + b.height / 2 - e.clientY);
+        if (d < best) {
+          best = d;
+          el = c;
+        }
+      }
+    }
     if (!el) return false;
     const x = Number(el.getAttribute('data-x'));
     const y = Number(el.getAttribute('data-y'));
@@ -1096,7 +1108,7 @@
   .lm :global(.axis) { fill: none; stroke: var(--m-net); stroke-linecap: round; stroke-linejoin: round; }
   /* zarte Achse: Netzandeutung ohne Pfeil, tritt hinter die kräftigen zurück */
   .lm :global(.axis-minor) { stroke: var(--m-accent-minor); }
-  .lm :global(.knot) { fill: var(--m-halo); stroke: var(--m-net); stroke-width: 2.5; }
+  .lm :global(.knot) { fill: var(--m-halo); stroke: var(--m-net); stroke-width: 2.5; cursor: pointer; }
   .lm :global(.tram) { fill: none; stroke: var(--c-mob); stroke-width: 2.4; stroke-dasharray: 10 5; }
   /* Eisenbahn zurückhaltend: dünne graue Linie mit Schwellen, damit Gleisbündel die Achsen nicht überdecken */
   .lm :global(.rail-l) { fill: none; stroke: var(--m-ink3); stroke-width: 1.4; }
