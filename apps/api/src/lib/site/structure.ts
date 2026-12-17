@@ -42,12 +42,16 @@ const DUAL_CARRIAGEWAY_M = 30;
 const NODE_CLUSTER_M = 45;
 /** Achsenende so nah am Ausschnittrand (m): Achse läuft weiter (Pfeil) */
 const EDGE_TOLERANCE_M = 40;
-/** Grünzug: Mindestfläche der verbundenen Flächen (m²) */
-const CORRIDOR_MIN_AREA = 10_000;
-/** Grünzug: größter Abstand zweier Flächen (m) */
-const CORRIDOR_MAX_GAP = 600;
-/** Grünzug: Flächen näher als das (m) gelten als zusammenhängend, kein eigener Zug */
-const CORRIDOR_TOUCH = 20;
+/** Grünzug: Raster (m) */
+const BAND_CELL = 20;
+/** Grünzug: Lücken bis etwa 2 × so viele Zellen (Straßen, Wege) werden geschlossen */
+const BAND_CLOSE_CELLS = 2;
+/** Grünzug: kleinste Grünfläche, die zählt (m²) */
+const BAND_MIN_POLY = 3_000;
+/** Grünzug: Mindestlänge der Mittellinie (m) */
+const BAND_MIN_LEN = 500;
+/** Grünzug: größte mittlere Breite (m) – breiter ist ein Park, kein Zug */
+const BAND_MAX_WIDTH = 250;
 const MAX_CORRIDORS = 10;
 /** Mindestbreite eines Gewässers als Barriere (m) */
 const WATER_BARRIER_WIDTH = 8;
@@ -102,19 +106,6 @@ function segIntersect(a: XY, b: XY, c: XY, d: XY): boolean {
   return d1 * d2 < 0 && d3 * d4 < 0;
 }
 
-/** kleinster Abstand zweier Linienzüge (Ringe: closed) inkl. der beiden nächsten Punkte */
-function polylineGap(A: XY[], B: XY[], closedA: boolean, closedB: boolean): { d: number; p: XY; q: XY } {
-  let best = { d: Infinity, p: A[0]!, q: B[0]! };
-  for (const a of A) {
-    const c = closestOnPolyline(a, B, closedB);
-    if (c.d < best.d) best = { d: c.d, p: a, q: { x: c.x, y: c.y } };
-  }
-  for (const b of B) {
-    const c = closestOnPolyline(b, A, closedA);
-    if (c.d < best.d) best = { d: c.d, p: { x: c.x, y: c.y }, q: b };
-  }
-  return best;
-}
 
 export interface ClippedPiece {
   pts: XY[];
@@ -376,13 +367,6 @@ export function analyseNodes(axes: StructAxis[], nameKey: Map<string, string>): 
 /* Grünzüge                                                           */
 /* ------------------------------------------------------------------ */
 
-interface GreenCand {
-  ring: XY[];
-  name?: string;
-  area: number;
-  box: [number, number, number, number];
-  key: string;
-}
 
 function bbox(pts: XY[]): [number, number, number, number] {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -395,18 +379,6 @@ function bbox(pts: XY[]): [number, number, number, number] {
   return [x0, y0, x1, y1];
 }
 
-/** leicht gebogene, geglättete Verbindung p → q (quadratische Bézierkurve) */
-function bow(p: XY, q: XY): XY[] {
-  const mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2;
-  const dx = q.x - p.x, dy = q.y - p.y;
-  const c = { x: mx - dy * 0.08, y: my + dx * 0.08 };
-  const out: XY[] = [];
-  for (let k = 0; k <= 8; k++) {
-    const t = k / 8;
-    out.push({ x: (1 - t) ** 2 * p.x + 2 * (1 - t) * t * c.x + t * t * q.x, y: (1 - t) ** 2 * p.y + 2 * (1 - t) * t * c.y + t * t * q.y });
-  }
-  return out;
-}
 
 function shortHash(s: string): string {
   let h = 0x811c9dc5;
@@ -418,86 +390,194 @@ function shortHash(s: string): string {
 }
 
 export function analyseCorridors(input: Pick<StructureInput, 'green' | 'water' | 'waterLines' | 'radius' | 'plot'>): StructCorridor[] {
+  // Grünzug = durchgehendes, langgestrecktes Grünband (Nutzer 17.12.2026): früher Punktlinien zwischen zwei Flächen bis 600 m
+  // Abstand (oft Stummel über eine Straße) und die Flussmitte als „Uferzone“ (auf dem Wasser). Jetzt: Grünflächen auf ein Raster,
+  // kleine Lücken (Straßen) schließen, Wasser bleibt offen; je zusammenhängendem Band die Mittellinie, wenn es lang und schmal ist.
   const R = input.radius;
-  const cands: GreenCand[] = [];
-  const addCand = (ring: XY[], name?: string) => {
-    if (ring.length < 3) return;
-    const area = Math.abs(signedArea(ring));
-    if (area < CORRIDOR_MIN_AREA) return;
-    const box = bbox(ring);
-    // nur Flächen, die den Ausschnitt berühren
-    if (box[2] < -R || box[0] > R || box[3] < -R || box[1] > R) return;
-    const simple = simplifyLine([...ring, ring[0]!], 4).slice(0, -1);
-    const cx = (box[0] + box[2]) / 2, cy = (box[1] + box[3]) / 2;
-    cands.push({ ring: simple.length >= 3 ? simple : ring, ...(name ? { name } : {}), area, box, key: name ?? `${Math.round(cx / 10)}_${Math.round(cy / 10)}` });
+  const C = BAND_CELL;
+  const half = R + 100;
+  const n = Math.ceil((2 * half) / C);
+  const idx = (i: number, j: number) => j * n + i;
+  const cx = (i: number) => -half + (i + 0.5) * C;
+  const cy = (j: number) => -half + (j + 0.5) * C;
+  const green = new Int32Array(n * n).fill(-1);
+  const blocked = new Uint8Array(n * n);
+  const fill = (ring: XY[], set: (k: number) => void) => {
+    const b = bbox(ring);
+    const i0 = Math.max(0, Math.floor((b[0] + half) / C)), i1 = Math.min(n - 1, Math.floor((b[2] + half) / C));
+    const j0 = Math.max(0, Math.floor((b[1] + half) / C)), j1 = Math.min(n - 1, Math.floor((b[3] + half) / C));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (pointInRing({ x: cx(i), y: cy(j) }, ring)) set(idx(i, j));
   };
-  for (const g of input.green) if (g.kind !== 'playground') addCand(g.ring, g.name);
-  for (const w of input.water) addCand(w);
-  // Paare im Abstand ≤ 600 m; berührende Flächen bilden einen Verbund (kein eigener Zug)
-  const parent = cands.map((_, i) => i);
-  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i]!)));
-  const pairs: { i: number; j: number; d: number; p: XY; q: XY }[] = [];
-  for (let i = 0; i < cands.length; i++)
-    for (let j = i + 1; j < cands.length; j++) {
-      const a = cands[i]!.box, b = cands[j]!.box;
-      const gx = Math.max(0, a[0] - b[2], b[0] - a[2]), gy = Math.max(0, a[1] - b[3], b[1] - a[3]);
-      if (Math.hypot(gx, gy) > CORRIDOR_MAX_GAP) continue;
-      const gap = polylineGap(cands[i]!.ring, cands[j]!.ring, true, true);
-      if (gap.d <= CORRIDOR_TOUCH) parent[find(i)] = find(j);
-      else if (gap.d <= CORRIDOR_MAX_GAP) pairs.push({ i, j, ...gap });
+  const polys = input.green
+    .map((g, k) => ({ g, k, area: Math.abs(signedArea(g.ring)) }))
+    .filter((x) => x.g.kind !== 'playground' && x.area >= BAND_MIN_POLY && x.g.ring.length >= 3)
+    .sort((a, b) => a.area - b.area);
+  // größere Fläche gewinnt die Zelle (für den Namen)
+  for (const p of polys) fill(p.g.ring, (k) => (green[k] = p.k));
+  for (const w of input.water) if (w.length >= 3) fill(w, (k) => (blocked[k] = 1));
+  for (const w of input.waterLines) {
+    if (w.kind === 'stream' || w.width < WATER_BARRIER_WIDTH) continue;
+    const r = w.width / 2;
+    for (let s = 1; s < w.pts.length; s++) {
+      const a = w.pts[s - 1]!, b = w.pts[s]!;
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      for (let t = 0; t <= len; t += C / 2) {
+        const x = a.x + ((b.x - a.x) * t) / (len || 1), y = a.y + ((b.y - a.y) * t) / (len || 1);
+        const rc = Math.ceil(r / C);
+        const i = Math.floor((x + half) / C), j = Math.floor((y + half) / C);
+        for (let dj = -rc; dj <= rc; dj++)
+          for (let di = -rc; di <= rc; di++) {
+            const ii = i + di, jj = j + dj;
+            if (ii < 0 || jj < 0 || ii >= n || jj >= n) continue;
+            if (Math.hypot(cx(ii) - x, cy(jj) - y) <= r) blocked[idx(ii, jj)] = 1;
+          }
+      }
     }
-  // kleinster aufspannender Wald (Kruskal): je Verbund-Paar nur die kürzeste Verbindung, keine Ringschlüsse
-  pairs.sort((a, b) => a.d - b.d);
-  const chosen: typeof pairs = [];
-  for (const pr of pairs) {
-    const ri = find(pr.i), rj = find(pr.j);
-    if (ri === rj) continue;
-    parent[ri] = rj;
-    chosen.push(pr);
+  }
+  // Schließen (Dilatation, dann Erosion) überbrückt Straßen bis ~2·BAND_CLOSE_CELLS Zellen; Wasser wird nicht überbrückt
+  const disk: [number, number][] = [];
+  for (let dj = -BAND_CLOSE_CELLS; dj <= BAND_CLOSE_CELLS; dj++) for (let di = -BAND_CLOSE_CELLS; di <= BAND_CLOSE_CELLS; di++) if (di * di + dj * dj <= BAND_CLOSE_CELLS * BAND_CLOSE_CELLS) disk.push([di, dj]);
+  const morph = (src: Uint8Array, grow: boolean): Uint8Array => {
+    const out = new Uint8Array(n * n);
+    for (let j = 0; j < n; j++)
+      for (let i = 0; i < n; i++) {
+        let v = grow ? 0 : 1;
+        for (const [di, dj] of disk) {
+          const ii = i + di, jj = j + dj;
+          const s = ii < 0 || jj < 0 || ii >= n || jj >= n ? 0 : src[idx(ii, jj)]!;
+          if (grow && s) { v = 1; break; }
+          if (!grow && !s) { v = 0; break; }
+        }
+        out[idx(i, j)] = v;
+      }
+    return out;
+  };
+  let mask = new Uint8Array(n * n);
+  for (let k = 0; k < n * n; k++) mask[k] = green[k]! >= 0 ? 1 : 0;
+  mask = morph(mask, true);
+  for (let k = 0; k < n * n; k++) if (blocked[k]) mask[k] = 0;
+  mask = morph(mask, false);
+  for (let k = 0; k < n * n; k++) if (green[k]! >= 0 && !blocked[k]) mask[k] = 1;
+  // Zusammenhangskomponenten (8er-Nachbarschaft)
+  const comp = new Int32Array(n * n).fill(-1);
+  const comps: number[][] = [];
+  const N8: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+  for (let k = 0; k < n * n; k++) {
+    if (!mask[k] || comp[k]! >= 0) continue;
+    const cells: number[] = [k];
+    comp[k] = comps.length;
+    for (let q = 0; q < cells.length; q++) {
+      const c = cells[q]!, i = c % n, j = (c - i) / n;
+      for (const [di, dj] of N8) {
+        const ii = i + di, jj = j + dj;
+        if (ii < 0 || jj < 0 || ii >= n || jj >= n) continue;
+        const kk = idx(ii, jj);
+        if (mask[kk] && comp[kk]! < 0) { comp[kk] = comps.length; cells.push(kk); }
+      }
+    }
+    comps.push(cells);
   }
   const corridors: (StructCorridor & { score: number })[] = [];
-  for (const pr of chosen) {
-    const A = cands[pr.i]!, B = cands[pr.j]!;
-    const pts = bow(pr.p, pr.q);
-    const mid = pts[4]!;
-    if (Math.hypot(mid.x, mid.y) > R) continue;
-    const links = [A.name, B.name].filter((n): n is string => !!n);
-    const near = Math.min(distToPlot(pr.p, input.plot), distToPlot(pr.q, input.plot), distToPlot(mid, input.plot));
-    corridors.push({
-      id: `gc-${shortHash([A.key, B.key].sort().join('|'))}`,
-      pts: toFlat(pts),
-      ...(links.length ? { label: links.join(' – ') } : {}),
-      links,
-      score: (A.area + B.area) / 10_000 / (1 + near / 300),
-    });
-  }
-  // Uferzone entlang von Flüssen und Kanälen
-  const rivers = input.waterLines.filter((w) => w.kind !== 'stream').map((w, i) => ({ ...w, id: i }));
-  const byName = new Map<string, typeof rivers>();
-  for (const r of rivers) {
-    const k = `${r.kind}|${r.name ?? ''}`;
-    const l = byName.get(k);
-    if (l) l.push(r);
-    else byName.set(k, [r]);
-  }
-  for (const [k, list] of byName) {
-    const name = list[0]!.name;
-    for (const c of chainLines(list)) {
-      for (const piece of clipToCircle(simplifyLine(c.pts, 5), R)) {
-        if (lineLength(piece.pts) < 300) continue;
-        const near = Math.min(...piece.pts.map((p) => distToPlot(p, input.plot)));
-        corridors.push({
-          id: `gw-${shortHash(`${k}|${Math.min(...c.ids)}|${Math.round(piece.pts[0]!.x / 50)}_${Math.round(piece.pts[0]!.y / 50)}`)}`,
-          pts: toFlat(piece.pts),
-          ...(name ? { label: name } : {}),
-          links: name ? [name] : [],
-          score: 50 / (1 + near / 300),
-        });
-      }
+  for (let ci = 0; ci < comps.length; ci++) {
+    const cells = comps[ci]!;
+    const area = cells.length * C * C;
+    if (area < (BAND_MIN_LEN * C) / 2) continue;
+    const path = longestSkeletonPath(cells, n, (k) => comp[k] === ci);
+    if (path.length < 2) continue;
+    const raw = path.map((k) => ({ x: cx(k % n), y: cy(Math.floor(k / n)) }));
+    const len = lineLength(raw);
+    if (len < BAND_MIN_LEN || area / len > BAND_MAX_WIDTH) continue;
+    const smooth = chaikin(simplifyLine(raw, C), 2);
+    // Namen: größte benannte Flächen im Band
+    const named = new Map<string, number>();
+    for (const k of cells) {
+      const g = green[k]!;
+      const nm = g >= 0 ? input.green[g]!.name : undefined;
+      if (nm) named.set(nm, (named.get(nm) ?? 0) + 1);
+    }
+    const links = [...named.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([nm]) => nm);
+    for (const piece of clipToCircle(smooth, R)) {
+      if (lineLength(piece.pts) < BAND_MIN_LEN / 2) continue;
+      const near = Math.min(...piece.pts.map((p) => distToPlot(p, input.plot)));
+      const a = piece.pts[0]!, b = piece.pts.at(-1)!;
+      const ends = [`${Math.round(a.x / 100)}_${Math.round(a.y / 100)}`, `${Math.round(b.x / 100)}_${Math.round(b.y / 100)}`].sort().join('|');
+      corridors.push({
+        id: `gb-${shortHash(`${links[0] ?? ''}|${ends}`)}`,
+        pts: toFlat(piece.pts),
+        ...(links.length ? { label: links.slice(0, 2).join(' – ') } : {}),
+        links,
+        score: lineLength(piece.pts) / 100 / (1 + near / 300),
+      });
     }
   }
   corridors.sort((a, b) => b.score - a.score);
   return corridors.slice(0, MAX_CORRIDORS).map(({ score: _s, ...c }) => c);
+}
+
+/** Mittellinie eines Rasterbands: Ausdünnen (Zhang-Suen) und längster Weg im Skelett; Zellindizes in Wegfolge */
+function longestSkeletonPath(cells: number[], n: number, inComp: (k: number) => boolean): number[] {
+  const on = new Set(cells);
+  const at = (i: number, j: number) => (i >= 0 && j >= 0 && i < n && j < n && on.has(j * n + i) ? 1 : 0);
+  for (let changed = true, guard = 0; changed && guard < 200; guard++) {
+    changed = false;
+    for (const step of [0, 1]) {
+      const del: number[] = [];
+      for (const k of on) {
+        const i = k % n, j = (k - i) / n;
+        const p = [at(i, j - 1), at(i + 1, j - 1), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), at(i - 1, j + 1), at(i - 1, j), at(i - 1, j - 1)];
+        const b = p.reduce((s, v) => s + v, 0);
+        if (b < 2 || b > 6) continue;
+        let a = 0;
+        for (let q = 0; q < 8; q++) if (!p[q] && p[(q + 1) % 8]) a++;
+        if (a !== 1) continue;
+        if (step === 0 ? p[0]! * p[2]! * p[4]! || p[2]! * p[4]! * p[6]! : p[0]! * p[2]! * p[6]! || p[0]! * p[4]! * p[6]!) continue;
+        del.push(k);
+      }
+      for (const k of del) on.delete(k);
+      if (del.length) changed = true;
+    }
+  }
+  if (!on.size) return [];
+  const bfs = (start: number) => {
+    const dist = new Map<number, number>([[start, 0]]);
+    const prev = new Map<number, number>();
+    const queue = [start];
+    let far = start;
+    for (let q = 0; q < queue.length; q++) {
+      const k = queue[q]!, i = k % n, j = (k - i) / n;
+      for (let dj = -1; dj <= 1; dj++)
+        for (let di = -1; di <= 1; di++) {
+          if (!di && !dj) continue;
+          const kk = (j + dj) * n + (i + di);
+          if (!at(i + di, j + dj) || dist.has(kk) || !inComp(kk)) continue;
+          dist.set(kk, dist.get(k)! + Math.hypot(di, dj));
+          prev.set(kk, k);
+          queue.push(kk);
+          if (dist.get(kk)! > dist.get(far)!) far = kk;
+        }
+    }
+    return { far, prev };
+  };
+  const a = bfs(on.values().next().value as number).far;
+  const { far: b, prev } = bfs(a);
+  const path = [b];
+  while (path.at(-1) !== a) path.push(prev.get(path.at(-1)!)!);
+  return path;
+}
+
+/** Ecken runden (Chaikin), Endpunkte bleiben */
+function chaikin(pts: XY[], iterations: number): XY[] {
+  let cur = pts;
+  for (let it = 0; it < iterations && cur.length > 2; it++) {
+    const out: XY[] = [cur[0]!];
+    for (let i = 0; i < cur.length - 1; i++) {
+      const p = cur[i]!, q = cur[i + 1]!;
+      out.push({ x: 0.75 * p.x + 0.25 * q.x, y: 0.75 * p.y + 0.25 * q.y }, { x: 0.25 * p.x + 0.75 * q.x, y: 0.25 * p.y + 0.75 * q.y });
+    }
+    out.push(cur.at(-1)!);
+    cur = out;
+  }
+  return cur;
 }
 
 /* ------------------------------------------------------------------ */
