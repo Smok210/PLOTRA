@@ -89,6 +89,9 @@ export interface StructureInput {
   column: number;
   /** Rettungsweg längs bis zum Kern (m): freie Enden höchstens so weit, Kerne höchstens doppelt so weit auseinander */
   reach: number;
+  /** Kernabstand (Mitte zu Mitte) zwischen zwei Kernen höchstens (m); Vorgabe 2·reach. Zwischen zwei Treppenräumen ist der Flur keine
+   *  Sackgasse: maßgeblich sind 35 m von jeder Stelle bis zum Treppenraum (MBO § 35), also rund 28 m längs je Seite */
+  reachBetween?: number;
   /** Mieteinheiten längs einer Strecke (officeUnits) */
   units: (len: number, depth: number) => number[];
   /** Mittelzone, ab der ein Kern dort statt als Bucht liegt (m) */
@@ -212,6 +215,37 @@ export function officeStructure(inp: StructureInput): OfficeStructure | null {
     if (xl < 4 && xl !== 0) return null;
     return { xl, xr, vx, y0: Math.min(yc, yin), y1: Math.max(yc, yin), yb0: Math.min(yc, yin), yb1: Math.max(yc, yin), pent: false, wallX: XJ(j, yin, yin) };
   });
+  // Kernzahl nach dem Rettungsweg (Nutzer 17.12.2026: „nur so viele Kerne wie nötig“): freie Enden ≤ reach, zwischen Kernen ≤ reachBetween.
+  // Ein Eckkern bleibt, wenn er keinen Kern extra kostet (die dunkle Innenecke ist der beste Platz für den Kern); kostet er einen, entfällt
+  // er und die Kerne verteilen sich gleichmäßig. Ab 130° Knick bleibt er immer (die Spitze braucht ihn).
+  const rE = inp.reach, rB = inp.reachBetween ?? 2 * inp.reach;
+  const offA: number[] = [];
+  segs.reduce((acc, s0, i) => ((offA[i] = acc), acc + s0.L), 0);
+  const a0A = inp.startGable ? inp.outerWall : 0, b0A = offA[m - 1]! + segs[m - 1]!.L - (inp.endGable ? inp.outerWall : 0);
+  const endNeed = (g: number) => (g <= rE + 1e-6 ? 0 : Math.ceil((g - rE) / rB - 1e-9));
+  const midNeed = (g: number) => Math.max(0, Math.ceil(g / rB - 1e-9) - 1);
+  const coreCount = (fixed: number[]): number => {
+    const L = b0A - a0A;
+    if (!fixed.length) return L <= 2 * rE + 1e-6 ? 1 : 1 + Math.ceil((L - 2 * rE) / rB - 1e-9);
+    const f = [...fixed].sort((p, q) => p - q);
+    let n = f.length + endNeed(f[0]! - a0A) + endNeed(b0A - f[f.length - 1]!);
+    for (let r = 1; r < f.length; r++) n += midNeed(f[r]! - f[r - 1]!);
+    return n;
+  };
+  const ccS = (j: number) => offA[j - 1]! + (cc[j]!.xl + cc[j]!.xr) / 2;
+  for (let guard = 0; guard < m; guard++) {
+    const opt = cc.map((c, j) => (c && Math.abs(phi[j]!) < (130 * Math.PI) / 180 - 1e-9 ? j : -1)).filter((j) => j > 0);
+    if (!opt.length) break;
+    const cur = coreCount(cc.flatMap((c, j) => (c ? [ccS(j)] : [])));
+    // den Eckkern weglassen, der die meisten Kerne spart
+    let best = { j: -1, n: cur };
+    for (const j of opt) {
+      const n = coreCount(cc.flatMap((c, jj) => (c && jj !== j ? [ccS(jj)] : [])));
+      if (n < best.n) best = { j, n };
+    }
+    if (best.j < 0) break;
+    cc[best.j] = null;
+  }
   // Außenecke bei durchlaufendem Flur unter 90° (Nutzer 17.12.2026, Skizze 66°): die Zimmer beider Schenkel enden rechtwinklig – das letzte
   // Zimmer vor dem Knick an der Außenecke (mit Zwickel bis zur Wand rechtwinklig zur zweiten Fassade), die Zimmer danach an einer Wand
   // rechtwinklig zum zweiten Schenkel; die Keile dazwischen weiten das Flurende bis an die Fassade
@@ -277,25 +311,35 @@ export function officeStructure(inp: StructureInput): OfficeStructure | null {
   const S = off[m - 1]! + segs[m - 1]!.L;
   const axisDeg = (i: number): number => ((((Math.atan2(segs[i]!.e.y, segs[i]!.e.x) * 180) / Math.PI) % 180) + 180) % 180;
 
-  // --- Kerne nach dem Rettungsweg (Bogenlänge): freie Giebelenden ≤ reach, Kerne ≤ 2·reach auseinander
+  // --- Kerne nach dem Rettungsweg (Bogenlänge): freie Giebelenden ≤ reach, Kerne ≤ reachBetween auseinander
   const t = inp.outerWall;
   const a0 = inp.startGable ? t : 0, b0 = S - (inp.endGable ? t : 0);
-  const n = Math.max(1, Math.ceil((b0 - a0) / (2 * inp.reach) - 1e-9));
-  // Eckkerne stehen fest; weitere Kerne nur, wo der Rettungsweg sie verlangt (freie Enden ≤ reach, Abstand ≤ 2·reach)
+  // Eckkerne stehen fest; weitere Kerne nur, wo der Rettungsweg sie verlangt (freie Enden ≤ reach, Abstand ≤ reachBetween)
   const fixedS = cc.flatMap((c, j) => (c ? [off[j - 1]! + (c.xl + c.xr) / 2] : [])).sort((p, q) => p - q);
-  const R2 = 2 * inp.reach;
   const want = !fixedS.length
-    ? Array.from({ length: n }, (_, j) => a0 + ((j + 0.5) * (b0 - a0)) / n)
+    ? (() => {
+        const n = coreCount([]);
+        if (n === 1) return [(a0 + b0) / 2];
+        // Endkerne so weit innen wie erlaubt, dazwischen gleichmäßig
+        const e = Math.min(rE, (b0 - a0) / (2 * n));
+        return Array.from({ length: n }, (_, q) => a0 + e + ((b0 - a0 - 2 * e) * q) / (n - 1));
+      })()
     : (() => {
         const out: number[] = [];
-        const g0 = fixedS[0]! - a0, nA = Math.max(0, Math.ceil(g0 / R2 - 0.5 - 1e-9));
-        for (let q = 1; q <= nA; q++) out.push(fixedS[0]! - (q * g0) / (nA + 0.5));
+        // freies Ende: Kerne gleichmäßig, der äußerste höchstens reach vom Ende
+        const endCores = (from: number, to: number) => {
+          const g = Math.abs(to - from), nE = endNeed(g), dir = Math.sign(to - from);
+          if (!nE) return;
+          const e = Math.min(rE, g / (2 * nE + 1));
+          const step = (g - e) / nE;
+          for (let q = 1; q <= nE; q++) out.push(from + dir * Math.min(g - e, step * q));
+        };
+        endCores(fixedS[0]!, a0);
         for (let r = 1; r < fixedS.length; r++) {
-          const g = fixedS[r]! - fixedS[r - 1]!, nn = Math.max(0, Math.ceil(g / R2 - 1e-9) - 1);
+          const g = fixedS[r]! - fixedS[r - 1]!, nn = midNeed(g);
           for (let q = 1; q <= nn; q++) out.push(fixedS[r - 1]! + (q * g) / (nn + 1));
         }
-        const g1 = b0 - fixedS[fixedS.length - 1]!, nE = Math.max(0, Math.ceil(g1 / R2 - 0.5 - 1e-9));
-        for (let q = 1; q <= nE; q++) out.push(fixedS[fixedS.length - 1]! + (q * g1) / (nE + 0.5));
+        endCores(fixedS[fixedS.length - 1]!, b0);
         return out;
       })();
   // Kernlage quer: Mittelzone (breit genug), sonst Bucht in der Arbeitszone der Innenseite (Drehsinn der Knicke)
@@ -329,11 +373,15 @@ export function officeStructure(inp: StructureInput): OfficeStructure | null {
       // auf das Konstruktionsraster ab dem geraden Teil
       const base = rect[i]!.lo + (i === 0 && inp.startGable ? t : 0);
       let x = base + Math.round((s - off[i]! - base - B / 2) / B) * B + B / 2;
+      // Endkern (≤ reach vom Giebel): auf dem Raster nie nach außen, sonst wird der Stichflur länger als erlaubt
+      if (s - a0 <= rE + 1e-6 && off[i]! + x > s + 1e-6) x -= B;
+      if (b0 - s <= rE + 1e-6 && off[i]! + x < s - 1e-6) x += B;
       x = Math.min(Math.max(x, lo), hi);
       // kein Reststreifen unter 3 m zwischen Kern und Giebel bzw. geradem Ende (sonst eine 2-m-Zelle): Kern abrücken, Rest ≥ 3 m
       if (hi - x > 1e-6 && hi - x < 3 && hi - 3 >= lo) x = hi - 3;
       else if (x - lo > 1e-6 && x - lo < 3 && lo + 3 <= hi) x = lo + 3;
-      if (cores.some((c) => c.seg === i && x > c.x0 - B / 2 - 1e-6 && x < c.x1 + B / 2 + 1e-6)) continue;
+      // nie Kern an Kern: mindestens eine Achse zwischen zwei Kernen
+      if (cores.some((c) => c.seg === i && x > c.x0 - B - B / 2 - 1e-6 && x < c.x1 + B + B / 2 + 1e-6)) continue;
       const d = Math.abs(off[i]! + x - s);
       if (!best || d < best.d) best = { seg: i, x, d };
     }

@@ -4483,8 +4483,9 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
           // Kern 5,40 × 8,10 m bzw. über die ganze Bandtiefe mit derselben Fläche
           bay: Math.min(8.1, Math.max(5.4, (5.4 * 8.1) / depB)),
           column: 0,
-          // Stichflur ≤ 15 m bis zur Kernkante, Kernabstand ≤ 65 m
+          // Stichflur ≤ 15 m bis zur Kernkante; zwischen zwei Kernen ≤ 56 m (Mitte–Mitte: 35 m Rettungsweg ab jeder Stelle, davon rund 7 m im Zimmer)
           reach: 17.5,
+          reachBetween: 56,
           units: (l) => [l],
           midCoreMin: Infinity,
           midCoreDepth: 0,
