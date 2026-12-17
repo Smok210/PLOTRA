@@ -394,6 +394,12 @@ CREATE TABLE IF NOT EXISTS site_market (
   data TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+-- PV-Ertrag aus PVGIS je gerundetem Standort/Neigung/Ausrichtung (Dok. 129 S2), ein Jahr gültig
+CREATE TABLE IF NOT EXISTS pvgis_cache (
+  key TEXT PRIMARY KEY,
+  data TEXT NOT NULL,
+  fetched_at TEXT NOT NULL
+);
 -- Zensus-Datenbank (GENESIS): Wohnungskennzahlen je Tabelle, Ebene (municipality/district/germany) und Gebietsschlüssel, 30 Tage gültig
 CREATE TABLE IF NOT EXISTS zensus_db_cache (
   table_code TEXT NOT NULL,

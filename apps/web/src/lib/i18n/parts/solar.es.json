@@ -33,5 +33,13 @@
  "Solar obligation": "Obligación solar",
  "Met": "Cumplida",
  "Not met": "No cumplida",
- "Suitable roof area must carry modules, no minimum share": "Cubrir con módulos la superficie apta, sin porcentaje mínimo"
+ "Suitable roof area must carry modules, no minimum share": "Cubrir con módulos la superficie apta, sin porcentaje mínimo",
+ "year": "año",
+ "Approximation": "Aproximación",
+ "Shading loss": "Pérdida por sombra",
+ "Switched off": "Desactivadas",
+ "Switch all on": "Activar todas",
+ "Click a roof face in 3D to switch it off or on.": "Un clic en un faldón en 3D lo desactiva o activa.",
+ "Yield: PVGIS © European Union.": "Rendimiento: PVGIS © Unión Europea.",
+ "Roof areas, module layout and output from the model; yield per roof face from PVGIS with shading by buildings and surroundings. Click a roof face in 3D to switch it off or on.": "Superficies de cubierta, disposición de módulos y potencia del modelo; rendimiento por faldón de PVGIS con sombreado de edificios y entorno. Un clic en un faldón en 3D lo desactiva o activa."
 }

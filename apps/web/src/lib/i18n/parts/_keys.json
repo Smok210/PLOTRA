@@ -4084,5 +4084,13 @@
  "Solar obligation",
  "Met",
  "Not met",
- "Suitable roof area must carry modules, no minimum share"
+ "Suitable roof area must carry modules, no minimum share",
+ "year",
+ "Approximation",
+ "Shading loss",
+ "Switched off",
+ "Switch all on",
+ "Click a roof face in 3D to switch it off or on.",
+ "Yield: PVGIS © European Union.",
+ "Roof areas, module layout and output from the model; yield per roof face from PVGIS with shading by buildings and surroundings. Click a roof face in 3D to switch it off or on."
 ]

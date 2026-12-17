@@ -5812,5 +5812,13 @@ const dict: Record<string, string> = {
   "Met": "Uppfyllt",
   "Not met": "Inte uppfyllt",
   "Suitable roof area must carry modules, no minimum share": "Lämplig takyta ska beläggas med moduler, ingen minsta andel",
+  "year": "år",
+  "Approximation": "Uppskattning",
+  "Shading loss": "Skuggförlust",
+  "Switched off": "Avstängda",
+  "Switch all on": "Slå på alla",
+  "Click a roof face in 3D to switch it off or on.": "Klicka på en takyta i 3D för att stänga av eller slå på den.",
+  "Yield: PVGIS \u00a9 European Union.": "Utbyte: PVGIS © Europeiska unionen.",
+  "Roof areas, module layout and output from the model; yield per roof face from PVGIS with shading by buildings and surroundings. Click a roof face in 3D to switch it off or on.": "Takytor, modulplacering och effekt från modellen; utbyte per takyta från PVGIS med skuggning från byggnader och omgivning. Klicka på en takyta i 3D för att stänga av eller slå på den.",
 };
 export default dict;

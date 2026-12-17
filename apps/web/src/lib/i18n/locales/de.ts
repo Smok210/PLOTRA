@@ -5812,5 +5812,13 @@ const dict: Record<string, string> = {
   "Met": "Erfüllt",
   "Not met": "Nicht erfüllt",
   "Suitable roof area must carry modules, no minimum share": "Geeignete Dachfläche mit Modulen belegen, ohne Mindestanteil",
+  "year": "Jahr",
+  "Approximation": "Näherung",
+  "Shading loss": "Verschattungsverlust",
+  "Switched off": "Ausgeschaltet",
+  "Switch all on": "Alle einschalten",
+  "Click a roof face in 3D to switch it off or on.": "Klick auf eine Dachfläche in 3D schaltet sie aus oder ein.",
+  "Yield: PVGIS \u00a9 European Union.": "Ertrag: PVGIS © Europäische Union.",
+  "Roof areas, module layout and output from the model; yield per roof face from PVGIS with shading by buildings and surroundings. Click a roof face in 3D to switch it off or on.": "Dachflächen, Belegung und Leistung aus dem Modell; Ertrag je Dachfläche aus PVGIS mit Verschattung durch Gebäude und Umgebung. Klick auf eine Dachfläche in 3D schaltet sie aus oder ein.",
 };
 export default dict;

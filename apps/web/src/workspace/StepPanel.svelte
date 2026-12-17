@@ -13,6 +13,7 @@
   import SunShadowPanel from './panels/SunShadowPanel.svelte';
   import SolarPanel from './panels/SolarPanel.svelte';
   import { solarFor, solarLand, solarSettingsOf, solarSettingsStore } from '../lib/workspace/solarSettings';
+  import { solarState } from '../lib/workspace/solarState.svelte';
   import RenderPanel from './panels/RenderPanel.svelte';
   import DesignPanel from './panels/DesignPanel.svelte';
   import FloorPlanPanel from './panels/FloorPlanPanel.svelte';
@@ -138,7 +139,13 @@
   });
 
   // Prüfzeile Solarpflicht in den Kennzahlen (nur, wenn im Land eine Pflicht gilt und sie die Gebäude trifft)
-  const solarCheck = $derived(ws.step === 'review' && sub === 'figures' ? solarFor(ws.objects, solarSettingsOf($solarSettingsStore, ws.evaluationId), solarLand()).result.duty : null);
+  // Prüfzeile: dieselbe Rechnung wie der Reiter (mit Ertrag und Verschattung, sobald der Reiter sie einmal geholt hat)
+  const solarCheck = $derived.by(() => {
+    if (ws.step !== 'review' || sub !== 'figures') return null;
+    const s = solarSettingsOf($solarSettingsStore, ws.evaluationId);
+    const withYield = !!solarState.yields || !!solarState.shade || solarState.approx;
+    return solarFor(ws.objects, s, solarLand(), withYield ? solarState.kwhOf(s.racking, ws.referencePoint[1]) : undefined).result.duty;
+  });
 
   // Sonnenanalyse läuft nur, solange ihre Seite offen ist (vorher: rechtes Panel „Sonne“)
   $effect(() => {
@@ -216,7 +223,7 @@
     {:else if sub === 'plans'}<FloorPlanPanel />
     {:else if sub === 'figures'}<StatisticsPanel />
     {:else if sub === 'sun'}<SunShadowPanel {contextBuildings} />
-    {:else if sub === 'solar'}<SolarPanel />
+    {:else if sub === 'solar'}<SolarPanel {contextBuildings} />
     {:else}<RenderPanel />{/if}
   </div>
   {/key}

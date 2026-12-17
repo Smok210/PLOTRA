@@ -1,6 +1,8 @@
 <script lang="ts">
-  // Solar, Stufe 1 (Dok. 129 §3): ohne Eingabe – Dachflächen, Belegung und Leistung aus dem Modell, Solarpflicht des Landes.
-  // Einzige Einstellung ist die Belegung; die Annahmen stehen eingeklappt. Ertrag, Erlös und Förderung folgen in Stufe 2 und 3.
+  // Solar (Dok. 129 §3–5): ohne Eingabe – Dachflächen, Belegung und Leistung aus dem Modell, Solarpflicht des Landes; Stufe 2:
+  // Ertrag aus PVGIS mit Verschattung (Höhenraster wie die Sonnenstudie), Dachflächen in 3D gefärbt, Klick schaltet sie.
+  // Einzige Einstellung ist die Belegung; die Annahmen stehen eingeklappt. Erlös und Förderung folgen in Stufe 3.
+  import { onDestroy } from 'svelte';
   import PanelHeader from './PanelHeader.svelte';
   import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
   import Disclosure from '../../components/ui/Disclosure.svelte';
@@ -8,18 +10,57 @@
   import { getWorkspace } from '../../lib/workspace/context';
   import { setSolarSettings, solarFor, solarLand, solarSettingsOf, solarSettingsStore, SOLAR_SETTINGS_DEFAULT } from '../../lib/workspace/solarSettings';
   import { FLAT_COVER, type SolarCoverage, type SolarRacking } from '../../lib/workspace/solar';
+  import { solarState } from '../../lib/workspace/solarState.svelte';
+  import { BEAM_SHARE, YIELD_SCALE } from '../../lib/workspace/solarYield';
+  import { SUN_PALETTE } from '../../lib/scene/sunAnalysis';
+  import { scenarioPrisms } from '../../lib/scene/scenarioPrisms';
+  import type { ContextBuildingNormalized } from '../../lib/types';
   import { objectLabel } from '../../lib/workspace/factory';
   import { formatNumber } from '../../lib/util/math';
   import { t } from '../../lib/i18n/index.svelte';
 
+  let { contextBuildings = [] }: { contextBuildings?: ContextBuildingNormalized[] } = $props();
   const ws = getWorkspace();
   const settings = $derived(solarSettingsOf($solarSettingsStore, ws.evaluationId));
   const land = $derived(solarLand());
-  const calc = $derived(solarFor(ws.objects, settings, land));
+  const lat = $derived(ws.referencePoint[1]);
+  // Reiter offen → Dachflächen in 3D
+  solarState.active = true;
+  onDestroy(() => (solarState.active = false));
+  // Flächen ohne Ertrag (Geometrie, Ausrichtungen) für PVGIS und Verschattung
+  const faces = $derived(solarFor(ws.objects, settings, land).result.faces);
+  $effect(() => {
+    void solarState.ensureYields(ws.projectId, faces, settings.racking);
+  });
+  $effect(() => {
+    const objs = ws.objects;
+    const ctx = ws.showContext ? contextBuildings : null;
+    const [lon, la] = ws.referencePoint;
+    solarState.scheduleShade([objs, ctx, faces.length], faces, () => [
+      ...scenarioPrisms(objs),
+      ...(ctx ?? []).map((b) => ({ polygon: b.polygon, height: b.height, scenario: false }))
+    ], la, lon);
+  });
+  const withYield = $derived(!!solarState.yields || !!solarState.shade || solarState.approx);
+  const calc = $derived(solarFor(ws.objects, settings, land, withYield ? solarState.kwhOf(settings.racking, lat) : undefined));
   const r = $derived(calc.result);
+  // Szene: gefärbte Flächen (Viewport)
+  $effect(() => {
+    solarState.view = { faces: r.faces, used: new Set(r.used.map((u) => u.face.id)), excluded: new Set(settings.excluded) };
+  });
+  onDestroy(() => (solarState.view = null));
   const law = $derived(calc.law);
   const buildings = $derived(ws.objects.filter((o) => o.type === 'building' && o.properties?.isVisible !== false));
-  const changed = $derived(JSON.stringify(settings) !== JSON.stringify(SOLAR_SETTINGS_DEFAULT));
+  const changed = $derived(settings.racking !== SOLAR_SETTINGS_DEFAULT.racking || settings.margin !== SOLAR_SETTINGS_DEFAULT.margin || settings.kwpPerM2 !== SOLAR_SETTINGS_DEFAULT.kwpPerM2);
+  const resetAssumptions = () => set({ racking: SOLAR_SETTINGS_DEFAULT.racking, margin: SOLAR_SETTINGS_DEFAULT.margin, kwpPerM2: SOLAR_SETTINGS_DEFAULT.kwpPerM2 });
+  /** Verschattungsverlust der Belegung (Anteil am Ertrag) */
+  const shadeLoss = $derived.by(() => {
+    const sh = solarState.shade;
+    if (!sh || !r.kwp) return null;
+    return r.used.reduce((s, u) => s + u.kwp * BEAM_SHARE * (1 - (sh.get(u.face.id) ?? 1)), 0) / r.kwp;
+  });
+  const excludedCount = $derived(settings.excluded.filter((id) => r.faces.some((f) => f.id === id)).length);
+  const legend = `linear-gradient(90deg, ${SUN_PALETTE.join(', ')})`;
 
   const m2 = (v: number) => `${formatNumber(Math.round(v), 0)} m²`;
   const pct = (v: number) => `${formatNumber(Math.round(v * 100), 0)} %`;
@@ -50,14 +91,22 @@
   const reachable = $derived(!!r.duty && r.duty.possible + 0.5 >= r.duty.required);
 </script>
 
-<PanelHeader title={t('Solar')} info={t('Roof areas, module layout and output from the model. Orientation and tilt from the roofs; yield follows in the next stage.')} />
+<PanelHeader title={t('Solar')} info={t('Roof areas, module layout and output from the model; yield per roof face from PVGIS with shading by buildings and surroundings. Click a roof face in 3D to switch it off or on.')} />
 
 {#if !buildings.length}
   <p class="muted">{t('No buildings yet.')}</p>
 {:else}
   <div class="big">
     <span class="big-val hk-num">{formatNumber(Math.round(r.kwp), 0)} kWp</span>
-    <span class="muted hk-num">{m2(r.moduleArea)} {t('modules')}</span>
+    {#if r.kwhYear !== null && !solarState.loading}
+      <span class="big-val hk-num">{formatNumber(r.kwhYear / 1000, r.kwhYear < 100_000 ? 1 : 0)} MWh/{t('year')}</span>
+    {:else}
+      <span class="big-val muted placeholder" aria-hidden="true">–</span>
+    {/if}
+  </div>
+  <div class="muted hk-num sub">
+    {#if r.specific !== null}{formatNumber(Math.round(r.specific), 0)} kWh/kWp{' · '}{/if}{m2(r.moduleArea)} {t('modules')}
+    {#if solarState.approx && !solarState.loading}<span class="tag">{t('Approximation')}</span>{/if}
   </div>
 
   {#if r.duty}
@@ -82,8 +131,18 @@
     <dt>{t('Roof area')}</dt><dd class="hk-num">{m2(r.grossRoof)}</dd>
     <dt>{t('Suitable')}</dt><dd class="hk-num">{m2(r.suitableRoof)}</dd>
     <dt>{t('Covered faces')}</dt><dd class="hk-num">{r.used.length} / {r.faces.filter((f) => f.kind !== 'terrace').length}</dd>
-    <dt>{t('Orientation factor')}</dt><dd class="hk-num">{r.moduleArea ? pct(r.factor) : '–'}</dd>
+    {#if r.specific === null}<dt>{t('Orientation factor')}</dt><dd class="hk-num">{r.moduleArea ? pct(r.factor) : '–'}</dd>{/if}
+    <dt>{t('Shading loss')}</dt><dd class="hk-num">{solarState.shading ? '…' : shadeLoss !== null ? pct(shadeLoss) : '–'}</dd>
+    {#if excludedCount}
+      <dt>{t('Switched off')}</dt><dd class="hk-num">{excludedCount}</dd>
+    {/if}
   </dl>
+  {#if excludedCount}<Button variant="ghost" size="small" onclick={() => set({ excluded: [] })}>{t('Switch all on')}</Button>{/if}
+  <div class="legend">
+    <span class="bar" style:background={legend}></span>
+    <span class="muted hk-num">kWh/kWp · {formatNumber(YIELD_SCALE[0], 0)} … {formatNumber(YIELD_SCALE[1], 0)}</span>
+  </div>
+  <p class="muted fine">{t('Click a roof face in 3D to switch it off or on.')}</p>
 
   {#if buildings.length > 1}
     <ul class="houses sec">
@@ -113,11 +172,11 @@
           <dt>{t('Module output')}</dt><dd class="hk-num">{formatNumber(settings.kwpPerM2 * 1000, 0)} Wp/m²</dd>
           <dt>{t('Pitched roofs')}</dt><dd>{t('85 % usable, no north faces from 20°')}</dd>
         </dl>
-        {#if changed}<Button variant="ghost" size="small" onclick={() => set(null)}>{t('Reset')}</Button>{/if}
+        {#if changed}<Button variant="ghost" size="small" onclick={resetAssumptions}>{t('Reset')}</Button>{/if}
       </div>
     </Disclosure>
   </div>
-  <p class="muted fine">{t('Guide values from the model; they do not replace specialist planning.')}</p>
+  <p class="muted fine">{t('Guide values from the model; they do not replace specialist planning.')} {t('Yield: PVGIS © European Union.')}</p>
 {/if}
 
 <style>
@@ -140,6 +199,31 @@
     gap: 8px;
     flex-wrap: wrap;
     margin-top: 4px;
+  }
+  .sub {
+    margin-top: 2px;
+  }
+  .placeholder {
+    color: var(--tinte-2);
+  }
+  .tag {
+    margin-left: 6px;
+    padding: 0 6px;
+    border-radius: 4px;
+    background: var(--ui-warn-soft);
+    color: var(--ui-warn-text);
+    font-size: var(--ui-fs-1);
+  }
+  .legend {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .legend .bar {
+    flex: 1;
+    height: 6px;
+    border-radius: 3px;
   }
   .big-val {
     font: var(--p-gewicht-betont) var(--p-schrift-20) / var(--p-zeile-titel) var(--font-family-mono);

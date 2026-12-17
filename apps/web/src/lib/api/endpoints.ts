@@ -279,7 +279,10 @@ export const environmentApi = {
   /** Hauptwindrichtung am Bezugspunkt des Projekts mit Herkunft (reine Auskunft: ändert weder Umweltdaten noch Teilung) */
   wind: (projectId: string) => http.get<{ wind: import('../workspace/siteWind').SiteWind }>(`/environment/wind/${projectId}`),
   /** WorldCover-Klassen und blau-grüne OSM-Flächen der Projektgrenzen (Oberflächenwärme, Blau-grünes Gerüst) */
-  landcover: (projectId: string) => http.get<import('../scene/terrainAnalysis').LandcoverResponse>(`/environment/landcover/${projectId}`, { timeout: TIMEOUT.long })
+  landcover: (projectId: string) => http.get<import('../scene/terrainAnalysis').LandcoverResponse>(`/environment/landcover/${projectId}`, { timeout: TIMEOUT.long }),
+  /** PV-Ertrag (kWh/kWp) je Neigung/Ausrichtung am Bezugspunkt aus PVGIS (Dok. 129 S2) */
+  solarYield: (projectId: string, orientations: { tilt: number; azimuth: number }[]) =>
+    http.post<import('../workspace/solarYield').SolarYieldResponse>(`/environment/solar-yield/${projectId}`, { orientations }, { timeout: TIMEOUT.long })
 };
 
 export const computeApi = {

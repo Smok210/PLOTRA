@@ -16,7 +16,7 @@ const NUTZER_SPALTEN = ['user_id', 'creator_id', 'created_by', 'updated_by', 'in
 /** Zugangsgeheimnisse und Einmalcodes (auch gehasht: sechsstellige Codes sind ohne Salz in Millisekunden zurückgerechnet) */
 const GEHEIM = /hash|token|secret|password|(^|_)key$|(^|_)code(_|$)/i;
 /** reine Zwischenspeicher ohne personenbezogene Inhalte; Serverfehler und Notizen der Verwaltung gesondert unten */
-const AUSSER = new Set(['users', 'floorplan_cache', 'zensus_db_cache', 'server_errors', 'admin_audit']);
+const AUSSER = new Set(['users', 'floorplan_cache', 'zensus_db_cache', 'pvgis_cache', 'server_errors', 'admin_audit']);
 /** Spalten, die die Verwaltung betreffen, nicht den Nutzer (wer eine Anfrage erledigt oder eine Notiz geschrieben hat) */
 const VERWALTUNGS_SPALTEN = new Set(['handled_by', 'admin_id']);
 /** eigene Texte des Nutzers: nie kürzen */

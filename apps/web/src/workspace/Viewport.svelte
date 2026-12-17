@@ -44,6 +44,9 @@
   import { DrawTool, type DrawResult } from '../lib/scene/drawTool';
   import { joinDrawnBuilding } from '../lib/workspace/joinBuildings';
   import { buildAnalysisOverlay } from '../lib/scene/sunAnalysis';
+  import { buildSolarOverlay, pickSolarFace } from '../lib/scene/solarOverlay';
+  import { solarState } from '../lib/workspace/solarState.svelte';
+  import { toggleSolarFace } from '../lib/workspace/solarSettings';
   import { computeUnitSun } from '../lib/workspace/unitSun';
   import { environmentData } from '../lib/workspace/environmentData.svelte';
   import { facadeStrips } from '../lib/workspace/environment';
@@ -949,8 +952,11 @@
     if (!view) return;
     const res = ws.analysis;
     const filter = ws.analysisFilter;
+    // Solar (Dok. 129 §4): Dachflächen nach Ertrag, solange der Reiter offen ist
+    const solar = solarState.active ? solarState.view : null;
     view.analysis.clear();
     if (res) view.analysis.add(buildAnalysisOverlay(res, filter, res.terrain ?? null));
+    if (solar) for (const g of buildSolarOverlay(solar)) view.analysis.add(g);
     view.invalidate();
   });
 
@@ -2127,6 +2133,14 @@
     if (draw) {
       draw.click(e);
       return;
+    }
+    // Solar-Reiter offen: Klick auf eine Dachfläche schaltet sie aus oder ein (einzige Handbewegung, Dok. 129 §4)
+    if (ws.tool === 'select' && solarState.active && solarState.view) {
+      const face = pickSolarFace(view.analysis, view.camera, view.renderer.domElement, e.clientX, e.clientY);
+      if (face) {
+        toggleSolarFace(ws.evaluationId, face);
+        return;
+      }
     }
     if (ws.tool === 'select') {
       // buildings and trees in front of zones/sites: a context building standing on the site stays selectable

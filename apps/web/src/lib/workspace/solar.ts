@@ -8,7 +8,8 @@
 // Ertragsfaktor nach Neigung und Ausrichtung ist eine Näherung (Tabelle für Deutschland, Süd 30° = 1); Stufe 2 ersetzt ihn durch PVGIS.
 import { stackParts, staffelBaseTeilung } from '@plotra/engine/stack';
 import type { BuildingObject, PlotraObject, Point2, Roof } from '../types';
-import { blockPolygon, footprintPolygon } from '../util/geo';
+import { ShapeUtils, Vector2 } from 'three';
+import { blockPolygon, footprintPolygon, transformPoints } from '../util/geo';
 import { roofCaps, roofTriangles } from '../scene/roofs';
 import { polygonRoofTriangles } from '../scene/skeletonRoof';
 import type { SolarDuty, SolarSuitability } from './solarLaw';
@@ -26,6 +27,8 @@ export interface SolarOptions {
   kwpPerM2: number;
   /** ausgeschaltete Dachflächen (RoofFace.id) */
   excluded?: ReadonlySet<string>;
+  /** Stufe 2: spezifischer Ertrag einer Fläche nach Verschattung (kWh/kWp, solarYield.ts); ersetzt den Näherungsfaktor */
+  kwhOf?: (f: RoofFace) => number;
 }
 
 export const SOLAR_DEFAULTS: SolarOptions = { coverage: 'sensible', racking: 'east-west', margin: 0.5, kwpPerM2: 0.21 };
@@ -38,6 +41,8 @@ const FLAT_FACTOR: Record<SolarRacking, number> = { 'east-west': 0.88, south: 0.
 const PITCHED_USABLE = 0.85;
 /** ab diesem Ertragsfaktor gilt eine Fläche als sinnvoll belegbar (≈ 750 kWh/kWp) */
 export const SENSIBLE_FACTOR = 0.8;
+/** kWh/kWp je Faktor 1: SENSIBLE_FACTOR entspricht so 750 kWh/kWp (Dok. 129 §3) */
+export const KWH_PER_FACTOR = 750 / SENSIBLE_FACTOR;
 /** kleinere Modulfelder lohnen nicht */
 const MIN_FIELD = 6;
 
@@ -54,12 +59,16 @@ export interface RoofFace {
   tilt: number;
   /** Ausrichtung in Grad von Nord im Uhrzeigersinn (flach: 180) */
   azimuth: number;
-  /** relativer Ertrag (Süd 30° = 1) */
+  /** relativer Ertrag (Süd 30° = 1; mit Ertrag: kWh/kWp ÷ KWH_PER_FACTOR) */
   factor: number;
+  /** spezifischer Ertrag nach Verschattung (kWh/kWp), nur mit `kwhOf` */
+  kwh?: number;
   /** nach Landesrecht geeignet (Bezugsfläche der Solarpflicht) */
   suitable: boolean;
   /** Höhe der Dachfläche über Gelände (Mitte) */
   z: number;
+  /** Dreiecke der Fläche in Weltlage (x Ost, y Nord, z über Gelände; je Ecke 3 Werte), für Verschattung und 3D */
+  tris: number[];
 }
 
 export interface UsedFace {
@@ -79,6 +88,10 @@ export interface SolarResult {
   suitableRoof: number;
   /** gewichteter Ertragsfaktor der belegten Flächen */
   factor: number;
+  /** Jahresertrag (kWh), nur mit `kwhOf` */
+  kwhYear: number | null;
+  /** spezifischer Ertrag der Belegung (kWh/kWp), nur mit `kwhOf` */
+  specific: number | null;
   duty: SolarDutyCheck | null;
   perBuilding: { buildingId: string; kwp: number; moduleArea: number }[];
 }
@@ -161,7 +174,7 @@ const isFlat = (r: Roof | undefined): boolean => !r || r.type === 'flat';
 
 /** Dreiecke (x, y, z je Ecke, lokal) → Flächen je Ebene */
 function pitchedFaces(tris: number[], rotDeg: number, base: { buildingId: string; blockIndex: number | null; top: number; key: string }): RoofFace[] {
-  const groups = new Map<string, { area: number; nx: number; ny: number; nz: number; z: number }>();
+  const groups = new Map<string, { area: number; nx: number; ny: number; nz: number; z: number; tris: number[] }>();
   for (let i = 0; i + 8 < tris.length; i += 9) {
     const ax = tris[i]!, ay = tris[i + 1]!, az = tris[i + 2]!;
     const ux = tris[i + 3]! - ax, uy = tris[i + 4]! - ay, uz = tris[i + 5]! - az;
@@ -181,7 +194,8 @@ function pitchedFaces(tris: number[], rotDeg: number, base: { buildingId: string
     // Ebene: Normale gerundet + Abstand, damit parallele Flächen (z. B. zwei Shed-Reihen) getrennt bleiben
     const d = nx * ax + ny * ay + nz * az;
     const k = `${Math.round(nx * 40)},${Math.round(ny * 40)},${Math.round(nz * 40)},${Math.round(d * 2)}`;
-    const g = groups.get(k) ?? { area: 0, nx: 0, ny: 0, nz: 0, z: 0 };
+    const g = groups.get(k) ?? { area: 0, nx: 0, ny: 0, nz: 0, z: 0, tris: [] };
+    for (let c = 0; c < 9; c += 3) g.tris.push(tris[i + c]!, tris[i + c + 1]!, tris[i + c + 2]! + base.top);
     g.area += area;
     g.nx += nx * area;
     g.ny += ny * area;
@@ -211,7 +225,8 @@ function pitchedFaces(tris: number[], rotDeg: number, base: { buildingId: string
       azimuth: Math.round(azimuth),
       factor: 0,
       suitable: false,
-      z: base.top + g.z / g.area
+      z: base.top + g.z / g.area,
+      tris: g.tris
     });
   }
   return out;
@@ -220,8 +235,34 @@ function pitchedFaces(tris: number[], rotDeg: number, base: { buildingId: string
 const blockTop = (bl: { zOffset?: number; numberOfFloors: number; firstFloorHeight: number; floorHeight: number }): number =>
   (bl.zOffset ?? 0) + (bl.numberOfFloors > 0 ? bl.firstFloorHeight + (bl.numberOfFloors - 1) * bl.floorHeight : 0);
 
-/** Dachflächen eines Gebäudes (ohne Faktor und Eignung) */
+/** Dachflächen eines Gebäudes (ohne Faktor und Eignung), Dreiecke in Weltlage */
 export function roofFacesOf(b: BuildingObject, margin = SOLAR_DEFAULTS.margin): RoofFace[] {
+  const faces = roofFacesLocal(b, margin);
+  const t = b.transformation;
+  if (!t) return faces;
+  for (const f of faces) {
+    const pts: Point2[] = [];
+    for (let i = 0; i + 2 < f.tris.length; i += 3) pts.push({ x: f.tris[i]!, y: f.tris[i + 1]! });
+    const w = transformPoints(pts, t);
+    w.forEach((p, j) => {
+      f.tris[j * 3] = p.x;
+      f.tris[j * 3 + 1] = p.y;
+    });
+  }
+  return faces;
+}
+
+/** Flachdach als Dreiecke (lokal, Höhe z) */
+function flatTris(poly: readonly Point2[], z: number): number[] {
+  const ring = poly.length > 2 && poly[0]!.x === poly[poly.length - 1]!.x && poly[0]!.y === poly[poly.length - 1]!.y ? poly.slice(0, -1) : poly;
+  if (ring.length < 3) return [];
+  const idx = ShapeUtils.triangulateShape(ring.map((p) => new Vector2(p.x, p.y)), []);
+  const out: number[] = [];
+  for (const tri of idx) for (const k of tri) out.push(ring[k]!.x, ring[k]!.y, z);
+  return out;
+}
+
+function roofFacesLocal(b: BuildingObject, margin: number): RoofFace[] {
   const d = b.detailing;
   const fp = b.footprint;
   const rot = b.transformation?.rotation ?? 0;
@@ -230,7 +271,7 @@ export function roofFacesOf(b: BuildingObject, margin = SOLAR_DEFAULTS.margin): 
     const a = area ?? areaOf(poly);
     if (a < 1) return;
     const usable = kind === 'terrace' ? 0 : Math.max(0, insetArea(poly, margin) - coreLoss(cores, poly, margin));
-    out.push({ id: `${b.id}:${key}`, buildingId: b.id, blockIndex, kind, area: a, usable, tilt: 0, azimuth: 180, factor: 0, suitable: false, z });
+    out.push({ id: `${b.id}:${key}`, buildingId: b.id, blockIndex, kind, area: a, usable, tilt: 0, azimuth: 180, factor: 0, suitable: false, z, tris: kind === 'terrace' ? [] : flatTris(poly, z) });
   };
   let st: ReturnType<typeof stackParts> = null;
   try {
@@ -325,6 +366,10 @@ export function solarOf(objects: readonly PlotraObject[], opts: Partial<SolarOpt
     residential.set(b.id, isResidential(b));
     for (const f of roofFacesOf(b, o.margin)) {
       f.factor = f.kind === 'flat' ? FLAT_FACTOR[o.racking] : f.kind === 'terrace' ? 0 : yieldFactor(f.tilt, f.azimuth);
+      if (o.kwhOf && f.kind !== 'terrace') {
+        f.kwh = o.kwhOf(f);
+        f.factor = f.kwh / KWH_PER_FACTOR;
+      }
       f.suitable = suitableFace(f, duty?.suitable);
       faces.push(f);
     }
@@ -380,6 +425,7 @@ export function solarOf(objects: readonly PlotraObject[], opts: Partial<SolarOpt
   const moduleArea = used.reduce((s, u) => s + u.moduleArea, 0);
   const kwp = used.reduce((s, u) => s + u.kwp, 0);
   const factor = moduleArea ? used.reduce((s, u) => s + u.face.factor * u.moduleArea, 0) / moduleArea : 0;
+  const kwhYear = o.kwhOf ? used.reduce((s, u) => s + u.kwp * (u.face.kwh ?? 0), 0) : null;
   const per = new Map<string, { kwp: number; moduleArea: number }>();
   for (const u of used) {
     const e = per.get(u.face.buildingId) ?? { kwp: 0, moduleArea: 0 };
@@ -401,6 +447,8 @@ export function solarOf(objects: readonly PlotraObject[], opts: Partial<SolarOpt
     grossRoof: faces.reduce((s, f) => s + f.area, 0),
     suitableRoof: faces.reduce((s, f) => s + (f.suitable ? f.area : 0), 0),
     factor,
+    kwhYear,
+    specific: kwhYear !== null && kwp > 0 ? kwhYear / kwp : null,
     duty: dutyCheck,
     perBuilding: buildings.map((b) => ({ buildingId: b.id, kwp: per.get(b.id)?.kwp ?? 0, moduleArea: per.get(b.id)?.moduleArea ?? 0 }))
   };

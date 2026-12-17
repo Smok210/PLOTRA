@@ -5812,5 +5812,13 @@ const dict: Record<string, string> = {
   "Met": "Vervuld",
   "Not met": "Niet vervuld",
   "Suitable roof area must carry modules, no minimum share": "Geschikt dakoppervlak met panelen beleggen, zonder minimumaandeel",
+  "year": "jaar",
+  "Approximation": "Benadering",
+  "Shading loss": "Schaduwverlies",
+  "Switched off": "Uitgeschakeld",
+  "Switch all on": "Alles inschakelen",
+  "Click a roof face in 3D to switch it off or on.": "Klik op een dakvlak in 3D om het uit of in te schakelen.",
+  "Yield: PVGIS \u00a9 European Union.": "Opbrengst: PVGIS © Europese Unie.",
+  "Roof areas, module layout and output from the model; yield per roof face from PVGIS with shading by buildings and surroundings. Click a roof face in 3D to switch it off or on.": "Dakvlakken, paneelindeling en vermogen uit het model; opbrengst per dakvlak uit PVGIS met schaduw van gebouwen en omgeving. Klik op een dakvlak in 3D om het uit of in te schakelen.",
 };
 export default dict;
