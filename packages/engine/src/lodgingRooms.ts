@@ -208,7 +208,7 @@ function regridMitre(mods: Module[], gfa: ReadonlyMap<number, V[][]>, blockers: 
   }
 }
 
-interface Module { quad: V[]; kind: 'Room' | 'Room-BF' | 'Service'; use: string; toward: V; unit: number; block: number; /** Eckzimmer an der Gehrung (regridMitre): Suite bzw. Zweier-Apartment */ corner?: boolean; /** ohne Fenster (verdeckte Strecke am Querflur) */ dark?: boolean; /** Rahmen (Flurkante, Tiefe) aus diesem Viereck statt aus dem Modul – Eckzimmer am Knick: das Eckfeld hängt als Überstand an */ frame?: V[]; /** aus der Struktur geteilt (restructureLodging): keine Gehrungs-Neuteilung */ fixed?: boolean; /** an der gekappten Spitze beschnitten (cornerCut.ts): ein Raum genau im Modul */ cut?: boolean }
+interface Module { quad: V[]; kind: 'Room' | 'Room-BF' | 'Service'; use: string; toward: V; unit: number; block: number; /** Eckzimmer an der Gehrung (regridMitre): Suite bzw. Zweier-Apartment */ corner?: boolean; /** ohne Fenster (verdeckte Strecke am Querflur) */ dark?: boolean; /** Rahmen (Flurkante, Tiefe) aus diesem Viereck statt aus dem Modul – Eckzimmer am Knick: das Eckfeld hängt als Überstand an */ frame?: V[]; /** aus der Struktur geteilt (restructureLodging): keine Gehrungs-Neuteilung */ fixed?: boolean; /** an der gekappten Spitze beschnitten (cornerCut.ts): ein Raum genau im Modul */ cut?: boolean; /** Staffelgeschoss: zwei zu flache Zimmer zu einer Suite (Bad am Flur, Bett quer daneben) */ flat?: boolean; /** zu flaches Zimmer vor der Zusammenlegung */ wasRoom?: boolean }
 
 /**
  * Grundriss eines Zimmermoduls: Räume (Ringe), Türen, Fenster, Möbel. `mirror` legt das Bad an das Ende u = W (Nachbarmodule gespiegelt,
@@ -246,15 +246,17 @@ export function lodgingModule(f: Frame, type: LodgingRoomType, mirror: boolean, 
   const student = type === 'student' || type === 'student-bf' || type === 'student-double';
   const pair = type === 'hotel-suite' || type === 'student-double';
   const bath = LODGING_BATH[type];
+  // flache Suite (Staffelgeschoss, zwei Achsen, 3,7–4,8 m tief): Bad voll tief am Flur, Wohn-/Schlafraum quer daneben
+  const flat = pair && W >= 5.2 && D < bath.d + 2.4 && D >= bath.d + 1.5;
   const bw = Math.min(bath.w, W - (bf ? 1.6 : 1.1));
-  const bd = Math.min(bath.d, D - 2.8);
+  const bd = flat ? bath.d : Math.min(bath.d, D - 2.8);
   rooms.push({ ring: ring([[0, 0], [bw, 0], [bw, bd], [0, bd]]), kind: 'bath', unit, workplaces: 0, area: r4(bw * bd), window: false });
   const main = ring([[bw, 0], [W, 0], [W, D], [0, D], [0, bd], [bw, bd]]);
   // Name je Zimmerart (Plan-Beschriftung, Soll-Ist des Raumprogramms): Standardzimmer ohne Namen (Beschriftung aus der Art)
   const roomName = type === 'hotel-suite' ? 'Suite' : type === 'student-double' ? 'Zweier-Apartment' : type === 'hotel-bf' ? 'Hotelzimmer barrierefrei' : type === 'student-bf' ? 'Apartment barrierefrei' : undefined;
   rooms.push({ ring: main, kind: student ? 'student' : 'guest', unit, workplaces: 0, area: r4(areaOf(main)), window: facade, ...(roomName ? { name: roomName } : {}) });
   // Zimmertür in der Mitte des Vorraums, Badtür in der Badwand zum Vorraum
-  const ue = (bw + W) / 2;
+  const ue = flat ? bw + 0.75 : (bw + W) / 2;
   doors.push({ at: P(ue, 0), dir: f.ex, width: bf ? DOOR_BF : DOOR, into: P(ue, 1), kind: 'innen' });
   const vdb = Math.min(bd - 0.55, Math.max(0.65, bd - 1.1));
   doors.push({ at: P(bw, vdb), dir: f.n, width: bf ? DOOR_BF : 0.76, into: P(bw / 2, bd / 2), kind: 'innen' });
@@ -267,7 +269,9 @@ export function lodgingModule(f: Frame, type: LodgingRoomType, mirror: boolean, 
   else put('waschtisch', bw - 0.05, bi - 0.35, outU, 0.6, 0.45);
   // Vorraum: Garderobe (Hotel) bzw. Pantryküche (Wohnheim) an der Trennwand gegenüber dem Bad – nicht im barrierefreien Vorraum
   const entryW = W - T2 - bw - 0.05;
-  if (student && noPantry && !bf && entryW - 0.6 >= 0.9) {
+  if (flat) {
+    // Vorraum gibt es nicht: Garderobe bzw. Pantry kommen unten zum Zimmer
+  } else if (student && noPantry && !bf && entryW - 0.6 >= 0.9) {
     // Flurgemeinschaft: Garderobe statt Pantry (gekocht wird in der Gruppenküche)
     const sw = Math.min(1.2, bd - 0.6);
     put('kleiderschrank', W - T2, bd - 0.05 - sw / 2, outU, sw, 0.6);
@@ -280,7 +284,24 @@ export function lodgingModule(f: Frame, type: LodgingRoomType, mirror: boolean, 
   }
   // Zimmer (v ∈ [bd, vf])
   const Dr = vf - bd;
-  if (pair && W >= 5.2) {
+  if (flat) {
+    // Bett quer an der Stirnwand gegenüber dem Bad, Schrank in der Ecke am Flur, Schreibtisch am Fenster, vor dem Bad Sofa bzw. Pantry
+    const vc = Math.min(vf - 1.1, Math.max(D / 2, 0.15 + 1.2 + 0.05 + 0.8));
+    if (!student) {
+      put('bett-doppel', W - T2, vc, outU, 1.6, 2.0);
+      if (vc + 1.05 + 0.225 <= vf) put('nachttisch', W - T2, vc + 1.05, outU, 0.45, 0.4);
+      put('kleiderschrank', W - T2, 0.15 + 0.6, outU, 1.2, 0.6);
+      put('sofa', T2 + 1.0, vf, outV, 2.0, 0.85);
+      put('schreibtisch', (bw + W - 2.1) / 2 + 0.3, vf, outV, 1.2, 0.6);
+      put('stuhl', (bw + W - 2.1) / 2 + 0.3, vf - 0.95, inV, 0.45, 0.45);
+    } else {
+      // zwei Einzelbetten an der Stirnwand, eines am Flur, eines am Fenster; Pantry vor dem Bad, zwei Schreibtische am Fenster
+      put('bett-einzel', W - T2, 0.15 + 0.45, outU, 0.9, 2.0);
+      put('bett-einzel', W - T2, vf - 0.05 - 0.45, outU, 0.9, 2.0);
+      put('kuechenzeile', T2 + Math.min(1.8, bw - 0.1) / 2, bd + 0.05, inV, Math.min(1.8, bw - 0.1), 0.6);
+      for (const du of [bw + 0.9, bw + 2.3]) if (du + 0.6 <= W - 2.1 - 0.3) { put('schreibtisch', du, vf, outV, 1.2, 0.6); put('stuhl', du, vf - 0.95, inV, 0.45, 0.45); }
+    }
+  } else if (pair && W >= 5.2) {
     // Zimmermix (16.12.2026): zwei Achsen. Suite: Schlafbereich (Doppelbett 1,80, Schrank) auf der Badseite, Wohnbereich mit Sofa,
     // Couchtisch und Sessel am Fenster der anderen Hälfte, Schreibtisch. Zweier-Apartment (Wohnheim): zwei Einzelbetten und zwei
     // Schreibtische, gemeinsame Pantry – Bewegungsflächen wie im Regelzimmer
@@ -463,12 +484,32 @@ function lodgingBlockLayoutsRiegel(meshDatas: readonly LodgingMeshLike[], floor0
       // Bad (Tiefe) + 2,4 m Zimmer davor; Nebenraum ab 2,4 m
       const need = m.kind === 'Service' ? 2.4 : LODGING_BATH[m.use === 'student' ? 'student' : 'hotel'].d + 2.4;
       if (!q || !f || f.D < 2.0 || f.W < 1.2) mods.splice(i, 1);
-      else if (f.D < need) { mods.splice(i, 1); shallow.push({ ...m, quad: q, kind: 'Service' }); }
+      else if (f.D < need) { mods.splice(i, 1); shallow.push({ ...m, quad: q, kind: 'Service', wasRoom: m.kind !== 'Service' }); }
       else m.quad = q;
     }
     // zu flache Zimmer einer Reihe: zusammenhängend zu Nebenräumen (Lager, Wäsche) bis 8 m Breite – der Umriss bleibt gefüllt
     shallow.sort((a, b) => a.block - b.block || a.toward.x - b.toward.x || a.toward.y - b.toward.y || centroid(a.quad).x - centroid(b.quad).x || centroid(a.quad).y - centroid(b.quad).y);
-    for (const m of shallow) {
+    // Suiten im Staffelgeschoss (Dok. 132 §8.2; Prüfblatt 17.12.2026: 15 m tiefes Hotel, 2,50 m zurück → 4,10 m tiefe Zimmer, 21 von 32
+    // wurden Etagenoffices): zwei benachbarte flache Zimmer einer Reihe (≥ Bad + 1,5 m tief, zusammen 5,2–8,0 m breit) werden eine Suite
+    const flatOK = (m: Module, f: Frame | null): f is Frame => !!f && !!m.wasRoom && !m.dark && f.D >= LODGING_BATH[m.use === 'student' ? 'student' : 'hotel'].d + 1.5 && Math.abs(areaOf(m.quad) - f.W * f.D) < 0.1;
+    const rest: Module[] = [];
+    for (let k = 0; k < shallow.length; k++) {
+      const a = shallow[k]!, b = shallow[k + 1];
+      const fa = frameOf(a.quad, a.toward), fb = b ? frameOf(b.quad, b.toward) : null;
+      if (b && flatOK(a, fa) && flatOK(b, fb) && a.block === b.block && dot(fa.n, fb.n) > 0.99 && Math.abs(fa.D - fb.D) < 0.05 && Math.abs(dot(sub(fb.o, fa.o), fa.n)) < 0.05) {
+        const pts = [...a.quad, ...b.quad];
+        const us = pts.map((p) => dot(sub(p, fa.o), fa.ex));
+        const u0 = Math.min(...us), u1 = Math.max(...us);
+        if (Math.abs(u1 - u0 - fa.W - fb.W) < 0.05 && u1 - u0 >= 5.2 && u1 - u0 <= 8.0) {
+          const P = (u: number, v: number) => add(fa.o, add(mul(fa.ex, u), mul(fa.n, v)));
+          mods.push({ ...a, kind: 'Room', quad: [P(u0, 0), P(u1, 0), P(u1, fa.D), P(u0, fa.D)], flat: true, fixed: true });
+          k++;
+          continue;
+        }
+      }
+      rest.push(a);
+    }
+    for (const m of rest) {
       const last = mods[mods.length - 1];
       const f = frameOf(m.quad, m.toward);
       const lf = last && last.kind === 'Service' && last.block === m.block && merged.has(last) ? frameOf(last.quad, last.toward) : null;
@@ -617,7 +658,7 @@ function lodgingBlockLayoutsRiegel(meshDatas: readonly LodgingMeshLike[], floor0
           let got = 0;
           for (let i = g.length - 1; i >= 0; i--) {
             const b = g[i]!, a = g[i - 1];
-            if (want > 0 && got < limit && a && a.m.kind === 'Room' && b.m.kind === 'Room' && !paired.has(a.m) && !paired.has(b.m) && rect(a) && rect(b) &&
+            if (want > 0 && got < limit && a && a.m.kind === 'Room' && b.m.kind === 'Room' && !a.m.flat && !b.m.flat && !paired.has(a.m) && !paired.has(b.m) && rect(a) && rect(b) &&
               Math.abs(a.f.D - b.f.D) < 0.05 && dot(sub(b.f.o, a.f.o), a.f.ex) > 0 && Math.abs(dot(sub(b.f.o, a.f.o), a.f.ex) - a.f.W) < 0.05 &&
               Math.abs(dot(sub(b.f.o, a.f.o), a.f.n)) < 0.05 && a.f.W + b.f.W >= 5.2) {
               const W = a.f.W + b.f.W;
@@ -709,7 +750,7 @@ function lodgingBlockLayoutsRiegel(meshDatas: readonly LodgingMeshLike[], floor0
         zones.push({ quad: q, facade: fac });
         const facade = !m.dark && !inAny(add(at(f, f.W / 2, f.D), mul(f.n, 0.3)), m.quad);
         let t = lodgingRoomType(m.kind, m.use);
-        if (paired.has(m) || m.corner) t = m.use === 'student' ? 'student-double' : 'hotel-suite';
+        if (paired.has(m) || m.corner || m.flat) t = m.use === 'student' ? 'student-double' : 'hotel-suite';
         // Tür muss am Flur liegen (vor einem Kern endet der Flur): sonst gespiegelt, damit der Vorraum am Flur liegt
         const hallAt = (x: ReturnType<typeof lodgingModule>) => { const d = x.doors[0]; return !d || halls.some((h) => pointInRing(add(d.at, mul(f.n, -0.3)), h)); };
         // schräges Modul (Fächer am Knick, Trapez): Rechteck über dem Flurrand, danach auf das Modul beschnitten; das Bad muss ganz
