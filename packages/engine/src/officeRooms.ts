@@ -234,9 +234,11 @@ function prepareZones(zonesIn: readonly OfficeZoneIn[], cores: readonly V[][], n
       const d = unit(sub(b, a));
       // neun Punkte längs der Kante, 0,8 m davor: Fassade, wenn dort überwiegend nichts liegt (Spalte zwischen Zone und Kern zählen nicht)
       if (len(sub(b, a)) <= 0.3) return false;
-      let out = 0;
+      let out = 0, near = 0;
       for (let i = 1; i <= 9; i++) if (outside(add(add(a, mul(sub(b, a), i / 10)), { x: d.y * 0.8, y: -d.x * 0.8 }))) out++;
-      return out >= 6;
+      // dicht dahinter eine Zone (schmaler Zwickel am Eckfeld, Nutzer 17.12.2026): keine Fassade
+      for (let i = 1; i <= 9; i++) if (!outside(add(add(a, mul(sub(b, a), i / 10)), { x: d.y * 0.1, y: -d.x * 0.1 }))) near++;
+      return out >= 6 && near < 6;
     });
   // Fassadenkanten um die halbe Außenwand nach innen (Wandachse)
   const inset = zones.map((z) => {
@@ -1401,6 +1403,47 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     for (const x of best.values()) doors.push({ at: x.at, dir: x.dir, width: CORE_DOOR, into: x.into, kind: 'treppenhaus' });
   }
 
+  // Zwickel im Eckfeld (Nutzer 17.12.2026: keine dreieckigen Räume, keine spitzen Winkel): ein kleiner Raum im Eckfeld der Außenecke
+  // gehört zum Nachbarraum, mit dem er eine Wand teilt (Eckzimmer als Fünfeck)
+  for (const z of inset) {
+    if (!z.corner || (z.kind !== 'Work' && z.kind !== 'Middle')) continue;
+    const zq = zonesIn[(z as { src?: number }).src ?? -1]?.quad ?? z.quad;
+    for (let pass = 0, again = true; again && pass < 4; pass++) { again = false;
+    for (let i = rooms.length - 1; i >= 0; i--) {
+      const r = rooms[i]!;
+      if (r.kind === 'corridor' || r.area > 25 || !pointInRing(centroid(r.ring), zq)) continue;
+      // nur spitzwinklige Räume (Eckfeld mit Spitze am Flurknick, Zwickel an der Außenecke)
+      const rr = dropCollinearRing(r.ring);
+      const minAng = Math.min(...rr.map((p, k) => { const a0 = rr[(k + rr.length - 1) % rr.length]!, c0 = rr[(k + 1) % rr.length]!; const u = sub(a0, p), v = sub(c0, p); const lu = len(u), lv = len(v); return lu < 0.05 || lv < 0.05 ? 180 : (Math.acos(Math.max(-1, Math.min(1, dot(u, v) / (lu * lv)))) * 180) / Math.PI; }));
+      if (minAng >= 80) continue;
+      const PQ = (q: readonly V[]): [number, number][][] => [q.map((p) => [Math.round(p.x * 1e3) / 1e3, Math.round(p.y * 1e3) / 1e3] as [number, number])];
+      // Nachbar mit gemeinsamer Wand; unter mehreren der, dessen Vereinigung den größten kleinsten Winkel hat (zuerst außerhalb des Eckfelds)
+      const angMin = (q: readonly V[]) => { const rr = dropCollinearRing([...q]); return Math.min(...rr.map((p, k) => { const a0 = rr[(k + rr.length - 1) % rr.length]!, c0 = rr[(k + 1) % rr.length]!; const u = sub(a0, p), v = sub(c0, p); const lu = len(u), lv = len(v); return lu < 0.05 || lv < 0.05 ? 180 : (Math.acos(Math.max(-1, Math.min(1, dot(u, v) / (lu * lv)))) * 180) / Math.PI; })); };
+      const onB = (p: V, ring: readonly V[]) => ring.some((a0, k) => segDistance(p, a0, ring[(k + 1) % ring.length]!) < 0.05);
+      let host: OfficeRoom | null = null, merged: V[] | null = null, bestScore = -Infinity;
+      for (const h of rooms) {
+        if (h === r || h.kind === 'corridor' || h.kind === 'wc' || h.kind === 'vorraum' || h.kind === 'bath') continue;
+        if (r.ring.filter((p) => onB(p, h.ring)).length < 2 && h.ring.filter((p) => onB(p, r.ring)).length < 2) continue;
+        try {
+          const u = polygonClipping.union(PQ(h.ring), PQ(r.ring.map((p) => add(p, mul(sub(p, centroid(r.ring)), 0.02 / Math.max(len(sub(p, centroid(r.ring))), 1e-6))))));
+          if (u.length !== 1 || u[0]!.length !== 1) continue;
+          const m0 = u[0]![0]!.slice(0, -1).map(([x, y]) => rp({ x, y }));
+          const score = angMin(m0) + (pointInRing(centroid(h.ring), zq) ? -100 : 0);
+          if (score > bestScore) { bestScore = score; host = h; merged = m0; }
+        } catch { /* nächster */ }
+      }
+      if (!host || !merged) continue;
+      host.ring = dropCollinearRing(merged);
+      host.area = Math.round((host.area + r.area) * 1e4) / 1e4;
+      for (let k = doors.length - 1; k >= 0; k--) if (doors[k]!.kind !== 'treppenhaus' && pointInRing(doors[k]!.into, r.ring) && !pointInRing(doors[k]!.at, host.ring)) doors.splice(k, 1);
+      for (let k = furniture.length - 1; k >= 0; k--) if (pointInRing(furniture[k]!.at, r.ring)) furniture.splice(k, 1);
+      for (let k = findings.length - 1; k >= 0; k--) { const f = findings[k]! as { room?: number }; if (f.room === i) findings.splice(k, 1); else if (f.room !== undefined && f.room > i) f.room--; }
+      rooms.splice(i, 1);
+      again = true;
+      break;
+    }
+    }
+  }
   if (foyer) officeFoyer(rooms, doors, furniture, coreQ);
   smokeSections(rooms, doors);
   const walls = planarWalls(rooms, inset.map((z) => ({ quad: z.quad, facade: z.facade })), coreQ, nbQ, doors);
@@ -1947,9 +1990,10 @@ export function isHochhausMeshes(meshDatas: readonly MeshLike[]): boolean {
 export interface MeshLike { properties: { type: string; unitTypeName?: string; floorIndex: number; unitIndex?: number; blockIndex: number; officeForm?: string; officeAxis?: number; officeCorner?: boolean; useId?: string }; mesh: { positions: number[] } }
 
 /** Zonen und Kerne eines Bürogeschosses aus den Meshes des Gebäudes (Abschnitte `blocks`, sonst alle) */
-export function officeZonesOf(meshDatas: readonly MeshLike[], floor: number, blocks?: readonly number[]): { zones: OfficeZoneIn[]; cores: V[][]; columns: V[][]; sanitary: boolean[]; lifts: number[] } {
+export function officeZonesOf(meshDatas: readonly MeshLike[], floor: number, blocks?: readonly number[]): { zones: OfficeZoneIn[]; cores: V[][]; columns: V[][]; sanitary: boolean[]; lifts: number[]; annex: V[][] } {
   const zones: OfficeZoneIn[] = [];
   const cores: V[][] = [];
+  const annex: V[][] = [];
   const sanitary: boolean[] = [];
   const lifts: number[] = [];
   const columns: V[][] = [];
@@ -1959,7 +2003,10 @@ export function officeZonesOf(meshDatas: readonly MeshLike[], floor: number, blo
     if (p.type === 'room' && p.floorIndex === floor && (p.unitTypeName === 'Work' || p.unitTypeName === 'Middle' || p.unitTypeName === 'Corridor') && p.officeForm) {
       for (const quad of boxQuads(m.mesh.positions)) zones.push({ quad, kind: p.unitTypeName, unit: p.blockIndex * 1000 + (p.unitIndex ?? 0), form: p.officeForm as OfficeForm, ...(p.officeAxis !== undefined ? { axis: p.officeAxis } : {}), ...(p.officeCorner ? { corner: true } : {}) });
     } else if (p.type === 'staircase') {
-      const qs = boxQuads(m.mesh.positions);
+      const qs0 = boxQuads(m.mesh.positions);
+      // Eckkern (Nutzer 17.12.2026): zweiter Quader ist der Aufsatz bis an die einspringende Ecke – kein eigener Kern
+      const qs = (p as { coreAnnex?: boolean }).coreAnnex ? qs0.slice(0, 1) : qs0;
+      if ((p as { coreAnnex?: boolean }).coreAnnex) annex.push(...qs0.slice(1));
       cores.push(...qs);
       sanitary.push(...qs.map(() => p.unitTypeName === 'Sanitär'));
       lifts.push(...qs.map(() => (p as { lifts?: number }).lifts ?? 0));
@@ -1978,7 +2025,7 @@ export function officeZonesOf(meshDatas: readonly MeshLike[], floor: number, blo
     cores[i] = ins.rect;
     zones.push({ quad: ins.wedge, kind: 'Middle', unit: host.unit, form: host.form, plain: true, ...(host.axis !== undefined ? { axis: host.axis } : {}) });
   }
-  return { zones, cores, columns, sanitary, lifts };
+  return { zones, cores, columns, sanitary, lifts, annex };
 }
 
 /**
@@ -2019,11 +2066,14 @@ export function officeBlockLayouts(meshDatas: readonly MeshLike[], floor: number
     // Nutzungsmix (Nutzer 16.12.2026: „Zwischen Wohnen und Büro werden Fassaden statt Innenwände gezeichnet“): Räume der übrigen
     // Abschnitte dieses Geschosses (Wohnen, Hotel …) sind Nachbarn – an der Fuge Innenwand, keine Fenster
     for (const q of otherRooms) neighbours.push({ quad: q, draw: true });
+    // Aufsatz des Eckkerns (Schacht im Kern): Nachbar mit Wand, keine Raumfläche
+    for (const [bj, o] of per) for (const a of o.annex) neighbours.push({ quad: a, draw: bj === bi });
     const axes = own.columns.map((c) => mul(c.reduce((q, p) => add(q, p), { x: 0, y: 0 }), 1 / c.length));
     // Handel/Gastronomie (unabhängige Prüfung 15.12.2026): ein offener Raum je Zone, danach Verkaufs- bzw. Gastraum (tradeFitOut)
     const trade = tradeUseOf(meshDatas, floor, bi);
     const lay = officeFloorLayout(own.zones, own.cores, OFFICE_GRID, neighbours, undefined, axes, own.sanitary, trade ? { '*': 'open' } : fitOut, centre, floorSanitary, floor === 0 && bi === blocks[0], hh, own.lifts, wcPlans?.get(bi));
     if (trade) tradeFitOut(lay, trade);
+    for (const a of own.annex) (lay.coreFits ??= []).push({ pattern: 'rand', items: [{ kind: 'basis', ring: a.map(rp) }, { kind: 'schacht', ring: a.map(rp) }], doorSpans: [] });
     if (own.columns.length) lay.columns = columnsOutOfCorridors(own.columns, lay.rooms);
     if (lay.columns?.length) doorsOffColumns(lay);
     openPlanWalls(lay);
@@ -2997,3 +3047,16 @@ export function coreRectIn(q: readonly V[], gap = 0): { rect: V[]; wedge: V[] } 
   return null;
 }
 
+/** Ring ohne doppelte und kollineare Punkte (Vereinigung zweier Räume) */
+function dropCollinearRing(r: V[]): V[] {
+  // Punkte mit sehr kurzer Kante (Spitzen aus der Vereinigung mit aufgeweitetem Ring) entfallen
+  let q = r.filter((p, k) => len(sub(p, r[(k + 1) % r.length]!)) > 0.06);
+  q = q.filter((p, k) => { const a = q[(k + q.length - 1) % q.length]!, c = q[(k + 1) % q.length]!; const u = sub(p, a), v = sub(c, p); return Math.abs(u.x * v.y - u.y * v.x) > 1e-4 * Math.max(len(u) * len(v), 1e-9); });
+  // Spitzen (Winkel unter 60°, eine Kante unter 0,35 m): Ecke der Außenwandachse ragt über die eingerückte Fassade
+  for (let guard = 0; guard < 4 && q.length > 3; guard++) {
+    const k = q.findIndex((p, j) => { const a = q[(j + q.length - 1) % q.length]!, c = q[(j + 1) % q.length]!; const u = sub(a, p), v = sub(c, p); const lu = len(u), lv = len(v); return Math.min(lu, lv) < 0.35 && Math.acos(Math.max(-1, Math.min(1, dot(u, v) / Math.max(lu * lv, 1e-9)))) < (60 * Math.PI) / 180; });
+    if (k < 0) break;
+    q.splice(k, 1);
+  }
+  return q.length >= 3 ? q : r;
+}

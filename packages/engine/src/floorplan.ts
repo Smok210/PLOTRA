@@ -6,6 +6,7 @@
 import { hasMitre, mitreWarp, warpXYZ, type Mitre } from './mitre.js';
 import { applyRelief, type Relief } from './relief.js';
 import { pushPrism } from './adoptFloorplan.js';
+import polygonClipping from 'polygon-clipping';
 import { PLAN } from './defaults.js';
 import { annotateTeilungFit, sectionRange } from './teilungCheck.js';
 import type { TeilungUser } from './userTeilung.js';
@@ -688,6 +689,17 @@ function stripOutline(s: Strip, z: number): number[] {
   return [...c, c[0]].flatMap((p) => [round(p.x), round(p.y), round(z)]);
 }
 
+/** Umriss eines Strukturkerns: Rechteck, mit Aufsatz (Eckkern) das Fünfeck */
+function coreOutline(k: { quad: V[]; annex?: V[] }): V[] {
+  if (!k.annex) return k.quad;
+  const R = (q: V[]) => [[...q.map((p) => [p.x, p.y] as [number, number]), [q[0]!.x, q[0]!.y] as [number, number]]];
+  try {
+    const u = polygonClipping.union(R(k.quad) as never, R(k.annex) as never);
+    if (u.length === 1) return u[0]![0]!.slice(0, -1).map(([x, y]) => ({ x, y }));
+  } catch { /* Rechteck */ }
+  return k.quad;
+}
+
 function props(p: Partial<MeshProperties> & { type: MeshType; buildingId: string; blockIndex: number }): MeshProperties {
   return {
     type: p.type,
@@ -714,6 +726,7 @@ function props(p: Partial<MeshProperties> & { type: MeshType; buildingId: string
     ...(p.lodgingStruct ? { lodgingStruct: true } : {}),
     ...(p.corridorDir !== undefined ? { corridorDir: round(p.corridorDir, 1) } : {}),
     ...(p.dark ? { dark: true } : {}),
+    ...(p.coreAnnex ? { coreAnnex: true } : {}),
   };
 }
 
@@ -2763,8 +2776,10 @@ function restructureOffice(
   for (const k of S.cores) {
     const mesh: Mesh = { positions: [], indices: [] };
     prism(mesh, k.quad, zOff, zOff + H);
-    const a = ringArea(k.quad);
-    meshDatas.push({ properties: props({ ...base, type: 'staircase', grossInternalArea: a * floors, footprintArea: a }), mesh });
+    // Eckkern als Fünfeck (Nutzer 17.12.2026): zweiter Quader im selben Kern – Leser: erster Quader Treppenhaus, zweiter Aufsatz (Schacht)
+    if (k.annex) prism(mesh, k.annex, zOff, zOff + H);
+    const a = ringArea(k.quad) + (k.annex ? ringArea(k.annex) : 0);
+    meshDatas.push({ properties: props({ ...base, type: 'staircase', grossInternalArea: a * floors, footprintArea: a, ...(k.annex ? { coreAnnex: true } : {}) }), mesh });
   }
   if (S.columns.length) {
     const mesh: Mesh = { positions: [], indices: [] };
@@ -2772,7 +2787,7 @@ function restructureOffice(
     meshDatas.push({ properties: props({ ...base, type: 'column', grossInternalArea: 0, footprintArea: 0 }), mesh });
   }
   const sw = lineDatas.find((l) => l.properties.type === 'shaft-wall');
-  const shaft = S.cores.map((k) => [...k.quad, k.quad[0]!].flatMap((p) => [round(p.x), round(p.y), round(zOff + H)]));
+  const shaft = S.cores.map((k) => { const o = coreOutline(k); return [...o, o[0]!].flatMap((p) => [round(p.x), round(p.y), round(zOff + H)]); });
   if (sw) sw.polylines = shaft;
   else if (shaft.length) lineDatas.push({ properties: { type: 'shaft-wall', wallThickness: cfg.shaftWallThickness, buildingId: input.buildingId, blockIndex: input.blockIndex }, shared: false, polylines: shaft });
   // Trennwände der Strip-Einheiten gelten nicht mehr
@@ -2872,9 +2887,18 @@ function restructureLodging(
     if (host) { host.kite = z.quad; if (host.kind === 'Service') host.kind = 'Room'; }
     else mods.push({ quad: z.quad, kind: 'Service', dir: dirOf(z.seg, -Math.sign(cz.y) || 1), s: off[z.seg]! + cz.x, dark: true });
   }
-  // inneres Eckfeld: Nebenraum (Lager, Wäsche) am Flur, ohne Fenster
+  // inneres Eckfeld: Nebenraum (Lager, Wäsche) am Flur, ohne Fenster – spitzwinklig (Knick unter 45°, Spitze in der einspringenden Ecke):
+  // gehört zum letzten Zimmer davor (Nutzer 17.12.2026: keine Räume mit spitzen Innenwinkeln), das Zimmer wird ein Fünfeck
+  const minAngle = (q: readonly V[]) => Math.min(...q.map((p, k) => { const a = q[(k + q.length - 1) % q.length]!, c = q[(k + 1) % q.length]!; const u = { x: a.x - p.x, y: a.y - p.y }, v = { x: c.x - p.x, y: c.y - p.y }; const lu = Math.hypot(u.x, u.y), lv = Math.hypot(v.x, v.y); return lu < 0.05 || lv < 0.05 ? 180 : (Math.acos(Math.max(-1, Math.min(1, (u.x * v.x + u.y * v.y) / (lu * lv)))) * 180) / Math.PI; }));
   for (const z of S.zones) {
-    if (!z.corner || z.kind !== 'Middle') continue;
+    if (!z.corner || z.kind !== 'Middle' || minAngle(z.quad) >= 80) continue;
+    const shares = (m: Mod) => m.quad.filter((p) => z.quad.some((q) => Math.hypot(p.x - q.x, p.y - q.y) < 0.02)).length >= 2;
+    const host = mods.find((m) => !m.kite && m.last && m.band !== undefined && bands[m.band]!.i === z.seg && shares(m))
+      ?? mods.find((m) => !m.kite && m.first && m.band !== undefined && bands[m.band]!.i === z.seg + 1 && shares(m));
+    if (host) { host.kite = z.quad; if (host.kind === 'Service') host.kind = 'Room'; (z as { hosted?: boolean }).hosted = true; }
+  }
+  for (const z of S.zones) {
+    if (!z.corner || z.kind !== 'Middle' || (z as { hosted?: boolean }).hosted) continue;
     const cz = loc(z.seg, z.quad.reduce((a, p) => ({ x: a.x + p.x / z.quad.length, y: a.y + p.y / z.quad.length }), { x: 0, y: 0 }));
     mods.push({ quad: z.quad, kind: 'Service', dir: dirOf(z.seg, -Math.sign(cz.y) || 1), s: off[z.seg]! + cz.x, dark: true, ...(pieces.get(z) ? { extra: pieces.get(z) } : {}) });
   }
@@ -2918,11 +2942,13 @@ function restructureLodging(
   for (const k of S.cores) {
     const mesh: Mesh = { positions: [], indices: [] };
     prism(mesh, k.quad, zOff, zOff + H);
-    const a = ringArea(k.quad);
-    meshDatas.push({ properties: props({ ...base, type: 'staircase', grossInternalArea: a * floors, footprintArea: a }), mesh });
+    // Eckkern als Fünfeck (Nutzer 17.12.2026): zweiter Quader im selben Kern – Leser: erster Quader Treppenhaus, zweiter Aufsatz (Schacht)
+    if (k.annex) prism(mesh, k.annex, zOff, zOff + H);
+    const a = ringArea(k.quad) + (k.annex ? ringArea(k.annex) : 0);
+    meshDatas.push({ properties: props({ ...base, type: 'staircase', grossInternalArea: a * floors, footprintArea: a, ...(k.annex ? { coreAnnex: true } : {}) }), mesh });
   }
   const sw = lineDatas.find((l) => l.properties.type === 'shaft-wall');
-  const shaft = S.cores.map((k) => [...k.quad, k.quad[0]!].flatMap((p) => [round(p.x), round(p.y), round(zOff + H)]));
+  const shaft = S.cores.map((k) => { const o = coreOutline(k); return [...o, o[0]!].flatMap((p) => [round(p.x), round(p.y), round(zOff + H)]); });
   if (sw) sw.polylines = shaft;
   else if (shaft.length) lineDatas.push({ properties: { type: 'shaft-wall', wallThickness: cfg.shaftWallThickness, buildingId: input.buildingId, blockIndex: input.blockIndex }, shared: false, polylines: shaft });
   const uw = lineDatas.findIndex((l) => l.properties.type === 'unit-separating-wall');
@@ -4412,7 +4438,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
       midCoreDepth: Math.max(CORE_THROUGH_MIN, 4 * OFFICE_AXIS),
       kiteMin: 0.5,
       // Flur an großen Knicks durchlaufend bis zur Fassade (Nutzer 17.12.2026), keine Wand auf der Winkelhalbierenden
-      throughMinDeg: 45,
+      throughMinDeg: 60,
       // Treppenkern in der dunklen Innenecke ab 45° (Nutzer 17.12.2026), Fassade frei für Räume mit Tageslicht
       cornerCoreMinDeg: 45,
     });
@@ -4450,7 +4476,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
           midCoreMin: Infinity,
           midCoreDepth: 0,
           kiteMin: 1,
-          throughMinDeg: 45,
+          throughMinDeg: 60,
           cornerCoreMinDeg: 45,
         });
         if (S?.cores.length) restructureLodging(S, spec, meshDatas, lineDatas, { base, floors, zOff, H, input, cfg, w, t });

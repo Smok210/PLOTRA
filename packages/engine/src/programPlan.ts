@@ -257,7 +257,7 @@ function planOnce(p: Program, buildings: readonly ProgramBuildingIn[], floorOf: 
       const per = new Map(
         blocks.map((bi) => {
           const zc = officeZonesOf(b.meshDatas, floor, [bi]);
-          return [bi, { zones: zc.zones.map((z) => ({ ...z, unit: bi * 1000 })), cores: zc.cores, columns: zc.columns, sanitary: zc.sanitary, lifts: zc.lifts }] as const;
+          return [bi, { zones: zc.zones.map((z) => ({ ...z, unit: bi * 1000 })), cores: zc.cores, columns: zc.columns, sanitary: zc.sanitary, lifts: zc.lifts, annex: zc.annex }] as const;
         }),
       );
       const entry: (typeof perBuilding)[number] = { b, blocks: [] };
@@ -269,6 +269,8 @@ function planOnce(p: Program, buildings: readonly ProgramBuildingIn[], floorOf: 
           for (const z of o.zones) nb.push({ quad: z.quad, draw: bi < bj });
           for (const c of o.cores) nb.push({ quad: c, draw: false });
         }
+        // Aufsatz des Eckkerns (Schacht): Nachbar mit Wand
+        for (const [bj, o] of per) for (const a of o.annex) nb.push({ quad: a, draw: bj === bi });
         entry.blocks.push({ bi, zones: own, nb });
         const frames = officeZoneFrames(own.zones, own.cores, nb);
         // Reihenfolge längs des Abschnitts (Projektion auf die Richtung der längsten Zone), Mieteinheiten nacheinander

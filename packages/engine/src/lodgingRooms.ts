@@ -406,6 +406,8 @@ function lodgingBlockLayoutsRiegel(meshDatas: readonly LodgingMeshLike[], floor0
   const lobbyQuads: V[][] = [];
   const inLobby = (q: readonly V[]) => { const c = q.reduce((t, p) => ({ x: t.x + p.x / q.length, y: t.y + p.y / q.length }), { x: 0, y: 0 }); return lobbyQuads.some((l) => pointInRing(c, l)); };
   const cores = new Map<number, V[][]>();
+  const annexQ: V[][] = [];
+  const annexCores = new Set<V[]>();
   const coreLiftsBy = new Map<number, number[]>();
   const gfa = new Map<number, V[][]>();
   for (const m of meshDatas) {
@@ -434,7 +436,10 @@ function lodgingBlockLayoutsRiegel(meshDatas: readonly LodgingMeshLike[], floor0
       if (p.unitIndex === CORE_LOBBY_UNIT) lobbyQuads.push(...qs0);
       corr.set(p.blockIndex, [...(corr.get(p.blockIndex) ?? []), ...qs0]);
     } else if (p.type === 'staircase') {
-      const qs = boxQuads(m.mesh.positions);
+      const qs0 = boxQuads(m.mesh.positions);
+      // Eckkern (Nutzer 17.12.2026): zweiter Quader ist der Aufsatz bis an die einspringende Ecke – kein eigener Kern
+      const qs = (p as { coreAnnex?: boolean }).coreAnnex ? qs0.slice(0, 1) : qs0;
+      if ((p as { coreAnnex?: boolean }).coreAnnex) { annexQ.push(...qs0.slice(1)); annexCores.add(qs[0]!); }
       // Restflächen im Vieleck-Zentralkern (neben Treppe und Aufzug) gehören zum Vorraum
       if ((p as { centralCore?: boolean }).centralCore && meshDatas.some((x) => x.properties.unitIndex === CORE_LOBBY_UNIT)) lobbyQuads.push(...qs);
       cores.set(p.blockIndex, [...(cores.get(p.blockIndex) ?? []), ...qs]);
@@ -518,6 +523,8 @@ function lodgingBlockLayoutsRiegel(meshDatas: readonly LodgingMeshLike[], floor0
   const minSide = (x: readonly V[]) => (x.length === 4 ? Math.min(len(sub(x[1]!, x[0]!)), len(sub(x[3]!, x[0]!))) : 0);
   const keptCores: V[][] = [];
   const trimFor = (c: readonly V[]): V[] => {
+    // Eckkern: die schräg anschließenden Zimmer des zweiten Schenkels berühren ihn nur – nur um echte Überdeckung kürzen
+    if (annexCores.has(c as V[])) return trimCore(c, [...mods.map((m) => m.quad), ...[...corr.values()].flat().filter((q) => !inLobby(q))], true);
     const t = trimCore(c, [...mods.map((m) => m.quad), ...[...corr.values()].flat().filter((q) => !inLobby(q))], lobbyQuads.length > 0);
     if (minSide(t) >= 5 || minSide(ccw([...c])) < 5) return t;
     const a = trimCore(c, mods.map((m) => m.quad), lobbyQuads.length > 0);
@@ -539,6 +546,7 @@ function lodgingBlockLayoutsRiegel(meshDatas: readonly LodgingMeshLike[], floor0
   /** Flure des Nachbarhauses, um die Fuge (bis 25 cm) vergrößert */
   const adj = (adjacent ?? []).filter((x) => x.quad.length >= 3).map((x) => ({ quad: growConvex(x.quad, 0.25), draw: x.draw }));
   const drawnCores = new Set<number>();
+  const drawnAnnex = new Set<V[]>();
   // Zimmermix: Soll über alle Reihen und Abschnitte des Geschosses verteilt (Rest wandert weiter) – kurze Reihen runden sonst auf 0
   let pairAcc = 0, pairDone = 0;
   /** Nebenräume ohne Fenster (Lager, Wäsche, Technik im Wechsel) */
@@ -712,6 +720,19 @@ function lodgingBlockLayoutsRiegel(meshDatas: readonly LodgingMeshLike[], floor0
         const np = noPantry.has(m);
         let r = lodgingModule(f, t, i % 2 === 1, m.unit, facade, np);
         if (!hallAt(r) || !bathIn(r)) { const r2 = lodgingModule(f, t, i % 2 === 0, m.unit, facade, np); if (hallAt(r2) && (bathIn(r2) || !bathIn(r))) r = r2; }
+        // Eckzimmer (Eckfeld als Überstand, Nutzer 17.12.2026: keine spitzen Winkel): Bad an die Seite fern vom Eckfeld – sonst bliebe
+        // zwischen Bad und schräger Wand des Eckfelds ein spitzer Zwickel
+        if (m.frame) {
+          const us = sh.map((p) => dot(sub(p, f.o), f.ex));
+          const over = Math.min(...us) < -0.1 ? 0 : Math.max(...us) > f.W + 0.1 ? f.W : null;
+          const bathU = (x: ReturnType<typeof lodgingModule>) => { const b = x.rooms.find((rm) => rm.kind === 'bath'); return b ? dot(sub(centroid(b.ring), f.o), f.ex) : null; };
+          if (over !== null) {
+            const r2 = lodgingModule(f, t, !(r.doors.length && dot(sub(r.doors[0]!.at, f.o), f.ex) > f.W / 2) , m.unit, facade, np);
+            const r3 = lodgingModule(f, t, dot(sub(r2.doors[0]?.at ?? f.o, f.o), f.ex) > f.W / 2, m.unit, facade, np);
+            const far = [r, r2, r3].filter((x) => hallAt(x) && bathU(x) !== null).sort((x, y) => Math.abs(bathU(y)! - over) - Math.abs(bathU(x)! - over))[0];
+            if (far) r = far;
+          }
+        }
         /** Modul auf sein schräges Viereck beschneiden (Räume, Fenster; fehlt das Fenster, eines mittig auf der Fassadenkante) */
         const clipMod = (r: ReturnType<typeof lodgingModule>) => {
           const gone = new Set<number>();
@@ -1069,7 +1090,7 @@ function lodgingBlockLayoutsRiegel(meshDatas: readonly LodgingMeshLike[], floor0
         let e: MultiPolygon = polygonClipping.union(P(env[0]!), ...env.slice(1).map((q) => P(q)));
         const ol = outline?.get(bi);
         if (ol) e = polygonClipping.intersection(e, P(ol));
-        const taken = [...allQuads, ...rooms.map((r) => r.ring), ...coreQ];
+        const taken = [...allQuads, ...rooms.map((r) => r.ring), ...coreQ, ...annexQ];
         rest = polygonClipping.difference(e, ...taken.map((q) => P(grow(q))));
       } catch { rest = []; }
       for (const poly of rest) {
@@ -1126,7 +1147,9 @@ function lodgingBlockLayoutsRiegel(meshDatas: readonly LodgingMeshLike[], floor0
         for (const k of fac) { const a = q[k]!, b = q[(k + 1) % q.length]!; const L = len(sub(b, a)); if (L >= 1.5) windows.push({ at: rp(mul(add(a, b), 0.5)), dir: mul(sub(b, a), 1 / L), width: r4(Math.min(2.4, L - 0.9)) }); }
       }
     }
-    const walls = planarWalls(rooms, zones, coreQ, nb, doors);
+    const walls = planarWalls(rooms, zones, [...coreQ, ...annexQ], nb, doors);
+    // Aufsatz des Eckkerns: Schacht im Kern (grau), keine Tür
+    for (const a of annexQ) if (!drawnAnnex.has(a) && drawnAnnex.add(a) && coreQ.some((c) => c.some((p) => a.some((q) => len(sub(p, q)) < 0.05)))) coreFits.push({ pattern: 'rand', items: [{ kind: 'basis', ring: a.map(rp) }, { kind: 'schacht', ring: a.map(rp) }], doorSpans: [] });
     // Zimmer ohne Schrank (schiefe Module am Vieleck: Garderobe beim Einpassen entfallen, Formvergleich 15.12.2026): Schrank 1,0 × 0,6 m
     // bzw. Garderobe 0,4 m an einer freien Wand des Zimmers
     for (const g of rooms) {

@@ -143,6 +143,8 @@ export type MeshType = 'block-volume' | 'staircase' | 'commercial' | 'apartment'
 
 export interface MeshProperties {
   type: MeshType;
+  /** Treppenhaus aus zwei Quadern (Eckkern, Nutzer 17.12.2026): erster Quader Treppenhaus, weitere Aufsatz (Schacht) */
+  coreAnnex?: boolean;
   grossFloorArea: number;
   grossInternalArea: number;
   netInternalArea: number;
