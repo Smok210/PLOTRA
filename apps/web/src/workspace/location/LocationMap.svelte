@@ -340,6 +340,9 @@
   /* ---------------- Bedienung ---------------- */
   const pointers = new Map<number, { x: number; y: number }>();
   let dragDist = 0;
+  /** Klick statt Verschieben, solange der Zeiger höchstens so weit (px) vom Aufsetzpunkt wandert; echte Mäuse und Trackpads zittern beim Klicken um einige Pixel */
+  const CLICK_SLOP = 6;
+  let downAt = { x: 0, y: 0 };
   let pinch: { d: number; mx: number; my: number } | null = null;
   // Kartenfarben im Farbmodus (Farbkonzept B); der Blattexport (still) bleibt hell wie der gedruckte Bericht
   const mapPal = $derived(siteMapPalette(theme.dark && !still));
@@ -356,7 +359,7 @@
    */
   /** Klick in den Plan: zuerst Haltestelle (Linien und Takt), sonst auf der Ebene „Planungsrecht“ der Steckbrief des Bebauungsplans */
   function onMapClick(e: MouseEvent) {
-    if (dragDist > 3 || e.defaultPrevented) return;
+    if (dragDist > CLICK_SLOP || e.defaultPrevented) return;
     if (stopAt(e)) return;
     if (transitStop.open) transitStop.close();
     if (view === 'layers') planBriefAt(e);
@@ -402,7 +405,7 @@
   }
   function planBriefAt(e: MouseEvent) {
     // nach einem Ziehen (Verschieben des Plans) kein Klick
-    if (dragDist > 3 || e.defaultPrevented) return;
+    if (dragDist > CLICK_SLOP || e.defaultPrevented) return;
     const origin = m?.base.origin;
     if (!svgEl || !origin || !siteMap.projectId || siteMap.sharedView || !planningRasters.length) return;
     const top = document.elementsFromPoint(e.clientX, e.clientY).find((el) => svgEl!.contains(el));
@@ -421,6 +424,7 @@
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
     pointers.set(e.pointerId, local(e));
     dragDist = 0;
+    downAt = local(e);
     if (pointers.size === 2) {
       const [a, b] = [...pointers.values()];
       pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
@@ -434,8 +438,9 @@
     if (pointers.size === 1) {
       tx += p.x - prev.x;
       ty += p.y - prev.y;
-      dragDist += Math.abs(p.x - prev.x) + Math.abs(p.y - prev.y);
-      if (dragDist > 3) userMoved = true;
+      // größter Abstand vom Aufsetzpunkt, nicht die Summe der Zitterbewegungen
+      dragDist = Math.max(dragDist, Math.hypot(p.x - downAt.x, p.y - downAt.y));
+      if (dragDist > CLICK_SLOP) userMoved = true;
     } else if (pointers.size === 2 && pinch) {
       const [a, b] = [...pointers.values()];
       const d = Math.hypot(a.x - b.x, a.y - b.y);
@@ -453,7 +458,7 @@
     pointers.delete(e.pointerId);
     if (pointers.size < 2) pinch = null;
     // Klick ins Leere hebt die Auswahl auf
-    if (pointers.size === 0 && dragDist <= 3 && !e.defaultPrevented) {
+    if (pointers.size === 0 && dragDist <= CLICK_SLOP && !e.defaultPrevented) {
       if (siteMap.selectedPoi) siteMap.selectedPoi = null;
       if (siteMap.tool === 'edit' && siteMap.selectedShape) siteMap.selectedShape = null;
     }
