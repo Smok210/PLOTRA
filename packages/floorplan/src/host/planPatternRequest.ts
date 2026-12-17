@@ -14,6 +14,8 @@ import { benchContextOfSpec, forPattern, type BenchVariant, type Spec } from '@/
 import { initData } from './index';
 import { GENERAL_PATTERN_PREFIX } from '@/gen/unit/engine/derive';
 import { checkPlanPattern, PLAN_PATTERN_PREFIX, type PlanChange, type PlanSketch } from './planPatterns';
+import { planUnitSketches, type PlanUnitField } from './planFromVariant';
+import type { FloorPlanVariantDTO } from './dto';
 
 export { GENERAL_PATTERN_PREFIX };
 
@@ -65,6 +67,8 @@ export const planPatternRequestSchema = z.strictObject({
   field: z.strictObject({
     variant: z.enum(['dual', 'laubengang', 'single', 'single-rand', 'single-flur', 'corner', 'head', 'L-dual', 'L-head', 'L-corner', 'L-single']),
     spec,
+    /** Zielfläche der Wohnung im Plan (m², Achsmaß); fehlt = Tabellenwert des Wohnungstyps */
+    targetM2: z.number().min(15).max(250).optional(),
   }),
   tolerance: z.enum(['eng', 'normal', 'weit']).optional(),
   label_de: z.string().max(120).optional(),
@@ -148,10 +152,15 @@ export function planPatternFromRequest(raw: unknown): PlanPatternOutcome {
   const unitType = after.unitType;
   // das Muster entsteht erst in checkPlanPattern (certify kommt vor den Feldern): forPattern stellt das Feld darauf ein
   let current: UnitPattern | null = null;
+  const voidMm2 = spec0.voids.reduce((sum, v) => sum + (v.x1 - v.x0) * (v.y1 - v.y0), 0);
   const fieldOf = (dW: number, dD: number) => {
     try {
       const bc = benchContextOfSpec(unitType, variant, shiftSpec(spec0, dW, dD), `plan|${dW}|${dD}`);
-      return current ? forPattern(bc, current) : bc.ctx;
+      const ctx = current ? forPattern(bc, current) : bc.ctx;
+      // Zielfläche wie im Plan (Achsfläche des Feldes, ohne Kerbe): der Prüfstand nimmt sonst die Tabellenwerte des Wohnungstyps
+      if (q.field.targetM2 === undefined) return ctx;
+      const t = Math.round(q.field.targetM2 * ((spec0.W + dW) * (spec0.D + dD) - voidMm2) / (spec0.W * spec0.D - voidMm2));
+      return { ...ctx, targetArea: t, areaBand: [t - 5, t + 5] as [number, number], cacheKey: `${ctx.cacheKey}|t${t}` };
     } catch {
       return null;
     }
@@ -201,3 +210,67 @@ export function releasePlanPattern(p: UnitPattern): UnitPattern {
 
 /** true für Kennungen, die als Muster aus Plänen gelten (Büro MU-, allgemein PLOTRA-) */
 export const isPlanPatternId = (id: string) => id.startsWith(PLAN_PATTERN_PREFIX) || id.startsWith(GENERAL_PATTERN_PREFIX);
+
+/* ---------------- Stufe 3: Anfrage aus dem Plan (Editor) ---------------- */
+
+const ptm = z.strictObject({ x: z.number().finite().min(-5000).max(5000), y: z.number().finite().min(-5000).max(5000) });
+const polyM = z.array(ptm).min(3).max(400);
+/** Grundriss-Fassung, wie der Editor sie hält (FloorPlanVariantDTO); nur die Felder, die die Umwandlung liest */
+const planVariant = z.object({
+  units: z.array(z.object({
+    index: z.number().int().min(0).max(999),
+    unitType: z.enum(['1Zi', '2Zi', '3Zi', '4Zi', '5Zi']),
+    polygon: polyM,
+    rooms: z.array(z.object({ type: z.string().max(24), label: z.string().max(80), polygon: polyM })).max(40),
+    freisitze: z.array(z.unknown()).max(12),
+  })).min(1).max(400),
+  walls: z.array(z.object({ a: ptm, b: ptm, thicknessM: z.number().min(0).max(2), kind: z.string().max(16) })).max(20_000),
+  doors: z.array(z.object({ a: ptm, b: ptm, kind: z.enum(['entrance', 'interior', 'freisitz']) })).max(5000),
+  shafts: z.array(polyM).max(400),
+});
+
+export const planPatternFromPlanSchema = z.strictObject({
+  after: planVariant,
+  before: planVariant.nullable().optional(),
+  unitIndex: z.number().int().min(0).max(999),
+  tolerance: z.enum(['eng', 'normal', 'weit']).optional(),
+  label_de: z.string().max(120).optional(),
+  author: z.string().max(80).optional(),
+  state: z.string().max(4).optional(),
+  options: z.record(z.string(), z.unknown()).optional(),
+});
+
+export interface PlanPatternFromPlanOutcome extends PlanPatternOutcome {
+  /** Skizzen im Musterrahmen (mm) für die Prüfansicht; null, wenn die Wohnung sich nicht umwandeln ließ */
+  sketchAfter: PlanSketch | null;
+  sketchBefore: PlanSketch | null;
+  field: PlanUnitField | null;
+}
+
+/**
+ * Editor → Muster: Wohnung `unitIndex` der bearbeiteten Fassung (und der Ausgangsfassung) in Skizze und Feld umwandeln, dann wie
+ * `planPatternFromRequest` prüfen. Fehler der Umwandlung kommen als `errors`.
+ */
+export function planPatternFromPlan(raw: unknown): PlanPatternFromPlanOutcome {
+  const none = { sketchAfter: null, sketchBefore: null, field: null };
+  const parsed = planPatternFromPlanSchema.safeParse(raw);
+  if (!parsed.success) return { ok: false, errors: parsed.error.issues.slice(0, 6).map((i) => `Eingabe ${i.path.join('.') || '(Wurzel)'}: ${i.message}`), pattern: null, reproduced: false, maxDevMm: null, devByTag: [], probes: [], changes: [], ...none };
+  const q = parsed.data;
+  const conv = planUnitSketches(q.after as unknown as FloorPlanVariantDTO, q.unitIndex, (q.before ?? null) as unknown as FloorPlanVariantDTO | null);
+  const shown = { sketchAfter: conv.after.sketch, sketchBefore: conv.before?.sketch ?? null, field: conv.after.field };
+  if (!conv.after.ok || !conv.after.sketch || !conv.after.field) return { ok: false, errors: conv.after.errors, pattern: null, reproduced: false, maxDevMm: null, devByTag: [], probes: [], changes: [], ...shown };
+  // eine Ausgangsfassung, die sich nicht vergleichen lässt, kostet nur die Änderungsliste
+  const before = conv.before?.ok ? conv.before.sketch : null;
+  const out = planPatternFromRequest({
+    after: conv.after.sketch,
+    before,
+    field: conv.after.field,
+    ...(q.tolerance ? { tolerance: q.tolerance } : {}),
+    ...(q.label_de ? { label_de: q.label_de } : {}),
+    ...(q.author ? { author: q.author } : {}),
+    ...(q.state ? { state: q.state } : {}),
+    ...(q.options ? { options: q.options } : {}),
+  });
+  const warn = conv.before && !conv.before.ok ? conv.before.errors.map((e) => `Ausgangsfassung: ${e}`) : [];
+  return { ...out, errors: [...out.errors, ...(out.ok ? [] : warn)], ...shown };
+}

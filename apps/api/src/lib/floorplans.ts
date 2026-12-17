@@ -71,6 +71,8 @@ export interface FloorplanModule {
   validCustomPatterns?(list: unknown): { id: string }[];
   /** Muster aus Plan (Dok. 131 Stufe 2); optional (ältere Pakete) */
   planPatternFromRequest?(raw: unknown): { ok: boolean; errors: string[]; pattern: (Record<string, unknown> & { id: string; label_de: string; unitTypes: string[] }) | null; reproduced: boolean; maxDevMm: number | null; devByTag: unknown[]; probes: unknown[]; changes: unknown[] };
+  /** Stufe 3: Wohnung aus einer Grundriss-Fassung (Editor) – wie planPatternFromRequest, dazu die Skizzen und das Feld */
+  planPatternFromPlan?(raw: unknown): { ok: boolean; errors: string[]; pattern: (Record<string, unknown> & { id: string; label_de: string; unitTypes: string[] }) | null; reproduced: boolean; maxDevMm: number | null; devByTag: unknown[]; probes: unknown[]; changes: unknown[]; sketchAfter: unknown; sketchBefore: unknown; field: unknown };
   releasePlanPattern?(p: unknown): Record<string, unknown> & { id: string; label_de: string; unitTypes: string[] };
 }
 

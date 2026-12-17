@@ -48,7 +48,8 @@ export { FALLBACK_STATE, LAND_IDS, type StateId, type LandId } from '@/model';
 /** Musterverzeichnis (nur Lesen) für die Bibliotheksansicht der Web-App */
 export { patternCatalog, type PatternCatalog, type CatalogPattern, type PatternPreview } from './catalog';
 /** Eigene Wohnungsmuster des Büros (vom Assistenten entworfen): Prüfung, Prüfstand, Anleitung */
-export { planPatternFromRequest, planPatternRequestSchema, releasePlanPattern, shiftSpec, isPlanPatternId, GENERAL_PATTERN_PREFIX, type PlanPatternRequest, type PlanPatternOutcome } from './planPatternRequest';
+export { planPatternFromRequest, planPatternFromPlan, planPatternFromPlanSchema, planPatternRequestSchema, releasePlanPattern, shiftSpec, isPlanPatternId, GENERAL_PATTERN_PREFIX, type PlanPatternRequest, type PlanPatternOutcome, type PlanPatternFromPlanOutcome } from './planPatternRequest';
+export { planUnitSketches, type PlanUnitSketch, type PlanUnitField } from './planFromVariant';
 export { patternFromSketch, sketchFromDerivation, tileRooms, replayPlanPattern, planChanges, checkPlanPattern, PLAN_PATTERN_PREFIX, FIELD_TOLERANCE_M, REPLAY_TOL_MM, PROBE_FIELDS, STANDARD_DOOR_MM, type PlanSketch, type PlanPatternResult, type PlanPatternReplay, type PlanPatternCheck, type PlanChange, type ChangeStrength, type PatternTolerance, type SketchDoor } from './planPatterns';
 export { customPatternFromSpec, validCustomPatterns, MAX_CUSTOM_PATTERNS_PER_RUN, benchCustomPattern, customPatternGuide, CUSTOM_PATTERN_PREFIX, NAMED_CONTRACTS, type CustomPatternSpec, type CustomPatternCheck, type CustomPatternBench } from './customPatterns';
 

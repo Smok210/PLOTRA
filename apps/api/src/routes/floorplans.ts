@@ -25,7 +25,7 @@ import { noiseTeilung, type NoiseTeilungEngine, type NoiseTeilungResult } from '
 import { resolveWind, windForSite } from '../lib/environment/wind.js';
 import { getEvaluation, projectReferencePoint } from '../lib/domain.js';
 import { loadEngine } from '../engine.js';
-import { floorplanLoadError, LEGAL_STATES, loadFloorplan, type FloorplanJob } from '../lib/floorplans.js';
+import { floorplanLoadError, LEGAL_STATES, loadFloorplan, type FloorplanJob, type FloorplanModule } from '../lib/floorplans.js';
 import { effectiveLearned } from '../lib/learning.js';
 import { accessVariantView, deleteAccessVariant, getAccessVariant, listAccessVariants, setAccessVariantStatus } from '../lib/accessVariants.js';
 import { activeUnitPatterns, deleteUnitPattern, getGeneralPattern, getUnitPattern, listGeneralPatterns, listUnitPatterns, optedOut, planPatternView, proposeUnitPattern, saveGeneralPattern, savePlanPattern, setGeneralOptOut, setUnitPatternStatus } from '../lib/unitPatterns.js';
@@ -233,29 +233,61 @@ export function floorplanRouter(ctx: Ctx): Router {
   });
   // Muster aus einem bearbeiteten Plan (Dok. 131): prüfen, bauen, wiedererzeugen; beim Büro als Entwurf (Prüfung durch den Admin,
   // außer „nur für mein Büro“) – der Admin kann direkt in die allgemeine Bibliothek speichern
+  // Muster aus Plan (Dok. 131): `request` = Skizze + Feld (Stufe 2) oder `plan` = Wohnung einer Grundriss-Fassung aus dem Editor
+  // (Stufe 3, Umwandlung auf dem Server). `dryRun`: nur prüfen (Prüfansicht), nichts speichern.
   r.post('/unit-patterns/from-plan', requireAuth(ctx), async (req, res) => {
-    const body = parse(z.object({ request: z.unknown(), onlyOffice: z.boolean().optional(), projectId: z.string().max(64).nullable().optional(), general: z.boolean().optional() }), req.body);
+    const body = parse(
+      z.object({
+        request: z.unknown().optional(),
+        plan: z.object({ after: z.unknown(), before: z.unknown().optional(), unitIndex: z.number().int().min(0).max(999) }).passthrough().optional(),
+        onlyOffice: z.boolean().optional(),
+        projectId: z.string().max(64).nullable().optional(),
+        general: z.boolean().optional(),
+        dryRun: z.boolean().optional(),
+      }),
+      req.body,
+    );
     const user = authOf(req).user;
+    if (!body.request && !body.plan) throw new HttpError(400, 'Either request or plan is required.');
     if (body.general && !isAdmin(ctx, user)) throw new HttpError(403, 'Only administrators can save patterns for everyone.');
     const fp = await loadFloorplan();
-    if (!fp?.planPatternFromRequest) throw new HttpError(503, 'The floor plan generator cannot build patterns from plans on this server.');
-    const req0 = (body.request && typeof body.request === 'object' ? body.request : {}) as Record<string, unknown>;
-    const out = fp.planPatternFromRequest({ ...req0, author: officeOf(user).label ?? 'PLOTRA' });
+    const author = officeOf(user).label ?? 'PLOTRA';
+    let out: NonNullable<ReturnType<NonNullable<FloorplanModule['planPatternFromRequest']>>>;
+    let shown: { sketchAfter: unknown; sketchBefore: unknown; field: unknown } | null = null;
+    let req0: Record<string, unknown>;
+    if (body.plan) {
+      if (!fp?.planPatternFromPlan) throw new HttpError(503, 'The floor plan generator cannot build patterns from plans on this server.');
+      const p0 = body.plan as Record<string, unknown>;
+      const o = fp.planPatternFromPlan({ ...p0, author });
+      out = o;
+      shown = { sketchAfter: o.sketchAfter, sketchBefore: o.sketchBefore, field: o.field };
+      // gespeichert wird die Skizze samt Feld (wie Stufe 2), nicht die ganze Grundriss-Fassung
+      req0 = { after: o.sketchAfter, before: o.sketchBefore, field: o.field, ...(typeof p0.tolerance === 'string' ? { tolerance: p0.tolerance } : {}), ...(typeof p0.label_de === 'string' ? { label_de: p0.label_de } : {}), ...(typeof p0.state === 'string' ? { state: p0.state } : {}) };
+    } else {
+      if (!fp?.planPatternFromRequest) throw new HttpError(503, 'The floor plan generator cannot build patterns from plans on this server.');
+      req0 = (body.request && typeof body.request === 'object' ? body.request : {}) as Record<string, unknown>;
+      out = fp.planPatternFromRequest({ ...req0, author });
+    }
+    const check = { reproduced: out.reproduced, maxDevMm: out.maxDevMm, devByTag: out.devByTag, probes: out.probes, changes: out.changes, ...(shown ?? {}) };
     if (!out.ok || !out.pattern) {
-      res.status(422).json({ saved: false, errors: out.errors, check: { reproduced: out.reproduced, maxDevMm: out.maxDevMm, devByTag: out.devByTag, probes: out.probes, changes: out.changes } });
+      res.status(422).json({ saved: false, errors: out.errors, check });
+      return;
+    }
+    if (body.dryRun) {
+      res.json({ saved: false, errors: out.errors, check, pattern: { id: out.pattern.id, label_de: out.pattern.label_de, unitTypes: out.pattern.unitTypes } });
       return;
     }
     const src = { request: { ...req0, author: undefined }, outcome: { reproduced: out.reproduced, maxDevMm: out.maxDevMm, devByTag: out.devByTag, probes: out.probes, changes: out.changes } };
     if (body.general) {
-      if (!fp.releasePlanPattern) throw new HttpError(503, 'The floor plan generator cannot release patterns on this server.');
+      if (!fp?.releasePlanPattern) throw new HttpError(503, 'The floor plan generator cannot release patterns on this server.');
       const g = fp.releasePlanPattern(out.pattern);
       const row = saveGeneralPattern(ctx, user, g, src, null);
       audit(ctx, user.id, 'unit-pattern.create-general', 'unit_pattern', g.id, { label: g.label_de });
-      res.status(201).json({ saved: true, pattern: planPatternView(row) });
+      res.status(201).json({ saved: true, pattern: planPatternView(row), check });
       return;
     }
     const row = savePlanPattern(ctx, user, out.pattern, src, { onlyOffice: !!body.onlyOffice, projectId: body.projectId ?? null });
-    res.status(201).json({ saved: true, pattern: planPatternView(row) });
+    res.status(201).json({ saved: true, pattern: planPatternView(row), check });
   });
   r.patch('/unit-patterns/:id', requireAuth(ctx), (req, res) => {
     const { status, propose } = parse(z.object({ status: z.enum(['draft', 'active', 'off']).optional(), propose: z.boolean().optional() }), req.body);

@@ -152,3 +152,29 @@ describe.skipIf(!fs.existsSync(DIST))('Muster aus Plänen: Büro', () => {
     expect(((await activeUnitPatterns(ctx, userOf('anna@buero-eins.de')))?.patterns ?? []).map((p) => (p as Obj).id)).toContain(res.body.pattern.id);
   });
 });
+
+/** Stufe 3: Wohnung 6 eines erzeugten Winkels (Fassung wie im Editor, auf die gelesenen Felder gekürzt) */
+const WINKEL = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'planVariantWinkel.json'), 'utf8')) as Obj;
+
+describe.skipIf(!fs.existsSync(DIST))('Muster aus Plänen: aus dem Editor (Stufe 3)', () => {
+  it('nur prüfen: Prüfansicht mit Skizze, Feld und Rücktest, nichts gespeichert', async () => {
+    const res = await request(app).post('/api/unit-patterns/from-plan').set(H.b!).send({ plan: { after: WINKEL, before: WINKEL, unitIndex: 6 }, dryRun: true }).expect(200);
+    expect(res.body.saved).toBe(false);
+    expect(res.body.pattern.id).toMatch(/^MU-2Zi-/);
+    expect(res.body.check).toMatchObject({ reproduced: true, changes: [] });
+    expect(res.body.check.sketchAfter.unitType).toBe('2Zi');
+    expect(res.body.check.field.variant).toBe('L-dual');
+    expect((await request(app).get('/api/unit-patterns').set(H.b!).expect(200)).body.patterns.filter((x: Obj) => x.id === res.body.pattern.id)).toEqual([]);
+  });
+
+  it('speichern: Skizze und Feld als Quelle, nicht die ganze Fassung; Fehler der Umwandlung als 422', async () => {
+    const res = await request(app).post('/api/unit-patterns/from-plan').set(H.b!).send({ plan: { after: WINKEL, before: WINKEL, unitIndex: 6, label_de: '2 Zi aus dem Winkel' } }).expect(201);
+    expect(res.body.pattern).toMatchObject({ status: 'draft', scope: 'office', review: 'pending', label: '2 Zi aus dem Winkel' });
+    const row = ctx.db.prepare('SELECT source FROM unit_patterns WHERE id = ?').get(res.body.pattern.id) as { source: string };
+    const src = JSON.parse(row.source) as Obj;
+    expect(Object.keys(src.request).sort()).toEqual(['after', 'before', 'field', 'label_de']);
+    const bad = await request(app).post('/api/unit-patterns/from-plan').set(H.b!).send({ plan: { after: WINKEL, unitIndex: 42 } }).expect(422);
+    expect(bad.body.errors[0]).toMatch(/nicht im Plan/);
+    await request(app).post('/api/unit-patterns/from-plan').set(H.b!).send({}).expect(400);
+  });
+});
