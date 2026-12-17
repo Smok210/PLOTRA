@@ -21,18 +21,21 @@ export function variantName(name: string | undefined | null): string {
   return out;
 }
 
+/** Kennwerte einer Variante: Statistik und (Dok. 129 S3) Solar aus dem Modell */
+export type VariantStats = ScenarioStatistics & { solar?: { kwp: number; mwh: number | null } };
+
 /** Kennzahl der Vergleichstabelle */
 export interface VariantMetric {
   key: string;
   /** englischer Quelltext (wird mit t() übersetzt) */
   label: string;
-  group: 'areas' | 'ratios' | 'units' | 'parking';
+  group: 'areas' | 'ratios' | 'units' | 'parking' | 'energy';
   decimals: number;
   /** Anteil an den Wohnungen (Wohnungsmix): Abweichung in Prozentpunkten statt relativ */
   share?: boolean;
   /** Einrückung unter der vorigen Zeile */
   indent?: boolean;
-  value: (s: ScenarioStatistics) => number | undefined;
+  value: (s: VariantStats) => number | undefined;
 }
 
 const unitShare = (s: ScenarioStatistics, type: string) => {
@@ -62,7 +65,10 @@ export const VARIANT_METRICS: VariantMetric[] = [
     decimals: 0,
     indent: true,
     value: (s) => (s.quantities.requiredParkingSpots ? Math.round(s.quantities.numberOfParkingSpots) - s.quantities.requiredParkingSpots : undefined)
-  }
+  },
+  // Solar (Dok. 129 S3): Leistung und Ertrag der Belegung je Variante (Ertrag ohne Verschattung, damit alle gleich rechnen)
+  { key: 'SOLAR_KWP', label: 'PV output [kWp]', group: 'energy', decimals: 0, value: (s) => s.solar?.kwp },
+  { key: 'SOLAR_MWH', label: 'PV yield [MWh/year]', group: 'energy', decimals: 1, value: (s) => s.solar?.mwh ?? undefined }
 ];
 
 export type Deviation = 'ref' | 'same' | 'up' | 'down' | 'none';
@@ -99,7 +105,7 @@ function deviation(metric: VariantMetric, value: number | undefined, ref: number
  * Vergleichstabelle: eine Zeile je Kennzahl, eine Zelle je Variante, Abweichung zur Referenzvariante.
  * Zeilen ohne Wert in allen Varianten (z. B. Stellplatz-Soll ohne Generator) fallen weg.
  */
-export function compareVariants(columns: { id: string; stats: ScenarioStatistics }[], referenceId: string | null, metrics = VARIANT_METRICS): CompareRow[] {
+export function compareVariants(columns: { id: string; stats: VariantStats }[], referenceId: string | null, metrics = VARIANT_METRICS): CompareRow[] {
   const ref = columns.find((c) => c.id === referenceId) ?? columns[0];
   const rows: CompareRow[] = [];
   for (const metric of metrics) {

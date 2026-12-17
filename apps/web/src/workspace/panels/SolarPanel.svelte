@@ -1,14 +1,19 @@
 <script lang="ts">
   // Solar (Dok. 129 §3–5): ohne Eingabe – Dachflächen, Belegung und Leistung aus dem Modell, Solarpflicht des Landes; Stufe 2:
   // Ertrag aus PVGIS mit Verschattung (Höhenraster wie die Sonnenstudie), Dachflächen in 3D gefärbt, Klick schaltet sie.
-  // Einzige Einstellung ist die Belegung; die Annahmen stehen eingeklappt. Erlös und Förderung folgen in Stufe 3.
+  // Einzige Einstellung ist die Belegung; die Annahmen stehen eingeklappt. Stufe 3: Erlös, Investition, Amortisation und Förderung
+  // (Sätze mit Stand aus solarTariffs.ts), Stromnutzung und €/kWp unter den Annahmen.
   import { onDestroy } from 'svelte';
   import PanelHeader from './PanelHeader.svelte';
   import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
   import Disclosure from '../../components/ui/Disclosure.svelte';
   import Button from '../../components/ui/Button.svelte';
+  import NumberStepper from '../../components/ui/NumberStepper.svelte';
+  import Icon from '../../components/ui/Icon.svelte';
+  import { solarEconomics, type SolarUse } from '../../lib/workspace/solarEconomics';
+  import { SOLAR_TARIFFS, costPerKwp } from '../../lib/workspace/solarTariffs';
   import { getWorkspace } from '../../lib/workspace/context';
-  import { setSolarSettings, solarFor, solarLand, solarSettingsOf, solarSettingsStore, SOLAR_SETTINGS_DEFAULT } from '../../lib/workspace/solarSettings';
+  import { setSolarSettings, solarFor, solarLand, solarSettingsOf, solarUseOf, solarSettingsStore, SOLAR_SETTINGS_DEFAULT } from '../../lib/workspace/solarSettings';
   import { FLAT_COVER, type SolarCoverage, type SolarRacking } from '../../lib/workspace/solar';
   import { solarState } from '../../lib/workspace/solarState.svelte';
   import { BEAM_SHARE, YIELD_SCALE } from '../../lib/workspace/solarYield';
@@ -51,8 +56,15 @@
   onDestroy(() => (solarState.view = null));
   const law = $derived(calc.law);
   const buildings = $derived(ws.objects.filter((o) => o.type === 'building' && o.properties?.isVisible !== false));
-  const changed = $derived(settings.racking !== SOLAR_SETTINGS_DEFAULT.racking || settings.margin !== SOLAR_SETTINGS_DEFAULT.margin || settings.kwpPerM2 !== SOLAR_SETTINGS_DEFAULT.kwpPerM2);
-  const resetAssumptions = () => set({ racking: SOLAR_SETTINGS_DEFAULT.racking, margin: SOLAR_SETTINGS_DEFAULT.margin, kwpPerM2: SOLAR_SETTINGS_DEFAULT.kwpPerM2 });
+  const changed = $derived(
+    settings.racking !== SOLAR_SETTINGS_DEFAULT.racking ||
+      settings.margin !== SOLAR_SETTINGS_DEFAULT.margin ||
+      settings.kwpPerM2 !== SOLAR_SETTINGS_DEFAULT.kwpPerM2 ||
+      (settings.use ?? 'auto') !== 'auto' ||
+      (settings.costPerKwp ?? null) !== null
+  );
+  const resetAssumptions = () =>
+    set({ racking: SOLAR_SETTINGS_DEFAULT.racking, margin: SOLAR_SETTINGS_DEFAULT.margin, kwpPerM2: SOLAR_SETTINGS_DEFAULT.kwpPerM2, use: 'auto', costPerKwp: null });
   /** Verschattungsverlust der Belegung (Anteil am Ertrag) */
   const shadeLoss = $derived.by(() => {
     const sh = solarState.shade;
@@ -87,6 +99,13 @@
               ? t('{law}: the obligation does not apply to these buildings.', { law: law.law })
               : ''
   );
+  // Wirtschaftlichkeit (Stufe 3)
+  const use = $derived(solarUseOf(ws.objects, settings));
+  const econ = $derived(withYield ? solarEconomics(r, { mode: use, costPerKwp: settings.costPerKwp, fmt: formatNumber }) : null);
+  /** mittlere Investition je kWp nach Anlagengrößen (Vorgabe, wenn keine eigene) */
+  const autoCost = $derived(r.kwp ? Math.round(r.perBuilding.reduce((s, p) => s + p.kwp * costPerKwp(p.kwp), 0) / r.kwp / 10) * 10 : costPerKwp(30));
+  const eur = (v: number) => `${formatNumber(Math.round(v / 100) * 100, 0)} €`;
+  let fundingOpen = $state(false);
   const missing = $derived(r.duty && !r.duty.ok ? Math.max(0, r.duty.required - r.duty.achieved) : 0);
   const reachable = $derived(!!r.duty && r.duty.possible + 0.5 >= r.duty.required);
 </script>
@@ -138,6 +157,30 @@
     {/if}
   </dl>
   {#if excludedCount}<Button variant="ghost" size="small" onclick={() => set({ excluded: [] })}>{t('Switch all on')}</Button>{/if}
+  {#if econ}
+    <dl class="kv sec" data-testid="solar-economics">
+      <dt>{t('Revenue')}</dt><dd class="hk-num">{eur(econ.revenue)}/{t('year')}</dd>
+      <dt>{t('Investment')}</dt><dd class="hk-num">{eur(econ.investment)}</dd>
+      <dt>{t('Payback')}</dt><dd class="hk-num">{econ.payback === null ? '–' : t('{n} years', { n: formatNumber(econ.payback, 0) })}</dd>
+      <dt>{t('Funding')}</dt>
+      <dd>
+        <button class="link" type="button" aria-expanded={fundingOpen} onclick={() => (fundingOpen = !fundingOpen)}>
+          {use === 'tenant' ? t('Tenant electricity, KfW 270') : t('EEG tariff, KfW 270')}
+          <Icon name={fundingOpen ? 'chevron-up' : 'chevron-down'} size={12} />
+        </button>
+      </dd>
+    </dl>
+    {#if fundingOpen}
+      <ul class="funding">
+        {#each SOLAR_TARIFFS.programs as p (p.name)}
+          <li><a href={p.url} target="_blank" rel="noopener noreferrer">{p.name}</a> <span class="muted">{t(p.note)}</span></li>
+        {/each}
+        <li class="muted">{t(SOLAR_TARIFFS.next)}</li>
+        <li class="muted">{econ.lines.map((l) => t(l.text, l.params)).join(' ')}</li>
+      </ul>
+    {/if}
+    <p class="muted fine stand">{t('As of {date}', { date: SOLAR_TARIFFS.stand })}</p>
+  {/if}
   <div class="legend">
     <span class="bar" style:background={legend}></span>
     <span class="muted hk-num">kWh/kWp · {formatNumber(YIELD_SCALE[0], 0)} … {formatNumber(YIELD_SCALE[1], 0)}</span>
@@ -166,6 +209,20 @@
           ]}
           onchange={(v) => set({ racking: v })}
         />
+        <SegmentedControl
+          label={t('Electricity use')}
+          value={use}
+          stretch
+          options={[
+            { value: 'tenant' as SolarUse, label: t('Tenant electricity') },
+            { value: 'feed-in' as SolarUse, label: t('Feed-in') }
+          ]}
+          onchange={(v) => set({ use: v })}
+        />
+        <div class="cost">
+          <span>{t('Investment')} €/kWp</span>
+          <NumberStepper size="sm" value={settings.costPerKwp ?? autoCost} min={400} max={3000} step={50} label={t('Investment per kWp')} onchange={(v) => set({ costPerKwp: v })} />
+        </div>
         <dl class="kv">
           <dt>{t('Module coverage flat roof')}</dt><dd class="hk-num">{pct(FLAT_COVER[settings.racking])}</dd>
           <dt>{t('Edge distance')}</dt><dd class="hk-num">{formatNumber(settings.margin, 2)} m</dd>
@@ -263,6 +320,44 @@
   }
   .duty.bad .duty-title {
     color: var(--ui-warn-text);
+  }
+  .link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--tinte);
+    font: inherit;
+    cursor: pointer;
+    text-align: right;
+    white-space: nowrap;
+  }
+  .link:hover {
+    text-decoration: underline;
+  }
+  .funding {
+    margin: 8px 0 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: 6px;
+    font-size: var(--ui-fs-1);
+    line-height: var(--p-zeile-klein);
+  }
+  .funding a {
+    color: var(--tinte);
+    font-weight: var(--p-gewicht-betont);
+  }
+  .stand {
+    margin-top: 8px;
+  }
+  .cost {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
   }
   .kv {
     display: grid;

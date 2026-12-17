@@ -3,9 +3,10 @@
 import { get } from 'svelte/store';
 import { persisted } from '../stores/ui';
 import { detailedPlans } from './detailedPlans.svelte';
-import { SOLAR_DEFAULTS, solarOf, type RoofFace, type SolarCoverage, type SolarRacking, type SolarResult } from './solar';
+import { SOLAR_DEFAULTS, isResidential, solarOf, type RoofFace, type SolarCoverage, type SolarRacking, type SolarResult } from './solar';
 import { solarDutyOf, solarLawOf, type SolarLaw } from './solarLaw';
-import type { PlotraObject } from '../types';
+import type { BuildingObject, PlotraObject } from '../types';
+import type { SolarUse } from './solarEconomics';
 
 export interface SolarSettings {
   coverage: SolarCoverage;
@@ -14,6 +15,10 @@ export interface SolarSettings {
   kwpPerM2: number;
   /** in 3D ausgeschaltete Dachflächen (RoofFace.id, Stufe 2) */
   excluded: string[];
+  /** Stromnutzung (Stufe 3): Vorgabe nach Nutzung (Wohnen = Mieterstrom) */
+  use: 'auto' | SolarUse;
+  /** eigene Investition je kWp (null: nach Anlagengröße) */
+  costPerKwp: number | null;
 }
 
 export const SOLAR_SETTINGS_DEFAULT: SolarSettings = {
@@ -21,7 +26,9 @@ export const SOLAR_SETTINGS_DEFAULT: SolarSettings = {
   racking: SOLAR_DEFAULTS.racking,
   margin: SOLAR_DEFAULTS.margin,
   kwpPerM2: SOLAR_DEFAULTS.kwpPerM2,
-  excluded: []
+  excluded: [],
+  use: 'auto',
+  costPerKwp: null
 };
 
 export const solarSettingsStore = persisted<Record<string, Partial<SolarSettings>>>('solarSettings', {});
@@ -51,8 +58,14 @@ export function solarFor(objects: readonly PlotraObject[], s: SolarSettings, lan
   const duty = solarDutyOf(land);
   // „Pflicht“ ohne Pflicht im Land: wie „Sinnvoll“
   const coverage = s.coverage === 'duty' && !duty ? 'sensible' : s.coverage;
-  const { excluded, ...rest } = s;
+  const { excluded, use: _use, costPerKwp: _cost, ...rest } = s;
   return { result: solarOf(objects, { ...rest, coverage, excluded: new Set(excluded), ...(kwhOf ? { kwhOf } : {}) }, duty), law };
+}
+
+/** Stromnutzung: eigene Wahl, sonst Mieterstrom, sobald ein Gebäude Wohnungen hat */
+export function solarUseOf(objects: readonly PlotraObject[], s: SolarSettings): SolarUse {
+  if (s.use !== 'auto') return s.use;
+  return objects.some((o) => o.type === 'building' && o.properties?.isVisible !== false && isResidential(o as BuildingObject)) ? 'tenant' : 'feed-in';
 }
 
 /** eine Fläche in 3D ein- oder ausschalten */

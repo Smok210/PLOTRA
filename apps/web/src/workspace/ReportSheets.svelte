@@ -56,6 +56,11 @@
   import FacadeElevationBody from './FacadeElevationBody.svelte';
   import HighRiseBody from './HighRiseBody.svelte';
   import SunStudyBody from './SunStudyBody.svelte';
+  import SolarReportBody from './SolarReportBody.svelte';
+  import { solarFor, solarLand, solarSettingsOf, solarSettingsStore, solarUseOf } from '../lib/workspace/solarSettings';
+  import { solarState } from '../lib/workspace/solarState.svelte';
+  import { solarEconomics, monthlyYield } from '../lib/workspace/solarEconomics';
+  import { BEAM_SHARE } from '../lib/workspace/solarYield';
   import { createSunStudy, type SunStudy } from '../lib/scene/sunStudyCapture';
   import { scenarioPrisms } from '../lib/scene/scenarioPrisms';
   import type { Prism } from '../lib/scene/sunAnalysis';
@@ -332,7 +337,7 @@
   // Standortsteckbrief (Mockup Dok. 59); der Steckbrief bleibt als abwählbare Seite erhalten und ist ohne Planblätter gewählt.
   type MapSheetKey = `map-${string}`;
   type SuitKey = 'suitability' | 'suit-location' | 'suit-risks' | 'suit-annex' | 'suit-annex-market' | 'suit-annex-sources';
-  type SheetKey = 'cover' | 'site' | 'location' | MapSheetKey | SuitKey | 'areas' | 'setbacks' | 'view' | 'sun' | 'sun-maps' | 'plans' | 'facade' | `facade-${string}` | 'highrise' | 'env' | 'density' | 'bplan' | 'bplan-neighbours' | 'bplan-concerns';
+  type SheetKey = 'cover' | 'site' | 'location' | MapSheetKey | SuitKey | 'areas' | 'setbacks' | 'view' | 'sun' | 'sun-maps' | 'plans' | 'facade' | `facade-${string}` | 'highrise' | 'env' | 'density' | 'bplan' | 'bplan-neighbours' | 'bplan-concerns' | 'solar';
   /** `parent`: Folgeblatt ohne eigenen Schalter (gewählt mit dem Blatt `parent`) */
   type SheetDef = { key: SheetKey; icon: string; title: string; available: boolean; map?: ReportSheet; parent?: SheetKey };
   const isMapKey = (k: SheetKey): k is MapSheetKey => k.startsWith('map-');
@@ -543,6 +548,43 @@
     for (const b of BAUNVO_17) m.set(b[field], [...(m.get(b[field]) ?? []), b.id]);
     return [...m].map(([v, ids]) => ({ v, label: `${ids.join(' · ')} ${formatNumber(v, 1)}` }));
   }
+  // ---- Solar (Dok. 129 S3) ---------------------------------------------------------------------------------------------------
+  const solarSet = $derived(solarSettingsOf($solarSettingsStore, ws.evaluationId));
+  const solarFaces = $derived(open ? solarFor(ws.objects, solarSet, solarLand()).result.faces : []);
+  // Erträge und Verschattung wie im Reiter (geteilter Zustand; nur neue Ausrichtungen fragen PVGIS)
+  $effect(() => {
+    if (open && solarFaces.length) void solarState.ensureYields(ws.projectId, solarFaces, solarSet.racking);
+  });
+  $effect(() => {
+    if (!open || !solarFaces.length) return;
+    const objs = ws.objects;
+    const ctx = ws.showContext ? contextBuildings : null;
+    const [lon, la] = ws.referencePoint;
+    solarState.scheduleShade([objs, ctx, solarFaces.length], solarFaces, () => [
+      ...scenarioPrisms(objs),
+      ...(ctx ?? []).map((b) => ({ polygon: b.polygon, height: b.height, scenario: false }))
+    ], la, lon);
+  });
+  const solarCalc = $derived(open ? solarFor(ws.objects, solarSet, solarLand(), solarState.kwhOf(solarSet.racking, ws.referencePoint[1])) : null);
+  const solarEcon = $derived(solarCalc ? solarEconomics(solarCalc.result, { mode: solarUseOf(ws.objects, solarSet), costPerKwp: solarSet.costPerKwp, fmt: formatNumber }) : null);
+  const solarMonthly = $derived(solarCalc ? monthlyYield(solarCalc.result, solarState.yields, solarSet.racking) : null);
+  const solarShadeLoss = $derived.by(() => {
+    const sh = solarState.shade;
+    const r = solarCalc?.result;
+    if (!sh || !r?.kwp) return null;
+    return r.used.reduce((s, u) => s + u.kwp * BEAM_SHARE * (1 - (sh.get(u.face.id) ?? 1)), 0) / r.kwp;
+  });
+  const solarHead = $derived.by(() => {
+    const r = solarCalc?.result;
+    if (!r?.kwp) return '';
+    const mwh = r.kwhYear === null ? '' : t(', {n} MWh per year', { n: formatNumber(r.kwhYear / 1000, r.kwhYear < 100_000 ? 1 : 0) });
+    const pay = solarEcon?.payback ? t(', pays back in about {n} years', { n: formatNumber(solarEcon.payback, 0) }) : '';
+    return `${formatNumber(Math.round(r.kwp), 0)} kWp${mwh}${pay}`;
+  });
+  const solarLabel = (id: string) => {
+    const b = ws.objects.find((o) => o.id === id);
+    return b ? objectLabel(b as BuildingObject) : '';
+  };
   const SHEETS = $derived<SheetDef[]>([
     { key: 'cover', icon: 'file', title: t('Cover page'), available: true },
     { key: 'site', icon: 'potential', title: t('Site potential'), available: true },
@@ -562,6 +604,8 @@
     { key: 'sun', icon: 'sun', title: t('Sun study'), available: Q.numberOfBuildings > 0 },
     // zwei Blätter (Nutzer 03.12.2026): Schattenstände groß auf Blatt 1, Sonnenstunden, VSC und Bewertung auf dem Folgeblatt
     { key: 'sun-maps', icon: 'sun', title: t('Sunlight hours and sky component'), available: Q.numberOfBuildings > 0, parent: 'sun' },
+    // Solar (Dok. 129 S3): Leistung, Ertrag je Monat, Pflicht, Wirtschaftlichkeit und Förderung
+    { key: 'solar', icon: 'solar', title: t('Solar'), available: (solarCalc?.result.kwp ?? 0) > 0 },
     { key: 'plans', icon: 'step-plans', title: t('Floor plan'), available: !!fp },
     // Fassade (Dok. 76 §12): ein Schalter für die Ansichten aller Gebäude und das Blatt „Fenster und Belichtung“
     ...facadeList.map((fr, i): SheetDef => ({ key: facadeKey(fr, i), icon: 'building', title: i ? `${t('Facade elevations')} · ${objectLabel(fr.building)}` : t('Facade elevations'), available: true, ...(i ? { parent: 'facade' as SheetKey } : {}) })),
@@ -1122,7 +1166,7 @@
             {:else}
             <!-- Blätter sind Papier: auch im dunklen Modus hell, ebenso im Druck (data-theme wandert mit der Kopie) -->
             <article class="page" data-theme="light" aria-label={pg.title}>
-              {#if isSuit(pg.key)}{@render suitHead(pg.key)}{:else if pg.key === 'density'}{@render statementHead(pg.key, t('Density and open space'), densHead)}{:else if pg.key === 'bplan'}{@render statementHead(pg.key, t('Decision paper'), bpHead)}{:else if pg.key === 'bplan-neighbours'}{@render statementHead(pg.key, t('Decision paper · neighbourhood'), bpNbHead)}{:else if pg.key === 'bplan-concerns'}{@render statementHead(pg.key, t('Decision paper · public concerns'), bpCnHead)}{:else if pg.key === 'setbacks'}{@render statementHead(pg.key, t('Setback areas'), sbHead)}{:else if pg.key === 'highrise'}{@render statementHead(pg.key, t('High-rise'), highRiseHead)}{:else if pg.key === 'sun'}{@render statementHead(pg.key, t('Sun study'), studyHeadline(study?.rating ?? null, study?.figures ?? null))}{:else if pg.key === 'sun-maps'}{@render pageHead(pg.key, `${t('Sun study')} · ${t('Sunlight hours and sky component')}`)}{:else if facadeOf(pg.key)}{@render pageHead(pg.key, `${t('Facade elevations')} · ${objectLabel(facadeOf(pg.key)!.building)}`)}{:else}{@render pageHead(pg.key, pg.title)}{/if}
+              {#if isSuit(pg.key)}{@render suitHead(pg.key)}{:else if pg.key === 'density'}{@render statementHead(pg.key, t('Density and open space'), densHead)}{:else if pg.key === 'bplan'}{@render statementHead(pg.key, t('Decision paper'), bpHead)}{:else if pg.key === 'bplan-neighbours'}{@render statementHead(pg.key, t('Decision paper · neighbourhood'), bpNbHead)}{:else if pg.key === 'bplan-concerns'}{@render statementHead(pg.key, t('Decision paper · public concerns'), bpCnHead)}{:else if pg.key === 'setbacks'}{@render statementHead(pg.key, t('Setback areas'), sbHead)}{:else if pg.key === 'highrise'}{@render statementHead(pg.key, t('High-rise'), highRiseHead)}{:else if pg.key === 'sun'}{@render statementHead(pg.key, t('Sun study'), studyHeadline(study?.rating ?? null, study?.figures ?? null))}{:else if pg.key === 'solar'}{@render statementHead(pg.key, t('Solar'), solarHead)}{:else if pg.key === 'sun-maps'}{@render pageHead(pg.key, `${t('Sun study')} · ${t('Sunlight hours and sky component')}`)}{:else if facadeOf(pg.key)}{@render pageHead(pg.key, `${t('Facade elevations')} · ${objectLabel(facadeOf(pg.key)!.building)}`)}{:else}{@render pageHead(pg.key, pg.title)}{/if}
 
               {#if pg.key === 'site'}
                 <div class="p-body site">
@@ -1731,6 +1775,8 @@
                 <FacadeElevationBody fr={facadeOf(pg.key)!} format={$format} idPrefix={pg.key} law={facadeLaw} />
               {:else if pg.key === 'sun' || pg.key === 'sun-maps'}
                 <SunStudyBody part={pg.key === 'sun' ? 'shadows' : 'maps'} {study} progress={studyProgress} failed={studyFailed} settings={$studySettings} onsettings={(s) => studySettings.set(s)} onrerun={() => void makeStudy()} />
+              {:else if pg.key === 'solar' && solarCalc}
+                <SolarReportBody result={solarCalc.result} law={solarCalc.law} econ={solarEcon} monthly={solarMonthly} approx={solarState.approx} shadeLoss={solarShadeLoss} labelOf={solarLabel} land={solarLand()} />
               {:else if pg.key === 'highrise'}
                 <HighRiseBody list={highRiseList} law={highRiseLaw} plan={highRisePlan} />
               {:else if pg.key === 'env' && envBuilding}
