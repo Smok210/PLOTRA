@@ -62,7 +62,25 @@ export const BEISPIEL_TAGS = TAGS;
 
 /** Türen (Rohbau): vorher alle Standard, nachher Badtür schmal (Nutzer: Zwang aus Platzmangel) */
 export const BEISPIEL_TUEREN_VORHER = [{ a: 'd', b: 'b', widthMm: 885 }, { a: 'd', b: 'a', widthMm: 885 }, { a: 'd', b: 'z1', widthMm: 885 }, { a: 'd', b: 's', widthMm: 885 }, { a: 'd', b: 'k+e+w', widthMm: 885 }];
-export const BEISPIEL_TUEREN_NACHHER = [{ a: 'd', b: 'b', widthMm: 760 }, { a: 'd', b: 'a', widthMm: 885 }, { a: 'd', b: 'z1', widthMm: 885 }, { a: 'd', b: 's', widthMm: 885 }, { a: 'd', b: 'k+e+w', widthMm: 885 }];
+export const BEISPIEL_TUEREN_NACHHER = [
+  // Badtür schmal in der Nische (Zwang aus Platzmangel), Zimmer- und Schlafzimmertür am linken Raumende, Wohnküchentür am Flurende
+  { a: 'd', b: 'b', widthMm: 760, at: { x: 1000, y: 9000 } },
+  { a: 'd', b: 'a', widthMm: 885, at: { x: 8000, y: 7625 } },
+  { a: 'd', b: 'z1', widthMm: 885, at: { x: 2500, y: 8375 } },
+  { a: 'd', b: 's', widthMm: 885, at: { x: 6000, y: 8375 } },
+  { a: 'd', b: 'k+e+w', widthMm: 885, at: { x: 7500, y: 6875 } },
+];
+
+/** Nachher mit Türen und Möbeln (Ebenen 4 und 5): Esstisch in der Ecke am Flurende, Waschmaschine im Abstellraum, Garderobe am Eingang */
+export const BEISPIEL_NACHHER_VOLL: PlanSketch = {
+  ...BEISPIEL_NACHHER,
+  doors: BEISPIEL_TUEREN_NACHHER,
+  furniture: [
+    { kind: 'dining', tag: 'k+e+w', rect: { x0: 7600, y0: 4600, x1: 9600, y1: 6600 } },
+    { kind: 'washingMachine', tag: 'a', rect: { x0: 9150, y0: 7000, x1: 9750, y1: 7600 } },
+    { kind: 'garderobe', tag: 'd', rect: { x0: 100, y0: 8400, x1: 1800, y1: 8900 } },
+  ],
+};
 
 /** Feld des Beispiels für den Prüfstand (Eingang W am Treppenhaus, Schacht im Kern westlich am Bad – außerhalb der Wohnung wie im Bild –, Nachbar O und in der Kerbe) */
 export function beispielSpec(dW = 0, dD = 0): Spec {

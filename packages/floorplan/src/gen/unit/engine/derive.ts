@@ -928,6 +928,7 @@ export function toDerivation(c: Cand, vals: readonly number[], cost: number, ter
     tree,
     cuts,
     intents: p.contract.intents.map((i) => ({ ...i })),
+    ...(p.furniture?.length ? { furniture: p.furniture.map((x) => ({ ...x })) } : {}),
     cost,
     costTerms: terms,
     repair: c.repair.movedL1 > 0 || c.repair.nodes > 0 ? { movedL1: c.repair.movedL1, nodes: c.repair.nodes } : null,

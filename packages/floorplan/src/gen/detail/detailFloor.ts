@@ -293,7 +293,7 @@ export function detailFloor(asm: FloorAssembly, cert: LibraryCertification, P: P
     u.openings = openings;
     u.entranceDoorId = doors.find((d) => d.kind === 'entrance')?.id ?? '';
     const ownShaftRects = asm.shaftPlan.shafts.filter((s) => u.shaftIds.includes(s.id)).map((s) => s.rect);
-    u.probes = runDetailProbes(u, P, ownShaftRects);
+    u.probes = runDetailProbes(u, P, ownShaftRects, p.derivation.furniture ?? []);
     raiseKitchenSills(u);
     // D1 (Fixer round 1): HWR label, doorless / narrow storage rooms as niches (after doors and probes)
     const st = classifyStorage(u, ownShaftRects, P, options);

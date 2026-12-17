@@ -1806,6 +1806,23 @@ export interface DoorIntent {
   a: string;                          // tag
   b: string | 'EXT' | 'SHAFT';
   kind: 'door' | 'open' | 'entrance' | 'adjShaft';
+  /** Muster aus Plan (Dok. 131 Ebene 4): Lage der Tür auf der gemeinsamen Wand, bezogen auf den Wohnungseingang; ohne: Heuristik */
+  pos?: DoorPos;
+  /** Muster aus Plan, Ausweg (Dok. 131 §3a): schmale Tür erlaubt, nur im Standardmodus und nur, wenn die Regelbreite auf dem Wandstück keinen Platz hat */
+  width?: 'schmal';
+}
+
+export type DoorPos = 'nahEingang' | 'fernEingang' | 'mitte';
+
+/**
+ * Muster aus Plan (Dok. 131 Ebene 5): gemerkter Ort eines Möbels, ohne Koordinaten – das Möbel steht im Raum `tag` so nah wie
+ * möglich an der Grenze zum Raum `near` (Raumtag) bzw. am Wohnungseingang ('EINGANG'). Ziel, keine Pflicht: Die Probe nimmt
+ * die nächste freie Lage dazu; die Waschmaschine legt den Raum fest und wird in allen Modi geprüft.
+ */
+export interface PatternFurniture {
+  tag: string;
+  kind: 'dining' | 'sofa' | 'bed' | 'kitchenRun' | 'garderobe' | 'washingMachine';
+  near: string;
 }
 
 export type PatternFamily =
@@ -1834,6 +1851,8 @@ export interface UnitPattern {
   mining?: PatternMiningInfo;
   /** RFC 017: the pattern sets a FREISITZ leaf (loggia inside the outline); library filter of the option „Freisitz“ */
   freisitz?: 'loggia';
+  /** Muster aus Plan (Dok. 131 Ebene 5): gemerkte Möbelorte */
+  furniture?: PatternFurniture[];
 }
 
 /** Review status of a data-mined pattern (RFC 012): 'kandidat' = unreviewed (preview option only),
@@ -1957,6 +1976,8 @@ export interface UnitDerivation {
   tree: GuillotineTree;
   cuts: CutVar[];
   intents: DoorIntent[];
+  /** Muster aus Plan: gemerkte Möbelorte des Musters (Dok. 131 Ebene 5) */
+  furniture?: PatternFurniture[];
   cost: number;
   costTerms: CostTerms;
   repair: { movedL1: Mm; nodes: number } | null;

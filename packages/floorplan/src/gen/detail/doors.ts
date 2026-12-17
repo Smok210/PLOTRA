@@ -154,6 +154,16 @@ function doorCentre(seg: Segment, rough: Mm, reveal: Mm, ref: Vec2 | null): { c:
   return { c, hinge: nearLo === aIsLo ? 'a' : 'b', tight: false };
 }
 
+/** Lichte Breite der schmalen Innentür (Rohbau 0,76 m nach DIN 18100), nur als Ausweg eines Musters aus Plan */
+export const NARROW_DOOR_CLEAR_MM = 675;
+
+/** Ende des Wandstücks, das weiter vom Punkt `p` entfernt liegt */
+function farEnd(seg: Segment, p: Vec2): Vec2 {
+  const da = Math.hypot(seg.a.x - p.x, seg.a.y - p.y);
+  const db = Math.hypot(seg.b.x - p.x, seg.b.y - p.y);
+  return da >= db ? seg.a : seg.b;
+}
+
 function centroid(r: Room): Vec2 {
   let a = 0;
   let x = 0;
@@ -378,17 +388,22 @@ export function placeDoors(
       });
       continue;
     }
-    const rough = roughDoorWidth(interiorClear);
+    // Muster aus Plan, Ausweg (Dok. 131 §3a): schmale Tür nur, wenn die Regeltür auf dem Wandstück keinen Platz hat
+    const narrow = it.width === 'schmal' && u.mode === 'standard' && segLen(seg) < roughDoorWidth(interiorClear) + 2 * reveal;
+    const clear = narrow ? NARROW_DOOR_CLEAR_MM : interiorClear;
+    const rough = roughDoorWidth(clear);
     // Fixer round 2 (D4): the second door of a closed kitchen goes to the corner of its first door – two doors on the
     // two long walls left no wall for the kitchen run (G1 „geschlossen“, B-07)
     const kitchen = [A, B].find((r) => r.type === 'KUECHE');
     const kDoor = kitchen ? doors.find((d) => d.kind === 'interior' && d.between.includes(kitchen.id)) : undefined;
-    let { c, hinge } = doorCentre(seg, rough, reveal, kDoor ? kDoor.center : ref);
+    // Muster aus Plan (Dok. 131 Ebene 4): gemerkte Lage zum Eingang statt der Heuristik
+    const posRef = it.pos === 'mitte' ? null : it.pos === 'fernEingang' && entryPoint ? farEnd(seg, entryPoint) : it.pos === 'nahEingang' && entryPoint ? entryPoint : undefined;
+    let { c, hinge } = doorCentre(seg, rough, reveal, posRef !== undefined ? posRef : kDoor ? kDoor.center : ref);
     let center = pointOn(seg, c);
     const segOfDoor = seg;
     // keep the Garderobe wall free: a door of the Diele landing in the zone behind the entrance moves to the other end
     const g = garderobe;
-    if (g && (A.id === g.roomId || B.id === g.roomId)) {
+    if (g && posRef === undefined && (A.id === g.roomId || B.id === g.roomId)) {
       const v = g.horiz ? center.x : center.y;
       if (v >= Math.min(g.from, g.to) && v <= Math.max(g.from, g.to)) {
         const alt = doorCentre(seg, rough, reveal, g.horiz ? { x: g.away, y: center.y } : { x: center.x, y: g.away });
@@ -415,7 +430,7 @@ export function placeDoors(
       wallId: wall?.id ?? '',
       between: [A.id, B.id],
       center,
-      clearWidth: interiorClear,
+      clearWidth: clear,
       roughWidth: rough,
       hinge,
       swing,
@@ -425,7 +440,8 @@ export function placeDoors(
     };
     const d = resolveSwing(base, seg, c, rough, reveal, wetFixed ? null : (swingInto === A.id ? B.id : A.id), walls, [A.id, B.id], sectors, wallById, rectsOf);
     doors.push(d);
-    doorSeg.set(d.id, { seg: segOfDoor, rough });
+    // gemerkte Lage (Muster aus Plan): bleibt, auch beim Nachlauf Flurende
+    if (posRef === undefined) doorSeg.set(d.id, { seg: segOfDoor, rough });
     addSector(d);
   }
   // Nutzer 14.11.2026 (EV-FLUR-STICH): Innentüren rücken zum Eingang hin. Läuft ein Flur (oder eine langgestreckte Diele) danach

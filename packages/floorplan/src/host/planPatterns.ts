@@ -16,7 +16,7 @@
  *
  * Rein und deterministisch; keine Koordinaten des Projekts im Muster (nur die Grammatik, Leitplanke P2).
  */
-import type { DoorIntent, GRule, Mm, PatternFamily, Rect, RoomType, SizeSpec, SlotContext, SlotKind, Typology, UnitDerivation, UnitPattern, UnitTypeKey } from '@/model';
+import type { DoorIntent, DoorPos, GRule, Mm, PatternFamily, PatternFurniture, Vec2, Rect, RoomType, SizeSpec, SlotContext, SlotKind, Typology, UnitDerivation, UnitPattern, UnitTypeKey } from '@/model';
 import { GRID_MM } from '@/model';
 import { hashHex } from '@/core';
 import { applyD4Rect, invertT } from '@/geom';
@@ -52,6 +52,10 @@ export interface PlanSketch {
   family?: PatternFamily;
   /** Wohnungseingang: Seite des Feldes, Abschnitt (mm) und Lage der Seite (x bzw. y der Kante, nur für O/N nötig) */
   entry?: { side: 'S' | 'N' | 'W' | 'E'; lo: Mm; hi: Mm; at: Mm };
+  /** Türen des Plans mit Breite und Mitte (Ebene 4) */
+  doors?: SketchDoor[];
+  /** Möbel des Plans (Ebene 5): Art, Raum und Lage */
+  furniture?: { kind: PatternFurniture['kind']; tag: string; rect: Rect }[];
 }
 
 export interface PlanPatternResult {
@@ -314,6 +318,84 @@ function rulesOf(root: PNode, tol: PatternTolerance): GRule[] {
 
 const ROOM_LABEL_DE: Partial<Record<RoomType, string>> = { WOHNKUECHE: 'Wohnküche', WOHNEN: 'Wohnen', SCHLAFEN: 'Schlafen', ZIMMER: 'Zimmer', BAD: 'Bad', WC: 'WC', ABSTELL: 'Abstell', DIELE: 'Diele', FLUR: 'Flur', KUECHE: 'Küche', ESSEN: 'Essen' };
 
+/* ---------------- Türen und Möbel (Dok. 131 Ebenen 4 und 5) ---------------- */
+
+/** Standardbreite einer Innentür (Rohbau, DIN 18100) und Platz neben der Tür an jeder Seite für die Gegenprobe */
+export const STANDARD_DOOR_MM = 885;
+const DOOR_SIDE_MM = 125;
+
+/** Punkt des Wohnungseingangs der Skizze (Mitte des Eingangsabschnitts) */
+function entryPointOf(s: PlanSketch): Vec2 | null {
+  const e = s.entry;
+  if (!e) return null;
+  const mid = (e.lo + e.hi) / 2;
+  return e.side === 'W' ? { x: 0, y: mid } : e.side === 'E' ? { x: e.at, y: mid } : e.side === 'S' ? { x: mid, y: 0 } : { x: mid, y: e.at };
+}
+
+/** längste gemeinsame Kante zweier Rechteckmengen: Lage (fest), Anfang, Ende, waagrecht? */
+function sharedSeg(a: readonly Rect[], b: readonly Rect[]): { line: Mm; lo: Mm; hi: Mm; h: boolean } | null {
+  let best: { line: Mm; lo: Mm; hi: Mm; h: boolean } | null = null;
+  const take = (x: { line: Mm; lo: Mm; hi: Mm; h: boolean }) => {
+    if (x.hi > x.lo && (!best || x.hi - x.lo > best.hi - best.lo)) best = x;
+  };
+  for (const p of a) for (const q of b) {
+    if (p.x1 === q.x0 || q.x1 === p.x0) take({ line: p.x1 === q.x0 ? p.x1 : p.x0, lo: Math.max(p.y0, q.y0), hi: Math.min(p.y1, q.y1), h: false });
+    if (p.y1 === q.y0 || q.y1 === p.y0) take({ line: p.y1 === q.y0 ? p.y1 : p.y0, lo: Math.max(p.x0, q.x0), hi: Math.min(p.x1, q.x1), h: true });
+  }
+  return best;
+}
+
+/**
+ * Lage einer Tür auf der gemeinsamen Wand, bezogen auf den Eingang: im Drittel zum Eingang 'nahEingang', im fernen Drittel
+ * 'fernEingang', sonst 'mitte'. Wände, auf denen die Tür kaum Spiel hat, bekommen keine Lage (die Heuristik findet sie ebenso).
+ */
+function doorPosOf(s: PlanSketch, d: SketchDoor): DoorPos | null {
+  const e = entryPointOf(s);
+  const ra = s.rooms.find((r) => r.tag === d.a);
+  const rb = s.rooms.find((r) => r.tag === d.b);
+  if (!e || !d.at || !ra || !rb) return null;
+  const g = sharedSeg(ra.rects, rb.rects);
+  if (!g || g.hi - g.lo < d.widthMm + 2 * DOOR_SIDE_MM + 500) return null;
+  const pe = g.h ? e.x : e.y;
+  const nearLo = Math.abs(pe - g.lo) <= Math.abs(pe - g.hi);
+  const t = g.h ? d.at.x : d.at.y;
+  const f = (nearLo ? t - g.lo : g.hi - t) / (g.hi - g.lo);
+  return f < 1 / 3 ? 'nahEingang' : f > 2 / 3 ? 'fernEingang' : 'mitte';
+}
+
+/** Türangaben des Vertrags aus den Türen des Plans: Lage zum Eingang und – bei schmaler Tür – der Ausweg „schmal“ */
+function intentsWithDoors(s: PlanSketch): DoorIntent[] {
+  return s.intents.map((i) => {
+    if (i.kind !== 'door') return { ...i };
+    const d = (s.doors ?? []).find((x) => (x.a === i.a && x.b === i.b) || (x.a === i.b && x.b === i.a));
+    if (!d) return { ...i };
+    const pos = doorPosOf(s, d);
+    return { ...i, ...(pos ? { pos } : {}), ...(d.widthMm < STANDARD_DOOR_MM ? { width: 'schmal' as const } : {}) };
+  });
+}
+
+/** Möbelorte: je Möbel der nächste Bezug – Grenze zu einem Nachbarraum oder der Eingang */
+function furnitureOf(s: PlanSketch): PatternFurniture[] {
+  const out: PatternFurniture[] = [];
+  const e = entryPointOf(s);
+  const dist = (r: Rect, p: Vec2) => Math.hypot(Math.max(r.x0 - p.x, 0, p.x - r.x1), Math.max(r.y0 - p.y, 0, p.y - r.y1));
+  for (const f of s.furniture ?? []) {
+    const room = s.rooms.find((r) => r.tag === f.tag);
+    if (!room) continue;
+    let best: { near: string; d: number } | null = e && room.type === 'DIELE' ? { near: 'EINGANG', d: dist(f.rect, e) } : null;
+    for (const nb of s.rooms) {
+      if (nb.tag === f.tag) continue;
+      const g = sharedSeg(room.rects, nb.rects);
+      if (!g) continue;
+      const mid = g.h ? { x: (g.lo + g.hi) / 2, y: g.line } : { x: g.line, y: (g.lo + g.hi) / 2 };
+      const d = dist(f.rect, mid);
+      if (!best || d < best.d - 1) best = { near: nb.tag, d };
+    }
+    if (best && !out.some((x) => x.kind === f.kind && x.tag === f.tag)) out.push({ tag: f.tag, kind: f.kind, near: best.near });
+  }
+  return out;
+}
+
 /**
  * Muster aus einer Skizze. `label_de` ist der Name (mind. 10 Zeichen; ohne: aus Typ und Räumen), `author` geht in die
  * Herkunft. Prüft Schema-nahe Regeln (Autorenprüfung, Bedingung); die Bindung an eine Vorlage und die Ableitung prüft
@@ -366,10 +448,11 @@ export function patternFromSketch(s: PlanSketch, opts: { tolerance?: PatternTole
   const D = m(s.D);
   const requires = `ctx.width >= ${(W - ft.along).toFixed(3)} && ctx.width <= ${(W + ft.along).toFixed(3)} && ctx.depth >= ${(D - ft.across).toFixed(3)} && ctx.depth <= ${(D + ft.across).toFixed(3)}`;
   const tags = [...new Map([...tiled.filter((r): r is { tag: string; type: RoomType; rects: Rect[] } => r.tag !== '' && r.type !== null).map((r) => [r.tag, r.type] as const), ...(s.extraTags ?? []).map((t) => [t.tag, t.type] as const)]).entries()].map(([tag, type]) => ({ tag, type }));
-  const contract: UnitPattern['contract'] = { template: s.unitType, tags, intents: s.intents.map((i) => ({ ...i })) };
+  const contract: UnitPattern['contract'] = { template: s.unitType, tags, intents: intentsWithDoors(s) };
+  const furniture = furnitureOf(s);
   const names = tiled.filter((r) => r.type && FLEX.has(r.type)).map((r) => ROOM_LABEL_DE[r.type as RoomType] ?? r.type);
   const label_de = (opts.label_de?.trim() || `${s.unitType} aus Plan, ${[...new Set(names)].join(', ')}`).slice(0, 120);
-  const body = { rules, contract, requires, unitType: s.unitType, kind: s.slotKind, typology: s.typology };
+  const body = { rules, contract, requires, unitType: s.unitType, kind: s.slotKind, typology: s.typology, furniture };
   const pattern: UnitPattern = {
     id: `${PLAN_PATTERN_PREFIX}${s.unitType}-${hashHex(body).slice(0, 8)}`,
     label_de: label_de.length >= 10 ? label_de : `${label_de} (Plan)`,
@@ -385,6 +468,7 @@ export function patternFromSketch(s: PlanSketch, opts: { tolerance?: PatternTole
     prior: 0.05,
     refs: [],
     source_de: `Muster aus einem bearbeiteten Grundriss (${opts.author ?? 'PLOTRA'})`,
+    ...(furniture.length ? { furniture } : {}),
   };
   const errors = patternErrors(pattern).map((e) => e.replace(`${pattern.id}: `, ''));
   try {
@@ -479,12 +563,12 @@ export interface PlanChange {
 export interface SketchDoor {
   a: string;
   b: string;
+  /** Rohbaubreite */
   widthMm: Mm;
+  /** Mitte der Tür im Feld der Skizze (für die Lage zum Eingang) */
+  at?: Vec2;
 }
 
-/** Standardbreite einer Innentür (Rohbau, DIN 18100) und Platz neben der Tür an jeder Seite für die Gegenprobe */
-export const STANDARD_DOOR_MM = 885;
-const DOOR_SIDE_MM = 125;
 
 const ROOM_NAME_DE: Partial<Record<RoomType, string>> = {
   ...ROOM_LABEL_DE,
