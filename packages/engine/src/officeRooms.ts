@@ -31,6 +31,8 @@ export interface OfficeZoneIn {
   plain?: boolean;
   /** Eckfeld eines geknickten Flügels (officeStructure.ts) */
   corner?: boolean;
+  /** Gemeinschaftsraum in der spitzen Außenecke (Nutzer 17.12.2026) */
+  common?: boolean;
 }
 
 export type OfficeRoomKind = 'single' | 'double' | 'open' | 'meeting' | 'kitchen' | 'copy' | 'wc' | 'kombi' | 'corridor' | 'storage' | 'program' | 'reserve'
@@ -1405,8 +1407,35 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
 
   // Zwickel im Eckfeld (Nutzer 17.12.2026: keine dreieckigen Räume, keine spitzen Winkel): ein kleiner Raum im Eckfeld der Außenecke
   // gehört zum Nachbarraum, mit dem er eine Wand teilt (Eckzimmer als Fünfeck)
+  // spitze Außenecke: ein Gemeinschaftsraum (Nutzer 17.12.2026) – alle Räume im Eckfeld zu einem, Tür am Flur bleibt
+  for (const z of inset) {
+    const zs = zonesIn[(z as { src?: number }).src ?? -1] ?? z;
+    if (!(zs as { common?: boolean }).common && !(z as { common?: boolean }).common) continue;
+    const zq = zs.quad;
+    const inZ = rooms.filter((r) => r.kind !== 'corridor' && pointInRing(centroid(r.ring), zq));
+    if (!inZ.length) continue;
+    const PQ = (q: readonly V[]): [number, number][][] => [q.map((p) => [Math.round(p.x * 1e3) / 1e3, Math.round(p.y * 1e3) / 1e3] as [number, number])];
+    let ring = inZ[0]!.ring;
+    try {
+      for (const r of inZ.slice(1)) {
+        const u = polygonClipping.union(PQ(ring), PQ(r.ring.map((p) => add(p, mul(sub(p, centroid(r.ring)), 0.02 / Math.max(len(sub(p, centroid(r.ring))), 1e-6))))));
+        if (u.length === 1 && u[0]!.length === 1) ring = u[0]![0]!.slice(0, -1).map(([x, y]) => rp({ x, y }));
+      }
+    } catch { /* einzeln lassen */ }
+    const host = inZ.reduce((a, r) => (r.area > a.area ? r : a));
+    for (const r of inZ) if (r !== host) rooms.splice(rooms.indexOf(r), 1);
+    host.ring = dropCollinearRing(ring);
+    host.area = Math.round(inZ.reduce((a, r) => a + r.area, 0) * 1e4) / 1e4;
+    host.kind = 'kombi';
+    host.name = 'Gemeinschaftsraum';
+    host.workplaces = 0;
+    for (let k = furniture.length - 1; k >= 0; k--) if (pointInRing(furniture[k]!.at, host.ring)) furniture.splice(k, 1);
+    // Türen zwischen den vereinigten Räumen entfallen (beide Seiten im Raum)
+    for (let k = doors.length - 1; k >= 0; k--) if (pointInRing(doors[k]!.into, host.ring) && pointInRing(add(doors[k]!.at, sub(doors[k]!.at, doors[k]!.into)), host.ring)) doors.splice(k, 1);
+  }
   for (const z of inset) {
     if (!z.corner || (z.kind !== 'Work' && z.kind !== 'Middle')) continue;
+    if ((z as { common?: boolean }).common || (zonesIn[(z as { src?: number }).src ?? -1] as { common?: boolean } | undefined)?.common) continue;
     const zq = zonesIn[(z as { src?: number }).src ?? -1]?.quad ?? z.quad;
     for (let pass = 0, again = true; again && pass < 4; pass++) { again = false;
     for (let i = rooms.length - 1; i >= 0; i--) {
@@ -1987,7 +2016,7 @@ export function isHochhausMeshes(meshDatas: readonly MeshLike[]): boolean {
   const base = lvl.get(0) ?? Math.min(...lvl.values());
   return Math.max(...lvl.values()) - base > 22 + 1e-6;
 }
-export interface MeshLike { properties: { type: string; unitTypeName?: string; floorIndex: number; unitIndex?: number; blockIndex: number; officeForm?: string; officeAxis?: number; officeCorner?: boolean; useId?: string }; mesh: { positions: number[] } }
+export interface MeshLike { properties: { type: string; unitTypeName?: string; floorIndex: number; unitIndex?: number; blockIndex: number; officeForm?: string; officeAxis?: number; officeCorner?: boolean; cornerCommon?: boolean; useId?: string }; mesh: { positions: number[] } }
 
 /** Zonen und Kerne eines Bürogeschosses aus den Meshes des Gebäudes (Abschnitte `blocks`, sonst alle) */
 export function officeZonesOf(meshDatas: readonly MeshLike[], floor: number, blocks?: readonly number[]): { zones: OfficeZoneIn[]; cores: V[][]; columns: V[][]; sanitary: boolean[]; lifts: number[]; annex: V[][] } {
@@ -2001,7 +2030,7 @@ export function officeZonesOf(meshDatas: readonly MeshLike[], floor: number, blo
     const p = m.properties;
     if (blocks && !blocks.includes(p.blockIndex)) continue;
     if (p.type === 'room' && p.floorIndex === floor && (p.unitTypeName === 'Work' || p.unitTypeName === 'Middle' || p.unitTypeName === 'Corridor') && p.officeForm) {
-      for (const quad of boxQuads(m.mesh.positions)) zones.push({ quad, kind: p.unitTypeName, unit: p.blockIndex * 1000 + (p.unitIndex ?? 0), form: p.officeForm as OfficeForm, ...(p.officeAxis !== undefined ? { axis: p.officeAxis } : {}), ...(p.officeCorner ? { corner: true } : {}) });
+      for (const quad of boxQuads(m.mesh.positions)) zones.push({ quad, kind: p.unitTypeName, unit: p.blockIndex * 1000 + (p.unitIndex ?? 0), form: p.officeForm as OfficeForm, ...(p.officeAxis !== undefined ? { axis: p.officeAxis } : {}), ...(p.officeCorner ? { corner: true } : {}), ...(p.cornerCommon ? { common: true } : {}) });
     } else if (p.type === 'staircase') {
       const qs0 = boxQuads(m.mesh.positions);
       // Eckkern (Nutzer 17.12.2026): zweiter Quader ist der Aufsatz bis an die einspringende Ecke – kein eigener Kern

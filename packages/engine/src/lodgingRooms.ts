@@ -1230,7 +1230,15 @@ function lodgingBlockLayoutsRiegel(meshDatas: readonly LodgingMeshLike[], floor0
   }
   // Möbel außerhalb jedes Raums (Zufallsprüfung 16.12.2026: Küchenzeile eines beschnittenen Gemeinschaftsraums am vereinfachten Hofring):
   // entfernen; dem Gemeinschaftsraum ohne Küchenzeile eine an einer freien Wand
+  // spitze Außenecke am Knick: Gemeinschaftsraum (Nutzer 17.12.2026), Tür am Flur wie jeder Nebenraum
+  const commonQ = meshDatas.filter((m) => m.properties.type === 'room' && m.properties.floorIndex === floor0 && (m.properties as { cornerCommon?: boolean }).cornerCommon).flatMap((m) => boxQuads(m.mesh.positions));
   for (const L of out.values()) {
+    for (const r of L.rooms) {
+      if (r.kind === 'corridor' || !commonQ.some((q) => pointInRing(centroidOf(r.ring), q))) continue;
+      for (let i = L.furniture.length - 1; i >= 0; i--) if (pointInRing(L.furniture[i]!.at, r.ring)) L.furniture.splice(i, 1);
+      r.kind = 'common';
+      r.name = 'Gemeinschaftsraum';
+    }
     for (let i = L.furniture.length - 1; i >= 0; i--) if (!L.rooms.some((r) => pointInRing(L.furniture[i]!.at, r.ring))) L.furniture.splice(i, 1);
     for (const r of L.rooms)
       if (r.kind === 'common' && !L.furniture.some((m) => m.type === 'kuechenzeile' && pointInRing(m.at, r.ring)))
@@ -1906,4 +1914,10 @@ function roomOverlap(Ls: Map<number, OfficeLayout>): number {
       } catch { /* entartete Ringe übergehen */ }
     }
   return t;
+}
+
+function centroidOf(r: readonly V[]): V {
+  let a = 0, cx = 0, cy = 0;
+  for (let i = 0; i < r.length; i++) { const p = r[i]!, q = r[(i + 1) % r.length]!, c = p.x * q.y - q.x * p.y; a += c; cx += (p.x + q.x) * c; cy += (p.y + q.y) * c; }
+  return Math.abs(a) < 1e-9 ? r[0]! : { x: cx / (3 * a), y: cy / (3 * a) };
 }

@@ -727,6 +727,7 @@ function props(p: Partial<MeshProperties> & { type: MeshType; buildingId: string
     ...(p.corridorDir !== undefined ? { corridorDir: round(p.corridorDir, 1) } : {}),
     ...(p.dark ? { dark: true } : {}),
     ...(p.coreAnnex ? { coreAnnex: true } : {}),
+    ...(p.cornerCommon ? { cornerCommon: true } : {}),
   };
 }
 
@@ -2768,6 +2769,7 @@ function restructureOffice(
           ...(u.route >= 0 ? { escapeRoute: u.route } : {}),
           ...(u.noCore ? { noCore: true } : {}),
           ...(z.corner ? { officeCorner: true } : {}),
+          ...(z.common ? { cornerCommon: true } : {}),
         }),
         mesh,
       });
@@ -2841,7 +2843,7 @@ function restructureLodging(
   }
   const div = divideLodging(bands.map((b) => b.seg), spec);
   assignService(div, bands.map((b) => b.seg), bands.map(() => depth), spec);
-  type Mod = { quad: V[]; kind: ModuleKind; dir: number; s: number; dark?: boolean; kite?: V[]; extra?: V[][]; band?: number; last?: boolean; first?: boolean };
+  type Mod = { quad: V[]; kind: ModuleKind; dir: number; s: number; dark?: boolean; kite?: V[]; extra?: V[][]; band?: number; last?: boolean; first?: boolean; common?: boolean };
   const mods: Mod[] = [];
   const dirOf = (i: number, toward: number) => (Math.atan2(F[i]!.n.y * toward, F[i]!.n.x * toward) * 180) / Math.PI;
   // Zimmer am inneren Eckfeld rechtwinklig abschneiden, der Keil gehört zum Eckfeld (Nutzer 17.12.2026: Innenwände rechtwinklig an die
@@ -2880,6 +2882,8 @@ function restructureLodging(
   for (const z of S.zones) {
     if (!z.corner || z.kind !== 'Work') continue;
     const cz = loc(z.seg, z.quad.reduce((a, p) => ({ x: a.x + p.x / z.quad.length, y: a.y + p.y / z.quad.length }), { x: 0, y: 0 }));
+    // spitze Außenecke: eigener Gemeinschaftsraum am Flur (Nutzer 17.12.2026)
+    if (z.common) { mods.push({ quad: z.quad, kind: 'Service', dir: dirOf(z.seg, -Math.sign(cz.y) || 1), s: off[z.seg]! + cz.x, common: true }); continue; }
     // Gastgeber: das Zimmer, das eine Kante mit dem Eckfeld teilt (zwei Ecken gemeinsam) – letztes des Schenkels, sonst erstes danach
     const shares = (m: Mod) => m.quad.filter((p) => z.quad.some((q) => Math.hypot(p.x - q.x, p.y - q.y) < 0.02)).length >= 2;
     const host = mods.find((m) => m.last && m.band !== undefined && bands[m.band]!.i === z.seg && shares(m))
@@ -2930,6 +2934,7 @@ function restructureLodging(
           corridorDir: m.dir,
           ...(m.dark ? { dark: true } : {}),
           ...(m.kite ? { lodgingCorner: true } : {}),
+          ...(m.common ? { cornerCommon: true } : {}),
           lodgingStruct: true,
         }),
         mesh,

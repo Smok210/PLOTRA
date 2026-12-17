@@ -38,6 +38,8 @@ export interface StructureZone {
   axis: number;
   /** Eckfeld eines Knicks */
   corner?: boolean;
+  /** Gemeinschaftsraum in der spitzen Außenecke (Nutzer 17.12.2026: „Gemeinschaftsraum“) */
+  common?: boolean;
   /** Fläche innerhalb der Außenwände (m²) */
   area: number;
 }
@@ -143,6 +145,9 @@ export function ringArea(r: readonly V[]): number {
   return Math.abs(s) / 2;
 }
 
+/** Flurseite des Gemeinschaftsraums in der spitzen Ecke (m): Platz für Tür und Garderobe */
+const TIP_DOOR = 3.6;
+
 export function officeStructure(inp: StructureInput): OfficeStructure | null {
   const cl = inp.centerline;
   const m = cl.length - 1;
@@ -239,6 +244,9 @@ export function officeStructure(inp: StructureInput): OfficeStructure | null {
     const W = { x: a.o.x + a.e.x * G.x + a.n.x * G.y, y: a.o.y + a.e.y * G.x + a.n.y * G.y };
     return (W.x - bb.o.x) * bb.e.x + (W.y - bb.o.y) * bb.e.y;
   };
+  // spitze Außenecke: die Zimmer des ersten Schenkels enden rechtwinklig eine Raumbreite vor der Stelle, an der der Flur die Fassade des
+  // zweiten Schenkels trifft; der Rest bis in die Spitze ist der Gemeinschaftsraum – mit einer ganzen Raumbreite am Flur (Tür)
+  const tipX = (j: number) => XI(j, ycOut(j), (-sgn(j) * w) / 2) - TIP_DOOR;
   const xQ2 = (j: number) => {
     const a = segs[j - 1]!, bb = segs[j]!, y2 = yco(j), x2 = XI(j, y2, ycOut(j));
     const W = { x: a.o.x + a.e.x * x2 + a.n.x * y2, y: a.o.y + a.e.y * x2 + a.n.y * y2 };
@@ -252,6 +260,7 @@ export function officeStructure(inp: StructureInput): OfficeStructure | null {
     const j = i + 1;
     if (b && cc[j]?.pent && part(j, b) === 2) return cc[j]!.xl;
     if (b && j < m && outerFix(j) && outerWork(j, b)) return XI(j, (-sgn(j) * w) / 2, (-sgn(j) * w) / 2);
+    if (b && j < m && outerAcute(j) && outerWork(j, b)) return tipX(j);
     if (!b || !thr[j]) return xe(i, y);
     const s = sgn(j), pt = part(j, b);
     const target = pt === 2 ? (s * w) / 2 : pt === 1 ? yci(j) : (-s * w) / 2 + (inset ? s * inp.outerWall : 0);
@@ -364,7 +373,7 @@ export function officeStructure(inp: StructureInput): OfficeStructure | null {
   const units: StructureUnit[] = [];
   const zones: StructureZone[] = [];
   const coreQuads: StructureCore[] = [];
-  const kites: { quad: V[]; kind: OfficeZoneKind; seg: number; j: number; area: number }[] = [];
+  const kites: { quad: V[]; kind: OfficeZoneKind; seg: number; j: number; area: number; common?: boolean }[] = [];
   const quad = (i: number, x0: number | null, x1: number | null, y0: number, y1: number, b: StructureBand | null = null): V[] => {
     const lo = (y: number) => (x0 === null ? startX(i, y, b) : x0);
     const hi = (y: number) => (x1 === null ? endX(i, y, b) : x1);
@@ -464,7 +473,12 @@ export function officeStructure(inp: StructureInput): OfficeStructure | null {
       add3([Q2, Q3, G], 'Corridor');
     }
     if (outerAcute(j)) {
-      const yo = (-sgn(j) * w) / 2, y2 = yco(j);
+      const yo = (-sgn(j) * w) / 2, y2 = yco(j), y1 = ycOut(j), xt = tipX(j);
+      const tip = [P(i, xt, y1), P(i, XI(j, y1, yo), y1), P(i, XI(j, yo, yo), yo), P(i, xt, yo)].filter((p, k, a) => len(sub(p, a[(k + 1) % a.length]!)) > 1e-3);
+      if (tip.length >= 3) {
+        const yf = yo + sgn(j) * t, inner = [P(i, xt, y1), P(i, XI(j, y1, yo), y1), P(i, XI(j, yf, yo + sgn(j) * t), yf), P(i, xt, yf)];
+        kites.push({ quad: quad4(tip), kind: 'Work', seg: i, j, area: ringArea(inner), common: true });
+      }
       const G = P(i, XI(j, y2, yo), y2), Q2 = P(i, XI(j, y2, ycOut(j)), y2), Fq = P(j, xQ2(j), yo);
       const q = [Q2, G, Fq].filter((p, k) => len(sub(p, [Q2, G, Fq][(k + 1) % 3]!)) > 1e-3);
       if (q.length === 3 && ringArea(q) > 0.3) kites.push({ quad: quad4(q), kind: 'Corridor', seg: i, j, area: ringArea(q) });
@@ -546,7 +560,7 @@ export function officeStructure(inp: StructureInput): OfficeStructure | null {
     const uB = zones.filter((z) => z.seg === q.seg + 1).reduce((a, z) => Math.min(a, z.unit), Infinity);
     const areaOf = (u: number) => zones.filter((z) => z.unit === u).reduce((a, z) => a + z.area, 0);
     const ui = Number.isFinite(uB) && areaOf(uB) < areaOf(uA) ? uB : uA;
-    zones.push({ quad: q.quad, kind: q.kind, seg: q.seg, unit: ui, axis: axisDeg(q.seg), corner: true, area: q.area });
+    zones.push({ quad: q.quad, kind: q.kind, seg: q.seg, unit: ui, axis: axisDeg(q.seg), corner: true, area: q.area, ...(q.common ? { common: true } : {}) });
   }
   for (const c of cores) {
     // Kernbucht bis an die Fassade (Sichtrechteck wie coreVisRect)
