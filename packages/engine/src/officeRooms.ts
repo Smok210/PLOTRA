@@ -965,14 +965,19 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
       }
       // flache Zone (Staffelgeschoss 2,50 m zurück: 2,6 m tief, Nutzer 17.12.2026 Open Space für alle Büros): keine Bank quer zur Fassade –
       // eine Tischreihe an der Fassade, Bewegungsfläche 1,0 m dahinter, ≥ 7 m² je Platz
-      if (!perSide && onFacade && f.D >= DESK_D + 0.1 + MOVE_D + 0.6) {
-        const pitch = Math.max(DESK_W + 0.2, OPEN_M2 / f.D);
+      // Staffel 2,50 m zurück bei 15 m Tiefe (Prüfblatt 17.12.2026: 1,88 m Streifen ohne Tisch, 16 statt ~40 Plätze): grenzt ein Flur
+      // an die Innenkante, reicht die Bewegungsfläche (1,0 m) bis an ihn – Tisch 5 cm vor der Fassade, der Flur bleibt frei
+      const corrBehind = inset.some((zz) => zz.kind === 'Corridor' && pointInRing(at(f, f.L / 2, f.D + 0.3), zz.quad));
+      const backOff = corrBehind && f.D < DESK_D + 0.1 + MOVE_D + 0.6 ? 0.05 : 0.1;
+      if (!perSide && onFacade && f.D >= DESK_D + backOff + MOVE_D + (corrBehind ? -1e-6 : 0.6)) {
+        const pitch = Math.max(DESK_W + 0.2, OPEN_M2 / Math.max(f.D, 2.6));
         const n = Math.floor((f.L - 0.4 + pitch - DESK_W) / pitch + 1e-6);
         const u0 = (f.L - (n * pitch - (pitch - DESK_W))) / 2 + DESK_W / 2;
         for (let i = 0; i < n; i++) {
           const u = u0 + i * pitch;
-          if (![[u - DESK_W / 2, 0.15], [u + DESK_W / 2, 0.15], [u - DESK_W / 2, 0.1 + DESK_D + MOVE_D], [u + DESK_W / 2, 0.1 + DESK_D + MOVE_D]].every(([uu, vv]) => pointInRing(at(f, uu!, vv!), q))) continue;
-          desk(at(f, u, 0.1), degOf(f.ex), ri);
+          const vb = Math.min(backOff + DESK_D + MOVE_D, f.D - 0.01);
+          if (![[u - DESK_W / 2, backOff + 0.05], [u + DESK_W / 2, backOff + 0.05], [u - DESK_W / 2, vb], [u + DESK_W / 2, vb]].every(([uu, vv]) => pointInRing(at(f, uu!, vv!), q))) continue;
+          desk(at(f, u, backOff), degOf(f.ex), ri);
           wp++;
         }
       }
