@@ -127,6 +127,18 @@ describe('UMW-L6 Klassen-Parser und Antworten des UBA-Dienstes', () => {
     for (const x of ['', 'Lden', 'Lden7065', 'foo', 42, null]) expect(parseNoiseClass(x)).toBeNull();
   });
 
+  it('identify-Antwort mit der Klasse im Feld `category` (UBA-Dienst seit Dezember 2026) wird gelesen', () => {
+    const text = JSON.stringify({ results: [
+      { layerId: 5210, layerName: 'LK_BLR_rail_Den', value: 'Lden6569', attributes: { SHAPE: 'Polygon', OBJECTID: '3', category: 'Lden6569', source: 'railwaysInAgglomeration' } },
+      { layerId: 5220, layerName: 'LK_BLR_rail_Night', value: 'Lnight6064', attributes: { SHAPE: 'Polygon', OBJECTID: '7', category: 'Lnight6064', source: 'railwaysInAgglomeration' } },
+      { layerId: 4210, layerName: 'LK_BLR_road_Den', value: 'Lden7074', attributes: { category: 'Lden7074', source: 'roadsInAgglomeration' } },
+    ] });
+    const lv = levelsOfFeatures(parseArcgisIdentify(text));
+    expect(lv.rail?.lden?.db).toBe(69);
+    expect(lv.rail?.lnight?.db).toBe(64);
+    expect(lv.road?.lden?.db).toBe(74);
+  });
+
   it('WMS-Antwort lesen: je Quelle und Größe die höchste Klasse (an Klassengrenzen mehrere Flächen → die höhere)', () => {
     const blr = levelsOfFeatures(parseGeoJsonFeatureInfo(BLR));
     expect(blr.road?.lden?.db).toBe(69);
