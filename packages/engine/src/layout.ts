@@ -73,6 +73,8 @@ export interface ScoredLayout extends Layout {
    * Gilt nur, solange der Abschnitt `f` Geschosse hat; der Generator setzt sie statt ein Geschoss zu streichen.
    */
   blockStaffel?: (StaffelCut | null)[][];
+  /** Dok. 126: Seiten je Abschnitt ("i:k"), die im Staffelgeschoss bündig bleiben – aus der Kernprobe bei der Wahl */
+  staffelBlocked?: Map<string, Set<Compass>>;
   gfa: number;
   score: number;
 }

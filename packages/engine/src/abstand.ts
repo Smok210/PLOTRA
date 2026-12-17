@@ -117,7 +117,8 @@ export interface SetbackBuilding {
   /** Id of the building complex (abutting parts of a split block) – merged before the check */
   complex?: string;
   /** `base`: Unterkante (m über Gelände) eines Teils im Geschossstapel (Dok. 68); fehlt = 0 */
-  parts: { quad: V[]; height: number; roof?: PartRoof; base?: number }[];
+  /** `block`: Hausabschnitt des Teils (gestapelte Gebäude, Dok. 126) – nur zur Zuordnung, die Prüfung liest es nicht */
+  parts: { quad: V[]; height: number; roof?: PartRoof; base?: number; block?: number }[];
 }
 
 

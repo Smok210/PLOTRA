@@ -702,6 +702,22 @@ function staffelStep(inputs: GenerateOnParcelInputs, rules: SetbackRules): numbe
   return Math.ceil(Math.max(STAFFEL_GEN_MIN_DEPTH, need) * 4 - 1e-9) / 4;
 }
 const autoStaffelOn = (inputs: GenerateOnParcelInputs) => inputs.autoStaffel !== false;
+/** Abschnitte eines gestapelten Gebäudes, zu denen die angegebenen Wände gehören (buildingSolid nennt den Abschnitt je Teil) */
+function sectionsOfWalls(b: Building, walls: { polygon: V[] }[]): number[] {
+  const solid = buildingSolid(b);
+  const hit = new Set<number>();
+  if (!solid) return [];
+  for (const a of walls) {
+    const m = mul(add(a.polygon[0], a.polygon[1]), 0.5);
+    for (const p of solid.parts) {
+      const q = p.quad;
+      if (p.block !== undefined && q.some((v, e) => distToSeg(m, v, q[(e + 1) % q.length]) < 0.1)) hit.add(p.block);
+    }
+  }
+  return [...hit];
+}
+/** Zähler für den Prüfstand (test/staffelPruefstand.mts): Rückfall-Läufe, Kernseiten-Nachläufe, Abstandsprüfungen in enforceSetbacks */
+export const STAFFEL_STATS = { fallback: 0, corePass: 0, checks: 0 };
 
 /** Kante a–b liegt auf dem Rand eines anderen Teils (Fuge zwischen Abschnitten bzw. Gehrung): springt nicht zurück */
 function onOtherPart(a: V, b: V, quads: V[][], self: number): boolean {
@@ -826,8 +842,10 @@ function chooseWithSetbacks(
   align: (a: V, b: V) => number = () => 0,
   variation = 0,
   existing: SetbackBuilding[] = [],
+  coreSides?: (l: ScoredLayout) => Map<string, Set<Compass>>,
 ): ScoredLayout | null | 'empty' {
-  const pool: { l: ScoredLayout; score: number; rem: number }[] = [];
+  type PoolEntry = { l: ScoredLayout; score: number; rem: number; rescore?: (x: ScoredLayout, rem: number) => number; probed?: boolean };
+  const pool: PoolEntry[] = [];
   // per height cap: stop after this many layouts that keep their Abstandsflächen / after this many checked ones
   const ENOUGH_FEASIBLE = 6;
   const MAX_CHECKED = 40;
@@ -888,21 +906,23 @@ function chooseWithSetbacks(
       const scoreOf = (x: ScoredLayout, rem: number) => {
         const penalty = rem > 0 ? 1 + 0.01 * rem : 0;
         const S = x.buildings.reduce((a, b) => a + b.perFloor, 0);
-        const avgF = S > 0 ? x.gfa / S : 0;
+        // mittlere Geschosszahl: mit Staffel (Dok. 126) aus den Abschnitten, nicht aus der BGF – eine Staffel ist kein Geschoss weniger
+        const stacked = x.blockStaffel && x.blockFloors ? x.buildings.reduce((a, b, i) => a + b.blocks.reduce((t, _, k) => t + (x.blockFloors![i]?.[k] ?? x.floors[i]) * sectionAreaOf(b, k), 0), 0) : x.gfa;
+        const avgF = S > 0 ? stacked / S : 0;
         // a miss that the user is told about (more than 5 % below the target) counts double: otherwise the preference
         // for few storeys (coverage term) picked a layout 10 % short over one that reaches the target a storey higher
         const shortfall = Math.max(0, 0.95 * T - x.gfa) / Math.max(T, 1);
         return Math.abs(x.gfa - T) / Math.max(T, 1) + shortfall + 0.004 * x.buildings.length + coverageTerm(inputs, avgF, S / zoneArea, lo, hi) + penalty;
       };
       let feasibleCount = 0;
-      const ofCap: { l: ScoredLayout; score: number; rem: number }[] = [];
+      const ofCap: PoolEntry[] = [];
       let k = 0;
       for (; k < ranked.length && k < MAX_CHECKED && feasibleCount < ENOUGH_FEASIBLE; k++) {
         const sc = ranked[k];
         const feasible: ScoredLayout = { ...sc, floors: [...sc.floors] };
         const rem = enforceSetbacks(feasible, genZone, inputs, rules, existing, { target: T, hi: f }).remaining;
         if (rem === 0) feasibleCount++;
-        ofCap.push({ l: feasible, score: scoreOf(feasible, rem), rem });
+        ofCap.push({ l: feasible, score: scoreOf(feasible, rem), rem, rescore: scoreOf });
       }
       // Spur: die nach der Bewertung aussortierten Anordnungen dieser Höhe (ohne Abstandsflächen-Prüfung)
       if (traceSink) (traceSink.skipped ??= []).push(...ranked.slice(k, k + 40));
@@ -943,6 +963,44 @@ function chooseWithSetbacks(
   const { best } = tryCaps(spread(hi));
   if (!anyLayout) return 'empty';
   if (!pool.length) return best;
+  if (pickFormSink || !coreSides) return select(rng)?.l ?? best;
+  // Dok. 126: Kernseite der gewählten Anordnung. Erst die zusammengesetzten Gebäude kennen ihre Teilung und damit die Seiten, die im
+  // Staffelgeschoss bündig bleiben. Setzt die Gewinnerin dort Staffeln, wird sie mit diesem Wissen neu angepasst und bewertet; fällt
+  // sie zurück, kommt die nächste dran (höchstens vier Proben – billiger als die ganze Zone ein zweites Mal zu rechnen).
+  // jede Runde zieht mit denselben Zufallszahlen (Kopie des Stroms); die letzte Wahl verbraucht sie wie ohne Probe
+  const snap = rng.fork?.();
+  const finish = <L,>(l: L): L => {
+    if (snap) select(rng);
+    return l;
+  };
+  for (let round = 0; ; round++) {
+    const e = select(snap?.fork?.() ?? rng);
+    if (!e) return finish(best);
+    const l = e.l;
+    const live = (i: number, k: number) => {
+      const c = l.blockStaffel?.[i]?.[k];
+      return !!c && c.f === (l.blockFloors?.[i]?.[k] ?? l.floors[i]);
+    };
+    if (round >= 4 || e.probed || !l.blockStaffel?.some((r, i) => r.some((_, k) => live(i, k)))) return finish(l);
+    e.probed = true;
+    const blocked = coreSides(l);
+    l.staffelBlocked = blocked;
+    const hits = (i: number, k: number) => live(i, k) && l.blockStaffel![i]![k]!.sides.some((x) => blocked.get(`${i}:${k}`)?.has(x));
+    if (!l.blockStaffel.some((r, i) => r.some((_, k) => hits(i, k)))) return finish(l);
+    const trial: ScoredLayout = {
+      ...l,
+      floors: [...l.floors],
+      blockFloors: l.blockFloors?.map((r) => [...r]),
+      blockStaffel: l.blockStaffel.map((r, i) => r.map((c, k) => (hits(i, k) ? null : c))),
+      staffelBlocked: blocked,
+    };
+    const rem = enforceSetbacks(trial, genZone, inputs, rules, existing, { target: T, blockedSides: blocked }).remaining;
+    e.l = trial;
+    e.rem = rem;
+    e.score = e.rescore ? e.rescore(trial, rem) : e.score;
+  }
+
+  function select(rng: Rng): PoolEntry | null {
   // never a layout that breaks the Abstandsflächen while one exists that keeps them
   const clean = pool.filter((p) => p.rem === 0);
   let cands = clean.length ? clean : pool;
@@ -975,16 +1033,17 @@ function chooseWithSetbacks(
     const hit = ranked.find((x) => formKey(x.p.l) === pickFormSink);
     if (hit) {
       pickHit = true;
-      return hit.p.l;
+      return hit.p;
     }
   }
   if (variation > 0 && ranked.length > 1) {
     // a click draws among the layouts that score almost like the best one (the pool holds many per height cap)
     // nach Form ziehen (Dok. 66): sonst stellen die Höhenstufen derselben Form fast den ganzen Pool
     const pick = pickDiverse(ranked, ranked[0].score, 0.07, rng, (x) => formKey(x.p.l));
-    if (pick) return pick.p.l;
+    if (pick) return pick.p;
   }
-  return ranked[0].p.l;
+  return ranked[0]?.p ?? null;
+  }
 }
 
 /**
@@ -1062,7 +1121,7 @@ function enforceSetbacks(
   const nextCut = (i: number, k: number, wantIn: Compass[]): StaffelCut | null => {
     let want = wantIn;
     // Kernseite (Dok. 126): bleibt im Staffelgeschoss bündig – eine Staffel dort bewirkt nichts
-    const blocked = opts.blockedSides?.get(`${i}:${k}`);
+    const blocked = (opts.blockedSides ?? l.staffelBlocked)?.get(`${i}:${k}`);
     if (blocked) want = want.filter((x) => !blocked.has(x));
     if (!useStaffel || bf[i][k] < 2 || !want.length) return null;
     const cur = cutOf(i, k);
@@ -1077,6 +1136,7 @@ function enforceSetbacks(
   };
   /** violations and the sections (i:k) whose walls throw a violating area, with the sides (compass) of those walls */
   const check = (): { count: number; bad: [number, number][]; sides: Map<string, Set<Compass>> } => {
+    STAFFEL_STATS.checks++;
     const { solids, owner } = setbackSolids({ ...l, blockStaffel: cuts }, inputs, bf);
     const c = checkSetbacks(solids, plot, rules, 0.5, existing);
     const sides = new Map<string, Set<Compass>>();
@@ -1120,6 +1180,24 @@ function enforceSetbacks(
     }
   }
   const gfaOf = () => l.buildings.reduce((s, b, i) => s + b.blocks.reduce((t, _, k) => t + secGfa(i, k), 0), 0);
+  // Aufräumen: eine Staffel, die nach späteren Absenkungen nicht mehr nötig ist, kostet Fläche und sperrt das Aufstocken – zuerst
+  // ganz weg, sonst die einfache statt der doppelten Tiefe, sonst ohne die Seiten, die nichts mehr bewirken
+  if (useStaffel) {
+    const base = remaining;
+    l.buildings.forEach((b, i) => b.blocks.forEach((_, k) => {
+      const c = cutOf(i, k);
+      if (!c) return;
+      const tries: (StaffelCut | null)[] = [null];
+      if (c.depth > step + 1e-6) tries.push({ ...c, depth: step });
+      if (c.sides.length > 1) for (const x of c.sides) tries.push({ ...c, sides: c.sides.filter((y) => y !== x) });
+      for (const t of tries) {
+        if (t && !piecesFor(i, k, t)) continue;
+        cuts[i][k] = t;
+        if (check().count <= base) return;
+      }
+      cuts[i][k] = c;
+    }));
+  }
   if (remaining === 0 && opts.target && opts.target > 0) {
     const T = opts.target;
     let gfa = gfaOf();
@@ -1322,11 +1400,15 @@ function generateZone(
   trees: SolitaireTree[] = [],
 ): ZoneResult {
   const info: ZoneSide = {};
+  // Zustand der Zufallsströme vor dem Lauf: ein Vergleichslauf ohne Staffel zieht dieselben Zahlen wie ein Lauf mit Schalter aus
+  const rng0 = autoStaffelOn(inputs) ? rng.fork?.() : undefined;
+  const grad0 = autoStaffelOn(inputs) ? gradRng?.fork?.() : undefined;
   let base = generateZoneCore(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees, info);
   if (info.staffelReverted && info.staffelT) {
+    STAFFEL_STATS.fallback++;
     // Dok. 126: die Schlussprüfung musste Staffeln zurücknehmen (Kernseite bündig) und hat dabei ihre Geschosse gestrichen – die Zone
     // noch einmal ohne Staffel rechnen und das Ergebnis nehmen, das dem Ziel näher kommt (die Staffel darf nie schlechter sein)
-    const plain = generateZoneCore(polyLocal, { ...inputs, autoStaffel: false }, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees);
+    const plain = generateZoneCore(polyLocal, { ...inputs, autoStaffel: false }, global, frame, rng0 ?? rng, existing, alignPolys, heightRefs, variation, grad0 ?? gradRng, trees);
     const T0 = info.staffelT;
     const gfa0 = (r: ZoneResult) => r.objects.reduce((s, o) => s + (o.type === 'building' ? (buildingTotals(o as Building).gfa ?? 0) : 0), 0);
     const viol0 = (r: ZoneResult) => (r.messages.some((m) => /still violate the setback rules/.test(m.message)) ? 1 : 0);
@@ -1452,6 +1534,43 @@ function generateZoneCore(
     side.T = T;
     return { objects: [], messages: [], ok: false };
   }
+  // Dok. 126: Seiten je Abschnitt, die im Staffelgeschoss bündig bleiben (Kern an der Fassade, Giebel am Kern, Knoten). Dafür wird
+  // die Anordnung probeweise zusammengesetzt – nur die Gebäude, die eine Staffel tragen.
+  const probeCoreSides =
+    rules.enabled && autoStaffelOn(inputs) && !inputs.accentFloors
+      ? (l: ScoredLayout): Map<string, Set<Compass>> => {
+          const tw = toWorldFn(frame);
+          const step = staffelStep(inputs, rules);
+          const hint = tw(centroid(genZone));
+          const counter = emptyCounter();
+          const out = new Map<string, Set<Compass>>();
+          l.buildings.forEach((b, i) => {
+            if (!l.blockStaffel?.[i]?.some(Boolean)) return;
+            const a = assembleBuilding({
+              id: `kernprobe-${i}`,
+              points: b.points.map(tw),
+              width: b.width,
+              blocks: segBlocksToSpecs(b.blocks, l.floors[i], tw, b.shape !== 'point').map((bs, k) => ({
+                ...bs,
+                numberOfFloors: l.blockFloors?.[i]?.[k] ?? bs.numberOfFloors,
+                floorFunctionIds: [groundFloorFunctionFor(inputs.groundFloorUse, b.blocks[k]?.centerline ?? [], b.width, inputs.accessStreets)],
+              })),
+              firstFloorHeight: inputs.firstFloorHeight,
+              floorHeight: inputs.floorHeight,
+              targetUnitDistribution: inputs.targetUnitDistribution,
+              cfg,
+              counter,
+              courtyardHint: hint,
+            });
+            if (a.building.detailing.type !== 'detailed') return;
+            a.building.detailing.blocks.forEach((_, k) => {
+              const fs = staffelFixedSides(a.building, k, step);
+              if (fs.length) out.set(`${i}:${k}`, new Set(fs));
+            });
+          });
+          return out;
+        }
+      : undefined;
   const choose = (shapes: Set<Shape>, noneFlag: boolean): ScoredLayout | null | 'empty' => {
     if (traceSink) traceSink = { pool: [], ranked: [] };
     if (!rules.enabled) {
@@ -1481,6 +1600,7 @@ function generateZoneCore(
       align,
       variation,
       existing,
+      probeCoreSides,
     );
   };
   let chosenTwin: ScoredLayout | null = null;
@@ -1745,6 +1865,78 @@ function generateZoneCore(
     const keep = new Set(best.buildings.map((_, i) => i).filter((i) => (withRelief.get(ids[i]!) ?? 0) <= (without.get(ids[i]!) ?? 0)));
     if (keep.size < best.buildings.length) assembled = keep.size ? assembleAll(plast, keep) : plain;
   }
+  if (rules.enabled && autoStaffelOn(inputs) && best.blockStaffel && !inputs.accentFloors) {
+    // Dok. 126: echte Gebäude. Erst die zusammengesetzten Gebäude kennen ihre Teilung und damit die Seiten, die im Staffelgeschoss
+    // bündig bleiben (Kern an der Fassade, Giebel am Kern, Ecken und Knoten). Halten sie die Abstandsflächen nicht, werden die Staffeln
+    // auf solchen Seiten und die Staffeln der Abschnitte mit verletzten Wänden gesperrt und die Abschnitte mit diesem Wissen noch
+    // einmal angepasst – andere Seite, ein Geschoss weniger oder Aufstocken anderswo –, statt samt Geschoss gestrichen und die Zone
+    // ein zweites Mal gerechnet zu werden. Eine Staffel neben der bündigen Kernseite reicht oft trotzdem: dann bleibt sie.
+    const step = staffelStep(inputs, rules);
+    const blocked = new Map<string, Set<Compass>>(best.staffelBlocked ? [...best.staffelBlocked].map(([k, v]) => [k, new Set(v)]) : []);
+    const block = (i: number, k: number, xs: Iterable<Compass>) => {
+      const key = `${i}:${k}`;
+      const set = blocked.get(key) ?? new Set<Compass>();
+      for (const x of xs) set.add(x);
+      blocked.set(key, set);
+    };
+    const live = (i: number, k: number) => {
+      const c = best.blockStaffel?.[i]?.[k];
+      return !!c && c.f === blockFloors[i][k];
+    };
+    let adjusted = false;
+    for (let round = 0; round < 3; round++) {
+      const r = checkSetbacks(
+        assembled.map((a) => buildingSolid(a.building)!).filter(Boolean).map((x) => (joinedByGarage(inputs) ? { ...x, group: 'garage' } : x)),
+        plotW,
+        rules,
+        0.5,
+        existingW,
+      );
+      if (r.violations <= enforcedRemaining) break;
+      // Seiten, die bündig bleiben
+      assembled.forEach((a, i) => {
+        const d = a.building.detailing;
+        if (d.type !== 'detailed') return;
+        d.blocks.forEach((_, k) => {
+          const fs = staffelFixedSides(a.building, k, step);
+          if (fs.length) block(i, k, fs);
+        });
+      });
+      // Abschnitte mit Staffel, deren echte Wände verletzen: ihre Staffelseiten tragen nicht
+      const bad = r.areas.filter((a) => !a.ok);
+      best.buildings.forEach((_, i) => {
+        const mine = bad.filter((a) => a.buildingId === ids[i]);
+        if (!mine.length) return;
+        // eine verletzte Wand ohne eigene Staffel (z. B. am Knoten) sieht die Staffel der Nachbarabschnitte
+        for (const k of sectionsOfWalls(assembled[i].building, mine))
+          for (const j of live(i, k) ? [k] : [k - 1, k + 1]) if (j >= 0 && live(i, j)) block(i, j, best.blockStaffel![i][j]!.sides);
+      });
+      const drop = (i: number, k: number) => live(i, k) && best.blockStaffel![i][k]!.sides.some((x) => blocked.get(`${i}:${k}`)?.has(x));
+      if (!best.blockStaffel!.some((row, i) => row.some((_, k) => drop(i, k)))) break;
+      const trial: ScoredLayout = {
+        ...best,
+        floors: [...best.floors],
+        blockFloors: blockFloors.map((row) => [...row]),
+        blockStaffel: best.blockStaffel!.map((row, i) => row.map((c, k) => (drop(i, k) ? null : c))),
+      };
+      STAFFEL_STATS.corePass++;
+      const res = enforceSetbacks(trial, zone, inputs, rules, existing, { target: T, blockedSides: blocked, fixed: accents.map((a) => [a.i, a.k] as [number, number]) });
+      adjusted = true;
+      if (res.remaining > enforcedRemaining) break;
+      blockFloors = trial.blockFloors!.map((row) => [...row]);
+      best.blockFloors = trial.blockFloors;
+      best.floors = trial.floors;
+      best.blockStaffel = trial.blockStaffel;
+      best.gfa = trial.gfa;
+      assembled = assembleAll();
+    }
+    // die Anordnung wurde mit Staffeln gewählt, die so nicht tragen: ohne Staffel gerechnet kann eine andere besser sein (Vergleich in
+    // generateZone) – nicht nötig, wenn das Ziel trotzdem auf 5 % erreicht ist
+    if (side && adjusted && best.gfa < 0.95 * T) {
+      side.staffelReverted = true;
+      side.staffelT = T;
+    }
+  }
   if ((staggered || accents.length || gradientApplied) && rules.enabled) {
     // staggered sections may be taller than the checked layout: re-check the Abstandsflächen with the real section
     // heights and lower the raised sections of violating buildings until the result is not worse than before
@@ -1881,54 +2073,6 @@ function generateZoneCore(
     }
   }
   if (rules.enabled && autoStaffelOn(inputs) && best.blockStaffel && !inputs.accentFloors) {
-    // Dok. 126: Kernseite. Erst die zusammengesetzten Gebäude kennen ihre Teilung und damit die Seiten, die im Staffelgeschoss
-    // bündig bleiben (Kern an der Fassade, Giebel am Kern, Knoten). Staffeln auf diesen Seiten fallen weg, und die Abschnitte
-    // werden mit diesem Wissen noch einmal an die Abstandsflächen angepasst – andere Seite, ein Geschoss weniger oder Aufstocken
-    // anderswo –, statt später samt Geschoss gestrichen und die Zone ein zweites Mal gerechnet zu werden.
-    const step = staffelStep(inputs, rules);
-    const blocked = new Map<string, Set<Compass>>();
-    assembled.forEach((a, i) => {
-      const d = a.building.detailing;
-      if (d.type !== 'detailed') return;
-      d.blocks.forEach((_, k) => {
-        const fs = staffelFixedSides(a.building, k, step);
-        if (fs.length) blocked.set(`${i}:${k}`, new Set(fs));
-      });
-    });
-    const hitsCore = (i: number, k: number, c: StaffelCut | null) => !!c && c.sides.some((x) => blocked.get(`${i}:${k}`)?.has(x));
-    // nur wenn die echten Gebäude die Abstandsflächen nicht halten: eine Staffel neben der bündigen Kernseite reicht oft trotzdem
-    const realViolations = () =>
-      checkSetbacks(
-        assembled.map((a) => buildingSolid(a.building)!).filter(Boolean).map((x) => (joinedByGarage(inputs) ? { ...x, group: 'garage' } : x)),
-        plotW,
-        rules,
-        0.5,
-        existingW,
-      ).violations;
-    if (best.blockStaffel.some((r, i) => r.some((c, k) => !!c && c.f === blockFloors[i][k] && hitsCore(i, k, c))) && realViolations() > enforcedRemaining) {
-      const trial: ScoredLayout = {
-        ...best,
-        floors: [...best.floors],
-        blockFloors: blockFloors.map((r) => [...r]),
-        blockStaffel: best.blockStaffel.map((r, i) => r.map((c, k) => (hitsCore(i, k, c) ? null : c))),
-      };
-      const res = enforceSetbacks(trial, zone, inputs, rules, existing, { target: T, blockedSides: blocked, fixed: accents.map((a) => [a.i, a.k] as [number, number]) });
-      // die Anordnung wurde mit Staffeln auf der Kernseite gewählt: ohne Staffel gerechnet kann eine andere besser sein (Vergleich in
-      // generateZone) – nicht nötig, wenn das Ziel trotzdem auf 5 % erreicht ist
-      if (side && !(res.remaining <= enforcedRemaining && trial.gfa >= 0.95 * T)) {
-        side.staffelReverted = true;
-        side.staffelT = T;
-      }
-      if (res.remaining <= enforcedRemaining) {
-        blockFloors = trial.blockFloors!.map((r) => [...r]);
-        best.blockFloors = trial.blockFloors;
-        best.floors = trial.floors;
-        best.blockStaffel = trial.blockStaffel;
-        assembled = assembleAll();
-      }
-    }
-  }
-  if (rules.enabled && autoStaffelOn(inputs) && best.blockStaffel && !inputs.accentFloors) {
     // Dok. 126: Prüfung mit den echten Gebäuden – dort bleibt die Seite mit dem Treppenkern bündig (Nutzerregel 13.12.2026) und am
     // kurzen Giebel bleibt die Endwohnung stehen. Hält eine Staffel deshalb nicht, was der Prüfkörper versprach, fällt ihr Geschoss
     // weg wie ohne Staffel.
@@ -1949,19 +2093,7 @@ function generateZoneCore(
         const mine = badAreas.filter((a) => a.buildingId === ids[i]);
         if (!mine.length) return;
         const live = (k: number) => { const c = best.blockStaffel?.[i]?.[k]; return !!c && c.f === blockFloors[i][k]; };
-        // Abschnitte, deren Wände verletzen (gestapelte Teile tragen ihren Abschnitt, buildingSolid in derselben Reihenfolge)
-        const solid = buildingSolid(assembled[i].building);
-        const sp = stackParts(assembled[i].building);
-        const hit = new Set<number>();
-        if (solid && sp && sp.parts.length === solid.parts.length)
-          for (const a of mine) {
-            const m = mul(add(a.polygon[0], a.polygon[1]), 0.5);
-            solid.parts.forEach((p, j) => {
-              const q = p.quad;
-              if (q.some((v, e) => distToSeg(m, v, q[(e + 1) % q.length]) < 0.1) && sp.parts[j].blockIndex !== null) hit.add(sp.parts[j].blockIndex!);
-            });
-          }
-        let ks = [...hit].filter(live);
+        let ks = sectionsOfWalls(assembled[i].building, mine).filter(live);
         // keine Staffel unter den verletzenden Abschnitten erkannt: alle Staffeln des Gebäudes zurücknehmen
         if (!ks.length) ks = (best.blockStaffel?.[i] ?? []).map((_, k) => k).filter(live);
         for (const k of ks) {
