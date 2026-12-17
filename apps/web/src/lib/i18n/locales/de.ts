@@ -5783,5 +5783,9 @@ const dict: Record<string, string> = {
   "No departures on weekdays between 7 and 9 am.": "Werktags zwischen 7 und 9 Uhr keine Abfahrten.",
   "{n} departures per hour in total (both directions)": "Zusammen {n} Abfahrten je Stunde (beide Richtungen)",
   "Weekdays 7–9 am, reference day {date}. Interval per direction, approximate.": "Werktags 7–9 Uhr, Stichtag {date}. Takt je Richtung, gerundet.",
+  "Node (axis crossing)": "Knoten (Achsenkreuzung)",
+  "Node: main axes cross here": "Knoten: Hier kreuzen sich Hauptachsen",
+  "Main axis (street)": "Hauptachse (Straße)",
+  "Secondary axis (street)": "Nebenachse (Straße)",
 };
 export default dict;
