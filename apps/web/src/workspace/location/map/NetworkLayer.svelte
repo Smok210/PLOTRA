@@ -63,7 +63,7 @@
   const MINOR_W = 2.5;
   const emph = $derived.by(() => {
     const pin = new Set(pinned);
-    return networkEmphasis(structure, axes, { area, zoom, keep: (id) => editable || id === selectedShape || pin.has(id) });
+    return networkEmphasis(structure, axes, { area, zoom, stopLabels: 6, keep: (id) => editable || id === selectedShape || pin.has(id) });
   });
   const axisD = $derived(emph.axes.map(({ a, tier }) => ({ a, tier, d: flatPath(a.pts, false, k) })));
   const stops = $derived(structure.transit.stops.map((s) => ({ s, label: emph.stopLabels.has(s.id) })));
@@ -79,6 +79,42 @@
     return all.filter((_, i) => keep.has(i));
   });
   const lines = $derived(merged.map((l) => ({ l, d: flatPath(l.pts, false, k) })));
+  /** Liniennummern, die an einer Haltestelle vorbeiführen (gleiche Verkehrsart, bis 50 m) – für die Beschriftung am Halt */
+  const STOP_LINE_M = 50;
+  const modeOf = (kind: string) => (kind === 'bus' ? 'bus' : kind === 'rail' ? 'rail' : 'tram');
+  function refsAt(st: Structure['transit']['stops'][number]): string[] {
+    const out = new Set<string>();
+    for (const l of structure.transit.lines) {
+      if (!l.ref || modeOf(l.kind) !== modeOf(st.kind)) continue;
+      // pts: flach [x0, y0, x1, y1, …]
+      let near = false;
+      for (let i = 2; i + 1 < l.pts.length && !near; i += 2) near = segDist(st.at, [l.pts[i - 2]!, l.pts[i - 1]!], [l.pts[i]!, l.pts[i + 1]!]) <= STOP_LINE_M;
+      if (near) for (const r of l.ref.split(',')) if (r.trim() && !r.includes('…')) out.add(r.trim());
+    }
+    return [...out].sort((a, b) => a.localeCompare(b, 'de', { numeric: true }));
+  }
+  function segDist(p: [number, number], a: [number, number], b: [number, number]): number {
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const l2 = dx * dx + dy * dy;
+    const t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)) : 0;
+    return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+  }
+  /** beschriftete Haltestellen: Name + Linien; Linien, die so schon genannt sind, brauchen keine eigene Beschriftung */
+  const stopTexts = $derived.by(() => {
+    const m = new Map<string, string>();
+    const covered = new Set<string>();
+    for (const { s: st, label } of stops) {
+      if (!label) continue;
+      const refs = refsAt(st);
+      for (const r of refs) covered.add(`${modeOf(st.kind)}|${r}`);
+      const shown = refs.slice(0, 4).join(', ') + (refs.length > 4 ? ' …' : '');
+      // Ortsvorsatz („Leipzig, …“) und Klammerzusatz weglassen; Art vor die Nummern („Straßenbahn 4, 9“)
+      const name = st.name!.replace(/^[^,]{2,20},\s+/, '').replace(/\s*\(.*\)\s*$/, '');
+      m.set(st.id, truncateLabel(name, 20) + (refs.length ? ` · ${transitName(st.kind)} ${shown}` : ''));
+    }
+    return { m, covered };
+  });
   const lineClass = (kind: string) => (kind === 'bus' ? 'bus' : kind === 'rail' ? 'rail-l' : 'tram');
   const barriers = $derived(structure.barriers.map((b) => ({ b, d: flatPath(b.pts, false, k) })));
 
@@ -90,7 +126,7 @@
     const add = (id: string, text: string, at: [number, number], prio: number, cls: string, off = 14) => {
       const x = at[0] * k;
       const y = -at[1] * k;
-      const fs = cls === 'b' ? 12.5 : 11.5;
+      const fs = cls.startsWith('b') ? 12.5 : 11.5;
       items.push({
         id,
         text,
@@ -117,7 +153,10 @@
       const name = `${transitName(l.kind)} ${l.ref}`;
       if (seen.has(name)) continue;
       seen.add(name);
-      add(`tl-${name}`, name, pointAlong(l.pts, 0.5).at, l.kind === 'bus' ? 4 : 1, 'b');
+      // Straßenbahn/Bus: schon an einer beschrifteten Haltestelle genannt → keine Beschriftung mitten auf der Strecke
+      const parts = l.ref.split(',').map((r) => r.trim()).filter((r) => r && !r.includes('…'));
+      if (l.kind !== 'rail' && parts.length && parts.every((r) => stopTexts.covered.has(`${modeOf(l.kind)}|${r}`))) continue;
+      add(`tl-${name}`, name, pointAlong(l.pts, 0.5).at, l.kind === 'bus' ? 4 : 1, l.kind === 'rail' ? 'b' : 'b bt');
     }
     // Grünzüge: eigener Name oder „Grünzug“ + erste verbundene Fläche, gekürzt (voller Name im Tooltip der Trefferfläche)
     for (const { c } of corrD) {
@@ -126,14 +165,14 @@
     }
     for (const { a, tier } of axisD) if (a.name && tier === 'major') add(`a-${a.id}`, truncateLabel(a.name), pointAlong(a.pts, 0.62).at, 3, 's', 12);
     // die nächsten Haltestellen mit Namen (kleiner Abstand zum Punkt)
-    for (const { s: st, label } of stops) if (label) add(`st-${st.id}`, truncateLabel(st.name!, 24), st.at, 2, 's', 7);
+    for (const { s: st, label } of stops) if (label) add(`st-${st.id}`, stopTexts.m.get(st.id) ?? truncateLabel(st.name!, 24), st.at, 2, 'st', 9);
     // Knoten, Haltestellen und Brücken freihalten
     const fixed: Box[] = [...obstacles];
     for (const n of emph.nodes) {
       const r = knotR(n.degree) + 3;
       fixed.push({ x: n.at[0] * k - r, y: -n.at[1] * k - r, w: 2 * r, h: 2 * r });
     }
-    for (const st of structure.transit.stops) fixed.push({ x: st.at[0] * k - 4, y: -st.at[1] * k - 4, w: 8, h: 8 });
+    for (const st of structure.transit.stops) fixed.push({ x: st.at[0] * k - 6, y: -st.at[1] * k - 6, w: 12, h: 12 });
     for (const b of structure.bridges) fixed.push({ x: b.at[0] * k - 8, y: -b.at[1] * k - 7, w: 16, h: 14 });
     return placeLabels(items, fixed, bounds).map((p) => {
       const it = items.find((i) => i.id === p.id)!;
@@ -147,7 +186,9 @@
     return first ? truncateLabel(t('Green corridor {name}', { name: first })) : null;
   }
   const corridorTitle = (c: StructCorridor) => c.label ?? (c.links.length ? `${t('Green corridor')}: ${c.links.join(' – ')}` : t('Green corridor'));
-  const knotR = (degree: number) => 6.5 + Math.min(6, degree) * 0.6;
+  /** Knoten (Achsenkreuzung): kleine Raute, halbe Diagonale nach Zahl der Achsarme – tritt hinter die Haltestellen zurück */
+  const knotR = (degree: number) => 4 + Math.min(6, degree) * 0.35;
+  const diamond = (x: number, y: number, r: number) => `M${x} ${y - r}L${x + r} ${y}L${x} ${y + r}L${x - r} ${y}Z`;
 
   function pick(e: MouseEvent | KeyboardEvent, id: string) {
     if (!editable) return;
@@ -196,11 +237,11 @@
   {/each}
 
   {#each emph.nodes as n (n.id)}
-    <circle cx={n.at[0] * k} cy={-n.at[1] * k} r={knotR(n.degree)} class="knot" />
+    <path d={diamond(n.at[0] * k, -n.at[1] * k, knotR(n.degree))} class="knot"><title>{t('Node: main axes cross here')}</title></path>
   {/each}
 
   {#each stops as { s, label } (s.id)}
-    <circle cx={s.at[0] * k} cy={-s.at[1] * k} r={s.kind === 'bus' ? 3 : 4} class="stop stop-{s.kind}" class:named={label}><title>{s.name ?? transitName(s.kind)}</title></circle>
+    <circle cx={s.at[0] * k} cy={-s.at[1] * k} r={s.kind === 'bus' ? 3.2 : 5} class="stop stop-{s.kind}" class:named={label}><title>{s.name ?? transitName(s.kind)}</title></circle>
   {/each}
   <!-- über den Knoten, damit Haltestellen sichtbar und anklickbar bleiben. Trefferflächen der Haltestellen: Klick zeigt Linien und Takt (LocationMap → TransitStopCard) -->
   {#each stops as { s } (s.id)}

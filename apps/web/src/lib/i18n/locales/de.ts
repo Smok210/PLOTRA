@@ -5877,5 +5877,9 @@ const dict: Record<string, string> = {
   "Yield per year": "Ertrag im Jahr",
   "{n} more": "{n} weitere",
   "{n} years": "{n} Jahre",
+  "Node (axis crossing)": "Knoten (Achsenkreuzung)",
+  "Node: main axes cross here": "Knoten: Hier kreuzen sich Hauptachsen",
+  "Main axis (street)": "Hauptachse (Straße)",
+  "Secondary axis (street)": "Nebenachse (Straße)",
 };
 export default dict;

@@ -380,18 +380,6 @@
         el = c;
       }
     }
-    // Klick auf einen Netzknoten (großer weißer Kreis, oft eine Umsteigestelle): die nächste Haltestelle im Umkreis
-    if (!el && document.elementsFromPoint(e.clientX, e.clientY).some((c) => svgEl!.contains(c) && c.classList.contains('knot'))) {
-      best = 40;
-      for (const c of svgEl.querySelectorAll('[data-stop]')) {
-        const b = c.getBoundingClientRect();
-        const d = Math.hypot(b.x + b.width / 2 - e.clientX, b.y + b.height / 2 - e.clientY);
-        if (d < best) {
-          best = d;
-          el = c;
-        }
-      }
-    }
     if (!el) return false;
     const x = Number(el.getAttribute('data-x'));
     const y = Number(el.getAttribute('data-y'));
@@ -954,6 +942,9 @@
     --m-green-case: var(--theme-grn);
     /* Erreichbarkeit: Petrol-Flächen, die sich nach innen verdichten, mit durchgezogener Kante je Stufe */
     --m-reach-line: var(--reach-line);
+    /* ÖPNV (Linien, Haltestellen, Beschriftung): Petrol wie die Erreichbarkeit – eigene Familie neben dem Netzblau der Straßen
+       (Nutzer 17.12.2026; Umkehrung Straßen Petrol / ÖPNV Blau ausprobiert und verworfen) */
+    --m-transit: var(--reach-line);
     --m-reach-fill: var(--reach-fill);
     /* Deckkraft je Stufe (0 = 5 min innen, 2 = 15 min außen) und Kante der äußeren Stufen; Dunkelmodus siehe unten */
     --m-reach-a0: 0.28;
@@ -961,7 +952,7 @@
     --m-reach-a2: 0.08;
     --m-reach-k1: 0.85;
     --m-reach-k2: 0.65;
-    /* Netz & Struktur (Nutzer 26.11.2026): Achsen und Knoten in Indigo statt Graphit, Nebenachsen zart */
+    /* Netz & Struktur (Nutzer 26.11.2026): Achsen (Straßen) und Knoten in Indigo statt Graphit, Nebenachsen zart */
     --m-net: var(--network);
     --m-net-soft: var(--network-soft);
     /* zarte Achsen (Nebenachsen ohne Bezug zur 10-Minuten-Fläche) */
@@ -1044,6 +1035,8 @@
     pointer-events: none;
   }
   .lm :global(.t-lab.s) { font-family: var(--font-family-sans); font-size: var(--p-schrift-11); font-weight: var(--p-gewicht-betont); fill: var(--m-ink2); }
+  .lm :global(.t-lab.st) { font-family: var(--font-family-sans); font-size: var(--p-schrift-11); font-weight: var(--p-gewicht-betont); fill: var(--m-transit); }
+  .lm :global(.t-lab.bt) { fill: var(--m-transit); }
   .lm :global(.t-lab.b) { font-family: var(--font-family-sans); font-weight: var(--p-gewicht-betont); font-size: var(--p-schrift-12); }
   .lm :global(.t-lab.sel) { fill: var(--m-accent); }
   /* Minuten der Isochronen: Zahl in Geist Mono Variable 12 px (Breite in isoLabelItems mit ISO_FONT_PX), etwas kräftiger */
@@ -1108,15 +1101,17 @@
   .lm :global(.axis) { fill: none; stroke: var(--m-net); stroke-linecap: round; stroke-linejoin: round; }
   /* zarte Achse: Netzandeutung ohne Pfeil, tritt hinter die kräftigen zurück */
   .lm :global(.axis-minor) { stroke: var(--m-accent-minor); }
-  .lm :global(.knot) { fill: var(--m-halo); stroke: var(--m-net); stroke-width: 2.5; cursor: pointer; }
-  .lm :global(.tram) { fill: none; stroke: var(--c-mob); stroke-width: 2.4; stroke-dasharray: 10 5; }
+  /* Knoten = Achsenkreuzung: kleine Raute in Achsfarbe, bewusst leiser als Haltestellen */
+  .lm :global(.knot) { fill: var(--m-halo); stroke: var(--m-net); stroke-width: 1.6; stroke-linejoin: round; }
+  .lm :global(.tram) { fill: none; stroke: var(--m-transit); stroke-width: 2.6; stroke-linecap: round; }
   /* Eisenbahn zurückhaltend: dünne graue Linie mit Schwellen, damit Gleisbündel die Achsen nicht überdecken */
   .lm :global(.rail-l) { fill: none; stroke: var(--m-ink3); stroke-width: 1.4; }
   .lm :global(.rail-t) { fill: none; stroke: var(--m-ink3); stroke-width: 5; stroke-dasharray: 1 7; opacity: 0.6; }
-  .lm :global(.bus) { fill: none; stroke: var(--m-ink2); stroke-width: 1.6; stroke-dasharray: 5 4; }
+  .lm :global(.bus) { fill: none; stroke: var(--m-transit); stroke-width: 1.4; stroke-dasharray: 5 4; opacity: 0.75; }
   /* Haltestelle: kleiner gefüllter Punkt auf der Linie (Ringe bedeuten „Knoten“) */
-  .lm :global(.stop) { fill: var(--c-mob); stroke: var(--m-halo); stroke-width: 1; }
-  .lm :global(.stop-bus) { fill: var(--m-ink2); }
+  /* Haltestelle: gefüllter Punkt mit hellem Ring, damit er auf Linien und Achsen steht */
+  .lm :global(.stop) { fill: var(--m-transit); stroke: var(--m-halo); stroke-width: 2; paint-order: stroke; }
+  .lm :global(.stop-bus) { fill: var(--m-transit); }
   /* Trefferfläche einer Haltestelle: unsichtbar, größer als der Punkt; nicht in Blattexporten (still) */
   .lm :global(.stop-hit) { fill: transparent; stroke: none; cursor: pointer; }
   .lm.still :global(.stop-hit) { display: none; }
