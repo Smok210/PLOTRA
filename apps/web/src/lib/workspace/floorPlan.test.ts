@@ -161,3 +161,23 @@ describe('floorPlan', () => {
     }
   });
 });
+
+describe('seamBridges: L-Wohnung aus Kacheln in eigenen Rahmen (schiefe Ecke, Nutzer 17.12.2026)', () => {
+  it('der Keil zwischen den Kacheln wird geschlossen: ein Umriss ohne Trennlinie, Fassadenkanten bekommen keine Brücke', async () => {
+    const { seamBridges } = await import('./floorPlan');
+    const pc = (await import('polygon-clipping')).default;
+    // Feld f2 der Trapez-Ecke 103° (Engine staffelBlocks, Seed 1)
+    const a: [number, number][] = [[-23.782, 3.535], [-15.67, 4.347], [-16.232, 9.969], [-23.063, 9.285]];
+    const b: [number, number][] = [[-24.281, -0.455], [-13.862, -1.757], [-13.13, 4.098], [-23.845, 3.027]];
+    const br = seamBridges([a, b] as never);
+    expect(br.length).toBeGreaterThan(0);
+    const u = pc.union([[...a, a[0]!]], [[...b, b[0]!]], ...br.map((r) => [[...r, r[0]!]] as [number, number][][]));
+    expect(u.length).toBe(1);
+    expect(u[0]!.length).toBe(1);
+    // nur der schmale Keil kommt dazu (< 6 m²), keine Fläche außerhalb der Fassaden
+    const area = (r: [number, number][]) => Math.abs(r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]!; return s + p[0] * q[1] - q[0] * p[1]; }, 0) / 2);
+    expect(area(u[0]![0]!) - area(a) - area(b)).toBeLessThan(6);
+    // zwei Kacheln übereinander mit 30 cm Fuge: genau eine Brücke über die Fuge, keine an den Fassadenkanten in einer Flucht
+    expect(seamBridges([[[0, 0], [5, 0], [5, 4], [0, 4]], [[0, 4.3], [5, 4.3], [5, 8], [0, 8]]] as never).length).toBe(1);
+  });
+});

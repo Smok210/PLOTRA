@@ -82,6 +82,42 @@ export function mergeTouching(rs: Ring[]): Ring[] {
   }
 }
 
+/**
+ * Brücken zwischen Kacheln eines Felds, die sich nur fast berühren (verschiedene Rahmen an der schiefen Ecke): je Paar fast
+ * gegenläufiger Kanten mit höchstens 0,6 m Abstand das Viereck aus der kürzeren Kante und ihrer Projektion auf die längere.
+ */
+export function seamBridges(rs: Ring[], maxGap = 0.6): Ring[] {
+  const out: Ring[] = [];
+  // gleicher Umlaufsinn: einander zugewandte Kanten laufen gegenläufig, Fassadenkanten in einer Flucht gleichläufig (keine Brücke)
+  const ccw = (r: Ring) => (ringArea(r) < 0 ? [...r].reverse() : r);
+  const edges = (r: Ring) => ccw(r).map((a, i, rr) => [a, rr[(i + 1) % rr.length]!] as [P, P]);
+  for (let i = 0; i < rs.length; i++)
+    for (let j = i + 1; j < rs.length; j++)
+      for (const ea of edges(rs[i]!))
+        for (const eb of edges(rs[j]!)) {
+          const la = Math.hypot(ea[1][0] - ea[0][0], ea[1][1] - ea[0][1]);
+          const lb = Math.hypot(eb[1][0] - eb[0][0], eb[1][1] - eb[0][1]);
+          if (la < 0.3 || lb < 0.3) continue;
+          const [s, l] = la <= lb ? [ea, eb] : [eb, ea];
+          const ux = (l[1][0] - l[0][0]) / Math.max(la, lb), uy = (l[1][1] - l[0][1]) / Math.max(la, lb);
+          const sx = (s[1][0] - s[0][0]) / Math.min(la, lb), sy = (s[1][1] - s[0][1]) / Math.min(la, lb);
+          if (ux * sx + uy * sy > -Math.cos((12 * Math.PI) / 180)) continue;
+          // Projektion der kürzeren Kante auf die Gerade der längeren, innerhalb der längeren
+          const proj = (p: P): [P, number, number] => {
+            const t = (p[0] - l[0][0]) * ux + (p[1] - l[0][1]) * uy;
+            const q: P = [l[0][0] + ux * t, l[0][1] + uy * t];
+            return [q, t, Math.hypot(p[0] - q[0], p[1] - q[1])];
+          };
+          const [q0, t0, d0] = proj(s[0]);
+          const [q1, t1, d1] = proj(s[1]);
+          const L = Math.max(la, lb);
+          if (d0 > maxGap || d1 > maxGap || Math.max(d0, d1) < 1e-4) continue;
+          if (Math.min(t0, t1) < -0.05 || Math.max(t0, t1) > L + 0.05) continue;
+          out.push([s[0], s[1], q1, q0]);
+        }
+  return out;
+}
+
 export function labelPoint(r: Ring): P {
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const [x, y] of r) {
@@ -354,7 +390,10 @@ export function extractFloor(b: BuildingObject, floor: number, division?: Readon
         if (!rs.length) return;
         // Umriss des Felds: Vereinigung seiner Kacheln, größte Teilfläche
         let rings: Ring[] = rs;
-        try { rings = polygonClipping.union(...(rs.map((r) => [[...r, r[0]!]]) as [Polygon, ...Polygon[]])).map((pg) => pg[0]!.slice(0, -1) as Ring); } catch { /* Kacheln einzeln */ }
+        // Kacheln in eigenen Rahmen (schiefe Ecke) berühren sich nicht genau: den Keil dazwischen schließen, sonst bleibt in der
+        // L-Wohnung eine Trennlinie (Nutzer 17.12.2026)
+        const all = [...rs, ...seamBridges(rs)];
+        try { rings = polygonClipping.union(...(all.map((r) => [[...r, r[0]!]]) as [Polygon, ...Polygon[]])).map((pg) => pg[0]!.slice(0, -1) as Ring); } catch { /* Kacheln einzeln */ }
         rings.sort((x, y) => Math.abs(ringArea(y)) - Math.abs(ringArea(x)));
         const ring = rings[0]!;
         const tris = rs.flatMap((r) => r.slice(1, -1).map((_, k) => [r[0]!, r[k + 1]!, r[k + 2]!]));
