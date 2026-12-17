@@ -60,6 +60,9 @@ describe('Stellplatzregeln (Daten)', () => {
     expect(Object.keys(kr.met).sort()).toEqual(['oepnv-bus', 'oepnv-spnv']);
     const lev = suggestChoices(parkingRuleById('leverkusen')!, [{ distM: 200, perHour: { bus: 4 } }]);
     expect(Object.keys(lev.met)).toEqual(['oepnv-gut']);
+    expect(suggestChoices(parkingRuleById('cottbus')!, [{ distM: 200, perHour: { tram: 4 } }]).choices.zone).toBe('III-oepnv');
+    expect(suggestChoices(parkingRuleById('reutlingen')!, [{ distM: 80, perHour: { bus: 6 } }]).choices.zone).toBe('bus-100');
+    expect(parkingDemand(mix, parkingRuleById('cottbus')!, {}, '2026-12-17').required).toBe(100); // Deckel 1 je Wohnung
     // Krefeld: Zone, ÖPNV und Maßnahmen zusammen höchstens 50 %
     const k = parkingDemand(mix, parkingRuleById('krefeld')!, { zone: 'zone-I', reductions: { 'oepnv-bus': true, 'oepnv-spnv': true, massnahmen: 45 } }, '2026-12-17');
     expect(k.required).toBe(Math.round(parkingDemand(mix, parkingRuleById('krefeld')!, {}, '2026-12-17').required * 0.5));

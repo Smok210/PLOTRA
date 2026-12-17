@@ -551,6 +551,121 @@
       },
       "verified": true,
       "note": "Keine ÖPNV-Minderung; Sonderzonen per Karte mit gleichem Wohnwert. WG-Zimmer zählen als Wohneinheit. Mobilitätskonzept ab 20 Stellplätzen im Ermessen ohne Zahl. Laut Merkblatt 10.12.2025 ist die Berechnung nach Satzung trotz HBO-Deckel vorzulegen."
+    },
+    {
+      "id": "reutlingen",
+      "scope": "municipality",
+      "name": "Reutlingen",
+      "land": "BW",
+      "ags": "08415061",
+      "source": {
+        "title": "Satzung der Stadt Reutlingen über die Stellplatzverpflichtung für Wohnungen",
+        "date": "19.12.1996, geändert 30.06.2011",
+        "url": "https://web.archive.org/web/20200220130859/http://www.stadtverwaltung-reutlingen.de:80/__C1256CD0003271AD.nsf/0/38A5E3C4B1E52370C125710A00348D7C",
+        "ref": "§ 1, § 4"
+      },
+      "obligation": true,
+      "tiers": [
+        {
+          "maxUnitArea": null,
+          "perUnit": 1.25
+        }
+      ],
+      "zones": [
+        {
+          "id": "altstadt",
+          "label": "Altstadt (LBO 1,0)",
+          "factor": 0.8,
+          "criteria": "innerhalb des Rings Karlstraße, Eberhardstraße, Konrad-Adenauer-Straße, Oskar-Kalbfell-Platz, Lederstraße, Gartenstraße"
+        },
+        {
+          "id": "bus-100",
+          "label": "Bushaltestelle bis 100 m (LBO 1,0)",
+          "factor": 0.8,
+          "criteria": "≤ 100 m zu RSV-Bushaltestelle mit mind. 2 Linien, je tagsüber mind. 20-min-Takt",
+          "auto": {
+            "maxDistanceM": 100,
+            "distance": "air",
+            "modes": [
+              "bus"
+            ],
+            "minPerHour": 6
+          }
+        },
+        {
+          "id": "uebrig",
+          "label": "Übriges Stadtgebiet",
+          "factor": 1
+        }
+      ],
+      "reductions": [],
+      "rounding": "round",
+      "verified": false,
+      "note": "Erhöht § 37 LBO auf 1,25 je Wohnung; in den Ausnahmen des § 4 gilt 1,0. Satzungstext nicht online, § 1 und § 4 aus der Mitteilungsvorlage 06/009/01 (2006) zitiert; 2022 noch als gültig genannt, keine Neufassung bis 12/2026 gefunden. Die Bus-Ausnahme verlangt 2 Linien mit je 20-min-Takt – geprüft als ≥ 6 Abfahrten/h an der Haltestelle. Die ÖPNV-Abschläge des Programms 2018 (300 m/4 Fahrten/h −20 %) gelten nur über Bebauungspläne, nicht nach Satzung. Rundung in der Satzung nicht geregelt."
+    },
+    {
+      "id": "cottbus",
+      "scope": "municipality",
+      "name": "Cottbus/Chóśebuz",
+      "land": "BB",
+      "ags": "12052000",
+      "source": {
+        "title": "Stellplatzsatzung Cottbus (StplS)",
+        "date": "29.09.2004, Amtsblatt 15/2004 vom 20.11.2004, in Kraft 21.11.2004",
+        "url": "https://cottbus.de/amtsblaetter/Amtsblatt-Nr.-15-2004.pdf",
+        "ref": "§ 2, Anlagen 1–3 Nr. 1.2"
+      },
+      "obligation": true,
+      "tiers": [
+        {
+          "maxUnitArea": 100,
+          "perUnit": 1
+        },
+        {
+          "maxUnitArea": null,
+          "perUnit": 2
+        }
+      ],
+      "zones": [
+        {
+          "id": "I",
+          "label": "Gemeindegebietsteil I (Zentrum)",
+          "factor": 0.5,
+          "criteria": "Straßengrenzen Anlage 1, Karte Anlage 2; nicht mehr als die notwendigen Stellplätze (§ 3)",
+          "maxBuildFactor": 0.5
+        },
+        {
+          "id": "II",
+          "label": "Gemeindegebietsteil II (Innenstadt)",
+          "factor": 0.6,
+          "criteria": "Straßengrenzen Anlage 1, Karte Anlage 2"
+        },
+        {
+          "id": "III-oepnv",
+          "label": "Gebietsteil III mit Haltestelle bis 300 m",
+          "factor": 0.8,
+          "criteria": "übriges Stadtgebiet; Haltestelle ≤ 300 m Fußweg, 6–20 Uhr höchstens 20-min-Takt (80 v. H.)",
+          "auto": {
+            "maxDistanceM": 300,
+            "distance": "walk",
+            "minPerHour": 3
+          }
+        },
+        {
+          "id": "III",
+          "label": "Gebietsteil III (übriges Stadtgebiet)",
+          "factor": 1
+        }
+      ],
+      "reductions": [],
+      "rounding": "round",
+      "cap": {
+        "perUnit": 1,
+        "label": "Höchstzahl § 87 Abs. 4 BbgBO (1 je Wohnung)",
+        "ref": "§ 87 Abs. 4 BbgBO"
+      },
+      "verified": true,
+      "note": "Staffel nach Nutzfläche (DIN 277) ≤ 100 m² 1, darüber 2 je Wohnung; die BbgBO lässt seit 2016 höchstens 1 je Wohnung zu – ob die Satzung von 2004 insoweit fortgilt, ist rechtlich offen, daher als Deckel eingetragen. Text aus dem gescannten Amtsblatt (OCR, gegen Seitenbild geprüft). Kein eigener Wert für geförderte Wohnungen; Altenwohnungen 1 je 5 Wohnungen; Fahrrad 1 je 30 m² Nutzfläche. Abweichung im Einzelfall nach Nachweis (§ 2 Abs. 2), keine Rundungsregel. Ablöse 2.750 € + 25 m² × Bodenrichtwert (Satzung 27.10.2021)."
     }
   ]
 }
