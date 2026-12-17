@@ -1284,6 +1284,35 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     if (ki >= 0 && ci >= 0) { svcOrder.splice(ci, 1); svcOrder.push('copy'); }
     for (const k of svcOrder) seq.push(k === 'kitchen' ? { kind: k, ax: f.L >= 30 * grid ? 3 : 2 } : k === 'copy' ? { kind: k, ax: 2 } : { kind: k, ax: f.L >= 24 * grid ? 5 : 3 });
     let u = 0;
+    // vor dem Kern keine Nebenräume (Nutzer 17.12.2026: „Keine Mittelzonen vor den Kernen“): liegt ein Kern an einer Längsseite der Zone,
+    // bleibt das Stück davor bis zur nächsten Achse offen – Kommunikationszone, die Reihe der Nebenräume beginnt dahinter
+    {
+      let front = -1;
+      for (let x = 0.15; x < f.L; x += 0.3)
+        if (coreQ.some((cq) => pointInRing(at(f, U(x), -0.4), cq) || pointInRing(at(f, U(x), f.D + 0.4), cq))) front = x;
+      const uf = Math.min(f.L, Math.ceil((front + 0.15) / grid - 1e-6) * grid);
+      // liegt die ganze Zone vor dem Kern (Punkthaus: Ring um den Kern), bleiben die Nebenräume dort – sonst fehlten WC und Küche
+      if (front > 0 && f.L - uf >= 2 * grid - 1e-6) {
+        const fi = push(box(0, uf), 'kombi', 0, false);
+        rooms[fi]!.name = 'Kommunikation';
+        const nd = doors.length;
+        const into = at(f, U(uf / 2), f.D / 2);
+        let any = false;
+        for (const [v, out] of [[0, -0.6], [f.D, 0.6]] as const) {
+          // offen zur Seite ohne Kern: Durchgang in der Mitte des Stücks, sonst neben dem Kern
+          for (let k = 1; k <= 9; k++) {
+            const uu = U((uf * k) / 10);
+            if (sideScore(uu, v, out)) { doorAt(uu, v, into); any = true; break; }
+          }
+        }
+        // sonst über die Stirn der Zone (Punkthaus: Stück zwischen Kern und Nachbarzone)
+        // ohne Zugang bleibt die Reihe wie bisher (kein abgeschnittenes Stück)
+        // auch über die Stirn, wo dahinter eine Zone liegt (Punkthaus: Eckfeld neben dem Kern wird nur hierüber erreicht)
+        const endOk = sideDoor(coreEnd ? f.L : 0, coreEnd ? 1 : -1, into);
+        if (any || endOk) u = uf;
+        else { rooms.splice(fi, 1); doors.length = nd; }
+      }
+    }
     for (const svc of seq) {
       const w = svc.ax * grid;
       if (svc.combo) {
@@ -2587,7 +2616,8 @@ function floorAmenities(out: Map<number, OfficeLayout>, meshDatas: readonly Mesh
   }
   if (!kitchenHave && persons >= 10) {
     // Kombizone (gemeinsame Fläche ohne Arbeitsplatz) trägt die Teeküche: Küchenzeile an ihrer Wand statt eines abgeteilten Raums
-    const kz = all.flatMap((L) => L.rooms.filter((r) => r.kind === 'kombi' && r.area >= 8 && !r.workplaces).map((r) => ({ L, r }))).sort((a, b) => b.r.area - a.r.area)[0];
+    // nicht die Fläche vor einem Kern, in die eine Treppenhaustür führt (Kerntür nie in die Teeküche)
+    const kz = all.flatMap((L) => L.rooms.filter((r) => r.kind === 'kombi' && r.area >= 8 && !r.workplaces && !L.doors.some((d) => d.kind === 'treppenhaus' && pointInRing(d.into, r.ring))).map((r) => ({ L, r }))).sort((a, b) => b.r.area - a.r.area)[0];
     if (kz && (placeAlongWalls(kz.r.ring, kz.L.furniture, kz.L.doors, kz.L.windows, 'kuechenzeile', 2.4, 0.6, 1.2) || placeAlongWalls(kz.r.ring, kz.L.furniture, kz.L.doors, kz.L.windows, 'kuechenzeile', 1.8, 0.6, 1.0))) {
       kz.r.kind = 'kitchen'; kz.r.name = 'Teeküche';
     } else queue.push(['kitchen', 'Teeküche', 2.6]);
