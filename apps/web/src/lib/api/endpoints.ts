@@ -150,6 +150,8 @@ export interface SetbackAreaJson {
   notes?: ('street' | 'boundary')[];
   /** m² past the street middle */
   streetExcess?: number;
+  /** Teile der Fläche jenseits der Straßenmitte */
+  streetParts?: { x: number; y: number }[][];
 }
 export interface SetbackCheckJson {
   areas: SetbackAreaJson[];
@@ -161,6 +163,8 @@ export interface SetbackCheckJson {
   rules: { factor: number; minDepth: number };
   /** areas of context (neighbour) buildings reaching onto the plot */
   context?: SetbackAreaJson[];
+  /** Linie der Straßenmitte vor den Straßenkanten (Linienstücke) */
+  streetMiddles?: [{ x: number; y: number }, { x: number; y: number }][];
   /** Vorbauten, die nach Landesrecht außer Betracht blieben (Dok. 68 §5.5) */
   projections?: { buildingId: string; a: { x: number; y: number }; c: { x: number; y: number }; depth: number; law: string }[];
   /** angewandte Vorbauten-Regel; exact = eigenes Landesrecht, sonst MBO als Näherung */

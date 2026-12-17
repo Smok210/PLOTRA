@@ -75,6 +75,13 @@ export interface ScoredLayout extends Layout {
   blockStaffel?: (StaffelCut | null)[][];
   /** Dok. 126: Seiten je Abschnitt ("i:k"), die im Staffelgeschoss bündig bleiben – aus der Kernprobe bei der Wahl */
   staffelBlocked?: Map<string, Set<Compass>>;
+  /** Dok. 126: Abschnitte (i:k), deren Staffel eine Fläche hinter die Straßenmitte holt */
+  staffelStreet?: Set<string>;
+  /**
+   * Dok. 126: echte Form des Staffelgeschosses eines Abschnitts (Kern an der Fassade bündig, Giebel- und Eckregeln wie in 3D) aus der
+   * Kernprobe, im Rahmen der Anordnung; fehlt = Rechenmodell (Rechteck ringsum eingerückt). null = so nicht planbar.
+   */
+  staffelShape?: (i: number, k: number, cut: StaffelCut) => V[][] | null;
   gfa: number;
   score: number;
 }

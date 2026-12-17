@@ -5767,5 +5767,8 @@ const dict: Record<string, string> = {
   "Per building": "Por edificio",
   "{n} changed": "{n} cambiados",
   "None added": "Ninguna",
+  "Part past the street middle": "Parte más allá del eje de la calle",
+  "Street middle": "Eje de la calle",
+  "Where a setback area reached past the street middle, the top storey steps back there (Staffelgeschoss).": "Donde un área de retranqueo pasaba del eje de la calle, la planta superior se retranquea allí (ático).",
 };
 export default dict;

@@ -137,7 +137,13 @@ export function setbackLegend(withExisting = true, withStreet = false): LegendMo
     entries: [
       row(SETBACK_STYLE.free, t('Setback area')),
       ...(withExisting ? [row(SETBACK_STYLE.existing, t('Setback area of neighbouring buildings'))] : []),
-      ...(withStreet ? [row(SETBACK_STYLE.street, t('Note: past the street middle'))] : []),
+      ...(withStreet
+        ? [
+            row(SETBACK_STYLE.street, t('Note: past the street middle')),
+            row(SETBACK_STYLE.streetPart, t('Part past the street middle')),
+            { label: t('Street middle'), shape: 'dash' as const, color: hex(SETBACK_STYLE.streetMiddle.line) }
+          ]
+        : []),
       row(SETBACK_STYLE.conflict, t('Conflict: off the plot or overlapping'))
     ],
     images: []

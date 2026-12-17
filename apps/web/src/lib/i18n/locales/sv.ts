@@ -5767,5 +5767,8 @@ const dict: Record<string, string> = {
   "Per building": "Per byggnad",
   "{n} changed": "{n} ändrade",
   "None added": "Inga",
+  "Part past the street middle": "Del förbi gatans mitt",
+  "Street middle": "Gatans mitt",
+  "Where a setback area reached past the street middle, the top storey steps back there (Staffelgeschoss).": "Där ett avståndsområde nådde förbi gatans mitt drar sig översta våningen tillbaka där (indragen våning).",
 };
 export default dict;

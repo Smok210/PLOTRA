@@ -27,7 +27,32 @@ const LGRUND: V[] = [{ x: -55, y: -50 }, { x: 55, y: -50 }, { x: 55, y: -5 }, { 
 const TRAPEZ: V[] = [{ x: 0, y: 0 }, { x: 70, y: 0 }, { x: 55, y: 45 }, { x: 5, y: 40 }];
 const DREIECK: V[] = [{ x: -60, y: -50 }, { x: 70, y: -50 }, { x: -50, y: 60 }];
 const band = (lo: number, hi: number, gfz: number) => ({ averageNumberOfFloorsMin: lo, averageNumberOfFloorsMax: hi, maxHeight: 3 * hi + 4, targetFloorAreaRatio: gfz });
-type Case = { name: string; poly: V[]; rot?: number; streets?: number[]; inputs: Record<string, unknown> };
+type Case = { name: string; poly: V[]; rot?: number; streets?: number[]; inputs: Record<string, unknown>; real?: () => { zone: any; ctx: any[]; inputs: Record<string, unknown>; config: unknown } };
+// Nutzerprojekt (Leipziger Str., 17.12.2026), wenn die lokale Kopie der Bewertung vorliegt (nur lesend vom Server geholt, nicht im Repo)
+const REAL = process.env.STAFFEL_REAL ?? '/private/tmp/claude-501/s/973239508763/scratchpad/neustadt.json';
+function realCase(): ReturnType<NonNullable<Case['real']>> {
+  const d = JSON.parse(fs.readFileSync(REAL, 'utf8'));
+  const ref = JSON.parse(d.evaluation.reference_point) as [number, number];
+  const R = 6378137, DEG = Math.PI / 180;
+  const ll = (lon: number, lat: number) => ({ x: (lon - ref[0]) * DEG * R * Math.cos(ref[1] * DEG), y: (lat - ref[1]) * DEG * R });
+  const ctx: any[] = [];
+  for (const b of JSON.parse(d.project.context_buildings)) {
+    if (b.hidden) continue;
+    let n = 0;
+    for (const p of b.parts ?? [b]) {
+      let h = Number(p.height ?? b.height ?? 10) + Number(b.heightDelta ?? 0);
+      const roof = (p.lod2?.surfaces ?? []).filter((x: any) => x.t === 'r').flatMap((x: any) => x.ring.filter((_: number, i: number) => i % 3 === 2));
+      if (roof.length) { const e = Math.min(...roof), r = Math.max(...roof); if (r > e + 0.3) h = e + (r - e) / 3; }
+      for (const poly of p.footprints ?? []) {
+        const ring = Array.isArray(poly?.[0]?.[0]) ? poly[0] : poly;
+        const pg = ring.map((q: number[]) => ll(q[0], q[1]));
+        if (pg.length >= 3 && h > 0.5) ctx.push({ id: `${b.mapboxBuildingId ?? b.id}-${n++}`, polygon: pg, height: Math.max(0, h) });
+      }
+    }
+  }
+  const zone = JSON.parse(d.evaluation.plotra_objects).find((o: any) => o.type === 'zone');
+  return { zone, ctx, inputs: JSON.parse(d.evaluation.generator_targets).zones[zone.id].inputs, config: JSON.parse(d.evaluation.config) };
+}
 const CASES: Case[] = [
   { name: '50 × 50 m, GFZ 2,8', poly: rect(50, 50), inputs: band(3, 7, 2.8) },
   { name: '80 × 25 m, GFZ 2,5', poly: rect(80, 25), inputs: band(3, 6, 2.5) },
@@ -38,19 +63,23 @@ const CASES: Case[] = [
   { name: '100 × 60 m, GFZ 2,5', poly: rect(100, 60), inputs: band(3, 7, 2.5) },
   { name: 'Trapez, GFZ 2,8', poly: TRAPEZ, inputs: band(3, 7, 2.8) },
   { name: 'Neustadt, GFZ 3,5', poly: NEUSTADT, rot: 35.52, streets: [8.3, 8.3, 8.4, 8.4, 20, 12.2, 0], inputs: band(5, 7, 3.5) },
+  ...(fs.existsSync(REAL) ? [{ name: 'Leipziger Str. (Nutzerprojekt), GFZ 4,5', poly: NEUSTADT, inputs: { targetFloorAreaRatio: 4.5 }, real: realCase }] : []),
 ];
 const SB = { setbackRules: { enabled: true, factor: 0.4, minDepth: 3, exemptAngleDeg: 75 } };
 
 function run(c: Case, seed: number, auto: boolean) {
-  const zone = makeZone(c.poly, c.rot ?? 0, 'zone');
+  const real = c.real?.();
+  const zone = real ? real.zone : makeZone(c.poly, c.rot ?? 0, 'zone');
   if (c.streets) Object.assign(zone.properties, { streetHalfWidths: c.streets });
   const t0 = performance.now();
-  const r = generateOnParcel({ generativeZone: zone, inputs: { ...SB, ...c.inputs, autoStaffel: auto } as never, plotraObjects: [], seed, variation: seed > 1 ? 0.12 : 0 } as never);
+  const r = real
+    ? generateOnParcel({ generativeZone: zone, inputs: { ...real.inputs, autoStaffel: auto } as never, plotraObjects: [], globalInputs: real.config, contextBuildings: real.ctx, seed, variation: 0.12 } as never)
+    : generateOnParcel({ generativeZone: zone, inputs: { ...SB, ...c.inputs, autoStaffel: auto } as never, plotraObjects: [], seed, variation: seed > 1 ? 0.12 : 0 } as never);
   const ms = performance.now() - t0;
   const buildings = r.plotraObjects.filter((o): o is Building => o.type === 'building');
-  const stats = computeStatistics(r.plotraObjects, polygonArea(c.poly));
+  const stats = computeStatistics(r.plotraObjects, real ? polygonArea(zone.footprint.polygon) : polygonArea(c.poly));
   const stat = (n: string) => stats.find((x) => x.name === n)?.value ?? 0;
-  const check = scenarioSetbackCheck([...buildings, zone]);
+  const check = scenarioSetbackCheck([...buildings, zone], undefined, real?.ctx);
   const solids = buildings.map((b) => {
     const s = buildingSolid(b);
     return (s?.parts ?? []).map((p) => ({ quad: p.quad, base: p.base ?? 0, height: p.height, staffel: (p.base ?? 0) > 0.01 }));
@@ -60,7 +89,10 @@ function run(c: Case, seed: number, auto: boolean) {
   return {
     zone: worldZone(zone),
     solids,
-    areas: check.areas.map((a) => ({ polygon: a.polygon, ok: a.ok, base: a.base ?? 0, height: a.height })),
+    areas: check.areas.map((a) => ({ polygon: a.polygon, ok: a.ok, base: a.base ?? 0, height: a.height, street: !!a.notes?.includes('street'), parts: a.streetParts ?? [] })),
+    middles: check.streetMiddles ?? [],
+    streetNotes: check.notes,
+    streetExcess: check.streetExcessArea,
     far: stat('FLOOR_AREA_RATIO'),
     gfa: stat('GFA'),
     apts: stat('NUMBER_OF_APTS'),
@@ -139,6 +171,7 @@ const matReg = new THREE.MeshLambertMaterial({ color: '#cfd8d3' });
 const matSt = new THREE.MeshLambertMaterial({ color: '#e0a92e' });
 const matOk = new THREE.MeshBasicMaterial({ color: '#7fb7b8', transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false });
 const matBad = new THREE.MeshBasicMaterial({ color: '#d9534f', transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
+const matStreet = new THREE.MeshBasicMaterial({ color: '#3346a0', transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false });
 function draw(p, d, other) {
   p.group.clear();
   const zl = new THREE.Line(new THREE.BufferGeometry().setFromPoints([...d.zone, d.zone[0]].map((v) => new THREE.Vector3(v.x, v.y, 0.05))), new THREE.LineBasicMaterial({ color: 0x1f5f61 }));
@@ -147,6 +180,11 @@ function draw(p, d, other) {
   for (const b of d.solids) for (const part of b) p.group.add(...prism(part.quad, part.base, part.height, part.staffel ? matSt : matReg));
   if (document.getElementById('areas').checked) for (const a of d.areas) {
     const m = new THREE.Mesh(new THREE.ShapeGeometry(shape(a.polygon)), a.ok ? matOk : matBad); m.position.z = 0.1 + (a.ok ? 0 : 0.05); p.group.add(m);
+    for (const q of a.parts) { const s2 = new THREE.Mesh(new THREE.ShapeGeometry(shape(q)), matStreet); s2.position.z = 0.2; p.group.add(s2); }
+  }
+  if (document.getElementById('areas').checked && d.middles.length) {
+    const g = new THREE.BufferGeometry().setFromPoints(d.middles.flatMap(([a, b]) => [new THREE.Vector3(a.x, a.y, 0.25), new THREE.Vector3(b.x, b.y, 0.25)]));
+    const l = new THREE.LineSegments(g, new THREE.LineDashedMaterial({ color: 0x3346a0, dashSize: 3, gapSize: 1.2 })); l.computeLineDistances(); p.group.add(l);
   }
   const fmt = (v, n = 2) => Number(v).toLocaleString('de-DE', { minimumFractionDigits: n, maximumFractionDigits: n });
   const cls = (a, b, hi = true) => !other ? '' : Math.abs(a - b) < 1e-6 ? '' : (a > b) === hi ? 'better' : 'worse';
@@ -156,6 +194,7 @@ function draw(p, d, other) {
     '<div><b class="' + cls(d.gfa, o?.gfa) + '">' + fmt(d.gfa, 0) + ' m²</b><span>BGF</span></div>' +
     '<div><b class="' + cls(d.apts, o?.apts) + '">' + d.apts + '</b><span>Wohnungen' + (d.staffelUnits ? ' (davon ' + d.staffelUnits + ' im Staffelgeschoss)' : '') + '</span></div>' +
     '<div><b class="' + (d.violations ? 'worse' : '') + '">' + d.violations + '</b><span>Verstöße</span></div>' +
+    '<div><b class="' + cls(d.streetNotes, o?.streetNotes, false) + '">' + d.streetNotes + (d.streetNotes ? ' · ' + fmt(d.streetExcess, 0) + ' m²' : '') + '</b><span>über die Straßenmitte</span></div>' +
     '<div><b>' + (d.ms / 1000).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' s</b><span>Rechenzeit</span></div>';
   p.el.querySelector('.notes').innerHTML = (d.staffel.length ? '<b>Staffeln:</b> ' + d.staffel.join(' · ') + '<br>' : '') + d.messages.join('<br>');
 }

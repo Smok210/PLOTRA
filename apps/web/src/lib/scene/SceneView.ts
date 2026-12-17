@@ -450,7 +450,10 @@ export const SETBACK_STYLE = {
   existing: { fill: COLORS.setbackExisting, line: COLORS.setbackExisting, fillOpacity: 0, hatch: 0.5, lineOpacity: 0.8, lineWidth: 1, dashed: true },
   conflict: { fill: PALN.orange500, line: PALN.orange500, fillOpacity: 0.22, hatch: 0, lineOpacity: 0.95, lineWidth: 2, dashed: false },
   /** Hinweis, kein Verstoß (Nutzer 20.11.2026): Fläche reicht über die Straßenmitte – ocker schraffiert, gestrichelt */
-  street: { fill: PALN.graphite75, line: PALN.graphite75, fillOpacity: 0.08, hatch: 0.55, lineOpacity: 0.95, lineWidth: 1.4, dashed: true }
+  street: { fill: PALN.graphite75, line: PALN.graphite75, fillOpacity: 0.08, hatch: 0.55, lineOpacity: 0.95, lineWidth: 1.4, dashed: true },
+  /** Nutzer 17.12.2026: der Teil jenseits der Straßenmitte flächig markiert, die Straßenmitte als Linie – die Überlagerung wird sichtbar */
+  streetPart: { fill: PALN.indigo100, line: PALN.indigo100, fillOpacity: 0.32, hatch: 0, lineOpacity: 1, lineWidth: 1.8, dashed: false },
+  streetMiddle: { fill: PALN.indigo100, line: PALN.indigo100, fillOpacity: 0, hatch: 0, lineOpacity: 0.95, lineWidth: 1.8, dashed: true }
 } as const;
 
 /** Schraffur der Abstandsflächen: Linien „/“ im Abstand von HATCH_M Metern (UV der ShapeGeometry = Weltmeter) */
@@ -1229,11 +1232,44 @@ export class SceneView {
   // ---------------- Abstandsflächen ----------------
   /** Setback areas on the ground: dark-green hatch where free, red where they leave the plot or overlap. null clears. */
   /** `existing`: areas of context (neighbour) buildings – grey hatch with a dashed edge; red when in conflict */
-  private lastSetbacks: { polygon: Point2[]; ok: boolean; existing?: boolean; notes?: string[] }[] | null = null;
-  setSetbackAreas(areas: { polygon: Point2[]; ok: boolean; existing?: boolean; notes?: string[] }[] | null) {
+  private lastSetbacks: { polygon: Point2[]; ok: boolean; existing?: boolean; notes?: string[]; streetParts?: Point2[][] }[] | null = null;
+  /** `streetMiddles`: Linie der Straßenmitte vor den Straßenkanten (Linienstücke) */
+  setSetbackAreas(areas: { polygon: Point2[]; ok: boolean; existing?: boolean; notes?: string[]; streetParts?: Point2[][] }[] | null, streetMiddles?: [Point2, Point2][] | null) {
     this.lastSetbacks = areas;
     disposeObject(this.setbackGroup);
     this.setbackGroup.clear();
+    const fatLines = (segs: number[], st: { line: number; lineWidth: number; lineOpacity: number; dashed: boolean }, dash: [number, number], order: number) => {
+      const lg = new LineSegmentsGeometry();
+      lg.setPositions(segs);
+      const lm = new LineMaterial({ color: st.line, linewidth: st.lineWidth, transparent: true, opacity: st.lineOpacity, depthWrite: false, dashed: st.dashed, dashSize: dash[0], gapSize: dash[1] });
+      lm.resolution.set(this.container.clientWidth || 800, this.container.clientHeight || 600);
+      this.fatLineMaterials.add(lm);
+      lm.addEventListener('dispose', () => this.fatLineMaterials.delete(lm));
+      const line = new LineSegments2(lg, lm);
+      if (st.dashed) line.computeLineDistances();
+      line.renderOrder = order;
+      this.setbackGroup.add(line);
+    };
+    // Straßenmitte und die Teile der Flächen dahinter (Hinweis „über die Straßenmitte“)
+    if (areas?.length && streetMiddles?.length) {
+      const y = 0.25;
+      fatLines(streetMiddles.flatMap(([a, b]) => [a.x, y, -a.y, b.x, y, -b.y]), SETBACK_STYLE.streetMiddle, [3, 1.2], 7);
+    }
+    const parts = (areas ?? []).filter((a) => a.ok && !a.existing).flatMap((a) => a.streetParts ?? []).filter((q) => q.length >= 3);
+    if (parts.length) {
+      const y = 0.24;
+      const st = SETBACK_STYLE.streetPart;
+      const geos = parts.map((q) => {
+        const g = new THREE.ShapeGeometry(new THREE.Shape(q.map((p) => new THREE.Vector2(p.x, p.y))));
+        g.rotateX(-Math.PI / 2);
+        g.translate(0, y, 0);
+        return g;
+      });
+      const fill = new THREE.Mesh(geos.length === 1 ? geos[0] : mergeGeometries(geos), new THREE.MeshBasicMaterial({ color: st.fill, transparent: true, opacity: st.fillOpacity, depthWrite: false, side: THREE.DoubleSide }));
+      fill.renderOrder = 5;
+      this.setbackGroup.add(fill);
+      fatLines(parts.flatMap((q) => q.flatMap((p, i) => { const r = q[(i + 1) % q.length]; return [p.x, y + 0.01, -p.y, r.x, y + 0.01, -r.y]; })), st, [1, 1], 6);
+    }
     if (areas?.length) {
       const y = 0.22;
       // Hinweis „über die Straßenmitte“: eigene Fläche ohne Verstoß, aber mit Notiz

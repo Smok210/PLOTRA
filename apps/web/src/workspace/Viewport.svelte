@@ -1036,7 +1036,8 @@
     if (!view) return;
     const s = ws.setbacks;
     // Grenzbebauung: Wände auf der Nachbargrenze haben keine Fläche (Hinweis 'boundary') – nicht zeichnen
-    view.setSetbackAreas(ws.showSetbacks && s && !ws.genPlayback && !ws.genPeek ? [...s.areas.filter((a) => !a.notes?.includes('boundary')), ...(s.context ?? []).map((a) => ({ ...a, existing: true }))] : null);
+    const on = ws.showSetbacks && s && !ws.genPlayback && !ws.genPeek;
+    view.setSetbackAreas(on ? [...s.areas.filter((a) => !a.notes?.includes('boundary')), ...(s.context ?? []).map((a) => ({ ...a, existing: true }))] : null, on ? (s.streetMiddles ?? null) : null);
   });
 
   // ---- Flurstücke: shown while picking parcels or when "Parcel boundaries" is switched on (View options) ----
