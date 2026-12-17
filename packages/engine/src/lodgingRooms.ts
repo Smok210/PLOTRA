@@ -15,8 +15,8 @@
 import polygonClipping, { type MultiPolygon, type Polygon } from 'polygon-clipping';
 import { clipPolygon } from './geometry.js';
 import { convexHull } from './adoptFloorplan.js';
-import { compactCoreFit, hochhausCoreFit, pairedStairEnd, officeCoreFit, type OfficeCoreFit } from './officeCore.js';
-import { boxQuads, clipToOutline, isHochhausMeshes, fitFurniture, placeAlongWalls, planarWalls, smokeSections, pointInRing, type MeshLike, type OfficeDoor, type OfficeFurniture, type OfficeLayout, type OfficeRoom, type OfficeRoomFinding, type OfficeWindow, type V } from './officeRooms.js';
+import { compactCoreFit, hochhausCoreFit, pairedStairEnd, officeCoreFit, podestFitToward, stairOnAnnex, type OfficeCoreFit } from './officeCore.js';
+import { boxQuads, clipToOutline, isHochhausMeshes, fitFurniture, placeAlongWalls, planarWalls, openAnnexEdges, smokeSections, pointInRing, type MeshLike, type OfficeDoor, type OfficeFurniture, type OfficeLayout, type OfficeRoom, type OfficeRoomFinding, type OfficeWindow, type V } from './officeRooms.js';
 import { CORE_LOBBY_UNIT } from './office.js';
 import { ringPlanLayout, simplify } from './ringPlan.js';
 
@@ -1013,6 +1013,12 @@ function lodgingBlockLayoutsRiegel(meshDatas: readonly LodgingMeshLike[], floor0
           const f = officeCoreFit(turn ? [c[1]!, c[2]!, c[3]!, c[0]!] : c, front, turn);
           if (f && pts.every((p) => f.doorSpans.some((sp) => onSpan(p, sp)))) fit = f;
         }
+      // Eckkern mit Anbau: Zwischenpodest zum Anbau (Variante B)
+      if (!hh) {
+        const ann = annexQ.find((a) => a.some((p) => c.some((q) => len(sub(p, q)) < 0.05)));
+        const fb = ann ? podestFitToward(c, ann, (f) => pts.every((p) => f.doorSpans.some((sp) => onSpan(p, sp)))) : null;
+        if (fb) fit = fb;
+      }
       fit ??= compactCoreFit(c, pts[0]!);
       if (!fit) continue;
       coreFits.push(fit);
@@ -1148,8 +1154,11 @@ function lodgingBlockLayoutsRiegel(meshDatas: readonly LodgingMeshLike[], floor0
       }
     }
     const walls = planarWalls(rooms, zones, [...coreQ, ...annexQ], nb, doors);
-    // Aufsatz des Eckkerns: Schacht im Kern (grau), keine Tür
-    for (const a of annexQ) if (!drawnAnnex.has(a) && drawnAnnex.add(a) && coreQ.some((c) => c.some((p) => a.some((q) => len(sub(p, q)) < 0.05)))) coreFits.push({ pattern: 'rand', items: [{ kind: 'basis', ring: a.map(rp) }, { kind: 'schacht', ring: a.map(rp) }], doorSpans: [] });
+    // Variante B (Nutzer 17.12.2026 „Podest im Winkel“): stößt der Treppenraum an den Anbau, setzt der Anbau das Podest fort (offen)
+    const realFits = coreFits.filter((f) => f.items.length > 2); // ohne bereits gezeichnete Anbauten
+    const annexOnStair = annexQ.filter((a) => realFits.some((f) => stairOnAnnex(f, a) > 1.2));
+    openAnnexEdges(walls, annexOnStair, realFits);
+    for (const a of annexQ) if (!drawnAnnex.has(a) && drawnAnnex.add(a) && coreQ.some((c) => c.some((p) => a.some((q) => len(sub(p, q)) < 0.05)))) coreFits.push({ pattern: 'rand', items: [{ kind: 'basis', ring: a.map(rp) }, { kind: annexOnStair.includes(a) ? 'treppe' : 'schacht', ring: a.map(rp) }], doorSpans: [] });
     // Zimmer ohne Schrank (schiefe Module am Vieleck: Garderobe beim Einpassen entfallen, Formvergleich 15.12.2026): Schrank 1,0 × 0,6 m
     // bzw. Garderobe 0,4 m an einer freien Wand des Zimmers
     for (const g of rooms) {

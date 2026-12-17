@@ -82,7 +82,11 @@ const r4 = (x: number) => Math.round(x * 1e4) / 1e4;
  * Belegung eines Kerns (Viereck). `front`: Längsseite zum Flur bzw. zur größten Fläche – 0 = Seite c0→c1 bzw. die erste lange Seite,
  * 1 = die gegenüberliegende (nur für den Randkern von Bedeutung).
  */
-export function officeCoreFit(core: readonly V[], front: 0 | 1 = 0, turned = false, opts: { sanitary?: boolean } = {}): OfficeCoreFit | null {
+/**
+ * `podestBack` (Variante B, Nutzer 17.12.2026 „Podest im Winkel“): hinter dem Zwischenpodest liegt der Anbau des Eckkerns – statt des
+ * Schachtstreifens verlängert sich das Podest bis an die Rückseite (offen, ohne Wand), der Anbau setzt es fort.
+ */
+export function officeCoreFit(core: readonly V[], front: 0 | 1 = 0, turned = false, opts: { sanitary?: boolean; podestBack?: boolean } = {}): OfficeCoreFit | null {
   if (core.length !== 4) return null;
   const [c0, c1, c2, c3] = core as [V, V, V, V];
   const a = len(sub(c1, c0)), b = len(sub(c2, c1));
@@ -212,7 +216,8 @@ export function officeCoreFit(core: readonly V[], front: 0 | 1 = 0, turned = fal
     // Eckkern: Treppenraum quer | T30-RS | Vorraum vorn, Aufzug dahinter, Schacht daneben
     if (w < STAIR_L - 1e-6 || L - 2 * t < STAIR_W + FW + SHAFT_W) return null;
     stair(t, t + STAIR_W, t, t + STAIR_L, true);
-    if (w - STAIR_L > 0.3) items.push({ kind: 'schacht', ring: rect(t, t + STAIR_W, t + STAIR_L + IW, v1), label: 'S' }), wallU(t, t + STAIR_W, t + STAIR_L, t + STAIR_L + IW);
+    if (opts.podestBack) items.push({ kind: 'treppe', ring: rect(t, t + STAIR_W, t + STAIR_L, W), label: '' });
+    else if (w - STAIR_L > 0.3) items.push({ kind: 'schacht', ring: rect(t, t + STAIR_W, t + STAIR_L + IW, v1), label: 'S' }), wallU(t, t + STAIR_W, t + STAIR_L, t + STAIR_L + IW);
     const ua = t + STAIR_W;
     const vd = t + DOOR_EDGE;
     wallV(ua, ua + FW, t, v1, [[vd, vd + STAIR_DOOR]]);
@@ -239,7 +244,8 @@ export function officeCoreFit(core: readonly V[], front: 0 | 1 = 0, turned = fal
     // Durchgangskern, Feld 1 längs: Treppenraum | Treppenraumwand (T30-RS) | Vorraum | Schachtwand | Aufzüge (+ bf-WC) | Schacht
     let u = t;
     stair(u, u + STAIR_W, t, t + STAIR_L, true);
-    if (w - STAIR_L > 0.3) items.push({ kind: 'schacht', ring: rect(u, u + STAIR_W, t + STAIR_L + IW, v1), label: 'S' }), wallU(u, u + STAIR_W, t + STAIR_L, t + STAIR_L + IW);
+    if (opts.podestBack) items.push({ kind: 'treppe', ring: rect(u, u + STAIR_W, t + STAIR_L, W), label: '' });
+    else if (w - STAIR_L > 0.3) items.push({ kind: 'schacht', ring: rect(u, u + STAIR_W, t + STAIR_L + IW, v1), label: 'S' }), wallU(u, u + STAIR_W, t + STAIR_L, t + STAIR_L + IW);
     u += STAIR_W;
     const vd = t + DOOR_EDGE; // Tür ganz auf dem unteren Podest
     wallV(u, u + FW, t, v1, [[vd, vd + STAIR_DOOR]]);
@@ -691,4 +697,44 @@ function hochhausFlach(o0: V, e0: V, U0: V, Vn: V, L: number, W: number, door: V
     items.push({ kind: 'schacht', ring: rect(sEnd + IW, u1, t, v1), label: 'S' });
   }
   return { pattern: 'hochhaus', items, doorSpans: spans };
+}
+
+/** Strecke (m), auf der eine Treppenraumfläche des Kernmusters an den Anbau stößt */
+export function stairOnAnnex(fit: OfficeCoreFit, annex: readonly V[]): number {
+  let best = 0;
+  for (const it of fit.items) {
+    if (it.kind !== 'treppe' || it.ring.length < 3) continue;
+    for (let k = 0; k < it.ring.length; k++) {
+      const a0 = it.ring[k]!, b0 = it.ring[(k + 1) % it.ring.length]!, dx = b0.x - a0.x, dy = b0.y - a0.y, L = Math.hypot(dx, dy);
+      if (L < 0.5) continue;
+      const ux = dx / L, uy = dy / L;
+      for (let j = 0; j < annex.length; j++) {
+        const p = annex[j]!, q = annex[(j + 1) % annex.length]!;
+        const off = (r: V) => Math.abs(ux * (r.y - a0.y) - uy * (r.x - a0.x));
+        if (off(p) > 0.3 || off(q) > 0.3) continue;
+        const sp = ux * (p.x - a0.x) + uy * (p.y - a0.y), sq = ux * (q.x - a0.x) + uy * (q.y - a0.y);
+        best = Math.max(best, Math.min(L, Math.max(sp, sq)) - Math.max(0, Math.min(sp, sq)));
+      }
+    }
+  }
+  return best;
+}
+
+/**
+ * Variante B am Eckkern mit Anbau (Nutzer 17.12.2026, „Podest im Winkel“): Lage des Kernmusters, bei der der Treppenraum mit dem
+ * verlängerten Zwischenpodest an den Anbau stößt – die Läufe bleiben gerade, das Podest nimmt mit dem Anbau den Winkel auf. Alle vier
+ * Drehungen und beide Seiten; `accept` prüft die Türen wie die übliche Wahl.
+ */
+export function podestFitToward(core: readonly V[], annex: readonly V[], accept: (f: OfficeCoreFit) => boolean, opts: { sanitary?: boolean } = {}): OfficeCoreFit | null {
+  if (core.length !== 4) return null;
+  let best: OfficeCoreFit | null = null, bestL = 1.2;
+  for (let k = 0; k < 4; k++)
+    for (const front of [0, 1] as const) {
+      const c = [0, 1, 2, 3].map((i) => core[(i + k) % 4]!);
+      const f = officeCoreFit(c, front, k % 2 === 1, { ...opts, podestBack: true });
+      if (!f || !accept(f)) continue;
+      const l = stairOnAnnex(f, annex);
+      if (l > bestL + 0.05) { best = f; bestL = l; }
+    }
+  return best;
 }

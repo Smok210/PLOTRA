@@ -16,7 +16,7 @@
 import polygonClipping from 'polygon-clipping';
 import { CORE_LOBBY_UNIT, type OfficeForm, type OfficeZoneKind } from './office.js';
 import { clipPolygon } from './geometry.js';
-import { pairedStairEnd, hochhausCoreFit, officeCoreFit, CORE_THROUGH_MIN, type OfficeCoreFit } from './officeCore.js';
+import { pairedStairEnd, hochhausCoreFit, officeCoreFit, podestFitToward, stairOnAnnex, CORE_THROUGH_MIN, type OfficeCoreFit } from './officeCore.js';
 
 export type V = { x: number; y: number };
 
@@ -318,7 +318,7 @@ export function asrBasins(perSex: number): number {
 /** Herren: mindestens ein Drittel der Plätze als Toilette, der Rest Urinale (ASR A4.1 Nr. 5.2) */
 export const asrMenWc = (places: number): number => Math.max(1, Math.ceil(places / 3));
 
-export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: readonly V[][], grid = OFFICE_GRID, neighbours: readonly OfficeNeighbour[] = [], cells?: ReadonlyMap<number, readonly PlannedCell[]>, axes: readonly V[] = [], sanitary: readonly boolean[] = [], fitOut?: OfficeFitOut, centre?: V, floorSanitary = false, foyer = false, hochhaus = false, lifts: readonly number[] = [], wcPlan?: { persons: number } | null): OfficeLayout {
+export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: readonly V[][], grid = OFFICE_GRID, neighbours: readonly OfficeNeighbour[] = [], cells?: ReadonlyMap<number, readonly PlannedCell[]>, axes: readonly V[] = [], sanitary: readonly boolean[] = [], fitOut?: OfficeFitOut, centre?: V, floorSanitary = false, foyer = false, hochhaus = false, lifts: readonly number[] = [], wcPlan?: { persons: number } | null, annexIn: readonly V[][] = []): OfficeLayout {
   const zonesIn = applyFitOut(zonesIn0, fitOut, centre);
   const { inset, coreQ, nbQ } = prepareZones(zonesIn, cores, neighbours);
   /** Sanitärkern (Blockrand-Ecke ohne Treppe) je Eintrag von coreQ */
@@ -1382,6 +1382,12 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
         const m = coreDoors(c, f.doorSpans);
         if (!fit || m.size > best.size) { fit = f; best = m; }
       }
+      // Eckkern mit Anbau: Zwischenpodest zum Anbau (Variante B, Nutzer 17.12.2026), wenn die Türen ebenso viele Einheiten erreichen
+      const ann = !cands.some((f) => f.pattern === 'hochhaus') ? annexIn.find((a) => a.some((p) => c.some((q) => len(sub(p, q)) < 0.05))) : undefined;
+      if (ann) {
+        const fb = podestFitToward(c, ann, (f) => coreDoors(c, f.doorSpans).size >= best.size, { sanitary: san });
+        if (fb) { fit = fb; best = coreDoors(c, fb.doorSpans); }
+      }
     }
     if (fit && ins) fit = { ...fit, items: [...fit.items, { kind: 'schacht', ring: ins.wedge, label: 'S' }] };
     if (fit) coreFits.push(fit);
@@ -1895,6 +1901,45 @@ export function furnRect(x: OfficeFurniture): V[] {
  * Wände aus den Raumkanten: Fassadenkanten → Außenwand, Kernkanten → Kernwand, übrige → Innenwand. Gleiche Linien werden zu einer
  * Wand je Intervall vereinigt (teilweise überdeckende Stücke wären im Wandgraph doppelt).
  */
+/**
+ * Variante B (Nutzer 17.12.2026, „Podest im Winkel“): der Anbau des Eckkerns ist das Podest der Treppe – auf der gemeinsamen Kante von
+ * Kernrechteck und Anbau keine Wand; Wände dort werden um die gemeinsame Strecke gekürzt.
+ */
+export function openAnnexEdges(walls: OfficeWall[], annex: readonly V[][], fits: readonly OfficeCoreFit[]): void {
+  // nur wo die Treppenraumfläche des Kernmusters an den Anbau stößt; neben Aufzug, Vorraum und Schacht bleibt die Kernwand
+  const stairs = fits.flatMap((f) => f.items.filter((it) => it.kind === 'treppe' && it.ring.length >= 3).map((it) => it.ring));
+  const shared: [V, V][] = [];
+  for (const a of annex)
+    for (let i = 0; i < a.length; i++) {
+      const p = a[i]!, q = a[(i + 1) % a.length]!, d = sub(q, p), L = len(d);
+      if (L < 0.3) continue;
+      const u = mul(d, 1 / L);
+      for (const r of stairs)
+        for (let k = 0; k < r.length; k++) {
+          const x = r[k]!, y = r[(k + 1) % r.length]!;
+          // Treppenkante liegt im lichten Maß (12,5 cm hinter der Kernachse)
+          if (Math.abs(cross(u, sub(x, p))) > 0.3 || Math.abs(cross(u, sub(y, p))) > 0.3) continue;
+          if (Math.abs(dot(unit(sub(y, x)), u)) < 0.99) continue;
+          const t0 = Math.max(0, Math.min(dot(sub(x, p), u), dot(sub(y, p), u))), t1 = Math.min(L, Math.max(dot(sub(x, p), u), dot(sub(y, p), u)));
+          // Treppe im lichten Maß: Reststücke bis 30 cm an den Enden der Anbaukante mit öffnen (sonst Wandstummel)
+          if (t1 - t0 > 0.3) shared.push([add(p, mul(u, t0 < 0.3 ? 0 : t0)), add(p, mul(u, t1 > L - 0.3 ? L : t1))]);
+        }
+    }
+  for (const [p, q] of shared) {
+    const d = sub(q, p), L = len(d), u = mul(d, 1 / L);
+    for (let k = walls.length - 1; k >= 0; k--) {
+      const w = walls[k]!;
+      if (Math.abs(cross(u, sub(w.a, p))) > 0.15 || Math.abs(cross(u, sub(w.b, p))) > 0.15) continue;
+      const ta = dot(sub(w.a, p), u), tb = dot(sub(w.b, p), u), lo = Math.min(ta, tb), hi = Math.max(ta, tb);
+      if (hi <= 0.01 || lo >= L - 0.01) continue;
+      walls.splice(k, 1);
+      const at = (t: number) => add(p, mul(u, t));
+      if (lo < -0.05) walls.push({ ...w, a: at(lo), b: at(0) });
+      if (hi > L + 0.05) walls.push({ ...w, a: at(L), b: at(hi) });
+    }
+  }
+}
+
 export function planarWalls(rooms: readonly OfficeRoom[], zones: readonly { quad: V[]; facade: number[] }[], cores: readonly V[][], nb: readonly { quad: V[]; draw: boolean }[], doors: readonly OfficeDoor[] = []): OfficeWall[] {
   type S = { a: V; b: V; kind: OfficeWall['kind'] };
   const segs: S[] = [];
@@ -2100,9 +2145,16 @@ export function officeBlockLayouts(meshDatas: readonly MeshLike[], floor: number
     const axes = own.columns.map((c) => mul(c.reduce((q, p) => add(q, p), { x: 0, y: 0 }), 1 / c.length));
     // Handel/Gastronomie (unabhängige Prüfung 15.12.2026): ein offener Raum je Zone, danach Verkaufs- bzw. Gastraum (tradeFitOut)
     const trade = tradeUseOf(meshDatas, floor, bi);
-    const lay = officeFloorLayout(own.zones, own.cores, OFFICE_GRID, neighbours, undefined, axes, own.sanitary, trade ? { '*': 'open' } : fitOut, centre, floorSanitary, floor === 0 && bi === blocks[0], hh, own.lifts, wcPlans?.get(bi));
+    const lay = officeFloorLayout(own.zones, own.cores, OFFICE_GRID, neighbours, undefined, axes, own.sanitary, trade ? { '*': 'open' } : fitOut, centre, floorSanitary, floor === 0 && bi === blocks[0], hh, own.lifts, wcPlans?.get(bi), own.annex);
     if (trade) tradeFitOut(lay, trade);
-    for (const a of own.annex) (lay.coreFits ??= []).push({ pattern: 'rand', items: [{ kind: 'basis', ring: a.map(rp) }, { kind: 'schacht', ring: a.map(rp) }], doorSpans: [] });
+    // Anbau des Eckkerns: stößt der Treppenraum daran, setzt er das Zwischenpodest fort (Variante B, Nutzer 17.12.2026 „Podest im
+    // Winkel“) – offen, ohne Kernwand dazwischen; sonst Installationsschacht wie bisher
+    if (own.annex.length) {
+      const fits = lay.coreFits ?? [];
+      const onStair = own.annex.filter((a) => fits.some((f) => stairOnAnnex(f, a) > 1.2));
+      openAnnexEdges(lay.walls, onStair, fits);
+      for (const a of own.annex) (lay.coreFits ??= []).push({ pattern: 'rand', items: [{ kind: 'basis', ring: a.map(rp) }, { kind: onStair.includes(a) ? 'treppe' : 'schacht', ring: a.map(rp) }], doorSpans: [] });
+    }
     if (own.columns.length) lay.columns = columnsOutOfCorridors(own.columns, lay.rooms);
     if (lay.columns?.length) doorsOffColumns(lay);
     openPlanWalls(lay);
