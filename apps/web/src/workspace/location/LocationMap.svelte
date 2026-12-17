@@ -365,16 +365,40 @@
   function stopAt(e: MouseEvent): boolean {
     const origin = m?.base.origin;
     if (!svgEl || !origin || !siteMap.projectId || siteMap.sharedView) return false;
-    const el = document.elementsFromPoint(e.clientX, e.clientY).find((x) => svgEl!.contains(x) && x.hasAttribute('data-stop'));
+    // mehrere Trefferflächen unter dem Zeiger: die Haltestelle, deren Mitte am nächsten liegt
+    let el: Element | undefined;
+    let best = Infinity;
+    for (const c of document.elementsFromPoint(e.clientX, e.clientY)) {
+      if (!svgEl.contains(c) || !c.hasAttribute('data-stop')) continue;
+      const b = c.getBoundingClientRect();
+      const d = Math.hypot(b.x + b.width / 2 - e.clientX, b.y + b.height / 2 - e.clientY);
+      if (d < best) {
+        best = d;
+        el = c;
+      }
+    }
     if (!el) return false;
     const x = Number(el.getAttribute('data-x'));
     const y = Number(el.getAttribute('data-y'));
     if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
-    const [lon, lat] = localToLonLat(x, y, origin);
-    const kind = el.getAttribute('data-kind');
-    planBrief.close();
-    void transitStop.show(siteMap.projectId, e.clientX, e.clientY, lon, lat, el.getAttribute('data-name') || undefined, kind === 'tram' || kind === 'rail' ? kind : 'bus');
+    openStop(x, y, el.getAttribute('data-name') || undefined, el.getAttribute('data-kind'), e.clientX, e.clientY);
     return true;
+  }
+  /** Abfahrten einer Haltestelle (Planmeter x/y) neben dem Bildschirmpunkt cx/cy zeigen */
+  function openStop(x: number, y: number, name: string | undefined, kind: string | null | undefined, cx: number, cy: number): boolean {
+    const origin = m?.base.origin;
+    if (!origin || !siteMap.projectId || siteMap.sharedView) return false;
+    const [lon, lat] = localToLonLat(x, y, origin);
+    planBrief.close();
+    void transitStop.show(siteMap.projectId, cx, cy, lon, lat, name, kind === 'tram' || kind === 'rail' ? kind : 'bus');
+    return true;
+  }
+  /** Punkt ausgewählt (Erreichbarkeit, Wege, Netz): Haltestellen zeigen zusätzlich ihre Abfahrten */
+  function selectPoi(id: string, at?: { x: number; y: number }) {
+    siteMap.selectedPoi = siteMap.selectedPoi === id ? null : id;
+    const p = poiById.get(id);
+    if (at && p && (p.category === 'tram' || p.category === 'bus' || p.category === 'rail') && siteMap.selectedPoi === id) openStop(p.at[0], p.at[1], p.name, p.category, at.x, at.y);
+    else if (transitStop.open) transitStop.close();
   }
   function planBriefAt(e: MouseEvent) {
     // nach einem Ziehen (Verschieben des Plans) kein Klick
@@ -776,7 +800,7 @@
               dots={pins.dots}
               selected={selectedId}
               interactive={!still}
-              onselect={(id) => (siteMap.selectedPoi = siteMap.selectedPoi === id ? null : id)}
+              onselect={selectPoi}
               onhover={(p) => (hover = p)}
             />
 
