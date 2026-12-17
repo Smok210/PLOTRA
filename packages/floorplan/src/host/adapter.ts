@@ -6,6 +6,7 @@
  * Der Umriss wird in diesem Rahmen achsparallel aufgebaut, auf das 125-mm-Raster gerundet und an (0, 0) verschoben.
  * `BlockFrame` bildet Generator-Koordinaten (Plan, mm) zurück auf gebäudelokale Meter ab.
  */
+import { teilungWithRectFields } from './fieldRects';
 import { validCustomPatterns } from './customPatterns';
 import { UPGRADE_PATTERNS } from './upgradePatterns';
 import { MAX_SKEW_DEG, rectifyBends, rectifyTeilung, skewRoomMinScale, type SkewBend } from './skew';
@@ -906,7 +907,8 @@ export function blocksOfBuilding(b: EngineBuildingLike): BlockGeometry[] {
     ...sideSunOf(bl.sideSun),
     ...hazardsOf(b.environment?.hazards, i),
     buildingRotationDeg: b.transformation?.rotation ?? 0,
-    ...(bl.teilung ? { teilung: bl.teilung } : {}),
+    // Feldstücke als Rechtecke (Editor „Wohnung teilen“ schrieb Vielecke, fieldRects.ts)
+    ...(bl.teilung ? { teilung: teilungWithRectFields(bl.teilung) } : {}),
     // Staffelgeschoss (Dok. 118, Engine staffelPlanBuilding): herausragende Kerne
     ...(bl.staffelCores || bl.staffelOutline?.length
       ? {
