@@ -5751,5 +5751,15 @@ const dict: Record<string, string> = {
   "Close to the scan": "Fedele alla scansione",
   "Drawn from the 3D model and the ground map: sharp and photographic; tracks, roads and trees stay where they are, Google 3D gives colours and character.": "Disegnato dal modello 3D e dalla mappa del suolo: nitido e fotografico; binari, strade e alberi restano al loro posto, Google 3D dà colori e carattere.",
   "Drawn over the Google 3D scan: the existing buildings stay recognisable, but trees and surfaces can look like the scan.": "Disegnato sulla scansione Google 3D: gli edifici esistenti restano riconoscibili, ma alberi e superfici possono sembrare scansionati.",
+  "Quick": "Veloce",
+  "One image": "Un'immagine",
+  "Drawn anew": "Ridisegnato",
+  "Like Google 3D": "Come Google 3D",
+  "Light and weather": "Luce e meteo",
+  "Open space and details": "Spazi aperti e dettagli",
+  "{n} image(s)": "{n} {n:immagine|immagini}",
+  "Per building": "Per edificio",
+  "{n} changed": "{n} modificati",
+  "None added": "Nessuna",
 };
 export default dict;
