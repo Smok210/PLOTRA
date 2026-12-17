@@ -41,6 +41,8 @@
     chart: '<path d="M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-3"/>',
     list: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
     layers: '<path transform="translate(2 2)" d="M2 6l8-4 8 4-8 4-8-4Zm0 4 8 4 8-4M2 14l8 4 8-4"/>',
+    // Solar (Dok. 129): geneigtes Modulfeld mit Raster
+    solar: '<path d="M3 19.5 6.5 9h14.5L17.5 19.5H3Zm1.7-5.25h14.6M11.3 9 9.4 19.5M16.1 9l-1.9 10.5M7 6.5V4M3.8 7.6 2.5 6.3M10.2 7.6l1.3-1.3"/>',
     sun: '<path transform="translate(2 2)" d="M10 6a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM10 1v2m0 14v2M1 10h2m14 0h2M3 3l2 2m10 10 2 2M3 17l2-2M15 5l2-2"/>',
     cursor: '<path transform="translate(2 2)" d="M4 2l12 7-6 2-3 6L4 2Z"/>',
     building: '<path transform="translate(2 2)" d="M3 6l7-4 7 4v8l-7 4-7-4V6Zm0 0 7 4 7-4M10 10v8"/>',
