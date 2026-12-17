@@ -51,7 +51,10 @@ const statusJobs = new Map<string, Promise<Record<string, LayerStatus>>>();
  * Status jeder statischen Katalogebene am Projektort (data | noData | unknown) mit 256-px-Vorschaubild, je Projekt und Gelände
  * zwischengespeichert. 'unknown' (Dienst antwortet nicht) wird beim nächsten Abruf erneut geprüft.
  */
-export async function projectLayerStatuses(ctx: Ctx, projectId: string): Promise<{ layers: CatalogLayer[]; status: Record<string, LayerStatus>; dir: string } | null> {
+export async function projectLayerStatuses(
+  ctx: Ctx,
+  projectId: string,
+): Promise<{ layers: CatalogLayer[]; status: Record<string, LayerStatus>; dir: string; backdrop: string | null } | null> {
   const frame = projectLayerFrame(contextBoundsOf(ctx, projectId));
   if (!frame) return null;
   const { bbox, bounds: b } = frame;
@@ -63,6 +66,7 @@ export async function projectLayerStatuses(ctx: Ctx, projectId: string): Promise
   const statusFile = path.join(ctx.cfg.filesDir, dir, `status-${sha256(bbox.join(',')).slice(0, 12)}.json`);
   const read = () => fromJson<Record<string, LayerStatus>>(fs.existsSync(statusFile) ? fs.readFileSync(statusFile, 'utf8') : null, {});
   let status = read();
+  const backdropJob = projectLayerBackdrop(ctx, `${dir}/grund-${sha256(bbox.join(',')).slice(0, 12)}.png`, frame.center, bbox, tw, th);
   const missing = layers.filter((l) => !status[l.layerId]);
   if (missing.length) {
     let job = statusJobs.get(statusFile);
@@ -97,7 +101,35 @@ export async function projectLayerStatuses(ctx: Ctx, projectId: string): Promise
     }
     status = await job;
   }
-  return { layers, status, dir };
+  return { layers, status, dir, backdrop: await backdropJob };
+}
+
+/** laufende Abrufe der Grundkarte je Datei */
+const backdropJobs = new Map<string, Promise<string | null>>();
+
+/**
+ * Ruhige Grundkarte (TopPlusOpen) im selben Ausschnitt und Format wie die Vorschaubilder (17.12.2026): Die Fachkarten sind
+ * transparent und dünn besetzt; erst auf einer Karte darunter erkennt man in der Ebenenliste, was sie am Ort zeigen.
+ * Grundkarten stehen nicht in der Liste (NOT_ON_MAP), deshalb eigens geholt. Außerhalb Deutschlands: keine.
+ */
+function projectLayerBackdrop(ctx: Ctx, rel: string, center: [number, number], bbox: number[], w: number, h: number): Promise<string | null> {
+  const file = path.join(ctx.cfg.filesDir, rel);
+  if (fs.existsSync(file)) return Promise.resolve(rel);
+  const topo = layersAt(ctx.cfg, center[0], center[1]).find((l) => l.layerId === 'de-topplus');
+  if (!topo) return Promise.resolve(null);
+  let job = backdropJobs.get(rel);
+  if (!job) {
+    job = fetchLayerImage(topo, bbox, w, h, ctx.cfg, 15_000)
+      .then((img) => {
+        if (!img || isFullyTransparent(img.buffer)) return null;
+        writeLayerFile(ctx.cfg, rel, img.buffer);
+        return rel;
+      })
+      .catch(() => null)
+      .finally(() => backdropJobs.delete(rel));
+    backdropJobs.set(rel, job);
+  }
+  return job;
 }
 
 /* ---------------- Kartenbild holen ---------------- */

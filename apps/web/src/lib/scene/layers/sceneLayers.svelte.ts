@@ -201,6 +201,8 @@ export class SceneLayers {
   catalogue = $state.raw<CatalogSceneLayer[]>([]);
   imported = $state.raw<ImportedSceneLayer[]>([]);
   previewsLoading = $state(true);
+  /** 256-px-Vorschaubild je Katalogebene genau am Projektort (aus der Datenprüfung des Servers; Dok. 46) */
+  thumbs = $state.raw<Record<string, string>>({});
   states = $state.raw<Record<string, LayerState>>({});
   loading = $state.raw<Set<string>>(new Set());
   /** projectLayerIds, deren Bild nicht geladen werden konnte */
@@ -323,6 +325,7 @@ export class SceneLayers {
   private applyPreviews(previews: { layerId: string; imageUrl: string | null; status: string }[]) {
     if (this.disposed) return;
     const byId = new Map(previews.map((p) => [p.layerId, p]));
+    this.thumbs = Object.fromEntries(previews.filter((p) => p.imageUrl).map((p) => [p.layerId, p.imageUrl!]));
     this.catalog = this.catalog.map((c) => {
       if (c.isLive) return c;
       const st = byId.get(c.id)?.status;

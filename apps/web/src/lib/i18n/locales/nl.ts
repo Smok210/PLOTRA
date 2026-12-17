@@ -5755,5 +5755,7 @@ const dict: Record<string, string> = {
   "Close to the scan": "Dicht bij de scan",
   "Drawn from the 3D model and the ground map: sharp and photographic; tracks, roads and trees stay where they are, Google 3D gives colours and character.": "Getekend vanuit het 3D-model en de bodemkaart: scherp en fotografisch; sporen, straten en bomen blijven waar ze zijn, Google 3D geeft kleuren en karakter.",
   "Drawn over the Google 3D scan: the existing buildings stay recognisable, but trees and surfaces can look like the scan.": "Over de Google 3D-scan getekend: bestaande gebouwen blijven herkenbaar, maar bomen en oppervlakken kunnen op de scan lijken.",
+  "Preview: site and surroundings": "Voorbeeld: kavel en omgeving",
+  "Preview: 400 m around the site": "Voorbeeld: 400 m rond de kavel",
 };
 export default dict;
