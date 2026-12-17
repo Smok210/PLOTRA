@@ -859,7 +859,12 @@ export function selectOptionsFor(input: GenInput): SelectOptions {
   return { n, lambda: 0.35, exploration: input.exploration, paretoMax: 4, nicheCap: Math.ceil(n / 3), requestedTypes, freisitz: resolveProjectOptions(input.options).freisitz };
 }
 
-export type CandidateFilter = (v: Candidate['variant']) => boolean | string;
+/**
+ * Host-Filter (siehe GenerateSyncOptions.accept). Optional `preferred`: unter den zugelassenen Kandidaten die bevorzugten (schiefe Ecke:
+ * zurückgedreht ohne Stufe 3 „Übergang“, Nutzer 17.12.2026: „Wände bei Winkeln, die nicht 90° sind, merkwürdig verzerrt“). Gibt es
+ * mindestens einen bevorzugten Kandidaten, kommen nur diese in die Auswahl; sonst alle zugelassenen wie bisher (kein Planverlust).
+ */
+export type CandidateFilter = ((v: Candidate['variant']) => boolean | string) & { preferred?: (v: Candidate['variant']) => boolean };
 
 export interface FinalizeOptions {
   token: number;
@@ -901,6 +906,14 @@ function acceptedCandidates(cands: readonly Candidate[], accept: CandidateFilter
     const v = accept(c.variant);
     if (v === true) ok.add(c);
     else if (typeof v === 'string') reasons.add(v);
+  }
+  if (ok.size > 0 && accept.preferred) {
+    // nur bevorzugte zugelassene Kandidaten, wenn es welche gibt (die übrigen zugelassenen fallen weg; nicht auswählbare bleiben im Pool)
+    const pref = [...ok].filter((c) => accept.preferred!(c.variant));
+    if (pref.length > 0 && pref.length < ok.size) {
+      const keep = new Set(pref);
+      return { pool: cands.filter((c) => !eligible(c) || keep.has(c)), rejected: [] };
+    }
   }
   if (!any || ok.size > 0) return { pool: cands.filter((c) => !eligible(c) || ok.has(c)), rejected: [] };
   const msg = `Kein Kandidat lässt sich regelsicher zurückdrehen${reasons.size ? ` (${[...reasons].sort().slice(0, 3).join('; ')})` : ''}.`;
