@@ -539,7 +539,13 @@ function skewTryModel(v: unknown, skew: readonly SkewBend[], rules: SkewRules | 
     const c = checkSkewVariant(v, after, skew, rules, SKEW_MODEL_MAX_ROOM_LOSS);
     const violations = [...c.violations];
     const nowAll = checkPlanDTO(after);
-    trapezDiele = nowAll.filter((x) => x.rule === 'TRAPEZ' && STAGE2_TRAPEZ.has(x.code));
+    // Abstellraum als Keil am Eckkern (skewModel.ts SkewModelOptions.soft, Nutzer 17.12.2026): leicht trapezförmig wie Diele und Flur;
+    // sein schmales Ende (Prüfregel STREIFEN) zählt nur mit, wenn der Raum dabei unter 2 m² fällt – sonst Stufe 3 mit schiefen Zimmerwänden
+    const wedgeStore = nowAll.filter((x) => x.rule === 'TRAPEZ' && x.code === 'ABSTELL');
+    const storeKey = (w: string) => w.split(' (')[0]!.split(' ').slice(0, 2).join(' ');
+    const storeKeys = new Set(wedgeStore.map((x) => storeKey(x.where)));
+    const wedgeStrip = nowAll.filter((x) => x.rule === 'STREIFEN' && storeKeys.has(storeKey(x.where)) && Number.parseFloat(x.detail.split(' m²')[0]!.split(' ').pop() ?? '0') >= 2);
+    trapezDiele = [...nowAll.filter((x) => x.rule === 'TRAPEZ' && STAGE2_TRAPEZ.has(x.code)), ...wedgeStore, ...wedgeStrip];
     const now = nowAll.filter((x) => !trapezDiele.includes(x));
     const cnt = countByRule(now);
     for (const rr of SKEW_DTO_RULES) {

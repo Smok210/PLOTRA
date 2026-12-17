@@ -33,7 +33,7 @@ import {
 } from './typologies.js';
 import type { Block, BlockPlanConfig, Building, LineData, MeshData, Roof, TargetUnitDistribution } from './types.js';
 import { blockNoisePlan, mergeSideNoise, type SideNoiseMap } from './noiseDivision.js';
-import { blockSunPlan, type SunSides } from './sunDivision.js';
+import { blockSunPlan, orientationSunSides, type SunSides } from './sunDivision.js';
 
 export interface BlockSpec {
   /** world (evaluation-frame) centreline */
@@ -539,7 +539,8 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
     const sideNoise = mergeSideNoise(bs.sideNoise, bs.serviceNoise);
     // (mit der Kernvorgabe des Verbunds, Dok. 69 §8 – sie gilt für jede Probeteilung wie die Lärmwerte)
     // Regel BES-T1: dunkle Längsseite wie die laute Seite (planBlock: nur ohne Lärmlage)
-    const sunSides = bs.sunSides;
+    // gerechnete Sonnenstunden (Besonnung verbessern) vor der reinen Himmelsrichtung (Nutzer 17.12.2026)
+    const sunSides = bs.sunSides ?? orientationSunSides(centerline, spec.rotation ?? 0);
     const sunRule = !!sunSides && !(sideNoise && blockNoisePlan(sideNoise)) && !!blockSunPlan(sunSides);
     const noiseIn = { ...(sideNoise ? { sideNoise } : {}), ...(sunSides ? { sunSides } : {}), ...((sideNoise || sunRule) && keepNoiseTypes?.has(index) ? { noiseKeepTypes: true } : {}), ...(bs.coreAt ? { coreAt: bs.coreAt.x } : {}), ...(bs.jointEnds ? { jointEnds: bs.jointEnds } : {}) };
     let flipped = bs.coreAt && !lgCornerBlock ? bs.coreAt.left : lgCornerBlock ? (bs.lgArmBOuter ?? bs.isFlipped ?? false) : bs.isFlipped ?? chooseCoreSide(centerline, spec.points.map(rel), spec.rotation ?? 0, spec.courtyardHint ? rel(spec.courtyardHint) : undefined, { gallery: isLaubengangId(bs.typologyId), courtGallery: bs.courtGallery ?? bw < THROUGH_MIN_DEPTH - 1e-6 });

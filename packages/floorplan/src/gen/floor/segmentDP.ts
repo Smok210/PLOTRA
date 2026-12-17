@@ -758,7 +758,10 @@ const FIELD_SNAP_MM = 650;
  */
 const USER_CORE_SNAP_MM = 350;
 /** größte Überlappung zweier Feldkacheln (Bounding-Boxen schräg geschnittener Felder), die zugeschnitten statt abgelehnt wird */
-const FIELD_OVERLAP_TOL_MM = 300;
+// 500 statt 300 (Prüfung 17.12.2026, Dresden Leipziger Straße): eine im Editor geteilte Eckwohnung rastete am Kern auf 10,50 m, das
+// Nachbarstück blieb auf 10,875 m – 375 mm Überlappung, „Felder überlappen sich“. Unter einem Achsraster (625 mm) ist das ein
+// Rasterversatz derselben Trennwand, keine echte Überlappung.
+const FIELD_OVERLAP_TOL_MM = 500;
 /** kleinste Kante einer Feldkachel nach dem Zuschnitt am Kern */
 const FIELD_MIN_PIECE_MM = 625;
 /** Mindestanteil der Armfläche, den Felder und Kerne zusammen belegen müssen */

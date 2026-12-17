@@ -847,13 +847,20 @@ export function splitTeilungFieldBest(t: Teilung, fieldId: string, opts: { ratio
     let best: { c: Cand; score: number } | null = null;
     for (const c of cands) {
       const aL = fieldArea({ rects: c.left }), aR = fieldArea({ rects: c.right });
-      if (aL < minArea || aR < minArea) continue;
+      // an einer Fuge 10 % Spielraum (Prüfung 17.12.2026: das Stück am Kern einer Eckwohnung hatte 36,1 statt 37,2 m² Rohfläche und plant
+      // als 1 Zi; ohne Spielraum blieb nur ein Schnitt quer durchs Eckband mit einem L-Rest)
+      const minA = c.seam ? minArea * 0.9 : minArea;
+      if (aL < minA || aR < minA) continue;
       if ([...c.left, ...c.right].some((r) => !isOrig(r) && (ringMinWidth(r) < SPLIT_MIN_WIDTH || Math.abs(signedArea(r)) < 4))) continue;
       if (pieces(c.left) !== 1 || pieces(c.right) !== 1) continue;
       if (facade0 >= 2 && (facadeLen(c.left) < 2 || facadeLen(c.right) < 2)) continue;
       if (needAccess && access0 >= 0.9 && (accessLen(c.left) < 0.9 || accessLen(c.right) < 0.9)) continue;
       const share = aL / (aL + aR);
-      const score = Math.abs(share - ratio) * 4 + (skew([...c.left, ...c.right]) / 90) * 1.5 + (compact(c.left) + compact(c.right)) * 0.3 - (c.seam ? 0.3 : 0);
+      // L-förmige Teile (mehr als eine Kachel) werden ein schlechter Grundriss (Prüfung 17.12.2026, Dresden Leipziger Straße: die Eckwohnung
+      // wurde quer durchs Eckband geteilt, übrig blieb ein 2-Zi-L mit 2,8-m-Streifen an der Giebelfassade – kein Grundriss; an der Fuge
+      // geteilt planen beide Teile): je Teil mit mehreren Kacheln ein Zuschlag, der eine Abweichung vom Anteil um 0,2 aufwiegt
+      const lShaped = (c.left.length > 1 ? 1 : 0) + (c.right.length > 1 ? 1 : 0);
+      const score = Math.abs(share - ratio) * 4 + (skew([...c.left, ...c.right]) / 90) * 1.5 + (compact(c.left) + compact(c.right)) * 0.3 - (c.seam ? 0.3 : 0) + lShaped * 0.8;
       if (!best || score < best.score - 1e-9) best = { c, score };
     }
     return best;

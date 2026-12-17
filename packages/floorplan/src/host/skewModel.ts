@@ -481,6 +481,12 @@ export interface SkewModelOptions {
    * bilden zwei Linien, die verschiedene Lagen haben dürfen – so reißt eine Kette starrer Räume über eine gemeinsame Wandlinie auf.
    */
   cuts?: readonly V2[];
+  /**
+   * intern: Abstellräume (Schlüssel `Wohnung:Raum`), die den Keil aufnehmen dürfen statt starr zu gehen – nur, wenn eine Kette starrer Räume
+   * über einen Eckkern beide Schenkel bindet und keine Wandlinie zum Teilen bleibt (Leipziger Straße, 96°-Ecke, Nutzer 17.12.2026:
+   * sonst Stufe 3 mit schiefen Wänden in Zimmern und Möbeln in Wänden). Der Abstellraum wird leicht trapezförmig (Befund).
+   */
+  soft?: readonly string[];
 }
 /** höchstens so viele Teilungspunkte je Variante (jede Stufe probiert alle T-Stöße der Kette) */
 const MAX_CUTS = 2;
@@ -571,7 +577,7 @@ export function skewModelVariant(vIn: FloorPlanVariantDTO, bends: readonly SkewB
   };
   vIn.units.forEach((u, ui) => {
     pushPoly('unit', u.polygon, false, 'UNIT', { ui });
-    u.rooms.forEach((r, ri) => pushPoly('room', r.polygon, RIGID_TYPES.has(r.type), r.type, { ui, ri }));
+    u.rooms.forEach((r, ri) => pushPoly('room', r.polygon, RIGID_TYPES.has(r.type) && !opts.soft?.includes(`${ui}:${ri}`), r.type, { ui, ri }));
     u.freisitze.forEach((f, fi) => pushPoly('freisitz', f.polygon, true, 'FREISITZ', { ui, fi }));
   });
   vIn.cores.forEach((c, ci) => {
@@ -707,7 +713,7 @@ export function skewModelVariant(vIn: FloorPlanVariantDTO, bends: readonly SkewB
       const rig = polys.filter((pr) => pr.rigid || (RECT_CORE && pr.kind === 'landing'));
       const lineName = (id: number) => { const q = lines[id]!; const m = add(q.p0, mul(q.dir, (q.lo + q.hi) / 2)); return `${q.pseudo ? 'H' : q.facade ? 'F' : 'W'}${q.fixed ?? ''}@${r3(m.x)},${r3(m.y)}`; };
       const start = lines.filter((q) => compOf(q.id) === c && q.fixed === 'A').map((q) => q.id);
-      const prev = new Map<number, [number, string]>();
+      const prev = new Map<number, [number, string, number?]>();
       const seen = new Set(start);
       const qu = [...start];
       let goal = -1;
@@ -716,7 +722,18 @@ export function skewModelVariant(vIn: FloorPlanVariantDTO, bends: readonly SkewB
         for (const pr of rig) {
           const ls = pr.edges.filter((e) => e).map((e) => e!.line);
           if (!ls.includes(x)) continue;
-          for (const y of ls) if (!seen.has(y)) { seen.add(y); prev.set(y, [x, pr.type]); qu.push(y); if (lines[y]!.fixed === 'B') goal = y; }
+          for (const y of ls) if (!seen.has(y)) { seen.add(y); prev.set(y, [x, pr.type, polys.indexOf(pr)]); qu.push(y); if (lines[y]!.fixed === 'B') goal = y; }
+        }
+        // Kernwände gehen mit Lauf und Aufzug (RECT_CORE, Vereinigung oben über `contacts`): auch diese Kanten gehören zur Kette – sonst
+        // blieb die Kette über einen Eckkern leer und keine Wandlinie wurde geteilt (Leipziger Straße, 96°-Ecke, Nutzer 17.12.2026)
+        if (RECT_CORE) {
+          for (const ct of contacts) {
+            const own = polys[ct.poly]!.edges[ct.edge];
+            if (!own || lines[ct.wall.line]?.rank !== KIND_RANK.kern) continue;
+            const pair = own.line === x ? ct.wall.line : ct.wall.line === x ? own.line : -1;
+            if (pair < 0 || seen.has(pair)) continue;
+            seen.add(pair); prev.set(pair, [x, 'Kernwand']); qu.push(pair); if (lines[pair]!.fixed === 'B') goal = pair;
+          }
         }
       }
       const chain: string[] = [];
@@ -749,9 +766,26 @@ export function skewModelVariant(vIn: FloorPlanVariantDTO, bends: readonly SkewB
           if ('after' in r) return { ...r, info: [...r.info, `Wandlinie geteilt bei ${r3(c.x)}, ${r3(c.y)}`] };
           fails.push(...r.unsafe);
         }
-        if (cands.length) return { unsafe: [why, ...[...new Set(fails)].slice(0, 3)] };
+        if (cands.length && !fails.length) return { unsafe: [why] };
+        if (cands.length) {
+          const softR = softenChain();
+          if (softR) return softR;
+          return { unsafe: [why, ...[...new Set(fails)].slice(0, 3)] };
+        }
       }
-      return { unsafe: [why] };
+      return softenChain() ?? { unsafe: [why] };
+      function softenChain(): SkewModelResult | null {
+        if (goal < 0 || opts.soft?.length) return null;
+        const keys: string[] = [];
+        for (let y = goal; prev.has(y); y = prev.get(y)![0]) {
+          const pi = prev.get(y)![2];
+          const pr = pi !== undefined ? polys[pi] : undefined;
+          if (pr && pr.kind === 'room' && pr.type === 'ABSTELL' && pr.ui !== undefined && pr.ri !== undefined) keys.push(`${pr.ui}:${pr.ri}`);
+        }
+        if (!keys.length) return null;
+        const r = skewModelVariant(vIn, bends, { ...opts, soft: [...new Set(keys)] });
+        return 'after' in r ? { ...r, info: [...r.info, `Abstellraum nimmt den Keil auf (${keys.length})`] } : null;
+      }
     }
     cfix[c] = l.fixed;
   }

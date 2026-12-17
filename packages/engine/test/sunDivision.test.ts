@@ -1,7 +1,7 @@
 /**
  * Besonnung in der Teilung (Regel BES-T1, sunDivision.ts): Sonnenlage je Block, Teilung ohne Wohnungen nur an der dunklen Seite
- * (gerade Mehrspänner: Kern an die dunkle Seite; Eckmodule: keine Felder nur an der dunklen Seite), bitgleich ohne Werte, Werte
- * bleiben am Block, Lärm geht vor.
+ * (gerade Mehrspänner: Kern an die dunkle Seite; Eckmodule: keine Felder nur an der dunklen Seite), ohne Werte aus der Himmelsrichtung
+ * (orientationSunSides), gerechnete Werte gehen vor und bleiben am Block, Lärm geht vor.
  */
 import { describe, expect, it } from 'vitest';
 import { createDetailedBuilding, regenerateBuilding } from '../src/index.js';
@@ -71,12 +71,14 @@ describe('Gebäude mit Sonnenstunden je Seite (Blockrand 13 m)', () => {
   const opts = { targetUnitDistribution: DIST };
   const blind = blocksOf(regenerateBuilding({ building: base, options: opts }).plotraObjects[0] as Building);
 
-  it('ohne Werte und mit Werten, die die Regel nicht auslösen, bitgleich', () => {
+  it('gerechnete Werte, die die Regel nicht auslösen, gehen der Himmelsrichtung vor; ohne Werte wirkt die Nordlage (Nutzer 17.12.2026)', () => {
     const even = structuredClone(base);
     blocksOf(even).forEach((bl) => (bl.sunSides = { left: 3, right: 4 }));
     const a = blocksOf(regenerateBuilding({ building: even, options: opts }).plotraObjects[0] as Building);
-    expect(JSON.stringify(a.map((bl) => bl.teilung))).toBe(JSON.stringify(blind.map((bl) => bl.teilung)));
     expect(a.every((bl) => !bl.teilung?.sun && !bl.teilung?.noise)).toBe(true);
+    // ohne gerechnete Werte: die Sonnenregel aus der Himmelsrichtung greift an mindestens einem Flügel, die Werte bleiben nicht am Block
+    expect(blind.some((bl) => bl.teilung?.sun?.rule === 'BES-T1')).toBe(true);
+    expect(blind.every((bl) => !bl.sunSides)).toBe(true);
   });
 
   for (const dark of ['court', 'street'] as const) {
