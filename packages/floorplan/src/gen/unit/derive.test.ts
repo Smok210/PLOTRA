@@ -7,7 +7,17 @@ import { certifyLibrary } from '@/graph';
 import { unitParams } from './engine/params';
 import { stichLast } from './stich';
 import { makeProfileView, makeRulesJson, makeSlotContext3Zi } from '../../../test/fixtures/builders';
-import { ctxLG, ctxPH, ctxZ2, ctxZ2Core, ctxZ3, derivationProblems, makeCertFromLibrary, makeCtx, referenceContexts } from './__tests__/helpers';
+import {
+  ctxLG,
+  ctxPH,
+  ctxZ2,
+  ctxZ2Core,
+  ctxZ3,
+  derivationProblems,
+  makeCertFromLibrary,
+  makeCtx,
+  referenceContexts,
+} from './__tests__/helpers';
 
 const P = makeProfileView('SN');
 /** real library certification (graph/A3): patterns bind to certified template instances */
@@ -37,30 +47,33 @@ const OVERSIZED_FIXTURES = new Set(['Fixture U1 3Zi (Kerbe, Schacht innen)']);
 
 describe('deriveUnit', () => {
   for (const [name, ctx] of CASES) {
-    (OVERSIZED_FIXTURES.has(name) ? it.skip : it)(`${name}: Ableitungen erfüllen 4.7.1${OVERSIZED_FIXTURES.has(name) ? ' (BEKANNTE LÜCKE: Slot zu groß für den Typ – harte Höchstfläche 05.11.2026)' : ''}`, () => {
-      const r = deriveUnit(ctx, LIBRARY, CERT, P, BUDGETS.normal);
-      expect(r.derivations.length).toBeGreaterThan(0);
-      expect(r.derivations.length).toBeLessThanOrEqual(BUDGETS.normal.derivationsPerContext);
-      for (const d of r.derivations) {
-        expect(derivationProblems(d, ctx)).toEqual([]);
-        expect(d.cacheKey).toBe(ctx.cacheKey);
-        expect(intentsRealisable(d.rooms, d.intents, ctx, P).failing).toEqual([]);
-        if (d.synthesizer === 'pattern') {
-          const p = LIBRARY.find((x) => x.id === d.patternId) as UnitPattern;
-          expect(d.intents).toEqual(p.contract.intents);
-          expect(d.instanceId).toBe(CERT.bindings.find((b) => b.patternId === p.id)?.instanceId);
-        } else if (d.synthesizer === 'search') {
-          expect(d.patternId).toBe(`ZONES:${d.instanceId}`);
-        } else {
-          expect(d.patternId).toBe(`GENERIC:${d.instanceId}`);
+    (OVERSIZED_FIXTURES.has(name) ? it.skip : it)(
+      `${name}: Ableitungen erfüllen 4.7.1${OVERSIZED_FIXTURES.has(name) ? ' (BEKANNTE LÜCKE: Slot zu groß für den Typ – harte Höchstfläche 05.11.2026)' : ''}`,
+      () => {
+        const r = deriveUnit(ctx, LIBRARY, CERT, P, BUDGETS.normal);
+        expect(r.derivations.length).toBeGreaterThan(0);
+        expect(r.derivations.length).toBeLessThanOrEqual(BUDGETS.normal.derivationsPerContext);
+        for (const d of r.derivations) {
+          expect(derivationProblems(d, ctx)).toEqual([]);
+          expect(d.cacheKey).toBe(ctx.cacheKey);
+          expect(intentsRealisable(d.rooms, d.intents, ctx, P).failing).toEqual([]);
+          if (d.synthesizer === 'pattern') {
+            const p = LIBRARY.find((x) => x.id === d.patternId) as UnitPattern;
+            expect(d.intents).toEqual(p.contract.intents);
+            expect(d.instanceId).toBe(CERT.bindings.find((b) => b.patternId === p.id)?.instanceId);
+          } else if (d.synthesizer === 'search') {
+            expect(d.patternId).toBe(`ZONES:${d.instanceId}`);
+          } else {
+            expect(d.patternId).toBe(`GENERIC:${d.instanceId}`);
+          }
+          expect(d.trace.length).toBeGreaterThan(0);
         }
-        expect(d.trace.length).toBeGreaterThan(0);
-      }
-      // sorted by cost, then id – except that stichLast (Nutzer 14.11.2026) puts derivations whose Flur still runs past its last
-      // door behind the others (17.11.2026: PH-4Zi-ECK-a keeps its Flur end where the cut would leave a strip)
-      const byCost = [...r.derivations].sort((a, b) => a.cost - b.cost || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-      expect(stichLast(byCost, ctx, unitParams(P)).map((d) => d.id)).toEqual(r.derivations.map((d) => d.id));
-    });
+        // sorted by cost, then id – except that stichLast (Nutzer 14.11.2026) puts derivations whose Flur still runs past its last
+        // door behind the others (17.11.2026: PH-4Zi-ECK-a keeps its Flur end where the cut would leave a strip)
+        const byCost = [...r.derivations].sort((a, b) => a.cost - b.cost || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+        expect(stichLast(byCost, ctx, unitParams(P)).map((d) => d.id)).toEqual(r.derivations.map((d) => d.id));
+      },
+    );
   }
 
   it('D3 (Fixer round 2): the 4-Zi reference slot yields a WC – ≤ 3,8 m² and ≥ 1,20 m clear (axis rect minus walls)', () => {
@@ -68,14 +81,22 @@ describe('deriveUnit', () => {
     const ctx = ctxZ2('4Zi', 12000);
     const r = deriveUnit(ctx, LIBRARY, CERT, P, BUDGETS.normal);
     // pattern derivations (the zone search checks EV-WC-MAX on its own net pieces)
-    const wcs = r.derivations.filter((d) => d.synthesizer === 'pattern').flatMap((d) => d.rooms.filter((x) => x.type === 'WC').map((x) => ({ ...x, tag: `${d.patternId}/${x.tag}` })));
+    const wcs = r.derivations
+      .filter((d) => d.synthesizer === 'pattern')
+      .flatMap((d) => d.rooms.filter((x) => x.type === 'WC').map((x) => ({ ...x, tag: `${d.patternId}/${x.tag}` })));
     expect(wcs.length, 'WC in den 4-Zi-Ableitungen').toBeGreaterThan(0);
     // per side half a wall: 0,05 m inner, 0,175 m at the slot boundary (outer / party wall, Phase C Fixer 2 – the
     // former 0,10 m per side overestimated a WC at the facade: 1,75 × 2,425 m axis = 3,63 m² net, not 3,84 m²)
     const half = (v: number, lo: number, hi: number) => (v === lo || v === hi ? 175 : 50);
     for (const w of wcs) {
-      const net = w.rects.reduce((a, q) => a + Math.max(0, q.x1 - q.x0 - half(q.x0, ctx.box.x0, ctx.box.x1) - half(q.x1, ctx.box.x0, ctx.box.x1))
-        * Math.max(0, q.y1 - q.y0 - half(q.y0, ctx.box.y0, ctx.box.y1) - half(q.y1, ctx.box.y0, ctx.box.y1)), 0) / 1e6;
+      const net =
+        w.rects.reduce(
+          (a, q) =>
+            a +
+            Math.max(0, q.x1 - q.x0 - half(q.x0, ctx.box.x0, ctx.box.x1) - half(q.x1, ctx.box.x0, ctx.box.x1)) *
+              Math.max(0, q.y1 - q.y0 - half(q.y0, ctx.box.y0, ctx.box.y1) - half(q.y1, ctx.box.y0, ctx.box.y1)),
+          0,
+        ) / 1e6;
       expect(net, `${w.tag}: Fläche`).toBeLessThanOrEqual(3.8 + 1e-9);
       const short = Math.max(...w.rects.map((q) => Math.min(q.x1 - q.x0, q.y1 - q.y0)));
       expect(short - 100, `${w.tag}: lichte Breite`).toBeGreaterThanOrEqual(1200 - 1);
@@ -141,7 +162,13 @@ describe('deriveUnit', () => {
   });
 
   it('unlösbarer Kontext ⇒ keine Ableitung, Ablehnungen mit Regel und Messwert', () => {
-    const tiny = makeCtx({ W: 3000, D: 4000, unitType: '3Zi', facades: [{ side: 'S' }], entry: { side: 'N', lo: 1000, hi: 2250 } });
+    const tiny = makeCtx({
+      W: 3000,
+      D: 4000,
+      unitType: '3Zi',
+      facades: [{ side: 'S' }],
+      entry: { side: 'N', lo: 1000, hi: 2250 },
+    });
     const r = deriveUnit(tiny, LIBRARY, CERT, P, BUDGETS.normal);
     expect(r.derivations).toEqual([]);
     expect(r.rejections.length).toBeGreaterThan(0);
@@ -162,13 +189,14 @@ describe('deriveUnit', () => {
   });
 
   it('BF/R: Ableitungen in Sachsen und Bayern (Möblierungsproben hart)', () => {
-    for (const st of ['SN', 'BY'] as const) for (const mode of ['BF', 'R'] as const) {
-      const PB = makeProfileView(st, mode);
-      const ctx = ctxZ2('3Zi', 10800, 12300, mode);
-      const r = deriveUnit(ctx, LIBRARY, CERT, PB, BUDGETS.normal);
-      expect(r.derivations.length).toBeGreaterThan(0);
-      for (const d of r.derivations) expect(derivationProblems(d, ctx)).toEqual([]);
-    }
+    for (const st of ['SN', 'BY'] as const)
+      for (const mode of ['BF', 'R'] as const) {
+        const PB = makeProfileView(st, mode);
+        const ctx = ctxZ2('3Zi', 10800, 12300, mode);
+        const r = deriveUnit(ctx, LIBRARY, CERT, PB, BUDGETS.normal);
+        expect(r.derivations.length).toBeGreaterThan(0);
+        for (const d of r.derivations) expect(derivationProblems(d, ctx)).toEqual([]);
+      }
   });
 
   it('Benchmark: deriveUnit ≤ 25 ms je eindeutigem Kontext (warm, Mittel über die Testkontexte)', () => {
@@ -190,7 +218,8 @@ describe('deriveUnit', () => {
     // full budget of the tier, stricter Bad/Diele caps ⇒ more tiers searched), ≈ 123 ms under the parallel run
     // Zeit-Schwelle nur auf dem Referenzlauf (BKG_PERF_GATE=1); unter Last der vollen Suite nur Hinweis
     if (process.env.BKG_PERF_GATE === '1') expect(mean).toBeLessThan(150);
-    else if (mean >= 150) console.warn(`[derive] Mittel ${Math.round(mean)} ms ≥ 150 ms (nur Hinweis, Gate mit BKG_PERF_GATE=1)`);
+    else if (mean >= 150)
+      console.warn(`[derive] Mittel ${Math.round(mean)} ms ≥ 150 ms (nur Hinweis, Gate mit BKG_PERF_GATE=1)`);
   });
 });
 
@@ -222,7 +251,24 @@ describe('Musterbibliothek – Ableitbarkeit', () => {
     // and derive nowhere here – on the golden floors KERN-a and EINSEITIG-a still derive (G2/G4). Neuentwurf der
     // Größenspezifikation (Überschuss-Senke) offen, see Stand in CLAUDE.md; until then a known gap
     // BEKANNTE LÜCKE (a49446b, 11.11.2026: Abstell/HWR maxAspectHard 3,0): SCHALT-a-kg/-kn und NACHTFLUR-a* leiten in keinem Referenzkontext mehr ab – Muster anpassen oder streichen (Fachentscheidung offen, Dok. 41)
-    for (const id of ['Z2-3Zi-DURCH-a', 'Z2-3Zi-KERN-a', 'Z2-3Zi-KERN-a-kg', 'Z2-3Zi-KERN-a-kn', 'Z3-2Zi-EINSEITIG-a', 'Z3-2Zi-EINSEITIG-a-kg', 'Z3-2Zi-EINSEITIG-a-kn', 'PH-3Zi-ECK-a', 'LG-2Zi-a-kg', 'LG-2Zi-a-kn', 'Z2-3Zi-SCHALT-a-kg', 'Z2-3Zi-SCHALT-a-kn', 'Z2-4Zi-NACHTFLUR-a', 'Z2-4Zi-NACHTFLUR-a-kg', 'Z2-4Zi-NACHTFLUR-a-kn']) phaseD.add(id);
+    for (const id of [
+      'Z2-3Zi-DURCH-a',
+      'Z2-3Zi-KERN-a',
+      'Z2-3Zi-KERN-a-kg',
+      'Z2-3Zi-KERN-a-kn',
+      'Z3-2Zi-EINSEITIG-a',
+      'Z3-2Zi-EINSEITIG-a-kg',
+      'Z3-2Zi-EINSEITIG-a-kn',
+      'PH-3Zi-ECK-a',
+      'LG-2Zi-a-kg',
+      'LG-2Zi-a-kn',
+      'Z2-3Zi-SCHALT-a-kg',
+      'Z2-3Zi-SCHALT-a-kn',
+      'Z2-4Zi-NACHTFLUR-a',
+      'Z2-4Zi-NACHTFLUR-a-kg',
+      'Z2-4Zi-NACHTFLUR-a-kn',
+    ])
+      phaseD.add(id);
     // Z2-4Zi-MITTELZONE-a (12.11.2026) gilt nur für Feldtiefe 12–12,5 m und Breite < 9,4 m; die Referenzkontexte hier haben
     // 11,5 und 13 m Tiefe. Ableitbarkeit auf echten Engine-Abschnitten belegt test/perf/patternLabVierzimmer.test.ts.
     for (const id of ['Z2-4Zi-MITTELZONE-a', 'Z2-4Zi-MITTELZONE-a-kg', 'Z2-4Zi-MITTELZONE-a-kn']) phaseD.add(id);
@@ -253,20 +299,30 @@ describe('Musterbibliothek – Ableitbarkeit', () => {
     // PH-3Zi-BAND-a (26.11.2026, Dok. 81 §22): 3 Zi im Band vor dem Flurring des Punkthaus-Hochhauses, 11,65 × 6,0 m mit Eingang am Ring
     // – kein Referenzkontext dieser Form; abgeleitet in test/integration/hochhausPunkthaus.test.ts (alle vier Eckwohnungen)
     for (const k of ['', '-kg', '-kn']) phaseD.add('PH-3Zi-BAND-a' + k);
+    // Staffelecke (Dok. 130, 17.12.2026): L-Felder um die Kernkerbe des Staffelgeschosses an der schiefen Ecke – kein Referenzkontext
+    // dieser Form; abgeleitet in test/integration/staffelEcke.test.ts (Neustadt A0/A1)
+    for (const p of LIBRARY) if (p.family === 'STAFFEL_ECKE') phaseD.add(p.id);
     for (const p of LIBRARY.filter((x) => !phaseD.has(x.id))) {
       let ok = 0;
       for (const ctx of ctxs) {
         if (!p.unitTypes.includes(ctx.unitType)) continue;
         const r = deriveUnit(ctx, [p], makeCertFromLibrary([p]), P, BUDGETS.normal);
-        for (const d of r.derivations) if (d.patternId === p.id) {
-          expect(derivationProblems(d, ctx)).toEqual([]);
-          ok++;
-        }
+        for (const d of r.derivations)
+          if (d.patternId === p.id) {
+            expect(derivationProblems(d, ctx)).toEqual([]);
+            ok++;
+          }
         // Phase C Fixer 2: the pattern derived, but every layout had a Diele ≥ Wohnen and the zone search found a
         // better programme (DESIGN_FALLBACK names the replaced patterns) – the pattern is derivable all the same
         for (const d of r.derivations) {
           const t = d.trace.find((x) => x.code === 'DESIGN_FALLBACK');
-          if (t && String(t.params?.['patterns'] ?? '').split(',').includes(p.id)) ok++;
+          if (
+            t &&
+            String(t.params?.['patterns'] ?? '')
+              .split(',')
+              .includes(p.id)
+          )
+            ok++;
         }
       }
       expect(ok, p.id).toBeGreaterThan(0);

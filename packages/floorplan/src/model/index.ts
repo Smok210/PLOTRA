@@ -1810,7 +1810,9 @@ export interface DoorIntent {
 
 export type PatternFamily =
   | 'DIELE_MITTELZONE' | 'DURCHWOHNEN' | 'NACHTFLUR' | 'RING' | 'KOPF'
-  | 'LAUBENGANG' | 'EINSEITIG' | 'PUNKT_ECK' | 'GENERIC';
+  | 'LAUBENGANG' | 'EINSEITIG' | 'PUNKT_ECK' | 'GENERIC'
+  /** Staffelgeschoss an der Ecke: Zimmer im Streifen vor dem Kern (Nutzerskizze 17.12.2026) */
+  | 'STAFFEL_ECKE';
 
 export interface UnitPattern {
   id: string;                         // e.g. 'Z2-3Zi-DURCH-a'

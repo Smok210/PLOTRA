@@ -7,7 +7,7 @@ import { DEFAULT_UNIT_DISTRIBUTION, regenerateBuilding } from '@plotra/engine';
 import { STAFFEL_BLOCK, STAFFEL_MIX, STAFFEL_MIX_SMALL } from '@plotra/engine/staffel';
 import { closeContext, createApp, createContext } from '../src/app.js';
 import type { Ctx } from '../src/context.js';
-import { betterStage, byCoreMatch, onlySameCores, byShaftMatch, loadFloorplan, sameCoresAsBelow, planArea, staffelGap, staffelJobs, withoutBalconies } from '../src/lib/floorplans.js';
+import { betterStage, byCoreMatch, onlySameCores, pinCoresToBelow, byShaftMatch, loadFloorplan, sameCoresAsBelow, planArea, staffelGap, staffelJobs, withoutBalconies } from '../src/lib/floorplans.js';
 import { DEMO_EMAIL } from '../src/seed.js';
 
 const PASSWORD = 'demo-password-123';
@@ -341,5 +341,35 @@ describe('Treppen und Aufzüge in allen Geschossen exakt gleich (Nutzer 17.12.20
     // ohne Kerne im Plan (Kern außerhalb des Staffelumrisses) oder ohne Bezug: bleibt
     expect(onlySameCores([{ cores: [] } as never], ref).length).toBe(1);
     expect(onlySameCores([moved], undefined).length).toBe(1);
+  });
+});
+
+describe('Staffelgeschoss an schiefer Ecke: Kern exakt auf die Lage darunter (Nutzer 17.12.2026)', () => {
+  const sq = (x: number, y: number, w: number, h: number) => [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }];
+  const ref = [{ stair: sq(10, 5, 2.6, 5), lift: sq(12.6, 5, 2, 2.4) }];
+  const shift = (r: { x: number; y: number }[], dx: number, dy: number) => r.map((p) => ({ x: p.x + dx, y: p.y + dy }));
+  const variant = (dx: number) => ({
+    key: 'v', outline: sq(0, 0, 30, 14),
+    cores: [{ stair: shift(ref[0]!.stair, dx, 0.03), lift: shift(ref[0]!.lift, dx, 0.03) }],
+    walls: [{ a: { x: 0, y: 0 }, b: { x: 30, y: 0 }, thicknessM: 0.35, kind: 'outer' }, { a: { x: 9.9 + dx, y: 4.9 }, b: { x: 9.9 + dx, y: 0.175 }, thicknessM: 0.125, kind: 'inner' }, { a: { x: 25, y: 7 }, b: { x: 28, y: 7 }, thicknessM: 0.125, kind: 'inner' }],
+    model: [{ frame: { o: { x: 0, y: 0 }, ox: { x: 100, y: 0 } }, walls: [{ id: 'w', a: [9.9 + dx, 4.9], b: [9.9 + dx, 0.175] }] }],
+  });
+  it('rückt einen Kern 6 cm daneben exakt auf die Ecken von unten, Fassade und Fernes bleiben', () => {
+    const v = variant(0.05);
+    expect(onlySameCores([v as never], ref)).toHaveLength(0);
+    const p = pinCoresToBelow(v as never, ref) as unknown as ReturnType<typeof variant>;
+    expect(onlySameCores([p as never], ref)).toHaveLength(1);
+    expect(p.cores[0]!.stair).toEqual(ref[0]!.stair);
+    // Wand am Kern zieht mit, ihr Fassadenende gleitet nur längs
+    expect(p.walls[1]!.a.x).toBeCloseTo(9.9, 3);
+    expect(p.walls[1]!.b.y).toBeCloseTo(0.175, 3);
+    expect(p.model[0]!.walls[0]!.a[0]).toBeCloseTo(9.9, 3);
+    expect(p.walls[0]).toEqual(v.walls[0]);
+    expect(p.walls[2]).toEqual(v.walls[2]);
+    expect(p.model[0]!.frame).toEqual(v.model[0]!.frame);
+  });
+  it('ein Treppenhaus weiter als 15 cm daneben bleibt unzulässig', () => {
+    const v = variant(0.4);
+    expect(pinCoresToBelow(v as never, ref)).toBe(v);
   });
 });

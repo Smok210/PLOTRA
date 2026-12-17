@@ -26,6 +26,8 @@ export const HWR_CAP_TARGET_FACTOR = 1.4;
  * typologies); they follow as soon as the partition falls back to more units / a larger type.
  */
 export const ROOM_OVER_HARD_FACTOR = 1.15;
+/** Nutzer 17.12.2026 („Zimmer dürfen 16,7 qm groß sein“): ein Zimmer bis zu dieser Nettofläche verletzt die Raumhierarchie nicht, auch neben einem kleineren Schlafraum (m²) */
+export const ZIMMER_FREE_M2 = 16.7;
 /**
  * Nebenräume (Diele, Flur, Bad, Abstellraum/HWR): the zone search already stops at 1,5 × cap in its last tier
  * (NO_GROW_SOFT_MAX); the same bound is now hard for the grammar engine and the report as well (ANNAHME 05.11.2026:

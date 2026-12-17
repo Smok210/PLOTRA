@@ -297,3 +297,43 @@ export const C5_FLUR: UnitPattern['contract'] = {
     door('fl', 'b'), door('fl', 'a'), open('k+e', 'w'), door('w', 'f'), shaft('b'), shaft('wc'), shaft('k+e'),
   ],
 };
+
+/** 2Zi, Wohnküche (k+e+w), ohne Abstellraum (Staffelecke, Nutzer 17.12.2026: „HWR löschen“; Abstellraum im Keller, D1). */
+export const C2_WK_NOA: UnitPattern['contract'] = {
+  template: '2Zi',
+  tags: [t('d', 'DIELE'), t('k+e+w', 'WOHNKUECHE'), t('s', 'SCHLAFEN'), t('b', 'BAD'), t('f', 'FREISITZ')] as Tags,
+  intents: [entrance('d'), door('d', 'k+e+w'), door('d', 's'), door('d', 'b'), door('k+e+w', 'f'), shaft('b'), shaft('k+e+w')],
+};
+
+
+/**
+ * 4Zi an der Staffelecke (Nutzerskizze 17.12.2026, rechte Wohnung): Zimmer im Streifen vor dem Kern von der Diele, Diele und Flur ein
+ * offener Gang (wie C4_WK_DZ), ohne Abstellraum (kein HWR).
+ */
+export const C4_WK_STAFFEL: UnitPattern['contract'] = {
+  template: '4Zi',
+  tags: [
+    t('d', 'DIELE'), t('fl', 'FLUR'), t('k+e+w', 'WOHNKUECHE'), t('s', 'SCHLAFEN'), t('z1', 'ZIMMER'), t('z2', 'ZIMMER'),
+    t('b', 'BAD'), t('wc', 'WC'), t('f', 'FREISITZ'),
+  ] as Tags,
+  intents: [
+    entrance('d'), door('d', 'k+e+w'), open('d', 'fl'), door('d', 'wc'), door('d', 'z1'), door('fl', 's'), door('fl', 'z2'), door('fl', 'b'),
+    door('k+e+w', 'f'), shaft('b'), shaft('wc'), shaft('k+e+w'),
+  ],
+};
+
+/**
+ * 4 Zi Staffelecke mit Streifenzimmer an der Wohnküche (Nutzer 17.12.2026, ST-4Zi-L-AZ): z2 – die höchste Zimmernummer – öffnet
+ * zur Wohnküche (Vorlagenvariante 'arbeitszimmer', Essbereich in der Wohnküche), z1 am Flur.
+ */
+export const C4_WK_STAFFEL_AZ: UnitPattern['contract'] = {
+  template: '4Zi',
+  tags: [
+    t('d', 'DIELE'), t('fl', 'FLUR'), t('k+e+w', 'WOHNKUECHE'), t('s', 'SCHLAFEN'), t('z1', 'ZIMMER'), t('z2', 'ZIMMER'),
+    t('b', 'BAD'), t('wc', 'WC'), t('f', 'FREISITZ'),
+  ] as Tags,
+  intents: [
+    entrance('d'), door('d', 'k+e+w'), open('d', 'fl'), door('d', 'wc'), door('k+e+w', 'z2'), door('fl', 's'), door('fl', 'z1'), door('fl', 'b'),
+    door('k+e+w', 'f'), shaft('b'), shaft('wc'), shaft('k+e+w'),
+  ],
+};
