@@ -773,7 +773,6 @@
               <NetworkLayer
                 structure={m.structure}
                 axes={edited.axes}
-                corridors={edited.corridors}
                 {k}
                 {uid}
                 selectedShape={siteMap.selectedShape}

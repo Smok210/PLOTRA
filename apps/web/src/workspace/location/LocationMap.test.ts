@@ -55,13 +55,14 @@ describe('LocationMap (Server-Rendering mit Beispielplan)', () => {
     expect(html).toContain('has-sel');
     draw('reach', { selectedPoi: r.poiId });
   });
-  it('Netz & Struktur: Achsen mit Pfeil, Knoten, Linien, Grünzüge', () => {
+  it('Straßen & ÖPNV: Achsen mit Pfeil, Knoten, Linien, keine Grünzüge', () => {
     const html = draw('network');
     expect(html).toContain('class="axis axis-primary"');
     expect(html).toMatch(/marker-(start|end)="url\(#lm[^)]*-arr-accent\)"/);
     expect(html).toContain('class="knot"');
     expect(html).toContain('class="tram"');
-    expect(html).toContain('class="corr"');
+    // Grünzüge entfallen (Nutzer 17.12.2026)
+    expect(html).not.toContain('class="corr"');
     expect(html).toContain('base faded');
   });
   it('Netz & Struktur: gewichtet – wenige kräftige Achsen, Erschließung ausgeblendet, Haltestellen als Punkte', () => {
@@ -70,8 +71,9 @@ describe('LocationMap (Server-Rendering mit Beispielplan)', () => {
     expect(html).toContain('axis-minor');
     // zarte Achsen ohne Pfeil
     expect(html).not.toMatch(/axis-minor"[^>]*marker-/);
-    // Haltestellen: kleine gefüllte Punkte, Ringe bleiben den Knoten vorbehalten
-    expect(html).toMatch(/<circle[^>]*r="2\.4"[^>]*class="stop stop-tram/);
+    // Haltestellen: gefüllte Punkte (Bahn/Straßenbahn r 5), Knoten als Raute
+    expect(html).toMatch(/<circle[^>]*r="5"[^>]*class="stop stop-tram/);
+    expect(html).not.toMatch(/<circle[^>]*class="knot"/);
     expect(html.match(/class="knot"/g)?.length ?? 0).toBeLessThanOrEqual(map.structure.nodes.length);
   });
   it('Netz & Struktur: beim Bearbeiten erscheinen auch Erschließungsachsen (zart)', () => {

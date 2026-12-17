@@ -14,8 +14,9 @@ import type { LonLat, PoiCategory, PoiGroup, SiteSource } from './siteAnalysis.s
  * Version des Plans; erhöhen, wenn sich Berechnung oder Format ändern (gespeicherte Pläne werden dann neu berechnet).
  * Revision 5 (Eignungsprofil Stufe 5): Zielkategorie Gastronomie (gastro, Thema Freizeit).
  * Revision 6: Haltestellen aus dem Fahrplan (GTFS) statt OSM – Lage, Name, Linien; nur regulär bediente Halte.
+ * Revision 7: Grünzüge als durchgehende Bänder (Rasteranalyse) statt Lückenschlüssen und Flussmitte.
  */
-export const SITE_MAP_REVISION = 6;
+export const SITE_MAP_REVISION = 7;
 
 /** Ausschnitt des Plans um das Grundstück (m) */
 export const SITE_MAP_RADIUS = 1600;

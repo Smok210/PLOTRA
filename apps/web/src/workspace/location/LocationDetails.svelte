@@ -115,11 +115,6 @@
     } else out.push({ glyph: 'transit', text: t('No tram, rail or bus stop in the plan area.') });
     if (transitPerHour !== null)
       out.push({ glyph: 'transit', text: t('Public transport frequency: {n} departures/h (weekdays 7–9 am)', { n: formatNumber(transitPerHour, Number.isInteger(transitPerHour) ? 0 : 1) }) });
-    out.push(
-      f.corridorsWithin400
-        ? { glyph: 'corridor', text: t('Green corridors within 400 m'), value: formatNumber(f.corridorsWithin400, 0) }
-        : { glyph: 'corridor', text: t('No green corridor within 400 m.') }
-    );
     const kinds = [...new Set(s.barriers.map((b) => b.kind))];
     if (kinds.length) {
       const names = kinds.map((k) => ({ water: t('water'), rail: t('railway'), motorway: t('motorway') })[k]);

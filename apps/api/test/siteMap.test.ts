@@ -14,7 +14,7 @@ import { localFrame } from '../src/lib/site/geo.js';
 import { SITE_MAP_REVISION, type RawPlanFeatures, type SiteMap, type SiteMapResponse } from '../src/lib/site/mapTypes.js';
 import type { OsmElement } from '../src/lib/site/poi.js';
 import { computeSiteMap, setSiteMapDepsOverride, startSiteMap } from '../src/lib/site/siteMap.js';
-import { analyseAxes, analyseCorridors, analyseNodes, analyseStructure, clipToCircle, lineRef, type LocalWay } from '../src/lib/site/structure.js';
+import { analyseAxes, analyseNodes, analyseStructure, clipToCircle, lineRef, type LocalWay } from '../src/lib/site/structure.js';
 import type { XY } from '../src/lib/site/routing.js';
 import { DEMO_EMAIL } from '../src/seed.js';
 
@@ -58,34 +58,6 @@ describe('Achsen und Knoten', () => {
     const two = clipToCircle(line([-2000, 500], [0, 2000], [2000, 500]), 1600);
     expect(two.length).toBe(2);
     expect(clipToCircle(line([-100, 0], [100, 0]), 1000)[0]).toMatchObject({ cutStart: false, cutEnd: false });
-  });
-});
-
-describe('Grünzüge', () => {
-  it('verbindet Flächen ≥ 1 ha im Abstand ≤ 600 m, nicht ferne oder berührende; Uferzone entlang des Flusses', () => {
-    const green = [
-      { ring: rect(-600, -400, -450, -300), kind: 'park' as const, name: 'Alaunpark' },
-      { ring: rect(-150, -450, 0, -350), kind: 'park' as const, name: 'Rosengarten' },
-      // berührt den Rosengarten: zählt als Verbund, kein eigener Zug
-      { ring: rect(0, -450, 120, -350), kind: 'grass' as const },
-      // weit weg (> 600 m zu allen)
-      { ring: rect(900, -1300, 1050, -1200), kind: 'forest' as const, name: 'Heide' },
-      // zu klein
-      { ring: rect(-300, 200, -280, 220), kind: 'park' as const, name: 'Beet' },
-    ];
-    const corridors = analyseCorridors({ green, water: [], waterLines: [{ pts: line([-1700, 600], [1700, 600]), kind: 'river', width: 60, name: 'Elbe' }], radius: 1600, plot: PLOT });
-    const links = corridors.filter((c) => c.id.startsWith('gc-'));
-    expect(links).toHaveLength(1);
-    expect(links[0]!.label).toBe('Alaunpark – Rosengarten');
-    expect(links[0]!.links).toEqual(['Alaunpark', 'Rosengarten']);
-    // Verbindung von Rand zu Rand: Startpunkt am Alaunpark (x = -450), Ende am Rosengarten (x = -150)
-    expect(links[0]!.pts[0]).toBeCloseTo(-450, 0);
-    expect(links[0]!.pts.at(-2)).toBeCloseTo(-150, 0);
-    const river = corridors.find((c) => c.id.startsWith('gw-'))!;
-    expect(river.label).toBe('Elbe');
-    // stabile Ids
-    const again = analyseCorridors({ green, water: [], waterLines: [], radius: 1600, plot: PLOT });
-    expect(again.find((c) => c.id.startsWith('gc-'))!.id).toBe(links[0]!.id);
   });
 });
 
@@ -243,8 +215,8 @@ describe('2D-Analyseplan gesamt', () => {
     expect(s.transit.lines[0]).toMatchObject({ kind: 'tram', ref: '4' });
     // Streckennummer der DB ist keine Linienbezeichnung
     expect(s.transit.lines.find((l) => l.kind === 'rail')?.ref).toBeUndefined();
-    expect(s.corridors.some((c) => c.label === 'Alaunpark – Rosengarten')).toBe(true);
-    expect(s.corridors.some((c) => c.label === 'Elbe')).toBe(true);
+    // Grünzüge entfallen (Nutzer 17.12.2026)
+    expect(s.corridors).toEqual([]);
     expect(s.facts.axesAtPlot).toBe(2);
     expect(s.facts.nearestStop?.kind).toBe('tram');
     expect(s.facts.nearestBridge!.net).toBeGreaterThan(900);

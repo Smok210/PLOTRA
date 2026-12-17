@@ -70,9 +70,20 @@ export function unreliefVariant(v: FpVariant, un: Unrelief): FpVariant {
       return x.map((y) => walk(y, key, core));
     }
     if (x && typeof x === 'object') {
+      const d = x as { s?: unknown; k?: unknown; p?: unknown };
+      // Möbel wandern als Ganzes zurück (reliefDTO verschiebt sie starr)
+      if (d.s === 'furniture' && Array.isArray(d.p) && d.p.every(isPt)) {
+        const ps = d.p as Pt[];
+        const hit = ps.map((q) => unreliefPoint(q, un, core)).find((q, i) => q !== ps[i]);
+        if (!hit) return x;
+        const i = ps.findIndex((q) => unreliefPoint(q, un, core) === hit);
+        const dx = hit.x - ps[i]!.x, dy = hit.y - ps[i]!.y;
+        return { ...d, p: ps.map((q) => ({ ...q, x: q.x + dx, y: q.y + dy })) };
+      }
       const o: Record<string, unknown> = {};
-      // Kernzeichnung (Treppe, Aufzug) bleibt wie in reliefDTO beim ausgerückten Kern stehen
-      const c = core || (x as { s?: unknown }).s === 'core';
+      // Kernzeichnung (Treppe, Aufzug) bleibt wie in reliefDTO beim ausgerückten Kern stehen; Flächen des Kerns reichen dort bis an die
+      // ausgerückte Außenwand und rücken mit ihr zurück
+      const c = core || (d.s === 'core' && d.k !== 'poly');
       for (const [k, y] of Object.entries(x)) o[k] = walk(y, k, c || k === 'stair' || k === 'lift');
       return o;
     }

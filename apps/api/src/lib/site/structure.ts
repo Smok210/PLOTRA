@@ -1,5 +1,5 @@
 // Standort-Tool (Dok. 59), Ansicht „Netz & Struktur“: automatisch vorgeschlagene Hauptachsen, Knoten, Schienenlinien mit
-// Haltestellen, Grünzüge, Barrieren, Brücken und Kennzahlen für die Befunde. Der Nutzer kann Achsen und Grünzüge verschieben,
+// Haltestellen, Barrieren, Brücken und Kennzahlen für die Befunde. Der Nutzer kann Achsen verschieben,
 // löschen und eigene zeichnen (SiteMapEdits) – hier entsteht nur der Vorschlag.
 //
 // Alles in lokalen Metern (x Ost, y Nord) relativ zum Grundstücksschwerpunkt; reine Funktionen ohne Datei- oder Netzzugriff.
@@ -42,13 +42,6 @@ const DUAL_CARRIAGEWAY_M = 30;
 const NODE_CLUSTER_M = 45;
 /** Achsenende so nah am Ausschnittrand (m): Achse läuft weiter (Pfeil) */
 const EDGE_TOLERANCE_M = 40;
-/** Grünzug: Mindestfläche der verbundenen Flächen (m²) */
-const CORRIDOR_MIN_AREA = 10_000;
-/** Grünzug: größter Abstand zweier Flächen (m) */
-const CORRIDOR_MAX_GAP = 600;
-/** Grünzug: Flächen näher als das (m) gelten als zusammenhängend, kein eigener Zug */
-const CORRIDOR_TOUCH = 20;
-const MAX_CORRIDORS = 10;
 /** Mindestbreite eines Gewässers als Barriere (m) */
 const WATER_BARRIER_WIDTH = 8;
 
@@ -102,19 +95,6 @@ function segIntersect(a: XY, b: XY, c: XY, d: XY): boolean {
   return d1 * d2 < 0 && d3 * d4 < 0;
 }
 
-/** kleinster Abstand zweier Linienzüge (Ringe: closed) inkl. der beiden nächsten Punkte */
-function polylineGap(A: XY[], B: XY[], closedA: boolean, closedB: boolean): { d: number; p: XY; q: XY } {
-  let best = { d: Infinity, p: A[0]!, q: B[0]! };
-  for (const a of A) {
-    const c = closestOnPolyline(a, B, closedB);
-    if (c.d < best.d) best = { d: c.d, p: a, q: { x: c.x, y: c.y } };
-  }
-  for (const b of B) {
-    const c = closestOnPolyline(b, A, closedA);
-    if (c.d < best.d) best = { d: c.d, p: { x: c.x, y: c.y }, q: b };
-  }
-  return best;
-}
 
 export interface ClippedPiece {
   pts: XY[];
@@ -376,13 +356,6 @@ export function analyseNodes(axes: StructAxis[], nameKey: Map<string, string>): 
 /* Grünzüge                                                           */
 /* ------------------------------------------------------------------ */
 
-interface GreenCand {
-  ring: XY[];
-  name?: string;
-  area: number;
-  box: [number, number, number, number];
-  key: string;
-}
 
 function bbox(pts: XY[]): [number, number, number, number] {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -395,18 +368,6 @@ function bbox(pts: XY[]): [number, number, number, number] {
   return [x0, y0, x1, y1];
 }
 
-/** leicht gebogene, geglättete Verbindung p → q (quadratische Bézierkurve) */
-function bow(p: XY, q: XY): XY[] {
-  const mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2;
-  const dx = q.x - p.x, dy = q.y - p.y;
-  const c = { x: mx - dy * 0.08, y: my + dx * 0.08 };
-  const out: XY[] = [];
-  for (let k = 0; k <= 8; k++) {
-    const t = k / 8;
-    out.push({ x: (1 - t) ** 2 * p.x + 2 * (1 - t) * t * c.x + t * t * q.x, y: (1 - t) ** 2 * p.y + 2 * (1 - t) * t * c.y + t * t * q.y });
-  }
-  return out;
-}
 
 function shortHash(s: string): string {
   let h = 0x811c9dc5;
@@ -415,89 +376,6 @@ function shortHash(s: string): string {
     h = Math.imul(h, 0x01000193);
   }
   return (h >>> 0).toString(36);
-}
-
-export function analyseCorridors(input: Pick<StructureInput, 'green' | 'water' | 'waterLines' | 'radius' | 'plot'>): StructCorridor[] {
-  const R = input.radius;
-  const cands: GreenCand[] = [];
-  const addCand = (ring: XY[], name?: string) => {
-    if (ring.length < 3) return;
-    const area = Math.abs(signedArea(ring));
-    if (area < CORRIDOR_MIN_AREA) return;
-    const box = bbox(ring);
-    // nur Flächen, die den Ausschnitt berühren
-    if (box[2] < -R || box[0] > R || box[3] < -R || box[1] > R) return;
-    const simple = simplifyLine([...ring, ring[0]!], 4).slice(0, -1);
-    const cx = (box[0] + box[2]) / 2, cy = (box[1] + box[3]) / 2;
-    cands.push({ ring: simple.length >= 3 ? simple : ring, ...(name ? { name } : {}), area, box, key: name ?? `${Math.round(cx / 10)}_${Math.round(cy / 10)}` });
-  };
-  for (const g of input.green) if (g.kind !== 'playground') addCand(g.ring, g.name);
-  for (const w of input.water) addCand(w);
-  // Paare im Abstand ≤ 600 m; berührende Flächen bilden einen Verbund (kein eigener Zug)
-  const parent = cands.map((_, i) => i);
-  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i]!)));
-  const pairs: { i: number; j: number; d: number; p: XY; q: XY }[] = [];
-  for (let i = 0; i < cands.length; i++)
-    for (let j = i + 1; j < cands.length; j++) {
-      const a = cands[i]!.box, b = cands[j]!.box;
-      const gx = Math.max(0, a[0] - b[2], b[0] - a[2]), gy = Math.max(0, a[1] - b[3], b[1] - a[3]);
-      if (Math.hypot(gx, gy) > CORRIDOR_MAX_GAP) continue;
-      const gap = polylineGap(cands[i]!.ring, cands[j]!.ring, true, true);
-      if (gap.d <= CORRIDOR_TOUCH) parent[find(i)] = find(j);
-      else if (gap.d <= CORRIDOR_MAX_GAP) pairs.push({ i, j, ...gap });
-    }
-  // kleinster aufspannender Wald (Kruskal): je Verbund-Paar nur die kürzeste Verbindung, keine Ringschlüsse
-  pairs.sort((a, b) => a.d - b.d);
-  const chosen: typeof pairs = [];
-  for (const pr of pairs) {
-    const ri = find(pr.i), rj = find(pr.j);
-    if (ri === rj) continue;
-    parent[ri] = rj;
-    chosen.push(pr);
-  }
-  const corridors: (StructCorridor & { score: number })[] = [];
-  for (const pr of chosen) {
-    const A = cands[pr.i]!, B = cands[pr.j]!;
-    const pts = bow(pr.p, pr.q);
-    const mid = pts[4]!;
-    if (Math.hypot(mid.x, mid.y) > R) continue;
-    const links = [A.name, B.name].filter((n): n is string => !!n);
-    const near = Math.min(distToPlot(pr.p, input.plot), distToPlot(pr.q, input.plot), distToPlot(mid, input.plot));
-    corridors.push({
-      id: `gc-${shortHash([A.key, B.key].sort().join('|'))}`,
-      pts: toFlat(pts),
-      ...(links.length ? { label: links.join(' – ') } : {}),
-      links,
-      score: (A.area + B.area) / 10_000 / (1 + near / 300),
-    });
-  }
-  // Uferzone entlang von Flüssen und Kanälen
-  const rivers = input.waterLines.filter((w) => w.kind !== 'stream').map((w, i) => ({ ...w, id: i }));
-  const byName = new Map<string, typeof rivers>();
-  for (const r of rivers) {
-    const k = `${r.kind}|${r.name ?? ''}`;
-    const l = byName.get(k);
-    if (l) l.push(r);
-    else byName.set(k, [r]);
-  }
-  for (const [k, list] of byName) {
-    const name = list[0]!.name;
-    for (const c of chainLines(list)) {
-      for (const piece of clipToCircle(simplifyLine(c.pts, 5), R)) {
-        if (lineLength(piece.pts) < 300) continue;
-        const near = Math.min(...piece.pts.map((p) => distToPlot(p, input.plot)));
-        corridors.push({
-          id: `gw-${shortHash(`${k}|${Math.min(...c.ids)}|${Math.round(piece.pts[0]!.x / 50)}_${Math.round(piece.pts[0]!.y / 50)}`)}`,
-          pts: toFlat(piece.pts),
-          ...(name ? { label: name } : {}),
-          links: name ? [name] : [],
-          score: 50 / (1 + near / 300),
-        });
-      }
-    }
-  }
-  corridors.sort((a, b) => b.score - a.score);
-  return corridors.slice(0, MAX_CORRIDORS).map(({ score: _s, ...c }) => c);
 }
 
 /* ------------------------------------------------------------------ */
@@ -575,7 +453,8 @@ export function analyseStructure(input: StructureInput): Structure {
     .filter((p) => Math.hypot(p.at[0], p.at[1]) <= R)
     .map((p) => ({ id: p.id, at: p.at, kind: p.category, ...(p.name ? { name: p.name } : {}), ...(p.lines?.length ? { lines: p.lines } : {}) }));
 
-  const corridors = analyseCorridors(input);
+  // Grünzüge entfallen (Nutzer 17.12.2026: „verwirren nur“) – das Feld bleibt für gespeicherte Pläne, immer leer
+  const corridors: Structure['corridors'] = [];
 
   // Barrieren: breite Gewässer, Bahnstrecken, Autobahnen
   const barriers: Structure['barriers'] = [];
@@ -638,10 +517,6 @@ export function analyseStructure(input: StructureInput): Structure {
     }
     if (Number.isFinite(bb)) facts.nearestBridge = { net: Math.round(bb) };
   }
-  facts.corridorsWithin400 = corridors.filter((c) => {
-    const pts = fromFlat(c.pts);
-    return pts.some((p) => distToPlot(p, plot) <= 400) || plot.some((p) => closestOnPolyline(p, pts).d <= 400);
-  }).length;
 
   return { axes, nodes, transit: { lines, stops }, corridors, barriers, bridges, facts };
 }
