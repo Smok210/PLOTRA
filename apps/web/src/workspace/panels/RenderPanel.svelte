@@ -74,13 +74,11 @@
     { id: 'pencilSketch', name: 'Pencil sketch', hint: 'Freehand pencil sketch without colour' },
     { id: 'gouache', name: 'Gouache', hint: 'Painted in flat, matt colours' },
     { id: 'collage', name: 'Collage', hint: 'Cut-out paper and photo pieces, flat colour fields' },
-    { id: 'physicalModel', name: 'Presentation model', hint: 'White model on a birch wood site model' },
-    { id: 'workingModel', name: 'Working model', hint: 'Quick study model in grey card and foam' },
-    { id: 'diagram', name: 'Diagram', hint: 'Massing diagram: new buildings in one colour, white context' }
+    { id: 'physicalModel', name: 'Presentation model', hint: 'White model on a birch wood site model' }
   ];
   /** Stile mit echten Materialien bzw. reine Modellstile – wie MATERIAL_STYLES/MODEL_STYLES in renderPrompts.ts */
   const materialStyle = $derived(style === 'photorealistic' || style === 'collage' || style === 'gouache');
-  const modelStyle = $derived(style === 'physicalModel' || style === 'workingModel' || style === 'diagram');
+  const modelStyle = $derived(style === 'physicalModel');
   const unitCost = $derived(providerSizes.find((x) => x.size === chosenSize)?.credits ?? 3);
   /**
    * Ebenen (Dok. 115 Stufe B, Nano Banana 3): erst die Umgebung ohne Neubauten als neues HD-Foto (Google 3D nur als Vorlage), dann die
@@ -89,6 +87,8 @@
   let layered = $state(true);
   const layersPossible = $derived(!!$quota.data?.layers && style === 'photorealistic' && activeProvider === 'gemini' && chosenSize !== '4K');
   const layeredOn = $derived(layered && layersPossible && !ws.interior);
+  /** Grundlage der Umgebung mit Google 3D (Nutzer 17.12.): fotografisch aus Modell + Bodenkarte oder nah am Scan */
+  let envSource = $state<'photo' | 'scan'>('photo');
 
   // Innenansicht (Dok. 115 Stufe D): Raum aus dem Grundriss, Standpunkt wählbar, Vorschau des Lehmmodells mit echtem Ausblick
   // Fußgänger (Stufe D §6.1): Stadtmöbel auf den Gehwegen nahe der Kamera, Erdgeschoss je Gebäude aus der Geschossnutzung
@@ -1243,7 +1243,7 @@
           ? { treeMap: b64(shot.treeMap), withoutTrees: b64(shot.withoutTrees), trees: shot.trees.slice(0, 600), viewProj: shot.viewProj }
           : {}),
         ...(layeredOn && shot.environment && shot.partMap
-          ? { layered: true, environment: b64(shot.environment), ...(shot.environmentModel ? { environmentModel: b64(shot.environmentModel) } : {}) }
+          ? { layered: true, environment: b64(shot.environment), ...(shot.environmentModel ? { environmentModel: b64(shot.environmentModel), environmentSource: envSource } : {}) }
           : {}),
         ...(reference ? { references: references.map((r) => ({ image: r.src, purpose: r.purpose })) } : {}),
         ...('floorMap' in shot && shot.floorMap && layeredOn ? { floorMap: b64(shot.floorMap) } : {}),
@@ -1494,9 +1494,29 @@
     <Checkbox checked={layered} onchange={(v: boolean) => (layered = v)} label={t('Render surroundings anew in HD')} />
     <p class="design-note">
       {layered
-        ? t('Surroundings and new buildings are rendered as separate layers: the surroundings are drawn anew from the 3D model{google}, then the buildings are set in. Two images; the surroundings are reused for the same view.', { google: ws.showGoogle3d ? t(', with Google 3D only as a reference') : '' })
+        ? t('Surroundings and new buildings are rendered as separate layers: the surroundings are drawn anew from the 3D model{google}, then the buildings are set in. Two images; the surroundings are reused for the same view.', { google: ws.showGoogle3d && envSource === 'photo' ? t(', with Google 3D only as a reference') : '' })
         : t('Surroundings and buildings in one image, as before.')}
     </p>
+    {#if layered && ws.showGoogle3d}
+      <div class="choice">
+        <span class="label">{t('Surroundings from')}</span>
+        <SegmentedControl
+          value={envSource}
+          label={t('Surroundings from')}
+          stretch
+          options={[
+            { value: 'photo', label: t('Photographic') },
+            { value: 'scan', label: t('Close to the scan') }
+          ]}
+          onchange={(v) => (envSource = v as 'photo' | 'scan')}
+        />
+      </div>
+      <p class="design-note">
+        {envSource === 'photo'
+          ? t('Drawn from the 3D model and the ground map: sharp and photographic; tracks, roads and trees stay where they are, Google 3D gives colours and character.')
+          : t('Drawn over the Google 3D scan: the existing buildings stay recognisable, but trees and surfaces can look like the scan.')}
+      </p>
+    {/if}
   {/if}
   <button class="collapsible" aria-expanded={advanced} onclick={() => (advanced = !advanced)}>{t('More settings')} <Icon name={advanced ? 'chevron-down' : 'chevron-right'} size={14} /></button>
   {#if advanced}
@@ -2497,7 +2517,7 @@
   }
   .style-pick { display: flex; flex-direction: column; gap: 6px; }
   .style-pick .label { font-size: var(--p-schrift-12); color: var(--tinte-2); }
-  .style-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .style-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
   .style-tile { display: flex; flex-direction: column; gap: 3px; padding: 0; border: 0; background: none; cursor: pointer; text-align: left; color: inherit; font: inherit; min-width: 0; }
   .style-tile .style-thumb { display: block; aspect-ratio: 4 / 3; border-radius: var(--r-kasten); overflow: hidden; background: var(--p-farbe-vertieft); outline: 1px solid var(--linie); outline-offset: -1px; }
   .style-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }

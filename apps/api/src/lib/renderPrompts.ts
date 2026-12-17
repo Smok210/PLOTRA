@@ -13,12 +13,12 @@
 
 import { partTableText, type PartRegion } from './renderParts.js';
 
-export const RENDER_STYLES = ['photorealistic', 'lineAndWash', 'physicalModel', 'workingModel', 'collage', 'pencilSketch', 'gouache', 'diagram'] as const;
+export const RENDER_STYLES = ['photorealistic', 'lineAndWash', 'physicalModel', 'collage', 'pencilSketch', 'gouache'] as const;
 type RenderStyle = (typeof RENDER_STYLES)[number];
 /** Stile mit echten Fassadenmaterialien (Dach, Begrünung, Vegetation, Beläge, Bauteiltabelle) */
 const MATERIAL_STYLES = new Set<RenderStyle>(['photorealistic', 'collage', 'gouache']);
 /** Modellstile: keine Materialien, keine Atmosphäre, keine Menschen – das Modell spricht für sich */
-const MODEL_STYLES = new Set<RenderStyle>(['physicalModel', 'workingModel', 'diagram']);
+const MODEL_STYLES = new Set<RenderStyle>(['physicalModel']);
 export const isModelStyle = (s: RenderStyle) => MODEL_STYLES.has(s);
 /** `asModelled`: Gebäude mit eigener Fassadengestaltung (Dok. 76) – Materialien stehen im Eingabebild und in der Materialkarte */
 export const FACADE_MATERIALS = ['mixed', 'redBrick', 'lightBrick', 'whiteRender', 'woodCladding', 'glassAndSteel', 'zinc', 'concrete', 'asModelled'] as const;
@@ -254,11 +254,9 @@ export function buildInteriorPrompt(p: RenderPromptInput & { interior: InteriorI
     photorealistic: 'Interior architectural photograph of a newly built apartment, full-frame camera with a 20 mm lens at 1.5 m eye height, verticals perfectly vertical (two-point perspective), natural true colours, crisp detail.',
     lineAndWash: 'Interior architectural illustration of a newly built apartment at eye height: fine black ink lines with light, transparent watercolour washes on white paper, verticals vertical.',
     physicalModel: 'Photograph into an architectural interior model: walls, floor and furniture in matt white card and light birch wood, soft studio light, verticals vertical.',
-    workingModel: 'Photograph into a rough architectural working model of an interior: walls cut from grey chipboard with slightly uneven hand-cut edges, furniture as simple blocks of pale foam and card, pencil marks and glue seams visible, flat desk-lamp light, verticals vertical.',
     collage: 'Interior architectural collage at eye height, assembled from flat cut-out pieces: walls and floor as flat photographic material textures without shading gradients, furniture as cut-out photographs with crisp cut edges, flat translucent grey shadows, visible paper grain and a subtle print texture, muted pastel palette with one strong accent, verticals vertical.',
     pencilSketch: 'Freehand interior sketch in graphite on off-white sketch paper at eye height: loose confident lines, a few construction lines and overshooting corners, hatching for shade, no colour, verticals vertical.',
     gouache: 'Interior painting in opaque gouache on paper at eye height: flat matt areas of colour with soft visible brush strokes, simplified details, calm warm palette, verticals vertical.',
-    diagram: 'Clean interior diagram: walls, floor and ceiling as smooth plain white surfaces with soft ambient occlusion, furniture as simple solid volumes in one muted petrol blue-green, no textures, soft even light, verticals vertical.',
   };
   const lines = [
     head[style],
@@ -371,11 +369,6 @@ const STYLE: Record<RenderStyle, { eye: string; aerial: string }> = {
     aerial:
       'Photograph of a physical architectural model on a table, seen from above: new buildings in matt white foam board with crisp edges, context in light birch wood, small abstract model trees, soft studio light.',
   },
-  workingModel: {
-    eye: 'Photograph of a rough architectural working model, camera at model eye level: new buildings cut from grey chipboard and pale blue extruded foam with slightly uneven hand-cut edges, visible glue seams and pencil marks, window openings roughly cut or only drawn in pencil; neighbouring buildings as plain blocks of grey card without any details; streets and paths drawn in pencil on the grey board base; trees as small tufts of wire or dried twigs; a few loose card offcuts on the base; flat, slightly harsh desk-lamp light. It must look like a quick study model on the studio desk, not a polished presentation model. No people and no cars.',
-    aerial:
-      'Photograph of a rough architectural working model on a studio desk, seen from above: new buildings cut from grey chipboard and pale blue extruded foam with slightly uneven hand-cut edges, visible glue seams and pencil marks, window openings roughly cut or only drawn in pencil; neighbouring buildings as plain blocks of grey card without any details; streets and paths drawn in pencil on the grey board base; trees as small tufts of wire or dried twigs; a few loose card offcuts on the base; flat, slightly harsh desk-lamp light. It must look like a quick study model, not a polished presentation model. No people and no cars.',
-  },
   collage: {
     eye: 'Architectural collage at eye level, assembled from flat cut-out pieces of paper and photographs. The new buildings are covered with flat photographic textures of their materials, pasted on without shading gradients; the sky is a single flat pale colour field with a faint old-paper texture; trees and people are cut-out photographs with crisp cut edges, some slightly out of scale; shadows are flat translucent grey shapes; neighbouring buildings are simplified flat paper planes in pale tones; visible paper grain, a subtle risograph print texture and slightly misregistered edges; a restrained palette of muted pastels with one or two strong accents. It must clearly read as a hand-made collage, not as a photograph or a rendering.',
     aerial:
@@ -390,11 +383,6 @@ const STYLE: Record<RenderStyle, { eye: string; aerial: string }> = {
     eye: 'Architectural painting at eye level in opaque gouache on paper: flat, matt areas of colour with soft visible brush strokes, simplified details, calm harmonious palette and warm light, slightly graphic like a picture-book illustration. Facades keep the colours of their real materials.',
     aerial:
       'Architectural painting seen from above in opaque gouache on paper: flat, matt areas of colour with soft visible brush strokes, simplified details, calm harmonious palette and warm light, slightly graphic like a picture-book illustration. Facades keep the colours of their real materials.',
-  },
-  diagram: {
-    eye: 'Clean urban design diagram rendered in 3D at eye level: the new buildings as smooth solid volumes in one single muted petrol blue-green, with their windows and balconies as modelled in the same colour; neighbouring buildings as plain white volumes without windows; the ground in very light grey, streets a shade lighter, green areas in a pale sage tint; trees as simple white spheres on thin stems; no textures anywhere, soft overcast light with gentle ambient-occlusion shadows. No people and no cars.',
-    aerial:
-      'Clean urban design diagram rendered in 3D seen from above: the new buildings as smooth solid volumes in one single muted petrol blue-green, with their windows and balconies as modelled in the same colour; neighbouring buildings as plain white volumes without windows; the ground in very light grey, streets a shade lighter, green areas in a pale sage tint; trees as simple white spheres on thin stems; no textures anywhere, soft overcast light with gentle ambient-occlusion shadows. No people and no cars.',
   },
 };
 
@@ -773,7 +761,10 @@ export function buildPlatePrompt(p: RenderPromptInput & { withScanReference?: bo
   else
     lines.push(
       'The input image is a plain 3D model of a real place: pale volumes are the existing buildings, the ground is a pale map where white bands are streets and pale green areas are lawns and planting. ' +
-        'Render it as a high-resolution photograph of this place: every volume becomes a plausible existing building with windows, facade materials and its roof; streets get asphalt, pavements and kerbs. Keep every volume where it is, with its exact outline, height and roof shape.',
+        'Render it as a high-resolution photograph of this place: every volume becomes a plausible existing building with windows, facade materials and its roof; streets get asphalt, pavements and kerbs. Keep every volume where it is, with its exact outline, height and roof shape.' +
+          (p.withScanReference
+            ? ' Every tree becomes a real, photographic tree with a natural crown of leaves and branches, at its spot and with its crown size; no blobby, painted or smeared trees.'
+            : ''),
     );
   if (p.withModelReference)
     lines.push(
@@ -782,7 +773,8 @@ export function buildPlatePrompt(p: RenderPromptInput & { withScanReference?: bo
   if (p.groundMapOrdinal) lines.push(groundMapText(p.groundMapOrdinal));
   if (p.withScanReference)
     lines.push(
-      'The second image is a photogrammetric scan of exactly the same view. Use it only as a reference for the real character of the place – facade colours and materials, roof colours, trees, hedges, street furniture – never copy its blurry pixels or its artefacts.',
+      'The second image is a photogrammetric scan of exactly the same view. Use it only as a reference for the real character of the place: give each existing building the facade colour, material and roof colour it has at the same position in the scan, so the place stays recognisable; take the kind and colour of trees, hedges and street furniture from it too. ' +
+        'Never copy its pixels or its artefacts – no blobby trees, smeared textures, melted cars or jagged edges: the result is a sharp, real photograph.',
     );
   lines.push('There are empty plots where new buildings will be added later: keep them as plain, calm open ground (paving, grass or a construction-free site) and do not add any building there.');
   const veg = p.vegetation ?? 'auto';

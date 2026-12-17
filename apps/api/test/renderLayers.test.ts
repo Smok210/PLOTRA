@@ -91,6 +91,8 @@ describe('Ebenen (Dok. 115 Stufe B)', () => {
     const plate = buildPlatePrompt({ withScanReference: true, locationName: 'Leipzig', crowd: 'none' });
     expect(plate).toMatch(/plain 3D model of a real place/);
     expect(plate).toMatch(/second image is a photogrammetric scan/);
+    expect(plate).toMatch(/real, photographic tree/);
+    expect(plate).toMatch(/same position in the scan/);
     expect(plate).toMatch(/do not add any building there/);
     expect(plate).toMatch(/No people and no cars/);
     expect(buildPlatePrompt({ baseIsScan: true })).toMatch(/Redraw it as a new, sharp/);

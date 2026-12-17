@@ -1113,6 +1113,20 @@ describe('render, chat, misc', () => {
       expect(again.body.part.material).toBe('panel:whiteRender');
       await request(app).post(`/api/render/${r2.body._id}/fix`).set(bearer(token)).send({ x: 0.9, y: 0.9, material: 'panel:whiteRender' }).expect(404);
       await request(app).post(`/api/render/${r2.body._id}/fix`).set(bearer(token)).send({ x: 0.5, y: 0.5, material: 'panel:gold' }).expect(400);
+
+      // Grundlage der Platte mit Google 3D (Nutzer 17.12.): Vorgabe = Modell, Scan nur Vorlage; „nah am Scan“ = Scan als Grundlage
+      const scan = img(() => [90, 120, 80]);
+      const modelView = img(() => [200, 200, 200]);
+      const googleBody = { ...body, environment: scan, environmentModel: modelView, googleBackdrop: true };
+      const firstImage = () => calls[0].body.contents[0].parts[1].inlineData.data;
+      calls.length = 0;
+      await request(app).post('/api/render/image').set(bearer(token)).send(googleBody).expect(200);
+      expect(calls[0].body.contents[0].parts[0].text).toMatch(/plain 3D model of a real place[\s\S]*second image is a photogrammetric scan/);
+      expect(firstImage()).toBe(modelView);
+      calls.length = 0;
+      await request(app).post('/api/render/image').set(bearer(token)).send({ ...googleBody, environmentSource: 'scan' }).expect(200);
+      expect(calls[0].body.contents[0].parts[0].text).toMatch(/Redraw it as a new, sharp/);
+      expect(firstImage()).toBe(scan);
     } finally {
       vi.stubGlobal('fetch', realFetch);
       Object.assign(ctx.cfg, prev);
