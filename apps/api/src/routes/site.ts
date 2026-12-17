@@ -16,7 +16,9 @@ import { authOf, requireAuth } from '../lib/auth.js';
 import { HttpError } from '../lib/errors.js';
 import { requireProject } from '../lib/permissions.js';
 import { createLimiter } from '../lib/rateLimit.js';
+import { gtfsDbPath } from '../lib/site/gtfs.js';
 import { parkingSiteFor } from '../lib/site/parkingSite.js';
+import { transitStopInfo } from '../lib/site/transitStop.js';
 import { cachedSiteAnalysis, planningStale, RETRY_FAILED_AFTER_MS, siteAnalysisRunning, startSiteAnalysis } from '../lib/site/index.js';
 
 /** neue Läufe je Nutzer und Stunde (jeder Lauf fragt rund 20 öffentliche Dienste ab) */
@@ -73,6 +75,20 @@ export function siteRouter(ctx: Ctx): Router {
     const site = await parkingSiteFor(ctx, projectId, scenarioOf(req.query.scenario));
     res.setHeader('Cache-Control', 'no-store');
     res.json({ site });
+  });
+
+  // Haltestelle im Standort-Plan: Linien und Takt (werktags 7–9 Uhr) aus der Fahrplandatei (lib/site/transitStop.ts). Rechnet nur
+  // lokal, fragt keinen Dienst an. ?lon&lat (Punkt der Haltestelle), ?name (Name aus OSM, zum Abgleich).
+  //   → { status: 'ok', stop } | { status: 'none' } (keine Station in der Nähe) | { status: 'nodata' } (Fahrplandatei fehlt)
+  r.get('/transit-stop/:projectId', requireAuth(ctx), (req, res) => {
+    requireProject(ctx, authOf(req).user.id, req.params.projectId as string);
+    const lon = Number(req.query.lon);
+    const lat = Number(req.query.lat);
+    if (!Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lon) > 180 || Math.abs(lat) > 90) throw new HttpError(400, 'lon/lat required.');
+    const name = typeof req.query.name === 'string' ? req.query.name.slice(0, 120) : undefined;
+    const out = ctx.cfg.filesDir ? transitStopInfo(gtfsDbPath(ctx.cfg), [lon, lat], name) : null;
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.json(!out ? { status: 'nodata' } : out.info ? { status: 'ok', stop: out.info } : { status: 'none' });
   });
 
   return r;

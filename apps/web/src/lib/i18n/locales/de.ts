@@ -5774,5 +5774,14 @@ const dict: Record<string, string> = {
   "Depth (all sections)": "Tiefe (alle Abschnitte)",
   "Drag a set-back wall in 3D to change its depth.": "Eine zurückgesetzte Wand im 3D ziehen, um ihre Tiefe zu ändern.",
   "Set back by the generator on {n} section(s) to keep the Abstandsflächen; each section can be adjusted below.": "Vom Generator an {n} Abschnitt(en) zurückgesetzt, um die Abstandsflächen einzuhalten; jeder Abschnitt lässt sich unten einzeln einstellen.",
+  "less than hourly": "seltener als stündlich",
+  "every {n} min": "alle {n} min",
+  "Loading timetable…": "Fahrplan wird geladen …",
+  "The timetable could not be loaded.": "Der Fahrplan ließ sich nicht laden.",
+  "No timetable data available on this server.": "Auf diesem Server liegen keine Fahrplandaten vor.",
+  "No timetable stop with departures on weekdays found here.": "Hier liegt keine Fahrplan-Haltestelle mit Abfahrten an Werktagen.",
+  "No departures on weekdays between 7 and 9 am.": "Werktags zwischen 7 und 9 Uhr keine Abfahrten.",
+  "{n} departures per hour in total (both directions)": "Zusammen {n} Abfahrten je Stunde (beide Richtungen)",
+  "Weekdays 7–9 am, reference day {date}. Interval per direction, approximate.": "Werktags 7–9 Uhr, Stichtag {date}. Takt je Richtung, gerundet.",
 };
 export default dict;
