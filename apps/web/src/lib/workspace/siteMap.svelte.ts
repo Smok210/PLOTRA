@@ -43,7 +43,7 @@ export function viewCaption(v: MapView, mode: TravelMode = 'walk'): string {
   return {
     reach: mode === 'walk' ? t('What can be reached on foot in 5, 10 and 15 minutes, along real paths.') : t('What can be reached by bike in 2, 4 and 6 minutes, along real paths.'),
     routes: t('Shortest route to the nearest destination per topic. Dotted: the straight line for comparison.'),
-    network: t('How the site is connected: axes, nodes, rail lines and green corridors.'),
+    network: t('How the site is connected: main streets, nodes, public transport with stops, barriers and bridges.'),
     layers: t('Topics stacked on the terrain within the 10-minute area. The column carries the site through all levels.')
   }[v];
 }

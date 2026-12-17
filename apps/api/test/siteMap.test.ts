@@ -14,7 +14,7 @@ import { localFrame } from '../src/lib/site/geo.js';
 import { SITE_MAP_REVISION, type RawPlanFeatures, type SiteMap, type SiteMapResponse } from '../src/lib/site/mapTypes.js';
 import type { OsmElement } from '../src/lib/site/poi.js';
 import { computeSiteMap, setSiteMapDepsOverride, startSiteMap } from '../src/lib/site/siteMap.js';
-import { analyseAxes, analyseCorridors, analyseNodes, analyseStructure, clipToCircle, lineRef, type LocalWay } from '../src/lib/site/structure.js';
+import { analyseAxes, analyseNodes, analyseStructure, clipToCircle, lineRef, type LocalWay } from '../src/lib/site/structure.js';
 import type { XY } from '../src/lib/site/routing.js';
 import { DEMO_EMAIL } from '../src/seed.js';
 
@@ -58,36 +58,6 @@ describe('Achsen und Knoten', () => {
     const two = clipToCircle(line([-2000, 500], [0, 2000], [2000, 500]), 1600);
     expect(two.length).toBe(2);
     expect(clipToCircle(line([-100, 0], [100, 0]), 1000)[0]).toMatchObject({ cutStart: false, cutEnd: false });
-  });
-});
-
-describe('Grünzüge', () => {
-  it('Band aus Grünflächen über schmale Lücken, Uferwiesen je Ufer, nichts auf dem Wasser, keine Stummel zwischen Nachbarflächen', () => {
-    const green = [
-      // drei Parks in Reihe, je 30 m Straße dazwischen → ein Band ~660 m
-      { ring: rect(-600, -400, -400, -300), kind: 'park' as const, name: 'Alaunpark' },
-      { ring: rect(-370, -400, -170, -300), kind: 'grass' as const },
-      { ring: rect(-140, -400, 60, -300), kind: 'park' as const, name: 'Rosengarten' },
-      // Uferwiesen beidseits der Elbe (Fluss y = 600, 60 m breit)
-      { ring: rect(-1200, 630, 1200, 700), kind: 'grass' as const, name: 'Elbwiese Nord' },
-      { ring: rect(-1200, 500, 1200, 570), kind: 'grass' as const, name: 'Elbwiese Süd' },
-      // zwei große Blöcke 30 m auseinander: breit wie Parks, kein Zug (früher ein Stummel dazwischen)
-      { ring: rect(600, -900, 900, -600), kind: 'park' as const, name: 'Sportpark' },
-      { ring: rect(930, -900, 1230, -600), kind: 'park' as const, name: 'Ostragehege' },
-      // zu klein
-      { ring: rect(-300, 200, -280, 220), kind: 'park' as const, name: 'Beet' },
-    ];
-    const input = { green, water: [], waterLines: [{ pts: line([-1700, 600], [1700, 600]), kind: 'river' as const, width: 60, name: 'Elbe' }], radius: 1600, plot: PLOT };
-    const corridors = analyseCorridors(input);
-    const labels = corridors.map((c) => c.label).sort();
-    expect(labels).toEqual(['Alaunpark – Rosengarten', 'Elbwiese Nord', 'Elbwiese Süd']);
-    const band = corridors.find((c) => c.label === 'Alaunpark – Rosengarten')!;
-    const xs = band.pts.filter((_, i) => i % 2 === 0);
-    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(500);
-    // kein Punkt auf dem Wasser
-    for (const c of corridors) for (let i = 1; i < c.pts.length; i += 2) expect(c.pts[i]! > 575 && c.pts[i]! < 625).toBe(false);
-    // stabile Ids
-    expect(analyseCorridors(input).map((c) => c.id)).toEqual(corridors.map((c) => c.id));
   });
 });
 
@@ -245,7 +215,7 @@ describe('2D-Analyseplan gesamt', () => {
     expect(s.transit.lines[0]).toMatchObject({ kind: 'tram', ref: '4' });
     // Streckennummer der DB ist keine Linienbezeichnung
     expect(s.transit.lines.find((l) => l.kind === 'rail')?.ref).toBeUndefined();
-    // zwei kleine Parks 140 m auseinander, Fluss ohne Uferwiesen: kein Grünzug (früher Stummel und Flussmitte)
+    // Grünzüge entfallen (Nutzer 17.12.2026)
     expect(s.corridors).toEqual([]);
     expect(s.facts.axesAtPlot).toBe(2);
     expect(s.facts.nearestStop?.kind).toBe('tram');

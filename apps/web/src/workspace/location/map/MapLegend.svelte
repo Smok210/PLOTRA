@@ -110,7 +110,6 @@
           { svg: '<path d="M13 1.5L17.5 6L13 10.5L8.5 6Z" class="knot"/>', label: t('Node (axis crossing)') },
           { svg: '<path d="M1 6h24" class="rail-t"/><path d="M1 6h24" class="rail-l"/>', label: t('Rail') },
           { svg: '<path d="M1 6h24" class="bus"/>', label: t('Bus') },
-          { svg: '<path d="M2 6h18" class="corr" stroke-width="3.5"/>', label: t('Green corridor') },
           { svg: '<path d="M1 6h24" class="barrier"/>', label: t('Barrier') },
           plot
         ];
