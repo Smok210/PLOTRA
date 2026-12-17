@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { buildingSolid, checkSetbacks, DEFAULT_SETBACK_RULES, stackOps, stackParts } from '../src/index.js';
+import { staffelFixedSides } from '../src/stack.js';
 import { staffelBlocks } from '../src/staffel.js';
 import { rect, run, worldZone } from './helpers.js';
 
@@ -41,6 +42,25 @@ describe('Staffelgeschosse im Generator', () => {
       const withOp = new Set(stackOps(b).flatMap((o) => (o.type === 'staffel' ? o.blocks ?? [] : [])));
       expect([...modified].every((k) => withOp.has(k!))).toBe(true);
     }
+  });
+
+  it('keine Staffel auf einer Seite, die im Staffelgeschoss bündig bleibt (Kernseite)', () => {
+    for (const r of [on, run(rect(100, 60), { ...SB, targetFloorAreaRatio: 2.5, averageNumberOfFloorsMin: 3, averageNumberOfFloorsMax: 7, maxHeight: 30 }, { seed: 1 })])
+      for (const b of r.buildings)
+        for (const o of stackOps(b)) {
+          if (o.type !== 'staffel' || !o.blocks) continue;
+          const fixed = staffelFixedSides(b, o.blocks[0], o.depth);
+          // mindestens eine Seite springt wirklich zurück
+          expect(o.sides?.some((x) => !fixed.includes(x))).toBe(true);
+        }
+  });
+
+  it('nie schlechter als ohne Staffel (Rückfall), Trapez 70 × 45', () => {
+    const trap = [{ x: 0, y: 0 }, { x: 70, y: 0 }, { x: 55, y: 45 }, { x: 5, y: 40 }];
+    const inp = { ...SB, targetFloorAreaRatio: 2.8, averageNumberOfFloorsMin: 3, averageNumberOfFloorsMax: 7, maxHeight: 30 };
+    const a = run(trap, { ...inp, autoStaffel: false }, { seed: 1 });
+    const b = run(trap, inp, { seed: 1 });
+    expect(b.far).toBeGreaterThanOrEqual(a.far - 0.005);
   });
 
   it('ohne Schalter keine Staffel', () => {

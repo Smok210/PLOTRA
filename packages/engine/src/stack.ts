@@ -454,6 +454,32 @@ export function staffelKeptEdges(polyIn: readonly V[], t: StaffelTeilung | undef
 }
 
 /**
+ * Dok. 126: Seiten (Himmelsrichtung), auf denen Abschnitt `bi` im Staffelgeschoss bündig bleibt – Kernseite an der Fassade, Giebel
+ * zu nah am Kern, Knotenmodul; dieselbe Regel wie stackParts. Der Generator setzt dort keine Staffel, sie würde nichts bewirken.
+ */
+export function staffelFixedSides(b: Pick<Building, 'footprint' | 'detailing' | 'transformation'>, bi: number, depth: number): Compass[] {
+  const d = b.detailing;
+  if (d.type !== 'detailed' || !d.blocks[bi]) return [];
+  const rot = b.transformation?.rotation ?? 0;
+  const width = b.footprint.type === 'polyline' ? b.footprint.width : 13;
+  const outlines = d.blocks.map((bl) => blockOutline(bl, width));
+  const others = outlines.filter((_, j) => j !== bi);
+  const party = (a: V, c: V) => others.some((o) => onBoundary(mul(add(a, c), 0.5), o));
+  const t = staffelBaseTeilung(d.blocks[bi]!.teilung);
+  const poly = ensureCCW(outlines[bi]!);
+  const op: Extract<StackOp, { type: 'staffel' }> = { type: 'staffel', floors: 1, depth };
+  const keepOp = staffelKeepOp(op, poly, t, party);
+  const keep = keepOp ? staffelKeptEdges(poly, t, keepOp, rot, party) : (t as StaffelTeilung | undefined)?.knot ? () => true : null;
+  if (!keep) return [];
+  const out = new Set<Compass>();
+  poly.forEach((a, i) => {
+    const c = poly[(i + 1) % poly.length]!;
+    if (!party(a, c) && keep(a, c) && dist(a, c) > 0.5) out.add(edgeCompass(a, c, rot));
+  });
+  return [...out];
+}
+
+/**
  * Gestapelte Teile eines Gebäudes, oder null ohne Stapel. Basic: Höhen je Geschoss; Volume: Geschosse zu je 3 m
  * (Rest im obersten); detailliert: je Hausabschnitt mit EG-Höhe, Regelhöhe und Höhenversatz.
  */
