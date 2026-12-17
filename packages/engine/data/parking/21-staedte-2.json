@@ -1526,21 +1526,21 @@
           "id": "i",
           "label": "Gebietszone I (inneres Stadtgebiet)",
           "factor": 0.75,
-          "criteria": "Karte Anlage 1; Richtzahlen 0,6 (≥ 40 m²) bzw. 0,25 (< 40 m²) je WE; Stellplatzbau nur ausnahmsweise",
+          "criteria": "Karte Anlage 1; Richtzahlen 0,6 (≥ 40 m²) bzw. 0,25 (< 40 m²) je WE; Stellplatzbau nur ausnahmsweise; Begründung (Drs. 20/717 S): Haltestelle in der Regel im 300-m-Radius",
           "maxBuildFactor": 0
         },
         {
           "id": "ii",
           "label": "Gebietszone II (innenstadtnahe Quartiere u. a.)",
           "factor": 0.75,
-          "criteria": "Karte Anlage 1; Richtzahlen wie Zone I",
+          "criteria": "Karte Anlage 1; Richtzahlen wie Zone I; Begründung: in der Regel ≤ 300 m zu einer Hauptlinie mit mind. 10-min-Takt werktags (Bremen-Nord 15 min), ≤ 15 min Fahrzeit zum Hbf",
           "maxBuildFactor": 0.5
         },
         {
           "id": "iii",
           "label": "Gebietszone III (übriges Stadtgebiet)",
           "factor": 1.0,
-          "criteria": "Karte Anlage 1",
+          "criteria": "Karte Anlage 1; Begründung: ≤ 600 m zu einer Linie mit mind. 30-min-Takt",
           "maxBuildFactor": 0.75
         }
       ],
@@ -1575,7 +1575,7 @@
         "note": "Wohnen; ermäßigt (nur per Abweichung) 7.900/7.900/3.500 €."
       },
       "verified": false,
-      "note": "Pflicht erst für Gebäude mit mehr als 3 Wohnungen bzw. ab 4 Stellplätzen; ab 01.01.2027 keine Pflicht für Wohngebäude bis 10 Wohnungen (§ 49 BremLBO). Zonenfaktor 0,625 = Mittel aus 0,75 (≥ 40 m²) und 0,5 (< 40 m²); gefördert in Zone I/II 0,25. Mobilitätsmanagement-Pflichtanteile mindern die Zahl nicht, sie ersetzen Stellplätze gegen Geld; Höchstbauanteile 0/0,5/0,75 aus § 7 abgeleitet. Der Zonenfaktor 0,75 gilt für Wohnungen ab 40 m² (0,6 statt 0,8); für kleinere und geförderte Wohnungen nennt das Ortsgesetz 0,25 statt 0,5."
+      "note": "Pflicht erst für Gebäude mit mehr als 3 Wohnungen bzw. ab 4 Stellplätzen; ab 01.01.2027 keine Pflicht für Wohngebäude bis 10 Wohnungen (§ 49 BremLBO). Zonenfaktor 0,625 = Mittel aus 0,75 (≥ 40 m²) und 0,5 (< 40 m²); gefördert in Zone I/II 0,25. Mobilitätsmanagement-Pflichtanteile mindern die Zahl nicht, sie ersetzen Stellplätze gegen Geld; Höchstbauanteile 0/0,5/0,75 aus § 7 abgeleitet. Der Zonenfaktor 0,75 gilt für Wohnungen ab 40 m² (0,6 statt 0,8); für kleinere und geförderte Wohnungen nennt das Ortsgesetz 0,25 statt 0,5. Die ÖPNV-Abschläge des § 5 Abs. 1 (−40/−20 %) gelten nach § 5 Abs. 2 Nr. 1 nicht für Wohnungen; die ÖPNV-Kriterien der Zonen stehen nur in der Begründung, verbindlich ist die Karte – keine automatische Prüfung."
     },
     {
       "id": "mainz",
