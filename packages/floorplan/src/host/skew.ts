@@ -2059,3 +2059,70 @@ function overlapAreaM2(p: readonly PtM[], q: readonly PtM[]): number {
   }
   return poly.length >= 3 ? ringAreaM2(poly) : 0;
 }
+
+/**
+ * Staffelgeschoss an einer schiefen Ecke (Nutzer 17.12.2026: „nur schematische Grundrisse, die nicht korrekt an die Eckgeometrie
+ * angepasst wurden“): Umriss, Kerne, Kernlagen und Schächte von unten in dieselbe rechtwinklige Fassung wie das Regelgeschoss
+ * (rectifyBends/rectifyTeilung). Kerne, Treppen und Schächte drehen starr mit ihrem Schenkel (Lage wie unten); jede Kante des Umrisses
+ * dreht mit ihrem Schenkel, die Ecken entstehen neu als Schnitt der Nachbarkanten – so wird die Gehrung zur rechtwinkligen Ecke.
+ */
+export function rectifyStaffel(block: BlockGeometry, bends: readonly SkewBend[]): Pick<BlockGeometry, 'staffel' | 'fixedCoreLayouts' | 'fixedShafts'> | null {
+  if (!block.staffel?.outline || bends.some((b) => b.knot)) return null;
+  let cl = block.centerline.map((p) => ({ ...p }));
+  let ring = block.staffel.outline.map((p) => ({ ...p }));
+  let cores = block.staffel.cores.map((c) => c.map((p) => ({ ...p })));
+  let layouts = (block.fixedCoreLayouts ?? []).map((c) => ({ stair: c.stair.map((p) => ({ ...p })), ...(c.lift ? { lift: c.lift.map((p) => ({ ...p })) } : {}) }));
+  let shafts = (block.fixedShafts ?? []).map((r) => r.map((p) => ({ ...p })));
+  const centroid = (pts: readonly PtM[]): PtM => ({ x: pts.reduce((t, p) => t + p.x, 0) / (pts.length || 1), y: pts.reduce((t, p) => t + p.y, 0) / (pts.length || 1) });
+  for (const b of bends) {
+    const k = b.index;
+    const K = cl[k]!;
+    const dB = unit(sub(cl[k + 1]!, K));
+    const nearestSeg = (p: PtM): number => {
+      let best = 0;
+      let bd = Infinity;
+      for (let i = 0; i + 1 < cl.length; i++) {
+        const a = cl[i]!;
+        const d = sub(cl[i + 1]!, a);
+        const t = Math.max(0, Math.min(1, dot(sub(p, a), d) / (dot(d, d) || 1)));
+        const dd = Math.hypot(p.x - (a.x + d.x * t), p.y - (a.y + d.y * t));
+        if (dd < bd - 1e-9) {
+          bd = dd;
+          best = i;
+        }
+      }
+      return best;
+    };
+    const isAfter = (c: PtM): boolean => nearestSeg(c) >= k && dot(sub(c, b.P), dB) > 0.05;
+    const turnP = (p: PtM): PtM => rot(p, b.P, -b.delta);
+    const turnIf = (pts: PtM[]): PtM[] => (isAfter(centroid(pts)) ? pts.map((p) => round3(turnP(p))) : pts);
+    cores = cores.map(turnIf);
+    layouts = layouts.map((c) => (isAfter(centroid(c.stair)) ? { stair: c.stair.map((p) => round3(turnP(p))), ...(c.lift ? { lift: c.lift.map((p) => round3(turnP(p))) } : {}) } : c));
+    shafts = shafts.map(turnIf);
+    // Umriss: Kante mit ihrem Schenkel drehen (Mitte jenseits des Gelenks), Ecken als Schnitt der Nachbarkanten
+    const n = ring.length;
+    const edges = ring.map((p, i) => {
+      const q = ring[(i + 1) % n]!;
+      // Schenkel der Kante: weiter in Richtung B als zurück in Richtung A (Kanten an der Gehrung liegen von beiden Mittellinien
+      // gleich weit entfernt – der nächste Abschnitt entschied dort zufällig)
+      const m = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+      const after = dot(sub(m, K), dB) > -dot(sub(m, K), b.dA);
+      const a = after ? turnP(p) : p;
+      const c = after ? turnP(q) : q;
+      return { a, d: unit(sub(c, a)) };
+    });
+    ring = ring.map((_, i) => {
+      const e0 = edges[(i - 1 + n) % n]!;
+      const e1 = edges[i]!;
+      // (fast) parallel: Anfang der Kante
+      return Math.abs(e0.d.x * e1.d.y - e0.d.y * e1.d.x) < 1e-6 ? round3(e1.a) : round3(lineX(e0.a, e0.d, e1.a, e1.d));
+    });
+    const Kr = lineX(K, b.dA, rot(cl[k + 1]!, b.P, -b.delta), b.dBrect);
+    cl = cl.map((p, j) => (j < k ? p : j === k ? round3(Kr) : round3(rot(p, b.P, -b.delta))));
+  }
+  return {
+    staffel: { ...block.staffel, outline: ring, cores, rectified: true },
+    ...(block.fixedCoreLayouts ? { fixedCoreLayouts: layouts } : {}),
+    ...(block.fixedShafts ? { fixedShafts: shafts } : {}),
+  };
+}
