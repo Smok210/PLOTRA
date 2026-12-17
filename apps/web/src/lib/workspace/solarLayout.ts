@@ -91,7 +91,7 @@ function normalOf(tris: readonly number[]): V3 {
 }
 
 /** Randkanten der Dreiecke (Kanten, die nur ein Dreieck hat), in Weltlage */
-function boundaryEdges(tris: readonly number[]): [V3, V3][] {
+export function boundaryEdges(tris: readonly number[]): [V3, V3][] {
   const key = (x: number, y: number, z: number) => `${Math.round(x * 100)},${Math.round(y * 100)},${Math.round(z * 100)}`;
   const count = new Map<string, { a: V3; b: V3; n: number }>();
   for (let i = 0; i + 8 < tris.length; i += 9) {

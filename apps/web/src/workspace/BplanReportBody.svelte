@@ -9,7 +9,8 @@
   import { formatNumber } from '../lib/util/math';
   import { t, intlLocale } from '../lib/i18n/index.svelte';
 
-  let { rows, around = null }: { rows: CompareRow[]; around?: Surroundings | null } = $props();
+  /** part (Bericht 17.12.2026: Entscheidungsvorlage auf einem Blatt): nur die Tabelle (`main`) oder nur Grundlage/Frist (`side`) */
+  let { rows, around = null, part = 'all' }: { rows: CompareRow[]; around?: Surroundings | null; part?: 'all' | 'main' | 'side' } = $props();
   const zone = $derived(bplan.activeZone);
   const rec = $derived(bplan.record);
   const basis = $derived(zone ? 'plan' : 'surroundings');
@@ -42,7 +43,8 @@
   const pos = (v: number, r: CompareRow) => `${Math.max(0, Math.min(100, (v / (Math.max(r.target, r.actual ?? 0) * 1.1)) * 100))}%`;
 </script>
 
-<div class="bp" data-testid="report-bplan">
+<div class="bp" class:dense={part !== 'all'} data-testid="report-bplan">
+  {#if part !== 'side'}
   <section class="bp-main">
     <table>
       <thead>
@@ -72,7 +74,9 @@
     </table>
     <p class="legend"><i class="k-fill"></i>{t('Design')}<i class="k-mark"></i>{zone ? t('Provision') : t('upper end of the surroundings')}</p>
   </section>
+  {/if}
 
+  {#if part !== 'main'}
   <section class="bp-side">
     <div class="blk">
       <h3>{zone ? t('Zoning plan') : t('Surroundings')}</h3>
@@ -110,8 +114,9 @@
       </div>
     {/if}
 
-    <p class="ref">{t('PLOTRA shows deviations, not whether they are permissible. Building regulations of the state (setback areas, parking, fire safety) apply unchanged.')}</p>
+    {#if part === 'all'}<p class="ref">{t('PLOTRA shows deviations, not whether they are permissible. Building regulations of the state (setback areas, parking, fire safety) apply unchanged.')}</p>{/if}
   </section>
+  {/if}
 </div>
 
 <style>
@@ -125,6 +130,18 @@
   .bp-main {
     flex: 1;
     min-width: 0;
+  }
+  .bp.dense {
+    padding-top: 0;
+    flex: none;
+  }
+  .bp.dense .bp-side {
+    width: auto;
+    flex: 1;
+  }
+  .bp.dense tbody th,
+  .bp.dense td {
+    padding: 12px 0;
   }
   table {
     width: 100%;

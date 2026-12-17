@@ -1,8 +1,11 @@
 // Lageplan des Szenarios als 2D-Modell (Lauf 2, 2026-11-10): eine Quelle für die Grafik im Auswerten-Schritt,
 // die Präsentationsblätter, den SVG-Export und den DXF-Export. Lokale Meter, x = Ost, y = Nord.
+import polygonClipping from 'polygon-clipping';
+import { stackParts } from '@plotra/engine/stack';
 import { scenarioTrees } from './vegetation';
-import type { ContextBuildingNormalized, PlotraObject, Point2 } from '../types';
-import { centroid, footprintPolygon, polygonArea, transformPoints } from '../util/geo';
+import type { BuildingObject, ContextBuildingNormalized, PlotraObject, Point2 } from '../types';
+import { formatNumber } from '../util/math';
+import { blockPolygon, centroid, footprintPolygon, polygonArea, transformPoints } from '../util/geo';
 
 import { PAL } from '../palette.gen';
 export type PlanLayer = 'context' | 'road' | 'park' | 'parking' | 'zone' | 'building' | 'site';
@@ -14,6 +17,23 @@ export interface PlanShape {
   /** building: number of floors above ground */
   floors?: number;
   name?: string;
+  /**
+   * Hausabschnitte eines detaillierten Gebäudes (Nutzer 17.12.2026: Lageplan mit Geschossen, Höhe und Teilung je Abschnitt):
+   * jeder Abschnitt mit eigener Geschosszahl und Höhe, Staffelgeschosse als eigener Umriss. `outline` ist die Vereinigung der
+   * Abschnitte (Ringe außen und Höfe) – ohne die Schlitzlinie, mit der ein geschlossener Ring als ein Polygon gespeichert ist.
+   */
+  parts?: PlanPart[];
+  outline?: Point2[][];
+}
+
+export interface PlanPart {
+  pts: Point2[];
+  /** Geschosse über Gelände, Staffelgeschosse eingeschlossen */
+  floors: number;
+  /** Höhe über Gelände (m) */
+  height: number;
+  /** zurückgesetzte oberste Geschosse: Umriss und Zahl */
+  staffel?: { pts: Point2[]; floors: number };
 }
 
 export interface PlanBounds {
@@ -77,7 +97,15 @@ export function sitePlanModel(objects: PlotraObject[], opts: { floors?: Map<stri
     if (!layer || !('footprint' in o) || !o.footprint) continue;
     const pts = transformPoints(footprintPolygon(o.footprint), o.transformation);
     if (pts.length < 3) continue;
-    shapes.push({ id: o.id, layer, pts, floors: layer === 'building' ? opts.floors?.get(o.id) : undefined, name: typeof o.properties.name === 'string' ? o.properties.name : undefined });
+    const parts = layer === 'building' ? buildingParts(o as BuildingObject) : null;
+    shapes.push({
+      id: o.id,
+      layer,
+      pts,
+      floors: layer === 'building' ? opts.floors?.get(o.id) : undefined,
+      name: typeof o.properties.name === 'string' ? o.properties.name : undefined,
+      ...(parts ? { parts, outline: unionRings(parts.map((x) => x.pts)) ?? undefined } : {})
+    });
   }
   // Bäume: Generator, Einzelbäume, Baumreihen und die Verteilung der Parks (Vegetation)
   for (const tr of scenarioTrees(objects)) trees.push({ x: tr.pos.x, y: tr.pos.y });
@@ -99,6 +127,76 @@ export function sitePlanModel(objects: PlotraObject[], opts: { floors?: Map<stri
   }
   shapes.sort((a, b) => ORDER.indexOf(a.layer) - ORDER.indexOf(b.layer));
   return { shapes, trees, bounds, empty };
+}
+
+/**
+ * Hausabschnitte eines detaillierten Gebäudes in Weltkoordinaten: Umriss, Geschosse und Höhe je Abschnitt, Staffelgeschoss
+ * (veränderte oberste Geschosse mit kleinerem Umriss) aus dem Geschossstapel. Ohne Abschnitte null.
+ */
+export function buildingParts(b: BuildingObject): PlanPart[] | null {
+  const d = b.detailing;
+  if (d?.type !== 'detailed' || !d.blocks.length || b.footprint?.type !== 'polyline') return null;
+  const width = b.footprint.width;
+  let stack: ReturnType<typeof stackParts> = null;
+  try {
+    stack = stackParts(b as never);
+  } catch {
+    stack = null;
+  }
+  const out: PlanPart[] = [];
+  d.blocks.forEach((bl, bi) => {
+    const local = blockPolygon(bl, width);
+    if (local.length < 3) return;
+    const pts = transformPoints(local, b.transformation);
+    const floors = Math.max(0, bl.numberOfFloors);
+    const height = bl.firstFloorHeight + Math.max(0, floors - 1) * bl.floorHeight;
+    const part: PlanPart = { pts, floors, height };
+    // Staffel: veränderte Teile dieses Abschnitts, deren Umriss kleiner ist als der Abschnitt (Auskragungen zählen nicht)
+    const base = Math.abs(polygonArea(local));
+    const top = (stack?.parts ?? []).filter((p) => p.blockIndex === bi && p.modified && p.polygon.length >= 3 && Math.abs(polygonArea(p.polygon)) < base * 0.97);
+    if (top.length && floors > 1) {
+      const n = top.reduce((s, p) => s + (p.floorTo - p.floorFrom + 1), 0);
+      const first = top.reduce((a, p) => (p.floorFrom < a.floorFrom ? p : a));
+      if (n > 0 && n < floors) part.staffel = { pts: transformPoints(first.polygon, b.transformation), floors: n };
+    }
+    out.push(part);
+  });
+  return out.length ? out : null;
+}
+
+/**
+ * Ring um `eps` nach außen versetzt (Gehrung, bei spitzen Ecken begrenzt). Abschnitte stoßen in den Daten nicht immer exakt
+ * aneinander (Eckpunkte bis einige Zentimeter versetzt); ohne Versatz bleibt in der Vereinigung eine haarfeine Lücke, und der
+ * kräftige Umriss läuft ein Stück in die Fuge hinein (Nutzer 17.12.2026: „Trennlinie auf der einen Seite dicker“).
+ */
+export function growRing(pts: Point2[], eps: number): Point2[] {
+  const n = pts.length;
+  if (n < 3) return pts;
+  let twice = 0;
+  for (let i = 0; i < n; i++) twice += pts[i]!.x * pts[(i + 1) % n]!.y - pts[(i + 1) % n]!.x * pts[i]!.y;
+  const sgn = twice >= 0 ? 1 : -1;
+  const norm = (a: Point2, b: Point2) => {
+    const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1;
+    // nach außen: Vorzeichen aus der Umlaufrichtung (polygonArea liefert den Betrag)
+    return { x: (sgn * dy) / l, y: (-sgn * dx) / l };
+  };
+  return pts.map((p, i) => {
+    const a = norm(pts[(i - 1 + n) % n]!, p), b = norm(p, pts[(i + 1) % n]!);
+    const k = Math.max(0.25, 1 + a.x * b.x + a.y * b.y);
+    return { x: p.x + ((a.x + b.x) / k) * eps, y: p.y + ((a.y + b.y) / k) * eps };
+  });
+}
+
+/** Vereinigung der Abschnitte als Ringe (außen und Höfe), null bei Fehlern der Polygonrechnung */
+export function unionRings(list: Point2[][]): Point2[][] | null {
+  try {
+    const polys = list.map((pts) => [growRing(pts, 0.06).map((p) => [p.x, p.y] as [number, number])]);
+    const u = polygonClipping.union(polys[0] as never, ...(polys.slice(1) as never[]));
+    // Löcher unter 2 m² sind Reste von Fugen, keine Höfe
+    return u.flatMap((poly) => poly.filter((ring, i) => i === 0 || Math.abs(polygonArea(ring.map(([x, y]) => ({ x, y })))) >= 2).map((ring) => ring.map(([x, y]) => ({ x, y }))));
+  } catch {
+    return null;
+  }
 }
 
 function inside(pt: Point2, poly: Point2[]): boolean {
@@ -165,6 +263,9 @@ export const PLAN_COLORS = {
   ink: PAL.graphite100,
   ink2: PAL.graphite75
 } as const;
+
+/** Höhe über Gelände im Lageplan: „22,0 m“ */
+const formatHeight = (h: number) => `${formatNumber(h, 1)} m`;
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const n2 = (v: number) => (Math.round(v * 100) / 100).toString();
@@ -289,9 +390,31 @@ export function sitePlanSVG(m: SitePlanModel, o: SitePlanSvgOptions = {}): strin
     layer('street', `fill="url(#sb-hatch-st)" stroke="${S.street}" stroke-width="${n2(u * 0.12)}" stroke-dasharray="${n2(u * 0.6)} ${n2(u * 0.4)}"`);
     layer('conflict', `fill="${S.conflict}" fill-opacity="0.38" stroke="${S.conflict}" stroke-width="${n2(u * 0.18)}"`);
   }
-  group('building', `fill="${C.building}" stroke="${C.buildingLine}" stroke-width="${n2(u * 0.22)}" stroke-linejoin="round"`, (s) =>
-    o.selectedId && s.id === o.selectedId ? ` fill="${C.buildingLine}"` : ''
-  );
+  // Gebäude: ohne Abschnitte als ein Umriss; mit Abschnitten (detailliert) je Abschnitt eine Fläche mit dünner Fuge, Staffel
+  // gestrichelt, darüber der Gesamtumriss kräftig (Vereinigung, keine Schlitzlinie im Ring)
+  const buildings = m.shapes.filter((s) => s.layer === 'building');
+  if (buildings.length) {
+    out.push(`<g id="building" fill="${C.building}" stroke="${C.buildingLine}" stroke-width="${n2(u * 0.22)}" stroke-linejoin="round">`);
+    for (const s of buildings) {
+      const sel = o.selectedId && s.id === o.selectedId ? ` fill="${C.buildingLine}"` : '';
+      if (!s.parts?.length) {
+        out.push(`<path d="${d(s.pts)}"${sel}/>`);
+        continue;
+      }
+      out.push(`<g stroke-width="${n2(u * 0.08)}"${sel}>`);
+      for (const p of s.parts) out.push(`<path d="${d(p.pts)}"/>`);
+      out.push('</g>');
+      const st = s.parts.filter((p) => p.staffel);
+      if (st.length) {
+        out.push(`<g fill="none" stroke-width="${n2(u * 0.09)}" stroke-dasharray="${n2(u * 0.5)} ${n2(u * 0.35)}">`);
+        for (const p of st) out.push(`<path d="${d(p.staffel!.pts)}"/>`);
+        out.push('</g>');
+      }
+      const rings = s.outline?.length ? s.outline : [s.pts];
+      out.push(`<path d="${rings.map(d).join('')}" fill="none" fill-rule="evenodd"/>`);
+    }
+    out.push('</g>');
+  }
   group('site', `fill="none" stroke="${C.site}" stroke-width="${n2(u * 0.34)}" stroke-linejoin="round" stroke-dasharray="${n2(u * 1.6)} ${n2(u * 0.5)} ${n2(u * 0.3)} ${n2(u * 0.5)}"`);
   // Grenzpunkte (Designsystem D, wie im Lageplan des Vermessers): Ringe an den Ecken der Grundstücksgrenze, ohne Grenze an
   // den Ecken der generativen Zone
@@ -309,7 +432,27 @@ export function sitePlanSVG(m: SitePlanModel, o: SitePlanSvgOptions = {}): strin
   if (o.labels !== false) {
     out.push(`<g id="labels" fill="${PAL.graphite100}" font-weight="600" text-anchor="middle">`);
     for (const s of m.shapes) {
-      if (s.layer !== 'building' || !s.floors) continue;
+      if (s.layer !== 'building') continue;
+      if (s.parts?.length) {
+        // je Abschnitt: Vollgeschosse römisch (+ S für Staffelgeschosse), darunter die Höhe über Gelände
+        for (const p of s.parts) {
+          if (!p.floors) continue;
+          const b = boundsOf([p.pts]);
+          const span = Math.min(b.maxX - b.minX, b.maxY - b.minY);
+          const fs = Math.min(u * 1.5, span * 0.34);
+          if (fs < u * 0.6) continue;
+          const sf = p.staffel?.floors ?? 0;
+          const q = labelPoint(p.pts);
+          const label = roman(p.floors - sf) + (sf ? ` + ${sf > 1 ? sf : ''}S` : '');
+          const hs = fs * 0.62;
+          const showH = span > fs * 2.6;
+          const y0 = Y(q.y) + (showH ? -fs * 0.05 : fs * 0.35);
+          out.push(`<text x="${n2(q.x)}" y="${n2(y0)}" font-size="${n2(fs)}">${label}</text>`);
+          if (showH) out.push(`<text x="${n2(q.x)}" y="${n2(y0 + hs * 1.25)}" font-size="${n2(hs)}" font-weight="400" fill="${C.ink2}">${formatHeight(p.height)}</text>`);
+        }
+        continue;
+      }
+      if (!s.floors) continue;
       const b = boundsOf([s.pts]);
       const fs = Math.min(u * 1.9, (b.maxX - b.minX) * 0.32, (b.maxY - b.minY) * 0.5);
       if (fs < u * 0.7) continue;

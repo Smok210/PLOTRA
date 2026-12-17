@@ -309,18 +309,20 @@ export function riskStatusLabel(s: RiskStatus, exclusion = true): string {
 }
 
 /** Planungsrecht in einem Satz: Grundlage (Hinweis der Standortanalyse) und was die Variante erreicht */
-export function planningSentence(p: Pick<SuitabilityProfile, 'subAreas'>): string {
+/** @param current Kennzahlen der Variante jetzt (Bericht 17.12.2026: die Eignung nannte 128 Wohnungen aus einem älteren Stand, das Blatt 124) */
+export function planningSentence(p: Pick<SuitabilityProfile, 'subAreas'>, current?: { far?: number; units?: number }): string {
   const sub = subArea(p, 'planning');
   const basis = sub?.criteria.find((c) => c.id === 'planning_basis');
   const far = sub?.criteria.find((c) => c.id === 'floor_area');
   const parts: string[] = [];
   if (basis) parts.push(basis.missing ? t('Planning law basis: {reason}', { reason: missingLabel(basis.missing) }) : criterionValue(basis));
   if (far && !far.missing && far.value !== null) {
-    const units = far.note?.units !== undefined ? Number(far.note.units) : null;
+    const units = current?.units !== undefined ? current.units : far.note?.units !== undefined ? Number(far.note.units) : null;
+    const v = current?.far ?? far.value;
     parts.push(
       units
-        ? t('the scenario reaches FAR {far} with {n} apartments', { far: formatNumber(far.value, 2), n: units })
-        : t('the scenario reaches FAR {far}', { far: formatNumber(far.value, 2) })
+        ? t('the scenario reaches FAR {far} with {n} apartments', { far: formatNumber(v, 2), n: units })
+        : t('the scenario reaches FAR {far}', { far: formatNumber(v, 2) })
     );
   }
   return parts.length ? `${capital(parts.join('; '))}.` : '';
