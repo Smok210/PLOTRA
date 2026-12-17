@@ -211,7 +211,8 @@
 
   {#each corrD as { c, d } (c.id)}
     {#if selectedShape === c.id}<path {d} class="sel-halo" />{/if}
-    <path {d} class="corr" marker-end="url(#{uid}-arr-green)"><title>{corridorTitle(c)}</title></path>
+    <!-- Grünzug = Band ohne Richtung: kein Pfeil -->
+    <path {d} class="corr"><title>{corridorTitle(c)}</title></path>
   {/each}
 
   {#each axisD as { a, tier, d } (a.id)}

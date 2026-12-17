@@ -62,30 +62,32 @@ describe('Achsen und Knoten', () => {
 });
 
 describe('Grünzüge', () => {
-  it('verbindet Flächen ≥ 1 ha im Abstand ≤ 600 m, nicht ferne oder berührende; Uferzone entlang des Flusses', () => {
+  it('Band aus Grünflächen über schmale Lücken, Uferwiesen je Ufer, nichts auf dem Wasser, keine Stummel zwischen Nachbarflächen', () => {
     const green = [
-      { ring: rect(-600, -400, -450, -300), kind: 'park' as const, name: 'Alaunpark' },
-      { ring: rect(-150, -450, 0, -350), kind: 'park' as const, name: 'Rosengarten' },
-      // berührt den Rosengarten: zählt als Verbund, kein eigener Zug
-      { ring: rect(0, -450, 120, -350), kind: 'grass' as const },
-      // weit weg (> 600 m zu allen)
-      { ring: rect(900, -1300, 1050, -1200), kind: 'forest' as const, name: 'Heide' },
+      // drei Parks in Reihe, je 30 m Straße dazwischen → ein Band ~660 m
+      { ring: rect(-600, -400, -400, -300), kind: 'park' as const, name: 'Alaunpark' },
+      { ring: rect(-370, -400, -170, -300), kind: 'grass' as const },
+      { ring: rect(-140, -400, 60, -300), kind: 'park' as const, name: 'Rosengarten' },
+      // Uferwiesen beidseits der Elbe (Fluss y = 600, 60 m breit)
+      { ring: rect(-1200, 630, 1200, 700), kind: 'grass' as const, name: 'Elbwiese Nord' },
+      { ring: rect(-1200, 500, 1200, 570), kind: 'grass' as const, name: 'Elbwiese Süd' },
+      // zwei große Blöcke 30 m auseinander: breit wie Parks, kein Zug (früher ein Stummel dazwischen)
+      { ring: rect(600, -900, 900, -600), kind: 'park' as const, name: 'Sportpark' },
+      { ring: rect(930, -900, 1230, -600), kind: 'park' as const, name: 'Ostragehege' },
       // zu klein
       { ring: rect(-300, 200, -280, 220), kind: 'park' as const, name: 'Beet' },
     ];
-    const corridors = analyseCorridors({ green, water: [], waterLines: [{ pts: line([-1700, 600], [1700, 600]), kind: 'river', width: 60, name: 'Elbe' }], radius: 1600, plot: PLOT });
-    const links = corridors.filter((c) => c.id.startsWith('gc-'));
-    expect(links).toHaveLength(1);
-    expect(links[0]!.label).toBe('Alaunpark – Rosengarten');
-    expect(links[0]!.links).toEqual(['Alaunpark', 'Rosengarten']);
-    // Verbindung von Rand zu Rand: Startpunkt am Alaunpark (x = -450), Ende am Rosengarten (x = -150)
-    expect(links[0]!.pts[0]).toBeCloseTo(-450, 0);
-    expect(links[0]!.pts.at(-2)).toBeCloseTo(-150, 0);
-    const river = corridors.find((c) => c.id.startsWith('gw-'))!;
-    expect(river.label).toBe('Elbe');
+    const input = { green, water: [], waterLines: [{ pts: line([-1700, 600], [1700, 600]), kind: 'river' as const, width: 60, name: 'Elbe' }], radius: 1600, plot: PLOT };
+    const corridors = analyseCorridors(input);
+    const labels = corridors.map((c) => c.label).sort();
+    expect(labels).toEqual(['Alaunpark – Rosengarten', 'Elbwiese Nord', 'Elbwiese Süd']);
+    const band = corridors.find((c) => c.label === 'Alaunpark – Rosengarten')!;
+    const xs = band.pts.filter((_, i) => i % 2 === 0);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(500);
+    // kein Punkt auf dem Wasser
+    for (const c of corridors) for (let i = 1; i < c.pts.length; i += 2) expect(c.pts[i]! > 575 && c.pts[i]! < 625).toBe(false);
     // stabile Ids
-    const again = analyseCorridors({ green, water: [], waterLines: [], radius: 1600, plot: PLOT });
-    expect(again.find((c) => c.id.startsWith('gc-'))!.id).toBe(links[0]!.id);
+    expect(analyseCorridors(input).map((c) => c.id)).toEqual(corridors.map((c) => c.id));
   });
 });
 
@@ -243,8 +245,8 @@ describe('2D-Analyseplan gesamt', () => {
     expect(s.transit.lines[0]).toMatchObject({ kind: 'tram', ref: '4' });
     // Streckennummer der DB ist keine Linienbezeichnung
     expect(s.transit.lines.find((l) => l.kind === 'rail')?.ref).toBeUndefined();
-    expect(s.corridors.some((c) => c.label === 'Alaunpark – Rosengarten')).toBe(true);
-    expect(s.corridors.some((c) => c.label === 'Elbe')).toBe(true);
+    // zwei kleine Parks 140 m auseinander, Fluss ohne Uferwiesen: kein Grünzug (früher Stummel und Flussmitte)
+    expect(s.corridors).toEqual([]);
     expect(s.facts.axesAtPlot).toBe(2);
     expect(s.facts.nearestStop?.kind).toBe('tram');
     expect(s.facts.nearestBridge!.net).toBeGreaterThan(900);
