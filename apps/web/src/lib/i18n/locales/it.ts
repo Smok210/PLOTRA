@@ -5737,5 +5737,9 @@ const dict: Record<string, string> = {
   "The locked surroundings need the same image format.": "Il contesto fissato richiede lo stesso formato immagine.",
   "A project can keep up to 50 views.": "Un progetto può salvare fino a 50 viste.",
   "View not found": "Vista non trovata",
+  "Set-back top floors": "Piani attici automatici",
+  "Where a section would lose its top storey to the setback areas, the top storey steps back on that side instead (by 0.4 × storey height, at least 1.50 m). When filling up to the target, an extra storey may come as a set-back top floor. It counts as a storey; the max. storeys still apply.": "Se una sezione perdesse l’ultimo piano per le distanze, quel piano arretra invece su quel lato (0,4 × altezza di piano, almeno 1,50 m). Nel completamento verso l’obiettivo un piano in più può essere un attico arretrato. Conta come piano; il numero massimo di piani resta valido.",
+  "Set back by the generator on {n} section(s) to keep the Abstandsflächen; changes apply to all of them.": "Arretrato dal generatore su {n} {n:sezione|sezioni} per rispettare le distanze; le modifiche valgono per tutte.",
+  "Some sections step back on their top storey (Staffelgeschoss) instead of losing it to the Abstandsflächen.": "Alcune sezioni arretrano l’ultimo piano (attico) invece di perderlo per le distanze.",
 };
 export default dict;

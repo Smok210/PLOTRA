@@ -23,6 +23,8 @@
   const ops = $derived(stackOps(building as any));
   const find = <K extends Kind>(k: K): OpOf<K> | undefined => ops.find((o) => o.type === k) as OpOf<K> | undefined;
   const staffel = $derived(find('staffel'));
+  /** Abschnitte mit Staffel aus dem Generator (Dok. 126); leer = Staffel für das ganze Gebäude */
+  const staffelSections = $derived(ops.flatMap((o) => (o.type === 'staffel' ? ((o as { blocks?: number[] }).blocks ?? []) : [])));
   const ruecksprung = $derived(find('ruecksprung'));
   const auskragung = $derived(find('auskragung'));
   const drehung = $derived(find('drehung'));
@@ -41,12 +43,16 @@
   };
 
   /** eine Operation setzen (null = entfernen); Reihenfolge fest: Auskragung, Rücksprung, Staffel, Drehung, eigene Umrisse */
-  function write<K extends Kind>(k: K, op: OpOf<K> | null) {
+  function write<K extends Kind>(k: K, op: OpOf<K> | null, fields?: Partial<OpOf<K>>) {
     const cur = new Map<Kind, StackOp>();
     for (const o of ops) if (o.type !== 'polygon' && !cur.has(o.type)) cur.set(o.type, o);
     if (op) cur.set(k, op);
     else cur.delete(k);
-    const next: StackOp[] = [...ORDER.flatMap((x) => (cur.has(x) ? [cur.get(x)!] : [])), ...ops.filter((o) => o.type === 'polygon')];
+    // Staffeln je Abschnitt aus dem Generator (Dok. 126, `blocks`): bleiben alle erhalten; eine Änderung gilt für alle
+    const sectionStaffel = ops.filter((o): o is OpOf<'staffel'> => o.type === 'staffel' && !!(o as { blocks?: number[] }).blocks?.length);
+    const keepSections = k === 'staffel' ? (op && fields ? sectionStaffel.map((o) => ({ ...o, ...(fields as Partial<OpOf<'staffel'>>) })) : []) : sectionStaffel;
+    const staffelOps: StackOp[] = keepSections.length ? keepSections : cur.has('staffel') ? [cur.get('staffel')!] : [];
+    const next: StackOp[] = [...ORDER.flatMap((x) => (x === 'staffel' ? staffelOps : cur.has(x) ? [cur.get(x)!] : [])), ...ops.filter((o) => o.type === 'polygon')];
     ws.update(building.id, (o) => {
       const p = (o as BuildingObject).properties as Record<string, unknown>;
       if (next.length) p.stack = next;
@@ -56,7 +62,7 @@
   }
   const toggle = <K extends Kind>(k: K, on: boolean) => write(k, on ? DEFAULTS[k]() : null);
   const patch = <K extends Kind>(k: K, cur: OpOf<K> | undefined, fields: Partial<OpOf<K>>) => {
-    if (cur) write(k, { ...cur, ...fields } as OpOf<K>);
+    if (cur) write(k, { ...cur, ...fields } as OpOf<K>, fields);
   };
 
   /** Seiten umschalten; alle gewählt = rundum (Feld entfällt), die letzte Seite bleibt */
@@ -106,6 +112,9 @@
   <Toggle checked={!!staffel} label={t('Set-back top floor')} {disabled} onchange={(v) => toggle('staffel', v)} />
   {#if staffel}
     <div class="op">
+      {#if staffelSections.length}
+        <p class="note">{t('Set back by the generator on {n} section(s) to keep the Abstandsflächen; changes apply to all of them.', { n: staffelSections.length })}</p>
+      {/if}
       <div class="row-field">
         <span class="lbl">{t('Top floors')}</span>
         <NumberStepper value={staffel.floors} min={1} max={maxFrom} label={t('Top floors')} size="sm" {disabled} onchange={(n) => patch('staffel', staffel, { floors: n })} />

@@ -5737,5 +5737,9 @@ const dict: Record<string, string> = {
   "The locked surroundings need the same image format.": "Zablokowane otoczenie wymaga tego samego formatu obrazu.",
   "A project can keep up to 50 views.": "Projekt może zapisać do 50 widoków.",
   "View not found": "Nie znaleziono widoku",
+  "Set-back top floors": "Automatyczne kondygnacje cofnięte",
+  "Where a section would lose its top storey to the setback areas, the top storey steps back on that side instead (by 0.4 × storey height, at least 1.50 m). When filling up to the target, an extra storey may come as a set-back top floor. It counts as a storey; the max. storeys still apply.": "Gdyby segment miał stracić najwyższą kondygnację z powodu odległości od granic, kondygnacja ta zostaje cofnięta po tej stronie (0,4 × wysokość kondygnacji, co najmniej 1,50 m). Przy uzupełnianiu do celu dodatkowa kondygnacja może być cofnięta. Liczy się jako kondygnacja; maksymalna liczba kondygnacji nadal obowiązuje.",
+  "Set back by the generator on {n} section(s) to keep the Abstandsflächen; changes apply to all of them.": "Cofnięte przez generator w {n} {n:segmencie|segmentach|segmentach}, aby zachować odległości od granic; zmiany dotyczą wszystkich.",
+  "Some sections step back on their top storey (Staffelgeschoss) instead of losing it to the Abstandsflächen.": "Niektóre segmenty cofają najwyższą kondygnację zamiast tracić ją z powodu odległości od granic.",
 };
 export default dict;

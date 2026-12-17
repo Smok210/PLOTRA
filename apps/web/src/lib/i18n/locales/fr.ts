@@ -5737,5 +5737,9 @@ const dict: Record<string, string> = {
   "The locked surroundings need the same image format.": "L’environnement figé nécessite le même format d’image.",
   "A project can keep up to 50 views.": "Un projet peut enregistrer jusqu’à 50 vues.",
   "View not found": "Vue introuvable",
+  "Set-back top floors": "Attiques automatiques",
+  "Where a section would lose its top storey to the setback areas, the top storey steps back on that side instead (by 0.4 × storey height, at least 1.50 m). When filling up to the target, an extra storey may come as a set-back top floor. It counts as a storey; the max. storeys still apply.": "Si une section devait perdre son dernier étage à cause des prospects, cet étage est mis en retrait de ce côté (0,4 × hauteur d’étage, au moins 1,50 m). En complétant vers l’objectif, un étage supplémentaire peut être un attique. Il compte comme étage ; le nombre maximal d’étages s’applique toujours.",
+  "Set back by the generator on {n} section(s) to keep the Abstandsflächen; changes apply to all of them.": "Mis en retrait par le générateur sur {n} {n:section|sections} pour respecter les prospects ; les modifications s’appliquent à toutes.",
+  "Some sections step back on their top storey (Staffelgeschoss) instead of losing it to the Abstandsflächen.": "Certaines sections mettent leur dernier étage en retrait (attique) au lieu de le perdre à cause des prospects.",
 };
 export default dict;

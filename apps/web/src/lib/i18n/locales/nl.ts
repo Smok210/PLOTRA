@@ -5737,5 +5737,9 @@ const dict: Record<string, string> = {
   "The locked surroundings need the same image format.": "De vastgezette omgeving vereist hetzelfde beeldformaat.",
   "A project can keep up to 50 views.": "Een project kan tot 50 weergaven opslaan.",
   "View not found": "Weergave niet gevonden",
+  "Set-back top floors": "Teruggezette bovenste verdiepingen",
+  "Where a section would lose its top storey to the setback areas, the top storey steps back on that side instead (by 0.4 × storey height, at least 1.50 m). When filling up to the target, an extra storey may come as a set-back top floor. It counts as a storey; the max. storeys still apply.": "Zou een gebouwdeel zijn bovenste verdieping verliezen door de afstandszones, dan springt die verdieping aan die zijde terug (0,4 × verdiepingshoogte, minstens 1,50 m). Bij het aanvullen tot het doel mag een extra verdieping als teruggezette verdieping komen. Ze telt als verdieping; het maximum aantal verdiepingen blijft gelden.",
+  "Set back by the generator on {n} section(s) to keep the Abstandsflächen; changes apply to all of them.": "Door de generator teruggezet op {n} {n:gebouwdeel|gebouwdelen} om de afstandszones te respecteren; wijzigingen gelden voor alle.",
+  "Some sections step back on their top storey (Staffelgeschoss) instead of losing it to the Abstandsflächen.": "Sommige gebouwdelen zetten hun bovenste verdieping terug in plaats van ze te verliezen door de afstandszones.",
 };
 export default dict;

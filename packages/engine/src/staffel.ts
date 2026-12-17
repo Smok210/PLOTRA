@@ -20,10 +20,11 @@ import { add, dist, dot, ensureCCW, mul, norm, pointInPolygonTol, polygonArea, s
 import { mergeTeilungFields, sharedEdgeLength } from './handTeilung.js';
 import { cornerFieldType } from './cornerDivision.js';
 import { UNIT_SIZES } from './typologies.js';
-import { blockOutline, floorOutlines, footprintOutline, stackOps, staffelBaseTeilung, staffelKeepOp, staffelKeptEdges, staffelOnly, STAFFEL_MIN_ROOM_DEPTH, withCores } from './stack.js';
+import { blockOutline, floorOutlines, footprintOutline, opsForBlock, stackOps, staffelBaseTeilung, staffelKeepOp, staffelKeptEdges, staffelOnly, STAFFEL_MIN_ROOM_DEPTH, withCores } from './stack.js';
 export { STAFFEL_MIN_ROOM_DEPTH };
 import type { Teilung, TeilungField } from './floorplan.js';
 import type { Building } from './types.js';
+import type { StackOp } from './stack.js';
 import { planBlock } from './floorplan.js';
 import { getVariant } from './typologies.js';
 import { DEFAULT_BLOCK_PLAN_CONFIG } from './defaults.js';
@@ -517,6 +518,14 @@ export function staffelBlocks(b: Pick<Building, 'footprint' | 'detailing' | 'pro
   const pending: { bi: number; poly: V[]; floors: number[]; t: Teilung }[] = [];
   const coreless: { bi: number; poly: V[]; floors: number[]; t: Teilung }[] = [];
   d.blocks.forEach((bl, bi) => {
+    // Staffel je Abschnitt (Dok. 126, `blocks`): Abschnitte ohne eigene Staffel haben kein Staffelgeschoss
+    const stB = opsForBlock(ops, bi).find((o): o is Extract<StackOp, { type: 'staffel' }> => o.type === 'staffel');
+    if (!stB) {
+      floorsOf[bi] = [];
+      polyOf[bi] = null;
+      return out.skipped.push(skip(bi, 'no-staffel'));
+    }
+    const st = stB;
     const floors = staffelFloors(bl.numberOfFloors, st.floors);
     floorsOf[bi] = floors;
     polyOf[bi] = null;

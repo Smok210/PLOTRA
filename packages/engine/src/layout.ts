@@ -40,6 +40,7 @@ import {
   type V,
 } from './geometry.js';
 import type { Rng } from './random.js';
+import type { Compass } from './stack.js';
 import { rowLayouts } from './rows.js';
 import { segmentRun, type SegBlock } from './segmentation.js';
 import { laubengangFor } from './typologies.js';
@@ -67,8 +68,21 @@ export interface ScoredLayout extends Layout {
   floors: number[];
   /** storeys per section (block) of each building, once the Abstandsflächen were fitted per section */
   blockFloors?: number[][];
+  /**
+   * Staffel je Abschnitt (Dok. 126): das oberste Geschoss springt auf `sides` (Himmelsrichtung in Weltkoordinaten) um `depth` zurück.
+   * Gilt nur, solange der Abschnitt `f` Geschosse hat; der Generator setzt sie statt ein Geschoss zu streichen.
+   */
+  blockStaffel?: (StaffelCut | null)[][];
   gfa: number;
   score: number;
+}
+
+/** Staffel eines Abschnitts im Generator (Dok. 126) */
+export interface StaffelCut {
+  depth: number;
+  sides: Compass[];
+  /** Geschosszahl des Abschnitts, für die die Staffel gilt */
+  f: number;
 }
 
 type VState = 'join' | 'prev' | 'next' | 'point' | 'none';

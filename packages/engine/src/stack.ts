@@ -21,7 +21,8 @@ export type Compass = 'N' | 'E' | 'S' | 'W';
 export type StackOp =
   /** die obersten `floors` Geschosse springen auf den gewählten Seiten um `depth` zurück */
   /** keepCoreSide (Dok. 118 §9): die Fassade, an der der Treppenkern liegt, springt nicht zurück – Staffelgeschoss bleibt planbar */
-  | { type: 'staffel'; floors: number; depth: number; sides?: Compass[]; keepCoreSide?: boolean }
+  /** blocks (Dok. 126): nur diese Hausabschnitte (detaillierte Gebäude); fehlt = alle – der Generator setzt Staffeln je Abschnitt */
+  | { type: 'staffel'; floors: number; depth: number; sides?: Compass[]; keepCoreSide?: boolean; blocks?: number[] }
   /** ab Geschoss `fromFloor` springt das Gebäude auf den gewählten Seiten um `depth` zurück */
   | { type: 'ruecksprung'; fromFloor: number; depth: number; sides?: Compass[] }
   /** ab Geschoss `fromFloor` kragt das Gebäude auf den gewählten Seiten um `depth` aus */
@@ -79,7 +80,9 @@ export function stackOps(b: { properties?: unknown }): StackOp[] {
     if (o.type === 'staffel') {
       const floors = num(Math.round(Number(o.floors)), 1, 50);
       const depth = num(o.depth, 0.1, 30);
-      if (floors && depth) out.push({ type: 'staffel', floors: Math.round(floors), depth, sides: sidesOf(o.sides), ...(o.keepCoreSide === true ? { keepCoreSide: true } : {}) });
+      const blocks = Array.isArray(o.blocks) ? (o.blocks as unknown[]).filter((x): x is number => Number.isInteger(x) && (x as number) >= 0) : null;
+      if (floors && depth && (!blocks || blocks.length))
+        out.push({ type: 'staffel', floors: Math.round(floors), depth, sides: sidesOf(o.sides), ...(o.keepCoreSide === true ? { keepCoreSide: true } : {}), ...(blocks ? { blocks } : {}) });
     } else if (o.type === 'ruecksprung' || o.type === 'auskragung') {
       const fromFloor = num(Math.round(Number(o.fromFloor)), 1, 200);
       const depth = num(o.depth, 0.1, 30);
@@ -100,6 +103,9 @@ export function stackOps(b: { properties?: unknown }): StackOp[] {
 }
 
 export const hasStack = (b: { properties?: unknown }): boolean => stackOps(b).length > 0;
+
+/** Operationen, die für Hausabschnitt `bi` gelten (Dok. 126: Staffel mit `blocks` nur für diese Abschnitte) */
+export const opsForBlock = (ops: readonly StackOp[], bi: number): StackOp[] => ops.filter((o) => o.type !== 'staffel' || !o.blocks || o.blocks.includes(bi));
 
 /** Umriss eines Footprints in lokalen Koordinaten (wie web `footprintPolygon`) */
 export function footprintOutline(fp: Footprint): V[] {
@@ -452,8 +458,9 @@ export function staffelKeptEdges(polyIn: readonly V[], t: StaffelTeilung | undef
  * (Rest im obersten); detailliert: je Hausabschnitt mit EG-Höhe, Regelhöhe und Höhenversatz.
  */
 export function stackParts(b: Pick<Building, 'footprint' | 'detailing' | 'properties' | 'transformation'>): StackResult | null {
-  const ops = stackOps(b);
-  if (!ops.length) return null;
+  const allOps = stackOps(b);
+  const ops = allOps.filter((o) => o.type !== 'staffel' || !o.blocks);
+  if (!allOps.length) return null;
   const rot = b.transformation?.rotation ?? 0;
   const d = b.detailing;
   const warnings: string[] = [];
@@ -470,6 +477,7 @@ export function stackParts(b: Pick<Building, 'footprint' | 'detailing' | 'proper
     const pivot = outlines.reduce((acc, o) => add(acc, mul(centroid(o), polygonArea(o) / areaSum)), { x: 0, y: 0 });
     d.blocks.forEach((bl, bi) => {
       const heights = Array.from({ length: bl.numberOfFloors }, (_, f) => (f === 0 ? bl.firstFloorHeight : bl.floorHeight));
+      const ops = opsForBlock(allOps, bi);
       const others = outlines.filter((_, j) => j !== bi);
       const party = (a: V, c: V) => others.some((o) => onBoundary(mul(add(a, c), 0.5), o));
       const stOp = ops.find((o): o is Extract<StackOp, { type: 'staffel' }> => o.type === 'staffel');
@@ -490,8 +498,10 @@ export function stackParts(b: Pick<Building, 'footprint' | 'detailing' | 'proper
       note(bi, ps);
       parts.push(...ps);
     });
-    if (ops.every((o) => o.type === 'drehung')) return { parts, firstModified, warnings: [...new Set(warnings)], rotation: { pivot, angle: rotationAngle(ops) } };
+    if (allOps.every((o) => o.type === 'drehung')) return { parts, firstModified, warnings: [...new Set(warnings)], rotation: { pivot, angle: rotationAngle(allOps) } };
   } else {
+    // ohne Abschnitte: Staffeln mit `blocks` gelten nicht
+    if (!ops.length) return null;
     const base = footprintOutline(b.footprint);
     if (base.length < 3) return null;
     let heights: number[];

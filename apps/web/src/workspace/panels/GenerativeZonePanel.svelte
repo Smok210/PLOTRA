@@ -593,6 +593,10 @@
             <span class="mini-lbl" use:tooltip={{ text: t('Leave projections out'), description: t('Bays and other projections that stand at most 1.50 m in front of the wall, take at most a third of its width and keep 2 m to the neighbour boundary are left out of the setback areas (§ 6 (6) no. 2 MBO/SächsBO). Other states differ: Bavaria only subordinate, single-storey projections of at most 5 m each; NRW and Thuringia 1.60 m; Baden-Württemberg 5 m wide; Hamburg 2.50 m to the boundary. Check with the approval practice.') }}>{t('Leave projections out')}</span>
             <Toggle checked={ws.setbackProjections} label={t('Leave projections out')} hideLabel disabled={locked} onchange={(v) => ws.setSetbackProjections(v)} />
           </div>
+          <div class="box-head">
+            <span class="mini-lbl" use:tooltip={{ text: t('Set-back top floors'), description: t('Where a section would lose its top storey to the setback areas, the top storey steps back on that side instead (by 0.4 × storey height, at least 1.50 m). When filling up to the target, an extra storey may come as a set-back top floor. It counts as a storey; the max. storeys still apply.') }}>{t('Set-back top floors')}</span>
+            <Toggle checked={inputs.autoStaffel !== false} label={t('Set-back top floors')} hideLabel disabled={locked} onchange={(v) => (inputs.autoStaffel = v ? undefined : false)} />
+          </div>
         {/if}
       {/if}
     </Disclosure>

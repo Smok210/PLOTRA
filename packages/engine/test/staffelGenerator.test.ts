@@ -1,0 +1,49 @@
+/**
+ * Staffelgeschosse im Generator (Dok. 126): statt einem Abschnitt wegen der Abstandsflächen ein Geschoss zu nehmen, springt sein
+ * oberstes Geschoss auf der verletzten Seite zurück. Messung 17.12.2026: 80 × 25 m GFZ 1,81 → 2,19, 40 × 30 m 1,54 → 1,82.
+ */
+import { describe, expect, it } from 'vitest';
+import { buildingSolid, checkSetbacks, DEFAULT_SETBACK_RULES, stackOps, stackParts } from '../src/index.js';
+import { staffelBlocks } from '../src/staffel.js';
+import { rect, run, worldZone } from './helpers.js';
+
+const SB = { setbackRules: { enabled: true, factor: 0.4, minDepth: 3, exemptAngleDeg: 75 } };
+const NARROW = { ...SB, targetFloorAreaRatio: 2.5, averageNumberOfFloorsMin: 3, averageNumberOfFloorsMax: 6, maxHeight: 30 };
+
+describe('Staffelgeschosse im Generator', () => {
+  const off = run(rect(80, 25), { ...NARROW, autoStaffel: false }, { seed: 1 });
+  const on = run(rect(80, 25), NARROW, { seed: 1 });
+
+  it('mehr BGF als ohne Staffel, ohne Abstandsflächen-Verstoß', () => {
+    expect(on.far).toBeGreaterThan(off.far + 0.2);
+    const v = checkSetbacks(on.buildings.map((b) => buildingSolid(b)!).filter(Boolean), worldZone(on.zone), { ...DEFAULT_SETBACK_RULES, enabled: true }).violations;
+    expect(v).toBe(0);
+    expect(on.result.messages.some((m) => /Staffelgeschoss/.test(m.message))).toBe(true);
+  });
+
+  it('Staffel je Abschnitt (blocks), nur das oberste Geschoss, mindestens 1,50 m, mit Grundriss', () => {
+    const ops = on.buildings.flatMap((b) => stackOps(b));
+    expect(ops.length).toBeGreaterThan(0);
+    for (const o of ops) {
+      expect(o.type).toBe('staffel');
+      if (o.type !== 'staffel') continue;
+      expect(o.floors).toBe(1);
+      expect(o.depth).toBeGreaterThanOrEqual(1.5);
+      expect(o.blocks?.length).toBe(1);
+      expect(o.sides?.length).toBeGreaterThan(0);
+    }
+    for (const b of on.buildings.filter((x) => stackOps(x).length)) {
+      const s = staffelBlocks(b)!;
+      expect(s.skipped.filter((x) => x.reason !== 'no-staffel')).toEqual([]);
+      expect(s.blocks.length).toBe(stackOps(b).length);
+      // Abschnitte ohne eigene Staffel bleiben unverändert
+      const modified = new Set(stackParts(b)!.parts.filter((p) => p.modified).map((p) => p.blockIndex));
+      const withOp = new Set(stackOps(b).flatMap((o) => (o.type === 'staffel' ? o.blocks ?? [] : [])));
+      expect([...modified].every((k) => withOp.has(k!))).toBe(true);
+    }
+  });
+
+  it('ohne Schalter keine Staffel', () => {
+    expect(off.buildings.some((b) => stackOps(b).length)).toBe(false);
+  });
+});
