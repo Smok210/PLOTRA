@@ -27,8 +27,10 @@
     labels?: 'units' | 'rooms' | 'none';
     /** Schema-Blatt: Nordpfeil und Maßstab kleiner */
     compact?: boolean;
+    /** nur Außen-, Kern- und Wohnungstrennwände (Nutzer 18.12.2026) */
+    schematic?: boolean;
   }
-  let { building, items, ring, order, title, colors = 'units', furniture = false, labels = 'units', compact = false }: Props = $props();
+  let { building, items, ring, order, title, colors = 'units', furniture = false, labels = 'units', compact = false, schematic = false }: Props = $props();
 
   const ang = $derived(sheetAngle(ring ?? items[0]?.variant.outline.map((p) => [p.x, p.y] as [number, number]), building.transformation.rotation));
   const rot = (x: number, y: number): [number, number] => {
@@ -70,7 +72,7 @@
       <line x1="0" y1="0" x2="0" y2="0.6" stroke={PAL.graphite50} stroke-width="0.12" />
     </pattern>
   </defs>
-  <DetailedPlanLayer {items} tf={rot} {fs} labels={labels !== 'none'} {furniture} unitFill={colors === 'units'} roomColors={colors === 'rooms'} unitLabels={labels === 'units'} {order} selectedKey={null} onselect={() => {}} />
+  <DetailedPlanLayer {items} tf={rot} {fs} labels={labels !== 'none'} {furniture} {schematic} unitFill={colors === 'units'} roomColors={colors === 'rooms'} unitLabels={labels === 'units'} {order} selectedKey={null} onselect={() => {}} />
   <!-- Nordpfeil und Maßstab unten links -->
   <g transform="translate({box.minX} {box.maxY + pad + 1.6 * k}) scale({k})">
     <g transform="translate(1 0) rotate({north})">

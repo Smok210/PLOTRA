@@ -34,6 +34,20 @@ describe('DetailedPlanFigure: Farben und Tiefe (Nutzer 17.12.2026)', () => {
   const items = [{ blockIndex: 0, variant }];
   const order = ['Studio', '1-bed', '2-bed', '3-bed', '4-bed'];
   const html = (p: Record<string, unknown>) => render(DetailedPlanFigure, { props: { building, items, order, ...p } as never }).body;
+  it('Schema (Nutzer 18.12.2026): nur Außen-, Kern- und Wohnungstrennwände, ohne Innentüren', () => {
+    const full = render(DetailedPlanFigure, { props: { building, items: [{ blockIndex: 0, variant }], order: [], labels: 'none', colors: 'none' } }).body;
+    const schema = render(DetailedPlanFigure, { props: { building, items: [{ blockIndex: 0, variant }], order: [], labels: 'none', colors: 'none', schematic: true } }).body;
+    const doors = (b: string) => (b.match(/class="fp-door/g) ?? []).length;
+    const walls = (b: string) => (b.match(/<path data-fp="[^"]+"[^>]*fill="#[0-9A-Fa-f]{6}" stroke="none"/g) ?? []).length;
+    const all = (variant.model ?? []).flatMap((p) => p.doors);
+    expect(all.some((d) => d.kind === 'innen')).toBe(true);
+    // im Schema nur Wohnungseingänge und Freisitztüren
+    expect(doors(schema)).toBe(all.filter((d) => d.kind !== 'innen').length);
+    expect(doors(full)).toBeGreaterThan(doors(schema));
+    expect(walls(schema)).toBeGreaterThan(0);
+    expect(walls(schema)).toBeLessThan(walls(full));
+    expect(schema).not.toContain('NaN');
+  });
   it('Raumart färbt nach Raumtyp, ohne Farben bleibt alles weiß, Schema ohne Beschriftung', () => {
     const units = html({ colors: 'units' });
     const rooms = html({ colors: 'rooms', labels: 'rooms' });

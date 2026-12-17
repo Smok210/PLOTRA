@@ -111,6 +111,8 @@ const PROBE_SPACING_M = 8;
 const PROBE_MIN_GAP_M = 2;
 /** Abtastung der Abfragelinie gegen die eigenen Baukörper (m) */
 const LINE_STEP_M = 0.5;
+/** Abstand der Abfragelinie von den Fassadenenden (m), höchstens 30 % der Länge je Ende: eine Rasterzelle der Lärmkarte (10 m) neben der Ecke bleibt außen vor */
+export const LINE_END_INSET_M = 8;
 /** Zwischenspeicher je Fassadenseite und Ebenengruppe (nur beantwortete Seiten): Lebensdauer und Größe */
 const SIDE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const SIDE_CACHE_MAX = 5000;
@@ -360,7 +362,9 @@ export function probePoints(f: FacadeSegment, own: readonly (readonly Point2[])[
   const n = Math.min(fit, Math.max(PROBES_MIN, Math.min(PROBES_MAX, Math.round(len / PROBE_SPACING_M) + 1)));
   const out: Point2[] = [];
   for (let i = 0; i < n; i++) {
-    const p = offsetPoint(f, n === 1 ? 0.5 : 0.1 + (0.8 * i) / (n - 1));
+    // wie die Abfragelinie von den Ecken eingerückt (die Klasse der Nachbarseite greift um die Ecke)
+    const ins = Math.min(0.3, Math.max(LINE_END_INSET_M / len, 0.1));
+    const p = offsetPoint(f, n === 1 ? 0.5 : ins + ((1 - 2 * ins) * i) / (n - 1));
     if (own.some((poly) => insidePoly(poly, p))) continue;
     out.push(p);
   }
@@ -374,13 +378,16 @@ export function probePoints(f: FacadeSegment, own: readonly (readonly Point2[])[
 export function probeLine(f: FacadeSegment, own: readonly (readonly Point2[])[]): [Point2, Point2][] {
   const len = Math.hypot(f.b.x - f.a.x, f.b.y - f.a.y);
   if (len < 1) return [];
+  // Enden eingerückt (Nutzer 18.12.2026, Leipziger 1: Nord- und Westfassade so laut wie die Straßenseite): Die Karte rastert mit 10 m;
+  // die laute Klasse der Straßenseite greift um die Gebäudeecke herum. Die Seite nimmt die lauteste Klasse auf ihrer Linie – reichte die
+  // Linie bis an die Ecke, bekam jede Rückseite die Straßenklasse, und die Abschirmung entfiel („gleiche Klasse = eigene Quelle“)
+  const inset = Math.min(0.3, Math.max(LINE_END_INSET_M / len, 0.15));
   const n = Math.max(2, Math.ceil(len / LINE_STEP_M));
   const runs: [Point2, Point2][] = [];
   let first: Point2 | null = null;
   let last: Point2 | null = null;
   for (let i = 0; i <= n; i++) {
-    // Enden 1 cm eingerückt: Ecken der Nachbarblöcke liegen sonst genau auf der Linie
-    const t = Math.min(1 - 0.01 / len, Math.max(0.01 / len, i / n));
+    const t = inset + ((1 - 2 * inset) * i) / n;
     const p = offsetPoint(f, t);
     const free = !own.some((poly) => insidePoly(poly, p));
     if (free) {

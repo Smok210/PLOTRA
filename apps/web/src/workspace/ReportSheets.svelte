@@ -72,6 +72,7 @@
   import { groundPlansOf } from '../lib/workspace/groundFloorModel';
   import { ugPlansOf } from '../lib/workspace/planSpots.svelte';
   import { isStaffelBlock } from '../lib/workspace/groundBlock';
+  import CropImage, { FULL_CROP, type Crop } from './CropImage.svelte';
   import { logoAlpha } from '../lib/workspace/logoAlpha';
   import { chunk, defaultLook, groupFloors, labelsOf, PER_SHEET, planLegend, planSettingsOf, sheetCols, sheetLegend, unitSummary, type PlanColors, type PlanDetail, type PlanLook, type PlansPerSheet, type ReportPlanSettings } from '../lib/workspace/reportPlans';
   import type { FpVariant } from '../lib/workspace/floorPlanDto';
@@ -926,6 +927,28 @@
     viewPicks = next;
     if (ws.evaluationId) storage.set(viewPickKey(ws.evaluationId), next);
   }
+  // Ausschnitt je Bild auf der Berichtsseite (Nutzer 18.12.2026), je Variante auf diesem Gerät
+  const viewCropKey = (id: string) => `reportViewCrops:${id}`;
+  let viewCrops = $state<Record<string, Crop>>({});
+  $effect(() => {
+    const id = ws.evaluationId;
+    viewCrops = id ? storage.get<Record<string, Crop>>(viewCropKey(id), {}) : {};
+  });
+  function setViewCrop(k: string, c: Crop) {
+    viewCrops = { ...viewCrops, [k]: c };
+    if (ws.evaluationId) storage.set(viewCropKey(ws.evaluationId), viewCrops);
+  }
+  // Besonnung: ein Ausschnitt, an einem Bild gewählt, gilt für alle Bilder der Studie (Nutzer 18.12.2026)
+  const sunCropKey = (id: string) => `reportSunCrop:${id}`;
+  let sunCrop = $state<Crop>(FULL_CROP);
+  $effect(() => {
+    const id = ws.evaluationId;
+    sunCrop = id ? storage.get<Crop>(sunCropKey(id), FULL_CROP) : FULL_CROP;
+  });
+  function setSunCrop(c: Crop) {
+    sunCrop = c;
+    if (ws.evaluationId) storage.set(sunCropKey(ws.evaluationId), c);
+  }
   /** einfaches Modell: weiße Baukörper auf heller Karte (wie die Projektübersicht), erst wenn gewählt */
   $effect(() => {
     if (!open || modelShot || !(viewPicks ?? []).includes('model')) return;
@@ -1485,7 +1508,7 @@
                   {#if viewItems.length}
                     <div class="renders n{viewItems.length}">
                       {#each viewItems as v, i (v.key)}
-                        <figure class="shot r{i}">{#if v.src}<img src={v.src} alt={v.label} />{:else}<p class="hint">{t('Drawing the plan…')}</p>{/if}</figure>
+                        <figure class="shot r{i}">{#if v.src}<CropImage class="shot-crop" src={v.src} alt={v.label} crop={viewCrops[v.key] ?? FULL_CROP} onchange={(c) => setViewCrop(v.key, c)} />{:else}<p class="hint">{t('Drawing the plan…')}</p>{/if}</figure>
                       {/each}
                     </div>
                   {:else}
@@ -1515,7 +1538,7 @@
                         <figure class="ps-cell">
                           <div class="ps-fig">
                             {#if e.items.length}
-                              <DetailedPlanFigure building={e.b} items={e.items} {order} title={e.label} colors={lk.colors} furniture={lk.detail === 'furnished'} labels={labelsOf(lk)} compact />
+                              <DetailedPlanFigure building={e.b} items={e.items} {order} title={e.label} colors={lk.colors} furniture={lk.detail === 'furnished'} labels={labelsOf(lk)} schematic={lk.detail === 'schematic'} compact />
                             {:else if e.floors[0]! >= 0}
                               <FloorPlanFigure building={e.b} floor={e.floors[0]!} {order} rooms={lk.detail !== 'schematic'} title={e.label} />
                             {/if}
@@ -1534,7 +1557,7 @@
                   <div class="p-body plans">
                     <div class="fp-frame">
                       {#if e.items.length}
-                        <DetailedPlanFigure building={e.b} items={e.items} {order} title={`${objectLabel(e.b)}, ${e.label}`} colors={lk.colors} furniture={lk.detail === 'furnished'} labels={labelsOf(lk)} compact={lk.detail === 'schematic'} />
+                        <DetailedPlanFigure building={e.b} items={e.items} {order} title={`${objectLabel(e.b)}, ${e.label}`} colors={lk.colors} furniture={lk.detail === 'furnished'} labels={labelsOf(lk)} schematic={lk.detail === 'schematic'} compact={lk.detail === 'schematic'} />
                       {:else if e.floors[0]! >= 0}
                         <FloorPlanFigure building={e.b} floor={e.floors[0]!} {order} rooms={lk.detail !== 'schematic'} title={`${objectLabel(e.b)}, ${e.label}`} />
                       {/if}
@@ -1956,7 +1979,7 @@
               {:else if facadeOf(pg.key)}
                 <FacadeElevationBody fr={facadeOf(pg.key)!} format={$format} idPrefix={pg.key} law={facadeLaw} />
               {:else if pg.key === 'sun' || pg.key === 'sun-maps'}
-                <SunStudyBody part={pg.key === 'sun' ? 'shadows' : 'maps'} {study} progress={studyProgress} failed={studyFailed} settings={$studySettings} onsettings={(s) => studySettings.set(s)} onrerun={() => void makeStudy()} />
+                <SunStudyBody part={pg.key === 'sun' ? 'shadows' : 'maps'} {study} crop={sunCrop} oncrop={setSunCrop} progress={studyProgress} failed={studyFailed} settings={$studySettings} onsettings={(s) => studySettings.set(s)} onrerun={() => void makeStudy()} />
               {:else if pg.key === 'solar' && solarCalc}
                 <SolarReportBody result={solarCalc.result} law={solarCalc.law} econ={solarEcon} monthly={solarMonthly} approx={solarState.approx} shadeLoss={solarShadeLoss} labelOf={solarLabel} land={solarLand()} />
               {:else if pg.key === 'env' && envBuilding}
@@ -2691,6 +2714,10 @@
     height: 100%;
     object-fit: cover;
     display: block;
+  }
+  .shot :global(.shot-crop) {
+    width: 100%;
+    height: 100%;
   }
   /* Grundrisse: Schema-Blatt, Legende, Einstellungen (Nutzer 17.12.2026) */
   .p-body.plans-schema {

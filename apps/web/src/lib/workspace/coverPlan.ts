@@ -70,13 +70,15 @@ export function coverPlanSVG(model: SitePlanModel, o: CoverPlanOptions): string 
   const cx = (x0 + x1) / 2;
   const cy = (y0 + y1) / 2;
   // Grundstück ganz im freien Feld rechts von Titel und Logos (Nutzer 18.12.2026: so positioniert, dass man alles erkennt):
-  // Feld von freeLeft bis zum rechten Rand, mit Rand; Maßstab so, dass das Grundstück das Feld gut füllt, höchstens 4,5 px/m
-  const left = o.freeLeft ?? o.w * 0.58;
+  // Grundstück dicht rechts neben dem Titelblock statt mittig im Restfeld (Nutzer 18.12.2026: „zu weit rechts“): höchstens 60 % der
+  // Restbreite, mit 40 px Abstand zum Titel; rechts bleibt Umgebung sichtbar
+  const left = o.freeLeft ?? o.w * 0.5;
   const pad = 56;
-  const fw = Math.max(200, o.w - left - pad * 2);
+  const gap = 40;
+  const fw = Math.max(200, o.w - left - pad);
   const fh = o.h - pad * 2 - 80;
-  const k = Math.max(0.9, Math.min(4.5, (fw * 0.82) / Math.max(30, x1 - x0), (fh * 0.82) / Math.max(30, y1 - y0)));
-  const px = left + pad + fw / 2;
+  const k = Math.max(0.9, Math.min(4.5, (fw * 0.6) / Math.max(30, x1 - x0), (fh * 0.7) / Math.max(30, y1 - y0)));
+  const px = left + gap + (k * Math.max(30, x1 - x0)) / 2;
   const py = o.h * 0.5;
   const X = (x: number) => px + (x - cx) * k;
   const Y = (y: number) => py - (y - cy) * k;

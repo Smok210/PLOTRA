@@ -22,7 +22,7 @@
   import { ZI_TO_UNIT, fpModelToBuilding, fpWallPoint, parseFpModel, type FpDraw, type FpVariant, type PtM } from '../lib/workspace/floorPlanDto';
   import PlanSelection from './PlanSelection.svelte';
   import PlanCoreShapes from './PlanCoreShapes.svelte';
-  import { CORE_STYLES, drawFromModel, type PlanModelEdit, type PmDoor, type PmSymbol } from '../lib/workspace/planModelDraw';
+  import { CORE_STYLES, drawFromModel, wallFills, type PlanModelEdit, type PmDoor, type PmSymbol } from '../lib/workspace/planModelDraw';
   import { isEditableWall } from '../lib/workspace/planWall';
   import { dtoRoomOf, partOfRoom } from '../lib/workspace/planEdit';
   import { wallLock, type LockReason } from '../lib/workspace/planLock';
@@ -35,6 +35,8 @@
     labels: boolean;
     /** Möblierung zeichnen */
     furniture?: boolean;
+    /** Schema (Bericht, Nutzer 18.12.2026): nur Außen-, Kern- und Wohnungstrennwände, ohne Innenwände, Innentüren und Ausstattung */
+    schematic?: boolean;
     /** Räume nach Raumart einfärben; aus = alle Räume weiß */
     roomColors?: boolean;
     /** Räume in der Farbe ihrer Wohnung (Wohnungsgröße), z. B. im Bericht; geht vor roomColors */
@@ -64,7 +66,7 @@
     /** Blatt-Einheiten je Bildschirmpixel (Auswahlrahmen) */
     px?: number;
   }
-  let { items: rawItems, tf, fs, labels, furniture = true, roomColors = false, unitFill = false, unitLabels = false, order, selectedKey, onselect, edits, editing = false, selectedFp = null, selectedBlock = null, ugOuter = false, selectedLine = null, flagged, px }: Props = $props();
+  let { items: rawItems, tf, fs, labels, furniture = true, schematic = false, roomColors = false, unitFill = false, unitLabels = false, order, selectedKey, onselect, edits, editing = false, selectedFp = null, selectedBlock = null, ugOuter = false, selectedLine = null, flagged, px }: Props = $props();
   // Raumgrenzen auf die Wände des Modells (schiefe Ecken, Nutzer 13.12.2026; zwischengespeichert je Variante)
   const items = $derived(rawItems.map((x) => ({ ...x, variant: alignRoomPolygons(x.variant) })));
 
@@ -125,13 +127,19 @@
     core: dr.filter((x) => CORE_STYLES.has(x.s)),
     furniture: dr.filter((x) => x.s === 'furniture'),
     // Ausbauwände zuerst, tragende Wände (Außen-, Trenn-, Kernwände) obenauf
-    walls: [...dr.filter((x) => x.k === 'poly' && x.s === 'wallInner'), ...dr.filter((x) => x.k === 'poly' && x.s.startsWith('wall') && x.s !== 'wallInner')],
+    walls: [...(schematic ? [] : dr.filter((x) => x.k === 'poly' && x.s === 'wallInner')), ...dr.filter((x) => x.k === 'poly' && x.s.startsWith('wall') && x.s !== 'wallInner' && (!schematic || DARK.has(x.s)))],
     windows: dr.filter((x) => x.s === 'window'),
-    doors: dr.filter((x) => x.s === 'door' || x.s === 'doorSwing')
+    doors: schematic ? [] : dr.filter((x) => x.s === 'door' || x.s === 'doorSwing')
   });
 
   // Zeichnen aus dem Bauteilmodell (Dok. 53 E4); null = ohne Modell bzw. Modell im rechtwinkligen Rahmen einer schiefen Ecke
-  const models = $derived(items.map(({ blockIndex, variant }) => { const e = edits?.[blockIndex]; return e ? drawFromModel(e.base, e.edit) : drawFromModel(variant); }));
+  const models = $derived(items.map(({ blockIndex, variant }) => { const e = edits?.[blockIndex]; const M = e ? drawFromModel(e.base, e.edit) : drawFromModel(variant); return schematic && M ? schemaOf(M) : M; }));
+  /** Schema: tragende Wände (außen, Kern, Wohnungstrennung, Brüstung), ohne Vorsatzschalen, Innentüren und Ausstattung; Wandflächen neu vereint */
+  function schemaOf(M: NonNullable<ReturnType<typeof drawFromModel>>) {
+    const walls = M.walls.filter((w) => w.dark && !w.lining);
+    const extraWalls = M.extraWalls.filter((x) => DARK.has(x.s));
+    return { ...M, walls, extraWalls, doors: M.doors.filter((d) => d.kind !== 'innen'), symbols: [], looseFurniture: [], fills: wallFills([...walls.map((w) => w.ring), ...extraWalls.filter((x) => x.k === 'poly' && x.p.length >= 3).map((x) => x.p)]) };
+  }
   /**
    * Wandflächen an der Gebäudefuge: jeder Abschnitt zeichnet seine halbe Wand mit Kontur, der nächste Abschnitt legt seine Kontur
    * über die Fläche des vorigen – die Brandwand erschiene zerschnitten. Diese Flächen kommen nach allen Abschnitten noch einmal weiß
@@ -295,9 +303,14 @@
       <g class="unit" class:sel={selectedKey === key} class:still={editing} role="button" tabindex={editing ? -1 : 0} aria-label={`${u.name ?? `W${u.index} ${t(ZI_TO_UNIT[u.unitType])}`} ${formatNumber(u.woflvM2, 1)} m²`}
         onclick={() => !editing && onselect(selectedKey === key ? null : key)} onkeydown={(e) => !editing && e.key === 'Enter' && onselect(key)}>
         {#if !v.drawing?.length}<path d={d(u.polygon)} fill={unitTypeColor(ZI_TO_UNIT[u.unitType], order)} fill-opacity="1" stroke="none" />{/if}
-        {#each u.rooms as r, k (k)}
-          <path d={d(r.polygon)} fill={unitFill ? (u.name ? PAL.fog25 : unitTypeColor(ZI_TO_UNIT[u.unitType], order)) : roomColors ? roomFill(r.type) : PAL.white} fill-opacity={roomColors && !unitFill ? 0.92 : 1} stroke={PAL.graphite50} stroke-width="0.5" vector-effect="non-scaling-stroke" />
-        {/each}
+        {#if schematic && !roomColors}
+          <!-- Schema (Nutzer 18.12.2026): Wohnung als eine Fläche, ohne Raumgrenzen und ohne Fugen der weggelassenen Innenwände -->
+          <path d={d(u.polygon)} fill={unitFill ? (u.name ? PAL.fog25 : unitTypeColor(ZI_TO_UNIT[u.unitType], order)) : PAL.white} stroke="none" />
+        {:else}
+          {#each u.rooms as r, k (k)}
+            <path d={d(r.polygon)} fill={unitFill ? (u.name ? PAL.fog25 : unitTypeColor(ZI_TO_UNIT[u.unitType], order)) : roomColors ? roomFill(r.type) : PAL.white} fill-opacity={roomColors && !unitFill ? 0.92 : 1} stroke={schematic ? 'none' : PAL.graphite50} stroke-width="0.5" vector-effect="non-scaling-stroke" />
+          {/each}
+        {/if}
         {#each u.freisitze as f, k (k)}
           <!-- Freisitz (Balkon, Loggia) im Außenton: hebt sich vom Innenraum ab (Nutzer 13.12.2026) -->
           <path d={d(f.polygon)} fill={OUTDOOR_FILL} stroke={PAL.graphite100} stroke-width="0.9" vector-effect="non-scaling-stroke" />
@@ -399,10 +412,10 @@
         {#if c.lift}<path d={d(c.lift)} fill={PAL.fog50} stroke={PAL.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke" />{/if}
       {/each}
       {#each v.walls as w, i (i)}
-        {#if w.kind !== 'shaft'}<path d={wallPath(w.a, w.b, w.thicknessM)} fill="none" stroke={WALL_STROKE} stroke-width={wallOutline(HEAVY.has(w.kind))} vector-effect="non-scaling-stroke" />{/if}
+        {#if w.kind !== 'shaft' && (!schematic || HEAVY.has(w.kind))}<path d={wallPath(w.a, w.b, w.thicknessM)} fill="none" stroke={WALL_STROKE} stroke-width={wallOutline(HEAVY.has(w.kind))} vector-effect="non-scaling-stroke" />{/if}
       {/each}
       {#each v.walls as w, i (i)}
-        {#if w.kind !== 'shaft'}<path d={wallPath(w.a, w.b, w.thicknessM)} fill={PAL.white} stroke="none" />{/if}
+        {#if w.kind !== 'shaft' && (!schematic || HEAVY.has(w.kind))}<path d={wallPath(w.a, w.b, w.thicknessM)} fill={PAL.white} stroke="none" />{/if}
       {/each}
       {#each v.windows as w, i (i)}
         {@const [a0, a1] = P(w.a)}

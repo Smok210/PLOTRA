@@ -6032,5 +6032,6 @@ const dict: Record<string, string> = {
   "How the site is connected: main streets, nodes, public transport with stops, barriers and bridges.": "Wie das Grundstück angebunden ist: Hauptstraßen, Knoten, ÖPNV mit Haltestellen, Barrieren und Brücken.",
   "Suggested axes are edited in the view Network & structure.": "Vorgeschlagene Achsen bearbeiten Sie in der Ansicht „Straßen & ÖPNV“.",
   "Click an axis.": "Klicken Sie auf eine Achse.",
+  "Drag to move the section, scroll to zoom, double-click for the whole image": "Ziehen verschiebt den Ausschnitt, Mausrad zoomt, Doppelklick zeigt das ganze Bild",
 };
 export default dict;
