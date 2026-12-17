@@ -5770,5 +5770,9 @@ const dict: Record<string, string> = {
   "Part past the street middle": "Część poza osią ulicy",
   "Street middle": "Oś ulicy",
   "Where a setback area reached past the street middle, the top storey steps back there (Staffelgeschoss).": "Tam, gdzie pas odległości sięgał poza oś ulicy, najwyższa kondygnacja jest tam cofnięta (kondygnacja wycofana).",
+  "Top floor set back {d} m": "Kondygnacja wycofana o {d} m",
+  "Depth (all sections)": "Głębokość (wszystkie segmenty)",
+  "Drag a set-back wall in 3D to change its depth.": "Przeciągnij wycofaną ścianę w 3D, aby zmienić jej głębokość.",
+  "Set back by the generator on {n} section(s) to keep the Abstandsflächen; each section can be adjusted below.": "Wycofane przez generator w {n} segmentach, aby zachować odległości; każdy segment można ustawić poniżej.",
 };
 export default dict;

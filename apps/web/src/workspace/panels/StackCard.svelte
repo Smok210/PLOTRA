@@ -25,6 +25,15 @@
   const staffel = $derived(find('staffel'));
   /** Abschnitte mit Staffel aus dem Generator (Dok. 126); leer = Staffel für das ganze Gebäude */
   const staffelSections = $derived(ops.flatMap((o) => (o.type === 'staffel' ? ((o as { blocks?: number[] }).blocks ?? []) : [])));
+  const sectionStaffelOps = $derived(ops.filter((o): o is OpOf<'staffel'> & { blocks: number[] } => o.type === 'staffel' && !!(o as { blocks?: number[] }).blocks?.length));
+  /** Tiefe der Staffel eines Abschnitts (die anderen bleiben) */
+  function setSectionDepth(op: OpOf<'staffel'>, depth: number) {
+    const next = ops.map((o) => (o === op ? { ...o, depth } : o));
+    ws.update(building.id, (o) => {
+      ((o as BuildingObject).properties as Record<string, unknown>).stack = next;
+      return o;
+    });
+  }
   const ruecksprung = $derived(find('ruecksprung'));
   const auskragung = $derived(find('auskragung'));
   const drehung = $derived(find('drehung'));
@@ -113,13 +122,20 @@
   {#if staffel}
     <div class="op">
       {#if staffelSections.length}
-        <p class="note">{t('Set back by the generator on {n} section(s) to keep the Abstandsflächen; changes apply to all of them.', { n: staffelSections.length })}</p>
+        <p class="note">{t('Set back by the generator on {n} section(s) to keep the Abstandsflächen; each section can be adjusted below.', { n: staffelSections.length })}</p>
       {/if}
       <div class="row-field">
         <span class="lbl">{t('Top floors')}</span>
         <NumberStepper value={staffel.floors} min={1} max={maxFrom} label={t('Top floors')} size="sm" {disabled} onchange={(n) => patch('staffel', staffel, { floors: n })} />
       </div>
-      <Slider label={t('Depth')} unit="m" value={staffel.depth} min={0.5} max={8} step={0.1} decimals={1} {disabled} onchange={(v) => patch('staffel', staffel, { depth: v })} />
+      <Slider label={staffelSections.length > 1 ? t('Depth (all sections)') : t('Depth')} unit="m" value={staffel.depth} min={0.5} max={8} step={0.1} decimals={1} {disabled} onchange={(v) => patch('staffel', staffel, { depth: v })} />
+      {#if staffelSections.length > 1}
+        <!-- je Abschnitt eigene Tiefe (Nutzer 17.12.2026); im 3D auch an der zurückgesetzten Wand ziehbar -->
+        {#each sectionStaffelOps as o (o.blocks.join(','))}
+          <Slider label={t('Section {n}', { n: o.blocks.map((k: number) => k + 1).join(', ') }) + (o.sides?.length ? ` · ${o.sides.join('+')}` : '')} unit="m" value={o.depth} min={0.5} max={8} step={0.1} decimals={1} {disabled} onchange={(v) => setSectionDepth(o, v)} />
+        {/each}
+        <p class="note">{t('Drag a set-back wall in 3D to change its depth.')}</p>
+      {/if}
       {@render sidePicker('staffel', staffel)}
       <div use:tooltip={{ text: t('Keep stair-core side flush'), description: t('Stair cores at the facade always stay flush. The switch also keeps the core side flush for free-standing cores (point houses).') }}>
         <Toggle checked={!!staffel.keepCoreSide} label={t('Keep stair-core side flush')} {disabled} onchange={(v) => patch('staffel', staffel, { keepCoreSide: v || undefined })} />

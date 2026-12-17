@@ -5770,5 +5770,9 @@ const dict: Record<string, string> = {
   "Part past the street middle": "Parte más allá del eje de la calle",
   "Street middle": "Eje de la calle",
   "Where a setback area reached past the street middle, the top storey steps back there (Staffelgeschoss).": "Donde un área de retranqueo pasaba del eje de la calle, la planta superior se retranquea allí (ático).",
+  "Top floor set back {d} m": "Ático retranqueado {d} m",
+  "Depth (all sections)": "Profundidad (todas las secciones)",
+  "Drag a set-back wall in 3D to change its depth.": "Arrastre un muro retranqueado en 3D para cambiar su profundidad.",
+  "Set back by the generator on {n} section(s) to keep the Abstandsflächen; each section can be adjusted below.": "Retranqueado por el generador en {n} sección(es) para respetar los retiros; cada sección se ajusta abajo.",
 };
 export default dict;

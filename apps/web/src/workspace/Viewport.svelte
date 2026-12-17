@@ -19,7 +19,7 @@
   import { buildingDetailOf } from '../lib/types';
   import { garageLayout, garageSizeProps } from '@plotra/engine/garage';
   import { followRamp, rampSiteOf } from '../lib/workspace/garageRamp';
-  import { stackParts } from '@plotra/engine/stack';
+  import { stackOps, stackParts, type StackOp } from '@plotra/engine/stack';
   import { streetEdgesOf } from '../lib/workspace/parkingLayout';
   import { streetViewpoint } from '../lib/workspace/streetView';
   import { PHOTOREAL_SOURCE } from '../lib/config';
@@ -1339,6 +1339,8 @@
           d.blocks.forEach((bl, k) => {
             for (const w of sectionWalls(b, k)) hs.push({ kind: 'wall', at: w.mid, z: Math.max(1, blockTop(bl) / 2), faceTop: blockTop(bl), objectId: b.id, index: k, wall: { a: w.a, b: w.b, n: w.n } });
           });
+        // Staffelgeschoss: die zurückgesetzten Wände ziehen = Tiefe des Rücksprungs ändern (Nutzer 17.12.2026)
+        for (const f of staffelFaces(b)) hs.push({ kind: 'staffel', at: { x: (f.a.x + f.b.x) / 2, y: (f.a.y + f.b.y) / 2 }, z: (f.z0 + f.z1) / 2, faceBottom: f.z0, faceTop: f.z1, objectId: b.id, index: f.k, wall: { a: f.a, b: f.b, n: f.n } });
         const pts = fp.type === 'polyline' ? fp.points : fp.polygon;
         const n = fp.type === 'polyline' && isClosedPts(pts) ? pts.length - 1 : pts.length;
         transformPoints(pts.slice(0, n), b.transformation).forEach((p, i) => hs.push({ kind: 'vertex', at: p, z: 0.4, objectId: b.id, index: i }));
@@ -1386,6 +1388,55 @@
       }
     }
     return hs;
+  }
+  type StaffelOp = Extract<StackOp, { type: 'staffel' }> & { blocks?: number[] };
+  /** Staffel, die für Abschnitt k gilt (je Abschnitt aus dem Generator oder für das ganze Gebäude); k = −1 ohne Abschnitte */
+  function staffelOpFor(b: BuildingObject, k: number): StaffelOp | undefined {
+    return (stackOps(b as any) as StackOp[]).find((o): o is StaffelOp => o.type === 'staffel' && (!(o as StaffelOp).blocks?.length || (o as StaffelOp).blocks!.includes(k)));
+  }
+  /** Stapel mit geänderter Tiefe der Staffel von Abschnitt k */
+  function stackWithStaffelDepth(b: BuildingObject, k: number, depth: number): StackOp[] {
+    // stackOps liefert je Aufruf neue Objekte: die Staffel über ihre Stelle in derselben Liste finden
+    const ops = stackOps(b as any) as StackOp[];
+    const i = ops.findIndex((o) => o.type === 'staffel' && (!(o as StaffelOp).blocks?.length || (o as StaffelOp).blocks!.includes(k)));
+    return ops.map((o, j) => (j === i ? { ...o, depth } : o));
+  }
+  /** zurückgesetzte Wände der Staffelgeschosse (Welt): Kanten des Staffelumrisses, die nicht auf dem Umriss darunter liegen */
+  function staffelFaces(b: BuildingObject): { k: number; a: Point2; b: Point2; n: Point2; z0: number; z1: number }[] {
+    const ops = stackOps(b as any);
+    // nur reine Staffeln: mit Rücksprung oder Auskragung wären die veränderten Teile nicht eindeutig zuzuordnen
+    if (!ops.length || ops.some((o) => o.type !== 'staffel')) return [];
+    const sp = stackParts(b as any);
+    if (!sp) return [];
+    const out: { k: number; a: Point2; b: Point2; n: Point2; z0: number; z1: number }[] = [];
+    const segDist = (p: Point2, a: Point2, c: Point2) => {
+      const dx = c.x - a.x;
+      const dy = c.y - a.y;
+      const L2 = dx * dx + dy * dy;
+      const t = L2 > 1e-12 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / L2)) : 0;
+      return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+    };
+    for (const up of sp.parts) {
+      if (!up.modified) continue;
+      const k = up.blockIndex ?? -1;
+      if (!staffelOpFor(b, k)) continue;
+      const low = sp.parts.filter((p) => p.blockIndex === up.blockIndex && !p.modified);
+      if (!low.length) continue;
+      const W = transformPoints(up.polygon, b.transformation);
+      const lows = low.map((p) => transformPoints(p.polygon, b.transformation));
+      const ccw = area(W) > 0;
+      W.forEach((a, i) => {
+        const c = W[(i + 1) % W.length];
+        const L = Math.hypot(c.x - a.x, c.y - a.y);
+        if (L < 1) return;
+        const m = { x: (a.x + c.x) / 2, y: (a.y + c.y) / 2 };
+        // bündige Kante (steht auf der Fassade darunter) oder Fuge zum Nachbarabschnitt: kein Griff
+        if (lows.some((P) => P.some((p, j) => segDist(m, p, P[(j + 1) % P.length]) < 0.05))) return;
+        const n = ccw ? { x: (c.y - a.y) / L, y: -(c.x - a.x) / L } : { x: -(c.y - a.y) / L, y: (c.x - a.x) / L };
+        out.push({ k, a, b: c, n, z0: up.z0, z1: up.z1 });
+      });
+    }
+    return out;
   }
   /** the rectangle a section becomes when face `wall` is pushed by `off` metres (null without a section outline) */
   function pushedSectionRect(b: BuildingObject, k: number, wall: { a: Point2; b: Point2; n: Point2 }, off: number): Point2[] | null {
@@ -1454,6 +1505,22 @@
   function dragHandle(e: PointerEvent) {
     if (!view || !handleDrag) return;
     const h = handleDrag.h;
+    if (h.kind === 'staffel' && h.wall && h.objectId) {
+      const p = view.planePoint(e.clientX, e.clientY, h.faceBottom ?? 0, h.objectId);
+      const p0 = handleDrag.vertex;
+      const b = ws.objects.find((x) => x.id === h.objectId) as BuildingObject | undefined;
+      const op = b ? staffelOpFor(b, h.index ?? -1) : undefined;
+      if (!p || !p0 || !b || !op) return;
+      // nach außen ziehen = weniger Rücksprung; 0,5 … 8 m wie im Gebäudefeld
+      const off = (p.x - p0.x) * h.wall.n.x + (p.y - p0.y) * h.wall.n.y;
+      const depth = Math.max(0.5, Math.min(8, Math.round((op.depth - off) * 10) / 10));
+      handleDrag.value = depth;
+      const sp = stackParts({ ...b, properties: { ...b.properties, stack: stackWithStaffelDepth(b, h.index ?? -1, depth) } } as any);
+      const bi = (h.index ?? -1) < 0 ? null : h.index;
+      view.previewStaffel((sp?.parts ?? []).filter((q) => q.modified && q.blockIndex === bi).map((q) => transformPoints(q.polygon, b.transformation)), h.faceBottom ?? 0, b.id);
+      editLabel = { x: e.clientX, y: e.clientY, text: t('Top floor set back {d} m', { d: formatNumber(depth, 1) }) };
+      return;
+    }
     if (h.kind === 'wall' && h.wall && h.objectId) {
       const p = view.groundPoint(e.clientX, e.clientY);
       const p0 = handleDrag.vertex;
@@ -1612,6 +1679,18 @@
     handleDrag = null;
     editLabel = null;
     view.controls.enabled = true;
+    if (h.kind === 'staffel') {
+      view.previewOutline(null);
+      const b = ws.objects.find((x) => x.id === h.objectId) as BuildingObject | undefined;
+      const op = b ? staffelOpFor(b, h.index ?? -1) : undefined;
+      if (!b || !op || value == null || Math.abs(value - op.depth) < 0.05) return;
+      const next = stackWithStaffelDepth(b, h.index ?? -1, value);
+      ws.update(b.id, (o) => {
+        ((o as BuildingObject).properties as Record<string, unknown>).stack = next;
+        return o;
+      });
+      return;
+    }
     if (h.kind === 'wall') {
       view.previewOutline(null);
       if (h.wall && h.contextId && value) ws.contextBuildings.pushWall(Number(h.contextId), h.wall, value, ws.referencePoint);
@@ -1726,7 +1805,7 @@
     if (!view) return;
     if (handleDrag) {
       const h = handleDrag.h;
-      if (h.kind === 'vertex' || h.kind === 'wall' || h.kind === 'ramp') view.previewOutline(null);
+      if (h.kind === 'vertex' || h.kind === 'wall' || h.kind === 'ramp' || h.kind === 'staffel') view.previewOutline(null);
       else if (h.kind === 'height' && h.objectId && ws.objects.find((x) => x.id === h.objectId)?.type === 'terrainMod') {
         // Geländemodellierung: Vorschau verwerfen (Gelände, Griff, Lotlinie)
         cancelAnimationFrame(terrainRaf);
@@ -1760,7 +1839,7 @@
     if (ws.tool === 'select' && ws.transformMode === 'none') {
       const h = view.handleAt(e.clientX, e.clientY);
       if (h) {
-        handleDrag = { h, value: null, vertex: h.kind === 'wall' ? view.groundPoint(e.clientX, e.clientY) : null };
+        handleDrag = { h, value: null, vertex: h.kind === 'wall' ? view.groundPoint(e.clientX, e.clientY) : h.kind === 'staffel' ? view.planePoint(e.clientX, e.clientY, h.faceBottom ?? 0, h.objectId) : null };
         if (h.kind === 'height' && h.objectId && ws.objects.find((x) => x.id === h.objectId)?.type === 'terrainMod') handleDrag.z0 = view.heightOnAxis(e.clientX, e.clientY, h.at);
         view.hideHover();
         view.controls.enabled = false;
@@ -2068,7 +2147,7 @@
       // Antippen einer Fassade des gewählten Gebäudes (Push/Pull-Griff ohne Bewegung) ist ein gewöhnlicher Klick:
       // er fällt durch zur Auswahl unten (→ Hausabschnitt unter dem Mauszeiger). Vorher verschluckte der Griff jeden
       // Klick auf die Fassaden, ein Abschnitt ließ sich im Viewport nicht anwählen.
-      const tap = handleDrag.h.kind === 'wall' && !!handleDrag.h.objectId && (down ? Math.hypot(e.clientX - down.x, e.clientY - down.y) : 99) <= 5;
+      const tap = (handleDrag.h.kind === 'wall' || handleDrag.h.kind === 'staffel') && !!handleDrag.h.objectId && (down ? Math.hypot(e.clientX - down.x, e.clientY - down.y) : 99) <= 5;
       if (!tap) {
         down = null;
         void commitHandle();

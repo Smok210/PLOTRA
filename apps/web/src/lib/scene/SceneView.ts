@@ -541,7 +541,8 @@ export interface RenderTree {
 
 /** direct-manipulation handle of the selected object (world x/y, z above ground) */
 export interface EditHandle {
-  kind: 'height' | 'section' | 'vertex' | 'wall' | 'ramp';
+  /** staffel: Wand eines Staffelgeschosses (Tiefe ziehen, Nutzer 17.12.2026); die Fläche reicht von faceBottom bis faceTop */
+  kind: 'height' | 'section' | 'vertex' | 'wall' | 'ramp' | 'staffel';
   /** wall push/pull (context buildings): the wall edge (local metres) and its outward normal */
   wall?: { a: { x: number; y: number }; b: { x: number; y: number }; n: { x: number; y: number } };
   at: { x: number; y: number };
@@ -553,6 +554,8 @@ export interface EditHandle {
   index?: number;
   /** wall faces: height of the face top above ground (the face spans 0 … faceTop) */
   faceTop?: number;
+  /** staffel faces: height of the face bottom above ground */
+  faceBottom?: number;
 }
 
 /**
@@ -4837,6 +4840,15 @@ export class SceneView {
     return { id, height: info?.height ?? 0, area: info?.area ?? 0 };
   }
 
+  /** Punkt unter dem Zeiger auf der waagrechten Ebene `z` m über dem Gelände des Objekts `id` (Staffelgeschoss ziehen) */
+  planePoint(clientX: number, clientY: number, z: number, id?: string): Point2 | null {
+    this.raycaster.setFromCamera(this.ndc(clientX, clientY), this.camera);
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(this.baseOf(id) + z));
+    const v = new THREE.Vector3();
+    if (!this.raycaster.ray.intersectPlane(plane, v)) return null;
+    return { x: v.x, y: -v.z };
+  }
+
   groundPoint(clientX: number, clientY: number): Point2 | null {
     this.raycaster.setFromCamera(this.ndc(clientX, clientY), this.camera);
     if (this.relief) {
@@ -5304,8 +5316,9 @@ export class SceneView {
     const ray = new THREE.Raycaster();
     ray.setFromCamera(this.ndc(clientX, clientY), this.camera);
     let best: { h: EditHandle; p: THREE.Vector3; d: number } | null = null;
+    let bestSt: { h: EditHandle; p: THREE.Vector3; d: number } | null = null;
     for (const h of this.handles) {
-      if (h.kind !== 'wall' || !h.wall) continue;
+      if ((h.kind !== 'wall' && h.kind !== 'staffel') || !h.wall) continue;
       const { a, b, n } = h.wall;
       const N = new THREE.Vector3(n.x, 0, -n.y);
       if (ray.ray.direction.dot(N) >= 0) continue; // back face
@@ -5317,11 +5330,16 @@ export class SceneView {
       const L = Math.hypot(b.x - a.x, b.y - a.y);
       const t = ((hit.x - a.x) * (b.x - a.x) + (-hit.z - a.y) * (b.y - a.y)) / Math.max(L, 1e-9);
       const top = h.faceTop ?? h.z * 2;
-      if (t < 0 || t > L || hit.y < base || hit.y > base + top) continue;
+      const bottom = h.faceBottom ?? 0;
+      if (t < 0 || t > L || hit.y < base + bottom || hit.y > base + top) continue;
       const d = hit.distanceTo(ray.ray.origin);
-      if (!best || d < best.d) best = { h, p: hit, d };
+      // das Staffelgeschoss steht hinter der Fassadenebene darunter, die bis zur Abschnittsoberkante reicht: es geht vor
+      if (h.kind === 'staffel') {
+        if (!bestSt || d < bestSt.d) bestSt = { h, p: hit, d };
+      } else if (!best || d < best.d) best = { h, p: hit, d };
     }
-    return best ? { h: best.h, p: best.p } : null;
+    const win = bestSt ?? best;
+    return win ? { h: win.h, p: win.p } : null;
   }
 
   /** pointer moved (no drag): show the corner near it or tint the face under it with a push/pull arrow */
@@ -5329,7 +5347,7 @@ export class SceneView {
     if (!this.hoverGroup.parent) this.scene.add(this.hoverGroup);
     // height / section arrows and the ramp grip within 70 px of the pointer
     const arrows = this.handles.filter((h) => {
-      if (h.kind === 'vertex' || h.kind === 'wall') return false;
+      if (h.kind === 'vertex' || h.kind === 'wall' || h.kind === 'staffel') return false;
       const s = this.toScreen(h.at, h.z);
       return Math.hypot(s.x - clientX, s.y - clientY) < 70;
     });
@@ -5357,8 +5375,9 @@ export class SceneView {
     if (f) {
       const { a, b, n } = f.h.wall!;
       const top = f.h.faceTop ?? f.h.z * 2;
+      const bot = f.h.faceBottom ?? 0;
       const o = 0.06; // just in front of the facade
-      const q = [toV3(a.x + n.x * o, a.y + n.y * o, 0), toV3(b.x + n.x * o, b.y + n.y * o, 0), toV3(b.x + n.x * o, b.y + n.y * o, top), toV3(a.x + n.x * o, a.y + n.y * o, top)];
+      const q = [toV3(a.x + n.x * o, a.y + n.y * o, bot), toV3(b.x + n.x * o, b.y + n.y * o, bot), toV3(b.x + n.x * o, b.y + n.y * o, top), toV3(a.x + n.x * o, a.y + n.y * o, top)];
       const g = new THREE.BufferGeometry().setFromPoints([q[0], q[1], q[2], q[0], q[2], q[3]]);
       const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: PALN.fog100, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false, depthTest: false }));
       m.raycast = () => {};
@@ -5366,7 +5385,7 @@ export class SceneView {
       m.userData.solidOf = f.h.objectId ?? f.h.contextId;
       this.hoverGroup.add(m);
       // push/pull arrow from the face centre along the normal (both ways)
-      const c = toV3((a.x + b.x) / 2 + n.x * o, (a.y + b.y) / 2 + n.y * o, top / 2);
+      const c = toV3((a.x + b.x) / 2 + n.x * o, (a.y + b.y) / 2 + n.y * o, (bot + top) / 2);
       const dir = new THREE.Vector3(n.x, 0, -n.y);
       const len = Math.max(2.5, Math.min(6, Math.hypot(b.x - a.x, b.y - a.y) * 0.3));
       for (const sg of [1, -1]) {
@@ -5433,7 +5452,7 @@ export class SceneView {
     let best: EditHandle | null = null;
     let bestD = Infinity;
     for (const h of this.handles) {
-      if (h.kind === 'vertex' || h.kind === 'wall') continue;
+      if (h.kind === 'vertex' || h.kind === 'wall' || h.kind === 'staffel') continue;
       const s = this.toScreen(h.at, h.z);
       const rad = h.kind === 'ramp' ? 10 : h.kind === 'section' ? 13 : 16;
       const d = Math.hypot(s.x - clientX, s.y - clientY);
@@ -5488,6 +5507,15 @@ export class SceneView {
     const g = this.contextGroups.get(contextId);
     if (!g) return;
     g.position.copy(d ? toV3(d.x, d.y, 0) : new THREE.Vector3());
+    this.dirty = true;
+  }
+
+  /** Umriss eines Staffelgeschosses beim Ziehen der Tiefe, auf seiner Höhe `z` über dem Gelände des Gebäudes `id` */
+  previewStaffel(polys: Point2[][] | null, z = 0, id?: string) {
+    this.clearOverlay();
+    if (!polys?.length) return;
+    const y = this.baseOf(id) + z + 0.08;
+    for (const q of polys) if (q.length >= 3) this.overlay.add(this.fatLoop(q, y, PALN.graphite100, 2.5, false));
     this.dirty = true;
   }
 

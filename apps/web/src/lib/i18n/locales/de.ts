@@ -5770,5 +5770,9 @@ const dict: Record<string, string> = {
   "Part past the street middle": "Teil jenseits der Straßenmitte",
   "Street middle": "Straßenmitte",
   "Where a setback area reached past the street middle, the top storey steps back there (Staffelgeschoss).": "Wo eine Abstandsfläche über die Straßenmitte reichte, springt das oberste Geschoss dort zurück (Staffelgeschoss).",
+  "Top floor set back {d} m": "Staffel {d} m zurückgesetzt",
+  "Depth (all sections)": "Tiefe (alle Abschnitte)",
+  "Drag a set-back wall in 3D to change its depth.": "Eine zurückgesetzte Wand im 3D ziehen, um ihre Tiefe zu ändern.",
+  "Set back by the generator on {n} section(s) to keep the Abstandsflächen; each section can be adjusted below.": "Vom Generator an {n} Abschnitt(en) zurückgesetzt, um die Abstandsflächen einzuhalten; jeder Abschnitt lässt sich unten einzeln einstellen.",
 };
 export default dict;

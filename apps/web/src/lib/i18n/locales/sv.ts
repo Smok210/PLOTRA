@@ -5770,5 +5770,9 @@ const dict: Record<string, string> = {
   "Part past the street middle": "Del förbi gatans mitt",
   "Street middle": "Gatans mitt",
   "Where a setback area reached past the street middle, the top storey steps back there (Staffelgeschoss).": "Där ett avståndsområde nådde förbi gatans mitt drar sig översta våningen tillbaka där (indragen våning).",
+  "Top floor set back {d} m": "Indragen våning {d} m",
+  "Depth (all sections)": "Djup (alla sektioner)",
+  "Drag a set-back wall in 3D to change its depth.": "Dra en indragen vägg i 3D för att ändra djupet.",
+  "Set back by the generator on {n} section(s) to keep the Abstandsflächen; each section can be adjusted below.": "Indraget av generatorn på {n} sektion(er) för att hålla avstånden; varje sektion kan ställas in nedan.",
 };
 export default dict;
