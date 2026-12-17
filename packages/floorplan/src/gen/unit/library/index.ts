@@ -15,6 +15,7 @@ import { TIEFE_FELDER_PATTERNS } from './tiefeFelder';
 import { DREIZIMMER_TIEF_PATTERNS } from './dreizimmerTief';
 import { EK_3ZI_L_SPANGE_A } from './eckL';
 import { EK_4ZI_L_A } from './eckL4';
+import { STAFFEL_ECKE_PATTERNS, STAFFEL_ECKE_WOHNFLUR_PATTERNS } from './staffelEcke';
 import {
   Z2_2ZI_DIELE_A,
   Z2_3ZI_DIELE_MZ_A,
@@ -107,6 +108,8 @@ const BASE: readonly UnitPattern[] = [
   // Nutzer 13.11.2026: Spange hinter den Aufenthaltsräumen auch im Eck-L-Feld (flacherer Kern, Band 6,8 m tief; library/eckL.ts)
   EK_3ZI_L_SPANGE_A,
   EK_4ZI_L_A,
+  // Nutzerskizze 17.12.2026: Staffelecke – Zimmer im Streifen vor dem Kern, Bad in der Mitte, kein HWR (library/staffelEcke.ts)
+  ...STAFFEL_ECKE_PATTERNS,
 ];
 
 const byId = (a: UnitPattern, b: UnitPattern) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -158,9 +161,10 @@ export const LIBRARY_VERSION = `${HAND_LIBRARY_VERSION}+acc:${DATA_PATTERNS.acce
  * active only with the option „Vorlagenvarianten“ (default 'vorlagen'); without variants they could not be certified.
  */
 // RFC 023: the Laubengang-tief end unit binds to the variant 'arbeitszimmer' (Zimmer an der Wohnküche)
-const WOHNFLUR_BASE: readonly UnitPattern[] = [MG_3ZI_NORD_A, MG_3ZI_NORD_C, ...LG_TIEF_WOHNFLUR_PATTERNS];
+// Nutzer 17.12.2026: Staffelecke – Streifenzimmer an der Wohnküche (Variante 'arbeitszimmer'), ohne Küchenvarianten
+const WOHNFLUR_BASE: readonly UnitPattern[] = [MG_3ZI_NORD_A, MG_3ZI_NORD_C, ...LG_TIEF_WOHNFLUR_PATTERNS, ...STAFFEL_ECKE_WOHNFLUR_PATTERNS];
 // MG-3Zi-NORD-c: Wohnküche aus drei Teilen (L) – keine Küchenvarianten (k / e+w getrennt passt nicht in das L)
-export const WOHNFLUR_LIBRARY: readonly UnitPattern[] = Object.freeze([...WOHNFLUR_BASE, ...kitchenVariants(WOHNFLUR_BASE.filter((p) => p !== MG_3ZI_NORD_C && !LG_TIEF_WOHNFLUR_PATTERNS.includes(p)))].sort(byId));
+export const WOHNFLUR_LIBRARY: readonly UnitPattern[] = Object.freeze([...WOHNFLUR_BASE, ...kitchenVariants(WOHNFLUR_BASE.filter((p) => p !== MG_3ZI_NORD_C && !LG_TIEF_WOHNFLUR_PATTERNS.includes(p) && !STAFFEL_ECKE_WOHNFLUR_PATTERNS.includes(p)))].sort(byId));
 const LIBRARY_WF: readonly UnitPattern[] = Object.freeze([...LIBRARY, ...WOHNFLUR_LIBRARY].sort(byId));
 const LIBRARY_PREVIEW_WF: readonly UnitPattern[] = Object.freeze([...LIBRARY_PREVIEW, ...WOHNFLUR_LIBRARY].sort(byId));
 

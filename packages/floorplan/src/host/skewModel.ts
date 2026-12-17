@@ -50,12 +50,16 @@ const unit = (a: V2): V2 => {
   const l = len(a) || 1;
   return { x: a.x / l, y: a.y / l };
 };
-const rotV = (a: V2, th: number): V2 => ({ x: a.x * Math.cos(th) - a.y * Math.sin(th), y: a.x * Math.sin(th) + a.y * Math.cos(th) });
+const rotV = (a: V2, th: number): V2 => ({
+  x: a.x * Math.cos(th) - a.y * Math.sin(th),
+  y: a.x * Math.sin(th) + a.y * Math.cos(th),
+});
 const rotAbout = (p: V2, c: V2, th: number): V2 => add(c, rotV(sub(p, c), th));
 const r3 = (n: number): number => Math.round(n * 1000) / 1000;
 const rp = (p: V2): V2 => ({ x: r3(p.x), y: r3(p.y) });
 const clamp = (x: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, x));
-const centroidOf = (pts: readonly V2[]): V2 => pts.reduce((s, q) => ({ x: s.x + q.x / pts.length, y: s.y + q.y / pts.length }), { x: 0, y: 0 });
+const centroidOf = (pts: readonly V2[]): V2 =>
+  pts.reduce((s, q) => ({ x: s.x + q.x / pts.length, y: s.y + q.y / pts.length }), { x: 0, y: 0 });
 function signedArea(r: readonly V2[]): number {
   let a = 0;
   for (let i = 0; i < r.length; i++) {
@@ -77,7 +81,7 @@ function pip(p: V2, poly: readonly V2[]): boolean {
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const a = poly[j]!;
     const b = poly[i]!;
-    if ((b.y > p.y) !== (a.y > p.y) && p.x < ((a.x - b.x) * (p.y - b.y)) / (a.y - b.y || 1e-12) + b.x) inside = !inside;
+    if (b.y > p.y !== a.y > p.y && p.x < ((a.x - b.x) * (p.y - b.y)) / (a.y - b.y || 1e-12) + b.x) inside = !inside;
   }
   return inside;
 }
@@ -101,7 +105,8 @@ function throat(poly: readonly V2[]): number {
     const p = poly[i]!;
     for (let j = 0; j < n; j++) {
       if (j === i || (j + 1) % n === i) continue;
-      const a = poly[j]!, b = poly[(j + 1) % n]!;
+      const a = poly[j]!,
+        b = poly[(j + 1) % n]!;
       const ab = sub(b, a);
       const l2 = dot(ab, ab);
       if (l2 < 0.0025) continue;
@@ -140,7 +145,10 @@ function isSimple(r: readonly V2[]): boolean {
     const d2 = o(a, b, d);
     const d3 = o(c, d, a);
     const d4 = o(c, d, b);
-    return ((d1 > 1e-9 && d2 < -1e-9) || (d1 < -1e-9 && d2 > 1e-9)) && ((d3 > 1e-9 && d4 < -1e-9) || (d3 < -1e-9 && d4 > 1e-9));
+    return (
+      ((d1 > 1e-9 && d2 < -1e-9) || (d1 < -1e-9 && d2 > 1e-9)) &&
+      ((d3 > 1e-9 && d4 < -1e-9) || (d3 < -1e-9 && d4 > 1e-9))
+    );
   };
   for (let i = 0; i < n; i++) {
     for (let j = i + 2; j < n; j++) {
@@ -153,7 +161,7 @@ function isSimple(r: readonly V2[]): boolean {
 /** kollineare und doppelte Punkte entfernen */
 function cleanRing(r: readonly V2[]): V2[] {
   let out = r.filter((p, i) => len(sub(p, r[(i + 1) % r.length]!)) > 1e-4);
-  for (let changed = true; changed && out.length > 3; ) {
+  for (let changed = true; changed && out.length > 3;) {
     changed = false;
     for (let i = 0; i < out.length; i++) {
       const a = out[(i - 1 + out.length) % out.length]!;
@@ -263,22 +271,43 @@ function bendFrame(b: SkewBend, outline: readonly V2[]): BendFrame {
   };
   const quad = Math.abs(signedArea([P, C2, Po, C4t]));
   return {
-    P, delta, aDir, dBr, dBt, H2, H2v, u, v, legB, inJoint,
+    P,
+    delta,
+    aDir,
+    dBr,
+    dBt,
+    H2,
+    H2v,
+    u,
+    v,
+    legB,
+    inJoint,
     T: (L, p) => (L === 'B' ? rotAbout(p, P, delta) : p),
     th: (L) => (L === 'B' ? delta : 0),
-    disp, DA, DB,
+    disp,
+    DA,
+    DB,
     versatz: Math.max(H2, H2v) * Math.tan(Math.abs(delta)),
     deficit: quad < H2 * H2v - 0.5,
   };
 }
 
 // ── Linien ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-const KIND_RANK: Record<ModelWallKind, number> = { aussen: 0, trenn: 1, kern: 2, innen: 3, schacht: 4, bruestung: 5, virtuell: 6 };
+const KIND_RANK: Record<ModelWallKind, number> = {
+  aussen: 0,
+  trenn: 1,
+  kern: 2,
+  innen: 3,
+  schacht: 4,
+  bruestung: 5,
+  virtuell: 6,
+};
 /**
  * Wandart für die Linien: die Wand zwischen Wohnung und Galerie (ab DTO 35 Außenwand mit facade 'galerie') rangiert wie bisher als
  * Brüstung – Achse statt Fassadenfläche, nachrangig gegenüber Außen-, Trenn- und Kernwänden (Rückdrehen unverändert).
  */
-const lineKind = (w: { kind: ModelWallKind; facade?: string }): ModelWallKind => (w.kind === 'aussen' && w.facade === 'galerie' ? 'bruestung' : w.kind);
+const lineKind = (w: { kind: ModelWallKind; facade?: string }): ModelWallKind =>
+  w.kind === 'aussen' && w.facade === 'galerie' ? 'bruestung' : w.kind;
 interface Line {
   id: number;
   p0: V2;
@@ -300,7 +329,16 @@ interface Line {
 const sOf = (l: Line, p: V2): number => dot(sub(p, l.p0), l.dir);
 const oOf = (l: Line, p: V2): number => dot(sub(p, l.p0), l.n);
 
-function makeLine(id: number, a: V2, b: V2, thick: number, rank: number, facade: boolean, pseudo: boolean, wall: string | null): Line | null {
+function makeLine(
+  id: number,
+  a: V2,
+  b: V2,
+  thick: number,
+  rank: number,
+  facade: boolean,
+  pseudo: boolean,
+  wall: string | null,
+): Line | null {
   const d = sub(b, a);
   const L = len(d);
   if (L < 0.02) return null;
@@ -311,7 +349,21 @@ function makeLine(id: number, a: V2, b: V2, thick: number, rank: number, facade:
   const p0 = a;
   const sa = 0;
   const sb = dot(sub(b, a), dir);
-  return { id, p0, dir, n, lo: Math.min(sa, sb), hi: Math.max(sa, sb), thick, rank, facade, pseudo, walls: wall ? [wall] : [], fixed: null, pinned: false };
+  return {
+    id,
+    p0,
+    dir,
+    n,
+    lo: Math.min(sa, sb),
+    hi: Math.max(sa, sb),
+    thick,
+    rank,
+    facade,
+    pseudo,
+    walls: wall ? [wall] : [],
+    fixed: null,
+    pinned: false,
+  };
 }
 /** kollinear (gleiche Achse) und zusammenhängend */
 function sameAxis(x: Line, y: Line, gap: number): boolean {
@@ -355,11 +407,25 @@ interface PolyRef {
   si?: number;
 }
 const RIGID_TYPES: ReadonlySet<string> = new Set(['BAD', 'WC', 'ABSTELL', 'HWR', 'SCHACHT']);
-const HABIT: ReadonlySet<string> = new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'SCHLAFEN', 'ZIMMER', 'SCHALTZIMMER', 'KUECHE']);
+const HABIT: ReadonlySet<string> = new Set([
+  'WOHNEN',
+  'WOHNKUECHE',
+  'ESSEN',
+  'SCHLAFEN',
+  'ZIMMER',
+  'SCHALTZIMMER',
+  'KUECHE',
+]);
 const DIELE_FLUR: ReadonlySet<string> = new Set(['DIELE', 'FLUR']);
 
 /** Kante (p → q) einer Linie zuordnen: parallel, Abstand höchstens halbe Wandstärke (+3 cm), Überdeckung */
-function matchEdge(lines: readonly Line[], p: V2, q: V2, pseudoOnly = false, minOv = 0.05): { line: number; off: number } | null {
+function matchEdge(
+  lines: readonly Line[],
+  p: V2,
+  q: V2,
+  pseudoOnly = false,
+  minOv = 0.05,
+): { line: number; off: number } | null {
   const d = sub(q, p);
   const L = len(d);
   if (L < 0.01) return null;
@@ -439,7 +505,11 @@ function hyperCut(n: number, fixed: (Lage | null)[], hyper: { nodes: number[]; c
     const q = [S];
     for (let h = 0; h < q.length && prev[T]! < 0; h++) {
       const a = q[h]!;
-      for (const b of nb[a]!) if (prev[b]! < 0 && (cap.get(a * N + b) ?? 0) > 1e-9) { prev[b] = a; q.push(b); }
+      for (const b of nb[a]!)
+        if (prev[b]! < 0 && (cap.get(a * N + b) ?? 0) > 1e-9) {
+          prev[b] = a;
+          q.push(b);
+        }
     }
     if (prev[T]! < 0) break;
     let f = Infinity;
@@ -456,9 +526,13 @@ function hyperCut(n: number, fixed: (Lage | null)[], hyper: { nodes: number[]; c
   const q = [S];
   for (let h = 0; h < q.length; h++) {
     const a = q[h]!;
-    for (const b of nb[a]!) if (!reach[b] && (cap.get(a * N + b) ?? 0) > 1e-9) { reach[b] = 1; q.push(b); }
+    for (const b of nb[a]!)
+      if (!reach[b] && (cap.get(a * N + b) ?? 0) > 1e-9) {
+        reach[b] = 1;
+        q.push(b);
+      }
   }
-  return Array.from({ length: n }, (_, i) => (fixed[i] ?? (reach[i] ? 'A' : 'B')));
+  return Array.from({ length: n }, (_, i) => fixed[i] ?? (reach[i] ? 'A' : 'B'));
 }
 
 // ── Körper ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -514,7 +588,11 @@ interface Geo {
  * Rückdrehen einer platzierten Variante auf dem Bauteilmodell (Dok. 53 E3). Ergebnis: zurückgedrehte Variante (Regelprüfung beim
  * Aufrufer) oder Gründe, warum das Modell-Rückdrehen nicht anwendbar ist.
  */
-export function skewModelVariant(vIn: FloorPlanVariantDTO, bends: readonly SkewBend[], opts: SkewModelOptions = {}): SkewModelResult {
+export function skewModelVariant(
+  vIn: FloorPlanVariantDTO,
+  bends: readonly SkewBend[],
+  opts: SkewModelOptions = {},
+): SkewModelResult {
   if (bends.length !== 1) return { unsafe: ['Bauteilmodell: nur ein Knick je Teilstück'] };
   const md = vIn.model;
   if (!md || md.length !== 1) return { unsafe: ['Bauteilmodell fehlt'] };
@@ -543,7 +621,9 @@ export function skewModelVariant(vIn: FloorPlanVariantDTO, bends: readonly SkewB
     const inner = (k: string) => k === 'innen' || k === 'virtuell';
     // gleiche Art; Innenwände und virtuelle Grenzen nur innerhalb derselben Wohnung
     const compatible = (i: number, j: number) =>
-      inner(kindOf[i]!) || inner(kindOf[j]!) ? inner(kindOf[i]!) && inner(kindOf[j]!) && unitOf[i] === unitOf[j] : kindOf[i] === kindOf[j];
+      inner(kindOf[i]!) || inner(kindOf[j]!)
+        ? inner(kindOf[i]!) && inner(kindOf[j]!) && unitOf[i] === unitOf[j]
+        : kindOf[i] === kindOf[j];
     // Teilungspunkt auf der gemeinsamen Achse, die beiden Stücke auf verschiedenen Seiten: nicht zusammenfassen (Innenwände)
     const cutBetween = (i: number, j: number): boolean =>
       inner(kindOf[i]!) &&
@@ -556,7 +636,14 @@ export function skewModelVariant(vIn: FloorPlanVariantDTO, bends: readonly SkewB
         const [ylo, yhi] = [Math.min(...ys), Math.max(...ys)];
         return (x.hi <= t + 0.03 && ylo >= t - 0.03) || (yhi <= t + 0.03 && x.lo >= t - 0.03);
       });
-    for (let i = 0; i < raw.length; i++) for (let j = i + 1; j < raw.length; j++) if (compatible(i, j) && !cutBetween(i, j) && (sameAxis(raw[i]!, raw[j]!, 0.05) || sameAxis(raw[j]!, raw[i]!, 0.05))) uf.union(i, j);
+    for (let i = 0; i < raw.length; i++)
+      for (let j = i + 1; j < raw.length; j++)
+        if (
+          compatible(i, j) &&
+          !cutBetween(i, j) &&
+          (sameAxis(raw[i]!, raw[j]!, 0.05) || sameAxis(raw[j]!, raw[i]!, 0.05))
+        )
+          uf.union(i, j);
     const groups = new Map<number, Line[]>();
     raw.forEach((l, i) => {
       const r = uf.find(i);
@@ -577,7 +664,9 @@ export function skewModelVariant(vIn: FloorPlanVariantDTO, bends: readonly SkewB
   };
   vIn.units.forEach((u, ui) => {
     pushPoly('unit', u.polygon, false, 'UNIT', { ui });
-    u.rooms.forEach((r, ri) => pushPoly('room', r.polygon, RIGID_TYPES.has(r.type) && !opts.soft?.includes(`${ui}:${ri}`), r.type, { ui, ri }));
+    u.rooms.forEach((r, ri) =>
+      pushPoly('room', r.polygon, RIGID_TYPES.has(r.type) && !opts.soft?.includes(`${ui}:${ri}`), r.type, { ui, ri }),
+    );
     u.freisitze.forEach((f, fi) => pushPoly('freisitz', f.polygon, true, 'FREISITZ', { ui, fi }));
   });
   vIn.cores.forEach((c, ci) => {
@@ -593,7 +682,12 @@ export function skewModelVariant(vIn: FloorPlanVariantDTO, bends: readonly SkewB
   /** Kontakte des Kerninneren (Lauf, Aufzug) mit Kernwänden: Abstand ≥ 0 statt fester Bindung (Trapezkern) */
   const contacts: { poly: number; edge: number; wall: { line: number; off: number } }[] = [];
   const pseudoOf = new Map<number, PolyKind>();
-  const newPseudo = (p: V2, q: V2, kind: PolyKind, mergeWith: (l: Line) => boolean): { line: number; off: number } | null => {
+  const newPseudo = (
+    p: V2,
+    q: V2,
+    kind: PolyKind,
+    mergeWith: (l: Line) => boolean,
+  ): { line: number; off: number } | null => {
     const nl = makeLine(lines.length, p, q, 0, 7, false, true, null);
     if (!nl) return null;
     const hit = lines.find((l) => l.pseudo && mergeWith(l) && (sameAxis(l, nl, 0.02) || sameAxis(nl, l, 0.02)));
@@ -643,25 +737,36 @@ export function skewModelVariant(vIn: FloorPlanVariantDTO, bends: readonly SkewB
       if (len(sub(q, p)) < 0.02) return null;
       if (core) {
         // Lauf und Aufzug eines Kerns bilden einen starren Block; an Kernwänden nur Kontakt (Keil im Kern möglich)
-        const wall = matchEdge(lines.filter((l) => !l.pseudo), p, q);
+        const wall = matchEdge(
+          lines.filter((l) => !l.pseudo),
+          p,
+          q,
+        );
         const own = newPseudo(p, q, pr.kind, (l) => pseudoOf.get(l.id) === 'stair' || pseudoOf.get(l.id) === 'lift');
         if (wall && own) contacts.push({ poly: k, edge: i, wall });
         return own;
       }
       if (pr.kind === 'freisitz') {
         // Freisitz: nur an der Fassade gebunden, übrige Kanten frei
-        const m = matchEdge(lines.filter((l) => l.facade), p, q, false, len(sub(q, p)));
+        const m = matchEdge(
+          lines.filter((l) => l.facade),
+          p,
+          q,
+          false,
+          len(sub(q, p)),
+        );
         return m ?? newPseudo(p, q, pr.kind, () => false);
       }
       const m = matchEdge(lines, p, q, false, pr.rigid ? 0.2 : 0.05);
       if (m) return m;
-      return newPseudo(p, q, pr.kind, (l) => !pseudoOf.has(l.id) || (pseudoOf.get(l.id) !== 'freisitz'));
+      return newPseudo(p, q, pr.kind, (l) => !pseudoOf.has(l.id) || pseudoOf.get(l.id) !== 'freisitz');
     });
   }
   lines = lines.map((l, i) => ({ ...l, id: i }));
 
   // festgelegte Lagen, festliegende Linien
-  const rampA = (p: V2) => F.DA > 0 && !F.legB(p) && F.v(p) > 0 && F.v(p) <= F.DA + 0.3 && F.u(p) >= -F.H2 - 0.5 && F.u(p) <= 0.5;
+  const rampA = (p: V2) =>
+    F.DA > 0 && !F.legB(p) && F.v(p) > 0 && F.v(p) <= F.DA + 0.3 && F.u(p) >= -F.H2 - 0.5 && F.u(p) <= 0.5;
   const rampB = (p: V2) => F.DB > 0 && F.legB(p) && F.u(p) <= F.DB + 0.3 && F.v(p) >= -F.H2v - 0.5 && F.v(p) <= 0.5;
   for (const l of lines) {
     const samples: V2[] = [];
@@ -711,7 +816,11 @@ export function skewModelVariant(vIn: FloorPlanVariantDTO, bends: readonly SkewB
     if (cfix[c] && cfix[c] !== l.fixed) {
       // Pfad (Breitensuche über starre Polygone und ihre Linien) von einer in A festgelegten zu einer in B festgelegten Linie
       const rig = polys.filter((pr) => pr.rigid || (RECT_CORE && pr.kind === 'landing'));
-      const lineName = (id: number) => { const q = lines[id]!; const m = add(q.p0, mul(q.dir, (q.lo + q.hi) / 2)); return `${q.pseudo ? 'H' : q.facade ? 'F' : 'W'}${q.fixed ?? ''}@${r3(m.x)},${r3(m.y)}`; };
+      const lineName = (id: number) => {
+        const q = lines[id]!;
+        const m = add(q.p0, mul(q.dir, (q.lo + q.hi) / 2));
+        return `${q.pseudo ? 'H' : q.facade ? 'F' : 'W'}${q.fixed ?? ''}@${r3(m.x)},${r3(m.y)}`;
+      };
       const start = lines.filter((q) => compOf(q.id) === c && q.fixed === 'A').map((q) => q.id);
       const prev = new Map<number, [number, string, number?]>();
       const seen = new Set(start);
@@ -722,7 +831,13 @@ export function skewModelVariant(vIn: FloorPlanVariantDTO, bends: readonly SkewB
         for (const pr of rig) {
           const ls = pr.edges.filter((e) => e).map((e) => e!.line);
           if (!ls.includes(x)) continue;
-          for (const y of ls) if (!seen.has(y)) { seen.add(y); prev.set(y, [x, pr.type, polys.indexOf(pr)]); qu.push(y); if (lines[y]!.fixed === 'B') goal = y; }
+          for (const y of ls)
+            if (!seen.has(y)) {
+              seen.add(y);
+              prev.set(y, [x, pr.type, polys.indexOf(pr)]);
+              qu.push(y);
+              if (lines[y]!.fixed === 'B') goal = y;
+            }
         }
         // Kernwände gehen mit Lauf und Aufzug (RECT_CORE, Vereinigung oben über `contacts`): auch diese Kanten gehören zur Kette – sonst
         // blieb die Kette über einen Eckkern leer und keine Wandlinie wurde geteilt (Leipziger Straße, 96°-Ecke, Nutzer 17.12.2026)
@@ -732,13 +847,19 @@ export function skewModelVariant(vIn: FloorPlanVariantDTO, bends: readonly SkewB
             if (!own || lines[ct.wall.line]?.rank !== KIND_RANK.kern) continue;
             const pair = own.line === x ? ct.wall.line : ct.wall.line === x ? own.line : -1;
             if (pair < 0 || seen.has(pair)) continue;
-            seen.add(pair); prev.set(pair, [x, 'Kernwand']); qu.push(pair); if (lines[pair]!.fixed === 'B') goal = pair;
+            seen.add(pair);
+            prev.set(pair, [x, 'Kernwand']);
+            qu.push(pair);
+            if (lines[pair]!.fixed === 'B') goal = pair;
           }
         }
       }
       const chain: string[] = [];
       let y0 = goal;
-      for (let y = goal; y >= 0 && prev.has(y); y = prev.get(y)![0]) { chain.unshift(`${lineName(y)} via ${prev.get(y)![1]}`); y0 = prev.get(y)![0]; }
+      for (let y = goal; y >= 0 && prev.has(y); y = prev.get(y)![0]) {
+        chain.unshift(`${lineName(y)} via ${prev.get(y)![1]}`);
+        y0 = prev.get(y)![0];
+      }
       if (y0 >= 0) chain.unshift(lineName(y0));
       if (goal >= 0) chain.push(lineName(goal));
       const why = `Bauteilmodell: Kette starrer Räume zwischen beiden Schenkeln (${chain.join(' – ')})`;
@@ -780,7 +901,8 @@ export function skewModelVariant(vIn: FloorPlanVariantDTO, bends: readonly SkewB
         for (let y = goal; prev.has(y); y = prev.get(y)![0]) {
           const pi = prev.get(y)![2];
           const pr = pi !== undefined ? polys[pi] : undefined;
-          if (pr && pr.kind === 'room' && pr.type === 'ABSTELL' && pr.ui !== undefined && pr.ri !== undefined) keys.push(`${pr.ui}:${pr.ri}`);
+          if (pr && pr.kind === 'room' && pr.type === 'ABSTELL' && pr.ui !== undefined && pr.ri !== undefined)
+            keys.push(`${pr.ui}:${pr.ri}`);
         }
         if (!keys.length) return null;
         const r = skewModelVariant(vIn, bends, { ...opts, soft: [...new Set(keys)] });
@@ -789,15 +911,103 @@ export function skewModelVariant(vIn: FloorPlanVariantDTO, bends: readonly SkewB
     }
     cfix[c] = l.fixed;
   }
+  // Kerne fest wie im Geschoss darunter (Staffelgeschoss, Nutzer 17.12.2026): Lauf und Aufzug in der Lage, mit der rectifyStaffel sie
+  // geradegestellt hat (SkewBend.turnedCores) – nicht frei in beiden Lagen probieren, sonst liegt die Treppe um Δ verdreht
+  const b0 = bends[0]!;
+  if (b0.coreExact) {
+    const turned = b0.turnedCores ?? [];
+    for (const pr of polys) {
+      if (pr.kind !== 'stair' && pr.kind !== 'lift') continue;
+      const m = centroidOf(pr.pts);
+      const lage: Lage = turned.some((t) => Math.hypot(t.x - m.x, t.y - m.y) < 2.5) ? 'B' : 'A';
+      for (const e of pr.edges) if (e) cfix[compOf(e.line)] = lage;
+    }
+    // Wohnungstrennwände am Kern folgen dessen Ausrichtung (Nutzer 17.12.2026: „Wohnungstrennlinie folgen ebenfalls der
+    // Orientierung des Kerns“): eine Trennwand, die an einer Kernwand ansetzt, liegt in der Lage des Kerns – auch wenn sie im
+    // anderen Schenkel zur Fassade läuft; den Winkel nimmt der Raum an der Fassade auf
+    const coreEdge = polys
+      .filter((pr) => pr.kind === 'stair' || pr.kind === 'lift')
+      .map((pr) => pr.edges.find((e) => e))
+      .find((e) => e);
+    const coreLage = coreEdge ? cfix[compOf(coreEdge.line)] : null;
+    if (coreLage) {
+      const segOf = (l: Line): [V2, V2] => [add(l.p0, mul(l.dir, l.lo)), add(l.p0, mul(l.dir, l.hi))];
+      const distSeg = (p: V2, [a, b]: [V2, V2]): number => {
+        const d = sub(b, a);
+        const L2 = d.x * d.x + d.y * d.y;
+        const t = L2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * d.x + (p.y - a.y) * d.y) / L2)) : 0;
+        return len(sub(p, add(a, mul(d, t))));
+      };
+      const coreWalls = lines.filter((l) => !l.pseudo && l.rank === KIND_RANK.kern).map(segOf);
+      for (const l of lines) {
+        if (l.pseudo || l.facade || l.rank !== KIND_RANK.trenn) continue;
+        const [a, b] = segOf(l);
+        if (coreWalls.some((s) => distSeg(a, s) < 0.3 || distSeg(b, s) < 0.3)) cfix[compOf(l.id)] = coreLage;
+      }
+    }
+  }
+  // Innenwände schließen rechtwinklig an die Außenwand an (PLOTRA/CLAUDE.md, Nutzer 17.12.2026 „die schiefen Wände begradigen“):
+  // eine freie Wand, deren Ende auf einer Fassade quer zu ihr steht, liegt in der Lage dieser Fassade – nicht in der des anderen
+  // Schenkels (sonst trifft sie die Fassade um den Knickwinkel schief). Kernwände und am Kern gebundene Trennwände bleiben, wie sie sind.
+  if (b0.coreExact) {
+    const segOfF = (l: Line): [V2, V2] => [add(l.p0, mul(l.dir, l.lo)), add(l.p0, mul(l.dir, l.hi))];
+    const onSeg = (p: V2, l: Line): boolean => {
+      const t = (p.x - l.p0.x) * l.dir.x + (p.y - l.p0.y) * l.dir.y;
+      if (t < l.lo - 0.3 || t > l.hi + 0.3) return false;
+      return len(sub(p, add(l.p0, mul(l.dir, t)))) < 0.3;
+    };
+    const facades = lines.filter((l) => l.facade && !l.pseudo && l.fixed);
+    const want = new Map<number, Set<Lage>>();
+    for (const l of lines) {
+      // nur echte Wandstücke: Stummel der Länge null an der Innenecke der Fassade gehören zur Außenwand (sonst knickt sie)
+      if (l.pseudo || l.facade || l.rank === KIND_RANK.kern || l.hi - l.lo < 0.5) continue;
+      const c = compOf(l.id);
+      if (cfix[c]) continue;
+      for (const p of segOfF(l)) {
+        for (const fl of facades) {
+          if (Math.abs(fl.dir.x * l.dir.x + fl.dir.y * l.dir.y) > 0.3 || !onSeg(p, fl)) continue;
+          want.set(c, (want.get(c) ?? new Set<Lage>()).add(fl.fixed as Lage));
+        }
+      }
+    }
+    for (const [c, ls] of want) if (ls.size === 1) cfix[c] = [...ls][0]!;
+    // … und ein freies Wandstück zwischen zwei Wänden derselben Lage folgt ihnen (kein Keil im Raum dazwischen: Schlafen an der
+    // begradigten Wand, Staffel A0 Neustadt – sonst bleibt ein 0,3-m²-Streifen und das Bauteilmodell scheitert)
+    for (let round = 0; round < 2; round++) {
+      for (const l of lines) {
+        if (l.pseudo || l.facade || l.rank === KIND_RANK.kern || l.hi - l.lo < 0.5) continue;
+        const c = compOf(l.id);
+        if (cfix[c]) continue;
+        const ends = segOfF(l).map((p) => {
+          const hit = lines.filter((m) => m !== l && !m.pseudo && Math.abs(m.dir.x * l.dir.x + m.dir.y * l.dir.y) < 0.3 && onSeg(p, m));
+          if (hit.some((m) => m.facade)) return null;
+          const ls = new Set(hit.map((m) => cfix[compOf(m.id)]).filter((x): x is Lage => !!x));
+          return ls.size === 1 ? [...ls][0]! : null;
+        });
+        if (ends[0] && ends[0] === ends[1]) cfix[c] = ends[0];
+      }
+    }
+  }
   const facadeLines = new Set(lines.filter((l) => l.facade).map((l) => l.id));
   const hyper: { nodes: number[]; cost: number; poly: number }[] = [];
   polys.forEach((pr, k) => {
     if (pr.rigid || pr.kind === 'unit' || pr.kind === 'outline') return;
-    const nodes = [...new Set(pr.edges.filter((e): e is { line: number; off: number } => !!e).map((e) => compOf(e.line)))];
+    const nodes = [
+      ...new Set(pr.edges.filter((e): e is { line: number; off: number } => !!e).map((e) => compOf(e.line))),
+    ];
     if (nodes.length < 2) return;
     const area = Math.abs(signedArea(pr.pts));
     const atFacade = pr.edges.some((e) => e && facadeLines.has(e.line));
-    const base = pr.kind === 'landing' || pr.kind === 'circ' ? 0.2 : DIELE_FLUR.has(pr.type) ? 30 : HABIT.has(pr.type) ? (atFacade ? 1 : 2) : 5;
+    const base =
+      pr.kind === 'landing' || pr.kind === 'circ'
+        ? 0.2
+        : DIELE_FLUR.has(pr.type)
+          ? 30
+          : HABIT.has(pr.type)
+            ? atFacade
+              ? 1
+              : 2
+            : 5;
     hyper.push({ nodes, cost: base * (1 + area / 20), poly: k });
   });
   const colorings: Lage[][] = [];
@@ -806,7 +1016,8 @@ export function skewModelVariant(vIn: FloorPlanVariantDTO, bends: readonly SkewB
   {
     const pos: Lage[] = Array.from({ length: nc }, (_, c) => cfix[c] ?? 'A');
     const acc = new Map<number, V2[]>();
-    for (const l of lines) acc.set(compOf(l.id), [...(acc.get(compOf(l.id)) ?? []), add(l.p0, mul(l.dir, (l.lo + l.hi) / 2))]);
+    for (const l of lines)
+      acc.set(compOf(l.id), [...(acc.get(compOf(l.id)) ?? []), add(l.p0, mul(l.dir, (l.lo + l.hi) / 2))]);
     for (let c = 0; c < nc; c++) {
       if (cfix[c]) continue;
       const m = centroidOf(acc.get(c) ?? [F.P]);
@@ -817,7 +1028,13 @@ export function skewModelVariant(vIn: FloorPlanVariantDTO, bends: readonly SkewB
     colorings.push(Array.from({ length: nc }, (_, c) => cfix[c] ?? 'B'));
   }
   // Kerninneres (Lauf + Aufzug) in beiden Lagen probieren
-  const coreComps = [...new Set(polys.filter((pr) => pr.kind === 'stair' || pr.kind === 'lift').flatMap((pr) => pr.edges.filter((e) => e).map((e) => compOf(e!.line))))].filter((c) => !cfix[c]);
+  const coreComps = [
+    ...new Set(
+      polys
+        .filter((pr) => pr.kind === 'stair' || pr.kind === 'lift')
+        .flatMap((pr) => pr.edges.filter((e) => e).map((e) => compOf(e!.line))),
+    ),
+  ].filter((c) => !cfix[c]);
   const uniq = new Map<string, Lage[]>();
   for (const c of colorings) {
     uniq.set(c.join(''), c);
@@ -832,7 +1049,10 @@ export function skewModelVariant(vIn: FloorPlanVariantDTO, bends: readonly SkewB
   {
     const real = lines.filter((l) => !l.pseudo && l.thick > 0);
     const wallById = new Map(model.walls.map((w) => [w.id, w]));
-    for (const o of [...model.doors.map((d) => ({ wallId: d.wallId, t: d.t, w: d.width })), ...model.windows.map((f) => ({ wallId: f.wallId, t: f.t, w: f.width }))]) {
+    for (const o of [
+      ...model.doors.map((d) => ({ wallId: d.wallId, t: d.t, w: d.width })),
+      ...model.windows.map((f) => ({ wallId: f.wallId, t: f.t, w: f.width })),
+    ]) {
       const lid = wallLine.get(o.wallId);
       const w = wallById.get(o.wallId);
       if (lid === undefined || !w) continue;
@@ -888,7 +1108,8 @@ export function skewModelVariant(vIn: FloorPlanVariantDTO, bends: readonly SkewB
   cands.sort((a, b) => a.score - b.score);
   for (const c of cands.slice(0, 2)) {
     if (c.score >= 1000) continue;
-    for (const da of F.DA ? [-0.25, 0, 0.25] : [0]) for (const db of F.DB ? [-0.25, 0, 0.25] : [0]) run(c.col, c.geo.sA + da * V, c.geo.sB + db * V);
+    for (const da of F.DA ? [-0.25, 0, 0.25] : [0])
+      for (const db of F.DB ? [-0.25, 0, 0.25] : [0]) run(c.col, c.geo.sA + da * V, c.geo.sB + db * V);
   }
   cands.sort((a, b) => a.score - b.score);
   // die besten Lösungen: Verlust längs der Fassade ausgleichen, neu bewerten
@@ -919,8 +1140,18 @@ export function skewModelVariant(vIn: FloorPlanVariantDTO, bends: readonly SkewB
       out.push(...viol);
       continue;
     }
-    if (DEBUG) console.log(`[skewModel] gewählt score ${r3(c.score)} ${c.notes.join('; ')}; Kandidaten ${cands.slice(0, 6).map((x) => r3(x.score)).join(' ')}`);
-    const res = { after: built.after, info: [...built.info, `Gleiten sA ${r3(c.geo.sA)} m, sB ${r3(c.geo.sB)} m`], trapez: built.trapez };
+    if (DEBUG)
+      console.log(
+        `[skewModel] gewählt score ${r3(c.score)} ${c.notes.join('; ')}; Kandidaten ${cands
+          .slice(0, 6)
+          .map((x) => r3(x.score))
+          .join(' ')}`,
+      );
+    const res = {
+      after: built.after,
+      info: [...built.info, `Gleiten sA ${r3(c.geo.sA)} m, sB ${r3(c.geo.sB)} m`],
+      trapez: built.trapez,
+    };
     // eine Lösung, bei der Möbel entfallen, nur, wenn keine ohne gelingt
     if (built.dropped) {
       fallback ??= res;
@@ -930,7 +1161,11 @@ export function skewModelVariant(vIn: FloorPlanVariantDTO, bends: readonly SkewB
   }
   if (fallback) return fallback;
   const best = cands[0];
-  return { unsafe: out.length ? [...new Set(out)] : [`Bauteilmodell: keine gültige Lage (${best ? best.notes.slice(0, 3).join('; ') : 'keine Variante'})`] };
+  return {
+    unsafe: out.length
+      ? [...new Set(out)]
+      : [`Bauteilmodell: keine gültige Lage (${best ? best.notes.slice(0, 3).join('; ') : 'keine Variante'})`],
+  };
 }
 
 /** Mindestabstand zweier Kantenlinien (gegenüberliegende Kanten eines Raums, Kontakt Lauf ↔ Kernwand) */
@@ -945,7 +1180,12 @@ interface Ineq {
   tag: string;
 }
 
-function buildIneqs(lines: readonly Line[], polys: readonly PolyRef[], contacts: { poly: number; edge: number; wall: { line: number; off: number } }[], rules: SkewRules | undefined): Ineq[] {
+function buildIneqs(
+  lines: readonly Line[],
+  polys: readonly PolyRef[],
+  contacts: { poly: number; edge: number; wall: { line: number; off: number } }[],
+  rules: SkewRules | undefined,
+): Ineq[] {
   const out: Ineq[] = [];
   const seen = new Set<string>();
   polys.forEach((pr) => {
@@ -1015,16 +1255,36 @@ function buildIneqs(lines: readonly Line[], polys: readonly PolyRef[], contacts:
     const outw = mul({ x: d.y, y: -d.x }, sg);
     const wl = lines[c.wall.line]!;
     const gap = dot(sub(add(wl.p0, mul(wl.n, c.wall.off)), p), outw);
-    out.push({ i: e, j: c.wall, qs: [add(p, mul(d, Math.min(0.05, L / 2))), add(p, mul(d, Math.max(L - 0.05, L / 2)))], m0: outw, dmin: Math.min(0, gap) - 0.005, tag: `${pr.type}↔Kernwand` });
+    out.push({
+      i: e,
+      j: c.wall,
+      qs: [add(p, mul(d, Math.min(0.05, L / 2))), add(p, mul(d, Math.max(L - 0.05, L / 2)))],
+      m0: outw,
+      dmin: Math.min(0, gap) - 0.005,
+      tag: `${pr.type}↔Kernwand`,
+    });
   }
   return out;
 }
 
 /** Körper je Linie und starrem Polygon, Verschiebungen aus dem Feld, gemeinsame Linien über Projektion abgeglichen */
-function solve(F: BendFrame, lines: readonly Line[], polys: readonly PolyRef[], lageOfLine: Lage[], sA: number, sB: number, ineqs: readonly Ineq[] = []): Geo {
+function solve(
+  F: BendFrame,
+  lines: readonly Line[],
+  polys: readonly PolyRef[],
+  lageOfLine: Lage[],
+  sA: number,
+  sB: number,
+  ineqs: readonly Ineq[] = [],
+): Geo {
   const lineBody: Body[] = lines.map((l) => {
     const anchor = add(l.p0, mul(l.dir, (l.lo + l.hi) / 2));
-    return { lage: lageOfLine[l.id]!, anchor, tau: F.disp(anchor, l.pinned ? 0 : sA, l.pinned ? 0 : sB), w: l.pinned ? 0 : 1 };
+    return {
+      lage: lageOfLine[l.id]!,
+      anchor,
+      tau: F.disp(anchor, l.pinned ? 0 : sA, l.pinned ? 0 : sB),
+      w: l.pinned ? 0 : 1,
+    };
   });
   // Innenecke des Kerns = Innenecke der Fassade (Nutzer 13.12.2026, wie Leipziger 1): Kernwände, deren Achse durch die Innenecke P
   // läuft (Verlängerung der Innenfassaden), liegen fest – nur die Drehung ihrer Lage um P, kein Gleiten mit dem Verschiebungsfeld
@@ -1061,15 +1321,32 @@ function solve(F: BendFrame, lines: readonly Line[], polys: readonly PolyRef[], 
   polys.forEach((pr, k) => {
     const pb = polyBody[k];
     if (!pb) return;
-    for (const lid of new Set(pr.edges.filter((e): e is { line: number; off: number } => !!e).map((e) => e.line))) cons.push({ pb, lb: lineBody[lid]!, l: lines[lid]! });
+    for (const lid of new Set(pr.edges.filter((e): e is { line: number; off: number } => !!e).map((e) => e.line)))
+      cons.push({ pb, lb: lineBody[lid]!, l: lines[lid]! });
   });
-  for (const [i, j] of collinearPairs(lines)) if (lageOfLine[i] === lageOfLine[j]) cons.push({ pb: lineBody[i]!, lb: lineBody[j]!, l: lines[i]! });
-  const g: Geo = { lines: lines as Line[], polys: polys as PolyRef[], lageOfLine, lineBody, polyBody, residual: 0, sA, sB, cons, ineqs };
+  for (const [i, j] of collinearPairs(lines))
+    if (lageOfLine[i] === lageOfLine[j]) cons.push({ pb: lineBody[i]!, lb: lineBody[j]!, l: lines[i]! });
+  const g: Geo = {
+    lines: lines as Line[],
+    polys: polys as PolyRef[],
+    lageOfLine,
+    lineBody,
+    polyBody,
+    residual: 0,
+    sA,
+    sB,
+    cons,
+    ineqs,
+  };
   relax(F, g);
   return g;
 }
 
-interface Eq { pb: Body; lb: Body; l: Line }
+interface Eq {
+  pb: Body;
+  lb: Body;
+  l: Line;
+}
 
 /** kollineare, aneinanderstoßende Wandlinien (verschiedener Art), je Linienliste einmal berechnet */
 const collinearMemo = new WeakMap<readonly Line[], [number, number][]>();
@@ -1098,7 +1375,11 @@ function faceOf(F: BendFrame, g: Geo, e: { line: number; off: number }) {
   return { p: add(applyBody(F, b, l.p0), mul(n2, e.off)), d: rotV(l.dir, th), n: n2, b, th };
 }
 /** fehlender Abstand einer Mindestabstand-Bedingung (≤ 0: erfüllt) */
-function gapNeed(F: BendFrame, g: Geo, c: Ineq): { need: number; m: V2; fi: ReturnType<typeof faceOf>; fj: ReturnType<typeof faceOf> } | null {
+function gapNeed(
+  F: BendFrame,
+  g: Geo,
+  c: Ineq,
+): { need: number; m: V2; fi: ReturnType<typeof faceOf>; fj: ReturnType<typeof faceOf> } | null {
   const fi = faceOf(F, g, c.i);
   const fj = faceOf(F, g, c.j);
   const m = rotV(c.m0, fi.th);
@@ -1156,11 +1437,17 @@ function relax(F: BendFrame, g: Geo, iters = 300): void {
     const bad: string[] = [];
     for (const c of g.cons) {
       const r = offOfBody(F, c.pb, c.l) - offOfBody(F, c.lb, c.l);
-      if (Math.abs(r) > 0.01) bad.push(`eq ${g.polys[g.polyBody.indexOf(c.pb)]?.type ?? 'Linie'}@${r3(c.pb.anchor.x)},${r3(c.pb.anchor.y)} ↔ ${c.l.pseudo ? 'H' : c.l.facade ? 'F' : 'W'}${c.l.pinned ? '!' : ''}${c.l.id}: ${r3(r)}`);
+      if (Math.abs(r) > 0.01)
+        bad.push(
+          `eq ${g.polys[g.polyBody.indexOf(c.pb)]?.type ?? 'Linie'}@${r3(c.pb.anchor.x)},${r3(c.pb.anchor.y)} ↔ ${c.l.pseudo ? 'H' : c.l.facade ? 'F' : 'W'}${c.l.pinned ? '!' : ''}${c.l.id}: ${r3(r)}`,
+        );
     }
     for (const c of g.ineqs) {
       const q = gapNeed(F, g, c);
-      if (q && q.need > 0.01) bad.push(`ineq ${c.tag} ${c.i.line}→${c.j.line} (${g.lines[c.i.line]!.pinned ? '!' : ''}${g.lines[c.j.line]!.pinned ? '!' : ''}) fehlt ${r3(q.need)}`);
+      if (q && q.need > 0.01)
+        bad.push(
+          `ineq ${c.tag} ${c.i.line}→${c.j.line} (${g.lines[c.i.line]!.pinned ? '!' : ''}${g.lines[c.j.line]!.pinned ? '!' : ''}) fehlt ${r3(q.need)}`,
+        );
     }
     console.log(`[skewModel] sA ${r3(g.sA)} sB ${r3(g.sB)}\n  ${bad.slice(0, 12).join('\n  ')}`);
   }
@@ -1172,9 +1459,12 @@ function relax(F: BendFrame, g: Geo, iters = 300): void {
  * verlieren; danach erneut abgeglichen. Mehrere Runden.
  */
 function balance(F: BendFrame, g: Geo, rounds = 4): void {
-  const flex = g.polys.map((pr, k) => (pr.kind === 'room' && !pr.rigid && (HABIT.has(pr.type) || DIELE_FLUR.has(pr.type)) ? k : -1)).filter((k) => k >= 0);
+  const flex = g.polys
+    .map((pr, k) => (pr.kind === 'room' && !pr.rigid && (HABIT.has(pr.type) || DIELE_FLUR.has(pr.type)) ? k : -1))
+    .filter((k) => k >= 0);
   const byLine = new Map<number, number[]>();
-  for (const k of flex) for (const e of g.polys[k]!.edges) if (e) byLine.set(e.line, [...new Set([...(byLine.get(e.line) ?? []), k])]);
+  for (const k of flex)
+    for (const e of g.polys[k]!.edges) if (e) byLine.set(e.line, [...new Set([...(byLine.get(e.line) ?? []), k])]);
   for (let r = 0; r < rounds; r++) {
     const now = new Map<number, V2[]>();
     for (const k of flex) now.set(k, regenPoly(F, g, k));
@@ -1284,7 +1574,11 @@ const STYLE_OF_RANK = ['wallOuter', 'wallParty', 'wallCore', 'wallInner', 'wallI
  * Polygon neu, für Diele/Flur mit Kanten beider Lagen zusätzlich mit Vorsatzschale: Kanten der Minderheitslage werden in der
  * Mehrheitslage an die Wand gelegt (am tiefsten Punkt), der Keil bis 0,25 m wird Wandfläche – die Diele bleibt rechtwinklig.
  */
-function regenPolyX(F: BendFrame, g: Geo, k: number): { ring: V2[]; wedges: { pts: V2[]; style: FloorPlanDrawDTO['s'] }[]; mixed: boolean } {
+function regenPolyX(
+  F: BendFrame,
+  g: Geo,
+  k: number,
+): { ring: V2[]; wedges: { pts: V2[]; style: FloorPlanDrawDTO['s'] }[]; mixed: boolean } {
   const pr = g.polys[k]!;
   const pb = g.polyBody[k];
   if (pb) return { ring: pr.pts.map((p) => applyBody(F, pb, p)), wedges: [], mixed: false };
@@ -1313,7 +1607,8 @@ function regenPolyX(F: BendFrame, g: Geo, k: number): { ring: V2[]; wedges: { pt
       const o0 = unit(sub(orig, pr.pts[(i - 1 + n) % n]!));
       const o1 = unit(sub(pr.pts[(i + 1) % n]!, orig));
       const straight = Math.abs(cross(o0, o1)) < 1e-3 && dot(o0, o1) > 0;
-      const x = !straight && Math.abs(cross(a.d, b.d)) > Math.sin((0.3 * Math.PI) / 180) ? lineX(a.p, a.d, b.p, b.d) : null;
+      const x =
+        !straight && Math.abs(cross(a.d, b.d)) > Math.sin((0.3 * Math.PI) / 180) ? lineX(a.p, a.d, b.p, b.d) : null;
       const guess = guessOf(orig);
       if (x && len(sub(x, guess)) < 3) {
         out.push(x);
@@ -1336,7 +1631,13 @@ function regenPolyX(F: BendFrame, g: Geo, k: number): { ring: V2[]; wedges: { pt
 }
 
 /** schnelle Bewertung einer Lösung: Gültigkeit, Flächenverlust, Mindestmaße */
-function evaluate(F: BendFrame, v: FloorPlanVariantDTO, g: Geo, rules: SkewRules | undefined, maxLoss: number): { score: number; notes: string[] } {
+function evaluate(
+  F: BendFrame,
+  v: FloorPlanVariantDTO,
+  g: Geo,
+  rules: SkewRules | undefined,
+  maxLoss: number,
+): { score: number; notes: string[] } {
   let score = 0;
   const notes: string[] = [];
   if (g.residual > 0.01) {
@@ -1402,23 +1703,44 @@ function evaluate(F: BendFrame, v: FloorPlanVariantDTO, g: Geo, rules: SkewRules
     }
   });
   // starre Teile des Kerns überlappen sich nicht (Lauf, Aufzug)
-  const rig = g.polys.map((pr, k) => (pr.kind === 'stair' || pr.kind === 'lift' ? regenPoly(F, g, k) : null)).filter((x): x is V2[] => !!x);
-  for (let i = 0; i < rig.length; i++) for (let j = i + 1; j < rig.length; j++) if (overlapM2(rig[i]!, rig[j]!) > 0.01) { score += 1000; notes.push('Kern überlappt'); }
+  const rig = g.polys
+    .map((pr, k) => (pr.kind === 'stair' || pr.kind === 'lift' ? regenPoly(F, g, k) : null))
+    .filter((x): x is V2[] => !!x);
+  for (let i = 0; i < rig.length; i++)
+    for (let j = i + 1; j < rig.length; j++)
+      if (overlapM2(rig[i]!, rig[j]!) > 0.01) {
+        score += 1000;
+        notes.push('Kern überlappt');
+      }
   void v;
   return { score, notes };
 }
 
 /** Überlappung zweier Polygone (m²) über Clipper (mm) */
 function overlapM2(p: readonly V2[], q: readonly V2[]): number {
-  const toP = (r: readonly V2[]): Polygon => ({ outer: r.map((a) => ({ x: Math.round(a.x * 1000), y: Math.round(a.y * 1000) })) });
+  const toP = (r: readonly V2[]): Polygon => ({
+    outer: r.map((a) => ({ x: Math.round(a.x * 1000), y: Math.round(a.y * 1000) })),
+  });
   const a = Math.abs(signedArea(p));
   const b = Math.abs(signedArea(q));
-  const u = clipUnion([toP(p), toP(q)]).reduce((s, x) => s + Math.abs(signedArea(x.outer.map((c) => ({ x: c.x / 1000, y: c.y / 1000 })))) - (x.holes ?? []).reduce((t, h) => t + Math.abs(signedArea(h.map((c) => ({ x: c.x / 1000, y: c.y / 1000 })))), 0), 0);
+  const u = clipUnion([toP(p), toP(q)]).reduce(
+    (s, x) =>
+      s +
+      Math.abs(signedArea(x.outer.map((c) => ({ x: c.x / 1000, y: c.y / 1000 })))) -
+      (x.holes ?? []).reduce((t, h) => t + Math.abs(signedArea(h.map((c) => ({ x: c.x / 1000, y: c.y / 1000 })))), 0),
+    0,
+  );
   return Math.max(0, a + b - u);
 }
 
 // ── Aufbau der Variante ───────────────────────────────────────────────────────────────────────────────────────────────
-function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO, g: Geo, wallLine: Map<string, number>): { after: FloorPlanVariantDTO; info: string[]; trapez: string[]; dropped: number } | { unsafe: string[] } {
+function build(
+  F: BendFrame,
+  vIn: FloorPlanVariantDTO,
+  model: FloorPlanModelDTO,
+  g: Geo,
+  wallLine: Map<string, number>,
+): { after: FloorPlanVariantDTO; info: string[]; trapez: string[]; dropped: number } | { unsafe: string[] } {
   const info: string[] = [];
   const unsafe: string[] = [];
   const toB = (p: [number, number]): V2 => modelToBuilding(model.frame, p);
@@ -1438,7 +1760,8 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
   const outK = g.polys.findIndex((p) => p.kind === 'outline');
   const outline = R(outK);
   const trueOutline = vIn.outline.map((p) => add(p, F.disp(p, 0, 0)));
-  for (const p of trueOutline) if (distToPoly(p, outline) > 0.03) return { unsafe: ['Bauteilmodell: Umriss weicht von der Fassade ab'] };
+  for (const p of trueOutline)
+    if (distToPoly(p, outline) > 0.03) return { unsafe: ['Bauteilmodell: Umriss weicht von der Fassade ab'] };
 
   // ── Wände: Achse auf der neuen Linie, Knoten als Schnitt mit der vorrangigen Linie ─────────────────────────────────────
   const realLines = g.lines.filter((l) => !l.pseudo);
@@ -1464,7 +1787,18 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
     const m = applyBody(F, b, e);
     return { p: add(own.p, mul(own.d, dot(sub(m, own.p), own.d))), partner: null };
   };
-  type WallNew = { a: V2; b: V2; oldA: V2; oldB: V2; line: number; dirOld: V2; dirNew: V2; nNew: V2; nOld: V2; th: number };
+  type WallNew = {
+    a: V2;
+    b: V2;
+    oldA: V2;
+    oldB: V2;
+    line: number;
+    dirOld: V2;
+    dirNew: V2;
+    nNew: V2;
+    nOld: V2;
+    th: number;
+  };
   const wallNew = new Map<string, WallNew>();
   for (const w of model.walls) {
     const lid = lineOfWall(w.id);
@@ -1475,8 +1809,20 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
     const nb = nodeAt(lid, ob).p;
     const dOld = unit(sub(ob, oa));
     const th = F.th(g.lineBody[lid]!.lage);
-    wallNew.set(w.id, { a: na, b: nb, oldA: oa, oldB: ob, line: lid, dirOld: dOld, dirNew: rotV(dOld, th), nOld: { x: -dOld.y, y: dOld.x }, nNew: rotV({ x: -dOld.y, y: dOld.x }, th), th });
-    if ((len(sub(nb, na)) < 0.05 || dot(sub(nb, na), rotV(dOld, th)) <= 0) && w.kind !== 'virtuell') unsafe.push(`Wand ${w.id} verschwindet`);
+    wallNew.set(w.id, {
+      a: na,
+      b: nb,
+      oldA: oa,
+      oldB: ob,
+      line: lid,
+      dirOld: dOld,
+      dirNew: rotV(dOld, th),
+      nOld: { x: -dOld.y, y: dOld.x },
+      nNew: rotV({ x: -dOld.y, y: dOld.x }, th),
+      th,
+    });
+    if ((len(sub(nb, na)) < 0.05 || dot(sub(nb, na), rotV(dOld, th)) <= 0) && w.kind !== 'virtuell')
+      unsafe.push(`Wand ${w.id} verschwindet`);
   }
   if (unsafe.length) return { unsafe: unsafe.map((x) => `Bauteilmodell: ${x}`) };
 
@@ -1491,7 +1837,11 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
   const onWall = (wn: WallNew, c: V2): V2 => {
     const rb = rigidOfLine.get(wn.line);
     const lb = g.lineBody[wn.line]!;
-    const m = rb ? applyBody(F, rb, c) : g.lines[wn.line]!.pinned && lb.w === 0 && !g.lines[wn.line]!.facade ? applyBody(F, lb, c) : add(c, F.disp(c, g.sA, g.sB));
+    const m = rb
+      ? applyBody(F, rb, c)
+      : g.lines[wn.line]!.pinned && lb.w === 0 && !g.lines[wn.line]!.facade
+        ? applyBody(F, lb, c)
+        : add(c, F.disp(c, g.sA, g.sB));
     return add(wn.a, mul(wn.dirNew, dot(sub(m, wn.a), wn.dirNew)));
   };
 
@@ -1499,7 +1849,10 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
   type Op = { id: string; wall: string; cOld: V2; cNew: V2; w: number; th: number };
   const ops: Op[] = [];
   const wallById = new Map(model.walls.map((w) => [w.id, w]));
-  for (const o of [...model.doors.map((d) => ({ id: d.id, wallId: d.wallId, t: d.t, w: d.width })), ...model.windows.map((f) => ({ id: f.id, wallId: f.wallId, t: f.t, w: f.width }))]) {
+  for (const o of [
+    ...model.doors.map((d) => ({ id: d.id, wallId: d.wallId, t: d.t, w: d.width })),
+    ...model.windows.map((f) => ({ id: f.id, wallId: f.wallId, t: f.t, w: f.width })),
+  ]) {
     const w = wallById.get(o.wallId);
     const wn = wallNew.get(o.wallId);
     if (!w || !wn) continue;
@@ -1561,7 +1914,10 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
     lo = Math.max(lo, Math.min(sa, sb) + h - 0.001);
     hi = Math.min(hi, Math.max(sa, sb) - h + 0.001);
     if (lo > hi + 1e-3) {
-      if (DEBUG) console.log(`[skewModel] Öffnung ${op.id} auf ${op.wall} (Linie ${lid}, ${g.lines[lid]!.walls.join('+')}): s ${r3(sOldC)}→${r3(sNewC)} b ${r3(op.w)} lo ${r3(lo)} hi ${r3(hi)} Wand ${r3(sa)}..${r3(sb)} Hindernisse ${obs.map((o) => `${r3(o.sOld)}→${r3(o.sNew)}±${o.half}`).join(' ')}`);
+      if (DEBUG)
+        console.log(
+          `[skewModel] Öffnung ${op.id} auf ${op.wall} (Linie ${lid}, ${g.lines[lid]!.walls.join('+')}): s ${r3(sOldC)}→${r3(sNewC)} b ${r3(op.w)} lo ${r3(lo)} hi ${r3(hi)} Wand ${r3(sa)}..${r3(sb)} Hindernisse ${obs.map((o) => `${r3(o.sOld)}→${r3(o.sNew)}±${o.half}`).join(' ')}`,
+        );
       unsafe.push(`Öffnung ${op.id} passt nicht mehr in die Wand`);
       continue;
     }
@@ -1589,7 +1945,8 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
     const dist = groups.map((gr, i) => {
       const nx = groups[i + 1];
       if (!nx) return 0;
-      const hA = gr[0]!.op.w / 2, hB = nx[0]!.op.w / 2;
+      const hA = gr[0]!.op.w / 2,
+        hB = nx[0]!.op.w / 2;
       const pierOld = nx[0]!.sOld - gr[0]!.sOld - hA - hB;
       return hA + hB + Math.max(0, Math.min(pierOld, OPENING_PIER_M));
     });
@@ -1605,12 +1962,18 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
         u[i] = uHi[i]!;
         for (let j = i - 1; j >= 0; j--) {
           u[j] = Math.min(u[j]!, u[j + 1]! - dist[j]!);
-          if (u[j]! < uLo[j]! - 1e-3) { ok = false; break; }
+          if (u[j]! < uLo[j]! - 1e-3) {
+            ok = false;
+            break;
+          }
         }
       }
     }
     if (!ok) {
-      if (DEBUG) console.log(`[skewModel] Öffnungen auf Linie ${lid} (${g.lines[lid]!.walls.join('+')}): kein Platz für die Pfeiler ${groups.map((gr, i) => `${gr[0]!.op.id} ${r3(lo[i]!)}..${r3(hi[i]!)}`).join(' ')}`);
+      if (DEBUG)
+        console.log(
+          `[skewModel] Öffnungen auf Linie ${lid} (${g.lines[lid]!.walls.join('+')}): kein Platz für die Pfeiler ${groups.map((gr, i) => `${gr[0]!.op.id} ${r3(lo[i]!)}..${r3(hi[i]!)}`).join(' ')}`,
+        );
       unsafe.push(`Öffnungen ${groups.map((gr) => gr[0]!.op.id).join(', ')} behalten ihre Pfeiler nicht`);
       continue;
     }
@@ -1618,7 +1981,8 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
     groups.forEach((gr, i) => {
       const sNew = flip * u[i]!;
       for (const pl of gr) {
-        if (Math.abs(sNew - pl.s0) > 1e-4) info.push(`Öffnung ${pl.op.id} längs der Wand um ${r3(Math.abs(sNew - pl.s0))} m verschoben`);
+        if (Math.abs(sNew - pl.s0) > 1e-4)
+          info.push(`Öffnung ${pl.op.id} längs der Wand um ${r3(Math.abs(sNew - pl.s0))} m verschoben`);
         pl.op.cNew = add(nl.p, mul(nl.d, sNew));
       }
     });
@@ -1628,7 +1992,8 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
   const rigidOp = (op: Op, p: V2): V2 => rp(add(rotV(sub(p, op.cOld), op.th), op.cNew));
 
   // ── DTO-Polygone ────────────────────────────────────────────────────────────────────────────────────────────────────
-  const polyIx = (kind: PolyKind, f: (p: PolyRef) => boolean): number => g.polys.findIndex((p) => p.kind === kind && f(p));
+  const polyIx = (kind: PolyKind, f: (p: PolyRef) => boolean): number =>
+    g.polys.findIndex((p) => p.kind === kind && f(p));
   const trapez: string[] = [];
   const vorsatz: FloorPlanDrawDTO[] = [];
   let dWoh = 0;
@@ -1644,7 +2009,15 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
       for (const w of rx.wedges) vorsatz.push({ s: w.style, k: 'poly', p: w.pts.map(rp), art: 'vorsatz' });
       if (DIELE_FLUR.has(r.type) && rx.mixed) {
         trapez.push(`${r.label} Wohnung ${u.index}`);
-        if (DEBUG) console.log(`[skewModel] Trapez ${r.label} W${u.index}: ${g.polys[k]!.edges.map((e, i) => { if (!e) return `${i}:-`; const l = g.lines[e.line]!; const m = add(l.p0, mul(l.dir, (l.lo + l.hi) / 2)); return `${i}:${l.pseudo ? 'H' + (l.walls.join('') || '') : l.walls.join('+')}${g.lageOfLine[e.line]}${l.fixed ? '!' : ''}@${r3(m.x)},${r3(m.y)}`; }).join(' ')}`);
+        if (DEBUG)
+          console.log(
+            `[skewModel] Trapez ${r.label} W${u.index}: ${g.polys[k]!.edges.map((e, i) => {
+              if (!e) return `${i}:-`;
+              const l = g.lines[e.line]!;
+              const m = add(l.p0, mul(l.dir, (l.lo + l.hi) / 2));
+              return `${i}:${l.pseudo ? 'H' + (l.walls.join('') || '') : l.walls.join('+')}${g.lageOfLine[e.line]}${l.fixed ? '!' : ''}@${r3(m.x)},${r3(m.y)}`;
+            }).join(' ')}`,
+          );
       }
       return { ...r, polygon: poly, areaM2: Math.round((r.areaM2 + dA) * 100) / 100 };
     });
@@ -1665,7 +2038,11 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
     const ks = polyIx('stair', (p) => p.ci === ci);
     const kl = polyIx('landing', (p) => p.ci === ci);
     const kf = polyIx('lift', (p) => p.ci === ci);
-    return { stair: ks >= 0 ? R(ks) : c.stair, landing: kl >= 0 ? R(kl) : c.landing, ...(c.lift ? { lift: kf >= 0 ? R(kf) : c.lift } : {}) };
+    return {
+      stair: ks >= 0 ? R(ks) : c.stair,
+      landing: kl >= 0 ? R(kl) : c.landing,
+      ...(c.lift ? { lift: kf >= 0 ? R(kf) : c.lift } : {}),
+    };
   });
   const circulation = vIn.circulation.map((c, ci) => {
     const k = polyIx('circ', (p) => p.ci === ci);
@@ -1681,7 +2058,11 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
   const walls = vIn.walls.map((w) => {
     const m = modelReal.find((x) => {
       const wn = wallNew.get(x.id);
-      return wn && ((len(sub(wn.oldA, w.a)) < 0.01 && len(sub(wn.oldB, w.b)) < 0.01) || (len(sub(wn.oldA, w.b)) < 0.01 && len(sub(wn.oldB, w.a)) < 0.01));
+      return (
+        wn &&
+        ((len(sub(wn.oldA, w.a)) < 0.01 && len(sub(wn.oldB, w.b)) < 0.01) ||
+          (len(sub(wn.oldA, w.b)) < 0.01 && len(sub(wn.oldB, w.a)) < 0.01))
+      );
     });
     const wn = m ? wallNew.get(m.id) : undefined;
     if (!wn) return w;
@@ -1716,7 +2097,10 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
     const o = dot(sub(p, wn.oldA), wn.nOld);
     const L = len(sub(wn.oldB, wn.oldA));
     const Ln = dot(sub(wn.b, wn.a), wn.dirNew);
-    const ev: [number, number][] = [[0, 0], [L, Ln]];
+    const ev: [number, number][] = [
+      [0, 0],
+      [L, Ln],
+    ];
     for (const op of opsOfWall.get(wallId) ?? []) {
       const so = dot(sub(op.cOld, wn.oldA), wn.dirOld);
       const sn = dot(sub(op.cNew, wn.a), wn.dirNew);
@@ -1739,7 +2123,8 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
   const rigidDraw: { poly: V2[]; body: Body }[] = [];
   g.polys.forEach((pr, k) => {
     const b = g.polyBody[k];
-    if (b && (pr.kind === 'stair' || pr.kind === 'lift' || pr.kind === 'shaft')) rigidDraw.push({ poly: pr.pts, body: b });
+    if (b && (pr.kind === 'stair' || pr.kind === 'lift' || pr.kind === 'shaft'))
+      rigidDraw.push({ poly: pr.pts, body: b });
   });
   const flexByPts = new Map<string, number>();
   const keyOf = (pts: readonly V2[]) => pts.map((p) => `${Math.round(p.x * 100)},${Math.round(p.y * 100)}`).join(';');
@@ -1767,7 +2152,9 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
       }
       // Aufzugswände u. a.: starr mit dem umgebenden Kernteil
       const host = rigidDraw.find((r) => d.p.every((q) => pip(q, r.poly) || distToPoly(q, r.poly) < 0.05));
-      const p = host ? d.p.map((q) => rp(applyBody(F, host.body, q))) : d.p.map((q) => rp(add(q, F.disp(q, g.sA, g.sB))));
+      const p = host
+        ? d.p.map((q) => rp(applyBody(F, host.body, q)))
+        : d.p.map((q) => rp(add(q, F.disp(q, g.sA, g.sB))));
       drawing.push({ ...d, p });
       if (d.k === 'poly') wallPieces.push({ s: d.s, p });
       continue;
@@ -1798,7 +2185,18 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
   // Möbel starr mit Bezugswand bzw. starrem Raum; passt es nicht in den Raum oder trifft es ein anderes Möbel: längs der Wand
   // gleiten, sonst entfällt es. Zwei Durchgänge: erst alles, was an seinem Platz bleibt, dann das Gleitende um die Platzierten
   // herum (Nutzer-Bild 17.11.2026: die Essgruppe war auf das Sofa geschoben – geprüft wurde nur der Raum).
-  type FurnJob = { e: string; prims: FloorPlanDrawDTO[]; fm: (typeof model.furniture)[number] | undefined; pts: V2[]; c: V2; k: number; room: V2[] | null; tf: (p: V2) => V2; th: number; slideDir: V2 | null };
+  type FurnJob = {
+    e: string;
+    prims: FloorPlanDrawDTO[];
+    fm: (typeof model.furniture)[number] | undefined;
+    pts: V2[];
+    c: V2;
+    k: number;
+    room: V2[] | null;
+    tf: (p: V2) => V2;
+    th: number;
+    slideDir: V2 | null;
+  };
   const jobs: FurnJob[] = [];
   const furnOut: FloorPlanModelDTO['furniture'] = [];
   for (const [e, prims] of furnGroups) {
@@ -1814,7 +2212,11 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
     if (rb) {
       tf = (p) => applyBody(F, rb, p);
       th = F.th(rb.lage);
-    } else if (fm?.refWallId && wallNew.has(fm.refWallId) && Math.abs(fm.offset) <= (model.walls.find((w) => w.id === fm.refWallId)?.thickness ?? 0) / 2 + FURN_AT_WALL_M) {
+    } else if (
+      fm?.refWallId &&
+      wallNew.has(fm.refWallId) &&
+      Math.abs(fm.offset) <= (model.walls.find((w) => w.id === fm.refWallId)?.thickness ?? 0) / 2 + FURN_AT_WALL_M
+    ) {
       const wn = wallNew.get(fm.refWallId)!;
       const back = add(add(wn.oldA, mul(wn.dirOld, fm.t)), mul(wn.nOld, fm.offset));
       const onOld = add(wn.oldA, mul(wn.dirOld, fm.t));
@@ -1837,7 +2239,7 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
     // gehören als die Wände, an denen das Möbel steht – es stand dann um Δ gegen jede Wand des Raums gedreht (Prüfregel RECHTWINKLIG,
     // Stufe 4 verworfen, Rückfall auf den Übergang mit verzogenen Räumen). Dann die Lage, deren Drehung eine Raumkante trifft.
     // (Gruppen aus zwei Teilen, z. B. m33 an der 84°-Ecke: die Mitte der Gruppe liegt in keinem Raum – dann der Raum eines Teils)
-    const kAt = k >= 0 ? k : prims.map((d) => roomPolyOld(centroidOf(d.p))).find((x) => x >= 0) ?? -1;
+    const kAt = k >= 0 ? k : (prims.map((d) => roomPolyOld(centroidOf(d.p))).find((x) => x >= 0) ?? -1);
     const roomAt = kAt >= 0 ? R(kAt) : null;
     if (!rb && roomAt) {
       const e0 = longestEdgeDir(prims);
@@ -1861,19 +2263,41 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
   const footprintOld = (job: FurnJob): V2[][] => {
     const polys = job.prims.filter((d) => d.k === 'poly' && d.p.length >= 3).map((d) => d.p);
     if (polys.length) return polys;
-    const xs = job.pts.map((q) => q.x), ys = job.pts.map((q) => q.y);
-    return [[{ x: Math.min(...xs), y: Math.min(...ys) }, { x: Math.max(...xs), y: Math.min(...ys) }, { x: Math.max(...xs), y: Math.max(...ys) }, { x: Math.min(...xs), y: Math.max(...ys) }]];
+    const xs = job.pts.map((q) => q.x),
+      ys = job.pts.map((q) => q.y);
+    return [
+      [
+        { x: Math.min(...xs), y: Math.min(...ys) },
+        { x: Math.max(...xs), y: Math.min(...ys) },
+        { x: Math.max(...xs), y: Math.max(...ys) },
+        { x: Math.min(...xs), y: Math.max(...ys) },
+      ],
+    ];
   };
   /** Umrisse eines Möbels (gezeichnete Flächen, sonst die Hülle seiner Punkte) nach der Abbildung */
   const footprint = (job: FurnJob, shift: V2): V2[][] => {
-    const polys = job.prims.filter((d) => d.k === 'poly' && d.p.length >= 3).map((d) => d.p.map((q) => add(job.tf(q), shift)));
+    const polys = job.prims
+      .filter((d) => d.k === 'poly' && d.p.length >= 3)
+      .map((d) => d.p.map((q) => add(job.tf(q), shift)));
     if (polys.length) return polys;
     const q = job.pts.map((p) => add(job.tf(p), shift));
-    const xs = q.map((p) => p.x), ys = q.map((p) => p.y);
-    return [[{ x: Math.min(...xs), y: Math.min(...ys) }, { x: Math.max(...xs), y: Math.min(...ys) }, { x: Math.max(...xs), y: Math.max(...ys) }, { x: Math.min(...xs), y: Math.max(...ys) }]];
+    const xs = q.map((p) => p.x),
+      ys = q.map((p) => p.y);
+    return [
+      [
+        { x: Math.min(...xs), y: Math.min(...ys) },
+        { x: Math.max(...xs), y: Math.min(...ys) },
+        { x: Math.max(...xs), y: Math.max(...ys) },
+        { x: Math.min(...xs), y: Math.max(...ys) },
+      ],
+    ];
   };
   const roomFits = (job: FurnJob, shift: V2): boolean =>
-    !job.room || job.pts.every((p) => { const q = add(job.tf(p), shift); return pip(q, job.room!) || distToPoly(q, job.room!) < 0.02; });
+    !job.room ||
+    job.pts.every((p) => {
+      const q = add(job.tf(p), shift);
+      return pip(q, job.room!) || distToPoly(q, job.room!) < 0.02;
+    });
   /** entschiedene Möbel desselben Raums, auf denen das Möbel bei dieser Verschiebung stünde */
   const hits = (job: FurnJob, shift: V2): FurnJob[] => {
     const now = footprint(job, shift);
@@ -1883,7 +2307,12 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
       if (o === job || o.k !== job.k) continue;
       const oNow = footprint(o, sh);
       const oOld = footprintOld(o);
-      if (now.some((a, x) => oNow.some((b, y) => overlapM2(a, b) > overlapM2(old[x] ?? a, oOld[y] ?? b) + FURN_OVERLAP_M2))) out.push(o);
+      if (
+        now.some((a, x) =>
+          oNow.some((b, y) => overlapM2(a, b) > overlapM2(old[x] ?? a, oOld[y] ?? b) + FURN_OVERLAP_M2),
+        )
+      )
+        out.push(o);
     }
     return out;
   };
@@ -1895,10 +2324,13 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
     const cRoom = job.room ? centroidOf(job.room) : job.c;
     const sIn = Math.sign(dot(sub(cRoom, job.tf(job.c)), inw)) || 1;
     const tries: V2[] = [];
-    for (const o of [0, 0.05, 0.1, 0.2]) for (let sl = 0; sl <= 1.5 + 1e-9; sl += 0.05) for (const sg of sl ? [1, -1] : [1]) tries.push(add(mul(slideDir, sl * sg), mul(inw, o * sIn)));
+    for (const o of [0, 0.05, 0.1, 0.2])
+      for (let sl = 0; sl <= 1.5 + 1e-9; sl += 0.05)
+        for (const sg of sl ? [1, -1] : [1]) tries.push(add(mul(slideDir, sl * sg), mul(inw, o * sIn)));
     return tries.sort((a, b) => len(a) - len(b));
   };
-  const freeShift = (job: FurnJob): V2 | null => triesOf(job).find((t) => roomFits(job, t) && !hits(job, t).length) ?? null;
+  const freeShift = (job: FurnJob): V2 | null =>
+    triesOf(job).find((t) => roomFits(job, t) && !hits(job, t).length) ?? null;
   const ZERO: V2 = { x: 0, y: 0 };
   const sliding: FurnJob[] = [];
   for (const job of jobs) {
@@ -1907,7 +2339,10 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
   }
   for (const job of sliding) {
     const free = freeShift(job);
-    if (free) { decided.set(job, free); continue; }
+    if (free) {
+      decided.set(job, free);
+      continue;
+    }
     // kein freier Platz: Nachbarn an derselben Wand rücken mit (eine Stufe) – das Möbel nimmt den nächsten Platz im Raum,
     // die getroffenen Möbel gleiten ihrerseits zur Seite; gelingt das nicht, bleibt alles wie zuvor
     let done = false;
@@ -1921,21 +2356,46 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
       let ok = true;
       for (const b of blockers) {
         const sh = freeShift(b);
-        if (!sh) { ok = false; break; }
+        if (!sh) {
+          ok = false;
+          break;
+        }
         decided.set(b, sh);
       }
-      if (ok) { done = true; break; }
+      if (ok) {
+        done = true;
+        break;
+      }
       decided.delete(job);
       for (const [b, sh] of before) decided.set(b, sh);
     }
     if (done) continue;
     if (DEBUG) {
-      const worst = job.room ? Math.max(...job.pts.map((q) => { const x = job.tf(q); return pip(x, job.room!) ? 0 : distToPoly(x, job.room!); })) : 0;
-      console.log(`[skewModel] Möbel ${job.e} ${job.fm?.type} entfällt: an seinem Platz ${roomFits(job, ZERO) ? 'im Raum, aber auf einem anderen Möbel' : `ragt ${r3(worst)} m aus dem Raum`}; Bezugswand ${job.fm?.refWallId} gleiten ${job.slideDir ? 'ja' : 'nein (starr mit Raum)'}`);
+      const worst = job.room
+        ? Math.max(
+            ...job.pts.map((q) => {
+              const x = job.tf(q);
+              return pip(x, job.room!) ? 0 : distToPoly(x, job.room!);
+            }),
+          )
+        : 0;
+      console.log(
+        `[skewModel] Möbel ${job.e} ${job.fm?.type} entfällt: an seinem Platz ${roomFits(job, ZERO) ? 'im Raum, aber auf einem anderen Möbel' : `ragt ${r3(worst)} m aus dem Raum`}; Bezugswand ${job.fm?.refWallId} gleiten ${job.slideDir ? 'ja' : 'nein (starr mit Raum)'}`,
+      );
     }
     if (DEBUG) {
       const rf = triesOf(job).filter((t) => roomFits(job, t));
-      console.log(`[skewModel]   Richtung ${job.slideDir ? `${r3(job.slideDir.x)}/${r3(job.slideDir.y)}` : '-'}; Verschiebungen im Raum ${rf.length}${rf[0] ? `, kleinste ${r3(len(rf[0]))} m trifft ${hits(job, rf[0]).map((h) => `${h.fm?.type}${h.slideDir ? '' : ' (starr)'}`).join(', ') || 'nichts'}` : ''}; Mitte alt ${r3(job.c.x)}/${r3(job.c.y)} neu ${r3(job.tf(job.c).x)}/${r3(job.tf(job.c).y)}`);
+      console.log(
+        `[skewModel]   Richtung ${job.slideDir ? `${r3(job.slideDir.x)}/${r3(job.slideDir.y)}` : '-'}; Verschiebungen im Raum ${rf.length}${
+          rf[0]
+            ? `, kleinste ${r3(len(rf[0]))} m trifft ${
+                hits(job, rf[0])
+                  .map((h) => `${h.fm?.type}${h.slideDir ? '' : ' (starr)'}`)
+                  .join(', ') || 'nichts'
+              }`
+            : ''
+        }; Mitte alt ${r3(job.c.x)}/${r3(job.c.y)} neu ${r3(job.tf(job.c).x)}/${r3(job.tf(job.c).y)}`,
+      );
     }
     dropped.push(job.fm ? job.fm.type : job.e);
   }
@@ -1950,7 +2410,8 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
     // (17.11.2026: bisher fehlte die Drehung des Rahmens, das Modell der Stufe 4 trug die Drehung des rechtwinkligen Plans)
     const rotNew = (deg: number): number => {
       const rad = (deg * Math.PI) / 180;
-      const o = toB([0, 0]), x = toB([Math.cos(rad), Math.sin(rad)]);
+      const o = toB([0, 0]),
+        x = toB([Math.cos(rad), Math.sin(rad)]);
       const v = rotV(sub(x, o), th);
       const out = (Math.atan2(v.y, v.x) * 180) / Math.PI;
       return r3(((out % 360) + 360) % 360);
@@ -1965,7 +2426,12 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
       }
       const back = add(add(wn.oldA, mul(wn.dirOld, f.t)), mul(wn.nOld, f.offset));
       const bn = tfin(back);
-      furnOut.push({ ...f, t: r3(dot(sub(bn, wn.a), wn.dirNew)), offset: r3(dot(sub(bn, wn.a), wn.nNew)), rotation: rotNew(f.rotation) });
+      furnOut.push({
+        ...f,
+        t: r3(dot(sub(bn, wn.a), wn.dirNew)),
+        offset: r3(dot(sub(bn, wn.a), wn.nNew)),
+        rotation: rotNew(f.rotation),
+      });
     }
   }
   if (dropped.length) info.push(`Möbel entfallen (passen nicht mehr): ${[...new Set(dropped)].join(', ')}`);
@@ -1975,18 +2441,25 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
     drawing.push(d);
     wallPieces.push({ s: d.s, p: d.p });
   }
-  if (vorsatz.length) info.push(`Vorsatzschale an ${vorsatz.length} Wand${vorsatz.length > 1 ? 'flächen' : 'fläche'} (Keil bis ${VORSATZ_MAX_M} m)`);
+  if (vorsatz.length)
+    info.push(
+      `Vorsatzschale an ${vorsatz.length} Wand${vorsatz.length > 1 ? 'flächen' : 'fläche'} (Keil bis ${VORSATZ_MAX_M} m)`,
+    );
   // Wandkonturen neu: Vereinigung der Wandflächen je Art, Kanten als Linien
   const byStyle = new Map<string, Polygon[]>();
   for (const w of wallPieces) {
     if (w.p.length < 3) continue;
-    byStyle.set(w.s, [...(byStyle.get(w.s) ?? []), { outer: w.p.map((q) => ({ x: Math.round(q.x * 1000), y: Math.round(q.y * 1000) })) }]);
+    byStyle.set(w.s, [
+      ...(byStyle.get(w.s) ?? []),
+      { outer: w.p.map((q) => ({ x: Math.round(q.x * 1000), y: Math.round(q.y * 1000) })) },
+    ]);
   }
   for (const [s, ps] of byStyle) {
     for (const u of clipUnion(ps)) {
       for (const ring of [u.outer, ...(u.holes ?? [])]) {
         const r = cleanRing(ring.map((q) => ({ x: q.x / 1000, y: q.y / 1000 })));
-        for (let i = 0; i < r.length; i++) drawing.push({ s: s as FloorPlanDrawDTO['s'], k: 'line', p: [rp(r[i]!), rp(r[(i + 1) % r.length]!)] });
+        for (let i = 0; i < r.length; i++)
+          drawing.push({ s: s as FloorPlanDrawDTO['s'], k: 'line', p: [rp(r[i]!), rp(r[(i + 1) % r.length]!)] });
       }
     }
   }
@@ -1994,7 +2467,13 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
   // ── Modell im Gebäuderahmen ────────────────────────────────────────────────────────────────────────────────────────
   const mWalls = model.walls.map((w) => {
     const wn = wallNew.get(w.id);
-    return wn ? { ...w, a: [r3(wn.a.x), r3(wn.a.y)] as [number, number], b: [r3(wn.b.x), r3(wn.b.y)] as [number, number] } : { ...w, a: [r3(toB(w.a).x), r3(toB(w.a).y)] as [number, number], b: [r3(toB(w.b).x), r3(toB(w.b).y)] as [number, number] };
+    return wn
+      ? { ...w, a: [r3(wn.a.x), r3(wn.a.y)] as [number, number], b: [r3(wn.b.x), r3(wn.b.y)] as [number, number] }
+      : {
+          ...w,
+          a: [r3(toB(w.a).x), r3(toB(w.a).y)] as [number, number],
+          b: [r3(toB(w.b).x), r3(toB(w.b).y)] as [number, number],
+        };
   });
   const tNew = (wallId: string, c: V2): number => {
     const wn = wallNew.get(wallId);
@@ -2013,7 +2492,8 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
     const wn = wallNew.get(o.wallId);
     if (!wn) return o;
     const edge = (t: number): number => dot(sub(onWall(wn, add(wn.oldA, mul(wn.dirOld, t))), wn.a), wn.dirNew);
-    const lo = edge(o.t - o.width / 2), hi = edge(o.t + o.width / 2);
+    const lo = edge(o.t - o.width / 2),
+      hi = edge(o.t + o.width / 2);
     return { ...o, t: r3((lo + hi) / 2), width: r3(Math.abs(hi - lo)) };
   });
   const mBalconies = model.balconies.map((b) => {
@@ -2028,11 +2508,19 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
   const mRooms = model.rooms.map((r) => {
     const at = toB(r.at);
     const k = g.polys.findIndex((pr) => (pr.kind === 'room' || pr.kind === 'circ') && pip(at, pr.pts));
-    if (k < 0) return { ...r, at: [r3(at.x + F.disp(at, g.sA, g.sB).x), r3(at.y + F.disp(at, g.sA, g.sB).y)] as [number, number] };
+    if (k < 0)
+      return {
+        ...r,
+        at: [r3(at.x + F.disp(at, g.sA, g.sB).x), r3(at.y + F.disp(at, g.sA, g.sB).y)] as [number, number],
+      };
     const pr = g.polys[k]!;
     const now = R(k);
     const pb = g.polyBody[k];
-    const na = pb ? applyBody(F, pb, at) : pip(add(at, F.disp(at, g.sA, g.sB)), now) ? add(at, F.disp(at, g.sA, g.sB)) : centroidOf(now);
+    const na = pb
+      ? applyBody(F, pb, at)
+      : pip(add(at, F.disp(at, g.sA, g.sB)), now)
+        ? add(at, F.disp(at, g.sA, g.sB))
+        : centroidOf(now);
     const dA = Math.abs(signedArea(now)) - Math.abs(signedArea(pr.pts));
     return { ...r, at: [r3(na.x), r3(na.y)] as [number, number], areaM2: r3(r.areaM2 + (pr.kind === 'room' ? dA : 0)) };
   });

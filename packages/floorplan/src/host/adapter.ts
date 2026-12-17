@@ -1412,7 +1412,8 @@ function staffelSkewInput(block: BlockGeometry, project: ProjectSettings): Extra
   if (!r?.bends.length) return null;
   const st = rectifyStaffel(block, r.bends);
   if (!st) return null;
-  const rect: BlockGeometry = { ...r.block, ...st, ...(block.teilung ? { teilung: rectifyTeilung(block.teilung, block, r.bends) } : {}) };
+  const { turnedCores, ...stGeom } = st;
+  const rect: BlockGeometry = { ...r.block, ...stGeom, ...(block.teilung ? { teilung: rectifyTeilung(block.teilung, block, r.bends) } : {}) };
   const a = blockToGenInput(rect, project);
   if (!a.ok) return null;
   const i = a.input;
@@ -1421,7 +1422,9 @@ function staffelSkewInput(block: BlockGeometry, project: ProjectSettings): Extra
   // zurückgedrehte Ecke: Kern an die Fassadeninnenkante wie im Regelgeschoss (Nutzer 12.12.2026)
   const { coreFacadeFlush: flush, ...plain } = i;
   const input = flush && process.env['SKEW_CORE_INNER'] !== '0' && project.skewCoreInner !== false ? { ...plain, coreInnerFlush: true } : i;
-  return { ok: true, parts: [{ ...a, input, skew: r.bends.map((b) => ({ ...b, profile, ...(block.teilung?.user ? { userTeilung: true as const } : {}) })) }], split: false, skewed: true };
+  // Kerne von unten (Nutzer 17.12.2026: Treppen in allen Geschossen exakt gleich): Zurückdrehen als genaue Umkehrung von rectifyStaffel
+  const exact = (i: number) => (block.fixedCoreLayouts?.length ? { coreExact: true as const, turnedCores: turnedCores[i] ?? [] } : {});
+  return { ok: true, parts: [{ ...a, input, skew: r.bends.map((b, bi) => ({ ...b, profile, ...exact(bi), ...(block.teilung?.user ? { userTeilung: true as const } : {}) })) }], split: false, skewed: true };
 }
 
 export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings): { ok: true; parts: (Extract<AdapterResult, { ok: true }> & { skew?: SkewBend[] })[]; split: boolean; skewed?: boolean; /** schiefe Ecke mit Lärmangaben: ohne Grundriss mit skewNoise false erneut rechnen */ quietRetry?: true; /** spitzes Gelenk mit Reserve geplant (skewRoomMinScale); Rückfall ohne Reserve möglich */ reserved?: boolean } | { ok: false; reason_de: string } {
@@ -1429,7 +1432,7 @@ export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings)
   if (block.staffel?.outline) {
     // schiefe Ecke (Nutzer 17.12.2026): wie das Regelgeschoss rechtwinklig planen und zurückdrehen – sonst bekam der Generator ein
     // Vieleck mit schrägen Kanten, fand kein Grundgerüst (A-10, ANCHOR-INCOMPATIBLE) und die Ecke blieb schematisch
-    const sk = project.splitCorners !== 'all' && process.env['STAFFEL_SKEW'] === '1' ? staffelSkewInput(block, project) : null;
+    const sk = project.splitCorners !== 'all' && process.env['STAFFEL_SKEW'] !== '0' ? staffelSkewInput(block, project) : null;
     if (sk) return sk;
     const a = blockToGenInput(block, project);
     return a.ok ? { ok: true, parts: [a], split: false } : a;
