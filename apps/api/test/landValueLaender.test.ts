@@ -46,11 +46,14 @@ describe('Bodenrichtwerte weiterer Länder', () => {
     expect(landValueRegions([8.8075, 53.079])[0]).toBe('HB');
     expect(landValueRegions([11.03, 50.978])).toEqual(['TH']);
     const deps = { fetch: async () => { throw new Error('kein Netz'); }, timeoutMs: 10 };
-    for (const [at, id] of [[[8.27, 49.999], 'boris-rp'], [[9.437, 54.79], 'boris-sh'], [[9.18, 48.78], 'boris-bw'], [[6.99, 49.23], 'boris-sl']] as const) {
+    for (const [at, id] of [[[11.576, 48.137], 'boris-by'], [[9.437, 54.79], 'boris-sh'], [[9.18, 48.78], 'boris-bw'], [[6.99, 49.23], 'boris-sl']] as const) {
       const r = await landValuesAt(deps, [at[0], at[1]]);
       expect(r).toMatchObject({ unavailable: true, series: [], source: { id } });
-      expect(r.source.url).toMatch(/^https:\/\//);
+      expect(r.portal?.url).toMatch(/^https:\/\//);
+      expect(r.viewUrl).toMatch(/bodenrichtwerte-boris\.de/);
     }
+    // Rheinland-Pfalz kommt über BORIS-D (Dienst nicht erreichbar → Fehler, kein Portal-Ersatz)
+    await expect(landValuesAt(deps, [8.27, 49.999])).rejects.toThrow(/BORIS-D/);
     await expect(landValuesAt(deps, [9.735, 52.375])).rejects.toThrow(/Niedersachsen nicht erreichbar/);
   });
 });

@@ -1781,7 +1781,6 @@
  "no noise data – standard assumption",
  "No notices yet.",
  "No official land value service for this state.",
- "No open land value service for this state. Values are available in the official portal:",
  "No other place in the apartment fits this room.",
  "No overall score until the exclusion reasons and open checks are cleared",
  "No parking",
@@ -4039,5 +4038,16 @@
  "Like the building",
  "No grid",
  "Grid of this side",
- "Fine grid"
+ "Fine grid",
+ "No open land value service for this state. Look up the value in the official portal and enter it here:",
+ "BORIS-D at the site",
+ "Land value (€/m²)",
+ "Reference date",
+ "e.g. BORIS-Bayern, zone 123, appraisal",
+ "Enter land value",
+ "Own entry",
+ "Officially queried: {value} €/m² ({date})",
+ "Change value",
+ "Enter a different value (e.g. from an appraisal)",
+ "Could not save the land value."
 ]

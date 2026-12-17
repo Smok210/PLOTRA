@@ -24,7 +24,6 @@
  "Updating…": "Aggiornamento…",
  "Reload": "Ricarica",
  "Not reachable right now: {parts}. Reload later.": "Al momento non raggiungibile: {parts}. Ricarica più tardi.",
- "No open land value service for this state. Values are available in the official portal:": "Per questo Land non esiste un servizio aperto dei valori fondiari di riferimento. I valori sono disponibili nel portale ufficiale:",
  "Reference date {date}": "Data di riferimento {date}",
  "Type of use": "Destinazione d’uso",
  "Development stage": "Stato di sviluppo",
@@ -93,5 +92,16 @@
  "Maps": "Mappe",
  "Loading destinations from OpenStreetMap… the public servers are slow at times.": "Caricamento delle destinazioni da OpenStreetMap… i server pubblici a volte sono lenti.",
  "General practitioner": "Medico di base",
- "Other doctor": "Altro studio medico"
+ "Other doctor": "Altro studio medico",
+ "No open land value service for this state. Look up the value in the official portal and enter it here:": "Nessun servizio aperto dei valori fondiari per questo Land. Consultare il valore nel portale ufficiale e inserirlo qui:",
+ "BORIS-D at the site": "BORIS-D sul lotto",
+ "Land value (€/m²)": "Valore fondiario di riferimento (€/m²)",
+ "Reference date": "Data di riferimento",
+ "e.g. BORIS-Bayern, zone 123, appraisal": "ad es. BORIS-Bayern, zona 123, perizia",
+ "Enter land value": "Inserire valore fondiario",
+ "Own entry": "Inserimento proprio",
+ "Officially queried: {value} €/m² ({date})": "Valore ufficiale: {value} €/m² ({date})",
+ "Change value": "Modifica valore",
+ "Enter a different value (e.g. from an appraisal)": "Inserire un altro valore (ad es. da una perizia)",
+ "Could not save the land value.": "Impossibile salvare il valore fondiario."
 }

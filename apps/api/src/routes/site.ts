@@ -3,6 +3,7 @@
  *
  *   GET  /api/site-analysis/:projectId          → { status: 'ready' | 'running' | 'none', analysis: SiteAnalysis | null }
  *   POST /api/site-analysis/:projectId/refresh  → startet einen neuen Lauf (Ergebnis per Ereignis siteAnalysisUpdated)
+ *   PUT|DELETE /api/site-analysis/:projectId/land-value → eigener Bodenrichtwert { value, stand?, use?, wgfz?, source?, note? }
  *
  * Der GET-Abruf startet einen Lauf, wenn noch kein passendes Ergebnis vorliegt, und wartet höchstens kurz darauf. Gesendet
  * werden an die Dienste nur Koordinaten. `?scenario=<evaluationId>` (optional): die Luftlinien der Erreichbarkeit beziehen sich auf das
@@ -17,7 +18,8 @@ import { HttpError } from '../lib/errors.js';
 import { requireProject } from '../lib/permissions.js';
 import { createLimiter } from '../lib/rateLimit.js';
 import { parkingSiteFor } from '../lib/site/parkingSite.js';
-import { cachedSiteAnalysis, planningStale, RETRY_FAILED_AFTER_MS, siteAnalysisRunning, startSiteAnalysis } from '../lib/site/index.js';
+import { cachedSiteAnalysis, planningStale, RETRY_FAILED_AFTER_MS, setManualLandValue, siteAnalysisRunning, startSiteAnalysis } from '../lib/site/index.js';
+import { parseManualLandValue } from '../lib/site/landValue.js';
 
 /** neue Läufe je Nutzer und Stunde (jeder Lauf fragt rund 20 öffentliche Dienste ab) */
 const REFRESH_PER_HOUR = 30;
@@ -63,6 +65,27 @@ export function siteRouter(ctx: Ctx): Router {
     }
     void startSiteAnalysis(ctx, projectId, true, scenarioOf(req.query.scenario));
     res.json({ status: 'running' });
+  });
+
+  // eigener Bodenrichtwert (Länder ohne offenen Dienst, Gutachten): ersetzt den aktuellen Wert in Analyse, Bericht und Kennwerten
+  r.put('/site-analysis/:projectId/land-value', (req, res) => {
+    const { user } = authOf(req);
+    const projectId = req.params.projectId as string;
+    requireProject(ctx, user.id, projectId, PERMISSIONS.UPDATE_PROJECT);
+    const m = parseManualLandValue(req.body, [user.first_name, user.last_name].filter(Boolean).join(' ') || undefined);
+    if (!m) throw new HttpError(400, 'Land value must be a number between 0 and 200,000 €/m².');
+    setManualLandValue(ctx, projectId, m);
+    ctx.rt.toProject(projectId, 'siteAnalysisUpdated', projectId);
+    res.json({ manual: m, analysis: cachedSiteAnalysis(ctx, projectId, scenarioOf(req.query.scenario)) });
+  });
+
+  r.delete('/site-analysis/:projectId/land-value', (req, res) => {
+    const { user } = authOf(req);
+    const projectId = req.params.projectId as string;
+    requireProject(ctx, user.id, projectId, PERMISSIONS.UPDATE_PROJECT);
+    setManualLandValue(ctx, projectId, null);
+    ctx.rt.toProject(projectId, 'siteAnalysisUpdated', projectId);
+    res.json({ analysis: cachedSiteAnalysis(ctx, projectId, scenarioOf(req.query.scenario)) });
   });
 
   // Stellplatzregel am Standort: Satzung der Gemeinde bzw. Landesrecht, Haltestellen mit Takt und der daraus abgeleitete Vorschlag

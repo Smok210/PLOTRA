@@ -24,7 +24,6 @@
  "Updating…": "Wordt bijgewerkt…",
  "Reload": "Opnieuw laden",
  "Not reachable right now: {parts}. Reload later.": "Nu niet bereikbaar: {parts}. Laad later opnieuw.",
- "No open land value service for this state. Values are available in the official portal:": "Voor deze deelstaat is er geen open dienst voor grondwaarden. De waarden staan in het officiële portaal:",
  "Reference date {date}": "Peildatum {date}",
  "Type of use": "Soort gebruik",
  "Development stage": "Ontwikkelingsfase",
@@ -93,5 +92,16 @@
  "Maps": "Kaarten",
  "Loading destinations from OpenStreetMap… the public servers are slow at times.": "Bestemmingen uit OpenStreetMap worden geladen… de openbare servers zijn soms traag.",
  "General practitioner": "Huisarts",
- "Other doctor": "Andere artsenpraktijk"
+ "Other doctor": "Andere artsenpraktijk",
+ "No open land value service for this state. Look up the value in the official portal and enter it here:": "Geen open dienst voor grondwaarden in deze deelstaat. Zoek de waarde op in het officiële portaal en voer deze hier in:",
+ "BORIS-D at the site": "BORIS-D bij het perceel",
+ "Land value (€/m²)": "Grondwaarde (€/m²)",
+ "Reference date": "Peildatum",
+ "e.g. BORIS-Bayern, zone 123, appraisal": "bijv. BORIS-Bayern, zone 123, taxatie",
+ "Enter land value": "Grondwaarde invoeren",
+ "Own entry": "Eigen invoer",
+ "Officially queried: {value} €/m² ({date})": "Officieel opgevraagd: {value} €/m² ({date})",
+ "Change value": "Waarde wijzigen",
+ "Enter a different value (e.g. from an appraisal)": "Andere waarde invoeren (bijv. uit een taxatie)",
+ "Could not save the land value.": "De grondwaarde kon niet worden opgeslagen."
 }

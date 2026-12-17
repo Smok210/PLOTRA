@@ -1357,7 +1357,8 @@
                     <section class="blk">
                       <h3>{t('Land value')}</h3>
                       {#if site.landValues?.current}
-                        <p class="hint small">{[site.landValues.current.use, site.landValues.current.development, site.landValues.current.wgfz ? `WGFZ ${site.landValues.current.wgfz}` : '', t('Reference date {date}', { date: site.landValues.current.stand })].filter(Boolean).join(' · ')}</p>
+                        <p class="hint small">{[site.landValues.current.use, site.landValues.current.development, site.landValues.current.wgfz ? `WGFZ ${site.landValues.current.wgfz}` : '', site.landValues.current.stand ? t('Reference date {date}', { date: site.landValues.current.stand }) : ''].filter(Boolean).join(' · ')}</p>
+                        {#if site.landValues.manual}<p class="hint small">{[t('Own entry'), site.landValues.manual.source].filter(Boolean).join(': ')}</p>{/if}
                         {#if siteSpark}
                           <svg viewBox="0 0 {siteSpark.W} {siteSpark.H}" width="100%" height={siteSpark.H} role="img" aria-label={t('Land value history')}>
                             <path d={siteSpark.path} fill="none" stroke="var(--v-500)" stroke-width="2" />

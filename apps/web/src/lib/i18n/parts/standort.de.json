@@ -24,7 +24,6 @@
  "Updating…": "Wird aktualisiert …",
  "Reload": "Neu laden",
  "Not reachable right now: {parts}. Reload later.": "Gerade nicht erreichbar: {parts}. Später neu laden.",
- "No open land value service for this state. Values are available in the official portal:": "Für dieses Land gibt es keinen offenen Bodenrichtwertdienst. Die Werte stehen im amtlichen Portal:",
  "Reference date {date}": "Stichtag {date}",
  "Type of use": "Art der Nutzung",
  "Development stage": "Entwicklungszustand",
@@ -93,5 +92,16 @@
  "Maps": "Karten",
  "Loading destinations from OpenStreetMap… the public servers are slow at times.": "Ziele aus OpenStreetMap werden geladen … die öffentlichen Server sind zeitweise langsam.",
  "General practitioner": "Hausarzt",
- "Other doctor": "Weitere Arztpraxis"
+ "Other doctor": "Weitere Arztpraxis",
+ "No open land value service for this state. Look up the value in the official portal and enter it here:": "Für dieses Land gibt es keinen offenen Bodenrichtwertdienst. Den Wert im amtlichen Portal nachsehen und hier eintragen:",
+ "BORIS-D at the site": "BORIS-D am Grundstück",
+ "Land value (€/m²)": "Bodenrichtwert (€/m²)",
+ "Reference date": "Stichtag",
+ "e.g. BORIS-Bayern, zone 123, appraisal": "z. B. BORIS-Bayern, Zone 123, Gutachten",
+ "Enter land value": "Bodenrichtwert eintragen",
+ "Own entry": "Eigene Eingabe",
+ "Officially queried: {value} €/m² ({date})": "Amtlich abgefragt: {value} €/m² ({date})",
+ "Change value": "Wert ändern",
+ "Enter a different value (e.g. from an appraisal)": "Anderen Wert eintragen (z. B. aus einem Gutachten)",
+ "Could not save the land value.": "Der Bodenrichtwert konnte nicht gespeichert werden."
 }

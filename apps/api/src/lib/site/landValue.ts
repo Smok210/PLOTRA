@@ -5,11 +5,11 @@
 // - Berlin: brw<Jahr> (2018–2026), application/json.
 // - NRW: BORIS-NRW wms_nw_brw (nur aktueller Stand), text/xml.
 import { datasetYear, YEAR_SOURCES } from '../datasetYears.js';
-import type { LandValue, LandValues, LonLat, SiteDeps, SiteSource } from './types.js';
+import type { LandValue, LandValues, LonLat, ManualLandValue, SiteDeps, SiteSource } from './types.js';
 import { statesNear, type StateCode } from '../germanStates.js';
 import { featureInfoUrl, getFeatureInfo, parseGml, type InfoFeature } from './featureInfo.js';
 
-type Region = 'SN' | 'BE' | 'NW' | 'NI' | 'HB' | 'HH' | 'HE' | 'BB' | 'TH' | 'MV' | 'ST';
+type Region = 'SN' | 'BE' | 'NW' | 'NI' | 'HB' | 'HH' | 'HE' | 'BB' | 'TH' | 'MV' | 'ST' | 'RP';
 
 const DLBY = 'Datenlizenz Deutschland – Namensnennung 2.0';
 const SOURCES: Record<Region, SiteSource> = {
@@ -23,21 +23,24 @@ const SOURCES: Record<Region, SiteSource> = {
   BB: { id: 'boris-bb', name: 'BORIS Brandenburg', attribution: '© Gutachterausschüsse Brandenburg, LGB', license: DLBY, url: 'https://www.boris-brandenburg.de' },
   TH: { id: 'boris-th', name: 'BORIS Thüringen', attribution: '© GDI-Th, Gutachterausschüsse Thüringen', license: 'CC BY 4.0', url: 'https://www.geoportal-th.de/de-de/Bodenrichtwerte' },
   MV: { id: 'boris-mv', name: 'Bodenrichtwerte Mecklenburg-Vorpommern', attribution: '© Gutachterausschüsse Mecklenburg-Vorpommern, LAiV', license: 'CC BY 4.0', url: 'https://www.geoportal-mv.de/bodenrichtwerte' },
+  RP: { id: 'boris-d-rp', name: 'BORIS-D (Rheinland-Pfalz)', attribution: `© Daten der Gutachterausschüsse für Grundstückswerte ${new Date().getFullYear()}, www.bodenrichtwerte-boris.de`, license: DLBY, url: 'https://www.bodenrichtwerte-boris.de' },
   ST: { id: 'boris-st', name: 'Bodenrichtwerte Sachsen-Anhalt', attribution: '© Gutachterausschuss für Grundstückswerte Sachsen-Anhalt, LVermGeo', license: DLBY, url: 'https://www.lvermgeo.sachsen-anhalt.de/de/bodenrichtwerte.html' },
 };
 
 /**
- * Länder ohne nutzbaren Dienst (Recherche 17.12.2026, Dok. 128 §C1): Saarland verbietet das Einbinden, SH/BW/BY bieten nur
- * Auskunftsportale (BY gebührenpflichtig), Rheinland-Pfalz liefert im offenen Basisdienst keine Werte in GetFeatureInfo.
- * Hier steht nur der Link aufs amtliche Portal.
+ * Länder ohne nutzbaren Dienst (Recherche 17.12.2026, Dok. 128 §C1): Saarland nur mit Vertrag beim LVGL, SH/BW/BY nur
+ * Auskunftsportale (BY gebührenpflichtig). Auch BORIS-D lässt diese vier „auf Grund rechtlicher Rahmenbedingungen“ im WMS aus.
+ * Hier stehen das Landesportal und BORIS-D am Punkt zum Nachsehen; den Wert trägt man im Projekt selbst ein.
  */
 const PORTALS: Partial<Record<StateCode, SiteSource>> = {
-  RP: { id: 'boris-rp', name: 'BORIS Rheinland-Pfalz', attribution: 'Gutachterausschüsse Rheinland-Pfalz', license: '', url: 'https://www.geoportal.rlp.de/map?WMC=boris' },
-  SL: { id: 'boris-sl', name: 'BORIS Saarland', attribution: 'Gutachterausschüsse Saarland', license: '', url: 'https://geoportal.saarland.de/boris' },
-  SH: { id: 'boris-sh', name: 'VBORIS Schleswig-Holstein', attribution: 'Gutachterausschüsse Schleswig-Holstein', license: '', url: 'https://danord.gdi-sh.de/viewer/resources/apps/VBORIS' },
-  BW: { id: 'boris-bw', name: 'BORIS-BW', attribution: 'Gutachterausschüsse Baden-Württemberg', license: '', url: 'https://www.gutachterausschuesse-bw.de/borisbw' },
-  BY: { id: 'boris-by', name: 'BORIS-Bayern', attribution: 'Gutachterausschüsse Bayern', license: 'gebührenpflichtig', url: 'https://www.boris-bayern.de' },
+  SL: { id: 'boris-sl', name: 'Geoportal Saarland – Bodenrichtwerte', attribution: 'Gutachterausschüsse Saarland', license: '', url: 'https://geoportal.saarland.de/article/Bodenrichtwerte' },
+  SH: { id: 'boris-sh', name: 'VBORIS Schleswig-Holstein', attribution: 'Gutachterausschüsse Schleswig-Holstein', license: '', url: 'https://danord.gdi-sh.de/viewer/resources/apps/VBORIS/index.html?lang=de' },
+  BW: { id: 'boris-bw', name: 'BORIS-BW', attribution: 'Gutachterausschüsse Baden-Württemberg', license: '', url: 'https://www.gutachterausschuesse-bw.de/borisbw/' },
+  BY: { id: 'boris-by', name: 'BORIS-Bayern', attribution: 'Gutachterausschüsse Bayern', license: 'gebührenpflichtig', url: 'https://www.boris-bayern.de/' },
 };
+
+/** BORIS-D (map.apps) am Punkt öffnen: center=Länge,Breite,EPSG-Code */
+export const borisDViewUrl = (at: LonLat) => `https://www.bodenrichtwerte-boris.de/boris-d/?lang=de&center=${at[0].toFixed(6)},${at[1].toFixed(6)},4326&lod=16`;
 
 /** grobe Rechtecke wie im Kartenkatalog (das Rechteck ist nur ein Vorfilter, der Dienst entscheidet) */
 const BOUNDS: Record<'SN' | 'BE' | 'NW', [number, number, number, number]> = {
@@ -398,6 +401,29 @@ async function hhSeries(deps: SiteDeps, at: LonLat): Promise<Found> {
   return { current, series: years.map((y) => ({ year: y, value: byYear.get(y)!.value })) };
 }
 
+/** BORIS-D (BRM 3.0.1, ArcGIS-WMS text/xml): Feldnamen wie im AdV-Modell, nur anders geschrieben */
+export function landValueFromBorisD(f: InfoFeature): LandValue | null {
+  const p = f.properties;
+  if (!p.Bodenrichtwert) return null;
+  const map: Record<string, string | undefined> = {
+    bodenrichtwert: p.Bodenrichtwert,
+    stichtag: p.Stichtag,
+    entwicklungszustand: p.Entwicklungszustand,
+    beitragsrechtlicherZustand: p.beitragsrechtlicherZustand,
+    wertrelevanteGeschossflaechenzahl: p.wertrelevanteGeschossflaechenzahl || p.Geschossflaechenzahl,
+    bodenrichtwertNummer: p.BodenrichtwertNummer,
+    bodenrichtwertzoneName: p.bodenrichtwertzoneName || p.ortsteilName,
+  };
+  const props = Object.fromEntries(Object.entries(map).filter(([, v]) => v !== undefined && v !== '')) as Record<string, string>;
+  return landValueFromAdv({ layer: f.layer, properties: props }, clean(p.Gutachterausschussname));
+}
+
+const BORIS_D_LAYERS = ['brw_wohnbauflaeche', 'brw_gemischte_bauweise', 'brw_gewerbliche_bauweise', 'brw_sonderbauflaeche', 'brw_sonstige_flaechen'];
+async function borisD(deps: SiteDeps, at: LonLat): Promise<Found> {
+  const res = await getFeatureInfo(deps, { base: 'https://www.wms.nrw.de/boris/wms_de_bodenrichtwerte', layers: BORIS_D_LAYERS, at, format: 'text/xml', halfM: 1, featureCount: 10 });
+  return res ? { current: pick(res.map(landValueFromBorisD)) } : undefined;
+}
+
 const STATE_FETCH: Partial<Record<Region, (deps: SiteDeps, at: LonLat) => Promise<Found>>> = {
   NI: (d, a) => niLike(d, a, 'https://opendata.lgln.niedersachsen.de/doorman/noauth/boris_wms'),
   HB: (d, a) => niLike(d, a, 'https://opendata.lgln.niedersachsen.de/doorman/noauth/borishb_wms'),
@@ -407,6 +433,7 @@ const STATE_FETCH: Partial<Record<Region, (deps: SiteDeps, at: LonLat) => Promis
   TH: thCurrent,
   MV: mvCurrent,
   HH: hhSeries,
+  RP: borisD,
 };
 
 /** mittlere jährliche Änderung zwischen erstem und letztem Wert der Reihe */
@@ -424,7 +451,7 @@ export async function landValuesAt(deps: SiteDeps, at: LonLat): Promise<LandValu
   if (!region) {
     const st = statesNear(at, 300).state;
     const portal = st ? PORTALS[st] : undefined;
-    return { series: [], source: portal ?? SOURCES.SN, unavailable: true };
+    return { series: [], source: portal ?? SOURCES.SN, unavailable: true, ...(portal?.url ? { portal: { name: portal.name, url: portal.url } } : {}), viewUrl: borisDViewUrl(at) };
   }
   if (region === 'NW') {
     const v = await nwCurrent(deps, at);
@@ -455,5 +482,50 @@ export async function landValuesAt(deps: SiteDeps, at: LonLat): Promise<LandValu
     series,
     ...(changePerYear(series) !== undefined ? { changePa: changePerYear(series) } : {}),
     source: { ...SOURCES[region], ...(current ? { stand: current.stand } : {}) },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Eigene Eingabe im Projekt: ersetzt den aktuellen Wert, der abgefragte bleibt als `official` erhalten.
+
+/** prüft und säubert eine Eingabe; null bei ungültigem Wert */
+export function parseManualLandValue(body: unknown, by?: string): ManualLandValue | null {
+  const b = (body ?? {}) as Record<string, unknown>;
+  const value = typeof b.value === 'number' ? b.value : Number(String(b.value ?? '').replace(/\s/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
+  if (!Number.isFinite(value) || value <= 0 || value > 200_000) return null;
+  const str = (k: string, max = 200) => (typeof b[k] === 'string' && (b[k] as string).trim() ? (b[k] as string).trim().slice(0, max) : undefined);
+  const stand = str('stand', 20);
+  return {
+    value: Math.round(value * 100) / 100,
+    ...(stand ? { stand } : {}),
+    ...(str('use') ? { use: str('use') } : {}),
+    ...(str('wgfz', 20) ? { wgfz: str('wgfz', 20) } : {}),
+    ...(str('source') ? { source: str('source') } : {}),
+    ...(str('note', 1000) ? { note: str('note', 1000) } : {}),
+    ...(by ? { enteredBy: by } : {}),
+    enteredAt: new Date().toISOString(),
+  };
+}
+
+export function applyManualLandValue(lv: LandValues | undefined, m: ManualLandValue | null): LandValues | undefined {
+  if (!m) return lv;
+  const year = Number(/(\d{4})/.exec(m.stand ?? '')?.[1] ?? new Date(m.enteredAt).getFullYear());
+  const current: LandValue = {
+    value: m.value,
+    year,
+    stand: m.stand ?? '',
+    ...(m.use ? { use: m.use } : {}),
+    ...(m.wgfz ? { wgfz: m.wgfz } : {}),
+  };
+  const base = lv ?? { series: [], source: SOURCES.SN };
+  const official = base.manual ? base.official : base.current;
+  return {
+    ...base,
+    current,
+    manual: m,
+    ...(official ? { official } : {}),
+    unavailable: false,
+    series: base.series.length ? base.series : [{ year, value: m.value }],
+    source: { id: 'manual', name: 'Eigene Eingabe im Projekt', attribution: m.source ?? 'Angabe im Projekt', license: '', ...(m.stand ? { stand: m.stand } : {}) },
   };
 }

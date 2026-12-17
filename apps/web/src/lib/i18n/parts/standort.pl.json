@@ -24,7 +24,6 @@
  "Updating…": "Aktualizowanie…",
  "Reload": "Wczytaj ponownie",
  "Not reachable right now: {parts}. Reload later.": "Obecnie niedostępne: {parts}. Wczytaj ponownie później.",
- "No open land value service for this state. Values are available in the official portal:": "Dla tego kraju związkowego nie ma otwartej usługi wartości gruntów. Wartości są dostępne w oficjalnym portalu:",
  "Reference date {date}": "Data referencyjna {date}",
  "Type of use": "Rodzaj użytkowania",
  "Development stage": "Stan rozwoju",
@@ -93,5 +92,16 @@
  "Maps": "Mapy",
  "Loading destinations from OpenStreetMap… the public servers are slow at times.": "Wczytywanie celów z OpenStreetMap… publiczne serwery bywają wolne.",
  "General practitioner": "Lekarz rodzinny",
- "Other doctor": "Inny gabinet lekarski"
+ "Other doctor": "Inny gabinet lekarski",
+ "No open land value service for this state. Look up the value in the official portal and enter it here:": "Brak otwartej usługi wartości gruntów dla tego kraju związkowego. Sprawdź wartość w oficjalnym portalu i wpisz ją tutaj:",
+ "BORIS-D at the site": "BORIS-D przy działce",
+ "Land value (€/m²)": "Wartość gruntu (€/m²)",
+ "Reference date": "Data odniesienia",
+ "e.g. BORIS-Bayern, zone 123, appraisal": "np. BORIS-Bayern, strefa 123, operat",
+ "Enter land value": "Wpisz wartość gruntu",
+ "Own entry": "Własny wpis",
+ "Officially queried: {value} €/m² ({date})": "Wartość urzędowa: {value} €/m² ({date})",
+ "Change value": "Zmień wartość",
+ "Enter a different value (e.g. from an appraisal)": "Wpisz inną wartość (np. z operatu)",
+ "Could not save the land value.": "Nie udało się zapisać wartości gruntu."
 }

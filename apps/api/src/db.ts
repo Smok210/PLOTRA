@@ -851,6 +851,8 @@ function migrate(db: DB) {
   migratePlanTypes(db);
   // Isometrie der geplanten Gebäude für die Projektübersicht (relativer Pfad unter filesDir)
   if (!cols('projects').has('iso_image')) db.exec('ALTER TABLE projects ADD COLUMN iso_image TEXT');
+  // eigener Bodenrichtwert (Länder ohne offenen Dienst oder abweichende Auskunft, Dok. 128 §C1): JSON, NULL = keiner
+  if (!cols('projects').has('land_value_manual')) db.exec('ALTER TABLE projects ADD COLUMN land_value_manual TEXT');
   // Arbeitsmodi (Dok. 61): Modus am Projekt (NULL = Modus des Erstellers)
   if (!cols('projects').has('mode')) db.exec("ALTER TABLE projects ADD COLUMN mode TEXT CHECK (mode IS NULL OR mode IN ('development','design','urban','review'))");
   // Arbeitsmodus „Prüfung“ (Dok. 75 §4.5): die Prüfregel der Spalte kennt ältere Datenbanken nur mit drei Modi. SQLite kann eine
