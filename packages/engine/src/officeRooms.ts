@@ -232,7 +232,39 @@ function carveWideCorridors(rooms: OfficeRoom[], doors: OfficeDoor[]): void {
       const grown = polygonClipping.union(parts[0]!, ...parts.slice(1));
       const wideP = polygonClipping.intersection([ringOf(c.ring)], grown).filter((pg) => pg.length === 1 && Math.abs(area(vOf(pg[0]!))) >= 6);
       if (!wideP.length) continue;
-      const rest = polygonClipping.difference([ringOf(c.ring)], ...wideP.map((pg) => [pg[0]!] as PC)).filter((pg) => Math.abs(area(vOf(pg[0]!))) > 0.5);
+      let rest = polygonClipping.difference([ringOf(c.ring)], ...wideP.map((pg) => [pg[0]!] as PC)).filter((pg) => Math.abs(area(vOf(pg[0]!))) > 0.05);
+      // Zwickel unter 3 m² neben dem Keil gehören zur Kommunikationszone
+      rest.sort((x, y) => Math.abs(area(vOf(y[0]!))) - Math.abs(area(vOf(x[0]!))));
+      if (rest.length > 1 && rest.slice(1).every((pg) => Math.abs(area(vOf(pg[0]!))) < 3)) {
+        const merged = polygonClipping.union(...([...wideP, ...rest.slice(1)].map((pg) => [pg[0]!] as PC) as [PC, ...PC[]]));
+        if (merged.length !== wideP.length || merged.some((pg) => pg.length > 1)) continue;
+        wideP.splice(0, wideP.length, ...merged);
+        rest = rest.slice(0, 1);
+      }
+      // bleibt vom Flur nur ein Zwickel, wird der ganze Keil Kommunikationszone – Zugang über eine offene Tür zum Nachbarflur
+      if (rest.reduce((t, pg) => t + Math.abs(area(vOf(pg[0]!))), 0) < 3) {
+        let best: OfficeDoor | null = null, bl = 1.0;
+        for (const o of rooms) {
+          if (o === c || o.kind !== 'corridor') continue;
+          for (let k = 0; k < c.ring.length; k++) {
+            const a = c.ring[k]!, b = c.ring[(k + 1) % c.ring.length]!, e = sub(b, a), l = len(e);
+            if (l <= bl) continue;
+            const u = mul(e, 1 / l);
+            // gemeinsamer Abschnitt mit dem Nachbarflur: Punkte der Kante, die auf dessen Rand liegen
+            const ts = Array.from({ length: 21 }, (_, j) => j / 20).filter((t) => onRing(add(a, mul(e, t)), o.ring));
+            if (ts.length < 2) continue;
+            const t0 = ts[0]!, t1 = ts[ts.length - 1]!, sl = (t1 - t0) * l;
+            if (sl <= bl) continue;
+            const m = add(a, mul(e, (t0 + t1) / 2)), nn = { x: -u.y, y: u.x };
+            const into = pointInRing(add(m, mul(nn, 0.5)), c.ring) ? add(m, mul(nn, 0.5)) : sub(m, mul(nn, 0.5));
+            best = { at: m, dir: u, width: Math.min(sl - 0.2, DOOR_W), into, kind: 'innen' }; bl = sl;
+          }
+        }
+        if (!best) continue;
+        c.kind = 'kombi'; c.name = 'Kommunikation'; c.openFlow = true; c.window = true;
+        doors.push(best);
+        continue;
+      }
       // der Flur bleibt ein Raum, und jede seiner Türen bleibt am Flur
       if (rest.length !== 1 || rest[0]!.length > 1) continue;
       const restR = vOf(rest[0]![0]!);
@@ -273,7 +305,8 @@ function midFurnish(ring: readonly V[], furniture: OfficeFurniture[], solids: re
   const sd = (p: V, a: V, b: V) => { const e = sub(b, a), L2 = dot(e, e); const t = L2 < 1e-9 ? 0 : Math.max(0, Math.min(1, dot(sub(p, a), e) / L2)); return len(sub(p, add(a, mul(e, t)))); };
   const corners = (at: V, w: number, d: number) => [-1, 1].flatMap((i) => [-1, 1].map((j) => add(at, add(mul(ex, (i * w) / 2), mul(ey, (j * d) / 2)))));
   const box = (f: { at: V; w: number; d: number; rotation: number }) => { const a = (f.rotation * Math.PI) / 180, u = { x: Math.cos(a), y: Math.sin(a) }, v = { x: -u.y, y: u.x }; return [-1, 1].flatMap((i) => [-1, 1].map((j) => add(f.at, add(mul(u, (i * f.w) / 2), mul(v, (j * f.d) / 2))))); };
-  const CLR = 1.0;
+  // Weg zu Fassade und Kern 1,0 m; zu anderen Möbeln (Stühle eingeschlossen) 0,8 m – dichter, wie in den Referenzen
+  const CLR = 1.0, CLR_F = 0.8;
   const far = (at: V, w: number, d: number) => {
     if (near && len(sub(at, near.at)) > near.r) return false;
     const cs = corners(at, w, d);
@@ -284,10 +317,10 @@ function midFurnish(ring: readonly V[], furniture: OfficeFurniture[], solids: re
     for (const f of furniture) {
       const fb = box(f);
       const r0 = Math.hypot(w, d) / 2, r1 = Math.hypot(f.w, f.d) / 2;
-      if (len(sub(f.at, at)) > r0 + r1 + CLR) continue;
+      if (len(sub(f.at, at)) > r0 + r1 + CLR_F) continue;
       // Abstand über die Ecken beider Rechtecke (grob, Rechtecke achsnah)
       const gap = Math.min(...pts.map((p) => Math.min(...fb.map((q, i) => sd(p, q, fb[(i + 1) % 4]!)))), ...fb.map((p) => Math.min(...cs.map((q, i) => sd(p, q, cs[[1, 3, 0, 2][i]!]!)))));
-      if (gap < CLR || pointInRing(f.at, cs as V[])) return false;
+      if (gap < CLR_F || pointInRing(f.at, cs as V[])) return false;
     }
     return true;
   };
@@ -295,8 +328,8 @@ function midFurnish(ring: readonly V[], furniture: OfficeFurniture[], solids: re
   const us = ring.map((p) => dot(sub(p, c0), ex)), vs = ring.map((p) => dot(sub(p, c0), ey));
   const kinds: [FurnitureGroupKind, number, number][] = [['lounge', 2.4, 2.4], ['meeting', 2.4, 2.4], ['treff', 1.9, 1.9]];
   let t = 0;
-  for (let v = Math.min(...vs); v <= Math.max(...vs); v += 0.45)
-    for (let u = Math.min(...us); u <= Math.max(...us); u += 0.45) {
+  for (let v = Math.min(...vs); v <= Math.max(...vs); v += 0.3)
+    for (let u = Math.min(...us); u <= Math.max(...us); u += 0.3) {
       const at = add(c0, add(mul(ex, u), mul(ey, v)));
       // die nächste Gruppe im Wechsel, sonst eine kleinere, die hier passt (Keile an spitzen Ecken)
       const kk = [0, 1, 2].map((o) => kinds[(t + o) % kinds.length]!).find(([, w0, d0]) => far(at, w0, d0));
@@ -942,7 +975,8 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
         // nach der letzten Gruppe bis zur Stirn
         const last = centres[centres.length - 1];
         if (last !== undefined && f.L - (last + occ) >= 2.6) gaps.push((last + occ + f.L) / 2);
-        for (const [gi, um] of gaps.entries()) {
+        // flache Zone ohne Bänke: keine Regale quer zwischen den Tischen (Prüfung 17.12.2026: Regale lagen auf den Tischen)
+        if (perSide) for (const [gi, um] of gaps.entries()) {
           const free = centres.reduce((m, uc) => Math.min(m, Math.abs(uc - um) - occ), Infinity);
           if (free < 1.1 || taken(um)) continue;
           const span = vTop - 0.6;
@@ -2465,6 +2499,7 @@ export function officeBlockLayouts(meshDatas: readonly MeshLike[], floor: number
       const c = outline.get(bi);
       if (!c || c.length < 3) continue;
       o.zones = o.zones.flatMap((z) => { const q = clipToOutline(z.quad, c); return q ? [{ ...z, quad: q }] : []; });
+      o.zones = widenShallowWork(o.zones);
     }
   // Flügel nach Himmelsrichtung vom Mittelpunkt des ganzen Geschosses (nicht des Abschnitts – ein Ring besteht aus zwei Hälften)
   const centre = zonesCentre([...per.values()].flatMap((o) => o.zones.filter((z) => z.kind === 'Work')));
@@ -3084,6 +3119,38 @@ function openFoyer(rooms: OfficeRoom[], furniture: OfficeFurniture[], r0: Office
  * Zone (konvexes Viereck) auf einen Geschossumriss beschneiden: Schnitt des Umrisses mit der Zone. Ergebnis wieder ein Viereck (Rechteck-
  * zone im Rechteckumriss) – sonst das kleinste Viereck aus den Ecken des Schnitts längs der Zonenrichtung; null, wenn kaum etwas bleibt.
  */
+/**
+ * Staffelgeschoss (Nutzer 17.12.2026: „Mittelzone versperrt den Weg zu den Randzonen“): rückt die Fassade zurück, bleibt die
+ * Fassadenzone unter 3,20 m – Tisch, Bewegungsfläche und Weg passen nicht hinein. Die Mittelzone gibt dann je Seite eine halbe Achse ab;
+ * der Kern bleibt, wie er ist (alle Geschosse gleich), nur die Nebenräume der Mittelzone werden flacher.
+ */
+function widenShallowWork<Z extends { quad: V[]; kind: string }>(zones: Z[]): Z[] {
+  const M = 0.675, out = zones.map((z) => ({ ...z, quad: z.quad.map((p) => ({ ...p })) }));
+  for (const mz of out) {
+    if (mz.kind !== 'Middle' || mz.quad.length !== 4) continue;
+    const q0 = mz.quad.map((p) => ({ ...p }));
+    for (let k = 0; k < 4; k++) {
+      const a = q0[k]!, b = q0[(k + 1) % 4]!, e = sub(b, a), L = len(e);
+      if (L < 3) continue;
+      const u = mul(e, 1 / L), inn = { x: -u.y, y: u.x };
+      const c = q0.reduce((s0, p) => add(s0, mul(p, 0.25)), { x: 0, y: 0 });
+      const n = dot(sub(c, a), inn) > 0 ? inn : mul(inn, -1);
+      const depthM = Math.max(...q0.map((p) => dot(sub(p, a), n)));
+      if (depthM - 2 * M < 3.5) continue;
+      const onLine = (p: V) => Math.abs(dot(sub(p, a), n)) < 0.05;
+      for (const wz of out) {
+        if (wz === mz || wz.kind !== 'Work' || wz.quad.length !== 4 || wz.quad.filter(onLine).length !== 2) continue;
+        const ov = Math.min(L, Math.max(...wz.quad.filter(onLine).map((p) => dot(sub(p, a), u)))) - Math.max(0, Math.min(...wz.quad.filter(onLine).map((p) => dot(sub(p, a), u))));
+        const depthW = Math.max(...wz.quad.map((p) => -dot(sub(p, a), n)));
+        if (ov < 2 || depthW >= 3.2) continue;
+        for (const q of [wz.quad, mz.quad]) for (let i = 0; i < 4; i++) if (onLine(q[i]!)) q[i] = add(q[i]!, mul(n, M));
+        break;
+      }
+    }
+  }
+  return out;
+}
+
 export function clipToOutline(quad: readonly V[], outline: readonly V[]): V[] | null {
   const zq = ccw([...quad]);
   const c = clipPolygon(ccw([...outline]), zq);
