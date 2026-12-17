@@ -99,6 +99,12 @@
   /** live opacity while dragging an upload's slider (committed on change) */
   let refOpacity = $state<Record<string, number>>({});
 
+  /* ---------- Vorschaubilder (17.12.2026): Kartenbild am Projektort; transparente Fachkarten auf entsättigter Grundkarte ---------- */
+  const thumbs = $derived(layers?.thumbs ?? {});
+  /** ruhige Grundkarte im selben Ausschnitt (Server: TopPlusOpen, `_backdrop`), sonst eine Grundkarte aus der Liste */
+  const backdrop = $derived(thumbs._backdrop ?? rows.filter((r) => r.group === 'base').map((r) => thumbs[r.key]).find(Boolean));
+  const thumbOf = (r: Row): string | undefined => thumbs[r.key] ?? (r.imp?.type === 'live' ? r.imp.previewUrl : undefined);
+
   const isOn = (r: Row) => !!r.imp && !!layers?.getState(r.imp.projectLayerId).visible;
 
   /* ---------- auf-/zuklappen (je Thema gemerkt; Themen mit aktiven Karten starten offen) ---------- */
@@ -266,6 +272,9 @@
               onRefresh={canEdit && r.imp && r.imp.type !== 'live' ? () => void layers.refreshLayer(r.imp!).catch(() => notify.error(t('Failed to load layer image “{name}”.', { name: r.name }))) : undefined}
               onRemove={canEdit && r.imp ? () => void layers.removeLayer(r.imp!) : undefined}
               removeLabel={t('Remove from project')}
+              thumb={thumbOf(r)}
+              thumbBackdrop={r.group === 'base' ? undefined : backdrop}
+              thumbIcon={GROUP_META[g].icon}
               legend={legendOf(r)}
               legendOpen={!!legendOpen[r.key]}
               onToggleLegend={() => toggleLegend(r.key)}

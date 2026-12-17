@@ -5296,5 +5296,7 @@ const dict: Record<string, string> = {
   "Rail lines, wide waters, motorways": "Linee ferroviarie, acque larghe, autostrade",
   "Fan out": "Ventaglio",
   "Fetching the 3D model of the surroundings, this can take a moment": "Caricamento del modello 3D dei dintorni, può richiedere un momento",
+  "Preview: site and surroundings": "Anteprima: lotto e dintorni",
+  "Preview: 400 m around the site": "Anteprima: 400 m intorno al lotto",
 };
 export default dict;
