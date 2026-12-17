@@ -6,7 +6,6 @@
   import NumberStepper from '../../components/ui/NumberStepper.svelte';
   import Slider from '../../components/ui/Slider.svelte';
   import Toggle from '../../components/ui/Toggle.svelte';
-  import Icon from '../../components/ui/Icon.svelte';
   import { tooltip } from '../../lib/actions/tooltip';
   import { getWorkspace } from '../../lib/workspace/context';
   import { t } from '../../lib/i18n/index.svelte';
@@ -38,8 +37,6 @@
   const auskragung = $derived(find('auskragung'));
   const drehung = $derived(find('drehung'));
   const result = $derived(ops.length ? stackParts(building as any) : null);
-  const changed = $derived(!!result?.parts.some((p) => p.modified));
-  const detailed = $derived(building.detailing.type === 'detailed');
   const maxFrom = $derived(Math.max(1, floors - 1));
   const disabled = $derived(locked || floors < 2);
 
@@ -105,25 +102,16 @@
 {/snippet}
 
 <div class="field stack-card">
-  <div class="pick-head">
-    <span class="lbl"
-      >{t('Floor stacking')}
-      <span
-        use:tooltip={{ text: t('Floor stacking'), description: t('Give individual floors their own outline: a set-back top floor, set-back or cantilevered upper floors, or a twist. Floor area, setback areas and sun follow the new outlines.') }}
-        class="q"><Icon name="info" size={13} /></span
-      ></span
-    >
-  </div>
+  <!-- Titel trägt der Aufklapper „Geschossstaffelung“; Erklärsätze als Tooltip bzw. entfernt (Panel-Inhalt 17.12.2026) -->
   {#if floors < 2}
     <p class="note">{t('Needs at least two floors.')}</p>
   {/if}
 
-  <Toggle checked={!!staffel} label={t('Set-back top floor')} {disabled} onchange={(v) => toggle('staffel', v)} />
+  <div use:tooltip={{ text: t('Set-back top floor'), description: t('Set back by the generator on {n} section(s) to keep the Abstandsflächen; each section can be adjusted below.', { n: staffelSections.length }), disabled: !staffel || !staffelSections.length }}>
+    <Toggle checked={!!staffel} label={t('Set-back top floor')} {disabled} onchange={(v) => toggle('staffel', v)} />
+  </div>
   {#if staffel}
     <div class="op">
-      {#if staffelSections.length}
-        <p class="note">{t('Set back by the generator on {n} section(s) to keep the Abstandsflächen; each section can be adjusted below.', { n: staffelSections.length })}</p>
-      {/if}
       <div class="row-field">
         <span class="lbl">{t('Top floors')}</span>
         <NumberStepper value={staffel.floors} min={1} max={maxFrom} label={t('Top floors')} size="sm" {disabled} onchange={(n) => patch('staffel', staffel, { floors: n })} />
@@ -134,7 +122,6 @@
         {#each sectionStaffelOps as o (o.blocks.join(','))}
           <Slider label={t('Section {n}', { n: o.blocks.map((k: number) => k + 1).join(', ') }) + (o.sides?.length ? ` · ${o.sides.join('+')}` : '')} unit="m" value={o.depth} min={0.5} max={8} step={0.1} decimals={1} {disabled} onchange={(v) => setSectionDepth(o, v)} />
         {/each}
-        <p class="note">{t('Drag a set-back wall in 3D to change its depth.')}</p>
       {/if}
       {@render sidePicker('staffel', staffel)}
       <div use:tooltip={{ text: t('Keep stair-core side flush'), description: t('Stair cores at the facade always stay flush. The switch also keeps the core side flush for free-standing cores (point houses).') }}>
@@ -181,14 +168,6 @@
   {#if result?.warnings.length}
     <p class="note warn">{t('Some floors cannot step that far; they keep the outline below.')}</p>
   {/if}
-  {#if detailed && changed}
-    {#if result?.rotation}
-      <p class="note">{t('Rotated floors keep the plan of the regular floor, turned about the building centre; the core stands straight.')}</p>
-    {:else}
-      {#if staffel}<p class="note">{t('The stepped-back top floor gets its own floor plan with “Calculate floor plans”; until then the plan sheet shows its apartments as a preview.')}</p>{/if}
-      {#if ops.some((o) => o.type !== 'staffel')}<p class="note">{t('Changed floors are shown as massing without apartments; their floor plans follow in a later step.')}</p>{/if}
-    {/if}
-  {/if}
 </div>
 
 <style>
@@ -197,26 +176,15 @@
     flex-direction: column;
     gap: 8px;
   }
-  .pick-head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 8px;
-  }
   .lbl {
     font-size: var(--fs-wert);
-    color: var(--tinte-2);
-  }
-  .q {
-    display: inline-flex;
-    vertical-align: middle;
     color: var(--tinte-2);
   }
   .op {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: 2px 0 6px 12px;
+    padding: 4px 0 8px 12px;
     border-left: 1px solid var(--linie-knopf);
   }
   .row-field {
@@ -232,7 +200,7 @@
   .side {
     min-width: 28px;
     height: var(--h-mini);
-    padding: 0 6px;
+    padding: 0 4px;
     border-radius: var(--r-marke);
     border: 1px solid var(--linie-knopf);
     background: transparent;
@@ -258,6 +226,7 @@
     outline-offset: 2px;
   }
   .note {
+    margin: 0;
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
     line-height: var(--p-zeile-klein);

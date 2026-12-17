@@ -48,7 +48,6 @@
 {:else}
   <div class="empty">
     <p class="empty-title">{t('Where should it be built?')}</p>
-    <p class="empty-text">{t('Draw a generative zone or pick parcels – then set targets and generate.')}</p>
     {#if !ws.readOnly}
       <div class="empty-actions">
         <Button variant="primary" size="small" icon="polygon" onclick={() => draw('draw')}>{t('Draw zone')}</Button>
@@ -124,6 +123,10 @@
   .zone-area :global(.hk-num) {
     color: var(--tinte-2);
   }
+  /* Einheit als Token (vorher 0,92 em aus ui.css = 11,96 px) */
+  .zone-area .hk-unit {
+    font-size: var(--p-text-mini);
+  }
   /* leerer Zustand: Satz + Handlung, kein Bildkreis */
   .empty {
     display: flex;
@@ -138,15 +141,10 @@
     letter-spacing: -0.01em;
     color: var(--tinte);
   }
-  .empty-text {
-    font-size: var(--ui-fs-1);
-    line-height: var(--p-zeile-klein);
-    color: var(--tinte-2);
-    max-width: 34ch;
-  }
   .empty-actions {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
-    margin-top: 12px;
+    margin-top: 4px;
   }
 </style>

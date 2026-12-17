@@ -12,6 +12,8 @@
   import Button from '../../components/ui/Button.svelte';
   import IconButton from '../../components/ui/IconButton.svelte';
   import Icon from '../../components/ui/Icon.svelte';
+  import Row from '../../components/panel/Row.svelte';
+  import Rows from '../../components/panel/Rows.svelte';
   import UnitDistributionTable from './UnitDistributionTable.svelte';
   import StackCard from './StackCard.svelte';
   import PictoPicker from '../../components/ui/PictoPicker.svelte';
@@ -94,7 +96,6 @@
     const secs = a.sections.filter((x) => section === null || x.blockIndex === null || x.blockIndex === section);
     return { gross: secs.reduce((s, x) => s + x.areas.gross, 0), living: secs.reduce((s, x) => s + x.areas.living, 0), maxClear: Math.max(0, ...secs.map((x) => x.areas.maxClear)), approximate: a.approximate };
   });
-  const polylineFootprint = $derived(building.footprint.type === 'polyline');
   const width = $derived(building.footprint.type === 'polyline' ? building.footprint.width : 0);
   // rechteckige Flächen-Baukörper (Nutzer 27.11.2026): Tiefe (kurze Seite) und Länge einstellbar, mittig um die Achse
   const rect = $derived(building.footprint.type === 'polygon' ? rectDims(building.footprint.polygon) : null);
@@ -609,10 +610,6 @@
     options={[{ value: null, label: t('All sections') }, ...blocks.map((b, i) => ({ value: i, label: t('Section {n} ({span})', { n: i + 1, span: spanOf(b.typologyId) }) }))]}
   />
 
-  {#if det && blocks.length > 1 && section === null}
-    <p class="section-hint"><Icon name="info" size={13} />{t('Click a section of the selected building (or choose it above) to see and change its type plans.')}</p>
-  {/if}
-
   {#if targetIndex !== null && variants.length > 1}
     <div class="field">
       <span class="lbl ic">{t('Division variants')}<span class="muted">· {t('Section {n}', { n: targetIndex + 1 })}</span></span>
@@ -663,7 +660,8 @@
     <NumberStepper value={floors} min={1} max={20} label={t('Floors')} size="sm" disabled={locked || busy} onchange={setFloors} />
   </div>
   {#if highRise}
-    <Callout level="info">{t('High-rise: top floor level {h} m above ground (limit {limit} m). PLOTRA plans it with a high-rise core: without sprinkler at a gallery access and in central corridor sections up to about 28 m (safety stairwell and fire-fighting lift at an open gallery), otherwise with sprinkler (safety stairwell with lobby); with up to {n} storeys the section stays below the limit.', { h: formatNumber(highRise.level, 1), limit: HIGH_RISE_LIMIT, n: highRise.maxFloors })}{#if highRiseWegC}{' '}{t('Up to 30 m, central corridors from 34 m long get two stairwells without sprinkler instead, gallery accesses from 40 m two stairwells with only one lift core, point houses a scissor stair with two stairwells in the core (state high-rise guideline).')}{/if}{#if highRiseNeeds}{' '}{highRiseNeeds} {t('The presentation sheet “High-rise” lists the requirements.')}{/if}</Callout>
+    <!-- Herleitung als Tooltip, sichtbar nur die Zeile (Panel-Inhalt 17.12.2026) -->
+    <Callout level="info"><span class="has-hint" use:tooltip={{ text: t('High-rise'), description: t('High-rise: top floor level {h} m above ground (limit {limit} m). PLOTRA plans it with a high-rise core: without sprinkler at a gallery access and in central corridor sections up to about 28 m (safety stairwell and fire-fighting lift at an open gallery), otherwise with sprinkler (safety stairwell with lobby); with up to {n} storeys the section stays below the limit.', { h: formatNumber(highRise.level, 1), limit: HIGH_RISE_LIMIT, n: highRise.maxFloors }) + (highRiseWegC ? ' ' + t('Up to 30 m, central corridors from 34 m long get two stairwells without sprinkler instead, gallery accesses from 40 m two stairwells with only one lift core, point houses a scissor stair with two stairwells in the core (state high-rise guideline).') : '') + (highRiseNeeds ? ` ${highRiseNeeds} ${t('The presentation sheet “High-rise” lists the requirements.')}` : '') }}>{t('High-rise: top floor {h} m (limit {limit} m)', { h: formatNumber(highRise.level, 1), limit: HIGH_RISE_LIMIT })}</span></Callout>
   {/if}
 
   {#if lineLength !== null}
@@ -749,15 +747,16 @@
 
   {#if outlineEditing}
     <div class="complex-box">
-      <p class="roof-note">{t('Outline of the building complex: drag the corners, then divide it again into parts.')}</p>
       <div class="complex-actions">
-        <Button variant="primary" size="small" icon="check" loading={busy} disabled={locked} onclick={() => void ws.finishComplexOutline()}>{t('Divide into parts again')}</Button>
+        <span use:tooltip={{ text: t('Divide into parts again'), description: t('Outline of the building complex: drag the corners, then divide it again into parts.') }}>
+          <Button variant="primary" size="small" icon="check" loading={busy} disabled={locked} onclick={() => void ws.finishComplexOutline()}>{t('Divide into parts again')}</Button>
+        </span>
         <Button variant="ghost" size="small" disabled={busy} onclick={() => ws.cancelComplexOutline()}>{t('Cancel')}</Button>
       </div>
     </div>
   {:else if complexParts > 1}
     <div class="complex-box">
-      <p class="roof-note">{t('Part of a building complex ({n} parts): joints carry no gable, abutting facades no windows.', { n: complexParts })}</p>
+      <p class="roof-note"><span class="has-hint" use:tooltip={{ text: t('Building complex'), description: t('Part of a building complex ({n} parts): joints carry no gable, abutting facades no windows.', { n: complexParts }) }}>{t('Part of a building complex ({n} parts)', { n: complexParts })}</span></p>
       <div class="complex-actions">
         <Button size="small" icon="link" selected={wholeComplex} onclick={() => (wholeComplex ? ws.selectPartOnly() : ws.selectComplex(building.id))}
           >{wholeComplex ? t('Select this part only') : t('Select whole building complex')}</Button
@@ -835,7 +834,6 @@
   {/if}
 
       {#if roof.type !== 'flat'}
-      {#if !polylineFootprint}<p class="roof-note">{t('Free outline: the roof follows every edge with a 50 cm overhang (hip, gable or monopitch; other shapes are approximated).')}</p>{/if}
       {#snippet pitchGlyph()}<Glyph kind="pitch" value={roof.angle} roof={roof.type as any} size={22} />{/snippet}
       <Slider
         label={t('Roof pitch')}
@@ -880,10 +878,15 @@
           />
         </div>
         {#if attic}
-          <p class="roof-note">
-            {t('Roof storey: {gross} m² floor area with clear height ≥ {h} m, {living} m² living area (WoFlV), max. clear height {max} m.', { gross: Math.round(attic.gross), h: formatNumber(ATTIC_MIN_CLEAR, 1), living: Math.round(attic.living), max: formatNumber(attic.maxClear, 1) })}
-            {#if attic.gross < 1}{t('The roof is too flat or too narrow for a usable roof storey.')}{/if}
-          </p>
+          {#if attic.gross < 1}
+            <p class="roof-note warn">{t('The roof is too flat or too narrow for a usable roof storey.')}</p>
+          {:else}
+            <Rows>
+              <Row label={t('Roof storey')} hint={t('Roof storey: {gross} m² floor area with clear height ≥ {h} m, {living} m² living area (WoFlV), max. clear height {max} m.', { gross: Math.round(attic.gross), h: formatNumber(ATTIC_MIN_CLEAR, 1), living: Math.round(attic.living), max: formatNumber(attic.maxClear, 1) })} value={`${formatNumber(attic.gross, 0)} m²`} />
+              <Row label={t('Living area (WoFlV)')} value={`${formatNumber(attic.living, 0)} m²`} />
+              <Row label={t('Max. clear height')} value={`${formatNumber(attic.maxClear, 1)} m`} />
+            </Rows>
+          {/if}
         {/if}
       {/if}
       {/if}
@@ -909,12 +912,8 @@
     </span>
     <!-- wie im Generator: Entfernen als leiser Textlink unter dem Hauptknopf, nicht als gleichrangiges Symbol daneben -->
     {#if fanUnits && !locked}
-      {#if pinwheel}
-        <p class="roof-note">{t('{n} units per floor as a pinwheel around a central core (point house), each along one side of the core. Calculate the floor plans in the step “Floor plans”.', { n: fanUnits })}</p>
-      {:else}
-        <p class="roof-note">{t('{n} units per floor as a fan around a central core (point house). Floor plans for fan divisions follow later.', { n: fanUnits })}</p>
-      {/if}
-      <button type="button" class="text-link" disabled={busy} onclick={removeFan}>{t('Remove division')}</button>
+      <!-- Art der Teilung als Tooltip am Link statt als Absatz -->
+      <button type="button" class="text-link" disabled={busy} use:tooltip={{ text: t('Remove division'), description: pinwheel ? t('{n} units per floor as a pinwheel around a central core (point house), each along one side of the core. Calculate the floor plans in the step “Floor plans”.', { n: fanUnits }) : t('{n} units per floor as a fan around a central core (point house). Floor plans for fan divisions follow later.', { n: fanUnits }), placement: 'top' }} onclick={removeFan}>{t('Remove division')}</button>
     {/if}
     {#if det && !locked}
       <button type="button" class="text-link" disabled={busy} onclick={removeTypePlans}>{t('Remove division')}</button>
@@ -1006,8 +1005,18 @@
     gap: 8px;
   }
   .roof-note {
-    font-size: var(--ui-fs-1);
+    margin: 0;
+    font-size: var(--p-text-klein);
+    line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
+  }
+  .roof-note.warn {
+    color: var(--ui-warn-text);
+  }
+  .has-hint {
+    text-decoration: underline dotted var(--fog);
+    text-underline-offset: 3px;
+    cursor: help;
   }
   .building-panel {
     display: flex;
@@ -1102,15 +1111,6 @@
     width: 100%;
     height: 100%;
   }
-  .section-hint {
-    display: flex;
-    gap: 8px;
-    align-items: flex-start;
-    margin: 0;
-    font-size: var(--ui-fs-1);
-    color: var(--tinte-2);
-    line-height: var(--p-zeile-klein);
-  }
   .variant-card .mix {
     padding: 0 2px;
     font-size: var(--ui-fs-1);
@@ -1143,8 +1143,14 @@
   }
   .stats > span {
     display: inline-flex;
-    align-items: center;
+    align-items: baseline;
     gap: 4px;
+    min-width: 0;
+    white-space: nowrap;
+  }
+  /* Einheit als Token (vorher 0,92 em aus ui.css = 11,04 px) */
+  .stats .hk-unit {
+    font-size: var(--p-text-mini);
   }
   .stats b {
     font-weight: var(--p-gewicht-betont);

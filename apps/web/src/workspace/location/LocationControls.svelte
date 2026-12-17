@@ -95,9 +95,10 @@
   }
   /* vier Ansichten als ruhige Wahlliste (02.12.2026) statt 2 × 2 umrandeter Kacheln: Zeile 32 hoch, Symbol + Name,
      gewählt = Petrol-Tönung (Listenzeile), keine Kante – keine Karten in der Panel-Karte */
+  /* ohne seitliche Ausrückung: die Zeilen enden an der Inhaltskante des Panels (17.12.2026, lief 8 px über) */
   .views {
     list-style: none;
-    margin: 0 -8px;
+    margin: 0;
     padding: 0;
     display: flex;
     flex-direction: column;

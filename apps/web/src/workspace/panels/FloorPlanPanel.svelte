@@ -132,7 +132,7 @@
   const notPlannable = $derived((fp?.units ?? []).filter((u) => u.fit && !u.fit.ok));
   const FIT_KIND: Record<string, string> = { dual: 'through unit', head: 'end unit', L: 'L-shaped unit at the core', Ll: 'L-shaped unit at the core', single: 'single-aspect unit', corner: 'single-aspect unit at the gable', gallery: 'unit at the gallery' };
   function fitText(f: NonNullable<PlanUnit['fit']>): string {
-    if (f.kind === 'Ecke') return t('Corner section: no rule-compliant corner division (leg too long for one core)');
+    if (f.kind === 'Ecke') return t('Corner: leg too long for one core');
     const here = t('{w} m wide', { w: formatNumber(f.widthM, 1) });
     if (!f.range) return `${t(FIT_KIND[f.kind])}, ${here} – ${t('no floor plan possible for this unit type here')}`;
     return `${t(FIT_KIND[f.kind])}, ${here} – ${t('plannable from {a} to {b} m', { a: formatNumber(f.range[0], 1), b: formatNumber(f.range[1], 1) })}`;
@@ -178,10 +178,9 @@
   <div class="empty">
     {#if fanOnly}
       <p class="empty-title">{t('No floor plans for this division yet')}</p>
-      <p class="empty-text">{t('Point houses with more than four units per floor do not get floor plans yet. Make the outline smaller (about 600 m² at most) or generate the building again in the massing step.')}</p>
+      <p class="empty-text">{t('At most four units per floor.')}</p>
     {:else}
       <p class="empty-title">{t('No unit division yet')}</p>
-      <p class="empty-text">{t('Generate buildings in the massing step – their unit division is the base for the floor plans.')}</p>
     {/if}
     <Button variant="primary" size="small" icon="step-design" onclick={() => ws.setStep('design')}>{t('To massing')}</Button>
   </div>
@@ -225,7 +224,7 @@
     <Button variant={allCurrent ? 'secondary' : 'primary'} icon={$floorPlansAllowed ? 'refresh' : 'lock'} stretch disabled={ws.readOnly || anyRunning || !buildings.length} onclick={calcAll}>
       {allCurrent ? t('Calculate all again') : t('Calculate all houses')}
     </Button>
-    <p class="cost">{$floorPlansAllowed ? t('2 credits per building · unchanged sections come from the cache for free') : t('Available from the Studio plan')}</p>
+    <p class="cost">{$floorPlansAllowed ? t('{term} per building', { term: t('{n} credits', { n: 2 }) }) : t('Available from the Studio plan')}</p>
   </div>
   {/if}
   {#if building && basement}
@@ -253,10 +252,8 @@
   </div>
 
   <DetailedPlansCard {building} projectId={ws.projectId} readOnly={ws.readOnly} {order} />
-  {#if pinwheel}
-    <!-- Windmühle (Dok. 69 §13): Editor, Fassade aus dem Grundriss und Umweltwerte je Fassade arbeiten mit Hausabschnitten (detailing.blocks) -->
-    <p class="hint">{t('Point house as a pinwheel: one floor plan per unit, the four units together form the floor. Each unit can be edited in the plan editor; the facade from the floor plan and facade values in the card “Environment” are not available for point houses yet.')}</p>
-  {:else}
+  <!-- Windmühle (Dok. 69 §13): ohne Editor-Karte (Editor/Fassade/Umweltwerte je Fassade noch nicht für Punkthäuser) -->
+  {#if !pinwheel}
     <PlanEditorCard {building} readOnly={ws.readOnly} />
   {/if}
 
@@ -280,7 +277,7 @@
           {/each}
         </ul>
       {:else}
-        <p class="hint">{t('Free-form unit (corner/L): room zoning follows with the floor plan generator.')}</p>
+        <p class="hint">{t('Free-form unit: not zoned')}</p>
       {/if}
     </div>
   {/if}
@@ -295,7 +292,7 @@
 
     <Disclosure id="fp-quality" icon="step-check" title={t('Quality')} summary={notPlannable.length ? t('{n} not plannable', { n: notPlannable.length }) : issues.length ? t('{n} to check', { n: issues.length }) : t('OK')} tone={notPlannable.length || issues.length ? 'warn' : 'default'}>
       {#if notPlannable.length}
-        <p class="hint">{t('For these units the floor plan generator finds no layout. Change the unit type or the division before calculating floor plans.')}</p>
+        <p class="hint">{t('No layout possible: change type or division')}</p>
         <ul class="issues">
           {#each notPlannable as u (u.key)}
             <li><button onclick={() => (plan.unitKey = u.key)}><span class="dot" style:background="var(--ui-warn)"></span>{t(u.type)} · {fitText(u.fit!)}</button></li>
@@ -309,7 +306,7 @@
           {/each}
         </ul>
       {:else}
-        <p class="hint">{t('Minimum widths and areas met in all zoned units.')}</p>
+        <p class="hint">{t('All rooms meet minimum sizes')}</p>
       {/if}
       {#if free}<p class="hint">{t('{n} free-form units are not zoned yet.', { n: free })}</p>{/if}
     </Disclosure>
@@ -449,11 +446,10 @@
     font-size: var(--p-schrift-12);
     font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
-    padding: 0 10px;
+    padding: 0 12px;
     border-radius: var(--r-knopf-s);
     border: 1px solid var(--fog);
     background: var(--white);
-    font-weight: var(--p-gewicht-betont);
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   @media (hover: hover) and (pointer: fine) {
@@ -492,7 +488,7 @@
     color: var(--tinte-2);
   }
   .big { display: flex; align-items: baseline; gap: 8px; margin: 2px 0 4px; }
-  .big strong { font-size: var(--p-schrift-32); font-weight: var(--p-gewicht-betont); line-height: 1; letter-spacing: -0.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .big strong { font-size: var(--p-schrift-24); font-weight: var(--p-gewicht-betont); line-height: 1; letter-spacing: -0.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
   .big span { font-size: var(--p-schrift-12); color: var(--ink-60); }
   .big .big-a { margin-left: auto; font: var(--p-schrift-11) var(--font-family-mono); }
   .mix,

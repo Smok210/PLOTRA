@@ -71,11 +71,12 @@
     gap: 8px;
     margin-bottom: 12px;
   }
+  /* Titel wie der Kopf des linken Panels: 13/500 (17.12.2026, vorher 20 px) */
   .obj-head .title {
     margin: 0;
-    font-size: var(--p-schrift-20);
+    font-size: var(--p-text-ui);
     font-weight: var(--p-gewicht-betont);
-    letter-spacing: -0.01em;
+    line-height: var(--p-zeile-ui);
   }
   /* Schwebepanel rechts (Website-Sprache 18.11.2026): weiß, Radius 10, Haarlinie + Schwebeschatten, 16/18 innen */
   .inspector {
@@ -93,6 +94,9 @@
     flex-direction: column;
     overflow: hidden;
     color: var(--tinte);
+    /* Grundschrift wie das linke Panel (17.12.2026) */
+    font-size: var(--p-text-ui);
+    line-height: var(--p-zeile-ui);
   }
   @media (prefers-reduced-motion: no-preference) {
     .inspector {

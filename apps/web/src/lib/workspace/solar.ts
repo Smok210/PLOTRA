@@ -381,6 +381,18 @@ export function suitableFace(f: Pick<RoofFace, 'kind' | 'tilt' | 'azimuth' | 'us
   return dev <= 112.5;
 }
 
+const LAYOUT_CACHE = new Map<string, PlacedModule[]>();
+/** Kennung der Geometrie einer Fläche (Dreiecke und Kernüberfahrten, auf cm gerundet) */
+function geomKey(f: RoofFace): string {
+  let h = 0;
+  const add = (v: number) => {
+    h = (Math.imul(h, 31) + Math.round(v * 100)) | 0;
+  };
+  for (const v of f.tris) add(v);
+  for (const hole of f.holes ?? []) for (const v of hole) add(v);
+  return `${f.kind},${f.tris.length},${h}`;
+}
+
 export function solarOf(objects: readonly PlotraObject[], opts: Partial<SolarOptions> = {}, duty: SolarDuty | null = null): SolarResult {
   const o: SolarOptions = { ...SOLAR_DEFAULTS, ...opts };
   const rackTilt = o.tilt ?? RACK_TILT[o.racking].def;
@@ -407,10 +419,18 @@ export function solarOf(objects: readonly PlotraObject[], opts: Partial<SolarOpt
   const excluded = o.excluded ?? new Set<string>();
   // Module je Fläche einzeln gesetzt (solarLayout.ts); die Modulfläche folgt aus der Zahl
   const layouts = new Map<string, PlacedModule[]>();
+  const optKey = `${o.module.long},${o.module.short},${o.racking},${rackTilt},${o.margin}`;
   const layoutOf = (f: RoofFace): PlacedModule[] => {
     let l = layouts.get(f.id);
     if (!l) {
-      l = layoutFace(f, { module: o.module, racking: o.racking, tilt: rackTilt, margin: o.margin });
+      // Panel, Prüfzeile, Bericht und Szene rechnen dieselben Flächen: Belegung nach Geometrie und Optionen zwischenspeichern
+      const key = `${optKey}|${geomKey(f)}`;
+      l = LAYOUT_CACHE.get(key);
+      if (!l) {
+        l = layoutFace(f, { module: o.module, racking: o.racking, tilt: rackTilt, margin: o.margin });
+        if (LAYOUT_CACHE.size > 400) LAYOUT_CACHE.delete(LAYOUT_CACHE.keys().next().value!);
+        LAYOUT_CACHE.set(key, l);
+      }
       layouts.set(f.id, l);
     }
     return l;

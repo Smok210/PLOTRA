@@ -48,6 +48,7 @@
       <div class="hero">
         <span class="hero-l"><Icon name="solar" size={20} />{t('Peak output')}</span>
         <span class="hero-v">{formatNumber(Math.round(result.kwp), 0)}<small>kWp</small></span>
+        <span class="hero-l">{t('{n} modules', { n: formatNumber(result.count, 0) })} · {result.wp} Wp</span>
       </div>
       {#if result.kwhYear !== null}
         <div class="hero">
@@ -85,7 +86,7 @@
             <tr>
               <td>{labelOf(u.face.buildingId)}</td>
               <td>{u.face.kind === 'flat' ? t('Flat roof') : `${u.face.tilt}° ${dir(u.face.azimuth)}`}</td>
-              <td class="r">{formatNumber(Math.round(u.moduleArea), 0)} m²</td>
+              <td class="r">{formatNumber(u.modules.length, 0)}</td>
               <td class="r">{formatNumber(u.kwp, 1)}</td>
               <td class="r"><i class="sw" style:background={`#${yieldColor(u.face.kwh ?? 0).getHexString()}`}></i>{u.face.kwh !== undefined ? formatNumber(u.face.kwh, 0) : '–'}</td>
             </tr>
@@ -122,6 +123,9 @@
             <tr><td class="k">{t('Operating costs')}</td><td class="r">{eur(econ.operating)} / {t('year')}</td></tr>
             <tr><td class="k">{t('Investment')}</td><td class="r">{eur(econ.investment)}</td></tr>
             <tr><td class="k">{t('Payback')}</td><td class="r">{econ.payback === null ? '–' : t('{n} years', { n: formatNumber(econ.payback, 0) })}</td></tr>
+            <tr><td class="k">{t('Return')}</td><td class="r">{econ.irr === null ? '–' : `${formatNumber(econ.irr * 100, 1)} %`}</td></tr>
+            <tr><td class="k">{t('Electricity cost')}</td><td class="r">{formatNumber(econ.lcoeCt, 1)} ct/kWh</td></tr>
+            <tr><td class="k">{t('CO₂ avoided')}</td><td class="r">{formatNumber(econ.co2, econ.co2 < 10 ? 1 : 0)} t / {t('year')}</td></tr>
           </tbody>
         </table>
         <p class="hint">{econ.lines.map((l) => t(l.text, l.params)).join(' ')}</p>

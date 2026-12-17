@@ -105,9 +105,9 @@
   /** Hinweis, wenn nicht nach dem Recht des Standorts gerechnet wird (nur ohne Übersteuerung – dann hat der Nutzer gewählt) */
   const lawNote = $derived.by(() => {
     if (lawOverridden || !law || law.kind === 'exact') return null;
-    if (law.kind === 'nearest') return t('There is no building-law profile for {land} yet – the calculation uses the Model Building Code (MBO), which the state building codes follow. Individual rules of {land} may differ.', { land: law.landName ?? '' });
-    if (law.kind === 'abroad') return t('The site is outside Germany – the calculation uses {law}.', { law: lawName });
-    return t('The federal state of the site could not be determined – the calculation uses {law}. You can change it.', { law: lawName });
+    if (law.kind === 'nearest') return t('{law} (no state profile for {land} yet)', { law: lawName, land: law.landName ?? '' });
+    if (law.kind === 'abroad') return t('{law} (location outside Germany)', { law: lawName });
+    return t('{law} (location not detected)', { law: lawName });
   });
   const windDir = (deg: number) => t(windCompassKey(deg));
   /** Kurzformen für die eine Zeile „Erkannt“ (Dok. 74 Stufe 5) */
@@ -220,8 +220,14 @@
     const ov = detailedPlans.overrides.state;
     return highRiseTier(h.level, highRiseLawOf(ov === 'SN' || ov === 'BY' ? ov : ov === 'MBO' ? null : (detailedPlans.law?.land ?? null))) === 'twoStairs';
   };
+  const highRiseShort = (h: HighRiseBlock) => t('High-rise ({floors} storeys, {h} m): planned with high-rise core', { floors: h.floors, h: formatNumber(h.level, 1) });
   const highRiseText = (h: HighRiseBlock) => t('High-rise ({floors} storeys, top floor level {h} m, limit {limit} m): PLOTRA plans it with a high-rise core – without sprinkler at a gallery access and in central corridor sections up to about 28 m, otherwise with sprinkler. With up to {n} storeys the section stays below the limit.', { floors: h.floors, h: formatNumber(h.level, 1), limit: HIGH_RISE_LIMIT, n: h.maxFloors }) + (wegCFor(h) ? ` ${t('Up to 30 m, central corridors from 34 m long get two stairwells without sprinkler instead, gallery accesses from 40 m two stairwells with only one lift core, point houses a scissor stair with two stairwells in the core (state high-rise guideline).')}` : '');
-  const highRiseMiss = (h: HighRiseBlock, reason: string | null) => reason?.startsWith('Hochhaus:') ? reason : `${t('High-rise ({floors} storeys, top floor level {h} m): no floor plan with high-rise core fits this section. A high-rise needs a gallery access 9.5–12 m deep, a central corridor section 28–34 m long and 15–18.5 m deep, or a point house 24 × 24 m.', { floors: h.floors, h: formatNumber(h.level, 1) })}${reason ? ` ${reason}` : ''}`;
+  const highRiseMiss = (h: HighRiseBlock, reason: string | null) => reason?.startsWith('Hochhaus:') ? reason : `${t('High-rise ({floors} storeys, {h} m): no high-rise core fits', { floors: h.floors, h: formatNumber(h.level, 1) })}${reason ? ` ${reason}` : ''}`;
+  /** Formen, die ein Hochhaus trägt – als Tooltip an der Warnung eines Abschnitts ohne Grundriss */
+  const highRiseMissHint = (b: JobBlock): string | undefined => {
+    const h = highRise.find((x) => x.blockIndex === b.blockIndex);
+    return h ? t('High-rise ({floors} storeys, top floor level {h} m): no floor plan with high-rise core fits this section. A high-rise needs a gallery access 9.5–12 m deep, a central corridor section 28–34 m long and 15–18.5 m deep, or a point house 24 × 24 m.', { floors: h.floors, h: formatNumber(h.level, 1) }) : undefined;
+  };
   function unplanned(b: JobBlock): string | null {
     if (b.plan?.variants.length) return null;
     const hr = highRise.find((h) => h.blockIndex === b.blockIndex);
@@ -340,7 +346,7 @@
         <!-- Handschalter nur beim Rückfall: Lärmkarte nicht (oder nur teilweise) abrufbar -->
         <div class="wide">
           <Select
-            label={t('Street noise while the noise map is not available (fallback)')}
+            label={t('Street noise')}
             size="small"
             stretch
             disabled={readOnly}
@@ -390,16 +396,16 @@
     <Button variant={job && current || !pro ? 'secondary' : 'primary'} icon={pro ? 'refresh' : 'lock'} stretch disabled={readOnly || (detailedPlans.detecting && !lawOverridden)} onclick={() => start('normal')}>
       {job && current ? t('Calculate again') : t('Calculate floor plans')}
     </Button>
-    <p class="cost">{pro ? t('2 credits per building · unchanged sections come from the cache for free') : t('Available from the Studio plan')}</p>
+    <p class="cost">{pro ? t('{term} per building', { term: t('{n} credits', { n: 2 }) }) : t('Available from the Studio plan')}</p>
   {/if}
 
   {#if !running && !(job && current)}
     {#each highRise as h (h.blockIndex)}
-      <Callout level="info"><strong>{blockName(h.blockIndex)}:</strong> {highRiseText(h)}</Callout>
+      <Callout level="info"><span use:tooltip={{ text: blockName(h.blockIndex), description: highRiseText(h) }}><strong>{blockName(h.blockIndex)}:</strong> {highRiseShort(h)}</span></Callout>
     {/each}
   {/if}
   {#if stale}
-    <p class="warn"><Icon name="alert" size={13} />{t('The building or the settings have changed – calculate the floor plans again.')}</p>
+    <p class="warn"><Icon name="alert" size={13} />{t('Changed – calculate again')}</p>
   {/if}
   <!-- Lernen aus Korrekturen (Dok. 52 §3): die gelernten Präferenzen wirken weiter, stehen aber nicht mehr als Hinweis im Panel
        (Nutzer 03.12.2026: „verwirrt“); einstellbar unter Einstellungen · Datenschutz -->
@@ -447,11 +453,12 @@
       {#each blocks as b (b.blockIndex)}
         {@const ci = entry?.choice[b.blockIndex] ?? 0}
         {@const why = unplanned(b)}
+        {@const missHint = why !== null ? highRiseMissHint(b) : undefined}
         <li>
           {#if why !== null}
             <!-- Abschnitt ohne Plan: Warnung wie im Bereich Baukörper; ein Klick wählt den Abschnitt (zeigt ihn in Plan und 3D) -->
             <button type="button" class="sec-warn" class:on={focus === b.blockIndex} aria-pressed={focus === b.blockIndex} onclick={() => toggleSection(b.blockIndex)}>
-              <Callout level="warning"><strong>{blockName(b.blockIndex)}:</strong> <span lang="de">{why}</span></Callout>
+              <Callout level="warning">{#if missHint}<span use:tooltip={{ text: blockName(b.blockIndex), description: missHint }}><strong>{blockName(b.blockIndex)}:</strong> <span lang="de">{why}</span></span>{:else}<strong>{blockName(b.blockIndex)}:</strong> <span lang="de">{why}</span>{/if}</Callout>
             </button>
           {:else}
             <button type="button" class="sec-row" class:on={focus === b.blockIndex} aria-pressed={focus === b.blockIndex} onclick={() => toggleSection(b.blockIndex)}>
@@ -516,10 +523,9 @@
         <span class="f-head">{t('Arising from the edit')}</span>
         <ul class="findings">
           {#each editFindings as f, i (i)}
-            <li class:hard={f.severity === 'error'}>
+            <li class:hard={f.severity === 'error'} title={f.ref || undefined}>
               <span class="f-title">{f.category === 'law' ? t('Building law') : f.category === 'norm' ? t('Standards') : t('House rule')} · {blockName(f.blockIndex)}</span>
               <span class="f-msg" lang="de">{f.message_de}</span>
-              {#if f.ref}<span class="f-ref">{f.ref}</span>{/if}
             </li>
           {/each}
         </ul>
@@ -527,10 +533,9 @@
       {#if findings.length && editFindings.length}<span class="f-head">{t('From the calculation')}</span>{/if}
       <ul class="findings">
         {#each findings as f, i (i)}
-          <li class:hard={f.severity === 'hard'}>
+          <li class:hard={f.severity === 'hard'} title={f.refs.length ? f.refs.join(' · ') : undefined}>
             <span class="f-title">{f.title}{#if f.fromBase} <span class="f-base">· {t('original plan, section {n}', { n: f.blockIndex + 1 })}</span>{/if}</span>
             <span class="f-msg">{f.message}</span>
-            {#if f.refs.length}<span class="f-ref">{f.refs.join(' · ')}</span>{/if}
           </li>
         {/each}
       </ul>
@@ -541,11 +546,11 @@
 <style>
   .own-patterns {
     display: flex;
-    gap: 0.35rem;
+    gap: 4px;
     align-items: flex-start;
-    font-size: var(--fs-xs);
+    font-size: var(--ui-fs-1);
     color: var(--grey-500);
-    margin: 0.25rem 0 0;
+    margin: 4px 0 0;
     line-height: var(--p-zeile-klein);
   }
   /* Website-Sprache (18.11.2026): Abschnitt zwischen Haarlinien, „Erkannt“ als Salbei-Kasten (br-erkannt),
@@ -565,7 +570,8 @@
     color: var(--tinte-2);
   }
   .live-n .hk-num {
-    font-size: var(--p-schrift-15);
+    font-size: var(--p-text-ui);
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: -0.02em;
     color: var(--tinte);
   }
@@ -1020,10 +1026,5 @@
   .edited-tag.small {
     font-size: var(--p-schrift-11);
     padding: 0 4px;
-  }
-  .f-ref {
-    font-family: var(--font-family-mono);
-    font-size: var(--p-schrift-11);
-    color: var(--tinte-2);
   }
 </style>

@@ -163,7 +163,7 @@
 {/snippet}
 
 <div use:portal>
-<Modal bind:open title={t('Floor plan library')} description={t('Our own unit patterns of the floor plan generator – searchable, filtered by unit type and field kind.')} width="min(64rem, 96vw)">
+<Modal bind:open title={t('Floor plan library')} width="min(64rem, 96vw)">
   {#if loading}
     <div class="center"><Spinner /></div>
   {:else if error}
@@ -187,15 +187,13 @@
     </div>
     <div class="legend" aria-hidden="true">
       {#each LEGEND as [g, l] (g)}<span><i style:background={COLORS[g]}></i>{t(l)}</span>{/each}
-      <span class="muted">{t('All example plans in the same scale, rooms on wall axes.')}</span>
     </div>
     {#if stale}
-      <p class="warn">{t('Example plans are from library version {a}, the library is at {b} – regenerate the previews.', { a: catalog.previewsVersion ?? '–', b: catalog.handLibraryVersion })}</p>
+      <p class="warn">{t('Example plans outdated · regenerate previews')}</p>
     {/if}
 
     {#if access.length}
       <h3 class="sec">{t('Access variants of your office')}</h3>
-      <p class="muted">{t('Designed with the assistant: own numbers of units per section, unit types, depths and lengths on the access types of the generator. Active variants are used by every generation of your office where they fit.')}</p>
       <ul class="grid">
         {#each access as v (v.id)}
           <li class="acard">
@@ -207,7 +205,6 @@
     {/if}
     {#if officeList.length}
       <h3 class="sec">{t('Patterns of your office')}</h3>
-      <p class="muted">{t('Designed with the assistant and checked on the test bench of the generator. Active patterns are used by every floor plan calculation of your office next to the built-in ones.')}</p>
       <ul class="grid">
         {#each officeList as o (o.id)}
           {@const p = officeAsCatalog(o)}

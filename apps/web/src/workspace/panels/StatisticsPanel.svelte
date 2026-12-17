@@ -8,6 +8,7 @@
 <script lang="ts">
   // Kennzahlen: zuerst als Grafik (Kacheln, Messbalken, Anteile, Rangfolgen), auf Wunsch als Tabelle (Lauf 2, 2026-11-10).
   import StatTable from './StatTable.svelte';
+  import KpiGrid from '../../components/panel/KpiGrid.svelte';
   import BplanCompareBlock from './BplanCompareBlock.svelte';
   import Select from '../../components/ui/Select.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
@@ -111,25 +112,17 @@
   {#if !hasBuildings}
     <div class="empty">
       <p>{t('No buildings yet.')}</p>
-      <p class="note">{t('Generate or draw buildings in the step "Massing" to see the figures here.')}</p>
     </div>
   {:else}
-    <!-- Kennzahlen als Wertzeilen wie im Panel auf plotra.ai: Name gedämpft links, Wert rechts in Geist Mono Variable;
-         die Nebenangabe als leise Zeile darunter (17.11.: statt 2×2-Großzahlen). -->
-    <dl class="kennzahlen">
-      {#each [
+    <KpiGrid
+      label={t('Key figures')}
+      items={[
         { label: T.gfa, title: t('Gross floor area'), value: formatNumber(A.grossFloorArea, 0), unit: 'm²', sub: t('{n} buildings · avg. {f} floors', { n: Q.numberOfBuildings, f: formatNumber(Q.averageFloors, 1) }) },
         { label: T.nia, title: t('Net internal area'), value: formatNumber(A.netInternalArea, 0), unit: 'm²', sub: R.niaGfaRatio === undefined ? undefined : t('{pct} of the {term}', { pct: `${pct(R.niaGfaRatio)} %`, term: T.gfa }) },
-        { label: t('Apartments'), title: undefined, value: formatNumber(Q.numberOfUnits, 0), unit: undefined, sub: Q.numberOfUnits ? t('avg. {a} m²', { a: formatNumber(A.averageUnitSize, 0) }) : undefined },
-        { label: t('Parking spots'), title: undefined, value: formatNumber(Q.numberOfParkingSpots, 0), unit: undefined, sub: R.parkingPerApartment === undefined ? undefined : t('{r} per apartment', { r: formatNumber(R.parkingPerApartment, 2) }) }
-      ] as k (k.label)}
-        <div class="kz">
-          <dd class="wert">{k.value}</dd>
-          <dt title={k.title}>{k.unit ? `${k.unit} ${k.label}` : k.label}</dt>
-          {#if k.sub}<dd class="kz-sub">{k.sub}</dd>{/if}
-        </div>
-      {/each}
-    </dl>
+        { label: t('Apartments'), value: formatNumber(Q.numberOfUnits, 0), sub: Q.numberOfUnits ? t('avg. {a} m²', { a: formatNumber(A.averageUnitSize, 0) }) : undefined },
+        { label: t('Parking spots'), value: formatNumber(Q.numberOfParkingSpots, 0), sub: R.parkingPerApartment === undefined ? undefined : t('{r} per apartment', { r: formatNumber(R.parkingPerApartment, 2) }) }
+      ]}
+    />
 
     <section class="block" aria-label={t('Site potential')}>
       <h3>{t('Site potential')}{#if A.siteArea !== undefined}<span class="aside num-aside">{formatNumber(A.siteArea, 0)} <span class="u">m²</span></span>{/if}</h3>
@@ -215,7 +208,7 @@
   {/each}
 </div>
 {#if $tabs.includes('areas')}
-  <StatTable title={t('Areas')} info={t('Areas are calculated in the browser from the scenario geometry.')} rows={rows.areas} />
+  <StatTable title={t('Areas')} rows={rows.areas} />
 {/if}
 {#if $tabs.includes('ratios')}
   <StatTable title={t('Ratios')} rows={rows.ratios} />
@@ -268,7 +261,6 @@
       </table>
       {#if targetSum !== 100}<p class="warn">{t('The target shares add up to {n} % instead of 100 %.', { n: targetSum })}</p>{/if}
       <Button size="small" variant="primary" loading={optimizing} disabled={optimizing || ws.readOnly} onclick={optimize}>{t('Optimise unit mix')}</Button>
-      <p class="note">{t('Target: taken from the generation settings, editable here. The optimiser picks other unit layouts per building section; buildings stay in place.')}</p>
     {/if}
   </section>
 {/if}
@@ -290,41 +282,6 @@
   }
   .spacer {
     flex: 1;
-  }
-  /* Kennzahlen als 2 × 2 große Zahlen (Lovable-Mockup Auswerten): Zahl groß in Geist, Einheit und Name klein darunter */
-  .kennzahlen {
-    margin: 0;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 16px 12px;
-  }
-  .kz {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-  }
-  .kz .wert {
-    order: -1;
-    margin: 0;
-    font-family: var(--font-family-sans);
-    font-size: var(--p-schrift-24);
-    font-weight: var(--p-gewicht-betont);
-    line-height: var(--p-zeile-titel);
-    letter-spacing: -0.02em;
-    font-variant-numeric: tabular-nums;
-    color: var(--ink);
-    white-space: nowrap;
-  }
-  /* Typstufen deutlicher (02.12.2026): Name und Unterzeile 12 px statt 11/10 px */
-  .kz dt {
-    font-size: var(--p-schrift-12);
-    color: var(--ink-60);
-  }
-  .kz-sub {
-    margin: 0;
-    font: var(--p-schrift-12)/var(--p-zeile-klein) var(--font-family-sans);
-    color: var(--ink-60);
   }
   .block {
     display: flex;
@@ -357,7 +314,7 @@
   }
   /* reiner Wert (Grundstücksfläche) in Geist Mono Variable */
   .num-aside {
-    font: 500 var(--p-schrift-15) var(--font-family-sans); /* Wert 15 px (02.12.2026) */
+    font: var(--p-gewicht-betont) var(--p-text-ui) var(--font-family-sans); /* Wert 13 px (17.12.2026) */
     color: var(--tinte);
   }
   .num-aside .u {
@@ -418,12 +375,10 @@
   .empty p {
     margin: 0;
     color: var(--tinte);
-    font-size: var(--ui-fs-titel);
+    font-size: var(--p-text-ui);
     font-weight: var(--p-gewicht-betont);
-    letter-spacing: -0.01em;
   }
-  .note,
-  .empty .note {
+  .note {
     margin: 0;
     font-size: var(--ui-fs-1);
     font-weight: var(--p-gewicht-normal);
@@ -493,7 +448,7 @@
     font-size: var(--ui-fs-1);
   }
   .score .value {
-    font: var(--p-gewicht-betont) var(--p-schrift-20)/var(--p-zeile-eng) var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-24)/var(--p-zeile-titel) var(--font-family-sans);
     letter-spacing: -0.03em;
     color: var(--tinte);
     font-variant-numeric: tabular-nums;

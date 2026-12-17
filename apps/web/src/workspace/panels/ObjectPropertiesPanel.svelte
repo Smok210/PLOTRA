@@ -24,6 +24,7 @@
   import { TERRAIN_MOD_DEFAULTS } from '../../lib/scene/terrainMod';
   import type { PlotraObject } from '../../lib/types';
   import { t } from '../../lib/i18n/index.svelte';
+  import { tooltip } from '../../lib/actions/tooltip';
   import { overlaySize, scaleOverlay, type ImageOverlayObject } from '../../lib/scene/layers/imageOverlays';
   import { infoWidth, planFitter } from '../../lib/workspace/planFit.svelte';
   import { isCadOverlay, type CadOverlayObject } from '../../lib/cad/cadOverlay';
@@ -225,9 +226,8 @@
     <BuildingPanel building={o} />
     <!-- gezeichnetes Gebäude als Bestand übernehmen (Nutzer 03.12.2026) -->
     {#if !ws.readOnly}
-      <div class="to-context">
+      <div class="to-context" use:tooltip={{ text: t('Convert to context building'), description: t('Becomes part of the surroundings: no longer counted in the planning and key figures, still casts shadows and counts for setbacks. Undo with Ctrl/⌘ + Z.') }}>
         <Button variant="secondary" size="small" icon="context" stretch disabled={!!o.properties.isLocked} onclick={() => ws.convertToContext(o!.id)} data-testid="convert-to-context">{t('Convert to context building')}</Button>
-        <p class="muted small">{t('Becomes part of the surroundings: no longer counted in the planning and key figures, still casts shadows and counts for setbacks. Undo with Ctrl/⌘ + Z.')}</p>
       </div>
     {/if}
   {:else if o.type === 'zone' && o.properties.type === 'generative-zone'}
@@ -236,8 +236,6 @@
       {#if area}<div class="kv"><span>{t('Area')}</span><strong>{formatNumber(area, 0)} m²</strong></div>{/if}
       {#if !(ws.step === 'design' && ws.panelOpen)}
         <Button variant="secondary" size="small" icon="zone-gen" stretch onclick={() => ws.setStep('design')}>{t('Open generator')}</Button>
-      {:else}
-        <p class="muted small">{t('The generator for this zone is open on the left.')}</p>
       {/if}
       <!-- Grundstückskanten werden automatisch erkannt; korrigieren nur, wenn eine Kante falsch erkannt wurde (Nutzer 27.11.2026) -->
       <Disclosure id="edges-fix" icon="building-line" title={t('Edge detected wrongly?')}><StreetEdges zone={o} disabled={ws.readOnly} /></Disclosure>
@@ -295,27 +293,18 @@
         {:else}
           <Slider label={t('Embankment slope 1 :')} value={p.slope} min={0.5} max={5} step={0.1} decimals={1} disabled={off} onchange={(v) => setProp('slope', v)} />
         {/if}
-        <div class="tm-mode">
-          <SegmentedControl
-            label={t('Earthworks')}
-            stretch
-            disabled={off}
-            value={p.mode}
-            options={[
-              { value: 'cutfill' as const, label: t('Cut & fill') },
-              { value: 'cut' as const, label: t('Cut only') },
-              { value: 'fill' as const, label: t('Fill only') }
-            ]}
-            onchange={(v) => setProp('mode', v)}
-          />
-          <p class="muted small">
-            {p.mode === 'cut'
-              ? t('Only lowers the ground: cuts where it lies above the level.')
-              : p.mode === 'fill'
-                ? t('Only raises the ground: fills where it lies below the level.')
-                : t('Levels the area to the set height: cuts above it, fills below it.')}
-          </p>
-        </div>
+        <SegmentedControl
+          label={t('Earthworks')}
+          stretch
+          disabled={off}
+          value={p.mode}
+          options={[
+            { value: 'cutfill' as const, label: t('Cut & fill') },
+            { value: 'cut' as const, label: t('Cut only') },
+            { value: 'fill' as const, label: t('Fill only') }
+          ]}
+          onchange={(v) => setProp('mode', v)}
+        />
         <dl class="ui-zahlen ui-zahlen--kasten tm-zahlen">
           <div><dd class="hk-num">{formatNumber(area, 0)}</dd><dt>{t('Area')} (m²)</dt></div>
           <div><dd class="hk-num">{formatNumber(perimeter, 1)}</dd><dt>{t('Boundary length')} (m)</dt></div>
@@ -342,7 +331,7 @@
         <VegetationSettings kind="row" value={rowSettings(o)} count={treeCount} disabled={ws.readOnly || o.properties.isLocked} onchange={setRow} />
       {:else if o.type === 'tree'}
         <VegetationSettings kind="tree" value={treeSettings(o)} disabled={ws.readOnly || o.properties.isLocked} onchange={setTree} />
-        {#if !o.properties.planted}<p class="muted small">{t('Placed by the generator. It is replaced when the zone is generated again.')}</p>{/if}
+        {#if !o.properties.planted}<p class="muted small">{t('Placed by the generator · replaced on regeneration')}</p>{/if}
       {:else if o.type === 'road' && o.footprint.type === 'polyline'}
         <Slider
           label={t('Road width')}
@@ -375,9 +364,7 @@
         {#if busy}
           <p class="muted small hk-num">{t('Fitting to the existing buildings … {p} %', { p: Math.round(planFitter.progress * 100) })}</p>
         {:else if planFitter.last[o.id] && planFitter.last[o.id] !== 'placed'}
-          <p class="muted small">{t('Not fitted automatically. Click a line in the plan and the same line on an existing building.')}</p>
-        {:else}
-          <p class="muted small">{t('The plan is fitted to the existing buildings automatically on upload. If it is off: click a line in the plan and the same line on an existing building.')}</p>
+          <p class="muted small">{t('Not fitted · click a plan line, then a building line')}</p>
         {/if}
       {:else if isModelOverlay(o)}
         {@const m = o.properties.model}
@@ -400,13 +387,11 @@
         {#if m.format === 'obj'}
           <SegmentedControl label={t('Unit of the file')} stretch value={m.unit} onchange={(v) => setModelUnit(v as ModelUnit)} options={[{ value: 'mm', label: 'mm' }, { value: 'cm', label: 'cm' }, { value: 'm', label: 'm' }]} />
           <SegmentedControl label={t('Up axis')} stretch value={m.up} onchange={(v) => void setModelUp(v as ModelUp)} options={[{ value: 'y', label: t('Y up') }, { value: 'z', label: t('Z up') }]} />
-          <p class="muted small">{t('If the model lies on its side, switch the up axis; if it is far too big or small, the unit.')}</p>
         {/if}
         {#if modelInfo?.id === o.id && modelInfo.geo}
           <p class="muted small">{atCoords ? t('Placed at the coordinates from the IFC file.') : t('The IFC file has coordinates; the model was moved by hand.')}</p>
           <Button variant="secondary" size="small" icon="target" stretch disabled={locked || atCoords} onclick={placeAtCoordinates}>{t('Place at coordinates')}</Button>
         {/if}
-        <p class="muted small">{t('Move and rotate it like other objects; the corners change the size.')}</p>
       {:else if isCadOverlay(o)}
         {@const cad = o.properties.cad}
         {@const busy = planFitter.running === o.id}
@@ -446,10 +431,9 @@
           <p class="muted small">{t('Click inside a closed outline of the drawing (Esc: cancel).')}</p>
         {/if}
       {:else if o.type === 'zone' && o.properties.type === 'site-boundary'}
-        <p class="muted small">{t('The total FAR includes all buildings placed inside a site boundary.')}</p>
         <Disclosure id="edges-fix" icon="building-line" title={t('Edge detected wrongly?')}><StreetEdges zone={o} disabled={ws.readOnly} /></Disclosure>
       {:else if o.type === 'zone' && o.properties.type === 'google-clip'}
-        <p class="muted small">{t('The Google 3D model is hidden in this area (above 0.35 m) and closed with a flat ground. It has no effect on planning, figures or setback areas.')}</p>
+        <p class="muted small">{t('Google 3D hidden here · no effect on planning')}</p>
       {:else if o.type === 'zone' && o.properties.type === 'statistics-zone'}
         <p class="muted small">{t('Statistics for this zone are shown in the Statistics panel.')}</p>
       {/if}
@@ -470,14 +454,13 @@
       {#if tree.crownDiameter}<span>{t('Crown diameter: {value} m', { value: formatNumber(tree.crownDiameter, 1) })}</span>{/if}
       {#if tree.species}<span>{t('Species: {species}', { species: tree.species })}</span>{/if}
     </div>
-    <p class="hint-box">{t('Context trees are not included in statistics.')}</p>
   </div>
 {:else if cb.selected && cbInfo}
   <!-- Context building (title "Context building", tag "Map-based", hide + delete, Height [m]) -->
   <div class="obj-head">
     <Icon name="cube" size={16} />
     <h3 class="title" title={cbFromPlan ? t('Taken over from a building of the planning.') : t('An existing building imported from OpenStreetMap.')}>{t('Context building')}</h3>
-    <span class="tag">{cbFromPlan ? t('From the planning') : t('Map-based')}</span>
+    <span class="tag" title={cbOverture ? `Overture Maps (${cbOverture}) · ODbL / CDLA` : undefined}>{cbFromPlan ? t('From the planning') : t('Map-based')}</span>
     <IconButton size="small" icon="eye" label={t('Hide context building')} disabled={ws.readOnly} onclick={() => cb.setHidden(cbInfo.mapboxBuildingId, true)} />
   </div>
   <div class="generic">
@@ -493,24 +476,21 @@
       oninput={(v) => cb.previewHeight(cbInfo.mapboxBuildingId, v)}
       onchange={(v) => cb.setHeight(cbInfo.mapboxBuildingId, v)}
     />
-    <p class="hint-box">{cbFromPlan ? t('Context buildings are not included in statistics. Taken over from a building of the planning – undo the conversion with Ctrl/⌘ + Z.') : t('Context buildings are not included in statistics. Map-based buildings can not be edited or detailed.')}</p>
     <div class="info-box">
       <span>{t('Footprint area: {value} m²', { value: formatNumber(cbArea, 0) })}</span>
       {#if cbInfo.storeys}<span>{t('Storeys (cadastre): {n}', { n: cbInfo.storeys })}</span>{/if}
-      {#if cbOverture}<span>{t('Source: Overture Maps ({provider}), added where the map had a gap · ODbL / CDLA', { provider: cbOverture })}</span>{/if}
     </div>
   </div>
 {:else if contextSelection}
   <PanelHeader title={`${t('Context building')} · ${t('Map-based')}`} />
   <div class="generic">
     <Slider label={t('Height')} unit="m" value={contextSelection.height} min={1} max={200} step={0.5} disabled />
-    <p class="hint-box">{t('Context buildings are not included in statistics. Map-based buildings can not be edited or detailed.')}</p>
     <div class="kv"><span>{t('Footprint area')}</span><strong>{formatNumber(contextSelection.area, 0)} m²</strong></div>
   </div>
 {:else}
   <PanelHeader title={t('Object Properties')} />
   <p class="empty-state">
-    {ws.tool === 'building' ? t('Draw a building on the map to place it.') : ws.tool === 'zone' ? t('Use a site tool to create an object!') : t('Select an object on the map to view its properties or generation inputs.')}
+    {ws.tool === 'building' ? t('Draw a building on the map to place it.') : ws.tool === 'zone' ? t('Use a site tool to create an object!') : t('Select an object on the map.')}
   </p>
 {/if}
 
@@ -588,26 +568,12 @@
     font-variant-numeric: tabular-nums;
     color: var(--tinte);
   }
-  .hint-box {
-    margin: 0;
-    font-size: var(--ui-fs-1);
-    line-height: var(--p-zeile-klein);
-    color: var(--tinte-2);
-  }
   .small {
     font-size: var(--ui-fs-1);
     line-height: var(--p-zeile-klein);
   }
   /* Geländemodellierung (07.12.2026): Abtrag Gelborange, Auftrag Wasserblau – das Paar der Datenfarben „Wasserblau gegen
      Gelborange“ (packages/marke/DESIGN.md), kein Orange (Warnung) und kein Rot */
-  .tm-mode {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .tm-mode p {
-    margin: 0;
-  }
   .tm-zahlen {
     font-size: var(--ui-fs-1);
   }
@@ -713,15 +679,15 @@
   .plan-width {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    font-size: 0.8125rem;
+    gap: 8px;
+    font-size: var(--p-text-ui);
   }
   .plan-width span:first-child {
     flex: 1;
   }
   .plan-width input {
-    width: 5.5rem;
-    padding: 0.3rem 0.5rem;
+    width: 88px;
+    padding: 4px 8px;
     border: 1px solid var(--hk-line, var(--fog-50));
     border-radius: var(--r-knopf);
     font: inherit;

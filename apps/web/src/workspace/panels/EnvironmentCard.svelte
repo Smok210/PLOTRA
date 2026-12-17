@@ -158,9 +158,9 @@
   {#if entry?.status === 'error'}
     <p class="warn"><Icon name="alert" size={13} />{t('Environmental data could not be loaded: {msg}', { msg: entry.error ?? '' })}</p>
   {:else if entry?.disabled}
-    <p class="warn"><Icon name="info" size={13} />{t('The environmental data service is switched off – the floor plans use the standard assumptions and your corrections.')}</p>
+    <p class="warn"><Icon name="info" size={13} />{t('Environmental data switched off – standard values apply.')}</p>
   {:else if entry?.timedOut}
-    <p class="warn"><Icon name="clock" size={13} />{t('The map services did not answer in time – standard assumptions apply. Try again later.')}</p>
+    <p class="warn"><Icon name="clock" size={13} />{t('Map services timed out – standard values apply.')}</p>
   {/if}
   {#if stale}
     <p class="warn"><Icon name="alert" size={13} />{t('The building has changed – load the environmental data again.')}</p>
@@ -252,7 +252,6 @@
       </ul>
     </Disclosure>
   {/if}
-  <p class="disclaimer">{t('Derived values for orientation only – they do not replace a noise, daylight or flood expert report.')}</p>
 </section>
 
 <style>
@@ -299,14 +298,10 @@
   }
   .hint,
   .cost,
-  .muted,
-  .disclaimer {
+  .muted {
     font-size: var(--ui-fs-1);
     line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
-  }
-  .disclaimer {
-    color: var(--ui-text-3);
   }
   .opt {
     font-size: var(--fs-wert);
