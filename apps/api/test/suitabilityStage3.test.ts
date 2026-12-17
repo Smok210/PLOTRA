@@ -350,6 +350,51 @@ describe('GTFS: Import und Zählung', () => {
     expect(transitStopInfo(db, [13.8, 51.1])!.info).toBeNull();
     expect(transitStopInfo(path.join(tmp, 'fehlt.sqlite'), [13.74, 51.06])).toBeNull();
   });
+
+  it('Zusatzfeed: Station gleichen Namens zusammengelegt, gleiche Abfahrt nicht doppelt, neue Station, Stichtag außerhalb → übersprungen', async () => {
+    const extra = path.join(tmp, 'extra.zip');
+    // VVO-artig: Straßenbahn 3 an „Markt Mitte“ (40 m neben P), Bus 61 um 7:40 an Markt (gibt es im Hauptfeed schon), neue Station Neumarkt
+    writeZip(extra, {
+      'routes.txt': 'route_id,route_short_name,route_long_name,route_type\nV3,3,,0\nV61,61,,3\n',
+      'calendar.txt': 'service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\nW,1,1,1,1,1,0,0,20261101,20261231\n',
+      'trips.txt': 'route_id,service_id,trip_id\nV3,W,v1\nV3,W,v2\nV61,W,v3\n',
+      'stops.txt': 'stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station\nM,Markt Mitte,51.06035,13.74,0,\nN,Neumarkt,51.0620,13.7380,0,\n',
+      'stop_times.txt': [
+        'trip_id,arrival_time,departure_time,stop_id,stop_sequence',
+        'v1,07:05:00,07:05:00,M,1',
+        'v1,07:08:00,07:08:00,N,2',
+        'v2,07:35:00,07:35:00,N,1',
+        'v2,07:38:00,07:38:00,M,2',
+        'v3,07:40:00,07:40:00,M,1',
+        'v3,07:45:00,07:45:00,N,2',
+      ].join('\n') + '\n',
+    });
+    const both = path.join(tmp, 'both.sqlite');
+    await importGtfsZip([zip, extra], both, {}, { from: new Date(Date.UTC(2026, 10, 23)) });
+    const st = gtfsStationsAround(both, [13.74, 51.06], 500)!;
+    // Markt einmal (Zusatzstation auf die Hauptstation gelegt), Neumarkt neu
+    expect(st.filter((s) => s.name?.startsWith('Markt'))).toHaveLength(1);
+    expect(st.find((s) => s.name === 'Neumarkt')).toBeTruthy();
+    const info = transitStopInfo(both, [13.74, 51.06], 'Markt')!.info!;
+    // Hauptfeed 5 Abfahrten + Straßenbahn 3 (v1); v2 endet an Markt, v3 = b1 (61, 7:40) zählt nicht doppelt
+    expect(info.lines.map((l) => `${l.mode} ${l.name}`)).toEqual(['rail S1', 'tram 3', 'tram 7', 'bus 61']);
+    expect(info.perHour).toBe(3);
+    closeGtfsDb();
+    // Zusatzfeed, der den Stichtag nicht abdeckt
+    const old = path.join(tmp, 'old.zip');
+    writeZip(old, {
+      'routes.txt': 'route_id,route_short_name,route_long_name,route_type\nX,9,,0\n',
+      'calendar.txt': 'service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\nW,1,1,1,1,1,0,0,20250101,20250131\n',
+      'trips.txt': 'route_id,service_id,trip_id\nX,W,x\n',
+      'stops.txt': 'stop_id,stop_name,stop_lat,stop_lon\nA,A,51.06,13.74\nB,B,51.07,13.75\n',
+      'stop_times.txt': 'trip_id,arrival_time,departure_time,stop_id,stop_sequence\nx,07:00:00,07:00:00,A,1\nx,07:05:00,07:05:00,B,2\n',
+    });
+    const skip = path.join(tmp, 'skip.sqlite');
+    const stats = await importGtfsZip([zip, old], skip, {}, { from: new Date(Date.UTC(2026, 10, 23)) });
+    // nur der Hauptfeed: Markt 5 + Schule 2
+    expect(stats.departuresWindow).toBe(7);
+    closeGtfsDb();
+  });
 });
 
 /* ------------------------------------------------------------------ */
