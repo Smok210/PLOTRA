@@ -6026,7 +6026,6 @@ const dict: Record<string, string> = {
   "{n} facades": "{n} Fassaden",
   "Loudest facade": "Lauteste Fassade",
   "Quiet facades": "Ruhige Fassaden",
-  "Sun on 21 March": "Sonne am 21. März",
   "Facades under 1.5 h": "Fassaden unter 1,5 h",
   "under {h} h": "unter {h} h",
   "{h} h and more": "ab {h} h",
