@@ -1990,7 +1990,7 @@ const dict: Record<string, string> = {
   "Net floor area (engine)": "Nutzungsfläche (Engine)",
   "Net internal area": "Nutzungsfläche",
   "Netherlands": "Niederlande",
-  "Network & structure": "Netz & Struktur",
+  "Network & structure": "Straßen & ÖPNV",
   "Network error. Please check your connection.": "Netzwerkfehler. Bitte prüfen Sie Ihre Verbindung.",
   "Neutral massing": "Neutrale Baumasse",
   "Never expires": "Läuft nie ab",
@@ -6029,5 +6029,8 @@ const dict: Record<string, string> = {
   "Facades under 1.5 h": "Fassaden unter 1,5 h",
   "under {h} h": "unter {h} h",
   "{h} h and more": "ab {h} h",
+  "How the site is connected: main streets, nodes, public transport with stops, barriers and bridges.": "Wie das Grundstück angebunden ist: Hauptstraßen, Knoten, ÖPNV mit Haltestellen, Barrieren und Brücken.",
+  "Suggested axes are edited in the view Network & structure.": "Vorgeschlagene Achsen bearbeiten Sie in der Ansicht „Straßen & ÖPNV“.",
+  "Click an axis.": "Klicken Sie auf eine Achse.",
 };
 export default dict;

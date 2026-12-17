@@ -9,7 +9,7 @@
   // Gewichtung (networkEmphasis): kräftig mit Pfeil nur Haupt- und Fernstraßenachsen sowie Nebenachsen, die die 10-Minuten-
   // Fläche berühren; übrige Nebenachsen zart ohne Pfeil, Erschließungsachsen erst beim Hineinzoomen (oder beim Bearbeiten).
   // Knotenringe nur im Nahbereich; Haltestellen als kleine Punkte auf der Linie (Ring heißt „Knoten“), die nächsten mit Namen.
-  import type { Flat, StructAxis, StructCorridor, Structure } from '../../../lib/workspace/siteMapTypes';
+  import type { Flat, StructAxis, Structure } from '../../../lib/workspace/siteMapTypes';
   import {
     flatPath,
     mergeParallel,
@@ -27,7 +27,6 @@
   let {
     structure,
     axes,
-    corridors,
     k,
     uid,
     selectedShape = null,
@@ -41,7 +40,6 @@
   }: {
     structure: Structure;
     axes: StructAxis[];
-    corridors: StructCorridor[];
     k: number;
     uid: string;
     selectedShape?: string | null;
@@ -67,7 +65,6 @@
   });
   const axisD = $derived(emph.axes.map(({ a, tier }) => ({ a, tier, d: flatPath(a.pts, false, k) })));
   const stops = $derived(structure.transit.stops.map((s) => ({ s, label: emph.stopLabels.has(s.id) })));
-  const corrD = $derived(corridors.map((c) => ({ c, d: smoothPath(c.pts, k) })));
   /** Linien je Art gebündelt (unabhängig vom Maßstab, daher eigener Zwischenschritt) */
   const merged = $derived.by(() => {
     const all = structure.transit.lines;
@@ -159,11 +156,6 @@
       if (l.kind !== 'rail' && parts.length && parts.every((r) => stopTexts.covered.has(`${modeOf(l.kind)}|${r}`))) continue;
       add(`tl-${name}`, name, pointAlong(l.pts, 0.5).at, l.kind === 'bus' ? 4 : 1, l.kind === 'rail' ? 'b' : 'b bt');
     }
-    // Grünzüge: eigener Name oder „Grünzug“ + erste verbundene Fläche, gekürzt (voller Name im Tooltip der Trefferfläche)
-    for (const { c } of corrD) {
-      const text = corridorLabel(c);
-      if (text) add(`c-${c.id}`, text, pointAlong(c.pts, 0.45).at, 2, 's', 12);
-    }
     for (const { a, tier } of axisD) if (a.name && tier === 'major') add(`a-${a.id}`, truncateLabel(a.name), pointAlong(a.pts, 0.62).at, 3, 's', 12);
     // die nächsten Haltestellen mit Namen (kleiner Abstand zum Punkt)
     for (const { s: st, label } of stops) if (label) add(`st-${st.id}`, stopTexts.m.get(st.id) ?? truncateLabel(st.name!, 24), st.at, 2, 'st', 9);
@@ -181,12 +173,6 @@
     });
   });
 
-  function corridorLabel(c: StructCorridor): string | null {
-    if (c.label) return truncateLabel(c.label);
-    const first = c.links.find((n) => n && n.trim());
-    return first ? truncateLabel(t('Green corridor {name}', { name: first })) : null;
-  }
-  const corridorTitle = (c: StructCorridor) => c.label ?? (c.links.length ? `${t('Green corridor')}: ${c.links.join(' – ')}` : t('Green corridor'));
   /** Knoten (Achsenkreuzung): kleine Raute, halbe Diagonale nach Zahl der Achsarme – tritt hinter die Haltestellen zurück */
   const knotR = (degree: number) => 4 + Math.min(6, degree) * 0.35;
   const diamond = (x: number, y: number, r: number) => `M${x} ${y - r}L${x + r} ${y}L${x} ${y + r}L${x - r} ${y}Z`;
@@ -207,12 +193,6 @@
 <g class="network" class:editable>
   {#each barriers as { b, d }, i (i)}
     <path {d} class="barrier barrier-{b.kind}" />
-  {/each}
-
-  {#each corrD as { c, d } (c.id)}
-    {#if selectedShape === c.id}<path {d} class="sel-halo" />{/if}
-    <!-- Grünzug = Band ohne Richtung: kein Pfeil -->
-    <path {d} class="corr"><title>{corridorTitle(c)}</title></path>
   {/each}
 
   {#each axisD as { a, tier, d } (a.id)}
@@ -252,19 +232,6 @@
 
   {#if editable}
     <!-- Trefferflächen zum Auswählen (breit, unsichtbar) -->
-    {#each corrD as { c, d } (c.id)}
-      <path
-        {d}
-        class="hit"
-        role="button"
-        tabindex="0"
-        aria-label={corridorTitle(c)}
-        aria-pressed={selectedShape === c.id}
-        onclick={(e) => pick(e, c.id)}
-        onkeydown={(e) => key(e, c.id)}
-        onpointerdown={(e) => e.stopPropagation()}
-      />
-    {/each}
     {#each axisD as { a, d } (a.id)}
       <path
         {d}
