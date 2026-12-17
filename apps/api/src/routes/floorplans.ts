@@ -28,7 +28,9 @@ import { loadEngine } from '../engine.js';
 import { floorplanLoadError, LEGAL_STATES, loadFloorplan, type FloorplanJob } from '../lib/floorplans.js';
 import { effectiveLearned } from '../lib/learning.js';
 import { accessVariantView, deleteAccessVariant, getAccessVariant, listAccessVariants, setAccessVariantStatus } from '../lib/accessVariants.js';
-import { activeUnitPatterns, deleteUnitPattern, getUnitPattern, listUnitPatterns, patternView, setUnitPatternStatus } from '../lib/unitPatterns.js';
+import { activeUnitPatterns, deleteUnitPattern, getGeneralPattern, getUnitPattern, listGeneralPatterns, listUnitPatterns, optedOut, planPatternView, proposeUnitPattern, saveGeneralPattern, savePlanPattern, setGeneralOptOut, setUnitPatternStatus } from '../lib/unitPatterns.js';
+import { audit, isAdmin } from '../lib/admin.js';
+import { officeOf } from '../lib/learning.js';
 import { requireProject, type ProjectRow } from '../lib/permissions.js';
 import { FLOORPLAN_PLANS } from '../lib/catalog.js';
 import { createLimiter } from '../lib/rateLimit.js';
@@ -219,20 +221,64 @@ export function floorplanRouter(ctx: Ctx): Router {
     res.json(fp.patternCatalog());
   });
 
-  // Eigene Wohnungsmuster des Büros (Nutzer 29.11.2026): Liste, Freigabe/Ausschalten, Löschen – angemeldet, je Büro
+  // Eigene Wohnungsmuster des Büros (Nutzer 29.11.2026): Liste, Freigabe/Ausschalten, Löschen – angemeldet, je Büro.
+  // Dok. 131 Stufe 2: dazu die allgemeinen Muster (für alle freigegeben), die das Büro für sich ausschalten kann
   r.get('/unit-patterns', requireAuth(ctx), (req, res) => {
-    res.json({ patterns: listUnitPatterns(ctx, authOf(req).user).map(patternView) });
+    const user = authOf(req).user;
+    const off = optedOut(ctx, user);
+    res.json({
+      patterns: listUnitPatterns(ctx, user).map((p) => planPatternView(p)),
+      general: listGeneralPatterns(ctx, 'active').map((p) => planPatternView(p, { optedOut: off.has(p.id) })),
+    });
+  });
+  // Muster aus einem bearbeiteten Plan (Dok. 131): prüfen, bauen, wiedererzeugen; beim Büro als Entwurf (Prüfung durch den Admin,
+  // außer „nur für mein Büro“) – der Admin kann direkt in die allgemeine Bibliothek speichern
+  r.post('/unit-patterns/from-plan', requireAuth(ctx), async (req, res) => {
+    const body = parse(z.object({ request: z.unknown(), onlyOffice: z.boolean().optional(), projectId: z.string().max(64).nullable().optional(), general: z.boolean().optional() }), req.body);
+    const user = authOf(req).user;
+    if (body.general && !isAdmin(ctx, user)) throw new HttpError(403, 'Only administrators can save patterns for everyone.');
+    const fp = await loadFloorplan();
+    if (!fp?.planPatternFromRequest) throw new HttpError(503, 'The floor plan generator cannot build patterns from plans on this server.');
+    const req0 = (body.request && typeof body.request === 'object' ? body.request : {}) as Record<string, unknown>;
+    const out = fp.planPatternFromRequest({ ...req0, author: officeOf(user).label ?? 'PLOTRA' });
+    if (!out.ok || !out.pattern) {
+      res.status(422).json({ saved: false, errors: out.errors, check: { reproduced: out.reproduced, maxDevMm: out.maxDevMm, devByTag: out.devByTag, probes: out.probes, changes: out.changes } });
+      return;
+    }
+    const src = { request: { ...req0, author: undefined }, outcome: { reproduced: out.reproduced, maxDevMm: out.maxDevMm, devByTag: out.devByTag, probes: out.probes, changes: out.changes } };
+    if (body.general) {
+      if (!fp.releasePlanPattern) throw new HttpError(503, 'The floor plan generator cannot release patterns on this server.');
+      const g = fp.releasePlanPattern(out.pattern);
+      const row = saveGeneralPattern(ctx, user, g, src, null);
+      audit(ctx, user.id, 'unit-pattern.create-general', 'unit_pattern', g.id, { label: g.label_de });
+      res.status(201).json({ saved: true, pattern: planPatternView(row) });
+      return;
+    }
+    const row = savePlanPattern(ctx, user, out.pattern, src, { onlyOffice: !!body.onlyOffice, projectId: body.projectId ?? null });
+    res.status(201).json({ saved: true, pattern: planPatternView(row) });
   });
   r.patch('/unit-patterns/:id', requireAuth(ctx), (req, res) => {
-    const { status } = parse(z.object({ status: z.enum(['draft', 'active', 'off']) }), req.body);
+    const { status, propose } = parse(z.object({ status: z.enum(['draft', 'active', 'off']).optional(), propose: z.boolean().optional() }), req.body);
     const user = authOf(req).user;
-    if (!getUnitPattern(ctx, user, String(req.params.id))) throw new HttpError(404, 'Pattern not found');
+    const id = String(req.params.id);
+    if (!getUnitPattern(ctx, user, id)) throw new HttpError(404, 'Pattern not found');
     if (status === 'active' && !FLOORPLAN_PLANS.has(user.plan_type)) throw new HttpError(461, 'Floor plans are available from the Studio plan.', { reason: 'PLAN_REQUIRED', feature: 'floor-plans' });
-    res.json(patternView(setUnitPatternStatus(ctx, user, String(req.params.id), status)!));
+    if (status) setUnitPatternStatus(ctx, user, id, status);
+    if (propose !== undefined) proposeUnitPattern(ctx, user, id, propose);
+    res.json(planPatternView(getUnitPattern(ctx, user, id)!));
   });
   r.delete('/unit-patterns/:id', requireAuth(ctx), (req, res) => {
     if (!deleteUnitPattern(ctx, authOf(req).user, String(req.params.id))) throw new HttpError(404, 'Pattern not found');
     res.json({ ok: true });
+  });
+  // allgemeines Muster für das eigene Büro aus- bzw. wieder einschalten
+  r.post('/unit-patterns/general/:id/opt-out', requireAuth(ctx), (req, res) => {
+    const { off } = parse(z.object({ off: z.boolean() }), req.body);
+    const user = authOf(req).user;
+    const id = String(req.params.id);
+    if (!getGeneralPattern(ctx, id)) throw new HttpError(404, 'Pattern not found');
+    setGeneralOptOut(ctx, user, id, off);
+    res.json({ id, optedOut: off });
   });
 
   // Erschließungsvarianten des Büros (Nutzer 29.11.2026): Liste (mit den Kennungen der freigegebenen für die Generierung in der App),

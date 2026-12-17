@@ -24,9 +24,13 @@ import type { Ctx } from '../context.js';
 import { authOf, requireAuth } from '../lib/auth.js';
 import { PLANS } from '../lib/catalog.js';
 import { HttpError } from '../lib/errors.js';
+import { loadFloorplan } from '../lib/floorplans.js';
+import { deleteGeneralPattern, getGeneralPattern, getOfficePattern, listGeneralPatterns, markReviewed, planPatternView, reviewQueue, saveGeneralPattern, setGeneralStatus, type PlanPatternSource } from '../lib/unitPatterns.js';
+import { fromJson } from '../db.js';
 import {
   adjustCredits,
   adminSearch,
+  audit,
   auditCsv,
   csvCell,
   isAdmin,
@@ -187,6 +191,51 @@ export function adminRouter(ctx: Ctx): Router {
   r.get('/admin/metrics', (_req, res) => res.json(metricsSnapshot()));
   r.get('/admin/errors', (req, res) => res.json(listServerErrors(ctx, Number(req.query.days ?? 7))));
   r.delete('/admin/errors', (req, res) => res.json({ deleted: clearServerErrors(ctx, authOf(req).user) }));
+
+  // Musterbibliothek (Dok. 131 Stufe 2): Warteschlange der Büromuster, Freigabe für alle (Kopie PLOTRA-…), Ablehnung mit Grund,
+  // allgemeine Bibliothek an/aus/löschen; jede Aktion im Protokoll
+  r.get('/admin/unit-patterns/queue', (_req, res) => res.json({ patterns: reviewQueue(ctx).map((p) => planPatternView(p, { admin: true })) }));
+  r.post('/admin/unit-patterns/queue/:office/:id/release', async (req, res) => {
+    const office = String(req.params.office);
+    const id = String(req.params.id);
+    const row = getOfficePattern(ctx, office, id);
+    if (!row || row.review !== 'pending') throw new HttpError(404, 'No pending pattern with this id.');
+    const fp = await loadFloorplan();
+    if (!fp?.releasePlanPattern) throw new HttpError(503, 'The floor plan generator cannot release patterns on this server.');
+    const { label } = parse(z.object({ label: z.string().trim().min(10).max(120).optional() }), req.body ?? {});
+    const src = fromJson<PlanPatternSource | null>(row.source ?? '{}', null);
+    const g = fp.releasePlanPattern({ ...fromJson<Record<string, unknown>>(row.pattern, {}), ...(label ? { label_de: label } : {}) });
+    const admin = authOf(req).user;
+    const gen = saveGeneralPattern(ctx, admin, g, src, office);
+    markReviewed(ctx, office, id, 'released', null, g.id);
+    audit(ctx, admin.id, 'unit-pattern.release', 'unit_pattern', g.id, { from: id, office });
+    res.json({ pattern: planPatternView(gen, { admin: true }) });
+  });
+  r.post('/admin/unit-patterns/queue/:office/:id/reject', (req, res) => {
+    const office = String(req.params.office);
+    const id = String(req.params.id);
+    const row = getOfficePattern(ctx, office, id);
+    if (!row || row.review !== 'pending') throw new HttpError(404, 'No pending pattern with this id.');
+    const { note } = parse(z.object({ note: z.string().trim().max(500).optional() }), req.body ?? {});
+    markReviewed(ctx, office, id, 'rejected', note ?? null, null);
+    audit(ctx, authOf(req).user.id, 'unit-pattern.reject', 'unit_pattern', id, { office, note: note ?? null });
+    res.json({ ok: true });
+  });
+  r.get('/admin/unit-patterns/general', (_req, res) => res.json({ patterns: listGeneralPatterns(ctx).map((p) => planPatternView(p, { admin: true })) }));
+  r.patch('/admin/unit-patterns/general/:id', (req, res) => {
+    const { status } = parse(z.object({ status: z.enum(['active', 'off']) }), req.body);
+    const id = String(req.params.id);
+    if (!getGeneralPattern(ctx, id)) throw new HttpError(404, 'Pattern not found');
+    const row = setGeneralStatus(ctx, id, status)!;
+    audit(ctx, authOf(req).user.id, `unit-pattern.${status === 'active' ? 'on' : 'off'}`, 'unit_pattern', id);
+    res.json({ pattern: planPatternView(row, { admin: true }) });
+  });
+  r.delete('/admin/unit-patterns/general/:id', (req, res) => {
+    const id = String(req.params.id);
+    if (!deleteGeneralPattern(ctx, id)) throw new HttpError(404, 'Pattern not found');
+    audit(ctx, authOf(req).user.id, 'unit-pattern.delete', 'unit_pattern', id);
+    res.json({ ok: true });
+  });
 
   r.get('/admin/system', async (_req, res) => res.json(await systemStatus(ctx)));
   r.post('/admin/mail-test', async (req, res) => res.json(await sendTestMail(ctx, authOf(req).user)));

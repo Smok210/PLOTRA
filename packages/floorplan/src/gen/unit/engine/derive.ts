@@ -829,6 +829,8 @@ export function polishCand(c: Cand, env: Pick<RunEnv, 'f' | 'params' | 'P'>, max
 /** Expands one pattern and finalises its best parts. */
 /** Kennung der Muster aus bearbeiteten Plänen (Dok. 131; host/planPatterns) */
 export const PLAN_PATTERN_PREFIX = 'MU-';
+/** Kennung der allgemeinen Muster aus Plänen (vom Admin freigegebene Kopie, Dok. 131 §5) */
+export const GENERAL_PATTERN_PREFIX = 'PLOTRA-';
 const planParamsCache = new WeakMap<UnitParams, UnitParams>();
 
 /**
@@ -838,7 +840,7 @@ const planParamsCache = new WeakMap<UnitParams, UnitParams>();
  */
 export function paramsForPattern(p: UnitPattern, env: Pick<RunEnv, 'params' | 'P'>): UnitParams {
   const o = env.params.options;
-  if (!p.id.startsWith(PLAN_PATTERN_PREFIX) || !o.storage.enabled) return env.params;
+  if (!(p.id.startsWith(PLAN_PATTERN_PREFIX) || p.id.startsWith(GENERAL_PATTERN_PREFIX)) || !o.storage.enabled) return env.params;
   let q = planParamsCache.get(env.params);
   if (!q) {
     q = unitParams(env.P, { ...o, storage: { ...o.storage, enabled: false } });

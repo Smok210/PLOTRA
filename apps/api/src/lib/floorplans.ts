@@ -69,6 +69,9 @@ export interface FloorplanModule {
   benchCustomPattern?(pattern: unknown, state?: string): Record<string, unknown> & { bound: boolean; passes: boolean; derived: number; applicable: number };
   customPatternGuide?(unitType?: string): unknown;
   validCustomPatterns?(list: unknown): { id: string }[];
+  /** Muster aus Plan (Dok. 131 Stufe 2); optional (ältere Pakete) */
+  planPatternFromRequest?(raw: unknown): { ok: boolean; errors: string[]; pattern: (Record<string, unknown> & { id: string; label_de: string; unitTypes: string[] }) | null; reproduced: boolean; maxDevMm: number | null; devByTag: unknown[]; probes: unknown[]; changes: unknown[] };
+  releasePlanPattern?(p: unknown): Record<string, unknown> & { id: string; label_de: string; unitTypes: string[] };
 }
 
 /**

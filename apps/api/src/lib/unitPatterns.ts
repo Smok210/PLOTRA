@@ -12,6 +12,10 @@ import { officeOf } from './learning.js';
 import { nowIso } from './ids.js';
 
 export type UnitPatternStatus = 'draft' | 'active' | 'off';
+/** Prüfung durch den Admin (Dok. 131 §10.1/§10.2): jedes Muster aus Plan geht in die Warteschlange, außer „nur für mein Büro“ */
+export type UnitPatternReview = 'pending' | 'released' | 'rejected' | null;
+/** Büroschlüssel der allgemeinen Bibliothek (vom Admin freigegebene Muster für alle) */
+export const GENERAL_OFFICE_KEY = '*';
 
 export interface UnitPatternRow {
   office_key: string;
@@ -25,6 +29,15 @@ export interface UnitPatternRow {
   created_by: string | null;
   created_at: string;
   updated_at: string;
+  /** Dok. 131 Stufe 2 */
+  scope?: 'office' | 'general';
+  review?: UnitPatternReview;
+  review_note?: string | null;
+  released_id?: string | null;
+  /** JSON: Anfrage (Vorher/Nachher/Feld) und Prüfergebnis (Rücktest, Probefelder, Änderungen) */
+  source?: string;
+  /** allgemeine Muster: Büro, aus dem der Vorschlag kam (nur in der Verwaltung sichtbar) */
+  origin_office?: string | null;
 }
 
 /** Höchstzahl gespeicherter Muster je Büro (Entwürfe eingeschlossen) */
@@ -72,11 +85,16 @@ export function deleteUnitPattern(ctx: Ctx, user: UserRow, id: string): boolean 
 }
 
 /**
- * Freigegebene Muster des Büros für eine Grundrissberechnung (geprüft mit validCustomPatterns des Pakets; ungültige fallen weg).
+ * Freigegebene Muster des Büros und die allgemeinen Muster für eine Grundrissberechnung (geprüft mit validCustomPatterns des Pakets;
+ * ungültige fallen weg).
  * null = keine.
  */
 export async function activeUnitPatterns(ctx: Ctx, user: UserRow): Promise<{ patterns: unknown[]; labels: string[] } | null> {
-  const rows = ctx.db.prepare("SELECT id, label_de, pattern FROM unit_patterns WHERE office_key = ? AND status = 'active' ORDER BY id").all(officeKeyOf(user)) as Pick<UnitPatternRow, 'id' | 'label_de' | 'pattern'>[];
+  const own = ctx.db.prepare("SELECT id, label_de, pattern FROM unit_patterns WHERE office_key = ? AND status = 'active' ORDER BY id").all(officeKeyOf(user)) as Pick<UnitPatternRow, 'id' | 'label_de' | 'pattern'>[];
+  // Dok. 131 §5: die allgemeinen Muster laufen in jeden Auftrag, außer das Büro hat sie für sich ausgeschaltet
+  const off = optedOut(ctx, user);
+  const general = (ctx.db.prepare("SELECT id, label_de, pattern FROM unit_patterns WHERE office_key = ? AND status = 'active' ORDER BY id").all(GENERAL_OFFICE_KEY) as Pick<UnitPatternRow, 'id' | 'label_de' | 'pattern'>[]).filter((r) => !off.has(r.id));
+  const rows = [...own, ...general];
   if (!rows.length) return null;
   const fp = await loadFloorplan();
   const raw = rows.map((r) => fromJson<unknown>(r.pattern, null));
@@ -113,5 +131,110 @@ export function patternView(r: UnitPatternRow) {
       diagnosis: bench.diagnosis ?? null,
     },
     preview: bench.preview ?? null,
+  };
+}
+
+/* ---------------- Muster aus Plänen: Büro, Vorschlag, allgemein (Dok. 131 Stufe 2) ---------------- */
+
+export interface PlanPatternSource {
+  request: unknown;
+  outcome: { reproduced: boolean; maxDevMm: number | null; devByTag: unknown[]; probes: unknown[]; changes: unknown[] };
+}
+
+const sourceJson = (src: PlanPatternSource) => toJson(src);
+
+/**
+ * Muster aus einem bearbeiteten Plan beim Büro speichern: Entwurf wie die Muster des Assistenten; Prüfung „ausstehend“ (geht in
+ * die Warteschlange des Admins), außer `onlyOffice`. Gleicher Inhalt = gleiche Kennung: Quelle und Zeit werden erneuert.
+ */
+export function savePlanPattern(ctx: Ctx, user: UserRow, pattern: { id: string; label_de: string; unitTypes: string[] }, src: PlanPatternSource, opts: { onlyOffice: boolean; projectId: string | null }): UnitPatternRow {
+  const row = saveUnitPatternDraft(ctx, user, pattern, { passes: true, derived: src.outcome.probes.length, applicable: src.outcome.probes.length }, opts.projectId);
+  const review: UnitPatternReview = opts.onlyOffice ? null : row.review === 'released' ? 'released' : 'pending';
+  ctx.db.prepare('UPDATE unit_patterns SET source = ?, review = ?, review_note = NULL, updated_at = ? WHERE office_key = ? AND id = ?').run(sourceJson(src), review, nowIso(), row.office_key, row.id);
+  return getUnitPattern(ctx, user, pattern.id)!;
+}
+
+/** Ein Büromuster nachträglich für alle vorschlagen (oder den Vorschlag zurückziehen) */
+export function proposeUnitPattern(ctx: Ctx, user: UserRow, id: string, propose: boolean): UnitPatternRow | undefined {
+  const row = getUnitPattern(ctx, user, id);
+  if (!row) return undefined;
+  if (row.review === 'released') return row;
+  ctx.db.prepare('UPDATE unit_patterns SET review = ?, updated_at = ? WHERE office_key = ? AND id = ?').run(propose ? 'pending' : null, nowIso(), row.office_key, id);
+  return getUnitPattern(ctx, user, id);
+}
+
+export function getGeneralPattern(ctx: Ctx, id: string): UnitPatternRow | undefined {
+  return ctx.db.prepare('SELECT * FROM unit_patterns WHERE office_key = ? AND id = ?').get(GENERAL_OFFICE_KEY, id) as UnitPatternRow | undefined;
+}
+
+export function listGeneralPatterns(ctx: Ctx, status?: UnitPatternStatus): UnitPatternRow[] {
+  return (status
+    ? ctx.db.prepare('SELECT * FROM unit_patterns WHERE office_key = ? AND status = ? ORDER BY updated_at DESC').all(GENERAL_OFFICE_KEY, status)
+    : ctx.db.prepare('SELECT * FROM unit_patterns WHERE office_key = ? ORDER BY updated_at DESC').all(GENERAL_OFFICE_KEY)) as UnitPatternRow[];
+}
+
+/** Allgemeine Muster, die das Büro für sich ausgeschaltet hat */
+export function optedOut(ctx: Ctx, user: UserRow): Set<string> {
+  return new Set((ctx.db.prepare('SELECT pattern_id FROM unit_pattern_opt_out WHERE office_key = ?').all(officeKeyOf(user)) as { pattern_id: string }[]).map((r) => r.pattern_id));
+}
+
+export function setGeneralOptOut(ctx: Ctx, user: UserRow, id: string, off: boolean): void {
+  if (off) ctx.db.prepare('INSERT OR IGNORE INTO unit_pattern_opt_out (office_key, pattern_id, created_at) VALUES (?, ?, ?)').run(officeKeyOf(user), id, nowIso());
+  else ctx.db.prepare('DELETE FROM unit_pattern_opt_out WHERE office_key = ? AND pattern_id = ?').run(officeKeyOf(user), id);
+}
+
+/** Allgemeines Muster anlegen bzw. erneuern (freigegeben, für alle Berechnungen) */
+export function saveGeneralPattern(ctx: Ctx, admin: UserRow, pattern: { id: string; label_de: string; unitTypes: string[] }, src: PlanPatternSource | null, originOffice: string | null): UnitPatternRow {
+  const now = nowIso();
+  const existing = getGeneralPattern(ctx, pattern.id);
+  if (existing) {
+    ctx.db.prepare("UPDATE unit_patterns SET pattern = ?, label_de = ?, status = 'active', updated_at = ? WHERE office_key = ? AND id = ?").run(toJson(pattern), pattern.label_de, now, GENERAL_OFFICE_KEY, pattern.id);
+  } else {
+    ctx.db
+      .prepare("INSERT INTO unit_patterns (office_key, id, label_de, unit_type, pattern, bench, status, project_id, created_by, created_at, updated_at, scope, review, source, origin_office) VALUES (?, ?, ?, ?, ?, '{}', 'active', NULL, ?, ?, ?, 'general', 'released', ?, ?)")
+      .run(GENERAL_OFFICE_KEY, pattern.id, pattern.label_de, pattern.unitTypes[0] ?? '', toJson(pattern), admin.id, now, now, src ? sourceJson(src) : '{}', originOffice);
+  }
+  return getGeneralPattern(ctx, pattern.id)!;
+}
+
+export function setGeneralStatus(ctx: Ctx, id: string, status: 'active' | 'off'): UnitPatternRow | undefined {
+  ctx.db.prepare('UPDATE unit_patterns SET status = ?, updated_at = ? WHERE office_key = ? AND id = ?').run(status, nowIso(), GENERAL_OFFICE_KEY, id);
+  return getGeneralPattern(ctx, id);
+}
+
+export function deleteGeneralPattern(ctx: Ctx, id: string): boolean {
+  const ok = ctx.db.prepare('DELETE FROM unit_patterns WHERE office_key = ? AND id = ?').run(GENERAL_OFFICE_KEY, id).changes > 0;
+  if (ok) {
+    ctx.db.prepare('DELETE FROM unit_pattern_opt_out WHERE pattern_id = ?').run(id);
+    ctx.db.prepare("UPDATE unit_patterns SET review = NULL, released_id = NULL WHERE released_id = ?").run(id);
+  }
+  return ok;
+}
+
+/** Warteschlange des Admins: vorgeschlagene Büromuster, älteste zuerst */
+export function reviewQueue(ctx: Ctx): UnitPatternRow[] {
+  return ctx.db.prepare("SELECT * FROM unit_patterns WHERE review = 'pending' AND office_key <> ? ORDER BY updated_at ASC").all(GENERAL_OFFICE_KEY) as UnitPatternRow[];
+}
+
+export function getOfficePattern(ctx: Ctx, officeKey: string, id: string): UnitPatternRow | undefined {
+  return ctx.db.prepare('SELECT * FROM unit_patterns WHERE office_key = ? AND id = ?').get(officeKey, id) as UnitPatternRow | undefined;
+}
+
+export function markReviewed(ctx: Ctx, officeKey: string, id: string, review: 'released' | 'rejected', note: string | null, releasedId: string | null): void {
+  ctx.db.prepare('UPDATE unit_patterns SET review = ?, review_note = ?, released_id = ?, updated_at = ? WHERE office_key = ? AND id = ?').run(review, note, releasedId, nowIso(), officeKey, id);
+}
+
+/** Sicht eines Musters aus Plan: Prüfansicht (Änderungen, Probefelder, Rücktest) und Prüfstatus */
+export function planPatternView(r: UnitPatternRow, opts: { admin?: boolean; optedOut?: boolean } = {}) {
+  const src = fromJson<Partial<PlanPatternSource>>(r.source ?? '{}', {});
+  return {
+    ...patternView(r),
+    scope: r.scope ?? 'office',
+    review: r.review ?? null,
+    reviewNote: r.review_note ?? null,
+    releasedId: r.released_id ?? null,
+    check: src.outcome ?? null,
+    ...(opts.optedOut !== undefined ? { optedOut: opts.optedOut } : {}),
+    ...(opts.admin ? { officeKey: r.office_key === GENERAL_OFFICE_KEY ? null : r.office_key, originOffice: r.origin_office ?? null, request: src.request ?? null } : {}),
   };
 }
