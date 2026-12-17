@@ -6,6 +6,7 @@
   import { parkSettings, parkTrees, rowSettings, rowTrees, treeSettings, vegetationObstacles, type ParkSettings, type RowSettings, type TreeSettings } from '../../lib/workspace/vegetation';
   import PanelHeader from './PanelHeader.svelte';
   import BuildingPanel from './BuildingPanel.svelte';
+  import PlotBrief from './PlotBrief.svelte';
   import Button from '../../components/ui/Button.svelte';
   import IconButton from '../../components/ui/IconButton.svelte';
   import Icon from '../../components/ui/Icon.svelte';
@@ -231,11 +232,13 @@
       </div>
     {/if}
   {:else if o.type === 'zone' && o.properties.type === 'generative-zone'}
-    <!-- the generator lives in the step "Design" (left panel); here only the facts and the way there -->
+    <!-- the generator lives in the step "Design" (left panel); here the plot brief (Nutzer 17.12.2026) and the way there -->
     <div class="generic">
-      {#if area}<div class="kv"><span>{t('Area')}</span><strong>{formatNumber(area, 0)} m²</strong></div>{/if}
+      <PlotBrief {area} plot={footprintPolygon(o.footprint)} />
       {#if !(ws.step === 'design' && ws.panelOpen)}
-        <Button variant="secondary" size="small" icon="zone-gen" stretch onclick={() => ws.setStep('design')}>{t('Open generator')}</Button>
+        <div class="gen-cta">
+          <Button variant="primary" size="medium" icon="zone-gen" stretch onclick={() => ws.setStep('design')}>{t('Open generator')}</Button>
+        </div>
       {/if}
       <!-- Grundstückskanten werden automatisch erkannt; korrigieren nur, wenn eine Kante falsch erkannt wurde (Nutzer 27.11.2026) -->
       <Disclosure id="edges-fix" icon="building-line" title={t('Edge detected wrongly?')}><StreetEdges zone={o} disabled={ws.readOnly} /></Disclosure>
@@ -245,7 +248,7 @@
       {#if 'name' in o.properties}
         <TextInput label={t('Name')} bind:value={nameDraft} onblur={commitName} onkeydown={(e) => e.key === 'Enter' && commitName()} error={nameError} disabled={ws.readOnly} />
       {/if}
-      {#if area && o.type !== 'terrainMod'}<div class="kv"><span>{t('Area')}</span><strong>{formatNumber(area, 0)} m²</strong></div>{/if}
+      {#if area && o.type !== 'terrainMod' && !(o.type === 'zone' && o.properties.type === 'site-boundary')}<div class="kv"><span>{t('Area')}</span><strong>{formatNumber(area, 0)} m²</strong></div>{/if}
       {#if rowLength}<div class="kv"><span>{t('Length')}</span><strong>{formatNumber(rowLength, 1)} m</strong></div>{/if}
       {#if o.type === 'parking'}
         <!-- Parkierungsart als Bildsymbole (Dok. 74 Stufe 3) -->
@@ -431,6 +434,7 @@
           <p class="muted small">{t('Click inside a closed outline of the drawing (Esc: cancel).')}</p>
         {/if}
       {:else if o.type === 'zone' && o.properties.type === 'site-boundary'}
+        <PlotBrief {area} plot={footprintPolygon(o.footprint)} />
         <Disclosure id="edges-fix" icon="building-line" title={t('Edge detected wrongly?')}><StreetEdges zone={o} disabled={ws.readOnly} /></Disclosure>
       {:else if o.type === 'zone' && o.properties.type === 'google-clip'}
         <p class="muted small">{t('Google 3D hidden here · no effect on planning')}</p>
@@ -551,6 +555,14 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
+  }
+  /* Weg zum Generator: steht unter dem Steckbrief, bleibt beim Scrollen am Panelfuß sichtbar */
+  .gen-cta {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    padding: var(--p-abstand-zeile) 0;
+    background: var(--panel);
   }
   /* Wertzeile: Name links gedämpft, Wert rechts in Geist Mono Variable */
   .kv {
