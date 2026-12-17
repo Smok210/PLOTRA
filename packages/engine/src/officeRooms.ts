@@ -1996,8 +1996,9 @@ export function planarWalls(rooms: readonly OfficeRoom[], zones: readonly { quad
   const facadeSegs: [V, V][] = zones.flatMap((z) => z.facade.map((k) => [z.quad[k]!, z.quad[(k + 1) % z.quad.length]!] as [V, V]));
   const onSeg = (p: V, a: V, b: V, tol = 0.03) => {
     const d = sub(b, a), L = len(d);
-    const s = dot(sub(p, a), d) / (L * L);
-    return s > -0.002 && s < 1.002 && Math.abs(cross(d, sub(p, a))) / L < tol;
+    const s = dot(sub(p, a), d) / L;
+    // längs in Metern (Raumecke 1 cm vor dem Ende der Fassadenkante am stumpfen Knick: sonst keine Außenwand)
+    return s > -Math.max(0.002 * L, tol) && s < L + Math.max(0.002 * L, tol) && Math.abs(cross(d, sub(p, a))) / L < tol;
   };
   const coreEdges: [V, V][] = cores.flatMap((c) => c.map((p, i) => [p, c[(i + 1) % c.length]!] as [V, V]));
   for (const r of rooms)

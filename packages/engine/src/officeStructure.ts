@@ -318,7 +318,10 @@ export function officeStructure(inp: StructureInput): OfficeStructure | null {
       const kgap = (j: number) => (j > 0 && j < m && !cc[j] ? 4 : 0);
       // nach einem Eckkern (neben der Ecke im Schenkel davor): weitere Kerne mindestens zwei Achsen hinter dem Knickraum, nicht Kern an Kern
       const ccGap = i > 0 && cc[i] ? 2 * B : 0;
-      const hi = rect[i]!.hi - (i === m - 1 && inp.endGable ? t : 0) - kgap(i + 1) - B / 2;
+      const hi0 = rect[i]!.hi - (i === m - 1 && inp.endGable ? t : 0) - kgap(i + 1) - B / 2;
+      // Eckkern am Ende dieses Schenkels (neben der nächsten Ecke): weitere Kerne mindestens eine Achse davor, nie Kern an Kern
+      const ccEnd = cc[i + 1] ? cc[i + 1]!.xl - B - B / 2 : Infinity;
+      const hi = Math.min(hi0, ccEnd);
       const lo0 = rect[i]!.lo + (i === 0 && inp.startGable ? t : 0) + kgap(i) + B / 2;
       // kurzer Schenkel (150°) oder Rest am Ende unter 3 m: ohne Abstand, sonst fehlte der Kern bzw. bliebe ein schmaler Streifen
       const lo = lo0 + ccGap <= hi - 3 + 1e-6 || Math.abs(lo0 + ccGap - hi) < 1e-6 ? lo0 + ccGap : lo0;
