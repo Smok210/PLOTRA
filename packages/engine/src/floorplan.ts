@@ -22,6 +22,7 @@ import { hasDwellings } from './uses.js';
 import { assignService, divideLodging, lodgingSpec, type LodgingSegment, type LodgingSpec, type ModuleKind } from './lodging.js';
 import { OFFICE_M2_PER_WORKPLACE, officeSpec, officeUnits, officeZones, type OfficeSpec, type OfficeZoneKind } from './office.js';
 import { CORE_THROUGH_MIN } from './officeCore.js';
+import { officeStructure, ringArea, type OfficeStructure } from './officeStructure.js';
 
 interface Strip {
   origin: V;
@@ -708,6 +709,8 @@ function props(p: Partial<MeshProperties> & { type: MeshType; buildingId: string
     ...(p.officeForm !== undefined ? { officeForm: p.officeForm } : {}),
     ...(p.officeAxis !== undefined ? { officeAxis: round(p.officeAxis, 1) } : {}),
     ...(p.noCore ? { noCore: true } : {}),
+    ...(p.officeCorner ? { officeCorner: true } : {}),
+    ...(p.lodgingCorner ? { lodgingCorner: true } : {}),
     ...(p.corridorDir !== undefined ? { corridorDir: round(p.corridorDir, 1) } : {}),
     ...(p.dark ? { dark: true } : {}),
   };
@@ -2711,6 +2714,199 @@ function teilungNoise(
 export const isPointBlock = (stripCount: number, len: number, width: number, startGable: boolean, endGable: boolean) =>
   stripCount === 1 && startGable && endGable && width >= 14 && len <= 1.8 * width;
 
+/** Ersetzt Zonen, Kerne und Stützen der Bürogeschosse eines Abschnitts durch die Struktur aus der Kontur (officeStructure.ts) */
+function restructureOffice(
+  S: OfficeStructure,
+  form: string,
+  meshDatas: MeshData[],
+  lineDatas: LineData[],
+  c: { base: { buildingId: string; blockIndex: number; numberOfFloors: number }; floors: number; zOff: number; H: number; input: PlanBlockInput; cfg: BlockPlanConfig },
+): void {
+  const { base, floors, zOff, H, input, cfg } = c;
+  const prism = (mesh: Mesh, q: readonly V[], z0: number, z1: number) => {
+    const b0 = mesh.positions.length / 3;
+    for (const z of [z0, z1]) for (const p of q) mesh.positions.push(round(p.x), round(p.y), round(z));
+    const q4 = (a: number, b: number, cc: number, d: number) => mesh.indices.push(b0 + a, b0 + b, b0 + cc, b0 + a, b0 + cc, b0 + d);
+    q4(3, 2, 1, 0); q4(4, 5, 6, 7); q4(0, 1, 5, 4); q4(1, 2, 6, 5); q4(2, 3, 7, 6); q4(3, 0, 4, 7);
+  };
+  const officeFloors = new Set<number>();
+  for (let i = meshDatas.length - 1; i >= 0; i--) {
+    const p = meshDatas[i]!.properties;
+    if (p.type === 'room' && p.officeForm) { officeFloors.add(p.floorIndex ?? 0); meshDatas.splice(i, 1); }
+    else if (p.type === 'staircase' || p.type === 'column') meshDatas.splice(i, 1);
+  }
+  const f0 = form as keyof typeof OFFICE_M2_PER_WORKPLACE;
+  for (const f of [...officeFloors].sort((a, b) => a - b)) {
+    const z0 = zOff + (f === 0 ? 0 : input.firstFloorHeight + (f - 1) * input.floorHeight);
+    const z1 = z0 + (f === 0 ? input.firstFloorHeight : input.floorHeight);
+    const fn = input.floorFunctionIds[f] ?? 'office';
+    const ospec = officeSpec(fn);
+    for (const z of S.zones) {
+      const mesh: Mesh = { positions: [], indices: [] };
+      prism(mesh, z.quad, z0, z1 - 0.3);
+      const a = z.area;
+      const u = S.units[z.unit]!;
+      meshDatas.push({
+        properties: props({
+          ...base, type: 'room', netInternalArea: a, grossInternalArea: a, floorIndex: f, unitIndex: z.unit, unitTypeName: z.kind, useId: fn,
+          officeForm: form, officeAxis: z.axis,
+          ...(z.kind === 'Work' && ospec?.workplaces ? { workplaces: a / OFFICE_M2_PER_WORKPLACE[f0] } : {}),
+          ...(u.route >= 0 ? { escapeRoute: u.route } : {}),
+          ...(u.noCore ? { noCore: true } : {}),
+          ...(z.corner ? { officeCorner: true } : {}),
+        }),
+        mesh,
+      });
+    }
+  }
+  for (const k of S.cores) {
+    const mesh: Mesh = { positions: [], indices: [] };
+    prism(mesh, k.quad, zOff, zOff + H);
+    const a = ringArea(k.quad);
+    meshDatas.push({ properties: props({ ...base, type: 'staircase', grossInternalArea: a * floors, footprintArea: a }), mesh });
+  }
+  if (S.columns.length) {
+    const mesh: Mesh = { positions: [], indices: [] };
+    for (const q of S.columns) prism(mesh, q, zOff, zOff + H);
+    meshDatas.push({ properties: props({ ...base, type: 'column', grossInternalArea: 0, footprintArea: 0 }), mesh });
+  }
+  const sw = lineDatas.find((l) => l.properties.type === 'shaft-wall');
+  const shaft = S.cores.map((k) => [...k.quad, k.quad[0]!].flatMap((p) => [round(p.x), round(p.y), round(zOff + H)]));
+  if (sw) sw.polylines = shaft;
+  else if (shaft.length) lineDatas.push({ properties: { type: 'shaft-wall', wallThickness: cfg.shaftWallThickness, buildingId: input.buildingId, blockIndex: input.blockIndex }, shared: false, polylines: shaft });
+  // Trennwände der Strip-Einheiten gelten nicht mehr
+  const uw = lineDatas.findIndex((l) => l.properties.type === 'unit-separating-wall');
+  if (uw >= 0 && [...officeFloors].length >= floors - 1) lineDatas.splice(uw, 1);
+}
+
+/**
+ * Geknickter Hotel-/Wohnheimflügel (Nutzer 17.12.2026: „Das gleiche nun auch für Hotels“): Struktur aus der Kontur (officeStructure –
+ * Zimmerbänder an den Fassaden, Mittelflur auf Gehrung, Kerne als Bucht im inneren Zimmerband), danach die Zimmer je Schenkel auf der
+ * Flurkante abgeteilt (divideLodging, Barrierefreie/Etagenoffice wie bisher). Das letzte Zimmer am Knick nimmt die Gehrung auf (außen
+ * Eckzimmer mit längerer Fassade), das innere Eckfeld wird Nebenraum ohne Fenster. Ersetzt Zimmer, Flure, Kerne der Strip-Planung.
+ */
+function restructureLodging(
+  S: OfficeStructure,
+  spec: LodgingSpec,
+  meshDatas: MeshData[],
+  lineDatas: LineData[],
+  c: { base: { buildingId: string; blockIndex: number; numberOfFloors: number }; floors: number; zOff: number; H: number; input: PlanBlockInput; cfg: BlockPlanConfig; w: number; t: number },
+): void {
+  const { base, floors, zOff, H, input, cfg, w, t } = c;
+  const prism = (mesh: Mesh, q: readonly V[], z0: number, z1: number) => {
+    const b0 = mesh.positions.length / 3;
+    for (const z of [z0, z1]) for (const p of q) mesh.positions.push(round(p.x), round(p.y), round(z));
+    const q4 = (a: number, b: number, cc: number, d: number) => mesh.indices.push(b0 + a, b0 + b, b0 + cc, b0 + a, b0 + cc, b0 + d);
+    q4(3, 2, 1, 0); q4(4, 5, 6, 7); q4(0, 1, 5, 4); q4(1, 2, 6, 5); q4(2, 3, 7, 6); q4(3, 0, 4, 7);
+  };
+  const F = S.frames;
+  const off: number[] = [];
+  F.reduce((acc, f, i) => ((off[i] = acc), acc + f.L), 0);
+  const loc = (i: number, p: V) => { const d = { x: p.x - F[i]!.o.x, y: p.y - F[i]!.o.y }; return { x: d.x * F[i]!.e.x + d.y * F[i]!.e.y, y: d.x * F[i]!.n.x + d.y * F[i]!.n.y }; };
+  const P = (i: number, x: number, y: number): V => ({ x: F[i]!.o.x + F[i]!.e.x * x + F[i]!.n.x * y, y: F[i]!.o.y + F[i]!.e.y * x + F[i]!.n.y * y });
+  const coreX = S.cores.map((k) => ({ seg: k.seg, x0: k.s0 - off[k.seg]!, x1: k.s1 - off[k.seg]! }));
+  const coreIv = S.cores.map((k) => [k.s0, k.s1] as const);
+  const depth = w / 2 - t - spec.corridor / 2;
+  // Zimmerbänder (ohne Eckfelder): je Band die Flurkante yC, die Fassade yF und die Enden lo(y)/hi(y) (an Knicken schräg)
+  type Band = { i: number; yC: number; yF: number; lo: (y: number) => number; hi: (y: number) => number; seg: LodgingSegment };
+  const bands: Band[] = [];
+  for (const z of S.zones) {
+    if (z.kind !== 'Work' || z.corner) continue;
+    const i = z.seg;
+    const L = z.quad.map((p) => loc(i, p));
+    const y0 = L[0]!.y, y1 = L[2]!.y;
+    const yC = Math.abs(y0) < Math.abs(y1) ? y0 : y1, yF = yC === y0 ? y1 : y0;
+    const lin = (a: { x: number; y: number }, b: { x: number; y: number }) => (y: number) => a.x + ((b.x - a.x) * (y - a.y)) / (b.y - a.y || 1);
+    const lo = lin(L[0]!, L[3]!), hi = lin(L[1]!, L[2]!);
+    const xa = Math.max(lo(yC), lo(yF)), xb = Math.min(hi(yC), hi(yF));
+    if (xb - xa < 0.5) continue;
+    const atS = coreX.some((k) => k.seg === i && Math.abs(k.x1 - lo(yC)) < 1e-3), atE = coreX.some((k) => k.seg === i && Math.abs(k.x0 - hi(yC)) < 1e-3);
+    bands.push({ i, yC, yF, lo, hi, seg: { len: xb - xa, coreSide: atS && atE ? 'both' : atS ? 'start' : atE ? 'end' : null, depth } });
+  }
+  const div = divideLodging(bands.map((b) => b.seg), spec);
+  assignService(div, bands.map((b) => b.seg), bands.map(() => depth), spec);
+  type Mod = { quad: V[]; kind: ModuleKind; dir: number; s: number; dark?: boolean; kite?: V[]; band?: number; last?: boolean; first?: boolean };
+  const mods: Mod[] = [];
+  const dirOf = (i: number, toward: number) => (Math.atan2(F[i]!.n.y * toward, F[i]!.n.x * toward) * 180) / Math.PI;
+  bands.forEach((b, bi) => {
+    const d = div[bi]!;
+    const xa = Math.max(b.lo(b.yC), b.lo(b.yF));
+    let x = xa;
+    const n = d.widths.length;
+    d.widths.forEach((wd, j) => {
+      const a = (y: number) => (j === 0 ? b.lo(y) : x);
+      const e = (y: number) => (j === n - 1 ? b.hi(y) : x + wd);
+      mods.push({ quad: [P(b.i, a(b.yC), b.yC), P(b.i, e(b.yC), b.yC), P(b.i, e(b.yF), b.yF), P(b.i, a(b.yF), b.yF)], kind: d.kinds[j]!, dir: dirOf(b.i, Math.sign(b.yC - b.yF)), s: off[b.i]! + x + wd / 2, band: bi, first: j === 0, last: j === n - 1 });
+      x += wd;
+    });
+  });
+  // äußeres Eckfeld: gehört zum letzten Zimmer des Schenkels davor – ein Eckzimmer (bei 90° ein Rechteck über zwei Achsen, Tür am Flur);
+  // sonst trennte eine Wand auf der Winkelhalbierenden zwei Zimmer mit schräg angeschnittenen Bädern
+  for (const z of S.zones) {
+    if (!z.corner || z.kind !== 'Work') continue;
+    const cz = loc(z.seg, z.quad.reduce((a, p) => ({ x: a.x + p.x / z.quad.length, y: a.y + p.y / z.quad.length }), { x: 0, y: 0 }));
+    // Gastgeber: das Zimmer, das eine Kante mit dem Eckfeld teilt (zwei Ecken gemeinsam) – letztes des Schenkels, sonst erstes danach
+    const shares = (m: Mod) => m.quad.filter((p) => z.quad.some((q) => Math.hypot(p.x - q.x, p.y - q.y) < 0.02)).length >= 2;
+    const host = mods.find((m) => m.last && m.band !== undefined && bands[m.band]!.i === z.seg && shares(m))
+      ?? mods.find((m) => m.first && m.band !== undefined && bands[m.band]!.i === z.seg + 1 && shares(m));
+    if (host) { host.kite = z.quad; if (host.kind === 'Service') host.kind = 'Room'; }
+    else mods.push({ quad: z.quad, kind: 'Service', dir: dirOf(z.seg, -Math.sign(cz.y) || 1), s: off[z.seg]! + cz.x, dark: true });
+  }
+  // inneres Eckfeld: Nebenraum (Lager, Wäsche) am Flur, ohne Fenster
+  for (const z of S.zones) {
+    if (!z.corner || z.kind !== 'Middle') continue;
+    const cz = loc(z.seg, z.quad.reduce((a, p) => ({ x: a.x + p.x / z.quad.length, y: a.y + p.y / z.quad.length }), { x: 0, y: 0 }));
+    mods.push({ quad: z.quad, kind: 'Service', dir: dirOf(z.seg, -Math.sign(cz.y) || 1), s: off[z.seg]! + cz.x, dark: true });
+  }
+  const route = (s: number) => (coreIv.length ? Math.min(...coreIv.map(([c0, c1]) => (s < c0 ? c0 - s : s > c1 ? s - c1 : 0))) : -1);
+  const stich = (s: number) => (coreIv.some(([, c1]) => c1 <= s + 1e-3) && coreIv.some(([c0]) => c0 >= s - 1e-3) ? 0 : route(s));
+  const lodgingFloors = new Set<number>();
+  for (let i = meshDatas.length - 1; i >= 0; i--) {
+    const p = meshDatas[i]!.properties;
+    if (p.type === 'room' && !p.officeForm && (p.unitTypeName === 'Room' || p.unitTypeName === 'Room-BF' || p.unitTypeName === 'Service' || p.unitTypeName === 'Corridor')) { lodgingFloors.add(p.floorIndex ?? 0); meshDatas.splice(i, 1); }
+    else if (p.type === 'staircase') meshDatas.splice(i, 1);
+  }
+  const corrQ = S.zones.filter((z) => z.kind === 'Corridor').map((z) => z.quad);
+  for (const f of [...lodgingFloors].sort((a, b) => a - b)) {
+    const z0 = zOff + (f === 0 ? 0 : input.firstFloorHeight + (f - 1) * input.floorHeight);
+    const z1 = z0 + (f === 0 ? input.firstFloorHeight : input.floorHeight);
+    const fn = input.floorFunctionIds[f] ?? spec.use;
+    mods.forEach((m, ui) => {
+      const mesh: Mesh = { positions: [], indices: [] };
+      prism(mesh, m.quad, z0, z1 - 0.3);
+      if (m.kite) prism(mesh, m.kite, z0, z1 - 0.3);
+      // Fläche innerhalb der Außenwand (Fassadenkante um die Wandstärke)
+      const a = Math.max(0, ringArea(m.quad) - (m.dark ? 0 : t * Math.hypot(m.quad[3]!.x - m.quad[2]!.x, m.quad[3]!.y - m.quad[2]!.y))) + (m.kite ? S.zones.find((z) => z.quad === m.kite)?.area ?? ringArea(m.kite) : 0);
+      const r = route(m.s);
+      meshDatas.push({
+        properties: props({
+          ...base, type: 'room', netInternalArea: a, grossInternalArea: a, floorIndex: f, unitIndex: ui, unitTypeName: m.kind, useId: fn,
+          ...(r >= 0 && m.kind !== 'Service' ? { escapeRoute: r, deadEnd: stich(m.s) } : {}),
+          corridorDir: m.dir,
+          ...(m.dark ? { dark: true } : {}),
+          ...(m.kite ? { lodgingCorner: true } : {}),
+        }),
+        mesh,
+      });
+    });
+    const cMesh: Mesh = { positions: [], indices: [] };
+    for (const q of corrQ) prism(cMesh, q, z0, z1 - 0.3);
+    meshDatas.push({ properties: props({ ...base, type: 'room', grossInternalArea: corrQ.reduce((s, q) => s + ringArea(q), 0), floorIndex: f, unitTypeName: 'Corridor', useId: fn }), mesh: cMesh });
+  }
+  for (const k of S.cores) {
+    const mesh: Mesh = { positions: [], indices: [] };
+    prism(mesh, k.quad, zOff, zOff + H);
+    const a = ringArea(k.quad);
+    meshDatas.push({ properties: props({ ...base, type: 'staircase', grossInternalArea: a * floors, footprintArea: a }), mesh });
+  }
+  const sw = lineDatas.find((l) => l.properties.type === 'shaft-wall');
+  const shaft = S.cores.map((k) => [...k.quad, k.quad[0]!].flatMap((p) => [round(p.x), round(p.y), round(zOff + H)]));
+  if (sw) sw.polylines = shaft;
+  else if (shaft.length) lineDatas.push({ properties: { type: 'shaft-wall', wallThickness: cfg.shaftWallThickness, buildingId: input.buildingId, blockIndex: input.blockIndex }, shared: false, polylines: shaft });
+  const uw = lineDatas.findIndex((l) => l.properties.type === 'unit-separating-wall');
+  if (uw >= 0 && lodgingFloors.size >= floors - 1) lineDatas.splice(uw, 1);
+}
+
 export function planBlock(input: PlanBlockInput): PlanBlockResult {
   const r0 = planBlockWarped(input);
   if (!input.relief?.length || input.centerline.length !== 2) return r0;
@@ -4168,6 +4364,70 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
       shaftLines.push(ring.flatMap((pt) => [round(pt.x), round(pt.y), round(zOff + H)]));
     }
     line('shaft-wall', cfg.shaftWallThickness, shaftLines);
+  }
+
+  // Geknickter Büroflügel (Nutzer 17.12.2026): Struktur aus der Kontur statt Strips mit Knotenflicken – Zonen zwischen Fluchtlinien
+  // (Fassade um die Tiefe der äußeren Zone eingerückt), Gehrung auf der Winkelhalbierenden, Kerne nach dem Rettungsweg (officeStructure.ts)
+  if (
+    floors > 0 && officeSkeleton && generic && !officeEinbund && !officeRingHalf && !ringLink && !hochhaus && !hasMitre(input.mitre) &&
+    input.centerline.length >= 3 && strips.length === input.centerline.length - 1 && depths.every((d) => Math.abs(d - depths[0]!) < 1e-6)
+  ) {
+    const [si0, si1] = yIn(strips[0]!);
+    const oz = officeZonesFp(si0, si1, 0);
+    const ospec0 = Array.from({ length: floors }, (_, f) => officeSpec(input.floorFunctionIds[f])).find((s) => !!s)!;
+    const S = officeStructure({
+      centerline: input.centerline,
+      width: w,
+      outerWall: t,
+      bands: oz.zones.map((z, j, a) => ({ y0: j === 0 ? -w / 2 : z.y0, y1: j === a.length - 1 ? w / 2 : z.y1, kind: z.kind })),
+      startGable: input.startGable,
+      endGable: input.endGable,
+      bay: OFFICE_BAY,
+      column: OFFICE_COLUMN,
+      reach: OFFICE_CORE_REACH,
+      units: (l, d) => officeUnits(l, d, ospec0),
+      midCoreMin: 3 * OFFICE_AXIS,
+      midCoreDepth: Math.max(CORE_THROUGH_MIN, 4 * OFFICE_AXIS),
+      kiteMin: 2 * OFFICE_AXIS,
+    });
+    if (S?.cores.length) restructureOffice(S, oz.form, meshDatas, lineDatas, { base, floors, zOff, H, input, cfg });
+  }
+  // Geknickter Hotel-/Wohnheimflügel (Nutzer 17.12.2026): dieselbe Struktur – Flur auf Gehrung, Zimmer je Schenkel, Kerne als Bucht
+  {
+    const fnsH = Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]);
+    const fnL = fnsH.find((fn) => !!lodgingSpec(fn));
+    const spec0 = fnL ? lodgingSpec(fnL) : null;
+    if (
+      spec0 && floors > 0 && generic && fnsH.every((fn) => fn === 'commercial' || !!lodgingSpec(fn)) && !lodgingCentral && !lodgingLink && !ringLink && !hochhaus &&
+      !hasMitre(input.mitre) && !galleryRects.length && !mgCorridor && layout.cores.length > 0 &&
+      input.centerline.length >= 3 && strips.length === input.centerline.length - 1 && depths.every((d) => Math.abs(d - depths[0]!) < 1e-6)
+    ) {
+      const spec = input.lodgingAxis || input.lodgingBfAxis
+        ? { ...spec0, axis: input.lodgingAxis ?? spec0.axis, bfAxis: Math.max(input.lodgingBfAxis ?? spec0.bfAxis, (input.lodgingAxis ?? spec0.axis) + 0.8) }
+        : spec0;
+      const cw = spec.corridor;
+      const depB = w / 2 - t - cw / 2;
+      if (depB >= spec.minDepth) {
+        const S = officeStructure({
+          centerline: input.centerline,
+          width: w,
+          outerWall: t,
+          bands: [{ y0: -w / 2, y1: -cw / 2, kind: 'Work' }, { y0: -cw / 2, y1: cw / 2, kind: 'Corridor' }, { y0: cw / 2, y1: w / 2, kind: 'Work' }],
+          startGable: input.startGable,
+          endGable: input.endGable,
+          // Kern 5,40 × 8,10 m bzw. über die ganze Bandtiefe mit derselben Fläche
+          bay: Math.min(8.1, Math.max(5.4, (5.4 * 8.1) / depB)),
+          column: 0,
+          // Stichflur ≤ 15 m bis zur Kernkante, Kernabstand ≤ 65 m
+          reach: 17.5,
+          units: (l) => [l],
+          midCoreMin: Infinity,
+          midCoreDepth: 0,
+          kiteMin: 2.7,
+        });
+        if (S?.cores.length) restructureLodging(S, spec, meshDatas, lineDatas, { base, floors, zOff, H, input, cfg, w, t });
+      }
+    }
   }
 
   return {

@@ -1,0 +1,355 @@
+/**
+ * Zonenstruktur eines geknickten Büroflügels aus der Kontur (Nutzer 17.12.2026: „komplexere Baukörper, die nicht im rechten Winkel
+ * verbunden sind, sauber trennen … Es sollte immer um die Breite der äußeren Zone eingerückt der Flur verlaufen. Erst die Struktur
+ * aufbauen und dann die Räume abtrennen.“).
+ *
+ * Bisher plante jeder gerade Schenkel (Strip) seine Zonen für sich, im Knoten überlappten die Strips und der Knoten wurde für den
+ * rechten Winkel nachgeflickt (officeKnotLanes) – an stumpfen und spitzen Knicken liefen Flure in Bürozonen, Kerne saßen im Flur, Räume
+ * überlappten. Hier entsteht die Struktur zuerst und für den ganzen Flügel:
+ *
+ * 1. Fluchtlinien: jede Zonengrenze (Fassade, Arbeitszone/Flur, Flur/Mittelzone …) ist die Mittellinie im festen Querabstand y – also
+ *    die Fassade um die Tiefe der äußeren Zone eingerückt. Zwei Schenkel treffen sich auf der Winkelhalbierenden des Knicks: alle
+ *    Fluchtlinien schneiden sich dort (Gehrung), der Flur läuft ohne Versatz um den Knick.
+ * 2. Zonen: je Schenkel und Zonenband ein Viereck zwischen zwei Fluchtlinien, an den Knicken auf der Winkelhalbierenden geschnitten
+ *    (Trapez), an Giebeln rechtwinklig.
+ * 3. Kerne (Treppenraum, Aufzug, WC) nach dem Rettungsweg längs der Flurachse, als Rechteck im geraden Teil eines Schenkels – in der
+ *    Mittelzone, sonst als Kernbucht in der Arbeitszone der Innenseite (dunkle Hofseite); Stützen im Konstruktionsraster.
+ * 4. Mieteinheiten ≤ 400 m² auf den geraden Teilen; die Räume teilt danach officeRooms.ts aus den Zonen ab (Achsraster je Fassade,
+ *    das letzte Feld am Knick nimmt die Gehrung als Trapez auf).
+ *
+ * Alles gebäudelokal in Metern; y > 0 links der Laufrichtung.
+ */
+import type { OfficeZoneKind } from './office.js';
+
+type V = { x: number; y: number };
+
+export interface StructureBand {
+  y0: number;
+  y1: number;
+  kind: OfficeZoneKind;
+}
+
+export interface StructureZone {
+  quad: V[];
+  kind: OfficeZoneKind;
+  seg: number;
+  unit: number;
+  /** Flügelrichtung (Grad 0–180) */
+  axis: number;
+  /** Eckfeld eines Knicks */
+  corner?: boolean;
+  /** Fläche innerhalb der Außenwände (m²) */
+  area: number;
+}
+
+export interface StructureCore {
+  quad: V[];
+  seg: number;
+  /** Lage längs der Flurachse (Bogenlänge der Mittellinie) */
+  s0: number;
+  s1: number;
+}
+
+export interface StructureUnit {
+  /** Rettungsweg vom entferntesten Ende bis zum nächsten Kern (m), −1 ohne Kern */
+  route: number;
+  /** kein Kern in oder am Rand der Einheit (notwendiger Flur) */
+  noCore: boolean;
+}
+
+export interface OfficeStructure {
+  zones: StructureZone[];
+  cores: StructureCore[];
+  /** Stützenquadrate */
+  columns: V[][];
+  units: StructureUnit[];
+  /** Schenkel: Ursprung, Richtung, Normale (links), Länge – für Teilungen längs der Zonen (Hotelzimmer) */
+  frames: { o: V; e: V; n: V; L: number }[];
+}
+
+export interface StructureInput {
+  centerline: readonly V[];
+  /** Gebäudetiefe (Außenkante zu Außenkante) */
+  width: number;
+  outerWall: number;
+  /** Zonenbänder quer (y von −w/2 bis w/2, äußere Bänder bis an die Fassade) */
+  bands: readonly StructureBand[];
+  startGable: boolean;
+  endGable: boolean;
+  /** Konstruktionsraster längs (m) */
+  bay: number;
+  /** Stützenquerschnitt (m) */
+  column: number;
+  /** Rettungsweg längs bis zum Kern (m): freie Enden höchstens so weit, Kerne höchstens doppelt so weit auseinander */
+  reach: number;
+  /** Mieteinheiten längs einer Strecke (officeUnits) */
+  units: (len: number, depth: number) => number[];
+  /** Mittelzone, ab der ein Kern dort statt als Bucht liegt (m) */
+  midCoreMin: number;
+  /** Kernbreite quer in der Mittelzone (m), höchstens die Mittelzonenbreite */
+  midCoreDepth: number;
+  /** Eckfeld ab dieser Breite je Schenkel (Tiefe · tan(φ/2), m), sonst Gehrung bis an die Fassade */
+  kiteMin: number;
+  /** größter Knick (Drehung, Grad), den die Struktur plant */
+  maxTurnDeg?: number;
+  /** Eckfeld auch an der Außenseite (Eckraum mit zwei Fassaden, Büro); false: außen Gehrung bis an die Fassade (Hotel – das äußere
+   * Eckfeld berührte den Flur nur in einem Punkt, ein Zimmer dort hätte keine Tür) */
+  kiteOuter?: boolean;
+}
+
+const sub = (a: V, b: V): V => ({ x: a.x - b.x, y: a.y - b.y });
+const len = (a: V): number => Math.hypot(a.x, a.y);
+
+export function ringArea(r: readonly V[]): number {
+  let s = 0;
+  for (let i = 0; i < r.length; i++) {
+    const a = r[i]!, b = r[(i + 1) % r.length]!;
+    s += a.x * b.y - b.x * a.y;
+  }
+  return Math.abs(s) / 2;
+}
+
+export function officeStructure(inp: StructureInput): OfficeStructure | null {
+  const cl = inp.centerline;
+  const m = cl.length - 1;
+  if (m < 1) return null;
+  const w = inp.width;
+  const segs = Array.from({ length: m }, (_, i) => {
+    const d = sub(cl[i + 1]!, cl[i]!);
+    const L = len(d);
+    const e = { x: d.x / (L || 1), y: d.y / (L || 1) };
+    return { o: cl[i]!, e, n: { x: -e.y, y: e.x }, L };
+  });
+  if (segs.some((s) => s.L < 1e-3)) return null;
+  // Gehrung am Knick j (zwischen Schenkel j−1 und j): tan(φ/2), φ = Drehung (links positiv)
+  const k = Array.from({ length: m + 1 }, (_, j) => {
+    if (j === 0 || j === m) return 0;
+    const a = segs[j - 1]!.e, b = segs[j]!.e;
+    const phi = Math.atan2(a.x * b.y - a.y * b.x, a.x * b.x + a.y * b.y);
+    return Math.tan(phi / 2);
+  });
+  const maxTurn = ((inp.maxTurnDeg ?? 120) * Math.PI) / 180;
+  if (k.some((t) => Math.abs(2 * Math.atan(t)) > maxTurn + 1e-9)) return null;
+  // Schenkel i: Anfang bei x = y·k_i (Knick) bzw. 0 (Giebel/Fuge), Ende bei x = L − y·k_{i+1}
+  const xs = (i: number, y: number): number => y * k[i]!;
+  const xe = (i: number, y: number): number => segs[i]!.L - y * k[i + 1]!;
+  const P = (i: number, x: number, y: number): V => {
+    const s = segs[i]!;
+    return { x: s.o.x + s.e.x * x + s.n.x * y, y: s.o.y + s.e.y * x + s.n.y * y };
+  };
+  // gerader (rechteckiger) Teil je Schenkel: dort dürfen Einheitsgrenzen und Kerne liegen
+  const rect = segs.map((_, i) => ({ lo: Math.max(xs(i, -w / 2), xs(i, w / 2)), hi: Math.min(xe(i, -w / 2), xe(i, w / 2)) }));
+  if (rect.some((r) => r.hi - r.lo < -1e-6)) return null;
+  // Lage längs der Flurachse (y = 0): Bogenlänge der Mittellinie
+  const off: number[] = [];
+  segs.reduce((acc, s, i) => ((off[i] = acc), acc + s.L), 0);
+  const S = off[m - 1]! + segs[m - 1]!.L;
+  const axisDeg = (i: number): number => ((((Math.atan2(segs[i]!.e.y, segs[i]!.e.x) * 180) / Math.PI) % 180) + 180) % 180;
+
+  // --- Kerne nach dem Rettungsweg (Bogenlänge): freie Giebelenden ≤ reach, Kerne ≤ 2·reach auseinander
+  const t = inp.outerWall;
+  const a0 = inp.startGable ? t : 0, b0 = S - (inp.endGable ? t : 0);
+  const n = Math.max(1, Math.ceil((b0 - a0) / (2 * inp.reach) - 1e-9));
+  const want = Array.from({ length: n }, (_, j) => a0 + ((j + 0.5) * (b0 - a0)) / n);
+  // Kernlage quer: Mittelzone (breit genug), sonst Bucht in der Arbeitszone der Innenseite (Drehsinn der Knicke)
+  const mid = inp.bands.find((b) => b.kind === 'Middle' && b.y1 - b.y0 >= inp.midCoreMin - 1e-6);
+  const turnSum = k.reduce((acc, t) => acc + Math.sign(t), 0);
+  const side = turnSum > 0 ? 1 : -1;
+  const work = side > 0 ? inp.bands[inp.bands.length - 1]! : inp.bands[0]!;
+  // schmale Reste neben dem Kern (< 3 m je Seite) sind keine Räume: dann über die ganze Mittelzone (wie officeSkeletonOf)
+  const mw = mid ? mid.y1 - mid.y0 : 0;
+  const cd = mid ? ((mw - Math.min(inp.midCoreDepth, mw)) / 2 < 3 ? mw : Math.min(inp.midCoreDepth, mw)) : 0;
+  const cy0 = mid ? (mid.y0 + mid.y1) / 2 - cd / 2 : work.y0;
+  const cy1 = mid ? (mid.y0 + mid.y1) / 2 + cd / 2 : work.y1;
+  const B = inp.bay;
+  const cores: { seg: number; x0: number; x1: number }[] = [];
+  for (const s of want) {
+    // Schenkel mit Platz für ein Kernfeld, am nächsten an s
+    let best: { seg: number; x: number; d: number } | null = null;
+    for (let i = 0; i < m; i++) {
+      const lo = rect[i]!.lo + (i === 0 && inp.startGable ? t : 0) + B / 2;
+      const hi = rect[i]!.hi - (i === m - 1 && inp.endGable ? t : 0) - B / 2;
+      if (hi < lo - 1e-6) continue;
+      // auf das Konstruktionsraster ab dem geraden Teil
+      const base = rect[i]!.lo + (i === 0 && inp.startGable ? t : 0);
+      let x = base + Math.round((s - off[i]! - base - B / 2) / B) * B + B / 2;
+      x = Math.min(Math.max(x, lo), hi);
+      if (cores.some((c) => c.seg === i && x > c.x0 - B / 2 - 1e-6 && x < c.x1 + B / 2 + 1e-6)) continue;
+      const d = Math.abs(off[i]! + x - s);
+      if (!best || d < best.d) best = { seg: i, x, d };
+    }
+    if (best) cores.push({ seg: best.seg, x0: best.x - B / 2, x1: best.x + B / 2 });
+  }
+  const coreIv = cores.map((c) => [off[c.seg]! + c.x0, off[c.seg]! + c.x1] as const);
+
+  // --- Mieteinheiten je Schenkel auf dem geraden Teil (Grenzen nie in der Gehrung)
+  const depth = w - 2 * t;
+  const cuts: number[][] = segs.map((sg, i) => {
+    const lo = rect[i]!.lo, hi = rect[i]!.hi;
+    const xa = i === 0 ? 0 : xs(i, 0), xb = i === m - 1 ? sg.L : xe(i, 0);
+    const out = [xa];
+    let x = xa;
+    for (const u of inp.units(xb - xa, depth)) {
+      x += u;
+      if (x >= xb - 1e-6) continue;
+      let c = Math.min(Math.max(x, lo), hi);
+      // nie durch einen Kern: an seine nähere Kante (sonst zwei Flurtüren am Kern, eine davon vor dem Aufzug)
+      const k = cores.find((q) => q.seg === i && c > q.x0 - 0.5 && c < q.x1 + 0.5);
+      if (k) c = c - k.x0 < k.x1 - c ? k.x0 : k.x1;
+      if (c > out[out.length - 1]! + 1) out.push(c);
+    }
+    out.push(xb);
+    return out;
+  });
+  const units: StructureUnit[] = [];
+  const zones: StructureZone[] = [];
+  const coreQuads: StructureCore[] = [];
+  const kites: { quad: V[]; kind: OfficeZoneKind; seg: number; j: number; area: number }[] = [];
+  const quad = (i: number, x0: number | null, x1: number | null, y0: number, y1: number): V[] => {
+    const lo = (y: number) => (x0 === null ? xs(i, y) : x0);
+    const hi = (y: number) => (x1 === null ? xe(i, y) : x1);
+    return [P(i, lo(y0), y0), P(i, hi(y0), y0), P(i, hi(y1), y1), P(i, lo(y1), y1)];
+  };
+  // dasselbe Viereck innerhalb der Außenwände (Fläche): Fassaden und Giebel um die Wandstärke eingerückt
+  const innerQuad = (i: number, x0: number | null, x1: number | null, y0: number, y1: number): V[] => {
+    const c0 = Math.max(y0, -w / 2 + t), c1 = Math.min(y1, w / 2 - t);
+    const lo = (y: number) => Math.max(x0 === null ? xs(i, y) : x0, i === 0 && inp.startGable ? t : -Infinity);
+    const hi = (y: number) => Math.min(x1 === null ? xe(i, y) : x1, i === m - 1 && inp.endGable ? segs[i]!.L - t : Infinity);
+    return [P(i, lo(c0), c0), P(i, hi(c0), c0), P(i, hi(c1), c1), P(i, lo(c1), c1)];
+  };
+  // Eckfelder (große Knicke): die Arbeitszonen an der Fassade enden rechtwinklig zu ihrem Schenkel dort, wo ihre nähere Ecke liegt;
+  // dazwischen liegt das Eckfeld – außen ein Eckraum mit zwei Fassaden, innen ein Nebenraum ohne Fassade (sonst zerfiel die Ecke an der
+  // Winkelhalbierenden in zwei Dreiecke bzw. einen Keil)
+  const outerBand = (b: StructureBand) => b === inp.bands[0] || b === inp.bands[inp.bands.length - 1];
+  const yF = (b: StructureBand) => (b === inp.bands[0] || !outerBand(b) ? b.y0 : b.y1);
+  const yB = (b: StructureBand) => (b === inp.bands[0] || !outerBand(b) ? b.y1 : b.y0);
+  // auch die Mittelzone (Dreibund): sonst trennte eine schräge Wand auf der Winkelhalbierenden die Mittelzonen beider Schenkel
+  const kite = (j: number, b: StructureBand) => {
+    if (j <= 0 || j >= m || !((outerBand(b) && b.kind === 'Work') || (!outerBand(b) && b.kind === 'Middle'))) return null;
+    const d = Math.abs(yF(b) - yB(b));
+    if (d * Math.abs(k[j]!) < inp.kiteMin) return null;
+    const i = j - 1;
+    if (inp.kiteOuter === false && outerBand(b) && xe(i, yF(b)) > xe(i, yB(b))) return null;
+    return { xr: Math.min(xe(i, yF(b)), xe(i, yB(b))), xs: Math.max(xs(j, yF(b)), xs(j, yB(b))) };
+  };
+  for (let j = 1; j < m; j++)
+    for (const b of inp.bands) {
+      const q = kite(j, b);
+      if (!q) continue;
+      const i = j - 1;
+      const raw = [P(i, q.xr, yF(b)), P(i, xe(i, yF(b)), yF(b)), P(j, q.xs, yF(b)), P(j, q.xs, yB(b)), P(i, xe(i, yB(b)), yB(b)), P(i, q.xr, yB(b))];
+      const ring = raw.filter((p, r) => len(sub(p, raw[(r + 1) % raw.length]!)) > 1e-3);
+      if (ring.length !== 4 || ringArea(ring) < 0.5) continue;
+      // Fläche innen: Fassadenseite um die Wandstärke eingerückt
+      const yf = outerBand(b) ? yF(b) - Math.sign(yF(b)) * t : yF(b);
+      const inner = [P(i, q.xr, yf), P(i, xe(i, yf), yf), P(j, q.xs, yf), P(j, q.xs, yB(b)), P(i, xe(i, yB(b)), yB(b)), P(i, q.xr, yB(b))];
+      // Eckraum außen (Fassade länger als die Flurkante), Nebenraum innen
+      const outside = xe(i, yF(b)) > xe(i, yB(b));
+      kites.push({ quad: ring, kind: outerBand(b) && outside ? 'Work' : 'Middle', seg: i, j, area: ringArea(inner) });
+    }
+  segs.forEach((sg, i) => {
+    const cs = cuts[i]!;
+    for (let u = 0; u + 1 < cs.length; u++) {
+      const ux0 = cs[u]!, ux1 = cs[u + 1]!;
+      if (ux1 - ux0 < 0.3) continue;
+      const first = u === 0, last = u + 2 === cs.length;
+      const ui = units.length;
+      const s0 = off[i]! + ux0, s1 = off[i]! + ux1;
+      const distTo = (s: number) => Math.min(...coreIv.map(([c0, c1]) => (s < c0 ? c0 - s : s > c1 ? s - c1 : 0)));
+      units.push({
+        route: coreIv.length ? Math.max(distTo(s0), distTo(s1)) : -1,
+        noCore: !coreIv.some(([c0, c1]) => c1 >= s0 - 0.2 && c0 <= s1 + 0.2),
+      });
+      for (const b of inp.bands) {
+        // Kerne in diesem Band und dieser Einheit ausschneiden (Kernrechteck über y cy0…cy1)
+        const hit = cores.filter((c) => c.seg === i && c.x0 < ux1 - 1e-3 && c.x1 > ux0 + 1e-3 && cy0 < b.y1 - 1e-3 && cy1 > b.y0 + 1e-3).sort((p, q) => p.x0 - q.x0);
+        let x: number | null = first ? kite(i, b)?.xs ?? null : ux0;
+        const end: number | null = last ? kite(i + 1, b)?.xr ?? null : ux1;
+        const push = (x0: number | null, x1: number | null, y0: number, y1: number) => {
+          const q = quad(i, x0, x1, y0, y1);
+          if (ringArea(q) > 0.05) zones.push({ quad: q, kind: b.kind, seg: i, unit: ui, axis: axisDeg(i), area: ringArea(innerQuad(i, x0, x1, y0, y1)) });
+        };
+        for (const c of hit) {
+          const c0 = Math.max(c.x0, ux0), c1 = Math.min(c.x1, ux1);
+          push(x, c0, b.y0, b.y1);
+          // Streifen neben einem Kern, der schmaler ist als das Band
+          if (cy0 - b.y0 > 0.05) push(c0, c1, b.y0, cy0);
+          if (b.y1 - cy1 > 0.05) push(c0, c1, cy1, b.y1);
+          x = c1;
+        }
+        push(x, end, b.y0, b.y1);
+      }
+    }
+  });
+  for (const q of kites) {
+    // Einheit: die kleinere der beiden angrenzenden (letzte des Schenkels vor dem Knick, erste danach) – Mieteinheit ≤ 400 m²
+    const uA = zones.filter((z) => z.seg === q.seg).reduce((a, z) => Math.max(a, z.unit), 0);
+    const uB = zones.filter((z) => z.seg === q.seg + 1).reduce((a, z) => Math.min(a, z.unit), Infinity);
+    const areaOf = (u: number) => zones.filter((z) => z.unit === u).reduce((a, z) => a + z.area, 0);
+    const ui = Number.isFinite(uB) && areaOf(uB) < areaOf(uA) ? uB : uA;
+    zones.push({ quad: q.quad, kind: q.kind, seg: q.seg, unit: ui, axis: axisDeg(q.seg), corner: true, area: q.area });
+  }
+  for (const c of cores) {
+    // Kernbucht bis an die Fassade (Sichtrechteck wie coreVisRect)
+    const y0 = mid ? cy0 : side > 0 ? cy0 : -w / 2;
+    const y1 = mid ? cy1 : side > 0 ? w / 2 : cy1;
+    coreQuads.push({ quad: quad(c.seg, c.x0, c.x1, y0, y1), seg: c.seg, s0: off[c.seg]! + c.x0, s1: off[c.seg]! + c.x1 });
+  }
+
+  // --- Stützen: Reihen an den Fassaden und den Grenzen der Arbeitszonen, Achsen im Konstruktionsraster; auf der Winkelhalbierenden je
+  // Reihe eine Stütze (Gehrung)
+  const h = inp.column / 2;
+  const rows = [-w / 2 + t + h, w / 2 - t - h];
+  for (let b = 1; b < inp.bands.length; b++) {
+    const lo = inp.bands[b - 1]!, hi = inp.bands[b]!;
+    if (lo.kind === 'Work' && hi.kind !== 'Work') rows.push(lo.y1 - h);
+    else if (lo.kind !== 'Work' && hi.kind === 'Work') rows.push(hi.y0 + h);
+  }
+  const columns: V[][] = [];
+  const inCore = (i: number, x: number, y: number) => cores.some((c) => c.seg === i && x > c.x0 - 0.2 && x < c.x1 + 0.2 && y > Math.min(cy0, side > 0 ? cy0 : -w / 2) - 0.2 && y < Math.max(cy1, side > 0 ? w / 2 : cy1) + 0.2);
+  const col = (i: number, x: number, y: number) => {
+    const c = P(i, x, y), e = segs[i]!.e, nn = segs[i]!.n;
+    columns.push([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => ({ x: c.x + (e.x * a! + nn.x * b!) * h, y: c.y + (e.y * a! + nn.y * b!) * h })));
+  };
+  segs.forEach((sg, i) => {
+    const xa = rect[i]!.lo + (i === 0 && inp.startGable ? t + h : 0);
+    const xb = rect[i]!.hi - (i === m - 1 && inp.endGable ? t + h : 0);
+    if (xb - xa < 1) return;
+    const ax: number[] = [];
+    for (let x = xa; x <= xb + 1e-6; x += B) ax.push(x);
+    if (xb - ax[ax.length - 1]! > 1) { if (xb - ax[ax.length - 1]! < 3 && ax.length > 1) ax[ax.length - 1] = xb; else ax.push(xb); }
+    for (const x of ax)
+      for (const y of rows) {
+        // nicht in der Gehrung (dort steht die Stütze auf der Winkelhalbierenden)
+        if (x < xs(i, y) + h - 1e-6 || x > xe(i, y) - h + 1e-6) continue;
+        if (!inCore(i, x, y)) col(i, x, y);
+      }
+    if (i + 1 < m)
+      for (const y of rows) {
+        const x = xe(i, y);
+        // nur wenn das Raster nicht ohnehin dicht daneben steht
+        if (ax.some((q) => Math.abs(q - x) < 2)) continue;
+        if (!inCore(i, x, y) && !inCore(i + 1, xs(i + 1, y), y)) col(i, x, y);
+      }
+  });
+  return { zones, cores: coreQuads, columns, units, frames: segs };
+}
+
+/**
+ * Plant die Struktur einen offenen Lauf als eine Platte? Knicke höchstens `maxTurnDeg`, jeder Schenkel behält einen geraden
+ * (rechteckigen) Teil, Schenkel mindestens `minLeg` lang (Hotel/Wohnheim: ein Lauf mit Knick wird dann nicht mehr in rechtwinklige
+ * Abschnitte zerlegt, Nutzer 17.12.2026).
+ */
+export function structurePlannable(pts: readonly V[], width: number, maxTurnDeg = 120, minLeg = 8): boolean {
+  const m = pts.length - 1;
+  if (m < 2) return false;
+  const e = Array.from({ length: m }, (_, i) => { const d = sub(pts[i + 1]!, pts[i]!), L = len(d); return { x: d.x / (L || 1), y: d.y / (L || 1), L }; });
+  if (e.some((s) => s.L < minLeg)) return false;
+  const k = Array.from({ length: m + 1 }, (_, j) => {
+    if (j === 0 || j === m) return 0;
+    const a = e[j - 1]!, b = e[j]!;
+    return Math.tan(Math.atan2(a.x * b.y - a.y * b.x, a.x * b.x + a.y * b.y) / 2);
+  });
+  if (k.some((t) => Math.abs(2 * Math.atan(t)) > (maxTurnDeg * Math.PI) / 180 + 1e-9)) return false;
+  return e.every((s, i) => s.L - (width / 2) * (Math.abs(k[i]!) + Math.abs(k[i + 1]!)) > 1);
+}

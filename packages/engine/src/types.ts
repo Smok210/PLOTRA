@@ -179,10 +179,14 @@ export interface MeshProperties {
   officeAxis?: number;
   /** Büro: Mieteinheit erreicht keinen Treppenraum direkt (notwendiger Flur nötig) */
   noCore?: boolean;
+  /** Büro: Eckfeld eines geknickten Flügels (officeStructure.ts) – schief keine WC-Anlage */
+  officeCorner?: boolean;
   /** Beherbergung (Zimmer, Etagenoffice): Richtung von der Zimmerfläche zum Flur bzw. Laubengang (Grad im Objektsystem) */
   corridorDir?: number;
   /** Hotel/Wohnheim: Nebenraum ohne Fenster – die Außenkante liegt am angrenzenden Flügel (Querflur, 15.12.2026) */
   dark?: boolean;
+  /** Hotel/Wohnheim: Eckzimmer am Knick aus zwei Stücken (Zimmermodul + äußeres Eckfeld, officeStructure) – ein Zimmer */
+  lodgingCorner?: boolean;
 }
 
 /** Uncompressed mesh. z is up, coordinates local to the building (relative to transformation.position). */

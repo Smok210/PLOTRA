@@ -45,6 +45,7 @@ import { plasticityOf, reliefFromRuns, type Plasticity } from './relief.js';
 import polygonClipping from 'polygon-clipping';
 import { hasDwellings, lodgingFindings, nonResidentialParking, officeFindings, useOf } from './uses.js';
 import { lodgingSpec } from './lodging.js';
+import { structurePlannable } from './officeStructure.js';
 import { lodgingBlockLayouts } from './lodgingRooms.js';
 import { officeSpec, zoneNufByFloor } from './office.js';
 
@@ -1856,7 +1857,9 @@ function ensembleLayout(e: Ensemble, cfg: GlobalInputs['blockPlanConfig'], input
     // innen nach dem Konstruktionsraster (floorplan.ts), statt Spänner-Abschnitten mit Kernen an der Fassade (Nutzer 16.12.2026)
     // reines Büro-Ensemble ebenso (17.12.2026: sonst ein Kern je Spänner-Abschnitt, sechs Kerne in Reihe im 75-m-Flügel)
     const ru = r.use ?? inputs.use;
-    let blocks = ru && officeSpec(ru) ? skeletonRun(pts, closed, r.width) : split(ru && lodgingSpec(ru) ? { ...opts, openPlan: true, lodging: true } : opts);
+    // Hotel/Wohnheim mit Knick (17.12.2026): eine Platte je offenem Lauf, Struktur zuerst (floorplan.ts restructureLodging)
+    const lodgingKnick = !!ru && !!lodgingSpec(ru) && !closed && pts.length >= 3 && !opts.laubengang && !r.widths?.some((x) => Math.abs(x - r.width) > 1e-6) && structurePlannable(pts, r.width);
+    let blocks = ru && (officeSpec(ru) || lodgingKnick) ? skeletonRun(pts, closed, r.width) : split(ru && lodgingSpec(ru) ? { ...opts, openPlan: true, lodging: true } : opts);
     // mit Tiefen je Seite kürzer geteilt (Baulücke: 47 → 40 m): dann wie bisher mit einer Tiefe
     if ('widths' in opts && (!blocks?.length || total(blocks) < 0.92 * polylineLength(run))) {
       const { widths: _w, ...one } = opts as typeof opts & { widths?: number[] };
@@ -4023,7 +4026,14 @@ function resegment(
     // Lichthof aus dem gezeichneten Fünfeck: Knick 72°) ebenso – rechte Winkel bleiben beim Spänner-Ring
     const lodgingRing = !skeleton && closed && ring.length >= 5 && fnsS.length > 0 && fnsS.every((id) => id === 'commercial' || !!lodgingSpec(id)) && fnsS.some((id) => !!lodgingSpec(id)) &&
       ring.every((p, v) => { const a = ring[(v - 1 + ring.length) % ring.length]!, c = ring[(v + 1) % ring.length]!; const d1 = sub(p, a), d2 = sub(c, p); return Math.abs((Math.atan2(d1.x * d2.y - d1.y * d2.x, d1.x * d2.x + d1.y * d2.y) * 180) / Math.PI) <= LODGING_JOINT_MAX_DEG; });
-    if ((skeleton || lodgingRing) && sides >= 1) {
+    // Hotel/Wohnheim mit Knick (Nutzer 17.12.2026: „nicht jedes Mal aus einzelnen rechtwinkligen Baukörpern zusammensetzen“): ein offener
+    // Lauf gleicher Tiefe wird eine Platte – Flur auf Gehrung, Zimmer je Schenkel, Kerne nach dem Rettungsweg (floorplan.ts restructureLodging)
+    const fh0 = (template as { floorHeight?: number } | undefined)?.floorHeight ?? DEFAULT_INPUTS.floorHeight ?? 3;
+    const ffh0 = (template as { firstFloorHeight?: number } | undefined)?.firstFloorHeight ?? DEFAULT_INPUTS.firstFloorHeight ?? 3.5;
+    const lodgingKnick = !skeleton && !closed && ring.length >= 3 && fnsS.length > 0 && fnsS.every((id) => id === 'commercial' || !!lodgingSpec(id)) && fnsS.some((id) => !!lodgingSpec(id)) &&
+      !(floors > 1 && ffh0 + (floors - 2) * fh0 > HOCHHAUS_ABOVE_M + 1e-9) && !lgSides?.some(Boolean) && !laubengangFor(wOf(0), laubengang) &&
+      Array.from({ length: sides }, (_, k) => wOf(k)).every((x) => Math.abs(x - wOf(0)) < 1e-6) && structurePlannable(ring, wOf(0));
+    if ((skeleton || lodgingRing || lodgingKnick) && sides >= 1) {
       const segs = skeletonRun(pts, closed, width, gables, Array.from({ length: sides }, (_, k) => wOf(k)));
       if (segs) return segBlocksToSpecs(segs, floors, (p) => p, true).map((b) => ({ ...template, ...b, floorFunctionIds: template?.floorFunctionIds }));
     }

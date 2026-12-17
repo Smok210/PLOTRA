@@ -80,6 +80,19 @@ function frameOf(quad: readonly V[], toward: V): Frame | null {
   return { o: a, ex, n, W: L, D };
 }
 
+/** Ring ohne doppelte und kollineare Punkte (Vereinigungen aus polygon-clipping) */
+function dropCollinear(r: readonly V[]): V[] {
+  let out = r.filter((p, i) => len(sub(p, r[(i + 1) % r.length]!)) > 1e-4);
+  for (let changed = true; changed && out.length > 3; ) {
+    changed = false;
+    for (let i = 0; i < out.length; i++) {
+      const a = out[(i + out.length - 1) % out.length]!, b = out[i]!, c = out[(i + 1) % out.length]!;
+      if (Math.abs(cross(sub(b, a), sub(c, b))) < 2e-3 * len(sub(b, a)) * len(sub(c, b))) { out = out.filter((_, j) => j !== i); changed = true; break; }
+    }
+  }
+  return out;
+}
+
 /** Viereck rechtwinklig (alle Ecken 90° ± 1°) */
 const isRect = (q: readonly V[]) => q.length === 4 && q.every((p, k) => {
   const a = sub(q[(k + 1) % 4]!, p), b = sub(q[(k + 3) % 4]!, p);
@@ -104,7 +117,7 @@ function regridMitre(mods: Module[], gfa: ReadonlyMap<number, V[][]>, blockers: 
     const env = convexHull(env0.flat());
     if (env.length < 3) continue;
     const rects = row.filter((m) => isRect(m.quad));
-    const skew = row.filter((m) => !isRect(m.quad));
+    const skew = row.filter((m) => !isRect(m.quad) && !m.frame);
     if (!rects.length || !skew.length) continue;
     const f = frameOf(rects[0]!.quad, rects[0]!.toward);
     if (!f) continue;
@@ -118,7 +131,7 @@ function regridMitre(mods: Module[], gfa: ReadonlyMap<number, V[][]>, blockers: 
       // geschertes Ende: die schrägen Module am Reihenende (ab dem letzten rechtwinkligen), der Rest der Reihe bleibt
       const sorted = [...row].sort((a, b) => dir * (cu(b) - cu(a)));
       const end: Module[] = [];
-      for (const m of sorted) { if (isRect(m.quad)) break; end.push(m); }
+      for (const m of sorted) { if (isRect(m.quad) || m.frame) break; end.push(m); }
       end.reverse();
       const rest = row.filter((m) => !end.includes(m));
       if (!end.length || !rest.length) continue;
@@ -193,7 +206,7 @@ function regridMitre(mods: Module[], gfa: ReadonlyMap<number, V[][]>, blockers: 
   }
 }
 
-interface Module { quad: V[]; kind: 'Room' | 'Room-BF' | 'Service'; use: string; toward: V; unit: number; block: number; /** Eckzimmer an der Gehrung (regridMitre): Suite bzw. Zweier-Apartment */ corner?: boolean; /** ohne Fenster (verdeckte Strecke am Querflur) */ dark?: boolean }
+interface Module { quad: V[]; kind: 'Room' | 'Room-BF' | 'Service'; use: string; toward: V; unit: number; block: number; /** Eckzimmer an der Gehrung (regridMitre): Suite bzw. Zweier-Apartment */ corner?: boolean; /** ohne Fenster (verdeckte Strecke am Querflur) */ dark?: boolean; /** Rahmen (Flurkante, Tiefe) aus diesem Viereck statt aus dem Modul – Eckzimmer am Knick: das Eckfeld hängt als Überstand an */ frame?: V[] }
 
 /**
  * Grundriss eines Zimmermoduls: Räume (Ringe), Türen, Fenster, Möbel. `mirror` legt das Bad an das Ende u = W (Nachbarmodule gespiegelt,
@@ -397,7 +410,20 @@ function lodgingBlockLayoutsRiegel(meshDatas: readonly LodgingMeshLike[], floor0
     const p = m.properties;
     if (p.type === 'room' && p.floorIndex === floor && (p.unitTypeName === 'Room' || p.unitTypeName === 'Room-BF' || p.unitTypeName === 'Service') && p.corridorDir !== undefined) {
       const a = (p.corridorDir * Math.PI) / 180;
-      for (const quad of boxQuads(m.mesh.positions)) mods.push({ quad, kind: p.unitTypeName, use: p.useId ?? 'hotel', toward: { x: Math.cos(a), y: Math.sin(a) }, unit: p.blockIndex * 1000 + (p.unitIndex ?? 0) + 1, block: p.blockIndex, ...((p as { dark?: boolean }).dark ? { dark: true } : {}) });
+      const qs = boxQuads(m.mesh.positions);
+      let frame0: V[] | null = null;
+      // Eckzimmer am Knick (Zimmermodul + äußeres Eckfeld, floorplan.ts restructureLodging): ein Modul aus beiden Stücken
+      if ((p as { lodgingCorner?: boolean }).lodgingCorner && qs.length === 2) {
+        const ring = (q: readonly V[]) => [[...ccw([...q]).map((v) => [v.x, v.y] as [number, number]), [ccw([...q])[0]!.x, ccw([...q])[0]!.y] as [number, number]]];
+        let u: ReturnType<typeof polygonClipping.union> = [];
+        try { u = polygonClipping.union(ring(qs[0]!) as never, ring(qs[1]!) as never); } catch { u = []; }
+        if (u.length === 1) {
+          const pts = dropCollinear(u[0]![0]!.slice(0, -1).map(([x, y]) => ({ x, y })));
+          frame0 = qs[0]!;
+          qs.splice(0, 2, pts);
+        }
+      }
+      for (const quad of qs) mods.push({ quad, kind: p.unitTypeName, use: p.useId ?? 'hotel', toward: { x: Math.cos(a), y: Math.sin(a) }, unit: p.blockIndex * 1000 + (p.unitIndex ?? 0) + 1, block: p.blockIndex, ...((p as { dark?: boolean }).dark ? { dark: true } : {}), ...(frame0 ? { corner: true, frame: frame0 } : {}) });
     } else if ((p.type === 'room' && p.unitTypeName === 'Corridor' && !p.officeForm && p.floorIndex === floor) || (p.type === 'gallery' && p.floorIndex === floor)) {
       const qs0 = boxQuads(m.mesh.positions);
       // Vorraum am Vieleck-Zentralkern (building.ts): Stücke merken, sie werden zu einem Flur zusammengefasst (officeRooms.mergeLobby)
@@ -551,7 +577,7 @@ function lodgingBlockLayoutsRiegel(meshDatas: readonly LodgingMeshLike[], floor0
       zones.push({ quad: q, facade: facadeOf(q) });
     }
     // Spiegeln: Nachbarmodule entlang derselben Flurseite abwechselnd (Bäder Rücken an Rücken)
-    const sorted = own.map((m) => ({ m, f: frameOf(m.quad, m.toward) })).filter((x): x is { m: Module; f: Frame } => !!x.f);
+    const sorted = own.map((m) => ({ m, f: frameOf(m.frame ?? m.quad, m.toward) })).filter((x): x is { m: Module; f: Frame } => !!x.f);
     const sideKey = (x: { f: Frame }) => `${Math.round(Math.atan2(x.f.n.y, x.f.n.x) * 10)}:${Math.round(cross(x.f.ex, x.f.o) * 2)}`;
     const groups = new Map<string, typeof sorted>();
     for (const x of sorted) groups.set(sideKey(x), [...(groups.get(sideKey(x)) ?? []), x]);
@@ -743,7 +769,11 @@ function lodgingBlockLayoutsRiegel(meshDatas: readonly LodgingMeshLike[], floor0
               }
               return add(p, mul(d, best));
             };
+            // Eckzimmer am Knick (Rahmen = Zimmermodul, Eckfeld als Überstand): nur der Wohnraum nimmt das Eckfeld auf – samt dem Streifen
+            // neben Bad bzw. Vorraum (L-förmig); Bad und Vorraum behalten ihr Maß (sonst ein 4 m langes Bad)
+            const mainRm = m.frame ? r.rooms.find((rm) => rm.window && rm.kind !== 'bath') : undefined;
             for (const rm of r.rooms) {
+              if (mainRm && rm !== mainRm) continue;
               let moved = false;
               const ring = rm.ring.map((p) => {
                 const u = dot(sub(p, f.o), f.ex);
@@ -755,6 +785,25 @@ function lodgingBlockLayoutsRiegel(meshDatas: readonly LodgingMeshLike[], floor0
               if (!moved) continue;
               rm.ring = ring.map(rp);
               rm.area = r4(Math.abs(areaOf(ring)));
+            }
+            if (mainRm) {
+              const vs = mainRm.ring.map((p) => dot(sub(p, f.o), f.n));
+              const vTop = Math.max(...vs);
+              const inner = ccw([...sh]);
+              const P2 = (u: number, v: number) => at(f, u, v);
+              const strips: V[][] = [];
+              if (e1 > f.W + 0.1) strips.push(clipPolygon(ccw([P2(f.W, -1), P2(e1 + 1, -1), P2(e1 + 1, vTop), P2(f.W, vTop)]), inner));
+              if (e0 < -0.1) strips.push(clipPolygon(ccw([P2(e0 - 1, -1), P2(0, -1), P2(0, vTop), P2(e0 - 1, vTop)]), inner));
+              const ringOf = (q: readonly V[]) => [[...q.map((p) => [p.x, p.y] as [number, number]), [q[0]!.x, q[0]!.y] as [number, number]]];
+              for (const st of strips) {
+                if (st.length < 3 || Math.abs(areaOf(st)) < 0.3) continue;
+                let u: ReturnType<typeof polygonClipping.union> = [];
+                try { u = polygonClipping.union(ringOf(mainRm.ring) as never, ringOf(st.map(rp)) as never); } catch { u = []; }
+                if (u.length !== 1) continue;
+                const ring = dropCollinear(u[0]![0]!.slice(0, -1).map(([x, y]) => ({ x, y })));
+                mainRm.ring = ring.map(rp);
+                mainRm.area = r4(Math.abs(areaOf(ring)));
+              }
             }
             const room = r.rooms.find((rm) => rm.window && rm.kind !== 'bath');
             if (room && facade) clipped = true;

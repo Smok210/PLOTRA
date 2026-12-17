@@ -29,6 +29,8 @@ export interface OfficeZoneIn {
   axis?: number;
   /** Keil über einem schrägen Kern (Trapez-Bürohaus): offene Fläche ohne WC und Diensträume */
   plain?: boolean;
+  /** Eckfeld eines geknickten Flügels (officeStructure.ts) */
+  corner?: boolean;
 }
 
 export type OfficeRoomKind = 'single' | 'double' | 'open' | 'meeting' | 'kitchen' | 'copy' | 'wc' | 'kombi' | 'corridor' | 'storage' | 'program' | 'reserve'
@@ -397,7 +399,9 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     return [Math.max(2, Math.ceil((n * 1.0 + vor) / grid)), Math.max(2, Math.ceil((m * 1.0 + 0.7 * (n - m) + vor) / grid))];
   };
   {
-    const all = inset.filter((z) => z.kind === 'Middle' && !z.plain && zoneFrame(z).f.L >= 2 * grid - 1e-6);
+    // Eckfeld eines Knicks: nie WC-Anlagen (Nutzer 17.12.2026: „nicht im Knick anordnen, sondern an einer Stelle, die nicht von der
+    // Geometrie abhängig ist“) – sie liegen in den geraden Teilen
+    const all = inset.filter((z) => z.kind === 'Middle' && !z.plain && !z.corner && zoneFrame(z).f.L >= 2 * grid - 1e-6);
     const Lz = (z: ZoneT) => zoneFrame(z).f.L;
     const dCore = (z: ZoneT) => (coreQ.length ? Math.min(...coreQ.map((cq) => len(sub(centroid(cq), centroid(z.quad))))) : 0);
     const dist = (a: ZoneT, b: ZoneT) => len(sub(centroid(a.quad), centroid(b.quad)));
@@ -1052,24 +1056,33 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
       const w = svc.ax * grid;
       if (svc.combo) {
         if (f.L - u - w < 0) break;
-        const rectU = (a: number, b: number, v0: number, v1: number) => rect(f, Math.min(U(u + a), U(u + b)), Math.max(U(u + a), U(u + b)), v0, v1);
+        // Rest der Zone unter zwei Achsen (Eckfeld eines Knicks, Nutzer 17.12.2026: „keine Lücke in Verlängerung von Außenwänden“): die
+        // Anlage füllt die Zone, sonst bliebe ein Streifen ohne Raum
+        const wF = seq.length === 1 && f.L - u - w < 2 * grid ? f.L - u : w;
+        // Vorräume zum Flur (Nutzer 17.12.2026: „Toilettenvorräume nicht zugänglich – Anlage um 180° drehen“): liegt hinter dem kernfernen
+        // Ende kein Flur, wohl aber hinter dem Kernende, kommen die Vorräume an das Kernende
+        const allCorr = inset.filter((o) => o.kind === 'Corridor').map((o) => o.quad);
+        const endCorr = (uu: number, out: number) => [0.25, 0.75].every((q) => allCorr.some((r) => pointInRing(at(f, uu + out, f.D * q), r)));
+        const flip = !endCorr(U(u + wF), coreEnd ? -0.6 : 0.6) && endCorr(U(u), coreEnd ? 0.6 : -0.6);
+        const W = (a: number) => (flip ? wF - a : a);
+        const rectU = (a: number, b: number, v0: number, v1: number) => rect(f, Math.min(U(u + W(a)), U(u + W(b))), Math.max(U(u + W(a)), U(u + W(b))), v0, v1);
         const half = f.D / 2;
-        const rowEnd = w - WC_VOR;
+        const rowEnd = wF - WC_VOR;
         const fx = (type: string, uu: number, vb: number, sgn: 1 | -1, ww: number, dd: number) =>
-          furniture.push({ type, back: rp(at(f, U(u + uu), vb)), rotation: r4(degOf(sgn > 0 ? f.ex : mul(f.ex, -1))), w: ww, d: dd, at: rp(at(f, U(u + uu), vb + (sgn * dd) / 2)) });
+          furniture.push({ type, back: rp(at(f, U(u + W(uu)), vb)), rotation: r4(degOf(sgn > 0 ? f.ex : mul(f.ex, -1))), w: ww, d: dd, at: rp(at(f, U(u + W(uu)), vb + (sgn * dd) / 2)) });
         for (const men of [false, true]) {
           const v0 = men ? half : 0, v1 = men ? f.D : half;
           const name = men ? 'WC H' : 'WC D';
           const wi = push(rectU(0, rowEnd, v0, v1), 'wc', 0, false);
           rooms[wi]!.name = name;
-          const vi = push(rectU(rowEnd, w, v0, v1), 'vorraum', 0, false);
+          const vi = push(rectU(rowEnd, wF, v0, v1), 'vorraum', 0, false);
           rooms[vi]!.name = `Vorraum ${name}`;
           // Schachtseite: Vorwand an der gemeinsamen Wand, Möbel mit dem Rücken daran, Tiefe zur Außenseite
           const sgn: 1 | -1 = men ? 1 : -1;
           const wallV = half + sgn * (INNER_WALL / 2);
           const face = wallV + sgn * VORWAND;
           fx('vorwand', (INNER_WALL / 2 + rowEnd - INNER_WALL / 2) / 2, wallV, sgn, rowEnd - INNER_WALL, VORWAND);
-          fx('vorwand', (rowEnd + w) / 2, wallV, sgn, WC_VOR - INNER_WALL, VORWAND);
+          fx('vorwand', (rowEnd + wF) / 2, wallV, sgn, WC_VOR - INNER_WALL, VORWAND);
           const [nc, nu] = fillWc(rowEnd - INNER_WALL - 0.1, men, men ? asrMenWc(wcN) : wcN, wcN);
           let x = INNER_WALL / 2;
           for (let k = 0; k < nc; k++) { fx('wc-kabine', x + CABIN_W / 2, face, sgn, CABIN_W, CELL_CAB_D); fx('wc', x + CABIN_W / 2, face, sgn, 0.4, 0.6); x += CABIN_W; }
@@ -1081,13 +1094,15 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
           const outer = men ? f.D - INNER_WALL / 2 : INNER_WALL / 2;
           const front = face + sgn * CELL_CAB_D;
           const vAisle = (outer + front) / 2;
-          doors.push({ at: rp(at(f, U(u + rowEnd), vAisle)), dir: f.n, width: DOOR_W, into: rp(centroid(rooms[wi]!.ring)), kind: 'innen' });
+          doors.push({ at: rp(at(f, U(u + W(rowEnd)), vAisle)), dir: f.n, width: DOOR_W, into: rp(centroid(rooms[wi]!.ring)), kind: 'innen' });
           // Eingang in den Vorraum von der eigenen Längsseite (Open Space bzw. Flur), sonst an der Stirn
           const outV = men ? f.D : 0;
-          if (sideScore(U(u + rowEnd + WC_VOR / 2), outV, men ? 0.6 : -0.6)) doorAt(U(u + rowEnd + WC_VOR / 2), outV, centroid(rooms[vi]!.ring));
-          else doors.push({ at: rp(at(f, U(u + w), (v0 + v1) / 2)), dir: f.n, width: DOOR_W, into: rp(centroid(rooms[vi]!.ring)), kind: 'innen' });
+          // Flur hat Vorrang: Längsseite nur zum Flur, sonst Stirn zum Flur, erst dann Längsseite zu einer Zone
+          const sideS = sideScore(U(u + W(rowEnd + WC_VOR / 2)), outV, men ? 0.6 : -0.6);
+          if (sideS === 3 || (sideS && !endCorr(U(u + W(wF)), U(u + W(wF)) > U(u + W(0)) ? 0.6 : -0.6))) doorAt(U(u + W(rowEnd + WC_VOR / 2)), outV, centroid(rooms[vi]!.ring));
+          else doors.push({ at: rp(at(f, U(u + W(wF)), (v0 + v1) / 2)), dir: f.n, width: DOOR_W, into: rp(centroid(rooms[vi]!.ring)), kind: 'innen' });
         }
-        u += w;
+        u += wF;
         continue;
       }
       if (f.L - u - w < 2 * grid) {
@@ -1923,7 +1938,7 @@ export function isHochhausMeshes(meshDatas: readonly MeshLike[]): boolean {
   const base = lvl.get(0) ?? Math.min(...lvl.values());
   return Math.max(...lvl.values()) - base > 22 + 1e-6;
 }
-export interface MeshLike { properties: { type: string; unitTypeName?: string; floorIndex: number; unitIndex?: number; blockIndex: number; officeForm?: string; officeAxis?: number; useId?: string }; mesh: { positions: number[] } }
+export interface MeshLike { properties: { type: string; unitTypeName?: string; floorIndex: number; unitIndex?: number; blockIndex: number; officeForm?: string; officeAxis?: number; officeCorner?: boolean; useId?: string }; mesh: { positions: number[] } }
 
 /** Zonen und Kerne eines Bürogeschosses aus den Meshes des Gebäudes (Abschnitte `blocks`, sonst alle) */
 export function officeZonesOf(meshDatas: readonly MeshLike[], floor: number, blocks?: readonly number[]): { zones: OfficeZoneIn[]; cores: V[][]; columns: V[][]; sanitary: boolean[]; lifts: number[] } {
@@ -1936,7 +1951,7 @@ export function officeZonesOf(meshDatas: readonly MeshLike[], floor: number, blo
     const p = m.properties;
     if (blocks && !blocks.includes(p.blockIndex)) continue;
     if (p.type === 'room' && p.floorIndex === floor && (p.unitTypeName === 'Work' || p.unitTypeName === 'Middle' || p.unitTypeName === 'Corridor') && p.officeForm) {
-      for (const quad of boxQuads(m.mesh.positions)) zones.push({ quad, kind: p.unitTypeName, unit: p.blockIndex * 1000 + (p.unitIndex ?? 0), form: p.officeForm as OfficeForm, ...(p.officeAxis !== undefined ? { axis: p.officeAxis } : {}) });
+      for (const quad of boxQuads(m.mesh.positions)) zones.push({ quad, kind: p.unitTypeName, unit: p.blockIndex * 1000 + (p.unitIndex ?? 0), form: p.officeForm as OfficeForm, ...(p.officeAxis !== undefined ? { axis: p.officeAxis } : {}), ...(p.officeCorner ? { corner: true } : {}) });
     } else if (p.type === 'staircase') {
       const qs = boxQuads(m.mesh.positions);
       cores.push(...qs);
@@ -2067,6 +2082,8 @@ function floorAmenities(out: Map<number, OfficeLayout>, meshDatas: readonly Mesh
   const cands: Cand[] = [];
   const halls = all.flatMap((L) => L.rooms.filter((x) => x.kind === 'corridor'));
   const coreRings = officeZonesOf(meshDatas, floor).cores;
+  // Eckfelder geknickter Flügel tragen keine WC-Anlage und keine Teeküche (Nutzer 17.12.2026)
+  const cornerQ = officeZonesOf(meshDatas, floor).zones.filter((z) => z.corner).map((z) => z.quad);
   // Open Space ohne Flur (Punkthaus, Vieleck): die Kante am Kern – die neuen Räume öffnen sich dann in den Restraum
   for (const inner of [false, true]) {
   if (cands.length) break;
@@ -2076,6 +2093,7 @@ function floorAmenities(out: Map<number, OfficeLayout>, meshDatas: readonly Mesh
       const ring = dedupe(r.ring);
       if (ring.length < 3) continue;
       const c = centroid(ring);
+      if (cornerQ.some((q) => pointInRing(c, q))) continue;
       // Flurkante: dahinter (0,3 m) liegt ein Flur dieses Abschnitts; die dem nächsten Kern nächste
       let bestK = -1, bd = Infinity;
       ring.forEach((p, k) => {
@@ -2341,10 +2359,12 @@ function mergeCorridors(rooms: OfficeRoom[], findings?: OfficeRoomFinding[]): vo
 /** Stirnkanten zwischen zwei Flurrechtecken in einer Flucht: Tür über die Flurbreite, falls dort noch keine sitzt */
 function joinCorridors(rooms: readonly OfficeRoom[], doors: OfficeDoor[]): void {
   const cs = rooms.filter((r) => r.kind === 'corridor' && r.ring.length === 4);
+  const done = new Set<OfficeRoom>();
   for (let i = 0; i < cs.length; i++)
     for (let j = i + 1; j < cs.length; j++) {
       // Vorraum am Vieleck-Zentralkern: offen zu sich selbst und zum Ringflur
       if (cs[i]!.unit % 1000 === CORE_LOBBY_UNIT || cs[j]!.unit % 1000 === CORE_LOBBY_UNIT) continue;
+      if (done.has(cs[i]!) || done.has(cs[j]!)) continue;
       const A = cs[i]!.ring, B = cs[j]!.ring;
       for (let k = 0; k < 4; k++) {
         const p0 = A[k]!, p1 = A[(k + 1) % 4]!;
@@ -2358,10 +2378,49 @@ function joinCorridors(rooms: readonly OfficeRoom[], doors: OfficeDoor[]): void 
           return (len(sub(q0, p0)) < 0.05 && len(sub(q1, p1)) < 0.05) || (len(sub(q0, p1)) < 0.05 && len(sub(q1, p0)) < 0.05);
         });
         if (!hit) continue;
-        const mid = mul(add(p0, p1), 0.5);
-        if (doors.some((d) => len(sub(d.at, mid)) < 0.5)) continue;
         const e = mul(sub(p1, p0), 1 / L);
         const inA = mul(add(add(A[0]!, A[1]!), add(A[2]!, A[3]!)), 0.25);
+        // schräge Fuge (Gehrung am Knick, Nutzer 17.12.2026: „Flurtüren immer rechtwinklig zu Fluränden, nicht 45° in der Ecke“): die
+        // Fuge rückt in den geraden Teil von A, rechtwinklig zum Flur; der Zwickel bis zur Gehrung geht an B
+        const ax = unit(sub(A[(k + 2) % 4]!, p1));
+        if (Math.abs(dot(ax, e)) > 0.05) {
+          const fx = mul(ax, -1);
+          const u0 = dot(sub(p0, p1), ax), u1 = 0;
+          const uc = Math.max(u0, u1) + 0.05;
+          const lineP = add(p1, mul(ax, uc));
+          const nrm = { x: -ax.y, y: ax.x };
+          // A rechts der Schnittlinie (in Richtung ax) behalten, Zwickel links davon
+          const big = 1e3;
+          const keep = [add(lineP, mul(nrm, -big)), add(add(lineP, mul(nrm, -big)), mul(ax, big)), add(add(lineP, mul(nrm, big)), mul(ax, big)), add(lineP, mul(nrm, big))];
+          const r4p = (q: V): V => ({ x: Math.round(q.x * 1e4) / 1e4, y: Math.round(q.y * 1e4) / 1e4 });
+          const ccwR = (r: V[]) => (r.reduce((t, q, m2) => t + cross(q, r[(m2 + 1) % r.length]!), 0) < 0 ? [...r].reverse() : r);
+          const A2 = clipPolygon(ccwR([...A]), ccwR(keep));
+          if (A2.length < 3) continue;
+          const ring = (r: readonly V[]) => [[...r.map((q) => [q.x, q.y] as [number, number]), [r[0]!.x, r[0]!.y] as [number, number]]];
+          // Zwickel = A ohne A2 (konvex: A beschnitten auf die Gegenseite der Linie)
+          const away = [add(lineP, mul(nrm, big)), add(add(lineP, mul(nrm, big)), mul(ax, -big)), add(add(lineP, mul(nrm, -big)), mul(ax, -big)), add(lineP, mul(nrm, -big))];
+          const wedgeR = clipPolygon(ccwR([...A]), ccwR(away));
+          let B2: ReturnType<typeof polygonClipping.union> = [];
+          try { B2 = wedgeR.length >= 3 ? polygonClipping.union(ring(B.map(r4p)) as never, ring(wedgeR.map(r4p)) as never) : []; } catch { B2 = []; }
+          if (B2.length !== 1 || B2[0]!.length !== 1) continue;
+          const A2r = A2.map((q) => ({ x: Math.round(q.x * 1e4) / 1e4, y: Math.round(q.y * 1e4) / 1e4 }));
+          const B2r = B2[0]![0]!.slice(0, -1).map(([x, y]) => ({ x: Math.round(x * 1e4) / 1e4, y: Math.round(y * 1e4) / 1e4 }));
+          const areaR = (r: readonly V[]) => Math.round(Math.abs(r.reduce((t, q, m2) => t + cross(q, r[(m2 + 1) % r.length]!), 0) / 2) * 1e4) / 1e4;
+          cs[i]!.ring = A2r; cs[i]!.area = areaR(A2r);
+          cs[j]!.ring = B2r; cs[j]!.area = areaR(B2r);
+          done.add(cs[i]!); done.add(cs[j]!);
+          // Tür auf der neuen Fuge (Schnitt der Linie mit A), rechtwinklig zum Flur
+          const ws = A2r.filter((q) => Math.abs(dot(sub(q, lineP), ax)) < 0.02);
+          if (ws.length < 2) break;
+          const vs = ws.map((q) => dot(sub(q, lineP), nrm));
+          const W = Math.max(...vs) - Math.min(...vs);
+          const mid2 = add(lineP, mul(nrm, (Math.max(...vs) + Math.min(...vs)) / 2));
+          if (!doors.some((d) => len(sub(d.at, mid2)) < 0.5) && W >= 1.2)
+            doors.push({ at: mid2, dir: nrm, width: Math.round(Math.min(2.0, W - 0.4) * 100) / 100, into: add(mid2, mul(fx, -0.6)), kind: 'innen', smoke: true });
+          break;
+        }
+        const mid = mul(add(p0, p1), 0.5);
+        if (doors.some((d) => len(sub(d.at, mid)) < 0.5)) continue;
         doors.push({ at: mid, dir: e, width: Math.round(Math.min(2.0, L - 0.4) * 100) / 100, into: add(mid, mul(unit(sub(inA, mid)), 0.6)), kind: 'innen', smoke: true });
       }
     }
