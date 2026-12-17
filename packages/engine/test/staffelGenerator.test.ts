@@ -82,4 +82,22 @@ describe('Staffelgeschosse im Generator', () => {
   it('ohne Schalter keine Staffel', () => {
     expect(off.buildings.some((b) => stackOps(b).length)).toBe(false);
   });
+
+  // Dok. 130 Stufe 1 (Nutzer 17.12.2026: „fehlen Grundrissmuster für Staffelgeschosse an Ecken“): an der schiefen Ecke (Trapez 103°)
+  // schnitt die Engine die Felder des zweiten Schenkels und die Gehrungs-Vierecke weg – zwei Studios auf 41 % der Fläche
+  it('schiefe Ecke mit Rücksprung: drei Felder über die ganze Staffelplatte', () => {
+    const t = run([{ x: 0, y: 0 }, { x: 70, y: 0 }, { x: 55, y: 45 }, { x: 5, y: 40 }], { ...SB, averageNumberOfFloorsMin: 3, averageNumberOfFloorsMax: 7, maxHeight: 25, targetFloorAreaRatio: 2.8 }, { seed: 1 });
+    let corners = 0;
+    for (const b of t.buildings.filter((x) => stackOps(x).length)) {
+      for (const sb of staffelBlocks(b)?.blocks ?? []) {
+        if (sb.mode !== 'poly' || !sb.plate) continue;
+        corners++;
+        const area = (r: { x: number; y: number }[]) => Math.abs(r.reduce((a, p, i) => { const q = r[(i + 1) % r.length]!; return a + p.x * q.y - q.x * p.y; }, 0) / 2);
+        const covered = sb.teilung.fields.reduce((a, f) => a + f.rects.reduce((x, q) => x + area(q), 0), 0) + sb.teilung.cores.reduce((a, k) => a + area(k.rect), 0);
+        expect(sb.teilung.fields.length).toBeGreaterThanOrEqual(3);
+        expect(covered / area(sb.plate)).toBeGreaterThan(0.8);
+      }
+    }
+    expect(corners).toBeGreaterThan(0);
+  });
 });

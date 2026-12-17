@@ -321,6 +321,51 @@ function fieldSpace(poly: V[], regel: readonly V[][]): [number, number][][][] {
   }
 }
 
+/**
+ * größtes achsparalleles Rechteck (Rahmen o/ex/ey) in einem konvexen Vieleck mit einer schrägen Kante – genähert: die Hülle des Vielecks,
+ * an einer Seite so weit eingerückt, dass alle Ecken innen liegen. null, wenn weniger als 60 % der Fläche bleiben (dann ist es kein
+ * angeschnittenes Rechteck, sondern eine andere Form).
+ */
+function innerRect(poly: readonly V[], o: V, ex: V, ey: V): V[][] | null {
+  const loc = poly.map((p) => ({ u: dot(sub(p, o), ex), v: dot(sub(p, o), ey) }));
+  const u0 = Math.min(...loc.map((q) => q.u)), u1 = Math.max(...loc.map((q) => q.u));
+  const v0 = Math.min(...loc.map((q) => q.v)), v1 = Math.max(...loc.map((q) => q.v));
+  const P = (u: number, v: number): V => add(o, add(mul(ex, u), mul(ey, v)));
+  const inside = (u: number, v: number) => {
+    // konvex: Punkt links aller Kanten (Umlaufsinn egal – Vorzeichen gleich)
+    // Abstand zur Kante mit Vorzeichen; 1 cm Toleranz (die Schnittpunkte sind auf 0,1 mm gerundet)
+    const sg = Math.sign(loc.reduce((s0, a, i) => { const b = loc[(i + 1) % loc.length]!; return s0 + a.u * b.v - b.u * a.v; }, 0)) || 1;
+    for (let i = 0; i < loc.length; i++) {
+      const a = loc[i]!, b = loc[(i + 1) % loc.length]!;
+      const l = Math.hypot(b.u - a.u, b.v - a.v);
+      if (l < 1e-6) continue;
+      const c = ((b.u - a.u) * (v - a.v) - (b.v - a.v) * (u - a.u)) / l;
+      if (c * sg < -0.01) return false;
+    }
+    return true;
+  };
+  const ok = (a: number, b: number, c: number, d: number) => inside(a, c) && inside(b, c) && inside(b, d) && inside(a, d);
+  const area = (u1 - u0) * (v1 - v0);
+  let best: [number, number, number, number] | null = null;
+  // je Seite einrücken, bis die vier Ecken innen liegen (2 cm Schritte)
+  for (const side of [0, 1, 2, 3]) {
+    let r: [number, number, number, number] = [u0, u1, v0, v1];
+    for (let k = 0; k < 400 && !ok(...r); k++) {
+      if (side === 0) r = [r[0] + 0.02, r[1], r[2], r[3]];
+      else if (side === 1) r = [r[0], r[1] - 0.02, r[2], r[3]];
+      else if (side === 2) r = [r[0], r[1], r[2] + 0.02, r[3]];
+      else r = [r[0], r[1], r[2], r[3] - 0.02];
+      if (r[1] - r[0] < 0.6 || r[3] - r[2] < 0.6) break;
+    }
+    if (!ok(...r)) continue;
+    const a = (r[1] - r[0]) * (r[3] - r[2]);
+    if (!best || a > (best[1] - best[0]) * (best[3] - best[2])) best = r;
+  }
+  if (!best || (best[1] - best[0]) * (best[3] - best[2]) < 0.6 * area) return null;
+  const [a, b, c, d] = best;
+  return [[P(a, c), P(b, c), P(b, d), P(a, d)]];
+}
+
 /** Feld auf den Innenraum beschneiden (Rechtecke im Rahmen); null, wenn fast nichts bleibt oder es nicht rechtwinklig ist */
 function clipFieldPoly(f: TeilungField, space: [number, number][][][], o: V, ex: V, ey: V): TeilungField | null {
   let parts: V[][] = [];
@@ -334,10 +379,38 @@ function clipFieldPoly(f: TeilungField, space: [number, number][][][], o: V, ex:
   }
   parts = parts.filter((q) => polygonArea(q) > 0.5);
   if (!parts.length) return null;
-  const rects = rectsOf(parts, o, ex, ey)?.filter((q) => {
+  const big = (q: V[]) => {
     const a = q[0]!, b = q[1]!, c = q[2]!;
     return dist(a, b) >= 0.6 && dist(b, c) >= 0.6;
-  });
+  };
+  let rects = rectsOf(parts, o, ex, ey)?.filter(big);
+  // schiefe Ecke (Dok. 130 Stufe 1): die Felder des zweiten Schenkels liegen im Rahmen ihres Arms, nicht des ersten – dann jedes
+  // Rechteck des Felds in seinem eigenen Rahmen zuschneiden (an der Ecke 84°/103° blieben sonst nur die Felder des ersten Schenkels)
+  if (!rects?.length) {
+    const own: V[][] = [];
+    for (const rc of f.rects) {
+      if (rc.length < 3) return null;
+      const e = norm(sub(rc[1]!, rc[0]!));
+      const n = { x: -e.y, y: e.x };
+      let ps: V[][] = [];
+      try {
+        for (const pg of polygonClipping.intersection([ringOf(rc)], space)) ps.push(pg[0]!.slice(0, -1).map(([x, y]) => ({ x, y })));
+      } catch {
+        return null;
+      }
+      ps = ps.filter((q) => polygonArea(q) > 0.5);
+      if (!ps.length) continue;
+      // Gehrungsstück der schiefen Ecke: schon im Regelgeschoss ein Viereck statt eines Rechtecks (der Generator nimmt es dort an)
+      const quadSrc = !rectsOf([rc as V[]], rc[0]!, e, n);
+      for (const q of ps) {
+        // schräg angeschnitten (zurückgesprungene Fassade des anderen Schenkels): beschnittenes Viereck wie an der Gehrung, sonst größtes
+        // inneres Rechteck (der Keil an der Fassade entfällt); ein unbrauchbares Teilstück fällt allein weg, nicht das ganze Feld
+        const r = rectsOf([q], rc[0]!, e, n) ?? (quadSrc && q.length === 4 ? [q] : null) ?? innerRect(q, rc[0]!, e, n);
+        if (r) own.push(...r.filter(big));
+      }
+    }
+    rects = own;
+  }
   if (!rects?.length) return null;
   const area = rects.reduce((sum, q) => sum + polygonArea(q), 0);
   if (area < 6) return null;
