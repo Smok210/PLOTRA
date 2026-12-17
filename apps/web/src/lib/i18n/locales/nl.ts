@@ -5741,5 +5741,8 @@ const dict: Record<string, string> = {
   "Where a section would lose its top storey to the setback areas, the top storey steps back on that side instead (by 0.4 × storey height, at least 1.50 m). When filling up to the target, an extra storey may come as a set-back top floor. It counts as a storey; the max. storeys still apply.": "Zou een gebouwdeel zijn bovenste verdieping verliezen door de afstandszones, dan springt die verdieping aan die zijde terug (0,4 × verdiepingshoogte, minstens 1,50 m). Bij het aanvullen tot het doel mag een extra verdieping als teruggezette verdieping komen. Ze telt als verdieping; het maximum aantal verdiepingen blijft gelden.",
   "Set back by the generator on {n} section(s) to keep the Abstandsflächen; changes apply to all of them.": "Door de generator teruggezet op {n} {n:gebouwdeel|gebouwdelen} om de afstandszones te respecteren; wijzigingen gelden voor alle.",
   "Some sections step back on their top storey (Staffelgeschoss) instead of losing it to the Abstandsflächen.": "Sommige gebouwdelen zetten hun bovenste verdieping terug in plaats van ze te verliezen door de afstandszones.",
+  "Part past the street middle": "Deel voorbij het midden van de straat",
+  "Street middle": "Midden van de straat",
+  "Where a setback area reached past the street middle, the top storey steps back there (Staffelgeschoss).": "Waar een afstandsvlak voorbij het midden van de straat reikte, springt de bovenste verdieping daar terug (teruggezette verdieping).",
 };
 export default dict;

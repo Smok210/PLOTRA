@@ -5741,5 +5741,8 @@ const dict: Record<string, string> = {
   "Where a section would lose its top storey to the setback areas, the top storey steps back on that side instead (by 0.4 × storey height, at least 1.50 m). When filling up to the target, an extra storey may come as a set-back top floor. It counts as a storey; the max. storeys still apply.": "Om en del skulle förlora sin översta våning på grund av avståndskraven dras våningen i stället in på den sidan (0,4 × våningshöjd, minst 1,50 m). Vid utfyllnad mot målet får en extra våning komma som indragen takvåning. Den räknas som våning; max antal våningar gäller fortfarande.",
   "Set back by the generator on {n} section(s) to keep the Abstandsflächen; changes apply to all of them.": "Indragen av generatorn på {n} {n:del|delar} för att hålla avståndskraven; ändringar gäller alla.",
   "Some sections step back on their top storey (Staffelgeschoss) instead of losing it to the Abstandsflächen.": "Vissa delar drar in sin översta våning (takvåning) i stället för att förlora den på grund av avståndskraven.",
+  "Part past the street middle": "Del förbi gatans mitt",
+  "Street middle": "Gatans mitt",
+  "Where a setback area reached past the street middle, the top storey steps back there (Staffelgeschoss).": "Där ett avståndsområde nådde förbi gatans mitt drar sig översta våningen tillbaka där (indragen våning).",
 };
 export default dict;

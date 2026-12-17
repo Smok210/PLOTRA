@@ -5741,5 +5741,8 @@ const dict: Record<string, string> = {
   "Where a section would lose its top storey to the setback areas, the top storey steps back on that side instead (by 0.4 × storey height, at least 1.50 m). When filling up to the target, an extra storey may come as a set-back top floor. It counts as a storey; the max. storeys still apply.": "Würde ein Abschnitt sein oberstes Geschoss an die Abstandsflächen verlieren, springt es stattdessen auf dieser Seite zurück (um 0,4 × Geschosshöhe, mindestens 1,50 m). Beim Auffüllen zum Ziel darf ein weiteres Geschoss als Staffelgeschoss kommen. Es zählt als Geschoss; die Höchstzahl der Geschosse gilt weiter.",
   "Set back by the generator on {n} section(s) to keep the Abstandsflächen; changes apply to all of them.": "Vom Generator an {n} {n:Abschnitt|Abschnitten} zurückgesetzt, um die Abstandsflächen einzuhalten; Änderungen gelten für alle.",
   "Some sections step back on their top storey (Staffelgeschoss) instead of losing it to the Abstandsflächen.": "Einige Abschnitte springen im obersten Geschoss zurück (Staffelgeschoss), statt es an die Abstandsflächen zu verlieren.",
+  "Part past the street middle": "Teil jenseits der Straßenmitte",
+  "Street middle": "Straßenmitte",
+  "Where a setback area reached past the street middle, the top storey steps back there (Staffelgeschoss).": "Wo eine Abstandsfläche über die Straßenmitte reichte, springt das oberste Geschoss dort zurück (Staffelgeschoss).",
 };
 export default dict;

@@ -5741,5 +5741,8 @@ const dict: Record<string, string> = {
   "Where a section would lose its top storey to the setback areas, the top storey steps back on that side instead (by 0.4 × storey height, at least 1.50 m). When filling up to the target, an extra storey may come as a set-back top floor. It counts as a storey; the max. storeys still apply.": "Gdyby segment miał stracić najwyższą kondygnację z powodu odległości od granic, kondygnacja ta zostaje cofnięta po tej stronie (0,4 × wysokość kondygnacji, co najmniej 1,50 m). Przy uzupełnianiu do celu dodatkowa kondygnacja może być cofnięta. Liczy się jako kondygnacja; maksymalna liczba kondygnacji nadal obowiązuje.",
   "Set back by the generator on {n} section(s) to keep the Abstandsflächen; changes apply to all of them.": "Cofnięte przez generator w {n} {n:segmencie|segmentach|segmentach}, aby zachować odległości od granic; zmiany dotyczą wszystkich.",
   "Some sections step back on their top storey (Staffelgeschoss) instead of losing it to the Abstandsflächen.": "Niektóre segmenty cofają najwyższą kondygnację zamiast tracić ją z powodu odległości od granic.",
+  "Part past the street middle": "Część poza osią ulicy",
+  "Street middle": "Oś ulicy",
+  "Where a setback area reached past the street middle, the top storey steps back there (Staffelgeschoss).": "Tam, gdzie pas odległości sięgał poza oś ulicy, najwyższa kondygnacja jest tam cofnięta (kondygnacja wycofana).",
 };
 export default dict;

@@ -5741,5 +5741,8 @@ const dict: Record<string, string> = {
   "Where a section would lose its top storey to the setback areas, the top storey steps back on that side instead (by 0.4 × storey height, at least 1.50 m). When filling up to the target, an extra storey may come as a set-back top floor. It counts as a storey; the max. storeys still apply.": "Si una sección fuera a perder su planta superior por las distancias de retranqueo, esa planta se retranquea en ese lado (0,4 × altura de planta, al menos 1,50 m). Al completar hasta el objetivo, una planta adicional puede ser un ático retranqueado. Cuenta como planta; el número máximo de plantas sigue vigente.",
   "Set back by the generator on {n} section(s) to keep the Abstandsflächen; changes apply to all of them.": "Retranqueado por el generador en {n} {n:sección|secciones} para cumplir las distancias de retranqueo; los cambios se aplican a todas.",
   "Some sections step back on their top storey (Staffelgeschoss) instead of losing it to the Abstandsflächen.": "Algunas secciones retranquean su planta superior (ático) en lugar de perderla por las distancias de retranqueo.",
+  "Part past the street middle": "Parte más allá del eje de la calle",
+  "Street middle": "Eje de la calle",
+  "Where a setback area reached past the street middle, the top storey steps back there (Staffelgeschoss).": "Donde un área de retranqueo pasaba del eje de la calle, la planta superior se retranquea allí (ático).",
 };
 export default dict;
