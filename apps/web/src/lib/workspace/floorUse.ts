@@ -115,6 +115,27 @@ export function applyFloorUse(b: BuildingObject, blockIndex: number | null, floo
   return false;
 }
 
+/**
+ * Hauptnutzung eines Gebäudes (Dok. 132 §4): häufigste Nutzung der Obergeschosse aller Abschnitte, bei eingeschossigen die des EG;
+ * fehlt = Wohnen
+ */
+export function mainUseOf(b: BuildingObject): string {
+  const slots = floorSlots(b);
+  const upper = slots.filter((s) => s.floor > 0);
+  const pool = upper.length ? upper : slots;
+  const n = new Map<string, number>();
+  for (const s of pool) n.set(s.use, (n.get(s.use) ?? 0) + (s.z1 - s.z0));
+  let best = 'apartments';
+  let bw = -1;
+  for (const [u, w] of n) if (w > bw) { best = u; bw = w; }
+  return best;
+}
+
+/** Nutzung des Erdgeschosses (erster Abschnitt bzw. einfaches Gebäude); fehlt = Gewerbe wie in der Engine */
+export function groundUseOf(b: BuildingObject): string {
+  return floorSlots(b).find((s) => s.floor === 0)?.use ?? 'commercial';
+}
+
 /** Nutzungen eines Gebäudes von unten nach oben zusammengefasst, z. B. „EG Gewerbe · 1.–4. OG Wohnen“ (Schlüssel für die Anzeige) */
 export function useRuns(slots: readonly FloorSlot[]): { use: string; from: number; to: number }[] {
   const runs: { use: string; from: number; to: number }[] = [];

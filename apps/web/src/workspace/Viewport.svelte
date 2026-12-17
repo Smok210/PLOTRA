@@ -1221,7 +1221,8 @@
         return;
       }
     }
-    const obj = createFromDraw(r, ws.zoneTool, ws.objects, ws.vegetationDefaults);
+    // neue Gebäude mit der Hauptnutzung der Variante (Dok. 132 §4), nicht immer Wohnen
+    const obj = createFromDraw(r, ws.zoneTool, ws.objects, ws.vegetationDefaults, ws.scenarioUse);
     // Geländemodellierung: Plateau auf mittlerer Geländehöhe der Fläche (Abtrag ≈ Auftrag), in m ü. NN
     if (obj.type === 'terrainMod' && r.kind === 'zone') {
       const h = view?.relief ?? null;

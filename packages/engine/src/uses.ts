@@ -277,6 +277,39 @@ export function useOf(id: string | undefined | null): UseProfile | null {
 }
 
 /**
+ * Reifegrad der Grundrisse je Nutzung (Dok. 132 §7): 'plans' = fertige Grundrisse, 'partial' = Grundrisse vorhanden, aber noch nicht
+ * vollständig (Ecken, EG, Staffel), 'massing' = Baukörper mit Kennzahlen und Nutzflächenschema. Eigene Nutzungen ohne Profil: null.
+ */
+export type UseMaturity = 'plans' | 'partial' | 'massing';
+const MATURITY: Partial<Record<UseId, UseMaturity>> = { apartments: 'plans', office: 'partial', hotel: 'partial', student: 'partial' };
+export function useMaturity(id: string | undefined | null): UseMaturity | null {
+  const p = useOf(id);
+  return p ? (MATURITY[p.id] ?? 'massing') : null;
+}
+
+/**
+ * Gebäudetiefen, die eine Nutzung trägt (Dok. 132 §4, §6.2): Büro Zweibund 13,5 bis Open Space 18,9 m (± halbe Achse), Beherbergung
+ * Mittelflurband 14–19 m; Wohnen und Kubatur-Nutzungen ohne Grenze (null)
+ */
+export function useDepthRange(id: string | undefined | null): [number, number] | null {
+  const p = useOf(id);
+  if (!p) return null;
+  if (p.family === 'buero') return [12.8, 19.6];
+  if (p.family === 'beherbergung') return [14, 19];
+  return null;
+}
+
+/** typische Gebäudetiefe einer Nutzung für neue Häuser im Ensemble (Dok. 132 §6.2) */
+export function useHouseDepth(id: string | undefined | null): number | null {
+  const p = useOf(id);
+  if (!p) return null;
+  if (p.family === 'buero') return 18.9;
+  if (p.family === 'beherbergung') return 15.5;
+  if (p.family === 'handel' || p.id === 'civic') return 15;
+  return null;
+}
+
+/**
  * Bekommt ein Geschoss dieser Nutzung Wohnungen (Teilung, Wohnungsmix, Grundrisse)? Heute nur Wohnen – und, wie bisher, jede
  * Nutzung ohne Profil (eigene Nutzungen, 'other'), damit Bestandsprojekte unverändert bleiben.
  */

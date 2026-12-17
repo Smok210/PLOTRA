@@ -17,7 +17,9 @@
   import UnitDistributionTable from './UnitDistributionTable.svelte';
   import StackCard from './StackCard.svelte';
   import FloorUseList from './FloorUseList.svelte';
-  import { floorSlots } from '../../lib/workspace/floorUse';
+  import { floorSlots, groundUseOf, mainUseOf } from '../../lib/workspace/floorUse';
+  import { groupedUseOptions } from '../../lib/workspace/useOptions';
+  import { useDepthRange } from '@plotra/engine/uses';
   import PictoPicker from '../../components/ui/PictoPicker.svelte';
   import Disclosure from '../../components/ui/Disclosure.svelte';
   import Glyph, { unitRooms } from '../../components/ui/Glyph.svelte';
@@ -313,7 +315,7 @@
       const fh = floorHeight;
       ws.update(building.id, (o) => {
         const b = o as BuildingObject;
-        b.detailing = { ...(b.detailing as any), floors: basicFloors(n).map((f, i) => (i === 0 ? f : { ...f, height: fh })) };
+        b.detailing = { ...(b.detailing as any), floors: basicFloors(n, mainUseOf(b), groundUseOf(b)).map((f, i) => (i === 0 ? { ...f, height: (b.detailing as any).floors?.[0]?.height ?? f.height } : { ...f, height: fh })) };
         return b;
       });
     } else {
@@ -563,17 +565,36 @@
    * Nutzung im Erdgeschoss (Nutzer 01.12.2026, „nicht alle Gebäude sollen Gewerbe im EG haben“): detaillierte Gebäude je Abschnitt
    * (floorFunctionIds[0], ohne Angabe Gewerbe wie in der Engine) – gewählter Abschnitt oder alle –, einfache im ersten Geschoss
    */
-  const groundUse = $derived.by((): 'commercial' | 'apartments' | 'mixed' => {
+  // Hauptnutzung des Gebäudes (Dok. 132 §4): Obergeschosse; das EG ist „Gewerbe“ oder „wie die Obergeschosse“ (Foyer, Lobby, Wohnen)
+  const mainUse = $derived(mainUseOf(building));
+  const groundUse = $derived.by((): 'commercial' | 'main' | 'mixed' => {
     if (det) {
       const own = (section !== null ? [blocks[section]] : blocks).filter(Boolean);
       const uses = new Set(own.map((bl) => bl!.floorFunctionIds?.[0] ?? 'commercial'));
-      return uses.size > 1 ? 'mixed' : uses.has('apartments') ? 'apartments' : 'commercial';
+      return uses.size > 1 ? 'mixed' : uses.has('commercial') ? 'commercial' : 'main';
     }
     const fl = building.detailing.type === 'basic' ? building.detailing.floors?.[0] : undefined;
-    return fl?.functionId === 'commercial' ? 'commercial' : 'apartments';
+    return fl?.functionId === 'commercial' ? 'commercial' : 'main';
   });
-  function setGroundUse(v: 'commercial' | 'apartments') {
-    if (locked || busy || v === groundUse) return;
+  const mainUseOptions = $derived(groupedUseOptions(ws.buildingFunctions, { withOwn: true, filter: (id) => id !== 'commercial' }));
+  const mainUseName = $derived(t(ws.buildingFunctions.find((f) => f.id === mainUse)?.name ?? mainUse));
+  /** Tiefe passt nicht zur Nutzung (Dok. 132 §4): Befund mit Vorschlag statt verzerrtem Grundriss */
+  const depthHint = $derived.by((): string | null => {
+    const w = building.footprint.type === 'polyline' ? building.footprint.width : null;
+    const r = w ? useDepthRange(mainUse) : null;
+    if (!w || !r) return null;
+    if (w < r[0] - 0.05) return t('{use} needs at least {d} m depth; this building is {w} m deep.', { use: mainUseName, d: formatNumber(r[0], 1), w: formatNumber(w, 1) });
+    if (w > r[1] + 0.05) return t('{use} works up to {d} m depth; this building is {w} m deep.', { use: mainUseName, d: formatNumber(r[1], 1), w: formatNumber(w, 1) });
+    return null;
+  });
+  function setMainUse(v: string | null) {
+    if (!v || v.startsWith('__') || locked || busy || v === mainUse) return;
+    void ws.setMainUse(building.id, v);
+  }
+  function setGroundUse(mode: 'commercial' | 'main') {
+    if (locked || busy || mode === groundUse) return;
+    const v = mode === 'commercial' ? 'commercial' : mainUse;
+    const hv: 'commercial' | 'apartments' = mode === 'commercial' ? 'commercial' : 'apartments';
     if (det) {
       void regenerate((b) => {
         const d = b.detailing as { blocks: { numberOfFloors: number; floorFunctionIds?: string[]; firstFloorHeight: number; floorHeight: number }[] };
@@ -588,7 +609,7 @@
         // dieselbe EG-Nutzung haben (Geschosse aneinanderstoßender Abschnitte bleiben auf einer Höhe) und nur voreingestellte Höhen
         if (d.blocks.every((bl) => (bl.floorFunctionIds?.[0] ?? 'commercial') === v))
           d.blocks.forEach((bl) => {
-            bl.firstFloorHeight = groundFloorHeightOnUseChange({ current: bl.firstFloorHeight, floorHeight: bl.floorHeight, to: v, commercialHeight: DEFAULT_INPUTS.firstFloorHeight });
+            bl.firstFloorHeight = groundFloorHeightOnUseChange({ current: bl.firstFloorHeight, floorHeight: bl.floorHeight, to: hv, commercialHeight: DEFAULT_INPUTS.firstFloorHeight });
           });
       }, 'floors');
       return;
@@ -597,7 +618,7 @@
       const d = (o as BuildingObject).detailing;
       if (d.type === 'basic' && d.floors?.length) {
         const fh = d.floors[1]?.height ?? 3;
-        const height = groundFloorHeightOnUseChange({ current: d.floors[0]!.height, floorHeight: fh, to: v, commercialHeight: FIRST_FLOOR_HEIGHT });
+        const height = groundFloorHeightOnUseChange({ current: d.floors[0]!.height, floorHeight: fh, to: hv, commercialHeight: FIRST_FLOOR_HEIGHT });
         d.floors[0] = { ...d.floors[0]!, functionId: v, height };
       }
       return o;
@@ -635,7 +656,7 @@
     const fh = sel?.floorHeight ?? 3;
     ws.update(building.id, (o) => {
       const b = o as BuildingObject;
-      b.detailing = { type: 'basic', floors: basicFloors(n).map((f, i) => (i === 0 ? f : { ...f, height: fh })), niaToGfaRatio: 0.8 };
+      b.detailing = { type: 'basic', floors: basicFloors(n, mainUseOf(b), groundUseOf(b)).map((f, i) => (i === 0 ? f : { ...f, height: fh })), niaToGfaRatio: 0.8 };
       // bleibt ein Volumen: Längenänderungen teilen es nicht wieder automatisch (Dok. 63)
       b.properties = { ...b.properties, plainVolume: true } as typeof b.properties;
       return b;
@@ -648,6 +669,12 @@
 </script>
 
 <div class="building-panel" aria-busy={busy}>
+  <div class="field">
+    <span class="lbl ic">{t('Use')}<span use:tooltip={{ text: t('Use'), description: t('Main use of the upper floors. Floor plans, core and key figures follow the use; single floors can still be changed in the floor list below (key U).') }} class="q"><Icon name="info" size={13} /></span></span>
+    <Select size="small" stretch ariaLabel={t('Use')} value={mainUse} options={mainUseOptions} onchange={(v) => setMainUse(v)} disabled={locked || busy} />
+    {#if depthHint}<Callout level="warning">{depthHint}</Callout>{/if}
+  </div>
+
   {#if building.footprint.type === 'polyline' && !usePlan}
     <!-- Erschließung als Bildsymbole (Dok. 74 Stufe 3); „je Seite“ in der Gruppe „Maße“ -->
     <div class="field access">
@@ -826,9 +853,9 @@
       label={t('Ground floor')}
       stretch
       value={groundUse === 'mixed' ? '' : groundUse}
-      onchange={(v) => setGroundUse(v as 'commercial' | 'apartments')}
+      onchange={(v) => setGroundUse(v as 'commercial' | 'main')}
       options={[
-        { value: 'apartments', label: t('Residential') },
+        { value: 'main', label: mainUse === 'apartments' ? t('Residential') : mainUseName },
         { value: 'commercial', label: t('Commercial') }
       ]}
     />

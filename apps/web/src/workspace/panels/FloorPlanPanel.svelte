@@ -25,6 +25,8 @@
   import PatternLibrary from './PatternLibrary.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
   import { objectLabel } from '../../lib/workspace/factory';
+  import { mainUseOf } from '../../lib/workspace/floorUse';
+  import { maturityOf } from '../../lib/workspace/useOptions';
   import { extractFloor, hasPlanDivision, officeFanBuilding, pinwheelFan, roomSchema, unitFloors, type Issue, type PlanUnit } from '../../lib/workspace/floorPlan';
   import { plan } from '../../lib/workspace/planState.svelte';
   import { sectionFocus } from '../../lib/workspace/sectionFocus.svelte';
@@ -118,6 +120,16 @@
   const fp = $derived(building ? extractFloor(building, plan.floor) : null);
   /** Windmühlen-Punkthaus (Dok. 69 §13): eine Wohnung je Grundriss-Block */
   const pinwheel = $derived(!!building && !!pinwheelFan(building));
+  // Reifegrad der Nutzung (Dok. 132 §7): ehrlich sagen, was der Grundriss dieser Nutzung schon kann
+  const useHint = $derived.by((): string | null => {
+    if (!building) return null;
+    const u = mainUseOf(building);
+    const m = maturityOf(u);
+    const name = t(ws.buildingFunctions.find((f) => f.id === u)?.name ?? u);
+    if (m === 'massing') return t('{use}: no floor plans yet. The floors show the usable-area schema (core, circulation, usable area).', { use: name });
+    if (m === 'partial') return t('{use}: floor plans are still being refined (corners, ground floor, top floor).', { use: name });
+    return null;
+  });
   /** Büro-Punkthaus (officeFan.ts): Bürogeschosse statt Wohnungen */
   const officeFan = $derived(!!building && officeFanBuilding(building));
   const order = $derived(ws.unitAreaSpans.map((a) => a.name));
@@ -204,9 +216,10 @@
         <button role="radio" aria-checked={plan.floor === f} aria-label={floorLabel(f)} title={floorLabel(f)} class:on={plan.floor === f} onclick={() => ((plan.floor = f), (plan.unitKey = null))}>{f > 0 ? f : floorLabel(f)}</button>
       {/each}
     </div>
-  {:else}
+  {:else if !useHint}
     <p class="hint">{t('This building has no apartments yet.')}</p>
   {/if}
+  {#if useHint}<p class="hint">{useHint}</p>{/if}
 
   {#if buildings.length > 1}
   <!-- Nutzer 11.12.2026: keine Einzelansicht mehr – immer alle Häuser auf einem Blatt; die Wahl eines Hauses dreht den Plan dazu -->

@@ -182,6 +182,7 @@ export function t(src: string, params?: Record<string, string | number>): string
 const SERVER_PATTERNS: [RegExp, string, string[]][] = [
   // Angebot ohne Typologiewahl (Dok. 125 Stufe 3)
   [/^Use mix: one use reaches (\d+) % instead of (\d+) % – too few building sections to split\.$/, 'Use mix: one use reaches {a} % instead of {b} % – too few building sections to split.', ['a', 'b']],
+  [/^Use programme: one use reaches (\d+) % instead of (\d+) % – the programme does not fit into separate buildings\. Choose podium or mixed\.$/, 'Use programme: one use reaches {a} % instead of {b} % – the programme does not fit into separate buildings. Choose podium or mixed.', ['a', 'b']],
   [/^Composition (\d+) of (\d+): urban ensemble\.$/, 'Composition {k} of {n}: urban ensemble.', ['k', 'n']],
   [/^Composition (\d+) of (\d+): single typology\.$/, 'Composition {k} of {n}: single typology.', ['k', 'n']],
   [/^Composition (\d+) of (\d+): single typology \(no ensemble fits here\)\.$/, 'Composition {k} of {n}: single typology (no ensemble fits here).', ['k', 'n']],

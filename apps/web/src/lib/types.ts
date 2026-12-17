@@ -596,6 +596,10 @@ export interface GenerateOnParcelInputs {
   mixUse?: string;
   /** Anteil der zweiten Nutzung an der BGF in % (10–90) */
   mixShare?: number;
+  /** Nutzungsprogramm (Dok. 132 §5): weitere Nutzungen neben der Hauptnutzung mit Anteil an der BGF in %; ersetzt mixUse/mixShare */
+  mixUses?: { use: string; share: number }[];
+  /** Anordnung des Programms (Dok. 132 §5): je Nutzung eigene Gebäude, Sockel (zweite Nutzung im EG) oder im Haus gemischt */
+  useLayout?: 'ensemble' | 'podium' | 'mixed';
   /** Nutzungsmix an den Generator: Nutzungen mit Anteil an der BGF (%); die Engine vergibt je Haus eine Nutzung */
   useMix?: { use: string; share: number }[];
   /** Typologie nach Dichte (Planimetric „Auto typology FAR“): Bauformen aus der Ziel-GFZ (lib/workspace/typologyByDensity.ts); nur App */

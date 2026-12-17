@@ -45,7 +45,8 @@ import { computeApi, evaluationApi, projectApi, type ContextSolidJson, type Setb
 import { fetchMapboxRoads, normalizeContextBuildings, normalizeContextTrees } from '../scene/contextData';
 import { ApiError, Status } from '../api/http';
 import { computeScenarioStatistics, type ScenarioStatistics } from './statistics';
-import { applyFloorUse, applyRoofVolume, type FloorSelection, type RoofVolumeResult } from './floorUse';
+import { useOf } from '@plotra/engine/uses';
+import { applyFloorUse, applyRoofVolume, floorSlots, groundUseOf, mainUseOf, type FloorSelection, type RoofVolumeResult } from './floorUse';
 import { GENERATED_TYPES, inZone, pushVariant, replaceZoneObjects, shapeCounts, type VariantHistory } from './variantHistory';
 import { deepClone } from '../util/math';
 import { withFloors, type FloorChange } from './sunImprove';
@@ -681,6 +682,33 @@ export class WorkspaceStore {
     if (!o || o.type !== 'building' || o.properties?.isLocked || this.readOnly) return false;
     const b = deepClone($state.snapshot(o) as BuildingObject);
     if (!applyFloorUse(b, blockIndex, floors, use)) return false;
+    if (b.detailing.type === 'detailed') return this.regenerateBuilding(b, { changedParameter: 'floors' });
+    this.update(buildingId, () => b);
+    return true;
+  }
+
+  /**
+   * Hauptnutzung eines Gebäudes setzen (Dok. 132 §4): alle Obergeschosse aller Abschnitte; das EG folgt, wenn es die bisherige
+   * Hauptnutzung hatte (sonst bleibt z. B. Gewerbe im EG). Geschosshöhen nach dem Profil der neuen Nutzung (Wohnen behält die
+   * Höhen). Detaillierte Gebäude werden neu geteilt – mit dem Kern der neuen Nutzung in allen Geschossen gleich.
+   */
+  async setMainUse(buildingId: string, use: string): Promise<boolean> {
+    const o = this.objects.find((x) => x.id === buildingId);
+    if (!o || o.type !== 'building' || o.properties?.isLocked || this.readOnly) return false;
+    const b = deepClone($state.snapshot(o) as BuildingObject);
+    const prev = mainUseOf(b);
+    if (prev === use) return false;
+    const eg = groundUseOf(b);
+    const slots = floorSlots(b);
+    const single = !slots.some((x) => x.floor > 0);
+    applyFloorUse(b, null, slots.filter((x) => x.floor > 0).map((x) => x.floor).filter((f, i, a) => a.indexOf(f) === i), use);
+    if (single || eg === prev) applyFloorUse(b, null, [0], use === 'apartments' && !single ? 'apartments' : use);
+    const p = use === 'apartments' ? null : useOf(use);
+    if (p) {
+      const d = b.detailing;
+      if (d.type === 'detailed') d.blocks.forEach((bl) => { bl.floorHeight = p.floorHeight.regular; if (single || eg === prev) bl.firstFloorHeight = p.floorHeight.ground; });
+      else if (d.type === 'basic') d.floors = d.floors.map((f, k) => (k > 0 ? { ...f, height: p.floorHeight.regular } : single || eg === prev ? { ...f, height: p.floorHeight.ground } : f));
+    }
     if (b.detailing.type === 'detailed') return this.regenerateBuilding(b, { changedParameter: 'floors' });
     this.update(buildingId, () => b);
     return true;
@@ -1375,7 +1403,7 @@ export class WorkspaceStore {
           // no floor plan possible (too short …): keep the joined volume with the storeys of the host
           const d = joined.detailing as any;
           const n = d.blocks?.length ? Math.max(...d.blocks.map((b: any) => b.numberOfFloors)) : 4;
-          joined = { ...joined, detailing: { type: 'basic', floors: basicFloors(n), niaToGfaRatio: 0.8 } };
+          joined = { ...joined, detailing: { type: 'basic', floors: basicFloors(n, mainUseOf(joined), groundUseOf(joined)), niaToGfaRatio: 0.8 } };
           notify.info(tServer(res.messages?.[0]?.message) || t('Could not regenerate the building.'));
         }
       } catch (e) {

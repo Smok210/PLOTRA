@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { groupedUseOptions } from '../../lib/workspace/useOptions';
   // Generative Zone: Subdivide, Typologien, GFA⇄FAR (gekoppelt), Floors/SCR, Avg. floors (3–15), Priorities,
   // Unit distribution (Σ 100), Parking, Warnung, Generate → POST /compute/generate-on-parcel/:evaluationId.
   import Select from '../../components/ui/Select.svelte';
@@ -336,21 +337,66 @@
   const scenarioUse = $derived(ws.scenarioUse ?? null);
   /** Wohnen (oder eine eigene Nutzung ohne Profil): Wohnungsmix wie bisher; sonst Kennzahlen der Nutzung */
   const residential = $derived(!scenarioUse || scenarioUse === 'apartments' || !useOf(scenarioUse));
-  const useOptions = $derived(ws.buildingFunctions.filter((f) => f.catalog || f.id === 'apartments').map((f) => ({ value: f.id as string | null, label: t(f.name) })));
+  // nach Reifegrad gruppiert (Dok. 132 §7): mit Grundriss, Grundriss in Arbeit, nur Kubatur
+  const useOptions = $derived(groupedUseOptions(ws.buildingFunctions.filter((f) => f.catalog || f.id === 'apartments'), { filter: (id) => id !== 'commercial' }));
   /** Generator-Eingabe `use`: nur bei einer anderen Nutzung als Wohnen */
   // ausdrücklich undefined statt weglassen: gespeicherte Eingaben eines früheren Laufs (z. B. use 'hotel', useMix mit Büro) würden
   // sonst bleiben – Wohnen ohne zweite Nutzung erzeugte dann weiter Bürohäuser (16.12.2026)
-  const useInput = (): { use?: string; useMix?: { use: string; share: number }[] } => ({
-    use: scenarioUse && scenarioUse !== 'apartments' ? scenarioUse : undefined,
-    // Nutzungsmix (Dok. 125 Stufe 4): zweite Nutzung mit Anteil an der BGF; die Engine vergibt je Haus eine Nutzung (Büro und Hotel
-    // an die Straße, Wohnen an den Hof)
-    useMix: mixUse ? [{ use: scenarioUse ?? 'apartments', share: 100 - mixShare }, { use: mixUse, share: mixShare }] : undefined,
-  });
-  /** zweite Nutzung: nur Nutzungen mit Grundrissen in Häusern (keine Hallen), nicht die Hauptnutzung */
+  const useInput = (): { use?: string; useMix?: { use: string; share: number }[]; useLayout?: 'ensemble' | 'podium' | 'mixed'; podiumUse?: string } => {
+    const main = scenarioUse && scenarioUse !== 'apartments' ? scenarioUse : undefined;
+    // Sockel (Dok. 132 §5): Hauptnutzung oben, die zweite Nutzung im EG aller Häuser – kein Mix in der Engine
+    if (programAdds.length && programLayout === 'podium') return { use: main, useMix: undefined, useLayout: 'podium', podiumUse: programAdds[0]!.use };
+    return {
+      use: main,
+      // Nutzungsprogramm (Dok. 125 Stufe 4, Dok. 132 §5): weitere Nutzungen mit Anteil an der BGF; Anordnung Ensemble (je Nutzung eigene
+      // Gebäude) oder im Haus gemischt (je Abschnitt)
+      useMix: programAdds.length ? [{ use: scenarioUse ?? 'apartments', share: mainShare }, ...programAdds] : undefined,
+      useLayout: programAdds.length ? programLayout : undefined,
+      podiumUse: undefined,
+    };
+  };
+  /** weitere Nutzungen: keine Hallen (eigener Generator), nicht die Hauptnutzung */
   const HALL_USES = new Set(['datacenter', 'logistics', 'production', 'retail']);
-  const mixOptions = $derived([{ value: null as string | null, label: t('None') }, ...useOptions.filter((o) => o.value && o.value !== (scenarioUse ?? 'apartments') && !HALL_USES.has(o.value) && (o.value === 'apartments' || !!useOf(o.value)))]);
-  const mixUse = $derived(inputs.mixUse && inputs.mixUse !== (scenarioUse ?? 'apartments') && !HALL_USES.has(scenarioUse ?? '') ? inputs.mixUse : null);
-  const mixShare = $derived(Math.min(90, Math.max(10, Math.round(inputs.mixShare ?? 40))));
+  const addOptions = $derived(groupedUseOptions(ws.buildingFunctions.filter((f) => f.catalog || f.id === 'apartments'), { filter: (id) => !HALL_USES.has(id) && (id === 'apartments' || !!useOf(id)) }));
+  /** Programm: neue Liste `mixUses`, sonst die alte zweite Nutzung (gespeicherte Eingaben) */
+  const programAdds = $derived.by((): { use: string; share: number }[] => {
+    if (HALL_USES.has(scenarioUse ?? '')) return [];
+    const main = scenarioUse ?? 'apartments';
+    const raw = inputs.mixUses ?? (inputs.mixUse ? [{ use: inputs.mixUse, share: inputs.mixShare ?? 40 }] : []);
+    const seen = new Set<string>([main]);
+    return raw.filter((m) => m.use && !HALL_USES.has(m.use) && !seen.has(m.use) && (seen.add(m.use), true)).slice(0, 3).map((m) => ({ use: m.use, share: Math.min(90, Math.max(5, Math.round(m.share))) }));
+  });
+  /** Anteil der Hauptnutzung: der Rest, mindestens 10 % */
+  const mainShare = $derived(Math.max(10, 100 - programAdds.reduce((a, m) => a + m.share, 0)));
+  /** gespeicherte Szenarien mit zweiter Nutzung, aber ohne Anordnung, rechnen wie bisher gemischt (Dok. 132 §5) */
+  const programLayout = $derived.by((): 'ensemble' | 'podium' | 'mixed' => {
+    const l = inputs.useLayout ?? (inputs.mixUse && !inputs.mixUses ? 'mixed' : 'ensemble');
+    return l === 'podium' && programAdds.length !== 1 ? 'ensemble' : l;
+  });
+  function setProgram(list: { use: string; share: number }[]) {
+    inputs.mixUses = list;
+    inputs.mixUse = undefined;
+    inputs.mixShare = undefined;
+    if (!inputs.useLayout) inputs.useLayout = 'ensemble';
+  }
+  function addProgramUse() {
+    const main = scenarioUse ?? 'apartments';
+    const cand = (main === 'apartments' ? ['office', 'hotel', 'civic', 'gastro'] : ['apartments', 'office', 'hotel', 'civic']).find((u) => u !== main && !programAdds.some((m) => m.use === u));
+    if (!cand) return;
+    const share = Math.max(5, Math.min(40, mainShare - 10));
+    setProgram([...programAdds, { use: cand, share }]);
+  }
+  function setProgramUse(i: number, v: string | null) {
+    if (!v || v.startsWith('__')) return;
+    setProgram(programAdds.map((m, k) => (k === i ? { ...m, use: v } : m)));
+  }
+  function setProgramShare(i: number, v: number) {
+    const others = programAdds.reduce((a, m, k) => a + (k === i ? 0 : m.share), 0);
+    setProgram(programAdds.map((m, k) => (k === i ? { ...m, share: Math.max(5, Math.min(90 - others, v)) } : m)));
+  }
+  function removeProgramUse(i: number) {
+    setProgram(programAdds.filter((_, k) => k !== i));
+  }
   function pickUse(v: string | null) {
     if (!v || v === scenarioUse) return;
     void ws.setScenarioUse(v);
@@ -495,11 +541,30 @@
     <span class="hk-group-title">{scenarioUse ? t('Use') : t('What should be built?')}</span>
     <Select size="small" stretch ariaLabel={t('Use')} value={scenarioUse} placeholder={t('Residential (default)')} options={useOptions} onchange={(v) => pickUse(v)} disabled={locked} />
     {#if !hallUse}
-      <!-- Nutzungsmix (Dok. 125 Stufe 4): eine zweite Nutzung mit Anteil an der BGF, je Haus eine Nutzung -->
-      <span class="hk-group-title" use:tooltip={{ text: t('Second use'), description: t('Mixes a second use into the zone as a share of the GFA. Each building gets one use: offices and hotels towards the street, housing towards the courtyard.') }}>{t('Second use')}</span>
-      <Select size="small" stretch ariaLabel={t('Second use')} value={mixUse} options={mixOptions} onchange={(v) => (inputs.mixUse = v ?? undefined)} disabled={locked} />
-      {#if mixUse}
-        <Slider label={t('Share of GFA')} unit="%" value={mixShare} min={10} max={90} step={5} decimals={0} disabled={locked} onchange={(v) => (inputs.mixShare = v)} />
+      <!-- Nutzungsprogramm (Dok. 132 §5): weitere Nutzungen mit Anteil an der BGF und ihre Anordnung -->
+      {#if programAdds.length}
+        <span class="hk-group-title" use:tooltip={{ text: t('Use programme'), description: t('Further uses as a share of the GFA. Ensemble: each use in its own buildings with its own depth – offices and hotels towards the street, housing towards the courtyard. Podium: the second use on the ground floor of all buildings. Mixed: uses change between building sections.') }}>{t('Use programme')}<span class="muted prog-main">· {t('{use} {p} %', { use: t(ws.buildingFunctions.find((f) => f.id === (scenarioUse ?? 'apartments'))?.name ?? 'Residential'), p: mainShare })}</span></span>
+        {#each programAdds as m, i (i)}
+          <div class="prog-row">
+            <Select size="small" stretch ariaLabel={t('Further use')} value={m.use} options={addOptions.filter((o) => o.gruppe || (o.value !== (scenarioUse ?? 'apartments') && (o.value === m.use || !programAdds.some((x) => x.use === o.value))))} onchange={(v) => setProgramUse(i, v)} disabled={locked} />
+            <IconButton icon="x" size="small" label={t('Remove use')} onclick={() => removeProgramUse(i)} disabled={locked} />
+          </div>
+          <Slider label={t('Share of GFA')} unit="%" value={m.share} min={5} max={90} step={5} decimals={0} disabled={locked} onchange={(v) => setProgramShare(i, v)} />
+        {/each}
+        <SegmentedControl
+          label={t('Arrangement')}
+          stretch
+          value={programLayout}
+          onchange={(v) => (inputs.useLayout = v as 'ensemble' | 'podium' | 'mixed')}
+          options={[
+            { value: 'ensemble', label: t('Ensemble') },
+            ...(programAdds.length === 1 ? [{ value: 'podium', label: t('Podium') }] : []),
+            { value: 'mixed', label: t('Mixed') }
+          ]}
+        />
+      {/if}
+      {#if programAdds.length < 3}
+        <Button variant="ghost" size="small" icon="plus" onclick={addProgramUse} disabled={locked}>{t('Add use')}</Button>
       {/if}
     {/if}
   </div>
@@ -924,6 +989,14 @@
 <style>
   /* haftende Leiste Ziel/Regeln/Gestalt: deckt beim Scrollen die ganze Breite und das obere Polster des Panels ab
      (StepPanel .body: 16 px Polster; davor steht ggf. der Bestands-Hinweis), sonst schiebt sich der Inhalt seitlich und darüber durch (Nutzer 02.12.) */
+  .prog-main {
+    margin-left: 4px;
+  }
+  .prog-row {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+  }
   .gz-tabs {
     position: sticky;
     top: -16px;

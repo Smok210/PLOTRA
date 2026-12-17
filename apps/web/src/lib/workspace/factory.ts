@@ -4,6 +4,7 @@ import { TERRAIN_MOD_DEFAULTS } from '../scene/terrainMod';
 import { PARK_DEFAULTS, ROW_DEFAULTS, TREE_DEFAULTS, type ParkSettings, type RowSettings, type TreeSettings } from './vegetation';
 import type { DrawResult } from '../scene/drawTool';
 import { FIRST_FLOOR_HEIGHT, FLOOR_HEIGHT } from '../scene/drawTool';
+import { useOf } from '@plotra/engine/uses';
 import { centroid } from '../util/geo';
 import { uid } from '../util/math';
 import type { ZoneTool } from './store.svelte';
@@ -33,14 +34,29 @@ export interface VegetationDefaults {
 }
 const VEG_DEFAULTS: VegetationDefaults = { park: PARK_DEFAULTS, row: ROW_DEFAULTS, tree: TREE_DEFAULTS };
 
-export function basicFloors(n: number) {
+/**
+ * Nutzung des Erdgeschosses zu einer Hauptnutzung (Dok. 132 §4): Wohnen mit Gewerbe im EG wie bisher; Büro, Hotel und alle
+ * übrigen Nutzungen nutzen auch das EG selbst (Foyer, Lobby, Halle)
+ */
+export function groundUseFor(use: string | null | undefined): string {
+  return !use || use === 'apartments' ? 'commercial' : use;
+}
+
+/** Geschosse eines neuen Gebäudes: Hauptnutzung `use` (fehlt = Wohnen) in den Obergeschossen, EG nach `groundUseFor` oder `eg` */
+export function basicFloors(n: number, use?: string | null, eg?: string | null) {
+  const main = use || 'apartments';
+  const ground = eg || groundUseFor(main);
+  // Geschosshöhen: Wohnen wie bisher, andere Nutzungen nach ihrem Profil (Büro 3,75 m, Hotel 3,1 m, EG 4,5 m …)
+  const p = main === 'apartments' ? null : useOf(main);
+  const reg = p ? p.floorHeight.regular : FLOOR_HEIGHT;
+  const g0 = ground === 'commercial' ? FIRST_FLOOR_HEIGHT : p ? p.floorHeight.ground : FLOOR_HEIGHT;
   return Array.from({ length: Math.max(1, n) }, (_, i) => ({
-    height: i === 0 ? FIRST_FLOOR_HEIGHT : FLOOR_HEIGHT,
-    functionId: i === 0 ? 'commercial' : 'apartments'
+    height: i === 0 ? g0 : reg,
+    functionId: i === 0 ? ground : main
   }));
 }
 
-export function createFromDraw(r: DrawResult, zoneTool: ZoneTool, existing: PlotraObject[], veg: VegetationDefaults = VEG_DEFAULTS): PlotraObject {
+export function createFromDraw(r: DrawResult, zoneTool: ZoneTool, existing: PlotraObject[], veg: VegetationDefaults = VEG_DEFAULTS, use?: string | null): PlotraObject {
   const props = { isLocked: false, isVisible: true };
   if (r.kind === 'point') {
     const tree: TreeObject = {
@@ -61,7 +77,7 @@ export function createFromDraw(r: DrawResult, zoneTool: ZoneTool, existing: Plot
         r.mode === 'polyline'
           ? { type: 'polyline', points: rel(r.points, c), width: r.width, alignment: r.alignment }
           : { type: 'polygon', polygon: rel(r.polygon, c) },
-      detailing: { type: 'basic', floors: basicFloors(r.floors), niaToGfaRatio: 0.8 },
+      detailing: { type: 'basic', floors: basicFloors(r.floors, use), niaToGfaRatio: 0.8 },
       transformation: { position: { x: c.x, y: c.y, z: 0 }, rotation: 0 },
       targets: { targetUnitDistribution: { targetDistribution: DEFAULT_UNIT_DISTRIBUTION.map((e) => ({ ...e })) } },
       properties: { ...props }

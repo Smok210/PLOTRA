@@ -439,6 +439,13 @@ export interface GenerateOnParcelInputs {
    * bekommt jedes Haus eine Nutzung nach Mix und Straßenlage (useMix.ts). Hallen mischen sich nicht.
    */
   useMix?: { use: string; share: number }[];
+  /**
+   * Anordnung des Nutzungsprogramms (Dok. 132 §5): 'ensemble' = je Gebäude eine Nutzung, Häuser der Nicht-Wohnnutzungen vorgesetzt mit
+   * eigener Tiefe; 'podium' = `podiumUse` im EG aller Häuser, oben `use`; 'mixed' (fehlt = so) = Vergabe je Abschnitt wie bisher
+   */
+  useLayout?: 'ensemble' | 'podium' | 'mixed';
+  /** Nutzung des Sockels (EG) bei `useLayout: 'podium'` */
+  podiumUse?: string;
   /** Hallen-Nutzungen (Dok. 121 N7, halls.ts): Leitgröße und Optionen des Hallen-Generators (Rechenzentrum, Logistik, Produktion, Fachmarkt) */
   hall?: import('./halls.js').HallInputs;
   /** BGF-Ziel (m²) statt GFZ (Dok. 121 N5, Volumenvorschlag aus dem Raumprogramm): mehrere Läufe mit nachgeregelter GFZ */

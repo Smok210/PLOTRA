@@ -44,7 +44,7 @@ import { FUGE_ID, KEIL_ID, keilCoreDepth } from './knot.js';
 const KNOT_SEG_FLOORS = 8;
 import { plasticityOf, reliefFromRuns, type Plasticity } from './relief.js';
 import polygonClipping from 'polygon-clipping';
-import { hasDwellings, lodgingFindings, nonResidentialParking, officeFindings, useOf } from './uses.js';
+import { hasDwellings, lodgingFindings, nonResidentialParking, officeFindings, useHouseDepth, useOf } from './uses.js';
 import { lodgingSpec } from './lodging.js';
 import { structurePlannable } from './officeStructure.js';
 import { lodgingBlockLayouts } from './lodgingRooms.js';
@@ -1635,6 +1635,12 @@ function streetExposure(b: { points: V[]; width: number }, streets: { a: V; b: V
   return all > 0 ? on / all : 0;
 }
 
+/** Anordnung des Nutzungsprogramms (Dok. 132 §5); ohne Angabe wie bisher gemischt (gespeicherte Szenarien rechnen gleich) */
+export function useLayoutOf(inputs: Pick<GenerateOnParcelInputs, 'useLayout' | 'podiumUse'>): 'ensemble' | 'podium' | 'mixed' {
+  if (inputs.useLayout === 'podium') return inputs.podiumUse ? 'podium' : 'mixed';
+  return inputs.useLayout ?? 'mixed';
+}
+
 export function mainUseFloors(eg: string, use: string | undefined): string[] {
   if (!use || use === 'apartments') return [eg];
   // Hallen, Parkhaus, Einfamilienhaus, Technik: kein Laden im Erdgeschoss
@@ -1691,7 +1697,10 @@ function generateZone(...args: Parameters<typeof generateZoneBase>): ZoneResult 
   const miss = mix.filter((m) => Math.abs((w.get(m.use) ?? 0) / tot - m.share) > 0.1 + 1e-9);
   if (!miss.length) return r;
   const m = miss.sort((a, b) => Math.abs((w.get(b.use) ?? 0) / tot - b.share) - Math.abs((w.get(a.use) ?? 0) / tot - a.share))[0]!;
-  return { ...r, messages: [...r.messages, { message: `Use mix: one use reaches ${Math.round(((w.get(m.use) ?? 0) / tot) * 100)} % instead of ${Math.round(m.share * 100)} % – too few building sections to split.` }] };
+  const a = Math.round(((w.get(m.use) ?? 0) / tot) * 100), b = Math.round(m.share * 100);
+  // Dok. 132 §6.3: bei „Ensemble“ nicht still mischen, sondern Sockel oder gemischt vorschlagen
+  if (useLayoutOf(args[1]) === 'ensemble') return { ...r, messages: [...r.messages, { message: `Use programme: one use reaches ${a} % instead of ${b} % – the programme does not fit into separate buildings. Choose podium or mixed.` }] };
+  return { ...r, messages: [...r.messages, { message: `Use mix: one use reaches ${a} % instead of ${b} % – too few building sections to split.` }] };
 }
 
 function generateZoneBase(
@@ -1710,7 +1719,8 @@ function generateZoneBase(
 ): ZoneResult {
   // Nutzungsmix mit Beherbergung (Dok. 125 Stufe 4): alle Häuser mindestens im Mittelflurband (14 m), damit jedes Haus jede Nutzung
   // des Mix tragen kann und die Abstandsflächen der Vergabe nicht nachträglich wachsen
-  const mixD = mixMinDepth(activeMix(inputs));
+  // Dok. 132 §6.2: bei „Ensemble“ hat jede Nutzung ihre eigene Tiefe – die gemeinsame Mindesttiefe nur für „gemischt“
+  const mixD = useLayoutOf(inputs) === 'mixed' ? mixMinDepth(activeMix(inputs)) : null;
   if (mixD) inputs = { ...inputs, slabDepth: Math.max(inputs.slabDepth || 0, mixD), lDepth: Math.max(inputs.lDepth || 0, mixD), uDepth: Math.max(inputs.uDepth || 0, mixD), oDepth: Math.max(inputs.oDepth || 0, mixD) };
   // Grundstückskontext (Dok. 121 §11 S0, Schritt R1): einmal je Zone gebaut und gemerkt; noch ohne Wirkung auf die Wahl
   const site = siteContext({
@@ -1733,11 +1743,13 @@ function generateZoneBase(
   // Angebot (Dok. 125 Stufe 3): ohne Typologiewahl ist `ensembleVariant` die Nummer der Lösung, die der Klick zeigt – Reihenfolge
   // Ensemble 1, Einzeltypologie (bisherige Suche), Ensemble 2, Ensemble 3, dann von vorn. Mit gewählter Typologie, Solitär oder
   // Raumprogramm (NUF-/BGF-Ziel, Geschosse halten) die bisherige Suche: Die Wahl des Nutzers gilt.
-  const offerNo = ensembleOffer(inputs);
+  // Nutzungsprogramm als Ensemble (Dok. 132 §6.2): jede Nutzung braucht eigene Häuser – nur Ensemble-Plätze, kein Einzelbaukörper
+  const progEnsemble = useLayoutOf(inputs) === 'ensemble' && !!activeMix(inputs) && !inputs.solitaireBuildings && !inputs.targetNia && !inputs.targetGfa && !inputs.keepFloors && allowedShapes(inputs).noneSelected;
+  const offerNo = progEnsemble ? Math.max(1, Math.floor(inputs.ensembleVariant ?? 0)) : ensembleOffer(inputs);
   let variantNo = 0;
   let offerNote: string | null = null;
   // vier feste Plätze; der Platz der Einzeltypologie rechnet keine Ensemble-Suche
-  const SLOTS = [0, 'mono', 1, 2] as const;
+  const SLOTS: readonly (number | 'mono')[] = progEnsemble ? [0, 1, 2] : [0, 'mono', 1, 2];
   const slot = offerNo > 0 ? SLOTS[(offerNo - 1) % SLOTS.length]! : 'mono';
   const ensembleRes = offerNo > 0 && slot !== 'mono' ? sited(() => ensembleOf(polyLocal, inputs, site, alignPolys, trees, existing)) : null;
   if (offerNo > 0) {
@@ -1814,7 +1826,9 @@ function generateZoneBase(
       dropTraces();
       const res = sited(() => generateZoneDepths(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees, site));
       const resGap = violates(res) || !res.objects.some((o) => o.type === 'building') ? Infinity : T > 0 ? Math.max(0, 1 - gfaOf(res) / T) : 0;
-      if (resGap < fbGap) return noted(res, offerNote && MONO_NOTE(offerNote));
+      // Programm als Ensemble: der Einzelbaukörper nur, wenn er genug getrennte Gebäude hat
+      const resHouses = res.objects.filter((o) => o.type === 'building').length;
+      if (resGap < fbGap && (!progEnsemble || resHouses >= (activeMix(inputs)?.length ?? 1))) return noted(res, offerNote && MONO_NOTE(offerNote));
       failed.delete(fallbackPick!);
       return noted(withTrace(fallback, fallbackPick!), offerNote);
     }
@@ -2290,10 +2304,19 @@ function ensembleSearchFor(polyLocal: V[], inputs: GenerateOnParcelInputs, site:
    */
   function officeHouseRuns(resDepth: number): EnsembleResult[] {
     const mix = activeMix(inputs);
-    const off = mix?.find((m) => !!officeSpec(m.use));
-    if (!mix || !off || !mix.some((m) => isResidentialUse(m.use)) || office || lodgingS) return [];
-    const grid = officeSpec(off.use)!.grid;
-    const D = 14 * grid;
+    if (!mix) return [];
+    const ensembleLayout = useLayoutOf(inputs) === 'ensemble';
+    // vorgesetzte Häuser: bisher nur das Bürohaus neben Wohnen; bei „Ensemble“ (Dok. 132 §6.2) jede weitere Nutzung des Programms
+    // (alle außer der Hauptnutzung) mit ihrer eigenen Tiefe – die Hauptnutzung füllt den Rest in der Suchtiefe
+    const main = inputs.use || 'apartments';
+    const extra = ensembleLayout
+      ? mix.filter((m) => m.use !== main)
+      : (() => {
+          const off = mix.find((m) => !!officeSpec(m.use));
+          return off && mix.some((m) => isResidentialUse(m.use)) && !office && !lodgingS ? [off] : [];
+        })();
+    if (!extra.length) return [];
+    const depthOf = (use: string): number => (officeSpec(use)?.workplaces ? 14 * officeSpec(use)!.grid : (useHouseDepth(use) ?? (isResidentialUse(use) ? 12.5 : 15)));
     const T = inputs.targetFloorAreaRatio * polygonArea(zone);
     const streets = (rules.streets ?? []).filter((x) => x.half > 0);
     const maxHalf = Math.max(1, ...streets.map((x) => x.half));
@@ -2301,34 +2324,59 @@ function ensembleSearchFor(polyLocal: V[], inputs: GenerateOnParcelInputs, site:
     const edges = zone.map((a, i) => ({ a, b: zone[(i + 1) % zone.length]!, i }))
       .map((e) => ({ ...e, len: dist(e.a, e.b), half: Math.max(0, ...streets.filter((st) => distPointSegment(mul(add(e.a, e.b), 0.5), st.a, st.b) < st.half + 3).map((st) => st.half)) }))
       .filter((e) => e.len >= 30);
-    const pick = (streets.length ? edges.filter((e) => e.half > 0) : [...edges].sort((x, y) => y.len - x.len).slice(0, 1)).sort((x, y) => y.half - x.half || y.len - x.len).slice(0, 3);
-    const out: EnsembleResult[] = [];
-    for (const e of pick) {
+    const ranked = [...edges].sort((x, y) => y.half - x.half || y.len - x.len);
+    const pick = (streets.length ? ranked.filter((e) => e.half > 0) : ranked.slice(0, 1)).slice(0, 3);
+    // Wohnen und Gemeinbedarf lieber abseits der Straße: ihre Häuser an die ruhigste Kante
+    const quiet = (use: string) => isResidentialUse(use) || useOf(use)?.id === 'civic';
+    /** ein Riegel der Nutzung an Kante e; null = passt nicht */
+    const houseAt = (e: { a: V; b: V; i: number }, use: string, share: number, f: number, placed: V[][]): EnsembleHouse | null => {
+      const D = depthOf(use);
       const u = norm(sub(e.b, e.a));
       const nIn = { x: -u.y, y: u.x };
+      const d = rules.enabled ? setbackDepth(heightOf(f, inputs), rules) : 3;
+      const area = insetPolygonVar(zone, (a, b) => (rules.enabled ? Math.max(1, d - streetHalfFor(a, b, rules.streets)) : 3)) ?? null;
+      if (!area) return null;
+      // Bauflächenkante parallel zur Zonenkante, ihr am nächsten
+      let best: { a: V; b: V } | null = null, bd = Infinity;
+      for (let i = 0; i < area.length; i++) {
+        const a = area[i]!, b = area[(i + 1) % area.length]!;
+        const v = norm(sub(b, a));
+        if (Math.abs(v.x * u.x + v.y * u.y) < 0.98 || dist(a, b) < SLAB_MIN_OFFICE) continue;
+        const dd = distPointSegment(mul(add(a, b), 0.5), e.a, e.b);
+        if (dd < bd) { bd = dd; best = { a, b }; }
+      }
+      if (!best) return null;
+      const el = dist(best.a, best.b);
+      const L = Math.max(SLAB_MIN_OFFICE, Math.min(el - 0.2, (share * T) / (f * D)));
+      if (L > el) return null;
+      const mid = mul(add(best.a, best.b), 0.5), ub = norm(sub(best.b, best.a));
+      const p0 = sub(mid, mul(ub, L / 2)), p1 = add(mid, mul(ub, L / 2));
+      const q = [p0, p1, add(p1, mul(nIn, D)), add(p0, mul(nIn, D))];
+      const probe = q.map((p) => add(p, mul(sub(mul(add(add(p0, p1), mul(nIn, D)), 0.5), p), 0.002)));
+      if (!probe.every((p) => pointInPolygon(p, area))) return null;
+      // nicht auf ein schon gesetztes Haus (mit Gebäudeabstand)
+      const gap = Math.max(6, 2 * d);
+      const cq = centroid(q);
+      for (const o of placed) {
+        if (probe.some((p) => pointInPolygon(p, o)) || o.some((p) => pointInPolygon(p, q))) return null;
+        if (q.some((p) => o.some((r, k) => distPointSegment(p, r, o[(k + 1) % o.length]!) < gap)) || pointInPolygon(cq, o)) return null;
+      }
+      return { role: { kind: 'street', id: `${use}@${e.i}` }, kind: 'slab', bars: [q], points: [add(p0, mul(nIn, D / 2)), add(p1, mul(nIn, D / 2))], widths: [D], area: L * D, floors: f, use };
+    };
+    const out: EnsembleResult[] = [];
+    for (const e of pick) {
       const fixed = (f: number): EnsembleHouse[] | null => {
-        const d = rules.enabled ? setbackDepth(heightOf(f, inputs), rules) : 3;
-        const area = insetPolygonVar(zone, (a, b) => (rules.enabled ? Math.max(1, d - streetHalfFor(a, b, rules.streets)) : 3)) ?? null;
-        if (!area) return null;
-        // Bauflächenkante parallel zur Zonenkante, ihr am nächsten
-        let best: { a: V; b: V } | null = null, bd = Infinity;
-        for (let i = 0; i < area.length; i++) {
-          const a = area[i]!, b = area[(i + 1) % area.length]!;
-          const v = norm(sub(b, a));
-          if (Math.abs(v.x * u.x + v.y * u.y) < 0.98 || dist(a, b) < SLAB_MIN_OFFICE) continue;
-          const dd = distPointSegment(mul(add(a, b), 0.5), e.a, e.b);
-          if (dd < bd) { bd = dd; best = { a, b }; }
+        const hs: EnsembleHouse[] = [];
+        // die erste weitere Nutzung (laut: Büro, Hotel) an diese Kante, die übrigen an die nächsten freien Kanten
+        const order = [...extra].sort((x, y) => Number(quiet(x.use)) - Number(quiet(y.use)) || y.share - x.share);
+        for (const [j, m] of order.entries()) {
+          const cands = j === 0 && !quiet(m.use) ? [e] : quiet(m.use) ? [...ranked].reverse() : [e, ...ranked.filter((x) => x.i !== e.i)];
+          let h: EnsembleHouse | null = null;
+          for (const c of cands) if ((h = houseAt(c, m.use, m.share, f, hs.flatMap((x) => x.bars)))) break;
+          if (!h) return null;
+          hs.push(h);
         }
-        if (!best) return null;
-        const el = dist(best.a, best.b);
-        const L = Math.max(SLAB_MIN_OFFICE, Math.min(el - 0.2, (off.share * T) / (f * D)));
-        if (L > el) return null;
-        const mid = mul(add(best.a, best.b), 0.5), ub = norm(sub(best.b, best.a));
-        const p0 = sub(mid, mul(ub, L / 2)), p1 = add(mid, mul(ub, L / 2));
-        const q = [p0, p1, add(p1, mul(nIn, D)), add(p0, mul(nIn, D))];
-        const probe = q.map((p) => add(p, mul(sub(mul(add(add(p0, p1), mul(nIn, D)), 0.5), p), 0.002)));
-        if (!probe.every((p) => pointInPolygon(p, area))) return null;
-        return [{ role: { kind: 'street', id: `buero@${e.i}` }, kind: 'slab', bars: [q], points: [add(p0, mul(nIn, D / 2)), add(p1, mul(nIn, D / 2))], widths: [D], area: L * D, floors: f, use: off.use }];
+        return hs;
       };
       const r = ensembleSearchAt(resDepth, 0, fixed);
       // Lärm als ein Faktor (Nutzer 16.12.2026): Bonus bis 0,02 für das Bürohaus an der breitesten Straße
@@ -2917,7 +2965,7 @@ function generateZoneCore(
       width: b.width,
       blocks: segBlocksToSpecs(b.blocks, l.floors[i], tw, b.shape !== 'point').map((bs, k) => {
         const eg = groundFloorFunctionFor(inputs.groundFloorUse, b.blocks[k]?.centerline ?? [], b.width, inputs.accessStreets);
-        const withFloors = { ...bs, numberOfFloors: floorsOf[k] ?? bs.numberOfFloors, floorFunctionIds: mainUseFloors(eg, useAt?.(k) ?? inputs.use) };
+        const withFloors = { ...bs, numberOfFloors: floorsOf[k] ?? bs.numberOfFloors, floorFunctionIds: inputs.podiumUse && useLayoutOf(inputs) === 'podium' ? [inputs.podiumUse, useAt?.(k) ?? inputs.use ?? 'apartments'] : mainUseFloors(eg, useAt?.(k) ?? inputs.use) };
         return inputs.roof && inputs.roof.type !== 'flat' ? { ...withFloors, roof: inputs.roof } : withFloors;
       }),
       firstFloorHeight: inputs.firstFloorHeight,
@@ -3267,8 +3315,20 @@ function generateZoneCore(
       const m = mul(add(cl[0]!, cl[cl.length - 1]!), 0.5);
       return ensembleVariantPick?.houses.find((h) => h.use && h.bars.some((q) => pointInPolygon(m, q)))?.use;
     };
-    const unitUse = zoneMix ? assignUses(units.map(({ i, k }): MixHouse => ({ fixed: fixedOf(i, k), gfa: (blockFloors[i][k] ?? best.floors[i]) * sectionArea(i, k), exposure: streetExposure({ points: best.buildings[i].blocks[k].centerline, width: best.buildings[i].width }, rules.streets ?? []), point: best.buildings[i].shape === 'point' })), zoneMix, links) : null;
-    const useAt = (i: number, k: number) => (unitUse ? unitUse[units.findIndex((u) => u.i === i && u.k === k)] : undefined);
+    const unitHouse = ({ i, k }: { i: number; k: number }): MixHouse => ({ fixed: fixedOf(i, k), gfa: (blockFloors[i][k] ?? best.floors[i]) * sectionArea(i, k), exposure: streetExposure({ points: best.buildings[i].blocks[k].centerline, width: best.buildings[i].width }, rules.streets ?? []), point: best.buildings[i].shape === 'point' });
+    // Anordnung „Ensemble“ (Dok. 132 §6.1): je Gebäude eine Nutzung – alle Abschnitte erben sie; vorgesetzte Häuser (Büro, Hotel …) behalten ihre
+    const perBuilding = !!zoneMix && useLayoutOf(inputs) === 'ensemble';
+    const buildingUse = perBuilding
+      ? assignUses(
+          best.buildings.map((b, i): MixHouse => {
+            const hs = b.blocks.map((_, k) => unitHouse({ i, k }));
+            return { fixed: hs.find((h) => h.fixed)?.fixed, gfa: hs.reduce((a, h) => a + h.gfa, 0), exposure: Math.max(0, ...hs.map((h) => h.exposure)), point: b.shape === 'point' };
+          }),
+          zoneMix!,
+        )
+      : null;
+    const unitUse = zoneMix && !perBuilding ? assignUses(units.map(unitHouse), zoneMix, links) : null;
+    const useAt = (i: number, k: number) => (buildingUse ? buildingUse[i] : unitUse ? unitUse[units.findIndex((u) => u.i === i && u.k === k)] : undefined);
     return best.buildings.map((_, i) => withStaffel(i, assembleBuilding(specOf(best, i, blockFloors[i], counter, (only ? only.has(i) : true) ? level : 'off', ids[i], toWorld, courtyardHint, (k) => useAt(i, k)))));
   };
   let assembled = assembleAll();
