@@ -39,7 +39,7 @@ describe('DetailedPlanFigure: Farben und Tiefe (Nutzer 17.12.2026)', () => {
     const schema = render(DetailedPlanFigure, { props: { building, items: [{ blockIndex: 0, variant }], order: [], labels: 'none', colors: 'none', schematic: true } }).body;
     const doors = (b: string) => (b.match(/class="fp-door/g) ?? []).length;
     const walls = (b: string) => (b.match(/<path data-fp="[^"]+"[^>]*fill="#[0-9A-Fa-f]{6}" stroke="none"/g) ?? []).length;
-    const all = (variant.model ?? []).flatMap((p) => p.doors);
+    const all = ((variant.model ?? []) as unknown as { doors: { kind: string }[] }[]).flatMap((p) => p.doors);
     expect(all.some((d) => d.kind === 'innen')).toBe(true);
     // im Schema nur Wohnungseingänge und Freisitztüren
     expect(doors(schema)).toBe(all.filter((d) => d.kind !== 'innen').length);
