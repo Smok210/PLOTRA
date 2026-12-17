@@ -11,7 +11,7 @@
  * einer Bearbeitung), die Wandflächen der Zeichnung folgen dem Modell.
  */
 import { RELIEF_FACADE_BAND } from '@plotra/engine/relief';
-import type { FpDraw, FpDrawStyle, FpModel, FpModelPt, FpModelWall, FpUnit, PtM } from './floorPlanDto.js';
+import { fpWallPoint, type FpDraw, type FpDrawStyle, type FpModel, type FpModelPt, type FpModelWall, type FpUnit, type PtM } from './floorPlanDto.js';
 import { faceAt, graphAndFaces } from './planGraph/faces.js';
 import { minusLinings } from './planGraph/match.js';
 import { dtoRoomIndex, ringB, toBuilding, toModelPt } from './planGraph/sync.js';
@@ -298,10 +298,62 @@ export function reliefVariantModel<T extends VariantLike>(pre: VariantLike, post
   const h = width / 2;
   const results = (parts as FpModel[]).map((md) => (md && md.frame && Array.isArray(md.walls) && !md.skew ? reliefPart(md, c0, c1, h, jogs) : null));
   if (!results.some(Boolean)) return post;
+  // Glieder einer Möbelgruppe (Stühle, Couchtisch) wandern wie ihr Hauptmöbel, auch wenn sie an einer anderen Wand hängen
+  (parts as FpModel[]).forEach((md0, i) => {
+    const res = results[i];
+    if (!res) return;
+    const w0 = new Map(md0.walls.map((w) => [w.id, w]));
+    const w1 = new Map(res.md.walls.map((w) => [w.id, w]));
+    const f0 = new Map(md0.furniture.map((x) => [x.id, x]));
+    const moveOf = (id: string): Pt | null => {
+      const a = f0.get(id), b = res.md.furniture.find((x) => x.id === id);
+      const wa = a?.refWallId ? w0.get(a.refWallId) : undefined, wb = b?.refWallId ? w1.get(b.refWallId) : undefined;
+      if (!a || !b || !wa || !wb) return null;
+      return sub(fpWallPoint(wb, b.t, b.offset) as Pt, fpWallPoint(wa, a.t, a.offset) as Pt);
+    };
+    let changed = false;
+    const furniture = res.md.furniture.map((x) => {
+      if (!x.group || x.group === x.id || !x.refWallId) return x;
+      const mm = moveOf(x.group), me = moveOf(x.id), w = w1.get(x.refWallId);
+      if (!mm || !me || !w) return x;
+      const dd = sub(mm, me);
+      if (len(dd) < EPS) return x;
+      const e = unitV(sub(w.b, w.a));
+      changed = true;
+      return { ...x, t: r4(x.t + dot(dd, e)), offset: r4(x.offset + dot(dd, [-e[1], e[0]])) };
+    });
+    if (changed) res.md = { ...res.md, furniture };
+  });
   const model = (parts as FpModel[]).map((md, i) => results[i]?.md ?? md);
   let drawing = post.drawing;
   const preDrawing = pre.drawing;
-  if (Array.isArray(drawing) && Array.isArray(preDrawing) && preDrawing.length === drawing.length) {
+  // reliefDTO hängt höchstens Flächen an (Kernwand vor stehenden Schächten); die Reihenfolge davor ist gleich
+  if (Array.isArray(drawing) && Array.isArray(preDrawing) && preDrawing.length <= drawing.length) {
+    // Möbel wandern starr wie ihr Bauteil im Modell (an einer ausgerückten Fassadenwand um d, sonst gar nicht) – so passen Zeichnung und
+    // Modell zusammen und der Editor erkennt das Möbel wieder (Nutzer 17.12.2026: Möbel verzerrt bzw. in der alten Flucht)
+    const moved = new Map<string, PtM>();
+    (parts as FpModel[]).forEach((md0, i) => {
+      const res = results[i];
+      if (!res) return;
+      const w0 = new Map(md0.walls.map((w) => [w.id, w]));
+      const w1 = new Map(res.md.walls.map((w) => [w.id, w]));
+      const f1 = new Map(res.md.furniture.map((x) => [x.id, x]));
+      for (const a of md0.furniture) {
+        const b = f1.get(a.id);
+        const wa = a.refWallId ? w0.get(a.refWallId) : undefined, wb = b?.refWallId ? w1.get(b.refWallId) : undefined;
+        if (!b || !wa || !wb) continue;
+        const pa = toBuilding(md0.frame, fpWallPoint(wa, a.t, a.offset) as Pt), pb = toBuilding(res.md.frame, fpWallPoint(wb, b.t, b.offset) as Pt);
+        moved.set(a.id, { x: pb.x - pa.x, y: pb.y - pa.y });
+      }
+    });
+    if (moved.size) {
+      drawing = drawing.map((d, k) => {
+        const m = d.s === 'furniture' && d.e ? moved.get(d.e) : undefined;
+        const d0 = preDrawing[k];
+        if (!m || !d0 || d0.s !== 'furniture' || d0.e !== d.e) return d;
+        return { ...d0, p: d0.p.map((q) => ({ ...q, x: q.x + m.x, y: q.y + m.y })) } as FpDraw;
+      });
+    }
     const drop = new Set<number>();
     const keepPre = new Set<number>();
     const add: FpDraw[] = [];
