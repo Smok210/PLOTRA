@@ -1347,8 +1347,9 @@ function regenPolyX(F: BendFrame, g: Geo, k: number): { ring: V2[]; wedges: { pt
     const e = pr.edges[i];
     if (!e || lages[i] === M) continue;
     const line = g.lines[e.line]!;
-    // virtuelle Grenzen (offen zum Nachbarraum) können keine Wandfläche aufnehmen
-    if (line.thick <= 0) return { ring: ringOf(el), wedges: [], mixed };
+    // virtuelle Grenzen (offen zum Nachbarraum) können keine Wandfläche aufnehmen; an Kernwänden keine Vorsatzschale (Nutzer 17.12.2026:
+    // „Treppenhaus hat immer noch versetzte Linien“ – Kernwände bleiben einfach und gerade, 25 cm; die Diele wird leicht schief, Nutzer 12.12.)
+    if (line.thick <= 0 || line.rank === KIND_RANK.kern) return { ring: ringOf(el), wedges: [], mixed };
     const a0 = pr.pts[i]!;
     const b0 = pr.pts[(i + 1) % n]!;
     const dir0 = unit(sub(b0, a0));
