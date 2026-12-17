@@ -7,7 +7,7 @@ import { DEFAULT_UNIT_DISTRIBUTION, regenerateBuilding } from '@plotra/engine';
 import { STAFFEL_BLOCK, STAFFEL_MIX, STAFFEL_MIX_SMALL } from '@plotra/engine/staffel';
 import { closeContext, createApp, createContext } from '../src/app.js';
 import type { Ctx } from '../src/context.js';
-import { betterStage, byCoreMatch, byShaftMatch, loadFloorplan, sameCoresAsBelow, planArea, staffelGap, staffelJobs, withoutBalconies } from '../src/lib/floorplans.js';
+import { betterStage, byCoreMatch, onlySameCores, byShaftMatch, loadFloorplan, sameCoresAsBelow, planArea, staffelGap, staffelJobs, withoutBalconies } from '../src/lib/floorplans.js';
 import { DEMO_EMAIL } from '../src/seed.js';
 
 const PASSWORD = 'demo-password-123';
@@ -324,5 +324,22 @@ describe('Staffelgeschoss: Kerne wie im Regelgeschoss (Nutzer 13.12.2026)', () =
     const out = byCoreMatch([mirrored, same] as never[], ref) as { key: string; rank: number }[];
     expect(out.map((v) => v.key)).toEqual(['a', 'b']);
     expect(out.map((v) => v.rank)).toEqual([1, 0]);
+  });
+});
+
+describe('Treppen und Aufzüge in allen Geschossen exakt gleich (Nutzer 17.12.2026)', () => {
+  const sq = (x: number, y: number, w: number, h: number) => [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }];
+  const ref = [{ stair: sq(0, 0, 2.6, 5.6), lift: sq(2.6, 0, 2.2, 2.4) }];
+  const v = (stair: { x: number; y: number }[], lift?: { x: number; y: number }[]) => ({ cores: [{ stair, ...(lift ? { lift } : {}) }] }) as never;
+  it('nur Varianten mit Treppe und Aufzug exakt wie darunter; 2,8 m oder 20 cm daneben fallen weg, Eckenreihenfolge egal', () => {
+    const same = v([...sq(0, 0, 2.6, 5.6)].reverse(), sq(2.6, 0, 2.2, 2.4));
+    const moved = v(sq(0, 2.8, 2.6, 5.6), sq(2.6, 2.8, 2.2, 2.4));
+    const nudged = v(sq(0.2, 0, 2.6, 5.6), sq(2.6, 0, 2.2, 2.4));
+    const turned = v(sq(0, 0, 5.6, 2.6), sq(2.6, 0, 2.2, 2.4));
+    expect(onlySameCores([moved, same, nudged, turned], ref)).toEqual([same]);
+    expect(onlySameCores([moved], ref)).toEqual([]);
+    // ohne Kerne im Plan (Kern außerhalb des Staffelumrisses) oder ohne Bezug: bleibt
+    expect(onlySameCores([{ cores: [] } as never], ref).length).toBe(1);
+    expect(onlySameCores([moved], undefined).length).toBe(1);
   });
 });

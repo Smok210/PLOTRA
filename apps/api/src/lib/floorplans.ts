@@ -166,9 +166,10 @@ export function betterStage(cur: StageKey, best: StageKey | undefined): boolean 
 
 /** Treppe und Aufzug eines Kerns (gebäudelokal, m) – Kernlage des Regelgeschosses für das Staffelgeschoss */
 export type CoreLayoutRef = { stair: { x: number; y: number }[]; lift?: { x: number; y: number }[] };
-const CORE_SAME_TOL = 0.3;
+/** Abweichung der Ecken von Treppe und Aufzug gegen das Geschoss darunter (m): nur Rundung – die Lage ist exakt dieselbe */
+const CORE_SAME_TOL = 0.05;
 /**
- * Hat die erste Variante die Kerne des Geschosses darunter – je Kern Treppe und Aufzug an derselben Stelle (Schwerpunkt ±0,3 m)?
+ * Hat die erste Variante die Kerne des Geschosses darunter – je Kern Treppe und Aufzug exakt an derselben Stelle (jede Ecke ±5 cm)?
  * undefined ohne Bezug oder ohne Kerne im Plan.
  */
 export function sameCoresAsBelow(plan: FloorplanDTO | undefined, ref: readonly CoreLayoutRef[] | undefined): boolean | undefined {
@@ -185,17 +186,27 @@ export function byCoreMatch<V extends FloorplanVariantDTO>(variants: V[], ref: r
   return order.map((v, i) => (ranks[i] !== undefined && (v as { rank?: number }).rank !== undefined ? { ...v, rank: ranks[i] } : v));
 }
 
+/**
+ * Nur Varianten mit Treppe und Aufzug exakt wie im Geschoss darunter (Nutzer 17.12.2026, Regel für die ganze App: „Die Position der
+ * Treppen und Aufzüge müssen in ALLEN Geschossen EXAKT an der gleichen Stelle liegen“) – ein anderes Treppenhaus ist kein schlechterer
+ * Rang, sondern unzulässig. Varianten ohne Kerne im Plan (Kern außerhalb des Umrisses) bleiben.
+ */
+export function onlySameCores<V extends FloorplanVariantDTO>(variants: V[], ref: readonly CoreLayoutRef[] | undefined): V[] {
+  if (!ref?.length) return variants;
+  return variants.filter((v) => variantSameCores(v, ref) !== false);
+}
+
 function variantSameCores(v: FloorplanVariantDTO | undefined, ref: readonly CoreLayoutRef[] | undefined): boolean | undefined {
   const cores = (v?.['cores'] as CoreLayoutRef[] | undefined) ?? [];
   if (!ref?.length || !cores.length) return undefined;
-  const mid = (p: { x: number; y: number }[]) => ({ x: p.reduce((s, q) => s + q.x, 0) / p.length, y: p.reduce((s, q) => s + q.y, 0) / p.length });
-  const near = (a?: { x: number; y: number }[], b?: { x: number; y: number }[]) => {
+  // dieselbe Fläche: jede Ecke des einen liegt auf einer Ecke des anderen (Reihenfolge und Startpunkt egal)
+  const sameRing = (a?: { x: number; y: number }[], b?: { x: number; y: number }[]) => {
     if (!a?.length || !b?.length) return !a?.length && !b?.length;
-    const p = mid(a), q = mid(b);
-    return Math.hypot(p.x - q.x, p.y - q.y) <= CORE_SAME_TOL;
+    const hit = (p: { x: number; y: number }, q: { x: number; y: number }[]) => q.some((r) => Math.hypot(p.x - r.x, p.y - r.y) <= CORE_SAME_TOL);
+    return a.every((p) => hit(p, b)) && b.every((p) => hit(p, a));
   };
-  // jeder Kern des Plans steht über einem Kern von unten (Treppe und Aufzug)
-  return cores.every((c) => ref.some((r) => near(c.stair, r.stair) && near(c.lift, r.lift)));
+  // jeder Kern des Plans steht exakt über einem Kern von unten (Treppe und Aufzug)
+  return cores.every((c) => ref.some((r) => sameRing(c.stair, r.stair) && sameRing(c.lift, r.lift)));
 }
 
 /** beplante Fläche eines Plans: Umriss der ersten Variante (m²); 0 ohne Umriss */
@@ -866,7 +877,18 @@ export class FloorplanService {
     // Rückfallstufen, die die erste Variante bewerten – steht unter den regelkonformen Varianten die vorn, die die meisten Schächte
     // des Regelgeschosses weiterführt
     const frontByShafts = (b: BlockJob): void => {
-      if (b.blockIndex < STAFFEL_BLOCK || (b.plan?.variants.length ?? 0) < 2) return;
+      if (b.blockIndex < STAFFEL_BLOCK || !b.plan?.variants.length) return;
+      // Treppe und Aufzug exakt wie darunter (Nutzer 17.12.2026) – sonst kein Grundriss statt eines anderen Treppenhauses
+      if (b.coreRef?.length) {
+        const keep = onlySameCores(b.plan.variants, b.coreRef);
+        if (!keep.length) {
+          b.plan = { ...b.plan, variants: [], notice_de: 'Kein Grundriss mit dem Treppenhaus des Geschosses darunter gefunden – Treppen und Aufzüge liegen in allen Geschossen an derselben Stelle.' };
+          delete b.gapM2;
+          return;
+        }
+        if (keep.length < b.plan.variants.length) b.plan = { ...b.plan, variants: keep.map((v, i) => ((v as { rank?: number }).rank !== undefined ? { ...v, rank: i + 1 } : v)) };
+      }
+      if (b.plan.variants.length < 2) return;
       const below = job.blocks.find((x) => x.blockIndex === b.blockIndex - STAFFEL_BLOCK)?.plan;
       const sh = (below?.variants.find((v) => v.conform !== false) ?? below?.variants[0])?.['shafts'] as { x: number; y: number }[][] | undefined;
       if (sh?.length) b.plan = { ...b.plan!, variants: byShaftMatch(b.plan!.variants, sh) };
@@ -891,7 +913,8 @@ export class FloorplanService {
           b.geom = { ...g0, ...(sh?.length ? { fixedShafts: sh } : {}), ...(cl.length ? { fixedCoreLayouts: cl } : {}) } as FloorplanBlockGeometry;
           b.shaftHint = !!sh?.length;
           if (!this.plan(mod, b, b.settings ?? {})) {
-            b.geom = g0;
+            // ohne feste Schächte erneut – die Kerne von unten bleiben fest (Nutzer 17.12.2026: Treppen in allen Geschossen gleich)
+            b.geom = { ...g0, ...(cl.length ? { fixedCoreLayouts: cl } : {}) } as FloorplanBlockGeometry;
             b.shaftHint = false;
             b.status = 'pending';
             delete b.reason;
