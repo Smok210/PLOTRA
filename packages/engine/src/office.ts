@@ -18,6 +18,9 @@ export interface OfficeSpec {
   workplaces: boolean;
   /** Handel/Gastronomie: immer offene Flächen (Zonen wie Open Space), keine Zellen und Flure */
   open?: boolean;
+  /** Büro: Open Space als Vorgabe (Nutzer 17.12.2026) – gerade Abschnitte mit Open-Space-Zonen, geknickte behalten die Flurstruktur
+   *  (Eckkerne neben der Ecke, durchlaufende Flure) und werden als Open Space ausgebaut */
+  openDefault?: boolean;
 }
 
 /** Fläche je Arbeitsplatz in der Arbeitszone je Büroform (m²): Zellen 10,5, Kombi 7,5 (Zweierzellen, ASR 8 + 6 m²), Open Space 9,5 – zusammen mit Flur und
@@ -34,7 +37,9 @@ export const OFFICE_ROUTE_MAX = 35;
 export function officeSpec(use: string | null | undefined): OfficeSpec | null {
   const p = useOf(use);
   if (!p) return null;
-  if (p.family === 'buero') return { use: p.id, grid: 1.35, unitMax: 400, workplaces: true };
+  // Büro: Open Space als Vorgabe (Nutzer 17.12.2026 „Alle Büros“) – gerade Abschnitte ab 9 m lichter Tiefe mit Zonen wie Open Space (Fassadenzonen bis 7,50 m,
+  // Mittelzone mit Kern, Teeküche, WC); Zellen nur über den Ausbau je Mieteinheit (officeFitOut 'cells')
+  if (p.family === 'buero') return { use: p.id, grid: 1.35, unitMax: 400, workplaces: true, openDefault: true };
   // Gemeinbedarf (Kita, Schule, Verwaltung): gleiches Zonenschema als Grundlage für das Raumprogramm (Dok. 121 §8.4, N6),
   // ein Nutzer je Geschossabschnitt, keine Arbeitsplätze
   if (p.id === 'civic') return { use: p.id, grid: 1.35, unitMax: Number.POSITIVE_INFINITY, workplaces: false };

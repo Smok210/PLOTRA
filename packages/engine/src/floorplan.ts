@@ -296,6 +296,8 @@ export interface PlanBlockInput {
   axisGridM?: number;
   /** Zimmerachse Hotel/Wohnheim aus dem Raumprogramm (m, Gebäudeeigenschaft `lodgingAxis`, 16.12.2026); fehlt = Richtwert der Nutzung */
   lodgingAxis?: number;
+  /** Büro aus dem Raumprogramm mit Zellen/Kombibüros (Gebäudeeigenschaft `officeCells`): keine Open-Space-Zonen als Vorgabe */
+  officeCells?: boolean;
   /** Achse der barrierefreien Zimmer aus dem Raumprogramm (m, `lodgingBfAxis`); fehlt = max(Richtwert, Achse + 0,80 m) */
   lodgingBfAxis?: number;
   /** Nebenteil eines zerlegten Hauses: Hotel-EG ohne Lobby (Gästezimmer) */
@@ -465,6 +467,8 @@ function stripTurn(strips: readonly Strip[], k: number): { sign: number; next: S
  */
 /** Handel/Gastronomie (OfficeSpec.open): offene Zonen im gerade geplanten Abschnitt – gesetzt je Aufruf der Abschnittsplanung */
 let OFFICE_OPEN = false;
+/** nur Handel/Gastronomie bzw. erzwungen: offene Zonen auch an Knicken (Büro behält dort die Flurstruktur, Ausbau Open Space) */
+let OFFICE_OPEN_TRADE = false;
 /** Trapez-Bürohaus (officeTrapez.ts): Großraum mit Kern in der Mitte erzwingen, solange gesetzt (generate.ts, synchron) */
 let OFFICE_OPEN_FORCE = false;
 export function withOfficeOpen<T>(fn: () => T): T {
@@ -3409,7 +3413,14 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
   // Arbeitszone, seine Tür lag mitten im Raum, kein Büro war erreichbar (Nutzer 15.12.2026)
   const officeAll = floors > 1 && Array.from({ length: floors - 1 }, (_, f) => input.floorFunctionIds[f + 1]).every((fn) => !!officeSpec(fn));
   const officeSkeleton = (generic || officeAll) && Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]).some((fn) => !!officeSpec(fn));
-  OFFICE_OPEN = officeSkeleton && (OFFICE_OPEN_FORCE || Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]).filter((fn) => !!officeSpec(fn)).every((fn) => !!officeSpec(fn)!.open));
+  const offFns = Array.from({ length: floors }, (_, f) => input.floorFunctionIds[f]).filter((fn) => !!officeSpec(fn));
+  OFFICE_OPEN_TRADE = officeSkeleton && (OFFICE_OPEN_FORCE || offFns.every((fn) => !!officeSpec(fn)!.open));
+  // Büro: Open Space als Vorgabe (Nutzer 17.12.2026 „Alle Büros“)
+  // gerader Abschnitt (ein Strip, ohne Gehrung): Zonen wie Open Space (Fassadenzonen bis 7,50 m); Winkel, Ringe, Knicke behalten die
+  // Flurbänder – Eckkerne neben der Ecke und Rettungswege hängen daran – und werden im Ausbau Open Space (officeRooms applyFitOut)
+  // Hochhaus: Sicherheitstreppenraum mit Vorräumen braucht den Flur – Flurbänder bleiben, Ausbau Open Space
+  const straightOs = strips.length === 1 && !input.mitre?.start && !input.mitre?.end && !hochhaus && !input.officeCells;
+  OFFICE_OPEN = OFFICE_OPEN_TRADE || (straightOs && officeSkeleton && offFns.every((fn) => !!officeSpec(fn)!.open || !!officeSpec(fn)!.openDefault));
   /** Stützen des Skelettbaus (Dok. 121 „Skelettbau“): Rechtecke je Strip */
   const columns: { strip: Strip; x0: number; x1: number; y0: number; y1: number }[] = [];
   /** Ringglied ohne eigenen Kern (Büro-Vieleck): trägt trotzdem den Zonenplan */
@@ -4436,7 +4447,8 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     input.centerline.length >= 3 && strips.length === input.centerline.length - 1 && depths.every((d) => Math.abs(d - depths[0]!) < 1e-6)
   ) {
     const [si0, si1] = yIn(strips[0]!);
-    const oz = officeZonesFp(si0, si1, 0);
+    // geknickter Abschnitt: Büro behält die Flurbänder (Eckkern neben der Ecke, durchlaufender Flur), Ausbau als Open Space
+    const oz = officeZones(si0, si1, 0, OFFICE_OPEN_TRADE, OFFICE_OPEN_FORCE);
     const ospec0 = Array.from({ length: floors }, (_, f) => officeSpec(input.floorFunctionIds[f])).find((s) => !!s)!;
     const S = officeStructure({
       centerline: input.centerline,
@@ -4465,7 +4477,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
       const turn = Math.abs(Math.atan2(d1.x * d2.y - d1.y * d2.x, d1.x * d2.x + d1.y * d2.y));
       return turn > (90.5 * Math.PI) / 180;
     });
-    if (S?.cores.length) restructureOffice(S, acuteKnick ? 'OS' : oz.form, meshDatas, lineDatas, { base, floors, zOff, H, input, cfg });
+    if (S?.cores.length) restructureOffice(S, acuteKnick || OFFICE_OPEN ? 'OS' : oz.form, meshDatas, lineDatas, { base, floors, zOff, H, input, cfg });
   }
   // Geknickter Hotel-/Wohnheimflügel (Nutzer 17.12.2026): dieselbe Struktur – Flur auf Gehrung, Zimmer je Schenkel, Kerne als Bucht
   {

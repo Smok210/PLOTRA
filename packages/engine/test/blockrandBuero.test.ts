@@ -32,16 +32,19 @@ describe('Blockrand-Büro (Referenz Dok. 121)', () => {
     expect(Math.max(...routes)).toBeLessThanOrEqual(35);
   });
   it('Open Space auf derselben Struktur', () => {
+    // Vorgabe Open Space für alle Büros (Nutzer 17.12.2026); Zellen nur auf Wunsch des Ausbaus
     const open = plan({ '*': 'open' }).lays;
+    const cells = plan({ '*': 'cells' }).lays;
     const kinds = (ls: typeof lays) => new Set(ls.flatMap((l) => l.rooms.map((r) => r.kind)));
-    expect(kinds(lays).has('open')).toBe(false);
+    expect(kinds(cells).has('open')).toBe(false);
     expect(kinds(open).has('open')).toBe(true);
     expect(kinds(open).has('single')).toBe(false);
     expect(open.flatMap((l) => l.coreFits ?? []).length).toBe(fits.length);
+    expect(cells.flatMap((l) => l.coreFits ?? []).length).toBe(fits.length);
   });
   it('Ausbau je Flügel: vier Flügel, nur der Nordflügel als Open Space', () => {
     expect(officeWings(md as never).map((w) => w.wing)).toEqual(['N', 'E', 'S', 'W']);
-    const north = plan({ 'w:N': 'open' }).lays;
+    const north = plan({ '*': 'cells', 'w:N': 'open' }).lays;
     const open = north.flatMap((l) => l.rooms.filter((r) => r.kind === 'open'));
     expect(open.length).toBeGreaterThan(0);
     // alle Open-Space-Räume liegen in der Nordhälfte des Hofs (y > 25), Zellen gibt es weiter in den anderen Flügeln

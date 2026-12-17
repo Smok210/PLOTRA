@@ -518,6 +518,8 @@ export function programMassing(p: Program): ProgramMassing {
       averageNumberOfFloorsMax: floors + 1,
       targetNia: Math.round(nuf * 1.05),
       keepFloors: true,
+      // Programm mit Zellen/Kombibüros (Nutzer 17.12.2026: Open Space ist Vorgabe, das Programm hat Vorrang)
+      ...(organisation !== 'open' && !civic ? { officeCells: true } : {}),
     },
   };
 }

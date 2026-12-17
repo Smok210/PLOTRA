@@ -154,12 +154,12 @@ function zonesCentre(zones: readonly OfficeZoneIn[]): V {
   }
   return aa > 0 ? { x: ax / aa, y: ay / aa } : { x: 0, y: 0 };
 }
-export function applyFitOut(zones: readonly OfficeZoneIn[], fit: OfficeFitOut | undefined, centre?: V): readonly OfficeZoneIn[] {
-  if (!fit || !Object.keys(fit).length) return zones;
-  const ctr = centre ?? zonesCentre(zones);
+export function applyFitOut(zones: readonly OfficeZoneIn[], fit: OfficeFitOut | undefined, centre?: V, dflt: 'open' | null = 'open'): readonly OfficeZoneIn[] {
+  // Vorgabe Open Space für alle Büros (Nutzer 17.12.2026: „Alle Büros“) – Zellen nur, wenn der Ausbau sie verlangt
+  const ctr = fit && Object.keys(fit).length ? centre ?? zonesCentre(zones) : null;
   return zones.map((z) => {
-    const w = officeWingOf(z, ctr);
-    const f = fit[String(z.unit)] ?? (w ? fit[`w:${w}`] : undefined) ?? fit['*'];
+    const w = ctr ? officeWingOf(z, ctr) : null;
+    const f = (fit && (fit[String(z.unit)] ?? (w ? fit[`w:${w}`] : undefined) ?? fit['*'])) || dflt;
     if (z.kind !== 'Work' || !f) return z;
     if (f === 'open' && z.form !== 'OS') return { ...z, form: 'OS' };
     if (f === 'cells' && z.form === 'OS') return { ...z, form: '3B' };
@@ -325,7 +325,8 @@ export function asrBasins(perSex: number): number {
 export const asrMenWc = (places: number): number => Math.max(1, Math.ceil(places / 3));
 
 export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: readonly V[][], grid = OFFICE_GRID, neighbours: readonly OfficeNeighbour[] = [], cells?: ReadonlyMap<number, readonly PlannedCell[]>, axes: readonly V[] = [], sanitary: readonly boolean[] = [], fitOut?: OfficeFitOut, centre?: V, floorSanitary = false, foyer = false, hochhaus = false, lifts: readonly number[] = [], wcPlan?: { persons: number } | null, annexIn: readonly V[][] = []): OfficeLayout {
-  const zonesIn = applyFitOut(zonesIn0, fitOut, centre);
+  // Erdgeschoss mit Foyer: Zonenplan des Generators (Foyer, Empfang) – Vorgabe Open Space nur in den Bürogeschossen
+  const zonesIn = applyFitOut(zonesIn0, fitOut, centre, foyer ? null : 'open');
   const { inset, coreQ, nbQ } = prepareZones(zonesIn, cores, neighbours);
   /** Sanitärkern (Blockrand-Ecke ohne Treppe) je Eintrag von coreQ */
   const coreSan = cores.map((c, i) => [c, !!sanitary[i]] as const).filter(([c]) => c.length >= 3).map(([, x]) => x);
@@ -742,6 +743,19 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
               desk(back, degOf(dirV), ri);
               wp++;
             }
+        }
+      }
+      // flache Zone (Staffelgeschoss 2,50 m zurück: 2,6 m tief, Nutzer 17.12.2026 Open Space für alle Büros): keine Bank quer zur Fassade –
+      // eine Tischreihe an der Fassade, Bewegungsfläche 1,0 m dahinter, ≥ 7 m² je Platz
+      if (!perSide && onFacade && f.D >= DESK_D + 0.1 + MOVE_D + 0.6) {
+        const pitch = Math.max(DESK_W + 0.2, OPEN_M2 / f.D);
+        const n = Math.floor((f.L - 0.4 + pitch - DESK_W) / pitch + 1e-6);
+        const u0 = (f.L - (n * pitch - (pitch - DESK_W))) / 2 + DESK_W / 2;
+        for (let i = 0; i < n; i++) {
+          const u = u0 + i * pitch;
+          if (![[u - DESK_W / 2, 0.15], [u + DESK_W / 2, 0.15], [u - DESK_W / 2, 0.1 + DESK_D + MOVE_D], [u + DESK_W / 2, 0.1 + DESK_D + MOVE_D]].every(([uu, vv]) => pointInRing(at(f, uu!, vv!), q))) continue;
+          desk(at(f, u, 0.1), degOf(f.ex), ri);
+          wp++;
         }
       }
       rooms[ri]!.workplaces = wp;
@@ -1793,9 +1807,13 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     const longest = Math.max(...r.ring.map((p, k) => Math.hypot(r.ring[(k + 1) % r.ring.length]!.x - p.x, r.ring[(k + 1) % r.ring.length]!.y - p.y)));
     const narrow = r.area / Math.max(1e-6, longest);
     // schmaler Rest der offenen Mittelzone am Großraum (Nutzer 16.12.2026: „Flur wird dem Open Space zugeschlagen“): Großraumfläche
+    // kleiner Rest der offenen Fläche neben dem Kern (Open Space, 1,8 × 3 m): Weg der offenen Fläche, keine eigene Möblierung
+    if (r.kind === 'open' && r.area < 8 && rooms.some((o) => o !== r && (o.kind === 'open' || o.kind === 'kombi' || o.kind === 'corridor') && sharedLen(r.ring, o.ring) >= 1.0)) { r.plain = true; continue; }
     if (narrow < 1.8 && r.kind === 'kombi' && rooms.some((o) => o !== r && o.kind === 'open' && sharedLen(r.ring, o.ring) >= 1.0)) { r.kind = 'open'; r.name = 'Open Space'; r.plain = true; continue; }
     if (narrow < 1.8) { r.kind = 'corridor'; delete r.name; continue; }
     if (r.kind === 'meeting' && narrow < 2.4) { r.kind = 'storage'; r.name = 'Lager'; continue; }
+    // leere Besprechung (Open-Space-Mittelzone, 3 m tief): erst ein Besprechungstisch, dann Stehtisch
+    if (r.kind === 'meeting' && (placeAlongWalls(r.ring, furniture, doors, windows, 'konferenztisch', 2.4, 2.3, 0.6) || placeAlongWalls(r.ring, furniture, doors, windows, 'konferenztisch', 1.8, 2.3, 0.6) || placeAlongWalls(r.ring, furniture, doors, windows, 'konferenztisch', 1.6, 1.8, 0.5))) continue;
     if (!placeAlongWalls(r.ring, furniture, doors, windows, 'stehtisch', 0.8, 0.8, 0.8)) placeAlongWalls(r.ring, furniture, doors, windows, 'sideboard', 1.2, 0.45, 0.6);
   }
   // ASR A1.2 vor dem Befund (unabhängige Prüfung 16.12.: beschnittene Zellen an Dreieck/Keil mit zwei Plätzen auf 11 m²): so viele
@@ -2053,7 +2071,7 @@ export function planarWalls(rooms: readonly OfficeRoom[], zones: readonly { quad
       const joint = nb.find((n) => pointInRing(out, n.quad));
       // Open Space (Nutzer 17.12.2026: „als eine Fläche darstellen, sonst sieht es aus wie Zellenbüros“): zwischen offenen Flächen und den
       // Wegen darin keine Wände – auch nicht an den Grenzen der Mieteinheiten; Wände nur um Kerne, Teeküchen, Nebenräume und WC
-      const flow = (k: OfficeRoom['kind']) => k === 'open' || k === 'corridor' || k === 'kombi';
+      const flow = (k: OfficeRoom['kind']) => k === 'open' || k === 'corridor' || k === 'kombi' || k === 'lobby';
       if (flow(r.kind) && !joint) {
         const o = rooms.find((x) => x !== r && pointInRing(out, x.ring));
         if (o && flow(o.kind) && (r.kind !== 'corridor' || o.kind !== 'corridor') && !doors.some((x) => x.smoke && onSeg(x.at, a, b, 0.1))) { segs.push({ a, b, kind: 'virtuell' }); continue; }
@@ -2410,14 +2428,17 @@ function floorAmenities(out: Map<number, OfficeLayout>, meshDatas: readonly Mesh
     const made: [OfficeRoomKind, string, V[]][] = [];
     while (queue.length && t + queue[0]![2] <= c.Lin - 1.8) {
       const [kind, name, w] = queue.shift()!;
-      const piece = biggest(polygonClipping.intersection(toPc(c.ring), toPc(strip(t, t + w))));
+      // polygon-clipping scheitert selten an fast entarteten Ringen (Rundbau Ø 30): dann keine Abteilung, kein Abbruch des Grundrisses
+      let piece: V[] | null = null;
+      try { piece = biggest(polygonClipping.intersection(toPc(c.ring), toPc(strip(t, t + w)))); } catch { piece = null; }
       if (!piece) break;
       made.push([kind, name, piece]);
       t += w;
     }
     if (!made.length) continue;
     const cut = strip(0, t);
-    const rest = biggest(polygonClipping.difference(toPc(c.ring), toPc(cut)));
+    let rest: V[] | null = null;
+    try { rest = biggest(polygonClipping.difference(toPc(c.ring), toPc(cut))); } catch { rest = null; }
     if (!rest) continue;
     clear(L, r, cut);
     for (let i = L.doors.length - 1; i >= 0; i--) if (pointInRing(L.doors[i]!.at, cut.map((p, j) => (j < 2 ? add(p, mul(c.nrm, -0.3)) : p))) && !pointInRing(L.doors[i]!.at, rest)) L.doors.splice(i, 1);
@@ -2771,7 +2792,8 @@ function officeFoyer(rooms: OfficeRoom[], doors: OfficeDoor[], furniture: Office
       set.push(next);
       areaSum += next.area;
     }
-  if (areaSum < 18 || r0.kind === 'open') return;
+  if (r0.kind === 'open') { openFoyer(rooms, furniture, r0, coreC); return; }
+  if (areaSum < 18) return;
   const ring = hull(set.flatMap((r) => r.ring)).map(rp);
   if (Math.abs(Math.abs(area(ring)) - areaSum) > 1.0) return; // nicht zusammenhängend
   const inFoyer = (p: V) => pointInRing(p, ring);
@@ -2809,6 +2831,36 @@ function officeFoyer(rooms: OfficeRoom[], doors: OfficeDoor[], furniture: Office
 }
 
 /**
+ * Foyer im Open Space (Vorgabe Open Space für alle Büros, Nutzer 17.12.2026): ein Feld von vier Achsen (5,40 m) quer durch die offene
+ * Fläche vor dem nächsten Treppenhaus wird Foyer mit Empfang; die Reste links und rechts bleiben Open Space. Offen zur Fläche, ohne Wand.
+ */
+function openFoyer(rooms: OfficeRoom[], furniture: OfficeFurniture[], r0: OfficeRoom, coreC: readonly V[]): void {
+  const ring0 = r0.ring;
+  const k = ring0.reduce((best, _, i) => (len(sub(ring0[(i + 1) % ring0.length]!, ring0[i]!)) > len(sub(ring0[(best + 1) % ring0.length]!, ring0[best]!)) ? i : best), 0);
+  const o = ring0[k]!, ex = unit(sub(ring0[(k + 1) % ring0.length]!, o)), ey = { x: -ex.y, y: ex.x };
+  const us = ring0.map((p) => dot(sub(p, o), ex)), vs = ring0.map((p) => dot(sub(p, o), ey));
+  const u0 = Math.min(...us), u1 = Math.max(...us), v0 = Math.min(...vs) - 1, v1 = Math.max(...vs) + 1;
+  const c = coreC.reduce((b, x) => (len(sub(x, centroid(ring0))) < len(sub(b, centroid(ring0))) ? x : b), coreC[0]!);
+  const W = Math.min(4 * OFFICE_GRID, u1 - u0);
+  const uc = Math.max(u0 + W / 2, Math.min(u1 - W / 2, dot(sub(c, o), ex)));
+  const box = (a: number, b: number): V[] => [[a, v0], [b, v0], [b, v1], [a, v1]].map(([u, v]) => add(o, add(mul(ex, u!), mul(ey, v!))));
+  const cut = (a: number, b: number) => { if (b - a < 0.5) return null; const q = clipPolygon(ccw([...ring0]), ccw(box(a, b))).filter((p, i, arr) => len(sub(p, arr[(i + 1) % arr.length]!)) > 0.02).map(rp); return q.length >= 3 && Math.abs(area(q)) >= 4 ? q : null; };
+  const lobby = cut(uc - W / 2, uc + W / 2);
+  if (!lobby || Math.abs(area(lobby)) < 18) return;
+  const rest = [cut(u0 - 1, uc - W / 2), cut(uc + W / 2, u1 + 1)].filter((q): q is V[] => !!q);
+  for (let i = furniture.length - 1; i >= 0; i--) if (pointInRing(furniture[i]!.at, lobby)) furniture.splice(i, 1);
+  const desks = (q: V[]) => furniture.filter((m) => m.type === 'schreibtisch' && pointInRing(m.at, q)).length;
+  const idx = rooms.indexOf(r0);
+  const foyer: OfficeRoom = { ring: lobby, kind: 'lobby', unit: r0.unit, workplaces: 0, area: r4(Math.abs(area(lobby))), window: r0.window, name: 'Foyer / Empfang' };
+  rooms.splice(idx, 1, foyer, ...rest.map((q) => ({ ...r0, ring: q, area: r4(Math.abs(area(q))), workplaces: desks(q) })));
+  // Empfangstresen mittig im Feld, Sitzgruppe daneben
+  const lc = centroid(lobby);
+  const put = (type: string, at: V, dep: V, w: number, d: number) => furniture.push({ type, back: rp(sub(at, mul(dep, d / 2))), rotation: r4(degOf({ x: dep.y, y: -dep.x })), w, d, at: rp(at) });
+  put('bartresen', add(lc, mul(ex, -1.2)), ex, Math.min(3.0, W - 2.4), 1.1);
+  put('sitzgruppe', add(lc, mul(ex, 1.3)), mul(ex, -1), 2.2, 2.2);
+}
+
+/**
  * Zone (konvexes Viereck) auf einen Geschossumriss beschneiden: Schnitt des Umrisses mit der Zone. Ergebnis wieder ein Viereck (Rechteck-
  * zone im Rechteckumriss) – sonst das kleinste Viereck aus den Ecken des Schnitts längs der Zonenrichtung; null, wenn kaum etwas bleibt.
  */
@@ -2820,14 +2872,22 @@ export function clipToOutline(quad: readonly V[], outline: readonly V[]): V[] | 
   if (a > Math.abs(area(zq)) - 0.05) return [...quad];
   // gleiche Ecken entfernen
   const pts = c.filter((p, i) => len(sub(p, c[(i + 1) % c.length]!)) > 0.02);
-  if (pts.length === 4) return pts.map(rp);
+  // Eckenfolge wie die Zone (Umlaufsinn und erste Ecke): der Rahmen der Zone (Fassade an der ersten Kante) hängt daran – vorher kam
+  // der Schnitt in beliebiger Folge zurück, im Staffelgeschoss lag die Fassade dann quer und kein Open-Space-Tisch passte (17.12.2026)
+  const align = (r: V[]): V[] => {
+    const q = area(r) * area([...quad]) < 0 ? [...r].reverse() : r;
+    const cq = centroid([...quad]), cr = centroid(q), d0 = unit(sub(quad[0]!, cq));
+    const s0 = q.reduce((b, p, i) => (dot(unit(sub(p, cr)), d0) > dot(unit(sub(q[b]!, cr)), d0) ? i : b), 0);
+    return [...q.slice(s0), ...q.slice(0, s0)];
+  };
+  if (pts.length === 4) return align(pts.map(rp));
   // Rahmen der Zone: längste Kante als u, Ausdehnung des Schnitts als Rechteck
   const k = zq.reduce((best, _, i) => (len(sub(zq[(i + 1) % 4]!, zq[i]!)) > len(sub(zq[(best + 1) % 4]!, zq[best]!)) ? i : best), 0);
   const o = zq[k]!, ex = unit(sub(zq[(k + 1) % 4]!, o)), ey = { x: -ex.y, y: ex.x };
   const us = pts.map((p) => dot(sub(p, o), ex)), vs = pts.map((p) => dot(sub(p, o), ey));
   const P = (u: number, v: number) => rp(add(o, add(mul(ex, u), mul(ey, v))));
   const u0 = Math.min(...us), u1 = Math.max(...us), v0 = Math.min(...vs), v1 = Math.max(...vs);
-  return (u1 - u0) * (v1 - v0) < 2 ? null : [P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1)];
+  return (u1 - u0) * (v1 - v0) < 2 ? null : align([P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1)]);
 }
 
 /** Länge der gemeinsamen (kollinearen) Kantenstücke zweier Ringe */

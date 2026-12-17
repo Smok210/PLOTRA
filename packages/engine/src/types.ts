@@ -453,6 +453,8 @@ export interface GenerateOnParcelInputs {
   keepFloors?: boolean;
   /** Zimmerachse Hotel/Wohnheim aus dem Raumprogramm (m); wird als Gebäudeeigenschaft `lodgingAxis` gespeichert */
   lodgingAxis?: number;
+  /** Büro aus dem Raumprogramm mit Zellen bzw. Kombibüros (zoning.ts organisation ≠ open): keine Open-Space-Zonen als Vorgabe */
+  officeCells?: boolean;
   /** Achse der barrierefreien Zimmer aus dem Raumprogramm (m); Gebäudeeigenschaft `lodgingBfAxis` */
   lodgingBfAxis?: number;
   /** Zimmermix aus dem Raumprogramm (Anteil Paarzimmer 0–0,6); Gebäudeeigenschaft `lodgingMix` */

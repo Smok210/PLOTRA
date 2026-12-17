@@ -148,7 +148,8 @@ import type {
 declare function structuredClone<T>(value: T): T;
 
 /** Raumprogramm Hotel/Wohnheim: Zimmerachsen und Zimmermix als Gebäudeeigenschaften (bleiben beim Neuberechnen) */
-const lodgingProps = (inputs: { lodgingAxis?: number; lodgingBfAxis?: number; lodgingMix?: number }): Record<string, number> => ({
+const lodgingProps = (inputs: { lodgingAxis?: number; lodgingBfAxis?: number; lodgingMix?: number; officeCells?: boolean }): Record<string, number | boolean> => ({
+  ...(inputs.officeCells ? { officeCells: true } : {}),
   ...(inputs.lodgingAxis ? { lodgingAxis: inputs.lodgingAxis } : {}),
   ...(inputs.lodgingBfAxis ? { lodgingBfAxis: inputs.lodgingBfAxis } : {}),
   ...(inputs.lodgingMix ? { lodgingMix: inputs.lodgingMix } : {}),

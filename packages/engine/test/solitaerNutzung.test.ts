@@ -33,7 +33,8 @@ describe('Solitär mit Lichthof (Büro, Hotel, Wohnheim)', () => {
       const lays = use === 'office' ? officeBlockLayouts(b.detailing.meshDatas, 1) : lodgingBlockLayouts(b.detailing.meshDatas, 1);
       const rooms = [...lays.values()].reduce((s, L) => s + L.rooms.length, 0);
       const cores = [...lays.values()].reduce((s, L) => s + ((L as { coreFits?: unknown[] }).coreFits?.length ?? 0), 0);
-      expect(rooms).toBeGreaterThan(80);
+      // Büro: Open Space als Vorgabe (Nutzer 17.12.2026) – wenige große Räume statt Zellen
+      expect(rooms).toBeGreaterThan(use === 'office' ? 40 : 80);
       expect(cores).toBeGreaterThanOrEqual(4);
       // Rettungswege: Treppen der Nachbarhälfte des Rings zählen über die Fuge
       expect(officeFindings(bs).filter((f) => f.kind === 'route')).toEqual([]);
