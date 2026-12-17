@@ -8,13 +8,16 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { closeGtfsDb, gtfsDepartures, gtfsInfo, gtfsStationsAround, importGtfsZip, parseCsvLine, serviceActive, transitModeOf } from '../src/lib/site/gtfs.js';
+import { closeGtfsDb, gtfsDepartures, gtfsInfo, gtfsMapStops, gtfsStationsAround, importGtfsZip, parseCsvLine, serviceActive, transitModeOf } from '../src/lib/site/gtfs.js';
 import { closePlanDb, CROSSING_ISLAND, CROSSING_MARKED, CROSSING_PLAIN, CROSSING_SIGNALS, crossingFlags, importPlanGeojsonSeq, planCrossingsAround, planIncomplete } from '../src/lib/site/planDb.js';
 import { computePlotSun, sunGrid } from '../src/lib/site/plotSun.js';
 import { countRouteCrossings, mainRoadChains, type CrossingNode, type SchoolRouteStreet } from '../src/lib/site/schoolRoute.js';
 import { computeProfile, PROFILES, SCHOOL_SECURED_PENALTY, type SuitabilityInputs } from '../src/lib/site/suitability.js';
 import { zipEntries } from '../src/lib/site/zipStream.js';
 import { nameScore, transitStopInfo } from '../src/lib/site/transitStop.js';
+import { withTransitStops } from '../src/lib/site/siteMap.js';
+import { localFrame } from '../src/lib/site/geo.js';
+import type { MapPoi } from '../src/lib/site/mapTypes.js';
 import { Readable } from 'node:stream';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'plotra-stage3-'));
@@ -348,7 +351,39 @@ describe('GTFS: Import und Zählung', () => {
     // ohne Namen: die nächste
     expect(transitStopInfo(db, [13.7419, 51.0609])!.info?.name).toBe('Schule');
     expect(transitStopInfo(db, [13.8, 51.1])!.info).toBeNull();
+    // OSM-Halt, den der Fahrplan nicht kennt (nur bei Umleitungen bedient): keine fremden Abfahrten der nächsten Station …
+    expect(transitStopInfo(db, [13.7414, 51.0612], 'Eisenbahnstraße')!.info).toBeNull();
+    // … außer die Station liegt praktisch am Punkt (anders geschriebener Name)
+    expect(transitStopInfo(db, [13.7419, 51.0609], 'Eisenbahnstraße')!.info?.name).toBe('Schule');
     expect(transitStopInfo(path.join(tmp, 'fehlt.sqlite'), [13.74, 51.06])).toBeNull();
+  });
+
+  it('Haltestellen im Plan aus dem Fahrplan: Verkehrsmittel und Linien; OSM-Halte ersetzt, OSM-Name bei Übereinstimmung', () => {
+    const st = gtfsMapStops(db, [13.74, 51.06], 500)!;
+    const markt = st.find((s) => s.name === 'Markt, Mitte')!;
+    expect(markt.modes).toContain('tram');
+    expect(markt.lines.tram).toEqual(['7']);
+    expect(markt.lines.rail).toEqual(['S1']);
+    expect(st.find((s) => s.name === 'Schule')!.modes).toEqual(['bus']);
+    // Fern liegt außerhalb
+    expect(st.some((s) => s.name === 'Fern')).toBe(false);
+    const f = localFrame([13.74, 51.06]);
+    const to = (p: [number, number]) => f.to(p);
+    const osm: MapPoi[] = [
+      { id: 'o1', category: 'tram', group: 'mobility', name: 'Markt Mitte', at: [3, 2], air: 3 },
+      { id: 'o2', category: 'tram', group: 'mobility', name: 'Eisenbahnstraße', at: [100, 120], air: 150 },
+      { id: 'o3', category: 'school', group: 'education', name: 'Grundschule', at: [50, 50], air: 60 },
+    ];
+    const pois = withTransitStops(osm, st, to, [{ x: -5, y: -5 }, { x: 5, y: -5 }, { x: 5, y: 5 }, { x: -5, y: 5 }], 1600);
+    const stops = pois.filter((p) => p.group === 'mobility');
+    // Eisenbahnstraße (nur OSM) fällt weg; Markt mit S-Bahn → Bahn, Name aus OSM, Lage aus dem Fahrplan; Schule als Bushalt
+    expect(stops.map((p) => `${p.category} ${p.name}`).sort()).toEqual(['bus Schule', 'rail Markt Mitte']);
+    const m = stops.find((p) => p.category === 'rail')!;
+    expect(Math.hypot(m.at[0], m.at[1])).toBeLessThan(1);
+    expect(m.lines).toEqual(['S1']);
+    expect(pois.some((p) => p.category === 'school')).toBe(true);
+    // ohne Fahrplan bleibt OSM
+    expect(withTransitStops(osm, null, to, [], 1600)).toBe(osm);
   });
 
   it('Zusatzfeed: Station gleichen Namens zusammengelegt, gleiche Abfahrt nicht doppelt, neue Station, Stichtag außerhalb → übersprungen', async () => {
