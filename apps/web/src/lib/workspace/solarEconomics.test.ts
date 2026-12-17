@@ -9,8 +9,8 @@ const face = (id: string, buildingId: string, kwh: number): RoofFace => ({
 function result(kwp: number, kwh = 900): SolarResult {
   const f = face('f1', 'b1', kwh);
   return {
-    faces: [f], used: [{ face: f, kwp, moduleArea: kwp / 0.21 }], moduleArea: kwp / 0.21, kwp, grossRoof: 500, suitableRoof: 400, factor: 1,
-    kwhYear: kwp * kwh, specific: kwh, duty: null, perBuilding: [{ buildingId: 'b1', kwp, moduleArea: kwp / 0.21 }]
+    faces: [f], used: [{ face: f, kwp, moduleArea: kwp / 0.21, modules: [] }], moduleArea: kwp / 0.21, kwp, count: Math.round(kwp / 0.45), wp: 450, grossRoof: 500, suitableRoof: 400, factor: 1,
+    kwhYear: kwp * kwh, specific: kwh, duty: null, perBuilding: [{ buildingId: 'b1', kwp, moduleArea: kwp / 0.21, count: Math.round(kwp / 0.45) }]
   };
 }
 
@@ -56,5 +56,25 @@ describe('solarEconomics', () => {
     const m = monthlyYield(r, { source: 'pvgis', complete: true, lat: 51, yields: [{ tilt: 10, azimuth: 90, kwhPerKwp: 900, monthly }, { tilt: 10, azimuth: 270, kwhPerKwp: 900, monthly }] } as never, 'east-west')!;
     expect(m.reduce((s, x) => s + x, 0)).toBeCloseTo(10_000);
     expect(m[5]! / m[0]!).toBeCloseTo(6);
+  });
+});
+
+describe('Stromgestehungskosten und Rendite', () => {
+  it('LCOE in plausibler Spanne, Rendite mit Amortisation verträglich', async () => {
+    const { lcoe, irr } = await import('./solarEconomics');
+    // 100 kWp, 95.000 €, 900 kWh/kWp: Fraunhofer ISE nennt für große Dachanlagen 5–10 ct/kWh
+    const c = lcoe(95_000, 95_000 * 0.015, 90_000);
+    expect(c).toBeGreaterThan(5);
+    expect(c).toBeLessThan(10);
+    // Erlös 10.000 €, Betrieb 1.425 €: Amortisation ≈ 11 Jahre → Rendite einige Prozent
+    const q = irr(95_000, 10_000, 1_425)!;
+    expect(q).toBeGreaterThan(0.04);
+    expect(q).toBeLessThan(0.1);
+    expect(irr(95_000, 1_000, 1_425)).toBeNull();
+  });
+  it('liefert CO₂ und Kennzahlen im Ergebnis', () => {
+    const e = solarEconomics(result(100), { mode: 'feed-in' })!;
+    expect(e.co2).toBeCloseTo((100 * 900 * 0.363) / 1000, 3);
+    expect(e.lcoeCt).toBeGreaterThan(0);
   });
 });

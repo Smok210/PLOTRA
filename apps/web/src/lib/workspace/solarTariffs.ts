@@ -67,6 +67,13 @@ export const SOLAR_TARIFFS = {
   ],
   /** Betriebskosten je Jahr (Anteil der Investition: Wartung, Versicherung, Zähler) */
   operatingShare: 0.015,
+  /** Betrachtungszeitraum (Jahre), Kalkulationszins und Leistungsabnahme je Jahr für Stromgestehungskosten und Rendite
+      (Fraunhofer ISE, Stromgestehungskosten 2024: 25 Jahre, 0,5 %/a) */
+  years: 25,
+  rate: 0.04,
+  degradation: 0.005,
+  /** CO₂ je kWh Netzstrom (kg; UBA, Strommix 2024: 363 g/kWh) */
+  co2KgPerKwh: 0.363,
   /** EEG 2027 (Bundestag 10.12.2026, Bundesrat ausstehend): Hinweis, solange es nicht in Kraft ist */
   next: 'From 2027 the EEG 2027 is expected to apply (passed by the Bundestag on 10.12.2026, Bundesrat pending): fixed tariff only below 20 kW (7.0 ct/kWh in 2027), feed-in from 20–100 kW capped at 50 %, contracts for difference from 100 kW.',
   programs: [

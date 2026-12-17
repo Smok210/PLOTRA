@@ -1,10 +1,13 @@
-// Solar in der Szene (Dok. 129 §4): belegte Dachflächen nach spezifischem Ertrag gefärbt (Skala der Sonnenstunden) mit feinem
-// Modulraster, ausgeschaltete schraffiert, die übrigen bleiben modellweiß (unsichtbar, aber anklickbar). Je Gebäude eine Gruppe mit
-// `solidOf`, damit die Szene sie auf dem 3D-Gelände mit dem Gebäude anhebt.
+// Solar in der Szene (Dok. 129 §4, §6): jedes Modul einzeln (solarLayout.ts) als Instanz – realistisch (Glas dunkelblau mit Zellraster,
+// heller Rahmen) oder nach spezifischem Ertrag gefärbt (Skala der Sonnenstunden). Ausgeschaltete Flächen schraffiert, die übrigen
+// bleiben modellweiß (unsichtbar, aber anklickbar). Je Gebäude eine Gruppe mit `solidOf`, damit die Szene sie auf dem 3D-Gelände
+// mit dem Gebäude anhebt.
 import * as THREE from 'three';
 import type { RoofFace } from '../workspace/solar';
+import type { PlacedModule } from '../workspace/solarLayout';
 import { YIELD_SCALE } from '../workspace/solarYield';
 import { paletteColor, SUN_PALETTE } from './sunAnalysis';
+import { PAL, palA } from '../palette.gen';
 
 /** Modulmaß (m): quer × längs */
 const MODULE_W = 1.13;
@@ -12,12 +15,15 @@ const MODULE_H = 1.76;
 /** Abstand über der Dachfläche (m), gegen Flimmern */
 const LIFT = 0.06;
 
-let gridTex: THREE.Texture | null = null;
 let hatchTex: THREE.Texture | null = null;
+let cellTex: THREE.Texture | null = null;
+let cellWhiteTex: THREE.Texture | null = null;
+/** Modulstärke in der Szene (m) */
+const MODULE_DEPTH = 0.04;
 
-function canvasTexture(draw: (g: CanvasRenderingContext2D, n: number) => void): THREE.Texture | null {
+function canvasTexture(draw: (g: CanvasRenderingContext2D, n: number) => void, w = 128): THREE.Texture | null {
   if (typeof document === 'undefined') return null;
-  const n = 128;
+  const n = w;
   const c = document.createElement('canvas');
   c.width = c.height = n;
   const g = c.getContext('2d');
@@ -30,16 +36,38 @@ function canvasTexture(draw: (g: CanvasRenderingContext2D, n: number) => void): 
   return t;
 }
 
-/** Modulraster: weiß mit Haarlinie in Graphit am Rand (multipliziert mit der Ertragsfarbe) */
-function moduleGrid(): THREE.Texture | null {
-  gridTex ??= canvasTexture((g, n) => {
-    g.fillStyle = '#ffffff';
+/** Moduloberfläche: Rahmen, Glas, Zellraster 6 × 10 (Halbzellen angedeutet). `tint`: weißes Glas für die Ertragsfärbung */
+function cells(tint: boolean): THREE.Texture | null {
+  const draw = (g: CanvasRenderingContext2D, n: number) => {
+    g.fillStyle = tint ? PAL.white : PAL.graphite25;
     g.fillRect(0, 0, n, n);
-    g.strokeStyle = 'rgba(40,44,46,0.55)';
-    g.lineWidth = 3;
-    g.strokeRect(0, 0, n, n);
-  });
-  return gridTex;
+    const f = 5;
+    g.fillStyle = tint ? PAL.white : PAL.blue900;
+    g.fillRect(f, f, n - 2 * f, n - 2 * f);
+    g.strokeStyle = tint ? palA('graphite100', 0.28) : palA('white', 0.14);
+    g.lineWidth = 1.5;
+    for (let i = 1; i < 6; i++) {
+      const x = f + ((n - 2 * f) * i) / 6;
+      g.beginPath();
+      g.moveTo(x, f);
+      g.lineTo(x, n - f);
+      g.stroke();
+    }
+    for (let j = 1; j < 10; j++) {
+      const y = f + ((n - 2 * f) * j) / 10;
+      g.beginPath();
+      g.moveTo(f, y);
+      g.lineTo(n - f, y);
+      g.stroke();
+    }
+    if (tint) {
+      g.strokeStyle = palA('graphite100', 0.6);
+      g.lineWidth = 3;
+      g.strokeRect(1.5, 1.5, n - 3, n - 3);
+    }
+  };
+  if (tint) return (cellWhiteTex ??= canvasTexture(draw));
+  return (cellTex ??= canvasTexture(draw));
 }
 
 /** Schraffur für ausgeschaltete Flächen */
@@ -103,40 +131,75 @@ function faceGeometry(f: RoofFace): THREE.BufferGeometry {
 
 export interface SolarOverlayInput {
   faces: readonly RoofFace[];
-  /** belegte Flächen → Modulfläche */
-  used: ReadonlySet<string>;
+  /** belegte Flächen → ihre Module */
+  used: ReadonlyMap<string, readonly PlacedModule[]>;
   excluded: ReadonlySet<string>;
+  /** Module realistisch oder nach Ertrag gefärbt */
+  colorBy?: 'modules' | 'yield';
+}
+
+const toScene = (v: readonly [number, number, number]) => new THREE.Vector3(v[0], v[2], -v[1]);
+
+/** Module einer Gruppe als Instanzen (Box 1 × 1 × 1: x Breite, y Stärke, z Höhe die Neigung hinauf) */
+function moduleMesh(mods: readonly { m: PlacedModule; color: THREE.Color | null }[], yieldMode: boolean): THREE.InstancedMesh {
+  const geo = new THREE.BoxGeometry(1, 1, 1);
+  const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, map: cells(yieldMode) });
+  const mesh = new THREE.InstancedMesh(geo, mat, mods.length);
+  const m4 = new THREE.Matrix4();
+  mods.forEach(({ m, color }, i) => {
+    const a = toScene(m.a);
+    const s = toScene(m.s);
+    const n = new THREE.Vector3().crossVectors(s, a).normalize();
+    if (n.y < 0) n.negate();
+    m4.makeBasis(a.multiplyScalar(m.w), n.multiplyScalar(MODULE_DEPTH), s.multiplyScalar(m.h));
+    m4.setPosition(m.x, m.z, -m.y);
+    mesh.setMatrixAt(i, m4);
+    if (color) mesh.setColorAt(i, color);
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  mesh.computeBoundingSphere();
+  mesh.userData.category = 'analysis-solar';
+  mesh.renderOrder = 2;
+  return mesh;
 }
 
 /** Gruppen je Gebäude für view.analysis (Kinder mit userData.solarFaceId sind anklickbar) */
 export function buildSolarOverlay(input: SolarOverlayInput): THREE.Group[] {
   const groups = new Map<string, THREE.Group>();
+  const mods = new Map<string, { m: PlacedModule; color: THREE.Color | null }[]>();
+  const yieldMode = input.colorBy === 'yield';
+  const groupOf = (id: string) => {
+    let g = groups.get(id);
+    if (!g) {
+      g = new THREE.Group();
+      g.userData.solidOf = id;
+      g.userData.category = 'analysis-solar';
+      groups.set(id, g);
+    }
+    return g;
+  };
   for (const f of input.faces) {
     if (f.kind === 'terrace' || f.tris.length < 9) continue;
     const excluded = input.excluded.has(f.id);
-    const used = input.used.has(f.id);
-    let mat: THREE.Material;
-    if (used) {
-      mat = new THREE.MeshBasicMaterial({ color: yieldColor(f.kwh ?? 0), map: moduleGrid(), side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    } else if (excluded) {
-      mat = new THREE.MeshBasicMaterial({ color: 0xffffff, map: hatch(), side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    } else {
-      // modellweiß: nichts zeichnen, aber anklickbar lassen
-      mat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
-    }
+    const placed = input.used.get(f.id);
+    const mat = excluded
+      ? new THREE.MeshBasicMaterial({ color: 0xffffff, map: hatch(), side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+      : // belegt oder frei: die Fläche selbst bleibt unsichtbar (Module stehen darauf), aber anklickbar
+        new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide });
     const m = new THREE.Mesh(faceGeometry(f), mat);
     m.userData.solarFaceId = f.id;
     m.userData.category = 'analysis-solar';
     m.renderOrder = 2;
-    let g = groups.get(f.buildingId);
-    if (!g) {
-      g = new THREE.Group();
-      g.userData.solidOf = f.buildingId;
-      g.userData.category = 'analysis-solar';
-      groups.set(f.buildingId, g);
+    groupOf(f.buildingId).add(m);
+    if (placed?.length) {
+      const list = mods.get(f.buildingId) ?? [];
+      const color = yieldMode ? yieldColor(f.kwh ?? 0) : null;
+      for (const p of placed) list.push({ m: p, color });
+      mods.set(f.buildingId, list);
     }
-    g.add(m);
   }
+  for (const [id, list] of mods) groupOf(id).add(moduleMesh(list, yieldMode));
   return [...groups.values()];
 }
 

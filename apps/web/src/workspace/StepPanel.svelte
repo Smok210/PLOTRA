@@ -255,6 +255,9 @@
     background: var(--white);
     border-right: 1px solid var(--fog);
     color: var(--tinte);
+    /* Grundschrift des Panels (17.12.2026): ohne sie erbten Bausteine ohne eigene Größe 16 px vom Browser (Solar lief über den Rand) */
+    font-size: var(--p-text-ui);
+    line-height: var(--p-zeile-ui);
   }
   .head {
     display: flex;

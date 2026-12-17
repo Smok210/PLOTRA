@@ -96,11 +96,45 @@ describe('Dachflächen aus dem Modell', () => {
 
 describe('Belegung und Solarpflicht', () => {
   const opts: Partial<SolarOptions> = { coverage: 'sensible' };
-  it('Flachdach Ost-West: Modulfläche 85 % der nutzbaren Fläche, 0,21 kWp/m²', () => {
+  it('Flachdach Ost-West: einzelne Module mit Randabstand, Leistung aus Modulzahl × Wp', () => {
     const r = solarOf([house('a', undefined)], opts);
-    expect(r.moduleArea).toBeCloseTo(319 * 0.85, 3);
-    expect(r.kwp).toBeCloseTo(319 * 0.85 * 0.21, 3);
+    const a = 1.76 * 1.13;
+    expect(r.count).toBeGreaterThan(100);
+    expect(r.moduleArea).toBeCloseTo(r.count * a, 3);
+    expect(r.kwp).toBeCloseTo((r.count * 450) / 1000, 3);
+    // dicht belegt, aber innerhalb der nutzbaren Fläche (319 m²)
+    expect(r.moduleArea / 319).toBeGreaterThan(0.7);
+    expect(r.moduleArea).toBeLessThan(319);
+    // jedes Modul hält den Randabstand: Mitte mindestens 0,5 m + halbe Breite von der Kante (Dach 30 × 12 um 0/0)
+    for (const m of r.used[0]!.modules) {
+      expect(Math.abs(m.x - 15)).toBeLessThanOrEqual(15 - 0.5 + 1e-6);
+      expect(Math.abs(m.y)).toBeLessThanOrEqual(6 - 0.5 + 1e-6);
+    }
+    // Ost-West: Module schauen nach Osten und Westen
+    expect(new Set(r.used[0]!.modules.map((m) => m.azimuth))).toEqual(new Set([90, 270]));
     expect(r.duty).toBeNull();
+  });
+
+  it('Süd aufgeständert: Reihenabstand, weniger Module, Blick nach Süden', () => {
+    const ew = solarOf([house('a', undefined)], opts);
+    const south = solarOf([house('a', undefined)], { ...opts, racking: 'south' });
+    expect(south.count).toBeLessThan(ew.count);
+    expect(south.count).toBeGreaterThan(0);
+    expect(new Set(south.used[0]!.modules.map((m) => m.azimuth))).toEqual(new Set([180]));
+    expect(south.faces[0]!.rackAzimuth).toBe(180);
+  });
+
+  it('größere Module und höhere Nennleistung ändern die Leistung', () => {
+    const std = solarOf([house('a', undefined)], opts);
+    const big = solarOf([house('a', undefined)], { ...opts, module: { id: 'x', label: 'x', wp: 610, long: 2.38, short: 1.13 } });
+    expect(big.count).toBeLessThan(std.count);
+    expect(big.kwp).toBeCloseTo((big.count * 610) / 1000, 3);
+  });
+
+  it('Randabstand: größerer Abstand, weniger Module', () => {
+    const a = solarOf([house('a', undefined)], { ...opts, margin: 0.5 });
+    const b = solarOf([house('a', undefined)], { ...opts, margin: 1.5 });
+    expect(b.count).toBeLessThan(a.count);
   });
 
   it('Satteldach Nord/Süd: „Sinnvoll“ nur Süd, „Max“ beide; Pflicht 30 % der Bruttodachfläche', () => {
@@ -112,7 +146,9 @@ describe('Belegung und Solarpflicht', () => {
     expect(sensible.duty!.required).toBeCloseTo(sensible.grossRoof * 0.3, 3);
     expect(sensible.duty!.ok).toBe(true);
     const pflicht = solarOf([b], { coverage: 'duty' }, duty30);
-    expect(pflicht.duty!.achieved).toBeCloseTo(pflicht.duty!.required, 1);
+    // ganze Module: höchstens ein Modul über der verlangten Fläche
+    expect(pflicht.duty!.achieved).toBeGreaterThanOrEqual(pflicht.duty!.required - 1e-6);
+    expect(pflicht.duty!.achieved).toBeLessThan(pflicht.duty!.required + 1.76 * 1.13);
     expect(pflicht.moduleArea).toBeLessThan(sensible.moduleArea);
   });
 
@@ -146,6 +182,7 @@ describe('Landesregeln in der Rechnung', () => {
     const sh: SolarDuty = { suitable: { minField: 6 }, law: '§ 26 EWKG', scopeFor: () => ({ use: 'residential', kind: 'yes', since: '2026-03-29', share: null, basis: 'suitable' }) };
     const r = solarOf([house('a', undefined)], { coverage: 'duty' }, sh);
     expect(r.duty).toMatchObject({ quota: false, ok: true });
-    expect(r.moduleArea).toBeCloseTo(6, 3);
+    expect(r.moduleArea).toBeGreaterThanOrEqual(6);
+    expect(r.moduleArea).toBeLessThan(6 + 2 * 1.76 * 1.13);
   });
 });
