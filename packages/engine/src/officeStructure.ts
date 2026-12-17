@@ -488,7 +488,14 @@ export function officeStructure(inp: StructureInput): OfficeStructure | null {
       // stumpfe Knicke bzw. bis 32 m²: Flurplatz vor dem Kern. Spitzer Knick: der Platz berührt die Fassade nur in V (dunkel) – Nebenraum
       // (Lager, Etagenoffice, Technik) mit gekappter Flurecke: die 180°−φ-Ecke am Flurknie wird Flur, alle Raumecken ≥ 90°
       const A0 = ringArea(knot), d1 = len(sub(K1, G)), d2 = len(sub(K2, G));
-      if (A0 <= 32 || Math.abs(phi[j]!) <= (90.5 * Math.PI) / 180) {
+      // rechter Winkel (80…90,5°): Viereck mit Ecken um 90° – ab 12 m² dunkler Nebenraum (Registratur, Technik), keine Kappung
+      const phiDeg = (Math.abs(phi[j]!) * 180) / Math.PI;
+      // (bis 35 m²: Büro 13,5 m; tiefe Hotel-/Wohnheimflügel behalten den Flurplatz – kein Nebenraum über 40 m²)
+      if (phiDeg >= 80 && phiDeg <= 90.5 && A0 >= 12 && A0 <= 35 && Math.min(d1, d2) >= 2.4) {
+        kites.push({ quad: quad4(knot), kind: 'Middle', seg: i, j, area: A0, knot: true });
+        continue;
+      }
+      if (A0 <= 32 || phiDeg <= 90.5) {
         kites.push({ quad: quad4(knot), kind: 'Corridor', seg: i, j, area: A0 });
         continue;
       }

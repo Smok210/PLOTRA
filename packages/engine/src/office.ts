@@ -119,11 +119,13 @@ export function officeUnits(len: number, depth: number, spec: OfficeSpec): numbe
  * Programm-NUF je Geschoss aus dem Zonenplan (Arbeits- und Mittelzonen, ohne Flure): die Fläche, in die das Raumprogramm Räume legen
  * kann (Dok. 121 N6). null, wenn das Gebäude keinen Zonenplan hat.
  */
-export function zoneNufByFloor(meshDatas: readonly { properties: { type?: string; unitTypeName?: string | null; officeForm?: string; floorIndex?: number; netInternalArea?: number } }[] | undefined): Map<number, number> | null {
+export function zoneNufByFloor(meshDatas: readonly { properties: { type?: string; unitTypeName?: string | null; officeForm?: string; floorIndex?: number; netInternalArea?: number; cornerKnot?: boolean } }[] | undefined): Map<number, number> | null {
   const out = new Map<number, number>();
   for (const m of meshDatas ?? []) {
     const p = m.properties;
     if (p.type !== 'room' || !p.officeForm || (p.unitTypeName !== 'Work' && p.unitTypeName !== 'Middle')) continue;
+    // Knickraum am Eckkern (Dok. 125 §18.9): dunkler Nebenraum statt Flurplatz – zählt für Baukörperwahl und Stapelung wie der Flur nicht
+    if (p.cornerKnot) continue;
     out.set(p.floorIndex ?? 0, (out.get(p.floorIndex ?? 0) ?? 0) + (p.netInternalArea ?? 0));
   }
   return out.size ? out : null;

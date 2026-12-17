@@ -17,6 +17,7 @@ import {
   officeZoneFrames,
   officeZonesOf,
   isHochhausMeshes,
+  pointInRing,
   type OfficeLayout,
   type OfficeNeighbour,
   type OfficeRoomKind,
@@ -179,6 +180,8 @@ interface ZoneState {
   half: { u0: number; u1: number; front: boolean } | null;
   /** belegte Längen (u-Intervalle, volle Tiefe oder Achsgruppe) */
   used: [number, number][];
+  /** Knickraum am Eckkern (Dok. 125 §18.9): nur ein dunkler Raum über die ganze Zone */
+  knot?: boolean;
 }
 
 interface Inst {
@@ -279,7 +282,9 @@ function planOnce(p: Program, buildings: readonly ProgramBuildingIn[], floorOf: 
         const o = ref.at(0, 0), ex = sub(ref.at(1, 0), o);
         const pos = (f: OfficeZoneFrame) => dot(sub(f.at(f.L / 2, f.D / 2), o), ex);
         frames.sort((a, c) => a.unit - c.unit || pos(a) - pos(c));
-        for (const frame of frames) states.push({ building: b.id, block: bi, frame, u: 0, cells: [], half: null, used: [] });
+        // Knickraum am Eckkern (Dok. 125 §18.9): eigene Zone für höchstens einen dunklen Raum (Server, Lager), sonst Nebenraum
+        const knotQ = own.zones.filter((z) => (z as { knot?: boolean }).knot).map((z) => z.quad);
+        for (const frame of frames) states.push({ building: b.id, block: bi, frame, u: 0, cells: [], half: null, used: [], ...(knotQ.some((q) => pointInRing(frame.at(frame.L / 2, frame.D / 2), q)) ? { knot: true } : {}) });
       }
       perBuilding.push(entry);
     }
@@ -312,7 +317,28 @@ function planOnce(p: Program, buildings: readonly ProgramBuildingIn[], floorOf: 
       }
     }
 
-    const work = states.filter((z) => z.frame.kind !== 'Corridor');
+    const work = states.filter((z) => z.frame.kind !== 'Corridor' && !z.knot);
+    const knotZones = states.filter((z) => z.knot);
+    /** dunkler Raum, dessen Fläche den ganzen Knickraum trifft */
+    const tryKnot = (it: Inst): boolean => {
+      if (it.day) return false;
+      for (const z of knotZones) {
+        const f = z.frame, clearD = f.D - INNER_WALL;
+        // ganz (ein Raum) oder halbiert quer zur Flurseite (zwei Räume, beide am Flur)
+        const opts: [number, number][] = z.cells.length ? (z.u < f.L - 1e-6 ? [[z.u, f.L]] : []) : [[0, f.L], [0, f.L / 2]];
+        for (const [u0, u1] of opts) {
+          const ist = (u1 - u0 - INNER_WALL) * clearD;
+          if (Math.abs(ist / it.area - 1) > PROGRAM_AREA_TOL) continue;
+          z.cells.push({ ...cellBase(it), u0, u1, v0: 0, v1: f.D });
+          z.used.push([u0, u1]);
+          z.u = u1;
+          placedAt.set(it.key, { z, centre: f.at((u0 + u1) / 2, f.D / 2) });
+          predicted.set(it.key, ist);
+          return true;
+        }
+      }
+      return false;
+    };
     const dayZones = work.filter((z) => z.frame.onFacade && z.frame.kind === 'Work');
     const innerZones = work.filter((z) => !dayZones.includes(z));
     const ptr = new Map<ZoneState[], number>([[dayZones, 0], [innerZones, 0]]);
@@ -592,7 +618,7 @@ function planOnce(p: Program, buildings: readonly ProgramBuildingIn[], floorOf: 
         if (!halls.has(it.key) && it.area < 40 && (partners.get(it.room.id) ?? []).some((id) => inst.some((o) => o.room.id === id && o.area >= 40 && halls.has(o.key))) && tryPartner(it)) halls.add(it.key);
       for (const it of inst) {
         if (halls.has(it.key)) continue;
-        if (tryPartner(it) || tryAny(it)) continue;
+        if (tryPartner(it) || tryAny(it) || tryKnot(it)) continue;
         left.push(it);
       }
       return left;

@@ -1288,6 +1288,7 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     const narrow = longest > 0 ? r.area / longest : 0;
     if (r.area < 0.3 || (r.kind !== 'corridor' && r.workplaces === 0 && narrow < 0.7 && r.area < 3)) rooms.splice(i, 1);
   }
+  const knotQ = zonesIn.filter((z) => (z as { knot?: boolean }).knot).map((z) => z.quad);
   const coreDoors = (c: readonly V[], spans: readonly [V, V][] | null): Map<number, Cand> => {
     const best = new Map<number, Cand>();
     for (let k = 0; k < c.length; k++) {
@@ -1311,6 +1312,8 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
         const r = rooms[ri]!;
         // nie aus dem Treppenraum in WC, Teeküche, Kopierraum, Lager oder Technik (Nutzer 15.12.2026: Kerntüren nur zu Flur bzw. Arbeitsfläche)
         if (r.kind === 'wc' || r.kind === 'kitchen' || r.kind === 'copy' || r.kind === 'storage' || r.kind === 'bath' || r.kind === 'service') continue;
+        // nie in den Knickraum am Eckkern (wird Nebenraum, Dok. 125 §18.9): die Einheit erreicht den Kern über den Flur
+        if (knotQ.some((q) => pointInRing(centroid(r.ring), q))) continue;
         // Einzel-/Doppelbüro nur, wenn die Einheit keinen eigenen Flur hat (Kleinsteinheit); sonst erreicht sie den Kern über ihren Flur
         if ((r.kind === 'single' || r.kind === 'double' || r.kind === 'meeting') && rooms.some((x) => x.kind === 'corridor' && x.unit === r.unit)) continue;
         // schmale Reststreifen (Skelettbau: Zone zwischen Kern und Plattenkante unter 2 m) taugen nicht als Vorraum; größere Räume vorziehen
@@ -1425,6 +1428,8 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     const zq = zs.quad;
     const inZ = rooms.filter((r) => r.kind !== 'corridor' && pointInRing(centroid(r.ring), zq));
     if (!inZ.length) continue;
+    // Raumprogramm: der Planer belegt das Eckfeld selbst (Programmraum oder Reserve), kein Gemeinschaftsraum darüber
+    if (cells || inZ.some((r) => r.kind === 'program')) continue;
     const PQ = (q: readonly V[]): [number, number][][] => [q.map((p) => [Math.round(p.x * 1e3) / 1e3, Math.round(p.y * 1e3) / 1e3] as [number, number])];
     let ring = inZ[0]!.ring;
     try {
@@ -1452,6 +1457,8 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     for (const qs of groups.values()) {
       const inZ = rooms.filter((r) => r.kind !== 'corridor' && qs.some((q) => pointInRing(centroid(r.ring), q)));
       if (!inZ.length) continue;
+      // Raumprogramm: ein dorthin geplanter dunkler Programmraum (Server, Lager) bleibt
+      if (inZ.some((r) => r.kind === 'program')) continue;
       // Raum = Vereinigung der Zonen selbst (die Räume der Teilung überlappten sich an der Fächerkante)
       const ring = unionRing(qs);
       if (!ring) continue;
