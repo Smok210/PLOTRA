@@ -297,7 +297,7 @@ const onRing = (p: V, ring: readonly V[]) => ring.some((q0, k) => {
   return t > -0.01 && t < 1.01 && Math.abs(e.x * (p.y - q0.y) - e.y * (p.x - q0.x)) / L < 0.2;
 });
 
-function midFurnish(ring: readonly V[], furniture: OfficeFurniture[], solids: readonly (readonly V[])[], near?: { at: V; r: number }, rooms: readonly OfficeRoom[] = [], edgeClr = 1.0, doorsIn: readonly OfficeDoor[] = []): void {
+function midFurnish(ring: readonly V[], furniture: OfficeFurniture[], solids: readonly (readonly V[])[], near?: { at: V; r: number }, rooms: readonly OfficeRoom[] = [], edgeClr = 1.0, doorsIn: readonly OfficeDoor[] = [], passes?: [FurnitureGroupKind, number, number][][], caps: readonly number[] = []): void {
   const n = ring.length;
   let k0 = 0;
   for (let k = 1; k < n; k++) if (len(sub(ring[(k + 1) % n]!, ring[k]!)) > len(sub(ring[(k0 + 1) % n]!, ring[k0]!))) k0 = k;
@@ -331,10 +331,12 @@ function midFurnish(ring: readonly V[], furniture: OfficeFurniture[], solids: re
   const us = ring.map((p) => dot(sub(p, c0), ex)), vs = ring.map((p) => dot(sub(p, c0), ey));
   // erst die großen Gruppen (Lounge, Besprechung) im Wechsel, dann kleine Tische in die Reste – sonst belegen Stehtische am Rand
   // die Fläche, bevor eine Sitzgruppe passt (Nutzer 17.12.2026: „Ecke in der Mitte nicht möbliert“)
-  for (const kinds of [[['lounge', 2.4, 2.4], ['meeting', 2.4, 2.4]], [['treff', 1.9, 1.9]]] as [FurnitureGroupKind, number, number][][]) {
+  const ps = passes ?? ([[['lounge', 2.4, 2.4], ['meeting', 2.4, 2.4]], [['treff', 1.9, 1.9]]] as [FurnitureGroupKind, number, number][][]);
+  for (let pi = 0; pi < ps.length; pi++) {
+  const kinds = ps[pi]!, cap = caps[pi] ?? Infinity;
   let t = 0;
   for (let v = Math.min(...vs); v <= Math.max(...vs); v += 0.3)
-    for (let u = Math.min(...us); u <= Math.max(...us); u += 0.3) {
+    for (let u = Math.min(...us); u <= Math.max(...us) && t < cap; u += 0.3) {
       const at = add(c0, add(mul(ex, u), mul(ey, v)));
       // die nächste Gruppe im Wechsel, sonst die andere, die hier passt (Keile an spitzen Ecken)
       const kk = kinds.map((_, o) => kinds[(t + o) % kinds.length]!).find(([, w0, d0]) => far(at, w0, d0));
@@ -379,7 +381,7 @@ const norm1 = (d: V): V => { const l = Math.hypot(d.x, d.y) || 1; return { x: d.
  * Feld: Breite cw quer, Tiefe cd ab der Rückseite. Stück: Mitte der Rückseite bei (u, v), Tiefe in Feldrichtung (flip: zur Rückseite).
  */
 type GroupPiece = { type: string; u: number; v: number; w: number; d: number; flip?: boolean };
-export type FurnitureGroupKind = 'meeting' | 'lounge' | 'treff';
+export type FurnitureGroupKind = 'meeting' | 'lounge' | 'treff' | 'cafe' | 'salon';
 const GROUP_SETS: Record<FurnitureGroupKind, { cw: number; cd: number; pieces: (cw: number, cd: number) => GroupPiece[] }[]> = {
   meeting: [
     { cw: 2.4, cd: 2.3, pieces: (cw) => [{ type: 'ovaltisch', u: 0, v: 0, w: Math.min(cw, 3.4), d: 2.3 }] },
@@ -392,13 +394,21 @@ const GROUP_SETS: Record<FurnitureGroupKind, { cw: number; cd: number; pieces: (
     { cw: 1.8, cd: 2.2, pieces: (_cw, cd) => [{ type: 'sessel', u: -0.5, v: 0, w: 0.8, d: 0.8 }, { type: 'sessel', u: 0.5, v: 0, w: 0.8, d: 0.8 }, { type: 'couchtisch', u: 0, v: cd / 2 - 0.25, w: 0.7, d: 0.5 }, { type: 'sessel', u: 0, v: cd, w: 0.8, d: 0.8, flip: true }] },
     { cw: 2.4, cd: 1.6, pieces: () => [{ type: 'ecksofa', u: 0, v: 0, w: 2.4, d: 1.6 }, { type: 'couchtisch', u: -0.45, v: 1.0, w: 0.8, d: 0.5 }] }
   ],
+  // Gemeinschaftsfläche (Nutzer 17.12.2026: „in den markierten Bereichen ansprechend möblieren“): lange Tafel und Sofas gegenüber
+  cafe: [
+    { cw: 3.4, cd: 1.9, pieces: () => [{ type: 'esstisch', u: 0, v: 0, w: 3.3, d: 1.8 }] },
+    { cw: 2.8, cd: 1.9, pieces: () => [{ type: 'esstisch', u: 0, v: 0, w: 2.7, d: 1.8 }] }
+  ],
+  salon: [
+    { cw: 2.4, cd: 3.2, pieces: (_cw, cd) => [{ type: 'sofa', u: 0, v: 0, w: 2.2, d: 0.85 }, { type: 'couchtisch', u: 0, v: cd / 2 - 0.3, w: 1.2, d: 0.6 }, { type: 'sofa', u: 0, v: cd, w: 2.2, d: 0.85, flip: true }] }
+  ],
   treff: [
     { cw: 1.9, cd: 1.9, pieces: () => [{ type: 'rundtisch', u: 0, v: 0, w: 1.9, d: 1.9 }] },
     { cw: 1.4, cd: 1.8, pieces: () => [{ type: 'esstisch', u: 0, v: 0, w: 1.4, d: 1.8 }] }
   ]
 };
 /** Zähler je Gruppenart, je Geschoss zurückgesetzt (officeFloorLayout) – gleiche Eingabe, gleiche Möbel */
-const groupTurn: Record<FurnitureGroupKind, number> = { meeting: 0, lounge: 0, treff: 0 };
+const groupTurn: Record<FurnitureGroupKind, number> = { meeting: 0, lounge: 0, treff: 0, cafe: 0, salon: 0 };
 /**
  * Setzt die nächste passende Fassung einer Gruppe in ein Feld cw × cd (Rückseite mittig bei `back`, Tiefe in Richtung `dep`, Einheitsvektor).
  * false, wenn keine Fassung passt.
@@ -1880,8 +1890,10 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
 
   // Arbeitsräume ohne Fenster (Innenecken, Zonen zwischen Kern und Nachbarzone) werden Nebenflächen ohne Arbeitsplätze:
   // Besprechung (offen) bzw. Lager (Zelle); ihre Tische entfallen
+  // kleine Restflächen des Großraums an der Spitze (≤ 2 Plätze, < 30 m²) werden Teil der Gemeinschaftsfläche (Nutzer 17.12.2026)
+  const smallRest = (r: OfficeRoom) => pureOpen && r.kind === 'open' && !r.ref && r.workplaces > 0 && r.workplaces <= 2 && r.area >= 12 && r.area < 30;
   rooms.forEach((r) => {
-    if (!r.workplaces || r.window || r.ref) return;
+    if (!r.workplaces || r.ref || (r.window && !smallRest(r))) return;
     for (let i = furniture.length - 1; i >= 0; i--) {
       const x = furniture[i]!;
       if ((x.type === 'schreibtisch' || x.type === 'stuhl') && pointInRing(x.at, r.ring)) furniture.splice(i, 1);
@@ -1892,11 +1904,17 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     r.workplaces = 0;
     // die frei gewordene Fläche möblieren (Nutzer 17.12.2026: „Mitte der Spitze möblieren, sie ist nach wie vor leer“) – die Tische
     // standen dort, als die Mitte möbliert wurde, und sperrten sie
+    // Gemeinschaftsfläche neu ordnen: was die frühere Möblierung der fensterlosen Mitte hineingestellt hat, entfällt
+    if (r.kind === 'kombi' && r.area >= 20) for (let i = furniture.length - 1; i >= 0; i--) if (pointInRing(furniture[i]!.at, r.ring)) furniture.splice(i, 1);
     if (r.kind === 'kombi' && r.area >= 25) {
       // Teeküche an der Kernwand (Zeile mit Stehtisch davor)
       if (!furniture.some((m) => m.type === 'kuechenzeile' && pointInRing(m.at, r.ring))) coreKitchen(r, furniture, coreQ, doors, rooms);
     }
-    if (r.kind === 'kombi' && r.area >= 20) midFurnish(r.ring, furniture, coreQ, undefined, rooms, 0.6);
+    // Gemeinschaftsfläche: erst Tafel und Sofas gegenüber, dann Lounge/Besprechung, dann kleine Tische; Pflanzkästen zum Weg
+    if (r.kind === 'kombi' && r.area >= 20) {
+      midFurnish(r.ring, furniture, coreQ, undefined, rooms, 0.3, doors, [[['cafe', 3.4, 1.9]], [['salon', 2.4, 3.2], ['lounge', 2.4, 2.4]], [['meeting', 2.4, 2.4]], [['lounge', 2.4, 2.4], ['treff', 1.9, 1.9]]], [1, 2, 1]);
+      edgePlanters(r, rooms, furniture, doors);
+    }
   });
   // Prüfungen
   // Erreichbarkeit: Räume über Türen verbunden (Tür auf einer Kante beider Räume); Start = Flure und Räume an der Treppenhaustür
@@ -2671,11 +2689,33 @@ function spitzeMeeting(r: OfficeRoom, rooms: OfficeRoom[], doors: OfficeDoor[], 
   try { rest = polygonClipping.difference([[...ring.map((p) => [p.x, p.y] as [number, number])]] as never, [[...best.q.map((p) => [p.x, p.y] as [number, number])]] as never) as never; } catch { return; }
   const outs = rest.map((P) => P[0]!.slice(0, -1).map(([x, y]) => rp({ x, y }))).sort((A, B) => Math.abs(area(B)) - Math.abs(area(A)));
   const R = outs[0];
-  if (!R || Math.abs(area(R)) < 25 || outs.slice(1).some((o) => Math.abs(area(o)) > 0.5)) return;
+  // der Rest bleibt Gemeinschaftsfläche mit Tafel und Sofas (≥ 40 m²), sonst kein Besprechungsraum
+  if (!R || Math.abs(area(R)) < 40 || outs.slice(1).some((o) => Math.abs(area(o)) > 0.5)) return;
   r.ring = R; r.area = Math.abs(area(R));
   for (let i = furniture.length - 1; i >= 0; i--) if (pointInRing(furniture[i]!.at, best.q)) furniture.splice(i, 1);
   rooms.push({ ring: best.q, kind: 'meeting', name: 'Besprechung', unit: r.unit, workplaces: 0, area: Math.abs(area(best.q)), window: false });
   doors.push(best.door);
+}
+
+/** Pflanzkästen an den Kanten zum Weg (Flur der offenen Fläche): 1,6 m lang, je Kante verteilt, nicht vor Türen und Möbeln. */
+function edgePlanters(r: OfficeRoom, rooms: readonly OfficeRoom[], furniture: OfficeFurniture[], doors: readonly OfficeDoor[]): void {
+  const ring = r.ring, n = ring.length, sg = area(ring) > 0 ? 1 : -1;
+  for (let k = 0; k < n; k++) {
+    const p = ring[k]!, q = ring[(k + 1) % n]!, el = len(sub(q, p));
+    if (el < 2.6) continue;
+    const e = mul(sub(q, p), 1 / el), nv = mul({ x: -e.y, y: e.x }, sg);
+    const outCorr = [0.25, 0.5, 0.75].filter((t) => rooms.some((o) => o.kind === 'corridor' && pointInRing(sub(add(p, mul(e, el * t)), mul(nv, 0.3)), o.ring))).length >= 2;
+    if (!outCorr) continue;
+    const W = 1.6, cnt = Math.max(1, Math.floor((el - 0.6) / 3.2));
+    for (let i = 0; i < cnt; i++) {
+      const c = (el * (i + 0.5)) / cnt, back = add(p, mul(e, c)), atP = add(back, mul(nv, 0.25));
+      const ends = [add(atP, mul(e, -W / 2)), add(atP, mul(e, W / 2)), add(back, mul(nv, 0.45))];
+      if (!ends.every((x) => pointInRing(x, ring))) continue;
+      if (doors.some((d) => len(sub(d.at, back)) < W / 2 + 1.2)) continue;
+      if (furniture.some((m) => ends.concat(atP).some((x) => len(sub(m.at, x)) < Math.max(m.w, m.d) / 2 + 0.3))) continue;
+      furniture.push({ type: 'pflanzkasten', back: rp(add(back, mul(nv, 0.05))), at: rp(atP), rotation: r4(degOf({ x: nv.y, y: -nv.x })), w: W, d: 0.4 });
+    }
+  }
 }
 
 /** Teeküche an der längsten Kernwand des Raums: Zeile 2,4 m, davor 1,2 m frei, dahinter ein Stehtisch. */
