@@ -24,6 +24,7 @@
   import Modal from '../../components/ui/Modal.svelte';
   import IconButton from '../../components/ui/IconButton.svelte';
   import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
+  import Disclosure from '../../components/ui/Disclosure.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
   import { renderApi } from '../../lib/api/endpoints';
   import { ApiError, Status } from '../../lib/api/http';
@@ -89,6 +90,30 @@
   const layeredOn = $derived(layered && layersPossible && !ws.interior);
   /** Grundlage der Umgebung mit Google 3D (Nutzer 17.12.): fotografisch aus Modell + Bodenkarte oder nah am Scan */
   let envSource = $state<'photo' | 'scan'>('photo');
+  /** Umgebung als eine Wahl aus drei Karten: ein Bild wie bisher, fotografisch neu gezeichnet oder nah am Google-3D-Scan */
+  type EnvMode = 'single' | 'photo' | 'scan';
+  const envMode = $derived<EnvMode>(!layered ? 'single' : ws.showGoogle3d ? envSource : 'photo');
+  const envModes = $derived(
+    [
+      { id: 'single' as EnvMode, icon: 'image', name: 'Quick', sub: 'One image', hint: 'Surroundings and buildings in one image, as before.' },
+      {
+        id: 'photo' as EnvMode,
+        icon: 'camera',
+        name: 'Photographic',
+        sub: 'Drawn anew',
+        hint: ws.showGoogle3d
+          ? 'Drawn from the 3D model and the ground map: sharp and photographic; tracks, roads and trees stay where they are, Google 3D gives colours and character.'
+          : 'Surroundings and new buildings are rendered as separate layers: the surroundings are drawn anew from the 3D model, then the buildings are set in. Two images; the surroundings are reused for the same view.'
+      },
+      ...(ws.showGoogle3d
+        ? [{ id: 'scan' as EnvMode, icon: 'globe', name: 'Close to the scan', sub: 'Like Google 3D', hint: 'Drawn over the Google 3D scan: the existing buildings stay recognisable, but trees and surfaces can look like the scan.' }]
+        : [])
+    ]
+  );
+  function setEnvMode(m: EnvMode) {
+    layered = m !== 'single';
+    if (m !== 'single') envSource = m;
+  }
 
   // Innenansicht (Dok. 115 Stufe D): Raum aus dem Grundriss, Standpunkt wählbar, Vorschau des Lehmmodells mit echtem Ausblick
   // Fußgänger (Stufe D §6.1): Stadtmöbel auf den Gehwegen nahe der Kamera, Erdgeschoss je Gebäude aus der Geschossnutzung
@@ -161,7 +186,6 @@
   const freeLeft = $derived(freeQuota ? Math.max(0, freeQuota.limit - freeQuota.used) : null);
   const blockedFree = $derived(!!freeQuota && (freeLeft === 0 || freeQuota.paused));
 
-  let advanced = $state(false);
   let facadeMaterial = $state('mixed');
   // Material je Gebäude (Dok. 64): gespeichert an der Variante als `properties.renderFacade` je Gebäude (normales Speichern mit Undo)
   const renderBuildings = $derived(ws.objects.filter((o) => o.type === 'building' && o.properties?.isVisible !== false));
@@ -238,6 +262,20 @@
    */
   let materialMap = $state<'outline' | 'off'>('outline');
   let notes = $state('');
+  const TIME_NAMES: Record<string, string> = { auto: 'From the sun position', morning: 'Morning', noon: 'Midday', afternoon: 'Afternoon', evening: 'Golden hour', dusk: 'Blue hour', night: 'Night' };
+  const WEATHER_NAMES: Record<string, string> = { clear: 'Clear', partlyCloudy: 'Partly cloudy', overcast: 'Overcast', rain: 'Rain', snow: 'Snow', fog: 'Fog' };
+  const SEASON_NAMES: Record<string, string> = { spring: 'Spring', summer: 'Summer', autumn: 'Autumn', winter: 'Winter' };
+  const lightSummary = $derived(
+    [light === 'auto' ? '' : t(TIME_NAMES[light] ?? light), season === 'auto' ? '' : t(SEASON_NAMES[season] ?? season), t(WEATHER_NAMES[weather] ?? weather)].filter(Boolean).join(' · ')
+  );
+  const facadeSummary = $derived(
+    allDesigned ? t('From the facade design') : perBuilding ? t('Per building') : t(FACADE_OPTIONS.find(([k]) => k === facadeMaterial)?.[1] ?? 'Mixed')
+  );
+  /** wie viele Angaben vom Automatischen abweichen */
+  const detailChanges = $derived(
+    [roof !== 'auto', windowFrames !== 'auto', groundFloor !== 'auto', background !== 'auto', vegetation !== 'auto', paving !== 'auto', greening !== 'none', crowd !== 'few', adherence !== 'balanced'].filter(Boolean).length
+  );
+  const detailSummary = $derived(detailChanges ? t('{n} changed', { n: detailChanges }) : t('Automatic'));
   let loading = $state(false);
 
   // Referenzbild (Nutzer 29.11.2026): eigenes Foto als Vorlage für Bestand/Straßenraum oder für die Stimmung. Wird im Browser
@@ -1371,8 +1409,8 @@
       </div>
     {/if}
   {/if}
-  <div class="style-pick" role="radiogroup" aria-label={t('Style')}>
-    <span class="label">{t('Style')}</span>
+  <div class="sect style-pick" role="radiogroup" aria-label={t('Style')}>
+    <span class="sect-title">{t('Style')}</span>
     <div class="style-grid">
       {#each RENDER_STYLE_LIST as st (st.id)}
         <button type="button" role="radio" aria-checked={style === st.id} class="style-tile" class:on={style === st.id} title={t(st.hint)} onclick={() => (style = st.id)}>
@@ -1408,300 +1446,299 @@
       <p class="design-note">{t('The room is built from the floor plan with its walls, windows and furniture; the view out of the windows comes from the 3D model.')}</p>
     </div>
   {/if}
-  {#if !modelStyle && !ws.interior}
-    {#if !allDesigned}
-      <Select
-        size="small"
-        label={perBuilding || designedCount ? t('Facade material (other buildings)') : t('Facade material')}
-        stretch
-        bind:value={facadeMaterial}
-        options={FACADE_OPTIONS.map(([value, label]) => ({ value, label: t(label) }))}
-      />
-    {/if}
-    {#if designedCount}
-      <p class="design-note">{allDesigned ? t('The materials come from the facade design of the buildings.') : t('{n} building(s) use the material of their facade design.', { n: designedCount })}</p>
-      <!-- Materialgrenzen (Nutzer 02.12.2026): Linien statt Farbflächen, damit keine Kartenfarbe ins Bild gerät -->
-      <div class="choice">
-      <span class="label">{t('Material boundaries')}</span>
-      <SegmentedControl
-        value={materialMap}
-        label={t('Material boundaries')}
-        stretch
-        options={[
-          { value: 'outline', label: t('As lines') },
-          { value: 'off', label: t('Text only') }
-        ]}
-        onchange={(v) => (materialMap = v as 'outline' | 'off')}
-      />
-      </div>
-      <p class="design-note">
-        {materialMap === 'outline' ? t('The model gets the material boundaries as black lines, without colours. Keeps materials in place.') : t('The model only gets the material names. Boundaries may shift.')}
-      </p>
-    {/if}
-    {#if renderBuildings.length - designedCount > 1}
-      <Checkbox checked={perBuilding} disabled={ws.readOnly} onchange={(v: boolean) => setPerBuilding(v)} label={t('Material per building')} />
-      {#if perBuilding}
-        <div class="per-building">
-          {#each renderBuildings.filter((x) => !designMat(x)) as b (b.id)}
-            <Select
-              size="small"
-              label={objectLabel(b)}
-              stretch
-              value={matOf(b.id)}
-              disabled={ws.readOnly}
-              onchange={(v: string) => setBuildingFacade(b.id, v)}
-              options={FACADE_OPTIONS.map(([value, label]) => ({ value, label: t(label) }))}
-            />
-          {/each}
-        </div>
-      {/if}
-    {/if}
-  {/if}
-  <div class="reference">
-    <span class="label">{t('Reference images')} <span class="optional">{t('optional, up to {n}', { n: MAX_REFERENCES })}</span></span>
-    <input bind:this={referenceInput} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onchange={pickReference} />
-    {#each references as r (r.id)}
-      <div class="ref-item">
-        <div class="ref-card">
-          <img src={r.src} alt={t('Reference image')} />
-          <span class="ref-name" title={r.name}>{r.name}</span>
-          <IconButton icon="trash" label={t('Remove reference image')} variant="ghost" onclick={() => removeReference(r.id)} />
-        </div>
-        <SegmentedControl
-          value={r.purpose}
-          label={t('Use the reference for')}
-          stretch
-          options={[
-            { value: 'surroundings', label: t('Surroundings') },
-            { value: 'mood', label: t('Mood and style') }
-          ]}
-          onchange={(v) => setPurpose(r.id, v as 'surroundings' | 'mood')}
-        />
-      </div>
-    {/each}
-    {#if references.length}
-      <p class="design-note">{t('Surroundings guide the character of the existing buildings and the street; mood guides light, colours and atmosphere.')}</p>
-    {/if}
-    {#if references.length < MAX_REFERENCES}
-      <Button icon="upload" size="small" stretch disabled={ws.readOnly} onclick={() => referenceInput?.click()}>{references.length ? t('Add another reference image') : t('Upload reference images')}</Button>
-    {/if}
-  </div>
-  {#if walking && !ws.interior && materialStyle}
-    <Checkbox checked={streetFurnitureOn} onchange={(v: boolean) => (streetFurnitureOn = v)} label={t('Add street furniture')} />
-    <p class="design-note">{t('Lamps, benches, bicycle stands and planters on the pavements near you; movable in the result like the trees.')}</p>
-  {/if}
   {#if layersPossible && !ws.interior}
-    <Checkbox checked={layered} onchange={(v: boolean) => (layered = v)} label={t('Render surroundings anew in HD')} />
-    <p class="design-note">
-      {layered
-        ? t('Surroundings and new buildings are rendered as separate layers: the surroundings are drawn anew from the 3D model{google}, then the buildings are set in. Two images; the surroundings are reused for the same view.', { google: ws.showGoogle3d && envSource === 'photo' ? t(', with Google 3D only as a reference') : '' })
-        : t('Surroundings and buildings in one image, as before.')}
-    </p>
-    {#if layered && ws.showGoogle3d}
-      <div class="choice">
-        <span class="label">{t('Surroundings from')}</span>
+    <!-- Umgebung als Bildkarten (Nutzer 17.12.: Panel zu textlastig) – Erklärung im Tooltip statt im Fließtext -->
+    <div class="sect">
+      <span class="sect-title">{t('Surroundings')}</span>
+      <div class="env-grid" role="radiogroup" aria-label={t('Surroundings')} style="--n: {envModes.length}">
+        {#each envModes as m (m.id)}
+          <button type="button" role="radio" aria-checked={envMode === m.id} class="env-card" class:on={envMode === m.id} onclick={() => setEnvMode(m.id)} use:tooltip={{ text: t(m.name), description: t(m.hint), placement: 'top' }}>
+            <Icon name={m.icon} size={18} />
+            <span class="env-name">{t(m.name)}</span>
+            <span class="env-sub">{t(m.sub)}</span>
+          </button>
+        {/each}
+      </div>
+    </div>
+  {/if}
+  <div class="groups">
+  {#if !modelStyle && !ws.interior}
+    <Disclosure id="render-facade" icon="facade" title={t('Facade')} summary={facadeSummary}>
+      <div class="group-body">
+        {#if !allDesigned}
+          <Select
+            size="small"
+            label={perBuilding || designedCount ? t('Facade material (other buildings)') : t('Facade material')}
+            stretch
+            bind:value={facadeMaterial}
+            options={FACADE_OPTIONS.map(([value, label]) => ({ value, label: t(label) }))}
+          />
+        {/if}
+        {#if designedCount}
+          <p class="design-note">{allDesigned ? t('The materials come from the facade design of the buildings.') : t('{n} building(s) use the material of their facade design.', { n: designedCount })}</p>
+          <!-- Materialgrenzen (Nutzer 02.12.2026): Linien statt Farbflächen, damit keine Kartenfarbe ins Bild gerät -->
+          <div class="choice">
+          <span class="label">{t('Material boundaries')} <span use:tooltip={{ text: t('Material boundaries'), description: materialMap === 'outline' ? t('The model gets the material boundaries as black lines, without colours. Keeps materials in place.') : t('The model only gets the material names. Boundaries may shift.') }}><Icon name="info" size={13} /></span></span>
+          <SegmentedControl
+            value={materialMap}
+            label={t('Material boundaries')}
+            stretch
+            options={[
+              { value: 'outline', label: t('As lines') },
+              { value: 'off', label: t('Text only') }
+            ]}
+            onchange={(v) => (materialMap = v as 'outline' | 'off')}
+          />
+          </div>
+        {/if}
+        {#if renderBuildings.length - designedCount > 1}
+          <Checkbox checked={perBuilding} disabled={ws.readOnly} onchange={(v: boolean) => setPerBuilding(v)} label={t('Material per building')} />
+          {#if perBuilding}
+            <div class="per-building">
+              {#each renderBuildings.filter((x) => !designMat(x)) as b (b.id)}
+                <Select
+                  size="small"
+                  label={objectLabel(b)}
+                  stretch
+                  value={matOf(b.id)}
+                  disabled={ws.readOnly}
+                  onchange={(v: string) => setBuildingFacade(b.id, v)}
+                  options={FACADE_OPTIONS.map(([value, label]) => ({ value, label: t(label) }))}
+                />
+              {/each}
+            </div>
+          {/if}
+        {/if}
+      </div>
+    </Disclosure>
+    <Disclosure id="render-light" icon="sun" title={t('Light and weather')} summary={lightSummary}>
+      <div class="group-body">
+        <Select
+          size="small"
+          label={t('Time of day')}
+          stretch
+          bind:value={light}
+          options={[
+            ['auto', 'From the sun position'],
+            ['morning', 'Morning'],
+            ['noon', 'Midday'],
+            ['afternoon', 'Afternoon'],
+            ['evening', 'Golden hour'],
+            ['dusk', 'Blue hour'],
+            ['night', 'Night']
+          ].map(([value, label]) => ({ value, label: t(label) }))}
+        />
+        <Select
+          size="small"
+          label={t('Season')}
+          stretch
+          bind:value={season}
+          options={[
+            ['auto', 'From the sun date'],
+            ['spring', 'Spring'],
+            ['summer', 'Summer'],
+            ['autumn', 'Autumn'],
+            ['winter', 'Winter']
+          ].map(([value, label]) => ({ value, label: t(label) }))}
+        />
+        <Select
+          size="small"
+          label={t('Weather')}
+          stretch
+          bind:value={weather}
+          options={[
+            ['clear', 'Clear'],
+            ['partlyCloudy', 'Partly cloudy'],
+            ['overcast', 'Overcast'],
+            ['rain', 'Rain'],
+            ['snow', 'Snow'],
+            ['fog', 'Fog']
+          ].map(([value, label]) => ({ value, label: t(label) }))}
+        />
+        <Select
+          size="small"
+          label={t('Light mood')}
+          stretch
+          bind:value={mood}
+          options={[
+            ['natural', 'Natural'],
+            ['warm', 'Warm and inviting'],
+            ['crisp', 'Bright and crisp'],
+            ['soft', 'Soft and calm'],
+            ['dramatic', 'Dramatic'],
+            ['hazy', 'Hazy and atmospheric']
+          ].map(([value, label]) => ({ value, label: t(label) }))}
+        />
+      </div>
+    </Disclosure>
+    <Disclosure id="render-details" icon="tree" title={t('Open space and details')} summary={detailSummary}>
+      <div class="group-body">
+        <div class="group-body flush">
+          <Select
+            size="small"
+            label={t('Roof')}
+            stretch
+            bind:value={roof}
+            options={[
+              ['auto', 'Automatic'],
+              ['gravel', 'Gravel'],
+              ['green', 'Green roof'],
+              ['solar', 'Solar panels'],
+              ['clayTile', 'Clay tiles'],
+              ['standingSeam', 'Standing-seam metal']
+            ].map(([value, label]) => ({ value, label: t(label) }))}
+          />
+          <Select
+            size="small"
+            label={t('Window frames')}
+            stretch
+            bind:value={windowFrames}
+            options={[
+              ['auto', 'Automatic'],
+              ['anthracite', 'Anthracite'],
+              ['white', 'White'],
+              ['timber', 'Timber'],
+              ['aluminium', 'Aluminium']
+            ].map(([value, label]) => ({ value, label: t(label) }))}
+          />
+          <Select
+            size="small"
+            label={t('Ground floor')}
+            stretch
+            bind:value={groundFloor}
+            options={[
+              ['auto', 'From the building uses'],
+              ['shops', 'Shops and cafés'],
+              ['residential', 'Apartments with front gardens'],
+              ['office', 'Offices']
+            ].map(([value, label]) => ({ value, label: t(label) }))}
+          />
+          <Select
+            size="small"
+            label={t('People and cars')}
+            stretch
+            bind:value={crowd}
+            options={[
+              ['none', 'No people or cars'],
+              ['few', 'A few'],
+              ['lively', 'Lively']
+            ].map(([value, label]) => ({ value, label: t(label) }))}
+          />
+          <Select
+            size="small"
+            label={t('Planting')}
+            stretch
+            bind:value={vegetation}
+            options={[
+              ['auto', 'Automatic'],
+              ['streetTrees', 'Trees'],
+              ['meadow', 'Wild meadow'],
+              ['lawn', 'Lawn and shrubs'],
+              ['none', 'No added planting']
+            ].map(([value, label]) => ({ value, label: t(label) }))}
+          />
+          {#if style !== 'lineAndWash'}
+          <Select
+            size="small"
+            label={t('Paths and squares')}
+            stretch
+            bind:value={paving}
+            options={[
+              ['auto', 'Automatic'],
+              ['concretePavers', 'Concrete pavers'],
+              ['naturalStone', 'Natural stone'],
+              ['asphalt', 'Asphalt'],
+              ['gravel', 'Gravel surface']
+            ].map(([value, label]) => ({ value, label: t(label) }))}
+          />
+          <Select
+            size="small"
+            label={t('Facade greening')}
+            stretch
+            bind:value={greening}
+            options={[
+              ['none', 'No greening'],
+              ['climbers', 'Climbing plants'],
+              ['balconyPlants', 'Balcony planting']
+            ].map(([value, label]) => ({ value, label: t(label) }))}
+          />
+          {/if}
+          {#if !ws.showGoogle3d}
+          <Select
+            size="small"
+            label={t('Surroundings')}
+            stretch
+            bind:value={background}
+            options={[
+              ['auto', 'From the 3D context'],
+              ['urban', 'City quarter'],
+              ['suburban', 'Suburb'],
+              ['rural', 'Countryside'],
+              ['studio', 'Plain backdrop']
+            ].map(([value, label]) => ({ value, label: t(label) }))}
+          />
+          {/if}
+        </div>
+        {#if walking && materialStyle}
+          <Checkbox checked={streetFurnitureOn} onchange={(v: boolean) => (streetFurnitureOn = v)} label={t('Add street furniture')} />
+        {/if}
+        <div class="choice">
+        <span class="label">{t('Faithfulness to the model')} <span use:tooltip={{ text: t('Faithfulness to the model'), description: adherence === 'strict' ? t('Only surfaces, light and planting change.') : adherence === 'creative' ? t('Small facade details and richer planting may be added; volumes and openings stay.') : t('Refines the model without inventing new elements.') }}><Icon name="info" size={13} /></span></span>
         <SegmentedControl
-          value={envSource}
-          label={t('Surroundings from')}
+          value={adherence}
+          label={t('Faithfulness to the model')}
           stretch
           options={[
-            { value: 'photo', label: t('Photographic') },
-            { value: 'scan', label: t('Close to the scan') }
+            { value: 'strict', label: t('Strict') },
+            { value: 'balanced', label: t('Balanced') },
+            { value: 'creative', label: t('Creative') }
           ]}
-          onchange={(v) => (envSource = v as 'photo' | 'scan')}
+          onchange={(v) => (adherence = v)}
         />
+        </div>
       </div>
-      <p class="design-note">
-        {envSource === 'photo'
-          ? t('Drawn from the 3D model and the ground map: sharp and photographic; tracks, roads and trees stay where they are, Google 3D gives colours and character.')
-          : t('Drawn over the Google 3D scan: the existing buildings stay recognisable, but trees and surfaces can look like the scan.')}
-      </p>
-    {/if}
+    </Disclosure>
   {/if}
-  <button class="collapsible" aria-expanded={advanced} onclick={() => (advanced = !advanced)}>{t('More settings')} <Icon name={advanced ? 'chevron-down' : 'chevron-right'} size={14} /></button>
-  {#if advanced}
-    {#if !modelStyle}
-      <Select
-        size="small"
-        label={t('Roof')}
-        stretch
-        bind:value={roof}
-        options={[
-          ['auto', 'Automatic'],
-          ['gravel', 'Gravel'],
-          ['green', 'Green roof'],
-          ['solar', 'Solar panels'],
-          ['clayTile', 'Clay tiles'],
-          ['standingSeam', 'Standing-seam metal']
-        ].map(([value, label]) => ({ value, label: t(label) }))}
-      />
-      <Select
-        size="small"
-        label={t('Window frames')}
-        stretch
-        bind:value={windowFrames}
-        options={[
-          ['auto', 'Automatic'],
-          ['anthracite', 'Anthracite'],
-          ['white', 'White'],
-          ['timber', 'Timber'],
-          ['aluminium', 'Aluminium']
-        ].map(([value, label]) => ({ value, label: t(label) }))}
-      />
-      <Select
-        size="small"
-        label={t('Ground floor')}
-        stretch
-        bind:value={groundFloor}
-        options={[
-          ['auto', 'From the building uses'],
-          ['shops', 'Shops and cafés'],
-          ['residential', 'Apartments with front gardens'],
-          ['office', 'Offices']
-        ].map(([value, label]) => ({ value, label: t(label) }))}
-      />
-      {#if !ws.showGoogle3d}
-        <Select
-          size="small"
-          label={t('Surroundings')}
-          stretch
-          bind:value={background}
-          options={[
-            ['auto', 'From the 3D context'],
-            ['urban', 'City quarter'],
-            ['suburban', 'Suburb'],
-            ['rural', 'Countryside'],
-            ['studio', 'Plain backdrop']
-          ].map(([value, label]) => ({ value, label: t(label) }))}
-        />
-      {/if}
-      <Select
-        size="small"
-        label={t('Planting')}
-        stretch
-        bind:value={vegetation}
-        options={[
-          ['auto', 'Automatic'],
-          ['streetTrees', 'Trees'],
-          ['meadow', 'Wild meadow'],
-          ['lawn', 'Lawn and shrubs'],
-          ['none', 'No added planting']
-        ].map(([value, label]) => ({ value, label: t(label) }))}
-      />
-      <Select
-        size="small"
-        label={t('Time of day')}
-        stretch
-        bind:value={light}
-        options={[
-          ['auto', 'From the sun position'],
-          ['morning', 'Morning'],
-          ['noon', 'Midday'],
-          ['afternoon', 'Afternoon'],
-          ['evening', 'Golden hour'],
-          ['dusk', 'Blue hour'],
-          ['night', 'Night']
-        ].map(([value, label]) => ({ value, label: t(label) }))}
-      />
-      <Select
-        size="small"
-        label={t('Season')}
-        stretch
-        bind:value={season}
-        options={[
-          ['auto', 'From the sun date'],
-          ['spring', 'Spring'],
-          ['summer', 'Summer'],
-          ['autumn', 'Autumn'],
-          ['winter', 'Winter']
-        ].map(([value, label]) => ({ value, label: t(label) }))}
-      />
-      <Select
-        size="small"
-        label={t('Light mood')}
-        stretch
-        bind:value={mood}
-        options={[
-          ['natural', 'Natural'],
-          ['warm', 'Warm and inviting'],
-          ['crisp', 'Bright and crisp'],
-          ['soft', 'Soft and calm'],
-          ['dramatic', 'Dramatic'],
-          ['hazy', 'Hazy and atmospheric']
-        ].map(([value, label]) => ({ value, label: t(label) }))}
-      />
-      <Select
-        size="small"
-        label={t('Weather')}
-        stretch
-        bind:value={weather}
-        options={[
-          ['clear', 'Clear'],
-          ['partlyCloudy', 'Partly cloudy'],
-          ['overcast', 'Overcast'],
-          ['rain', 'Rain'],
-          ['snow', 'Snow'],
-          ['fog', 'Fog']
-        ].map(([value, label]) => ({ value, label: t(label) }))}
-      />
-      <Select
-        size="small"
-        label={t('People and cars')}
-        stretch
-        bind:value={crowd}
-        options={[
-          ['none', 'No people or cars'],
-          ['few', 'A few'],
-          ['lively', 'Lively']
-        ].map(([value, label]) => ({ value, label: t(label) }))}
-      />
-      {#if style !== 'lineAndWash'}
-        <Select
-          size="small"
-          label={t('Paths and squares')}
-          stretch
-          bind:value={paving}
-          options={[
-            ['auto', 'Automatic'],
-            ['concretePavers', 'Concrete pavers'],
-            ['naturalStone', 'Natural stone'],
-            ['asphalt', 'Asphalt'],
-            ['gravel', 'Gravel surface']
-          ].map(([value, label]) => ({ value, label: t(label) }))}
-        />
-        <Select
-          size="small"
-          label={t('Facade greening')}
-          stretch
-          bind:value={greening}
-          options={[
-            ['none', 'No greening'],
-            ['climbers', 'Climbing plants'],
-            ['balconyPlants', 'Balcony planting']
-          ].map(([value, label]) => ({ value, label: t(label) }))}
-        />
-      {/if}
-      <div class="choice">
-      <span class="label">{t('Faithfulness to the model')}</span>
-      <SegmentedControl
-        value={adherence}
-        label={t('Faithfulness to the model')}
-        stretch
-        options={[
-          { value: 'strict', label: t('Strict') },
-          { value: 'balanced', label: t('Balanced') },
-          { value: 'creative', label: t('Creative') }
-        ]}
-        onchange={(v) => (adherence = v)}
-      />
+    <Disclosure id="render-refs" icon="image" title={t('Reference images')} summary={references.length ? t('{n} image(s)', { n: references.length }) : t('None added')}>
+      <div class="group-body">
+      <div class="reference">
+        <span class="label">{t('Reference images')} <span class="optional">{t('optional, up to {n}', { n: MAX_REFERENCES })}</span></span>
+        <input bind:this={referenceInput} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onchange={pickReference} />
+        {#each references as r (r.id)}
+          <div class="ref-item">
+            <div class="ref-card">
+              <img src={r.src} alt={t('Reference image')} />
+              <span class="ref-name" title={r.name}>{r.name}</span>
+              <IconButton icon="trash" label={t('Remove reference image')} variant="ghost" onclick={() => removeReference(r.id)} />
+            </div>
+            <SegmentedControl
+              value={r.purpose}
+              label={t('Use the reference for')}
+              stretch
+              options={[
+                { value: 'surroundings', label: t('Surroundings') },
+                { value: 'mood', label: t('Mood and style') }
+              ]}
+              onchange={(v) => setPurpose(r.id, v as 'surroundings' | 'mood')}
+            />
+          </div>
+        {/each}
+        {#if references.length}
+          <p class="design-note">{t('Surroundings guide the character of the existing buildings and the street; mood guides light, colours and atmosphere.')}</p>
+        {/if}
+        {#if references.length < MAX_REFERENCES}
+          <Button icon="upload" size="small" stretch disabled={ws.readOnly} onclick={() => referenceInput?.click()}>{references.length ? t('Add another reference image') : t('Upload reference images')}</Button>
+        {/if}
       </div>
-      <p class="design-note">
-        {adherence === 'strict' ? t('Only surfaces, light and planting change.') : adherence === 'creative' ? t('Small facade details and richer planting may be added; volumes and openings stay.') : t('Refines the model without inventing new elements.')}
-      </p>
-    {/if}
-    <label class="label" for="render-notes">{t('Notes')} <span use:tooltip={{ text: t('Notes'), description: t('Describe details you want to see in the render (max. 300 characters).') }}><Icon name="info" size={13} /></span></label>
-    <textarea id="render-notes" class="control" rows="3" maxlength="300" placeholder={t('Corten cladding on the tower, a market with stalls on the square…')} bind:value={notes}></textarea>
-  {/if}
+      </div>
+    </Disclosure>
+    <Disclosure id="render-notes" icon="pencil" title={t('Notes')} summary={notes.trim() ? notes.trim() : t('None added')}>
+      <div class="group-body">
+        <label class="label" for="render-notes">{t('Notes')} <span use:tooltip={{ text: t('Notes'), description: t('Describe details you want to see in the render (max. 300 characters).') }}><Icon name="info" size={13} /></span></label>
+        <textarea id="render-notes" class="control" rows="3" maxlength="300" placeholder={t('Corten cladding on the tower, a market with stalls on the square…')} bind:value={notes}></textarea>
+      </div>
+    </Disclosure>
+  </div>
   {#if $quota.data}
     <!-- Modellwahl entfällt (Dok. 74 §12): gerendert wird mit Premium -->
     <Select
@@ -2187,23 +2224,7 @@
   .form {
     display: flex;
     flex-direction: column;
-    gap: 12px;
-  }
-  .collapsible {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    font-size: var(--fs-ui);
-    color: var(--tinte);
-    font-weight: var(--p-gewicht-betont);
-    border-radius: var(--r-marke);
-  }
-  .collapsible :global(svg) {
-    color: var(--tinte-2);
-  }
-  .collapsible:focus-visible {
-    outline: 2px solid var(--fokus);
-    outline-offset: 2px;
+    gap: 16px;
   }
   textarea {
     resize: vertical;
@@ -2515,8 +2536,6 @@
     justify-content: flex-end;
     gap: 8px;
   }
-  .style-pick { display: flex; flex-direction: column; gap: 6px; }
-  .style-pick .label { font-size: var(--p-schrift-12); color: var(--tinte-2); }
   .style-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
   .style-tile { display: flex; flex-direction: column; gap: 3px; padding: 0; border: 0; background: none; cursor: pointer; text-align: left; color: inherit; font: inherit; min-width: 0; }
   .style-tile .style-thumb { display: block; aspect-ratio: 4 / 3; border-radius: var(--r-kasten); overflow: hidden; background: var(--p-farbe-vertieft); outline: 1px solid var(--linie); outline-offset: -1px; }
@@ -2526,4 +2545,23 @@
   .style-tile.on .style-thumb { outline: 2px solid var(--p-farbe-zustand); outline-offset: -2px; }
   .style-tile.on span { color: var(--tinte); font-weight: var(--p-gewicht-betont); }
   .style-tile:focus-visible { outline: 2px solid var(--fokus); outline-offset: 2px; border-radius: var(--r-kasten); }
+  /* Gliederung (Nutzer 17.12.): wenige sichtbare Abschnitte, Rest in Gruppen mit Kurzfassung */
+  .sect { display: flex; flex-direction: column; gap: 8px; }
+  .sect-title { font-size: var(--p-schrift-13); font-weight: var(--p-gewicht-betont); color: var(--tinte); letter-spacing: -0.005em; }
+  .env-grid { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: 6px; }
+  .env-card {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0;
+    padding: 10px 10px 9px; border-radius: var(--r-kasten); text-align: left; font: inherit; cursor: pointer;
+    color: var(--tinte-2); background: var(--flaeche); border: 1px solid var(--linie);
+    transition: border-color var(--p-dauer-bedien, 120ms) ease-out, background-color var(--p-dauer-bedien, 120ms) ease-out;
+  }
+  .env-card :global(svg) { margin-bottom: 4px; }
+  .env-name { font-size: var(--p-schrift-12); font-weight: var(--p-gewicht-betont); color: var(--tinte); line-height: 1.2; overflow-wrap: anywhere; hyphens: auto; }
+  .env-sub { font-size: 11px; line-height: 1.2; color: var(--tinte-2); overflow-wrap: anywhere; hyphens: auto; }
+  @media (hover: hover) and (pointer: fine) { .env-card:hover { border-color: var(--tinte-2); } }
+  .env-card.on { border-color: var(--p-farbe-zustand); box-shadow: inset 0 0 0 1px var(--p-farbe-zustand); color: var(--p-farbe-zustand); }
+  .env-card:focus-visible { outline: 2px solid var(--fokus); outline-offset: 2px; }
+  .groups { display: flex; flex-direction: column; border-bottom: 1px solid var(--linie-2); }
+  .group-body { display: flex; flex-direction: column; gap: 10px; padding: 0 2px 14px; }
+  .group-body.flush { padding: 0; }
 </style>

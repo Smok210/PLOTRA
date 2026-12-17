@@ -5757,5 +5757,15 @@ const dict: Record<string, string> = {
   "Drawn over the Google 3D scan: the existing buildings stay recognisable, but trees and surfaces can look like the scan.": "Over de Google 3D-scan getekend: bestaande gebouwen blijven herkenbaar, maar bomen en oppervlakken kunnen op de scan lijken.",
   "Preview: site and surroundings": "Voorbeeld: kavel en omgeving",
   "Preview: 400 m around the site": "Voorbeeld: 400 m rond de kavel",
+  "Quick": "Snel",
+  "One image": "Eén beeld",
+  "Drawn anew": "Opnieuw getekend",
+  "Like Google 3D": "Zoals Google 3D",
+  "Light and weather": "Licht en weer",
+  "Open space and details": "Buitenruimte en details",
+  "{n} image(s)": "{n} {n:beeld|beelden}",
+  "Per building": "Per gebouw",
+  "{n} changed": "{n} gewijzigd",
+  "None added": "Geen",
 };
 export default dict;
