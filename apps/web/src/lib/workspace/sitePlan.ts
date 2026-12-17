@@ -477,6 +477,8 @@ export interface SitePlanSvgOptions {
   setbacks?: { pts: Point2[]; kind: 'free' | 'existing' | 'conflict' | 'street' }[];
   /** Straßen vor dem Grundstück mit Begrenzungslinie und Namen (Vorgabe an) */
   streets?: boolean;
+  /** Umgebung (Bestand, Kataster, Straßen, Bestandsbäume) blass, z. B. unter den Abstandsflächen (Nutzer 18.12.2026) */
+  faintContext?: boolean;
 }
 
 /** Farben der Abstandsflächen im Plan (gleich SETBACK_STYLE der Szene) */
@@ -544,7 +546,7 @@ export function sitePlanSVG(m: SitePlanModel, o: SitePlanSvgOptions = {}): strin
     // Bestandsbäume: Krone als Kreis mit Stammpunkt (Planzeichen Baum, Bestand)
     out.push(`<g id="context-trees" fill="${C.tree}" fill-opacity="0.55" stroke="${C.treeLine}" stroke-width="${n2(u * 0.08)}">`);
     for (const tr of m.contextTrees) out.push(`<circle cx="${n2(tr.p.x)}" cy="${n2(Y(tr.p.y))}" r="${n2(tr.r)}"/>`);
-    out.push(`</g><g fill="${C.treeLine}">`);
+    out.push(`</g><g id="context-tree-stems" fill="${C.treeLine}">`);
     for (const tr of m.contextTrees) out.push(`<circle cx="${n2(tr.p.x)}" cy="${n2(Y(tr.p.y))}" r="${n2(Math.max(0.25, u * 0.12))}"/>`);
     out.push('</g>');
   }
@@ -709,5 +711,9 @@ export function sitePlanSVG(m: SitePlanModel, o: SitePlanSvgOptions = {}): strin
     );
   }
   out.push('</svg>');
-  return out.join('');
+  let svg = out.join('');
+  if (o.faintContext)
+    for (const id of ['road-parcels', 'roads', 'road', 'context', 'parcels', 'context-trees', 'context-tree-stems', 'parcel-labels', 'street-names'])
+      svg = svg.replace(`<g id="${id}" `, `<g id="${id}" opacity="0.4" `);
+  return svg;
 }

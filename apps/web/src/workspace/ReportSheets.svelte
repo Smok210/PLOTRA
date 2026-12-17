@@ -58,7 +58,6 @@
   import { openSpaceArea } from '@plotra/engine/siteFigures';
   import BplanReportBody from './BplanReportBody.svelte';
   import FacadeElevationBody from './FacadeElevationBody.svelte';
-  import HighRiseBody from './HighRiseBody.svelte';
   import SunStudyBody from './SunStudyBody.svelte';
   import SolarReportBody from './SolarReportBody.svelte';
   import { solarFor, solarLand, solarSettingsOf, solarSettingsStore, solarUseOf } from '../lib/workspace/solarSettings';
@@ -80,9 +79,6 @@
   import { facadeContextOf } from '../lib/workspace/facadeContext';
   import { guardLawOf } from '../lib/workspace/guardLaw';
   import { daylightLawOf } from '../lib/workspace/daylightLaw';
-  import { highRiseBuilding, highRiseHeadline, highRiseLawOf, strictestTier, type HighRiseBuilding } from '../lib/workspace/highRiseLaw';
-  import { highRisePlanSummary, withFacadeRows } from '../lib/workspace/highRiseChecks';
-  import { highRiseFacadeCheck } from '../lib/workspace/highRiseFacade';
   import BplanReportExtra from './BplanReportExtra.svelte';
   import { roman } from '../lib/workspace/bplanForm';
   import { bplan } from '../lib/workspace/bplan.svelte';
@@ -227,7 +223,7 @@
   const sbSum = $derived(ws.setbacks ? setbackSummary(ws.setbacks) : null);
   const sbHead = $derived(setbackHeadline(sbSum, ws.setbacksLoading));
   /** Planrahmen des Blatts (px): 860 × 700 */
-  const sbSvg = $derived(model.empty ? '' : sitePlanSVG(model, { aspect: 860 / 700, title: t('Setback areas'), setbacks: setbackPlanAreas(ws.setbacks) }));
+  const sbSvg = $derived(model.empty ? '' : sitePlanSVG(model, { aspect: 860 / 700, title: t('Setback areas'), setbacks: setbackPlanAreas(ws.setbacks), faintContext: true }));
   // Bericht offen, Prüfung fehlt (z. B. direkt aus Grundstück geöffnet): einmal anstoßen
   $effect(() => {
     if (open && !ws.setbacks && !ws.setbacksLoading && Q.numberOfBuildings > 0) untrack(() => void ws.refreshSetbacks());
@@ -376,39 +372,6 @@
     return ov === 'MBO' ? null : (ov ?? detailedPlans.law?.land ?? null);
   });
   const facadeLaw = $derived(daylightLawOf(facadeLand));
-  /**
-   * Hochhaus (Dok. 77, Stufe 1): Gebäude, deren oberster Fußboden über 22 m liegt, mit Höhenstufe; das Blatt nennt die Anforderungen
-   * der Hochhausrichtlinie des Landes. Verfügbar nur, wenn es ein solches Gebäude gibt, dann aber vorausgewählt.
-   */
-  const highRiseLaw = $derived(highRiseLawOf(facadeLand));
-  const highRiseList = $derived.by<{ id: string; label: string; hr: HighRiseBuilding }[]>(() => {
-    if (!open) return [];
-    const out: { id: string; label: string; hr: HighRiseBuilding }[] = [];
-    for (const o of ws.objects) {
-      if (o.type !== 'building' || o.properties?.isVisible === false) continue;
-      const hr = highRiseBuilding(o as BuildingObject, highRiseLaw);
-      if (hr) out.push({ id: o.id, label: objectLabel(o as BuildingObject), hr });
-    }
-    return out.sort((a, c) => c.hr.level - a.hr.level);
-  });
-  /** Dok. 81 Phase B: Hochhausregeln aus den gewählten Grundrissen der Gebäude über der Grenze (null: noch kein Grundriss) */
-  const highRisePlan = $derived.by(() => {
-    if (!open || !highRiseList.length) return null;
-    const ids = new Set(highRiseList.map((x) => x.id));
-    // Höhenvergleich: nur das höchste Gebäude (dessen Regelgeschoss und Geschosszahl stehen auf dem Blatt)
-    const topId = highRiseList[0]!.id;
-    const all = ws.objects.filter((o) => o.type === 'building' && ids.has(o.id)).flatMap((o) => detailedPlans.selected(o as BuildingObject).map((s) => ({ id: o.id, v: s.variant })));
-    const sum = highRisePlanSummary(all.map((x) => x.v.hochhaus), all.filter((x) => x.id === topId).map((x) => x.v));
-    // Dok. 81 Phase E: Brüstung und nichtbrennbare Außenwand aus der gestalteten Fassade der Hochhäuser
-    const checks = facadeList.filter((fr) => ids.has(fr.building.id) && fr.withPlans).map((fr) => highRiseFacadeCheck(fr.rec, fr.design, highRiseLaw.cellParapet));
-    return sum ? withFacadeRows(sum, checks, highRiseLaw.cellParapet) : null;
-  });
-  const highRiseHead = $derived.by(() => {
-    const tier = strictestTier(highRiseList.map((x) => x.hr.tier));
-    if (!tier) return '';
-    const h = highRiseHeadline(tier, highRiseLaw);
-    return t(h.text, h.params);
-  });
   const facadeList = $derived.by<FacadeReportBuilding[]>(() => {
     if (!open) return [];
     const out: FacadeReportBuilding[] = [];
@@ -433,7 +396,7 @@
   // Standortsteckbrief (Mockup Dok. 59); der Steckbrief bleibt als abwählbare Seite erhalten und ist ohne Planblätter gewählt.
   type MapSheetKey = `map-${string}`;
   type SuitKey = 'suitability' | 'suit-location' | 'suit-risks' | 'suit-annex';
-  type SheetKey = 'cover' | 'site' | 'location' | MapSheetKey | SuitKey | 'areas' | 'setbacks' | 'view' | 'sun' | 'sun-maps' | 'plans' | `plans-${number}` | 'facade' | `facade-${string}` | 'highrise' | 'env' | 'density' | 'bplan' | 'solar';
+  type SheetKey = 'cover' | 'site' | 'location' | MapSheetKey | SuitKey | 'areas' | 'setbacks' | 'view' | 'sun' | 'sun-maps' | 'plans' | `plans-${number}` | 'facade' | `facade-${string}` | 'env' | 'density' | 'bplan' | 'solar';
   /** `parent`: Folgeblatt ohne eigenen Schalter (gewählt mit dem Blatt `parent`) */
   type SheetDef = { key: SheetKey; icon: string; title: string; available: boolean; map?: ReportSheet; parent?: SheetKey };
   const isMapKey = (k: SheetKey): k is MapSheetKey => k.startsWith('map-');
@@ -697,7 +660,6 @@
     // Fassade (Dok. 76 §12): ein Schalter für die Ansichten aller Gebäude und das Blatt „Fenster und Belichtung“
     ...facadeList.map((fr, i): SheetDef => ({ key: facadeKey(fr, i), icon: 'building', title: i ? `${t('Facade elevations')} · ${objectLabel(fr.building)}` : t('Facade elevations'), available: true, ...(i ? { parent: 'facade' as SheetKey } : {}) })),
     ...(facadeList.length ? [] : [{ key: 'facade', icon: 'building', title: t('Facade elevations'), available: false } as SheetDef]),
-    { key: 'highrise', icon: 'building', title: t('High-rise'), available: highRiseList.length > 0 },
     { key: 'env', icon: 'globe', title: t('Environment'), available: !!envBuilding },
     { key: 'density', icon: 'view-network', title: t('Density and open space'), available: A.siteArea !== undefined },
     // Entscheidungsvorlage, Blatt 1 (Dok. 75 §4.4): Festsetzungen bzw. Rahmen der Umgebung gegen den Entwurf
@@ -807,8 +769,6 @@
   /** Vorgabe der Vorlage für einen Schalter */
   function templateDefault(k: SheetKey): boolean {
     if (isMapKey(k)) return templateMapReport(tpl).some((s) => mapEntryKey(s) === k);
-    // Hochhaus: nur verfügbar, wenn ein Gebäude über der Grenze liegt – dann gehört das Blatt in jeden Bericht
-    if (k === 'highrise') return true;
     return templateIncludes(tpl, k);
   }
   /** Auswahl weicht von der Vorlage ab (nur verfügbare Schalter zählen) */
@@ -844,7 +804,6 @@
       const local = saved?.suitability;
       return !suitCanEdit && local !== undefined ? local : suitability.inReport;
     }
-    if (k === 'highrise' && typeof saved?.highrise !== 'boolean') return true;
     // Deckblatt: in jedem Bericht vorne, bis es abgewählt wird
     if (k === 'cover' && typeof saved?.cover !== 'boolean') return true;
     return chosenWithTemplate(saved, k, tpl);
@@ -1377,7 +1336,7 @@
             {:else}
             <!-- Blätter sind Papier: auch im dunklen Modus hell, ebenso im Druck (data-theme wandert mit der Kopie) -->
             <article class="page" data-theme="light" aria-label={pg.title}>
-              {#if isSuit(pg.key)}{@render suitHead(pg.key)}{:else if pg.key === 'density'}{@render statementHead(pg.key, t('Density and open space'), densHead)}{:else if pg.key === 'bplan'}{@render statementHead(pg.key, t('Decision paper'), bpHead)}{:else if pg.key === 'setbacks'}{@render statementHead(pg.key, t('Setback areas'), sbHead)}{:else if pg.key === 'highrise'}{@render statementHead(pg.key, t('High-rise'), highRiseHead)}{:else if pg.key === 'sun'}{@render statementHead(pg.key, t('Sun study'), studyHeadline(study?.rating ?? null, study?.figures ?? null))}{:else if pg.key === 'solar'}{@render statementHead(pg.key, t('Solar'), solarHead)}{:else if pg.key === 'sun-maps'}{@render pageHead(pg.key, `${t('Sun study')} · ${t('Sunlight hours and sky component')}`)}{:else if facadeOf(pg.key)}{@render pageHead(pg.key, `${t('Facade elevations')} · ${objectLabel(facadeOf(pg.key)!.building)}`)}{:else if planOf(pg.key)?.length === 1}{@render pageHead(pg.key, `${t('Floor plan')} · ${planOf(pg.key)![0]!.label}`)}{:else if pg.key === 'plans'}{@render pageHead(pg.key, t('Floor plans'))}{:else}{@render pageHead(pg.key, pg.title)}{/if}
+              {#if isSuit(pg.key)}{@render suitHead(pg.key)}{:else if pg.key === 'density'}{@render statementHead(pg.key, t('Density and open space'), densHead)}{:else if pg.key === 'bplan'}{@render statementHead(pg.key, t('Decision paper'), bpHead)}{:else if pg.key === 'setbacks'}{@render statementHead(pg.key, t('Setback areas'), sbHead)}{:else if pg.key === 'sun'}{@render statementHead(pg.key, t('Sun study'), studyHeadline(study?.rating ?? null, study?.figures ?? null))}{:else if pg.key === 'solar'}{@render statementHead(pg.key, t('Solar'), solarHead)}{:else if pg.key === 'sun-maps'}{@render pageHead(pg.key, `${t('Sun study')} · ${t('Sunlight hours and sky component')}`)}{:else if facadeOf(pg.key)}{@render pageHead(pg.key, `${t('Facade elevations')} · ${objectLabel(facadeOf(pg.key)!.building)}`)}{:else if planOf(pg.key)?.length === 1}{@render pageHead(pg.key, `${t('Floor plan')} · ${planOf(pg.key)![0]!.label}`)}{:else if pg.key === 'plans'}{@render pageHead(pg.key, t('Floor plans'))}{:else}{@render pageHead(pg.key, pg.title)}{/if}
 
               {#if pg.key === 'site'}
                 <div class="p-body site">
@@ -1987,8 +1946,6 @@
                 <SunStudyBody part={pg.key === 'sun' ? 'shadows' : 'maps'} {study} progress={studyProgress} failed={studyFailed} settings={$studySettings} onsettings={(s) => studySettings.set(s)} onrerun={() => void makeStudy()} />
               {:else if pg.key === 'solar' && solarCalc}
                 <SolarReportBody result={solarCalc.result} law={solarCalc.law} econ={solarEcon} monthly={solarMonthly} approx={solarState.approx} shadeLoss={solarShadeLoss} labelOf={solarLabel} land={solarLand()} />
-              {:else if pg.key === 'highrise'}
-                <HighRiseBody list={highRiseList} law={highRiseLaw} plan={highRisePlan} />
               {:else if pg.key === 'env' && envBuilding}
                 <!-- Umwelt (Nutzer 17.12.2026: zu kompliziert): zwei Pläne mit Farbsaum statt Tabelle, Kennzahlen, Gefahren knapp -->
                 <div class="p-body env" data-testid="report-environment">

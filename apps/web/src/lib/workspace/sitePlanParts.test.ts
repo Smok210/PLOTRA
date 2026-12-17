@@ -111,3 +111,15 @@ describe('Lageplan mit Umgebung (Nutzer 17.12.2026)', () => {
     expect(svg).toMatch(/<text[^>]*>84\d\/\d<\/text>/);
   });
 });
+
+describe('Abstandsflächen: Umgebung blass (Nutzer 18.12.2026)', () => {
+  it('Bestand, Kataster und Straßen mit verringerter Deckkraft', () => {
+    const parcels = [{ polygons: [[[{ x: -80, y: -80 }, { x: -60, y: -80 }, { x: -60, y: -60 }]]], label: '1', road: true }];
+    const m = sitePlanModel(fx.objects as never, { parcels, trees: [{ position: { x: -70, y: -70 }, crownDiameter: 6 }] });
+    const faint = sitePlanSVG(m, { faintContext: true });
+    expect(faint).toContain('<g id="road-parcels" opacity="0.4"');
+    expect(faint).toContain('<g id="context-trees" opacity="0.4"');
+    expect(faint).not.toContain('<g id="building" opacity');
+    expect(sitePlanSVG(m)).not.toContain('opacity="0.4"');
+  });
+});
