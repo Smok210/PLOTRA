@@ -728,6 +728,7 @@ function props(p: Partial<MeshProperties> & { type: MeshType; buildingId: string
     ...(p.dark ? { dark: true } : {}),
     ...(p.coreAnnex ? { coreAnnex: true } : {}),
     ...(p.cornerCommon ? { cornerCommon: true } : {}),
+    ...(p.cornerKnot ? { cornerKnot: true } : {}),
   };
 }
 
@@ -2738,11 +2739,14 @@ function restructureOffice(
   c: { base: { buildingId: string; blockIndex: number; numberOfFloors: number }; floors: number; zOff: number; H: number; input: PlanBlockInput; cfg: BlockPlanConfig },
 ): void {
   const { base, floors, zOff, H, input, cfg } = c;
-  const prism = (mesh: Mesh, q: readonly V[], z0: number, z1: number) => {
-    const b0 = mesh.positions.length / 3;
-    for (const z of [z0, z1]) for (const p of q) mesh.positions.push(round(p.x), round(p.y), round(z));
-    const q4 = (a: number, b: number, cc: number, d: number) => mesh.indices.push(b0 + a, b0 + b, b0 + cc, b0 + a, b0 + cc, b0 + d);
-    q4(3, 2, 1, 0); q4(4, 5, 6, 7); q4(0, 1, 5, 4); q4(1, 2, 6, 5); q4(2, 3, 7, 6); q4(3, 0, 4, 7);
+  const prism = (mesh: Mesh, q0: readonly V[], z0: number, z1: number) => {
+    // Vielecke (Fünfeck am Knick) als Fächer aus Vierecken: die Leser (boxQuads) erwarten Quader mit vier Ecken
+    for (const q of fanQuads(q0)) {
+      const b0 = mesh.positions.length / 3;
+      for (const z of [z0, z1]) for (const p of q) mesh.positions.push(round(p.x), round(p.y), round(z));
+      const q4 = (a: number, b: number, cc: number, d: number) => mesh.indices.push(b0 + a, b0 + b, b0 + cc, b0 + a, b0 + cc, b0 + d);
+      q4(3, 2, 1, 0); q4(4, 5, 6, 7); q4(0, 1, 5, 4); q4(1, 2, 6, 5); q4(2, 3, 7, 6); q4(3, 0, 4, 7);
+    }
   };
   const officeFloors = new Set<number>();
   for (let i = meshDatas.length - 1; i >= 0; i--) {
@@ -2770,6 +2774,7 @@ function restructureOffice(
           ...(u.noCore ? { noCore: true } : {}),
           ...(z.corner ? { officeCorner: true } : {}),
           ...(z.common ? { cornerCommon: true } : {}),
+          ...(z.knot ? { cornerKnot: true } : {}),
         }),
         mesh,
       });
@@ -2811,11 +2816,14 @@ function restructureLodging(
   c: { base: { buildingId: string; blockIndex: number; numberOfFloors: number }; floors: number; zOff: number; H: number; input: PlanBlockInput; cfg: BlockPlanConfig; w: number; t: number },
 ): void {
   const { base, floors, zOff, H, input, cfg, w, t } = c;
-  const prism = (mesh: Mesh, q: readonly V[], z0: number, z1: number) => {
-    const b0 = mesh.positions.length / 3;
-    for (const z of [z0, z1]) for (const p of q) mesh.positions.push(round(p.x), round(p.y), round(z));
-    const q4 = (a: number, b: number, cc: number, d: number) => mesh.indices.push(b0 + a, b0 + b, b0 + cc, b0 + a, b0 + cc, b0 + d);
-    q4(3, 2, 1, 0); q4(4, 5, 6, 7); q4(0, 1, 5, 4); q4(1, 2, 6, 5); q4(2, 3, 7, 6); q4(3, 0, 4, 7);
+  const prism = (mesh: Mesh, q0: readonly V[], z0: number, z1: number) => {
+    // Vielecke (Fünfeck am Knick) als Fächer aus Vierecken: die Leser (boxQuads) erwarten Quader mit vier Ecken
+    for (const q of fanQuads(q0)) {
+      const b0 = mesh.positions.length / 3;
+      for (const z of [z0, z1]) for (const p of q) mesh.positions.push(round(p.x), round(p.y), round(z));
+      const q4 = (a: number, b: number, cc: number, d: number) => mesh.indices.push(b0 + a, b0 + b, b0 + cc, b0 + a, b0 + cc, b0 + d);
+      q4(3, 2, 1, 0); q4(4, 5, 6, 7); q4(0, 1, 5, 4); q4(1, 2, 6, 5); q4(2, 3, 7, 6); q4(3, 0, 4, 7);
+    }
   };
   const F = S.frames;
   const off: number[] = [];
@@ -4507,4 +4515,16 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     ...(corner?.noiseBlind ? { noiseBlind: corner.noiseBlind } : {}),
     ...(teilung ? { teilung } : {}),
   };
+}
+
+/** Vieleck → Vierecke (Fächer ab der ersten Ecke; Dreiecke mit verdoppelter Kantenmitte): konvexe Vielecke ohne Überlappung */
+function fanQuads(q: readonly V[]): V[][] {
+  if (q.length === 4) return [[...q]];
+  const tri = (a: V, b: V, c: V): V[] => [a, b, { x: (b.x + c.x) / 2, y: (b.y + c.y) / 2 }, c];
+  if (q.length === 3) return [tri(q[0]!, q[1]!, q[2]!)];
+  const out: V[][] = [];
+  let k = 1;
+  while (k + 2 < q.length) { out.push([q[0]!, q[k]!, q[k + 1]!, q[k + 2]!]); k += 2; }
+  if (k + 1 < q.length) out.push(tri(q[0]!, q[k]!, q[k + 1]!));
+  return out;
 }

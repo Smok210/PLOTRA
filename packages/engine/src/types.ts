@@ -147,6 +147,8 @@ export interface MeshProperties {
   coreAnnex?: boolean;
   /** Gemeinschaftsraum in der spitzen Gebäudeecke (Nutzer 17.12.2026) */
   cornerCommon?: boolean;
+  /** Nebenraum am Knick zwischen Eckkern und zweitem Schenkel (Fünfeck aus mehreren Quadern, ein Raum) */
+  cornerKnot?: boolean;
   grossFloorArea: number;
   grossInternalArea: number;
   netInternalArea: number;

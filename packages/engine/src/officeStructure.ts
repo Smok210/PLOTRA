@@ -40,6 +40,8 @@ export interface StructureZone {
   corner?: boolean;
   /** Gemeinschaftsraum in der spitzen Außenecke (Nutzer 17.12.2026: „Gemeinschaftsraum“) */
   common?: boolean;
+  /** Nebenraum am Knick (Fünfeck) */
+  knot?: boolean;
   /** Fläche innerhalb der Außenwände (m²) */
   area: number;
 }
@@ -135,6 +137,9 @@ function clipHalf(r: readonly V[], a: number, b: number, c: number): V[] {
 
 const sub = (a: V, b: V): V => ({ x: a.x - b.x, y: a.y - b.y });
 const len = (a: V): number => Math.hypot(a.x, a.y);
+const add = (a: V, b: V): V => ({ x: a.x + b.x, y: a.y + b.y });
+const mul = (a: V, s: number): V => ({ x: a.x * s, y: a.y * s });
+const unit = (a: V): V => { const l = Math.hypot(a.x, a.y) || 1; return { x: a.x / l, y: a.y / l }; };
 
 export function ringArea(r: readonly V[]): number {
   let s = 0;
@@ -195,39 +200,17 @@ export function officeStructure(inp: StructureInput): OfficeStructure | null {
     const pent = Math.abs(f) < (89.5 * Math.PI) / 180;
     if (!pent && !thr[j]) return null;
     const yin = (sgn(j) * w) / 2, yc = yci(j);
-    const xr = Math.min(XI(j, yc, yc), XI(j, yin, yc));
-    const vx = XI(j, yin, yin);
-    if (pent) {
-      const xl = Math.min(xr - inp.bay, vx);
-      if (xl < 4) return null;
-      // Höhe, in der die Zimmerwand (rechtwinklig zu Schenkel j durch die Ecke) die rechte Kernkante schneidet
-      const yq = yin - sgn(j) * (xr - vx) / Math.tan(Math.abs(f));
-      if (Math.abs(yq - yc) < 2.4) return null;
-      const P0 = (x: number, y: number) => ({ x: segs[j - 1]!.o.x + segs[j - 1]!.e.x * x + segs[j - 1]!.n.x * y, y: segs[j - 1]!.o.y + segs[j - 1]!.e.y * x + segs[j - 1]!.n.y * y });
-      const raw = [P0(xl, yq), P0(xr, yq), P0(vx, yin), P0(xl, yin)].filter((p, r, a) => Math.hypot(p.x - a[(r + 1) % a.length]!.x, p.y - a[(r + 1) % a.length]!.y) > 1e-3);
-      const annex = Math.abs(yq - yin) > 0.05 && raw.length >= 3 ? (raw.length === 3 ? quad4(raw) : raw) : undefined;
-      return { xl, xr, vx, y0: Math.min(yc, yq), y1: Math.max(yc, yq), yb0: Math.min(yc, yin), yb1: Math.max(yc, yin), ...(annex ? { annex } : {}), pent };
-    }
-    let xl = xr - inp.bay;
-    // schmaler Streifen zwischen einspringender Ecke und Kern: Kern bis an die Ecke verbreitern
-    if (xl > vx && xl - vx < 2) xl = vx;
-    // spitzer Knick: Kern von der einspringenden Ecke bis an den Flur des zweiten Schenkels (sonst bliebe links ein Streifen, den die
-    // Zimmerwand des zweiten Schenkels schräg schneidet)
-    if (Math.abs(f) > (90.5 * Math.PI) / 180 && xr - vx < 2.2 * inp.bay) xl = Math.min(xl, vx);
-    // der Schenkel davor braucht noch einen geraden Teil
-    if (xl < 4) return null;
-    // spitzer Knick (Drehung über 90°): das erste Zimmer des zweiten Schenkels beginnt an der Wand rechtwinklig zu ihm durch die
-    // einspringende Ecke V (wie unter 90°); der schmale Keil V–T–W zwischen Kern und dieser Wand kommt zum Kern (sonst Zimmer mit
-    // 70°-Ecke am Flur, Nutzer 17.12.2026)
-    if (Math.abs(f) > (90.5 * Math.PI) / 180) {
-      const P0 = (x: number, y: number) => ({ x: segs[j - 1]!.o.x + segs[j - 1]!.e.x * x + segs[j - 1]!.n.x * y, y: segs[j - 1]!.o.y + segs[j - 1]!.e.y * x + segs[j - 1]!.n.y * y });
-      const sj = segs[j]!, wallX = XJ(j, yin, yin);
-      const W = { x: sj.o.x + sj.e.x * wallX + sj.n.x * yc, y: sj.o.y + sj.e.y * wallX + sj.n.y * yc };
-      const raw = [P0(xr, yin), W, P0(vx, yin)].filter((p, r, a) => Math.hypot(p.x - a[(r + 1) % a.length]!.x, p.y - a[(r + 1) % a.length]!.y) > 1e-3);
-      const annex = raw.length === 3 && xl <= vx + 1e-6 ? quad4(raw) : undefined;
-      return { xl, xr, vx, y0: Math.min(yc, yin), y1: Math.max(yc, yin), yb0: Math.min(yc, yin), yb1: Math.max(yc, yin), ...(annex ? { annex } : {}), pent, ...(annex ? { wallX } : {}) };
-    }
-    return { xl, xr, vx, y0: Math.min(yc, yin), y1: Math.max(yc, yin), yb0: Math.min(yc, yin), yb1: Math.max(yc, yin), pent };
+    // Kern neben der Ecke (Nutzer 17.12.2026 nach den Referenzen Dudler/Kleihues: Kerne nie in den Knick): Rechteck im inneren Band des
+    // Schenkels vor dem Knick, rechte Kante rechtwinklig durch die einspringende Ecke V; das innere Band des zweiten Schenkels beginnt
+    // rechtwinklig an V (wallX); dazwischen bleibt der Flurplatz am Knick (an der Innenfassade belichtet)
+    void pent;
+    const vx = XI(j, yin, yin), xr = vx;
+    let xl = vx - inp.bay;
+    // sehr spitzer Knick am ersten Schenkel (150°: die Innenecke liegt kurz hinter dem Giebel): der Kern reicht bis an den Giebel statt
+    // eines schmalen Reststreifens; sonst braucht der Schenkel davor einen geraden Teil
+    if (xl < 4 && j === 1 && inp.startGable && vx >= inp.bay - 1e-6 && vx <= inp.bay + 4) xl = 0;
+    if (xl < 4 && xl !== 0) return null;
+    return { xl, xr, vx, y0: Math.min(yc, yin), y1: Math.max(yc, yin), yb0: Math.min(yc, yin), yb1: Math.max(yc, yin), pent: false, wallX: XJ(j, yin, yin) };
   });
   // Außenecke bei durchlaufendem Flur unter 90° (Nutzer 17.12.2026, Skizze 66°): die Zimmer beider Schenkel enden rechtwinklig – das letzte
   // Zimmer vor dem Knick an der Außenecke (mit Zwickel bis zur Wand rechtwinklig zur zweiten Fassade), die Zimmer danach an einer Wand
@@ -258,7 +241,7 @@ export function officeStructure(inp: StructureInput): OfficeStructure | null {
   // Anfang/Ende eines Bandes (an durchlaufenden Knicks je Band verschieden); inset: Fassadenseite um die Wandstärke eingerückt
   const endX = (i: number, y: number, b: StructureBand | null, inset = false): number => {
     const j = i + 1;
-    if (b && cc[j]?.pent && part(j, b) === 2) return cc[j]!.xl;
+    if (b && cc[j] && part(j, b) === 2) return cc[j]!.xl;
     if (b && j < m && outerFix(j) && outerWork(j, b)) return XI(j, (-sgn(j) * w) / 2, (-sgn(j) * w) / 2);
     if (b && j < m && outerAcute(j) && outerWork(j, b)) return tipX(j);
     if (!b || !thr[j]) return xe(i, y);
@@ -333,13 +316,20 @@ export function officeStructure(inp: StructureInput): OfficeStructure | null {
     for (let i = 0; i < m; i++) {
       // Knick ohne Eckkern (unter 45°): Kern mindestens 4 m (ein Zimmer) vom Knick weg – sonst bleibt zwischen Kern und Gehrung ein Keil
       const kgap = (j: number) => (j > 0 && j < m && !cc[j] ? 4 : 0);
-      const lo = rect[i]!.lo + (i === 0 && inp.startGable ? t : 0) + kgap(i) + B / 2;
+      // nach einem Eckkern (neben der Ecke im Schenkel davor): weitere Kerne mindestens zwei Achsen hinter dem Knickraum, nicht Kern an Kern
+      const ccGap = i > 0 && cc[i] ? 2 * B : 0;
       const hi = rect[i]!.hi - (i === m - 1 && inp.endGable ? t : 0) - kgap(i + 1) - B / 2;
+      const lo0 = rect[i]!.lo + (i === 0 && inp.startGable ? t : 0) + kgap(i) + B / 2;
+      // kurzer Schenkel (150°) oder Rest am Ende unter 3 m: ohne Abstand, sonst fehlte der Kern bzw. bliebe ein schmaler Streifen
+      const lo = lo0 + ccGap <= hi - 3 + 1e-6 || Math.abs(lo0 + ccGap - hi) < 1e-6 ? lo0 + ccGap : lo0;
       if (hi < lo - 1e-6) continue;
       // auf das Konstruktionsraster ab dem geraden Teil
       const base = rect[i]!.lo + (i === 0 && inp.startGable ? t : 0);
       let x = base + Math.round((s - off[i]! - base - B / 2) / B) * B + B / 2;
       x = Math.min(Math.max(x, lo), hi);
+      // kein Reststreifen unter 3 m zwischen Kern und Giebel bzw. geradem Ende (sonst eine 2-m-Zelle): Kern abrücken, Rest ≥ 3 m
+      if (hi - x > 1e-6 && hi - x < 3 && hi - 3 >= lo) x = hi - 3;
+      else if (x - lo > 1e-6 && x - lo < 3 && lo + 3 <= hi) x = lo + 3;
       if (cores.some((c) => c.seg === i && x > c.x0 - B / 2 - 1e-6 && x < c.x1 + B / 2 + 1e-6)) continue;
       const d = Math.abs(off[i]! + x - s);
       if (!best || d < best.d) best = { seg: i, x, d };
@@ -365,6 +355,10 @@ export function officeStructure(inp: StructureInput): OfficeStructure | null {
       // nie durch einen Kern: an seine nähere Kante (sonst zwei Flurtüren am Kern, eine davon vor dem Aufzug)
       const k = cores.find((q) => q.seg === i && c > q.x0 - 0.5 && c < q.x1 + 0.5);
       if (k) c = c - k.x0 < k.x1 - c ? k.x0 : k.x1;
+      // kein Streifen unter 3 m zwischen Grenze und geradem Ende (Eckkern neben der Ecke: sonst eine 2,30-m-Zelle vor dem Kern)
+      if (c < hi - 1e-6 && hi - c < 3 && i < m - 1) c = hi - 3;
+      if (c > lo + 1e-6 && c - lo < 3 && i > 0) c = lo + 3;
+      if (cores.some((q) => q.seg === i && c > q.x0 + 0.5 && c < q.x1 - 0.5)) continue;
       if (c > out[out.length - 1]! + 1) out.push(c);
     }
     out.push(xb);
@@ -373,7 +367,7 @@ export function officeStructure(inp: StructureInput): OfficeStructure | null {
   const units: StructureUnit[] = [];
   const zones: StructureZone[] = [];
   const coreQuads: StructureCore[] = [];
-  const kites: { quad: V[]; kind: OfficeZoneKind; seg: number; j: number; area: number; common?: boolean }[] = [];
+  const kites: { quad: V[]; kind: OfficeZoneKind; seg: number; j: number; area: number; common?: boolean; knot?: boolean }[] = [];
   const quad = (i: number, x0: number | null, x1: number | null, y0: number, y1: number, b: StructureBand | null = null): V[] => {
     const lo = (y: number) => (x0 === null ? startX(i, y, b) : x0);
     const hi = (y: number) => (x1 === null ? endX(i, y, b) : x1);
@@ -395,7 +389,7 @@ export function officeStructure(inp: StructureInput): OfficeStructure | null {
   // auch die Mittelzone (Dreibund): sonst trennte eine schräge Wand auf der Winkelhalbierenden die Mittelzonen beider Schenkel
   const kite = (j: number, b: StructureBand) => {
     if (j <= 0 || j >= m || thr[j] || !((outerBand(b) && b.kind === 'Work') || (!outerBand(b) && b.kind === 'Middle'))) return null;
-    if (cc[j]?.pent && part(j, b) === 2) return null;
+    if (cc[j] && part(j, b) === 2) return null;
     const d = Math.abs(yF(b) - yB(b));
     if (d * Math.abs(k[j]!) < inp.kiteMin) return null;
     const i = j - 1;
@@ -452,7 +446,7 @@ export function officeStructure(inp: StructureInput): OfficeStructure | null {
     }
   });
   for (let j = 1; j < m; j++) {
-    if (!thr[j] && !cc[j]?.pent) continue;
+    if (!thr[j] && !cc[j]) continue;
     const yin = (sgn(j) * w) / 2, yc = yci(j), i = j - 1;
     const I = (a: number, b: number) => P(i, XI(j, a, b), a);
     const ring = [I(yc, yin), I(yin, yin), I(yin, yc), I(yc, yc)];
@@ -484,20 +478,28 @@ export function officeStructure(inp: StructureInput): OfficeStructure | null {
       if (q.length === 3 && ringArea(q) > 0.3) kites.push({ quad: quad4(q), kind: 'Corridor', seg: i, j, area: ringArea(q) });
     }
     const c = cc[j];
-    if (c?.pent) {
-      // Fünfeckkern: übrig bleibt nur der Keil zwischen rechter Kernkante, Flur des zweiten Schenkels und dessen erster Zimmerwand – Flur
-      const d2 = segs[j]!.e, vw = P(i, c.vx, yin);
-      const wedge = clipHalf(clipHalf(ring, -e.x, -e.y, -ex(c.xr)), d2.x, d2.y, d2.x * vw.x + d2.y * vw.y);
-      if (wedge.length >= 3 && ringArea(wedge) > 0.3) kites.push({ quad: quad4(wedge), kind: 'Corridor', seg: i, j, area: ringArea(wedge) });
-      continue;
-    }
     if (c) {
-      // Eckkern im Feld; was links und rechts übrig bleibt (Keil), wird Nebenraum (Vorraum, Schacht, Lager)
-      const left = clipHalf(clipHalf(ring, e.x, e.y, ex(c.xl)), -e.x, -e.y, -ex(c.vx));
-      const right = clipHalf(ring, -e.x, -e.y, -ex(c.xr));
-      if (left.length >= 3 && ringArea(left) > 0.3) kites.push({ quad: quad4(left), kind: 'Middle', seg: i, j, area: ringArea(left) });
-      // Keil zwischen Kern und dem Flur des zweiten Schenkels: bis 25 m² Vorraum vor dem Kern (Teil des Flurs), größer ein Nebenraum
-      if (right.length >= 3 && ringArea(right) > 0.3) kites.push({ quad: quad4(right), kind: ringArea(right) <= 25 || Math.abs(phi[j]!) > (90.5 * Math.PI) / 180 ? 'Corridor' : 'Middle', seg: i, j, area: ringArea(right) });
+      // Flurplatz am Knick zwischen Kern (rechtwinklig durch V auf Schenkel i) und erster Wand des zweiten Schenkels (rechtwinklig durch V)
+      const V = P(i, c.vx, yin), K1 = P(i, c.vx, yc), G = I(yc, yc), K2 = P(j, c.wallX!, yc);
+      // gegen den Uhrzeigersinn (Fassadenprüfung der Zonen sieht nach rechts außen)
+      const ccwR = (r: V[]) => (r.reduce((acc, p, u) => acc + p.x * r[(u + 1) % r.length]!.y - r[(u + 1) % r.length]!.x * p.y, 0) < 0 ? [...r].reverse() : r);
+      const knot = ccwR([K1, G, K2, V].filter((p, r, a) => len(sub(p, a[(r + 1) % a.length]!)) > 1e-3));
+      if (knot.length < 3 || ringArea(knot) <= 0.3) continue;
+      // stumpfe Knicke bzw. bis 32 m²: Flurplatz vor dem Kern. Spitzer Knick: der Platz berührt die Fassade nur in V (dunkel) – Nebenraum
+      // (Lager, Etagenoffice, Technik) mit gekappter Flurecke: die 180°−φ-Ecke am Flurknie wird Flur, alle Raumecken ≥ 90°
+      const A0 = ringArea(knot), d1 = len(sub(K1, G)), d2 = len(sub(K2, G));
+      if (A0 <= 32 || Math.abs(phi[j]!) <= (90.5 * Math.PI) / 180) {
+        kites.push({ quad: quad4(knot), kind: 'Corridor', seg: i, j, area: A0 });
+        continue;
+      }
+      const sinG = Math.sin(Math.PI - Math.abs(phi[j]!));
+      // Kappung 2,40 m je Flurkante (Wendefläche am Flurknie), Kanten am Kern/an der Wand ≥ 1,5 m
+      void sinG;
+      const sc = Math.min(2.4, d1 - 1.5, d2 - 1.5);
+      const Ap = add(G, mul(unit(sub(K1, G)), sc)), Bp = add(G, mul(unit(sub(K2, G)), sc));
+      const room = ccwR([K1, Ap, Bp, K2, V]), wedge = ccwR([Ap, G, Bp]);
+      kites.push({ quad: room, kind: 'Middle', seg: i, j, area: ringArea(room), knot: true });
+      kites.push({ quad: quad4(wedge), kind: 'Corridor', seg: i, j, area: ringArea(wedge) });
       continue;
     }
     // innere Ecke: Nebenraum ohne Fassade (berührt die Fassade nur in der einspringenden Ecke). Über 30 m² zwei Räume (Nutzer 17.12.2026:
@@ -560,7 +562,7 @@ export function officeStructure(inp: StructureInput): OfficeStructure | null {
     const uB = zones.filter((z) => z.seg === q.seg + 1).reduce((a, z) => Math.min(a, z.unit), Infinity);
     const areaOf = (u: number) => zones.filter((z) => z.unit === u).reduce((a, z) => a + z.area, 0);
     const ui = Number.isFinite(uB) && areaOf(uB) < areaOf(uA) ? uB : uA;
-    zones.push({ quad: q.quad, kind: q.kind, seg: q.seg, unit: ui, axis: axisDeg(q.seg), corner: true, area: q.area, ...(q.common ? { common: true } : {}) });
+    zones.push({ quad: q.quad, kind: q.kind, seg: q.seg, unit: ui, axis: axisDeg(q.seg), corner: true, area: q.area, ...(q.common ? { common: true } : {}), ...(q.knot ? { knot: true } : {}) });
   }
   for (const c of cores) {
     // Kernbucht bis an die Fassade (Sichtrechteck wie coreVisRect)

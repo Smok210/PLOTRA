@@ -391,6 +391,8 @@ function planOnce(p: Program, buildings: readonly ProgramBuildingIn[], floorOf: 
       }
       // volle Tiefe nur, wenn sie die Fläche trifft (kleine Räume sonst in eine andere Zone)
       if (errFull > PROGRAM_AREA_TOL && !(f.D < 4.2 && full.ist < it.area)) return false;
+      // nie ein Schlauch unter 1,8 m über die volle Tiefe (Müllraum 1,5 × 5,7 m ohne Platz für ein Regal): dann eine andere Zone
+      if (full.w < 1.8 && f.D >= 4.2) return false;
       let u = slot(z, full.w);
       let w = full.w, ist = full.ist;
       if (u === null) {
@@ -577,7 +579,13 @@ function planOnce(p: Program, buildings: readonly ProgramBuildingIn[], floorOf: 
       const halls = new Set<string>();
       for (const it of [...inst].sort((a, b) => b.area - a.area)) if (it.area > zoneMax * 0.9 && tryHall(it)) halls.add(it.key);
       // große Räume (ab 40 m²) vor den übrigen in die am besten passende Zone, damit kleine Räume die langen Zonen nicht zerteilen
-      for (const it of [...inst].sort((a, b) => b.area - a.area)) if (!halls.has(it.key) && it.area >= 40 && (bestFit(it) || tryHall(it) || trySpan(it))) halls.add(it.key);
+      // muss-Partner (unter 40 m²) gleich nach ihrem großen Raum, bevor der nächste große Raum die Nachbarzonen belegt
+      for (const it of [...inst].sort((a, b) => b.area - a.area))
+        if (!halls.has(it.key) && it.area >= 40 && (bestFit(it) || tryHall(it) || trySpan(it))) {
+          halls.add(it.key);
+          for (const o of inst)
+            if (!halls.has(o.key) && o.area < 40 && o.nr === it.nr && (partners.get(o.room.id) ?? []).includes(it.room.id) && tryPartner(o)) halls.add(o.key);
+        }
       // muss-Partner der großen Räume gleich daneben (Wickelraum am Gruppenraum, Geräteraum an der Halle): im Skelettbau teilen Knoten
       // und Kerne die Zonen, später fände der Partner neben dem großen Raum keinen Platz mehr
       for (const it of inst)

@@ -33,6 +33,8 @@ export interface OfficeZoneIn {
   corner?: boolean;
   /** Gemeinschaftsraum in der spitzen Außenecke (Nutzer 17.12.2026) */
   common?: boolean;
+  /** Nebenraum am Knick, als Fünfeck auf mehrere Zonen verteilt: ein Raum */
+  knot?: boolean;
 }
 
 export type OfficeRoomKind = 'single' | 'double' | 'open' | 'meeting' | 'kitchen' | 'copy' | 'wc' | 'kombi' | 'corridor' | 'storage' | 'program' | 'reserve'
@@ -1407,7 +1409,10 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
       }
     // Einheiten ohne Tür am Vorraum: wie bisher an der Kernkante – nicht beim Hochhauskern (Sicherheitstreppenraum nur über den
     // Vorraum; die Kante träfe Schacht oder WC, Zentralkern K8: die Einheiten erreichen ihn über den Ringflur)
-    if (fit?.pattern !== 'hochhaus') for (const [u, x] of coreDoors(c, null)) if (!best.has(u)) best.set(u, x);
+    // nie in Schacht, Aufzug oder Wand des Musters (Eckkern neben der Ecke: der Flurplatz am Knick gehört zu einer anderen Einheit und
+    // liegt an der Schachtseite – die Einheit erreicht den Kern über den Flur)
+    const solidAt = (x: Cand) => { const inw = add(x.at, mul(sub(x.at, x.into), 0.3 / (len(sub(x.at, x.into)) || 1))); return !!fit?.items.some((it) => (it.kind === 'schacht' || it.kind === 'aufzug' || it.kind === 'wand' || it.kind === 'wc') && it.ring.length >= 3 && pointInRing(inw, it.ring)); };
+    if (fit?.pattern !== 'hochhaus') { const had = best.size; for (const [u, x] of coreDoors(c, null)) if (!best.has(u) && (had === 0 || !solidAt(x))) best.set(u, x); }
     for (const x of best.values()) doors.push({ at: x.at, dir: x.dir, width: CORE_DOOR, into: x.into, kind: 'treppenhaus' });
   }
 
@@ -1439,8 +1444,46 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     // Türen zwischen den vereinigten Räumen entfallen (beide Seiten im Raum)
     for (let k = doors.length - 1; k >= 0; k--) if (pointInRing(doors[k]!.into, host.ring) && pointInRing(add(doors[k]!.at, sub(doors[k]!.at, doors[k]!.into)), host.ring)) doors.splice(k, 1);
   }
+  // Nebenraum am Knick (Kern neben der Ecke, Nutzer 17.12.2026): alle Räume in den Zonen des Fünfecks zu einem Nebenraum (dunkel)
+  {
+    const knotZ = zonesIn.filter((z) => (z as { knot?: boolean }).knot);
+    const groups = new Map<number, V[][]>();
+    for (const z of knotZ) groups.set(z.unit, [...(groups.get(z.unit) ?? []), z.quad]);
+    for (const qs of groups.values()) {
+      const inZ = rooms.filter((r) => r.kind !== 'corridor' && qs.some((q) => pointInRing(centroid(r.ring), q)));
+      if (!inZ.length) continue;
+      // Raum = Vereinigung der Zonen selbst (die Räume der Teilung überlappten sich an der Fächerkante)
+      const ring = unionRing(qs);
+      if (!ring) continue;
+      const host = inZ.reduce((a, r) => (r.area > a.area ? r : a));
+      for (const r of inZ) if (r !== host) rooms.splice(rooms.indexOf(r), 1);
+      host.ring = dropCollinearRing(ring.map(rp));
+      host.area = Math.round(Math.abs(ring.reduce((acc, p, r) => acc + p.x * ring[(r + 1) % ring.length]!.y - ring[(r + 1) % ring.length]!.x * p.y, 0)) / 2 * 1e4) / 1e4;
+      host.kind = 'storage';
+      host.name = 'Nebenraum';
+      host.workplaces = 0;
+      for (let k = furniture.length - 1; k >= 0; k--) if (pointInRing(furniture[k]!.at, host.ring)) furniture.splice(k, 1);
+      // Türen im Inneren (zwischen den Teilräumen) entfallen; Türen auf dem Rand (zum Flur) bleiben
+      const edgeDist = (p: V) => Math.min(...host.ring.map((a, k) => { const b2 = host.ring[(k + 1) % host.ring.length]!, d = sub(b2, a), L2 = dot(d, d) || 1; const u = Math.max(0, Math.min(1, dot(sub(p, a), d) / L2)); return len(sub(add(a, mul(d, u)), p)); }));
+      for (let k = doors.length - 1; k >= 0; k--) if (pointInRing(doors[k]!.at, host.ring) && edgeDist(doors[k]!.at) > 0.2) doors.splice(k, 1);
+      if (!doors.some((d) => edgeDist(d.at) < 0.2 && rooms.some((r) => r.kind === 'corridor' && (pointInRing(d.into, r.ring) || pointInRing(add(d.at, sub(d.at, d.into)), r.ring))))) {
+        // Tür zum Flur: Mitte der längsten Kante, hinter der ein Flur liegt
+        let best: { at: V; dir: V; out: V; L: number } | null = null;
+        host.ring.forEach((a, k) => {
+          const b2 = host.ring[(k + 1) % host.ring.length]!, d = sub(b2, a), L = len(d);
+          if (L < 1.2) return;
+          const m = mul(add(a, b2), 0.5), nrm = { x: d.y / L, y: -d.x / L }, out = add(m, mul(nrm, 0.4));
+          if (!rooms.some((r) => r.kind === 'corridor' && pointInRing(out, r.ring))) return;
+          if (!best || L > best.L) best = { at: m, dir: mul(d, 1 / L), out, L };
+        });
+        const bb = best as { at: V; dir: V; out: V; L: number } | null;
+        if (bb) doors.push({ at: rp(bb.at), dir: bb.dir, width: 1.0, into: rp(add(bb.at, mul(sub(bb.at, bb.out), 1))), kind: 'innen' });
+      }
+    }
+  }
   for (const z of inset) {
     if (!z.corner || (z.kind !== 'Work' && z.kind !== 'Middle')) continue;
+    if ((z as { knot?: boolean }).knot || (zonesIn[(z as { src?: number }).src ?? -1] as { knot?: boolean } | undefined)?.knot) continue;
     if ((z as { common?: boolean }).common || (zonesIn[(z as { src?: number }).src ?? -1] as { common?: boolean } | undefined)?.common) continue;
     const zq = zonesIn[(z as { src?: number }).src ?? -1]?.quad ?? z.quad;
     for (let pass = 0, again = true; again && pass < 4; pass++) { again = false;
@@ -2061,7 +2104,7 @@ export function isHochhausMeshes(meshDatas: readonly MeshLike[]): boolean {
   const base = lvl.get(0) ?? Math.min(...lvl.values());
   return Math.max(...lvl.values()) - base > 22 + 1e-6;
 }
-export interface MeshLike { properties: { type: string; unitTypeName?: string; floorIndex: number; unitIndex?: number; blockIndex: number; officeForm?: string; officeAxis?: number; officeCorner?: boolean; cornerCommon?: boolean; useId?: string }; mesh: { positions: number[] } }
+export interface MeshLike { properties: { type: string; unitTypeName?: string; floorIndex: number; unitIndex?: number; blockIndex: number; officeForm?: string; officeAxis?: number; officeCorner?: boolean; cornerCommon?: boolean; cornerKnot?: boolean; useId?: string }; mesh: { positions: number[] } }
 
 /** Zonen und Kerne eines Bürogeschosses aus den Meshes des Gebäudes (Abschnitte `blocks`, sonst alle) */
 export function officeZonesOf(meshDatas: readonly MeshLike[], floor: number, blocks?: readonly number[]): { zones: OfficeZoneIn[]; cores: V[][]; columns: V[][]; sanitary: boolean[]; lifts: number[]; annex: V[][] } {
@@ -2075,7 +2118,7 @@ export function officeZonesOf(meshDatas: readonly MeshLike[], floor: number, blo
     const p = m.properties;
     if (blocks && !blocks.includes(p.blockIndex)) continue;
     if (p.type === 'room' && p.floorIndex === floor && (p.unitTypeName === 'Work' || p.unitTypeName === 'Middle' || p.unitTypeName === 'Corridor') && p.officeForm) {
-      for (const quad of boxQuads(m.mesh.positions)) zones.push({ quad, kind: p.unitTypeName, unit: p.blockIndex * 1000 + (p.unitIndex ?? 0), form: p.officeForm as OfficeForm, ...(p.officeAxis !== undefined ? { axis: p.officeAxis } : {}), ...(p.officeCorner ? { corner: true } : {}), ...(p.cornerCommon ? { common: true } : {}) });
+      for (const quad of boxQuads(m.mesh.positions)) zones.push({ quad, kind: p.unitTypeName, unit: p.blockIndex * 1000 + (p.unitIndex ?? 0), form: p.officeForm as OfficeForm, ...(p.officeAxis !== undefined ? { axis: p.officeAxis } : {}), ...(p.officeCorner ? { corner: true } : {}), ...(p.cornerCommon ? { common: true } : {}), ...(p.cornerKnot ? { knot: true } : {}) });
     } else if (p.type === 'staircase') {
       const qs0 = boxQuads(m.mesh.positions);
       // Eckkern (Nutzer 17.12.2026): zweiter Quader ist der Aufsatz bis an die einspringende Ecke – kein eigener Kern
@@ -3140,4 +3183,18 @@ function dropCollinearRing(r: V[]): V[] {
     q.splice(k, 1);
   }
   return q.length >= 3 ? q : r;
+}
+
+
+/** Vereinigung angrenzender Vierecke zu einem Ring (gegen den Uhrzeigersinn, ohne kollineare Punkte); null, wenn es nicht genau einer wird */
+function unionRing(qs: readonly V[][]): V[] | null {
+  try {
+    const PQ = (r: readonly V[]): [number, number][][] => [r.map((v) => [Math.round(v.x * 1e4) / 1e4, Math.round(v.y * 1e4) / 1e4] as [number, number])];
+    const u = polygonClipping.union(PQ(qs[0]!), ...qs.slice(1).map(PQ));
+    if (u.length !== 1 || u[0]!.length !== 1) return null;
+    const ring = u[0]![0]!.slice(0, -1).map(([x, y]) => ({ x, y }));
+    const clean = ring.filter((p, r) => { const a = ring[(r + ring.length - 1) % ring.length]!, c = ring[(r + 1) % ring.length]!; return Math.abs((p.x - a.x) * (c.y - p.y) - (p.y - a.y) * (c.x - p.x)) > 1e-4; });
+    const area = clean.reduce((acc, p, r) => acc + p.x * clean[(r + 1) % clean.length]!.y - clean[(r + 1) % clean.length]!.x * p.y, 0);
+    return area < 0 ? clean.reverse() : clean;
+  } catch { return null; }
 }
