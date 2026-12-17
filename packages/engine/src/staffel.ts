@@ -154,6 +154,14 @@ function rectIn(poly: V[], o: V, ex: V, ey: V): { u0: number; u1: number; v0: nu
 }
 
 const fieldArea = (f: TeilungField): number => f.rects.reduce((s, q) => s + polygonArea(q), 0);
+/** Wohnungstyp an der Staffelecke nach der Nettofläche; der flache Riegel neben dem Kern wird 2 Zi statt 1 Zi (Nutzerskizze 17.12.2026) */
+function cornerNetType(f: TeilungField): TeilungField['unitType'] {
+  const t0 = netType(fieldArea(f));
+  if (t0 === 'Studio' && fieldArea(f) >= STAFFEL_CORNER_2ZI_M2) return '1-bed';
+  // L-Wohnung mit Zimmer im Streifen vor dem Kern: ab STAFFEL_CORNER_4ZI_M2 vier Zimmer, sonst wird die Wohnküche übergroß
+  if (t0 === '2-bed' && f.rects.length > 1 && fieldArea(f) >= STAFFEL_CORNER_4ZI_M2) return '3-bed';
+  return t0;
+}
 
 /** weniger, größere Wohnungen: kleinstes Feld mit seinem kleinsten Nachbarn am selben Kern zusammenlegen */
 function mergeSmall(t: Teilung, n0: number, minFields = 2): Teilung {
@@ -246,6 +254,72 @@ function sharedLength(a: readonly V[], b: readonly V[]): number {
     if (onBoundary(mul(add(p, q), 0.5), b as V[], 0.05) && onBoundary(p, b as V[], 0.05) && onBoundary(q, b as V[], 0.05)) s += dist(p, q);
   });
   return s;
+}
+
+/** Feld an der Staffelecke ab dieser Fläche (m² Achsmaß) als 2 Zi statt 1 Zi (Nutzerskizze 17.12.2026: 2 Zi im 4 m tiefen Riegel) */
+const STAFFEL_CORNER_2ZI_M2 = 48;
+/** L-Feld an der Staffelecke ab dieser Fläche (m² Achsmaß) als 4 Zi statt 3 Zi (Neustadt 17.12.2026: 3 Zi mit 102 m² und 57 m² Wohnküche) */
+const STAFFEL_CORNER_4ZI_M2 = 92;
+/** Streifen zwischen Kern und Fassade bis zu dieser Tiefe (m) trägt keine eigene Wohnung – er wird an der Kernmitte geteilt */
+const CORE_STRIP_MAX_DEPTH = 4.5;
+
+/**
+ * Staffelecke (Nutzer 17.12.2026, Skizze): „Das schmale Stück zwischen Kern und Fassade werden Zimmer. Die Wohnungsgrenze verläuft
+ * daher irgendwo in der Mitte des Kerns.“ Ein Feld aus einer Kachel, höchstens CORE_STRIP_MAX_DEPTH tief, das mit einer Langseite am
+ * Kern liegt, wird quer zu seiner Länge durch die Kernmitte geteilt; jede Hälfte geht an die Wohnung, an die sie mit ihrer Stirn stößt.
+ * Fehlt einer Hälfte der Nachbar, bleibt das Feld (mergeSmall legt es wie bisher zusammen).
+ */
+export function splitCoreStrips(fields: TeilungField[], cores: readonly (readonly V[])[]): TeilungField[] {
+  let out = fields.map((f) => ({ ...f, rects: [...f.rects] }));
+  const touch = (h: V[], g: TeilungField) => sharedEdgeLength({ rects: [h] } as never, g);
+  for (const f0 of fields) {
+    for (const r of f0.rects) {
+      if (r.length !== 4) continue;
+      const e0 = sub(r[1]!, r[0]!), e1 = sub(r[2]!, r[1]!);
+      const l0 = Math.hypot(e0.x, e0.y), l1 = Math.hypot(e1.x, e1.y);
+      const depth = Math.min(l0, l1), len = Math.max(l0, l1);
+      if (depth > CORE_STRIP_MAX_DEPTH || len < 2 * depth) continue;
+      const d = mul(l0 >= l1 ? e0 : e1, 1 / len);
+      const n = { x: -d.y, y: d.x };
+      const iv = (ps: readonly V[], ax: V) => [Math.min(...ps.map((p) => dot(p, ax))), Math.max(...ps.map((p) => dot(p, ax)))] as const;
+      // Kern an der Langseite: längs mindestens 2 m gemeinsam, quer höchstens eine Wand Abstand (die Felder enden vor der Kernwand)
+      const core = cores.find((c) => {
+        const [a0, a1] = iv(r, d), [b0, b1] = iv(c, d), [m0, m1] = iv(r, n), [k0, k1] = iv(c, n);
+        return Math.min(a1, b1) - Math.max(a0, b0) >= 2 && Math.max(k0 - m1, m0 - k1) <= 0.4 && Math.max(k0 - m1, m0 - k1) >= -0.05;
+      });
+      if (!core) continue;
+      const c = mul(core.reduce((s, p) => add(s, p), { x: 0, y: 0 }), 1 / core.length);
+      // die Kernmitte muss im Streifen liegen (sonst endet der Streifen am Kern und gehört ganz zu einer Wohnung)
+      const ts = r.map((p) => dot(sub(p, c), d));
+      if (Math.min(...ts) > -1 || Math.max(...ts) < 1) continue;
+      const half = (sign: 1 | -1): V[] => {
+        const h: V[] = [];
+        for (let i = 0; i < r.length; i++) {
+          const p = r[i]!, q = r[(i + 1) % r.length]!;
+          const sp = sign * dot(sub(p, c), d), sq = sign * dot(sub(q, c), d);
+          if (sp >= -1e-9) h.push(p);
+          if ((sp > 1e-9 && sq < -1e-9) || (sp < -1e-9 && sq > 1e-9)) h.push(add(p, mul(sub(q, p), sp / (sp - sq))));
+        }
+        return h.map((p) => ({ x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000 }));
+      };
+      const parts = [half(1), half(-1)];
+      if (parts.some((h) => h.length < 4 || polygonArea(h) < 4)) continue;
+      const f = out.find((g) => g.id === f0.id)!;
+      const rest: TeilungField = { ...f, rects: f.rects.filter((q) => q !== r) };
+      // je Hälfte: bei der eigenen Wohnung, wenn sie an deren übrige Kacheln stößt, sonst an die Wohnung an ihrer Stirn
+      const owner = parts.map((h) => {
+        if (rest.rects.length && touch(h, rest) >= 1.5) return f;
+        return out.filter((g) => g !== f && touch(h, g) >= 1.5).sort((x, y) => touch(h, y) - touch(h, x))[0];
+      });
+      if (!owner[0] || !owner[1] || owner[0] === owner[1]) continue;
+      out = out.map((g) => {
+        const add2 = parts.filter((_, k) => owner[k] === g);
+        if (g === f) return { ...g, rects: [...rest.rects, ...add2] };
+        return add2.length ? { ...g, rects: [...g.rects, ...add2] } : g;
+      });
+    }
+  }
+  return out.filter((g) => g.rects.length);
 }
 
 /**
@@ -808,8 +882,11 @@ export function staffelBlocks(b: Pick<Building, 'footprint' | 'detailing' | 'pro
         for (const k of ['alt', 'axisGrid', 'noise', 'sun', 'user'] as const) delete (c as unknown as Record<string, unknown>)[k];
         return c;
       };
+      // Staffelecke: der flache Streifen zwischen Kern und Fassade geht halb an jede Nachbarwohnung (Zimmer, Nutzer 17.12.2026)
+      if (cl.length > 2) vt.fields = splitCoreStrips(vt.fields, pt.cores.map((k) => k.rect));
       const gross = strip(vt);
-      const net = strip({ ...vt, fields: vt.fields.map((f) => ({ ...f, unitType: netType(fieldArea(f)), nominalAreaM2: fieldArea(f) * NET_SHARE })) });
+      // Staffelecke (Nutzerskizze 17.12.2026): der flache Riegel neben dem Kern ist eine 2-Zi-Wohnung (Wohnküche | Bad | Schlafen), kein 1 Zi
+      const net = strip({ ...vt, fields: vt.fields.map((f) => ({ ...f, unitType: cl.length > 2 ? cornerNetType(f) : netType(fieldArea(f)), nominalAreaM2: fieldArea(f) * NET_SHARE })) });
       const same = gross.fields.every((f, k) => f.unitType === net.fields[k]!.unitType);
       // zuerst nach der Nettofläche (trifft an Ecken häufiger; Achsmaß-Typen kosteten an der schiefen Ecke 13 s ohne Ergebnis)
       const [first, second] = [net, gross];
@@ -824,9 +901,11 @@ export function staffelBlocks(b: Pick<Building, 'footprint' | 'detailing' | 'pro
       const space = fieldSpace(merged, [pd.bi, ...cov].map((j) => outlines[j]!));
       const fields = src.flatMap((tt, k) => tt.fields.map((f) => clipFieldPoly(k ? { ...f, id: `${f.id}-s${cov[k - 1]}` } : f, space, cl[0]!, ex, ey))).filter((f): f is TeilungField => !!f);
       if (fields.length) {
+        // Ecke: der flache Streifen zwischen Kern und Fassade geht halb an jede Nachbarwohnung (Zimmer, Nutzer 17.12.2026)
+        const split = cl.length > 2 ? splitCoreStrips(fields, pt.cores.map((k) => k.rect)) : fields;
         // Ecke: nicht unter drei Felder (sonst U um den Eckkern), Typ nach der Nettofläche
-        const a0 = mergeSmall({ ...coresOnly(pt), fields }, fields.length, cl.length > 2 ? 3 : 2);
-        const a: Teilung = cl.length > 2 ? { ...a0, fields: a0.fields.map((f) => ({ ...f, unitType: netType(fieldArea(f)), nominalAreaM2: fieldArea(f) * NET_SHARE })) } : a0;
+        const a0 = mergeSmall({ ...coresOnly(pt), fields: split }, split.length, cl.length > 2 ? 3 : 2);
+        const a: Teilung = cl.length > 2 ? { ...a0, fields: a0.fields.map((f) => ({ ...f, unitType: cornerNetType(f), nominalAreaM2: fieldArea(f) * NET_SHARE })) } : a0;
         teilung = { ...a, alt: stageB };
       }
     }

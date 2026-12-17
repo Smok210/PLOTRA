@@ -15,6 +15,7 @@
  */
 import type { CostTerms, Mm, RoomType } from '@/model';
 import { HWR_TAG } from '@/model';
+import { ZIMMER_FREE_M2 } from '@/core';
 import type { UnitParams } from './params';
 import { NOISE_BEFORE_SHAFT, NOISE_QUIET_TERM } from '../noise';
 
@@ -57,8 +58,9 @@ export function designFlags(rooms: readonly DesignRoom[], params: UnitParams, zi
   }
   const sl = maxOf('SCHLAFEN');
   const zm = maxOf('ZIMMER');
-  if ((sl > 0 && zm > sl) || (sl > 0 && sl > NIGHT_TARGET_FACTOR * params.room('SCHLAFEN', zimmer).targetA)
-    || (zm > 0 && zm > NIGHT_TARGET_FACTOR * params.room('ZIMMER', zimmer).targetA)) out.add('hier');
+  const zFree = ZIMMER_FREE_M2 * 1e6;
+  if ((sl > 0 && zm > sl && zm > zFree) || (sl > 0 && sl > NIGHT_TARGET_FACTOR * params.room('SCHLAFEN', zimmer).targetA)
+    || (zm > 0 && zm > Math.max(zFree, NIGHT_TARGET_FACTOR * params.room('ZIMMER', zimmer).targetA))) out.add('hier');
   for (const r of rooms) {
     const wet = r.type === 'BAD' || r.type === 'WC' || r.tag === HWR_TAG;
     if (wet && r.dayFacade > 0) out.add('wetDay');
