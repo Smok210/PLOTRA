@@ -13,8 +13,9 @@ import type { LonLat, PoiCategory, PoiGroup, SiteSource } from './types.js';
 /**
  * Version des Plans; erhöhen, wenn sich Berechnung oder Format ändern (gespeicherte Pläne werden dann neu berechnet).
  * Revision 5 (Eignungsprofil Stufe 5): Zielkategorie Gastronomie (gastro, Thema Freizeit).
+ * Revision 6: Haltestellen aus dem Fahrplan (GTFS) statt OSM – Lage, Name, Linien; nur regulär bediente Halte.
  */
-export const SITE_MAP_REVISION = 5;
+export const SITE_MAP_REVISION = 6;
 
 /** Ausschnitt des Plans um das Grundstück (m) */
 export const SITE_MAP_RADIUS = 1600;
@@ -129,6 +130,8 @@ export interface MapPoi {
   air: number;
   /** Fläche in ha (Parks, Wald, Gewässer) */
   areaHa?: number;
+  /** Haltestellen aus dem Fahrplan: Linien des Verkehrsmittels dieser Haltestelle (natürlich sortiert) */
+  lines?: string[];
 }
 
 export interface Isochrone {
@@ -195,7 +198,8 @@ export interface Structure {
   nodes: StructNode[];
   transit: {
     lines: { kind: RailKind | 'bus'; pts: Flat; ref?: string }[];
-    stops: { id: string; at: [number, number]; kind: 'tram' | 'rail' | 'bus'; name?: string }[];
+    /** Haltestellen; `lines` aus dem Fahrplan (Revision 6), sonst fehlt es */
+    stops: { id: string; at: [number, number]; kind: 'tram' | 'rail' | 'bus'; name?: string; lines?: string[] }[];
     /**
      * Linienverläufe aus OSM-Route-Relationen lagen vor (Revision 4): true = Buslinien und Liniennummern sind vollständig, soweit
      * OSM sie kennt; false = die Plan-Datei hat keinen Linien-Import – es gibt nur Gleise (ohne Liniennummern) und keine

@@ -16,6 +16,7 @@
   import { toast } from '../../lib/stores/ui';
   import { formatNumber } from '../../lib/util/math';
   import { t } from '../../lib/i18n/index.svelte';
+  import { tooltip } from '../../lib/actions/tooltip';
 
   /**
    * „Steckbrief“ im Schritt „Standort“ (LocationDetails). Die Ansicht „Erreichbarkeit“ zeigt Ziele, Wege und Luftlinie
@@ -134,10 +135,7 @@
 
   {#if a}
     {#if !only}
-    <div class="meta">
-      <span>{t('As of {date}', { date: new Date(a.computedAt).toLocaleDateString() })}</span>
-      {#if st === 'running'}<span class="state"><Spinner size={12} /> {t('Updating…')}</span>{/if}
-    </div>
+    {#if st === 'running'}<p class="state"><Spinner size={12} /> {t('Updating…')}</p>{/if}
     {#if failedText}
       <p class="warn"><Icon name="alert" size={13} />{t('Not reachable right now: {parts}. Reload later.', { parts: failedText })}</p>
     {/if}
@@ -168,7 +166,7 @@
           </div>
         </form>
       {:else if lv?.unavailable && !lv.manual}
-        <p class="muted">{t('No open land value service for this state. Look up the value in the official portal and enter it here:')}</p>
+        <p class="muted">{t('No land value service for this state.')}</p>
         {@render lookLinks()}
         {#if canEdit}<Button size="small" icon="plus" onclick={startEdit}>{t('Enter land value')}</Button>{/if}
       {:else if lv?.current}
@@ -202,10 +200,8 @@
             </figcaption>
           </figure>
         {/if}
-        {#if lv.current.committee}<p class="muted">{lv.current.committee}</p>{/if}
         {#if lv.current.link}<a class="link" href={lv.current.link} target="_blank" rel="noopener noreferrer">{t('Conversion coefficients (WGFZ)')} <Icon name="external" size={11} /></a>{/if}
         {#if lv.manual}
-          <p class="muted">{[lv.manual.source, lv.manual.enteredBy].filter(Boolean).join(' · ')}</p>
           {#if lv.official}<p class="muted">{t('Officially queried: {value} €/m² ({date})', { value: formatNumber(lv.official.value, 0), date: lv.official.stand })}</p>{/if}
           {@render lookLinks()}
           {#if canEdit}
@@ -215,7 +211,7 @@
             </div>
           {/if}
         {:else if canEdit}
-          <button type="button" class="reach-link" onclick={startEdit}>{t('Enter a different value (e.g. from an appraisal)')} <span aria-hidden="true">›</span></button>
+          <button type="button" class="reach-link" onclick={startEdit}>{t('Change value')} <span aria-hidden="true">›</span></button>
         {/if}
       {:else if lv}
         <p class="muted">{t('No land value zone at the site.')}</p>
@@ -236,7 +232,7 @@
       <section class="sec" aria-labelledby="site-dem">
         <h3 id="site-dem" class="sec-title"><Icon name="users" size={14} />{t('Population & housing')}</h3>
         {#if zensusEmpty}
-          <p class="muted">{t('No census values here (uninhabited grid cell or values withheld for confidentiality).')}</p>
+          <p class="muted">{t('No census values here.')}</p>
         {:else}
           <table class="ztab">
             <thead><tr><th></th><th>{t('Cell 100 m')}</th><th>{t('Quarter 1 km')}</th></tr></thead>
@@ -255,9 +251,7 @@
       <section class="sec" aria-labelledby="site-pl">
         <h3 id="site-pl" class="sec-title"><Icon name="zone-site" size={14} />{t('Planning')}</h3>
         <div class="hint-box">
-          <span class="hint-p">{PARAGRAPH[pl.hint.paragraph]?.()}</span>
-          <span class="muted">{pl.hint.reason}</span>
-          <span class="disclaimer">{t('Only a hint – binding is the information of the municipality.')}</span>
+          <span class="hint-p" class:has-hint={!!pl.hint.reason} use:tooltip={{ text: PARAGRAPH[pl.hint.paragraph]?.() ?? '', description: pl.hint.reason || undefined }}>{PARAGRAPH[pl.hint.paragraph]?.()}</span>
         </div>
         {#if pl.hits.length}
           <ul class="hits">
@@ -325,12 +319,6 @@
     line-height: var(--p-zeile-klein);
     color: var(--ui-warn-text);
   }
-  .meta {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    justify-content: space-between;
-  }
   .sec {
     display: flex;
     flex-direction: column;
@@ -354,12 +342,13 @@
     flex-wrap: wrap;
   }
   .big-val {
-    font: var(--p-gewicht-betont) var(--p-schrift-20)/var(--p-zeile-titel) var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-24)/var(--p-zeile-titel) var(--font-family-sans);
+    white-space: nowrap;
     color: var(--tinte);
   }
   .kv {
     display: grid;
-    grid-template-columns: auto 1fr;
+    grid-template-columns: auto minmax(0, 1fr);
     gap: 2px 12px;
     margin: 0;
   }
@@ -455,8 +444,10 @@
     color: var(--tinte);
     font-weight: var(--p-gewicht-betont);
   }
-  .disclaimer {
-    color: var(--ui-text-3);
+  .has-hint {
+    text-decoration: underline dotted var(--fog);
+    text-underline-offset: 3px;
+    cursor: help;
   }
   .hits {
     list-style: none;

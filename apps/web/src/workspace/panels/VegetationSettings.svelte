@@ -3,6 +3,7 @@
   // Park / an der gewählten Baumreihe / am Einzelbaum.
   import Slider from '../../components/ui/Slider.svelte';
   import Button from '../../components/ui/Button.svelte';
+  import Row from '../../components/panel/Row.svelte';
   import type { ParkSettings, RowSettings, TreeSettings } from '../../lib/workspace/vegetation';
   import { formatNumber } from '../../lib/util/math';
   import { t } from '../../lib/i18n/index.svelte';
@@ -19,12 +20,11 @@
     {@const v = props.value}
     {@const set = props.onchange}
     <Slider label={t('Tree spacing')} unit="m" value={v.spacing} min={0} max={30} step={0.5} decimals={1} disabled={props.disabled} onchange={(x) => set({ spacing: x })} />
-    {#if v.spacing < 2}<p class="muted small">{t('Lawn without trees. Increase the spacing to plant trees.')}</p>{/if}
+    {#if v.spacing < 2}<p class="muted small">{t('No trees')}</p>{/if}
     <Slider label={t('Tree height')} unit="m" value={v.height} min={3} max={30} step={0.5} decimals={1} disabled={props.disabled} onchange={(x) => set({ height: x })} />
     <Slider label={t('Variation')} unit="%" value={Math.round(v.variation * 100)} min={0} max={50} step={5} decimals={0} disabled={props.disabled} onchange={(x) => set({ variation: x / 100 })} />
     <Slider label={t('Distance from edge')} unit="m" value={v.edge} min={0} max={10} step={0.5} decimals={1} disabled={props.disabled} onchange={(x) => set({ edge: x })} />
     <Button variant="secondary" size="small" icon="refresh" stretch disabled={props.disabled} onclick={() => set({ seed: (v.seed % 9999) + 1 })}>{t('Scatter again')}</Button>
-    <p class="muted small">{t('Trees keep clear of buildings, roads and parking and follow them when they move.')}</p>
   {:else if props.kind === 'row'}
     {@const v = props.value}
     {@const set = props.onchange}
@@ -37,7 +37,7 @@
     <Slider label={t('Crown diameter')} unit="m" value={v.crown} min={1.5} max={25} step={0.5} decimals={1} disabled={props.disabled} onchange={(x) => set({ crown: x })} />
   {/if}
   {#if props.count !== undefined && props.kind !== 'tree'}
-    <div class="kv"><span>{t('Trees')}</span><strong>{formatNumber(props.count, 0)}</strong></div>
+    <Row label={t('Trees')} value={formatNumber(props.count, 0)} />
   {/if}
 </div>
 
@@ -53,14 +53,5 @@
   .small {
     font-size: var(--ui-fs-1);
     margin: 0;
-  }
-  .kv {
-    display: flex;
-    justify-content: space-between;
-    font-size: var(--ui-fs-2, 13px);
-  }
-  .kv strong {
-    font-family: var(--font-mono, 'Geist Mono Variable', monospace);
-    font-weight: var(--p-gewicht-betont);
   }
 </style>

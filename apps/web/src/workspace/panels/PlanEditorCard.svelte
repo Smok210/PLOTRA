@@ -15,6 +15,7 @@
   import { describeChanges, renderOpText } from '../../lib/workspace/planOpLabels';
   import { changeCount, transferOps, withoutChange } from '../../lib/workspace/planEditor.svelte';
   import PlanDivisionNote from './PlanDivisionNote.svelte';
+  import { tooltip } from '../../lib/actions/tooltip';
 
   interface Props { building: BuildingObject; readOnly?: boolean }
   let { building, readOnly = false }: Props = $props();
@@ -29,8 +30,6 @@
     plan.setSheet(true);
     plan.editing = true;
   }
-  let help = $state(false);
-
   // Änderungsliste: je bearbeitetem Abschnitt die gespeicherten (zusammengefassten) Änderungen, jede einzeln zurücknehmbar; ein
   // gezeichneter Wandzug bzw. ein Rechteck (Gruppe) ist ein Eintrag und wird als Ganzes zurückgenommen
   let listOpen = $state(false);
@@ -65,7 +64,7 @@
 <div class="card">
   <div class="head">
     <Icon name="pencil" size={16} />
-    <span class="title">{t('Edit floor plan')}</span>
+    <span class="title" use:tooltip={{ text: t('Keyboard shortcuts'), description: t('Undo: Ctrl/Cmd+Z · Redo: Ctrl/Cmd+Shift+Z · Delete: Del · Rotate: R (click, move, click; snaps parallel to walls and furniture) · 90°: Shift+R · Deselect: Esc') }}>{t('Edit floor plan')}</span>
     {#if edited.length}<span class="tag">{t('Edited')}</span>{/if}
   </div>
   {#if edited.length}
@@ -98,21 +97,11 @@
   {/if}
   <PlanDivisionNote {building} {readOnly} />
   {#if readOnly}
-    <p class="state">{t('View only – you cannot edit this project.')}</p>
+    <p class="state">{t('View only')}</p>
   {:else if editable}
     <Button size="small" variant="primary" icon="pencil" onclick={open}>{edited.length ? t('Continue editing') : t('Edit floor plan')}</Button>
   {:else}
-    <p class="state">{t('Calculate the detailed floor plans first – then you can edit them.')}</p>
-  {/if}
-  <button type="button" class="more" aria-expanded={help} onclick={() => (help = !help)}>{t('How it works')}<Icon name={help ? 'chevron-up' : 'chevron-down'} size={12} /></button>
-  {#if help}
-    <ul class="help">
-      <li>{t('Drag furniture, doors, windows and walls: they snap to endpoints, midpoints, intersections, extensions, angles and the 62.5 mm grid. Switch snap modes in the bar at the bottom left; Shift: grid only, Alt: no snapping.')}</li>
-      <li>{t('Type a number while dragging or with something selected: Tab switches the field, Enter applies, Esc cancels. Arrow keys move by 62.5 mm, with Shift by 1 cm.')}</li>
-      <li>{t('Click a wall to type the clear depth of the rooms next to it; click a room to rename it or change its type.')}</li>
-      <li>{t('Undo: Ctrl/Cmd+Z · Redo: Ctrl/Cmd+Shift+Z · Delete: Del · Rotate: R (click, move, click; snaps parallel to walls and furniture) · 90°: Shift+R · Deselect: Esc')}</li>
-      <li>{t('Hints in the bar and orange outlines show conflicts – you decide, nothing is blocked.')}</li>
-    </ul>
+    <p class="state">{t('Calculate floor plans first')}</p>
   {/if}
 </div>
 
@@ -133,8 +122,13 @@
     gap: 8px;
   }
   .title {
+    font-size: var(--p-text-ui);
     font-weight: var(--p-gewicht-betont);
     flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .tag {
     font-size: var(--p-schrift-11);
@@ -209,20 +203,11 @@
     align-items: center;
     gap: 8px;
   }
-  .help {
-    margin: 0;
-    padding-left: 16px;
-    font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
   .ai-tag {
-    font-size: 0.6875rem;
+    font-size: var(--p-text-mini);
     color: var(--muted, inherit);
     border: 1px solid currentColor;
-    border-radius: 4px;
+    border-radius: var(--p-radius-bedien);
     padding: 0 4px;
     margin-right: 2px;
   }

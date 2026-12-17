@@ -238,8 +238,6 @@
           {#if sel.detail}<p class="muted">{sel.detail}</p>{/if}
           {#if selRoute && siteMap.view !== 'routes'}
             <Button variant="secondary" size="small" icon="view-routes" onclick={showRoute}>{t('Show route')}</Button>
-          {:else if !selRoute && selNet?.[mode] !== undefined}
-            <p class="muted">{t('Routes are drawn to destinations within the largest reach.')}</p>
           {/if}
         </section>
       {/if}
@@ -293,7 +291,7 @@
             <li class:muted-row={f.muted}>
               <svg viewBox="0 0 22 14" aria-hidden="true">
                 {#if f.glyph === 'axis'}<path d="M1 7h20" class="g-axis" />
-                {:else if f.glyph === 'node'}<circle cx="11" cy="7" r="4.5" class="g-node" />
+                {:else if f.glyph === 'node'}<path d="M11 2.5L15.5 7L11 11.5L6.5 7Z" class="g-node" />
                 {:else if f.glyph === 'transit'}<path d="M1 7h20" class="g-transit" />
                 {:else if f.glyph === 'corridor'}<path d="M2 7h18" class="g-corridor" />
                 {:else if f.glyph === 'barrier'}<path d="M1 4h20M1 10h20" class="g-barrier" />
@@ -304,9 +302,6 @@
             </li>
           {/each}
         </ul>
-        {#if map?.structure.transit.routeData === false}
-          <p class="hint">{t('Bus routes and line numbers are not in the data basis; only stops are shown.')}</p>
-        {/if}
       {:else if siteMap.view === 'layers'}
         <header class="h"><h3>{t('At the site')}</h3></header>
         <ul class="rows static">
@@ -530,21 +525,23 @@
   .finds li.muted-row .f-val {
     color: var(--tinte-2);
   }
-  /* Linienarten wie im Plan: Achse kräftig violett, Knoten als Ring, Bahn gestrichelt, Grünzug gepunktet */
+  /* Linienarten wie im Plan: Achse (Straße) kräftig, Knoten als Raute, ÖPNV Petrol, Grünzug gepunktet */
   .g-axis {
-    stroke: var(--v-500);
+    stroke: var(--network);
     stroke-width: 4;
     stroke-linecap: round;
   }
   .g-node {
     fill: var(--white);
-    stroke: var(--v-500);
-    stroke-width: 2;
+    stroke: var(--network);
+    stroke-width: 1.6;
+    stroke-linejoin: round;
   }
+  /* ÖPNV in Petrol wie im Plan */
   .g-transit {
-    stroke: var(--tinte);
-    stroke-width: 2.5;
-    stroke-dasharray: 6 3;
+    stroke: var(--reach-line);
+    stroke-width: 2.6;
+    stroke-linecap: round;
   }
   .g-corridor {
     stroke: var(--g-600);

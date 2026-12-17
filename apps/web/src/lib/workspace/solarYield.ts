@@ -34,8 +34,13 @@ export const roundOrientation = (tilt: number, azimuth: number): { tilt: number;
 const keyOf = (o: { tilt: number; azimuth: number }) => `${o.tilt},${o.azimuth}`;
 
 /** Modulausrichtungen einer Dachfläche mit Gewicht: Flachdach aufgeständert (Ost-West 10°, Süd 15°), geneigt in der Dachebene */
-export function panelOrientations(f: Pick<RoofFace, 'kind' | 'tilt' | 'azimuth'>, racking: SolarRacking): { tilt: number; azimuth: number; weight: number }[] {
-  if (f.kind === 'flat') return racking === 'south' ? [{ tilt: 15, azimuth: 180, weight: 1 }] : [{ tilt: 10, azimuth: 90, weight: 0.5 }, { tilt: 10, azimuth: 270, weight: 0.5 }];
+export function panelOrientations(f: Pick<RoofFace, 'kind' | 'tilt' | 'azimuth' | 'rackAzimuth' | 'rackTilt'>, racking: SolarRacking): { tilt: number; azimuth: number; weight: number }[] {
+  if (f.kind === 'flat') {
+    // Ausrichtung und Neigung der Modulreihen (solarLayout.ts); ohne Belegung die Vorgabe des Systems
+    const t = f.rackTilt ?? (racking === 'south' ? 15 : 10);
+    const az = f.rackAzimuth ?? (racking === 'south' ? 180 : 90);
+    return racking === 'south' ? [{ tilt: t, azimuth: az, weight: 1 }] : [{ tilt: t, azimuth: az, weight: 0.5 }, { tilt: t, azimuth: (az + 180) % 360, weight: 0.5 }];
+  }
   return [{ tilt: f.tilt, azimuth: f.azimuth, weight: 1 }];
 }
 

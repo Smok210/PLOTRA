@@ -7,12 +7,30 @@ import { SOLAR_DEFAULTS, isResidential, solarOf, type RoofFace, type SolarCovera
 import { solarDutyOf, solarLawOf, type SolarLaw } from './solarLaw';
 import type { BuildingObject, PlotraObject } from '../types';
 import type { SolarUse } from './solarEconomics';
+import { RACK_TILT, moduleById, type PvModule } from './solarLayout';
+
+/** Modul der Einstellung (Typ, ggf. eigene Nennleistung) */
+export function moduleOf(s: Pick<SolarSettings, 'moduleId' | 'wp'>): PvModule {
+  const m = moduleById(s.moduleId);
+  return s.wp ? { ...m, wp: s.wp } : m;
+}
+
+/** Neigung der aufgeständerten Module, im Bereich des Systems */
+export function rackTiltOf(s: Pick<SolarSettings, 'racking' | 'tilt'>): number {
+  const r = RACK_TILT[s.racking];
+  return s.tilt === null || s.tilt === undefined ? r.def : Math.min(r.max, Math.max(r.min, s.tilt));
+}
 
 export interface SolarSettings {
   coverage: SolarCoverage;
   racking: SolarRacking;
   margin: number;
-  kwpPerM2: number;
+  /** Modultyp (solarLayout.ts PV_MODULES) */
+  moduleId: string;
+  /** eigene Nennleistung je Modul (Wp; null: Datenblatt des Typs) */
+  wp: number | null;
+  /** Neigung aufgeständerter Module (null: Vorgabe des Systems) */
+  tilt: number | null;
   /** in 3D ausgeschaltete Dachflächen (RoofFace.id, Stufe 2) */
   excluded: string[];
   /** Stromnutzung (Stufe 3): Vorgabe nach Nutzung (Wohnen = Mieterstrom) */
@@ -25,7 +43,9 @@ export const SOLAR_SETTINGS_DEFAULT: SolarSettings = {
   coverage: SOLAR_DEFAULTS.coverage,
   racking: SOLAR_DEFAULTS.racking,
   margin: SOLAR_DEFAULTS.margin,
-  kwpPerM2: SOLAR_DEFAULTS.kwpPerM2,
+  moduleId: SOLAR_DEFAULTS.module.id,
+  wp: null,
+  tilt: null,
   excluded: [],
   use: 'auto',
   costPerKwp: null
@@ -34,7 +54,9 @@ export const SOLAR_SETTINGS_DEFAULT: SolarSettings = {
 export const solarSettingsStore = persisted<Record<string, Partial<SolarSettings>>>('solarSettings', {});
 
 export function solarSettingsOf(all: Record<string, Partial<SolarSettings>>, evaluationId: string): SolarSettings {
-  return { ...SOLAR_SETTINGS_DEFAULT, ...(all[evaluationId] ?? {}) };
+  // ältere Einstellungen trugen `kwpPerM2` statt eines Modultyps: fällt weg
+  const { kwpPerM2: _old, ...own } = (all[evaluationId] ?? {}) as Partial<SolarSettings> & { kwpPerM2?: number };
+  return { ...SOLAR_SETTINGS_DEFAULT, ...own };
 }
 
 export function setSolarSettings(evaluationId: string, patch: Partial<SolarSettings> | null): void {
@@ -58,8 +80,8 @@ export function solarFor(objects: readonly PlotraObject[], s: SolarSettings, lan
   const duty = solarDutyOf(land);
   // „Pflicht“ ohne Pflicht im Land: wie „Sinnvoll“
   const coverage = s.coverage === 'duty' && !duty ? 'sensible' : s.coverage;
-  const { excluded, use: _use, costPerKwp: _cost, ...rest } = s;
-  return { result: solarOf(objects, { ...rest, coverage, excluded: new Set(excluded), ...(kwhOf ? { kwhOf } : {}) }, duty), law };
+  const opts = { coverage, racking: s.racking, margin: s.margin, module: moduleOf(s), tilt: rackTiltOf(s), excluded: new Set(s.excluded), ...(kwhOf ? { kwhOf } : {}) };
+  return { result: solarOf(objects, opts, duty), law };
 }
 
 /** Stromnutzung: eigene Wahl, sonst Mieterstrom, sobald ein Gebäude Wohnungen hat */

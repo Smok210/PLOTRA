@@ -21,6 +21,12 @@ export interface SolarEconomics {
   investment: number;
   /** Jahre bis zur Amortisation (null: nie) */
   payback: number | null;
+  /** Stromgestehungskosten (ct/kWh) über die Laufzeit, mit Zins und Leistungsabnahme */
+  lcoeCt: number;
+  /** Rendite (interner Zinsfuß über die Laufzeit; null: negativ) */
+  irr: number | null;
+  /** vermiedenes CO₂ je Jahr (t) */
+  co2: number;
   /** Erläuterung in Sätzen (englische Quelltexte für t()) */
   lines: { text: string; params?: Record<string, string> }[];
 }
@@ -72,7 +78,51 @@ export function solarEconomics(r: SolarResult, o: EconomicsOptions): SolarEconom
   if (tenantBlocked) lines.push({ text: 'Above 1 MW no tenant electricity premium: feed-in.' });
   lines.push({ text: 'Operating costs {p} of the investment per year; simple payback without interest.', params: { p: `${fmt(T.operatingShare * 100, 1)} %` } });
   lines.push({ text: 'Rates {valid}.', params: { valid: T.valid } });
-  return { mode: o.mode, revenue, operating, investment, payback: net > 0 ? investment / net : null, lines };
+  const kwh = r.kwhYear;
+  return {
+    mode: o.mode,
+    revenue,
+    operating,
+    investment,
+    payback: net > 0 ? investment / net : null,
+    lcoeCt: lcoe(investment, operating, kwh),
+    irr: irr(investment, revenue, operating),
+    co2: (kwh * T.co2KgPerKwh) / 1000,
+    lines
+  };
+}
+
+/** Faktor der Leistungsabnahme im Jahr y (1-basiert) */
+const deg = (y: number) => Math.pow(1 - T.degradation, y - 1);
+
+/** Stromgestehungskosten (ct/kWh): Barwert der Kosten / Barwert der Erzeugung (Fraunhofer-ISE-Methode) */
+export function lcoe(investment: number, operating: number, kwhYear: number): number {
+  let cost = investment;
+  let energy = 0;
+  for (let y = 1; y <= T.years; y++) {
+    const d = Math.pow(1 + T.rate, y);
+    cost += operating / d;
+    energy += (kwhYear * deg(y)) / d;
+  }
+  return energy > 0 ? (cost / energy) * 100 : 0;
+}
+
+/** interner Zinsfuß: Investition heute, danach Erlös (mit Leistungsabnahme) minus Betrieb; Halbierung zwischen −50 % und 100 % */
+export function irr(investment: number, revenue: number, operating: number): number | null {
+  const npv = (q: number) => {
+    let v = -investment;
+    for (let y = 1; y <= T.years; y++) v += (revenue * deg(y) - operating) / Math.pow(1 + q, y);
+    return v;
+  };
+  if (npv(0) <= 0) return null;
+  let lo = 0;
+  let hi = 1;
+  for (let k = 0; k < 60; k++) {
+    const mid = (lo + hi) / 2;
+    if (npv(mid) > 0) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
 }
 
 /** typischer Monatsverlauf in Deutschland (Anteil am Jahresertrag), wenn PVGIS keine Monatswerte liefert */

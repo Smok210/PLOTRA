@@ -4133,5 +4133,14 @@
  "Yield per month",
  "Yield per year",
  "{n} more",
- "{n} years"
+ "{n} years",
+ "less than hourly",
+ "every {n} min",
+ "Loading timetable…",
+ "The timetable could not be loaded.",
+ "No timetable data available on this server.",
+ "No timetable stop with departures on weekdays found here.",
+ "No departures on weekdays between 7 and 9 am.",
+ "{n} departures per hour in total (both directions)",
+ "Weekdays 7–9 am, reference day {date}. Interval per direction, approximate."
 ]

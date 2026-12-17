@@ -94,14 +94,13 @@
       <section class="block" data-section="yield" aria-label={t('Area and yield')}>
         <h4>{t('Area and yield')}</h4>
         {#if !has}
-          <p class="note">{t('Generate or draw buildings in the step "Massing" to see the figures here.')}</p>
+          <p class="note">{t('No buildings yet.')}</p>
         {:else}
           <dl>
             <div class="kz"><dt title={t('Sum of the unit areas from the unit plans – an approximation, not a calculation after WoFlV.')}>{t('Living area (approx.)')}</dt><dd>{n0(d.livingArea)}<span class="u">m²</span></dd></div>
-            <div class="kz"><dt>{t('Apartments')}</dt><dd>{n0(d.units)}</dd>{#if d.units}<dd class="sub">{t('avg. {a} m²', { a: n0(s.areas.averageUnitSize) })}</dd>{/if}</div>
+            <div class="kz"><dt title={t('Apartments')}>{t('Apartments')}</dt><dd>{n0(d.units)}</dd>{#if d.units}<dd class="sub">{t('avg. {a} m²', { a: n0(s.areas.averageUnitSize) })}</dd>{/if}</div>
             <div class="kz"><dt>BGF</dt><dd>{n0(s.areas.grossFloorArea)}<span class="u">m²</span></dd>{#if s.ratios.floorAreaRatio !== undefined}<dd class="sub">GFZ {n2(s.ratios.floorAreaRatio)}{#if targets} · {t('target')} {n2(targets.far)}{/if}</dd>{/if}</div>
           </dl>
-          <p class="note">{t('Lettable area follows with the floor plans; living area after WoFlV is not calculated yet.')}</p>
         {/if}
       </section>
     {:else if sec === 'market'}
@@ -115,8 +114,8 @@
           <p class="note">{suitState === 'busy' ? t('Calculating…') : t('No market figures yet.')}</p>
         {:else}
           <dl>
-            <div class="kz"><dt>{t('Standard land value')}</dt><dd>{lv ? marketValue(lv) : '–'}</dd></div>
-            <div class="kz"><dt>{t('Rent, city')}</dt><dd>{#if rent && cityRent !== undefined}{marketPlain(rent, cityRent)}<span class="u">{marketUnit(rent)}</span>{:else if offer && offer.value !== null}{marketPlain(offer, offer.value)}<span class="u">{marketUnit(offer)}</span>{:else}–{/if}</dd>
+            <div class="kz"><dt title={t('Standard land value')}>{t('Standard land value')}</dt><dd>{lv ? marketValue(lv) : '–'}</dd></div>
+            <div class="kz"><dt title={t('Rent, city')}>{t('Rent, city')}</dt><dd>{#if rent && cityRent !== undefined}{marketPlain(rent, cityRent)}<span class="u">{marketUnit(rent)}</span>{:else if offer && offer.value !== null}{marketPlain(offer, offer.value)}<span class="u">{marketUnit(offer)}</span>{:else}–{/if}</dd>
               {#if !(rent && cityRent !== undefined) && offer && offer.value !== null}<dd class="sub">{marketLabel('offer_rent')}</dd>{/if}
               {#if rent && rent.value !== null}<dd class="sub">{t('site')} {marketPlain(rent, rent.value)} {marketUnit(rent)}</dd>{/if}</div>
           </dl>
@@ -129,7 +128,7 @@
           <p class="note">{t('Draw a site boundary to see the ratios and the use of the plot.')}</p>
         {:else}
           <dl>
-            <div class="kz"><dt>{t('Homes per ha')}</dt><dd>{n0(d.unitsPerHa)}<span class="u">WE/ha</span></dd></div>
+            <div class="kz"><dt title={t('Homes per ha')}>{t('Homes per ha')}</dt><dd>{n0(d.unitsPerHa)}<span class="u">WE/ha</span></dd></div>
             <div class="kz"><dt title={t('Estimated from the unit types (1.3–3.6 persons per unit).')}>{t('Residents per ha (est.)')}</dt><dd>{n0(d.residentsPerHa)}<span class="u">EW/ha</span></dd><dd class="sub">{t('{n} residents', { n: n0(d.residents) })}</dd></div>
           </dl>
         {/if}
@@ -146,8 +145,8 @@
       <section class="block" data-section="openSpace" aria-label={t('Open space and green')}>
         <h4>{t('Open space and green')}</h4>
         <dl>
-          <div class="kz"><dt>{t('Open space (excluding traffic and parking)')}</dt><dd>{pct(d.openShare)}</dd></div>
-          <div class="kz"><dt>{t('Green share within 500 m')}</dt><dd>{critText('green_share')}</dd></div>
+          <div class="kz"><dt title={t('Open space (excluding traffic and parking)')}>{t('Open space (excluding traffic and parking)')}</dt><dd>{pct(d.openShare)}</dd></div>
+          <div class="kz"><dt title={t('Green share within 500 m')}>{t('Green share within 500 m')}</dt><dd>{critText('green_share')}</dd></div>
         </dl>
         <Button size="small" variant="ghost" icon="arrow-right" onclick={() => openLocation('network')}>{t('Network & structure')}</Button>
       </section>
@@ -155,16 +154,16 @@
       <section class="block" data-section="transit" aria-label={t('Public transport')}>
         <h4>{t('Public transport')}</h4>
         <dl>
-          <div class="kz"><dt>{t('Departures per hour (10-min area)')}</dt><dd>{critText('transit_frequency')}</dd></div>
-          <div class="kz"><dt>{t('Nearest stop')}</dt><dd>{critText('stop')}</dd></div>
+          <div class="kz"><dt title={t('Departures per hour (10-min area)')}>{t('Departures per hour (10-min area)')}</dt><dd>{critText('transit_frequency')}</dd></div>
+          <div class="kz"><dt title={t('Nearest stop')}>{t('Nearest stop')}</dt><dd>{critText('stop')}</dd></div>
         </dl>
       </section>
     {:else if sec === 'noise'}
       <section class="block" data-section="noise" aria-label={t('Noise')}>
         <h4>{t('Noise')}</h4>
         <dl>
-          <div class="kz"><dt>{t('Lden loud / quiet side')}</dt><dd>{critText('noise_lden')}</dd></div>
-          <div class="kz"><dt>{t('Lnight')}</dt><dd>{critText('noise_lnight')}</dd></div>
+          <div class="kz"><dt title={t('Lden loud / quiet side')}>{t('Lden loud / quiet side')}</dt><dd>{critText('noise_lden')}</dd></div>
+          <div class="kz"><dt title={t('Lnight')}>{t('Lnight')}</dt><dd>{critText('noise_lnight')}</dd></div>
         </dl>
       </section>
     {:else if sec === 'consent'}
@@ -172,12 +171,12 @@
         <h4>{t('Consent of the municipality')}{#if bplan.record?.planName}<span class="aside">{bplan.record.planName}</span>{/if}</h4>
         {#if deadline}
           <dl>
-            <div class="kz"><dt>{t('Deadline')}</dt><dd>{longDate(deadline.end)}</dd></div>
+            <div class="kz"><dt title={t('Deadline')}>{t('Deadline')}</dt><dd>{longDate(deadline.end)}</dd></div>
           </dl>
-          <p class="note" class:blocked={deadline.daysLeft < 0}>{deadline.daysLeft < 0 ? t('Deadline passed {n} days ago – consent is deemed granted unless it was refused.', { n: -deadline.daysLeft }) : t('{n} days left. Without a refusal by then, consent is deemed granted.', { n: deadline.daysLeft })}</p>
+          <p class="note" class:blocked={deadline.daysLeft < 0}>{deadline.daysLeft < 0 ? t('Deadline passed – deemed granted unless refused') : t('{n} days left', { n: deadline.daysLeft })}</p>
           {#if consent?.conditions}<p class="note">{consent.conditions}</p>{/if}
         {:else}
-          <p class="note">{t('Enter the date the request was received in the zoning record to see the deadline.')}</p>
+          <p class="note">{t('No date of receipt entered in the zoning record')}</p>
         {/if}
         {#if !ws.shareToken}<Button size="small" variant="ghost" icon="arrow-right" onclick={() => (bplan.dialogOpen = true)}>{t('Open zoning record')}</Button>{/if}
       </section>
@@ -210,6 +209,10 @@
   }
   .aside {
     margin-left: auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-weight: var(--p-gewicht-normal);
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
@@ -219,7 +222,7 @@
   }
   .kz {
     display: grid;
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: baseline;
     column-gap: 12px;
     padding: 8px 0;
@@ -228,8 +231,12 @@
     border-top: 1px solid var(--linie-2);
   }
   dt {
+    min-width: 0;
     font-size: var(--fs-ui);
     color: var(--tinte-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   dd {
     margin: 0;
@@ -258,7 +265,7 @@
     margin: 2px 0 8px;
   }
   .big {
-    font: var(--p-gewicht-betont) var(--p-schrift-28)/1 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-24)/var(--p-zeile-titel) var(--font-family-sans);
     color: var(--tinte);
   }
   .of {

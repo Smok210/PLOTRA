@@ -4,6 +4,7 @@
 import { environmentApi } from '../api/endpoints';
 import type { SunPrism } from '@plotra/engine/sun';
 import type { RoofFace, SolarRacking } from './solar';
+import type { PlacedModule } from './solarLayout';
 import { orientationsFor, shadedKwh, shadingOf, specificOf, yieldTable, type SolarYieldResponse } from './solarYield';
 
 class SolarState {
@@ -18,7 +19,9 @@ class SolarState {
   shade = $state.raw<Map<string, number> | null>(null);
   shading = $state(false);
   /** was die Szene zeigt (vom Reiter gesetzt): Flächen mit Ertrag, belegte und ausgeschaltete */
-  view = $state.raw<{ faces: readonly RoofFace[]; used: ReadonlySet<string>; excluded: ReadonlySet<string> } | null>(null);
+  view = $state.raw<{ faces: readonly RoofFace[]; used: ReadonlyMap<string, readonly PlacedModule[]>; excluded: ReadonlySet<string>; colorBy: 'modules' | 'yield' } | null>(null);
+  /** Module in 3D realistisch oder nach Ertrag gefärbt */
+  colorBy = $state<'modules' | 'yield'>('modules');
   private yieldKey = '';
   private shadeInput: unknown = null;
   private shadeToken = 0;

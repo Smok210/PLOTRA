@@ -13,6 +13,7 @@ import { blockPolygon, footprintPolygon, transformPoints } from '../util/geo';
 import { roofCaps, roofTriangles } from '../scene/roofs';
 import { polygonRoofTriangles } from '../scene/skeletonRoof';
 import type { SolarDuty, SolarSuitability } from './solarLaw';
+import { PV_MODULES, RACK_TILT, layoutFace, rackFrame, type PlacedModule, type PvModule } from './solarLayout';
 
 export type SolarCoverage = 'duty' | 'sensible' | 'max';
 export type SolarRacking = 'east-west' | 'south';
@@ -23,15 +24,17 @@ export interface SolarOptions {
   racking: SolarRacking;
   /** Randabstand zur Attika bzw. Dachkante (m) */
   margin: number;
-  /** Modulleistung je m² Modulfläche (kWp/m²) */
-  kwpPerM2: number;
+  /** Modultyp (Maße, Nennleistung); `wp` überschreibt die Nennleistung */
+  module: PvModule;
+  /** Neigung aufgeständerter Module auf dem Flachdach (Grad; null: Vorgabe des Systems) */
+  tilt: number | null;
   /** ausgeschaltete Dachflächen (RoofFace.id) */
   excluded?: ReadonlySet<string>;
   /** Stufe 2: spezifischer Ertrag einer Fläche nach Verschattung (kWh/kWp, solarYield.ts); ersetzt den Näherungsfaktor */
   kwhOf?: (f: RoofFace) => number;
 }
 
-export const SOLAR_DEFAULTS: SolarOptions = { coverage: 'sensible', racking: 'east-west', margin: 0.5, kwpPerM2: 0.21 };
+export const SOLAR_DEFAULTS: SolarOptions = { coverage: 'sensible', racking: 'east-west', margin: 0.5, module: PV_MODULES[0]!, tilt: null };
 
 /** Belegungsgrad auf dem Flachdach (Modulfläche je nutzbarer Fläche) */
 export const FLAT_COVER: Record<SolarRacking, number> = { 'east-west': 0.85, south: 0.55 };
@@ -69,12 +72,20 @@ export interface RoofFace {
   z: number;
   /** Dreiecke der Fläche in Weltlage (x Ost, y Nord, z über Gelände; je Ecke 3 Werte), für Verschattung und 3D */
   tris: number[];
+  /** Kernüberfahrten in Weltlage (x, y, x, y …), bleiben mit Randabstand frei */
+  holes?: number[][];
+  /** Flachdach: Ausrichtung der aufgeständerten Module (Süd: Blickrichtung; Ost-West: die östliche Seite, 0–180°) */
+  rackAzimuth?: number;
+  /** Flachdach: Neigung der aufgeständerten Module */
+  rackTilt?: number;
 }
 
 export interface UsedFace {
   face: RoofFace;
   moduleArea: number;
   kwp: number;
+  /** einzeln platzierte Module (3D) */
+  modules: PlacedModule[];
 }
 
 export interface SolarResult {
@@ -82,6 +93,10 @@ export interface SolarResult {
   used: UsedFace[];
   moduleArea: number;
   kwp: number;
+  /** Zahl der Module */
+  count: number;
+  /** Nennleistung je Modul (Wp) */
+  wp: number;
   /** Bruttodachfläche (alle Dachflächen inkl. Terrassen) */
   grossRoof: number;
   /** geeignete Dachfläche */
@@ -93,7 +108,7 @@ export interface SolarResult {
   /** spezifischer Ertrag der Belegung (kWh/kWp), nur mit `kwhOf` */
   specific: number | null;
   duty: SolarDutyCheck | null;
-  perBuilding: { buildingId: string; kwp: number; moduleArea: number }[];
+  perBuilding: { buildingId: string; kwp: number; moduleArea: number; count: number }[];
 }
 
 export interface SolarDutyCheck {
@@ -157,6 +172,8 @@ const inside = (p: Point2, poly: readonly Point2[]): boolean => {
   }
   return c;
 };
+
+const centroid = (c: readonly Point2[]): Point2 => ({ x: c.reduce((a, p) => a + p.x, 0) / c.length, y: c.reduce((a, p) => a + p.y, 0) / c.length });
 
 /** Kernüberfahrt: Kernrechteck plus Rand je Seite, nur wenn der Kern unter dieser Dachfläche liegt */
 function coreLoss(cores: readonly (readonly Point2[])[], roof: readonly Point2[], m: number): number {
@@ -248,6 +265,12 @@ export function roofFacesOf(b: BuildingObject, margin = SOLAR_DEFAULTS.margin): 
       f.tris[j * 3] = p.x;
       f.tris[j * 3 + 1] = p.y;
     });
+    if (f.holes)
+      f.holes = f.holes.map((h) => {
+        const hp: Point2[] = [];
+        for (let i = 0; i + 1 < h.length; i += 2) hp.push({ x: h[i]!, y: h[i + 1]! });
+        return transformPoints(hp, t).flatMap((p) => [p.x, p.y]);
+      });
   }
   return faces;
 }
@@ -271,7 +294,8 @@ function roofFacesLocal(b: BuildingObject, margin: number): RoofFace[] {
     const a = area ?? areaOf(poly);
     if (a < 1) return;
     const usable = kind === 'terrace' ? 0 : Math.max(0, insetArea(poly, margin) - coreLoss(cores, poly, margin));
-    out.push({ id: `${b.id}:${key}`, buildingId: b.id, blockIndex, kind, area: a, usable, tilt: 0, azimuth: 180, factor: 0, suitable: false, z, tris: kind === 'terrace' ? [] : flatTris(poly, z) });
+    const holes = kind === 'terrace' ? [] : cores.filter((c) => c.length > 2 && inside(centroid(c), poly)).map((c) => c.flatMap((p) => [p.x, p.y]));
+    out.push({ id: `${b.id}:${key}`, buildingId: b.id, blockIndex, kind, area: a, usable, tilt: 0, azimuth: 180, factor: 0, suitable: false, z, tris: kind === 'terrace' ? [] : flatTris(poly, z), ...(holes.length ? { holes } : {}) });
   };
   let st: ReturnType<typeof stackParts> = null;
   try {
@@ -357,14 +381,32 @@ export function suitableFace(f: Pick<RoofFace, 'kind' | 'tilt' | 'azimuth' | 'us
   return dev <= 112.5;
 }
 
+const LAYOUT_CACHE = new Map<string, PlacedModule[]>();
+/** Kennung der Geometrie einer Fläche (Dreiecke und Kernüberfahrten, auf cm gerundet) */
+function geomKey(f: RoofFace): string {
+  let h = 0;
+  const add = (v: number) => {
+    h = (Math.imul(h, 31) + Math.round(v * 100)) | 0;
+  };
+  for (const v of f.tris) add(v);
+  for (const hole of f.holes ?? []) for (const v of hole) add(v);
+  return `${f.kind},${f.tris.length},${h}`;
+}
+
 export function solarOf(objects: readonly PlotraObject[], opts: Partial<SolarOptions> = {}, duty: SolarDuty | null = null): SolarResult {
   const o: SolarOptions = { ...SOLAR_DEFAULTS, ...opts };
+  const rackTilt = o.tilt ?? RACK_TILT[o.racking].def;
+  const modArea = o.module.long * o.module.short;
   const buildings = objects.filter((x): x is BuildingObject => x.type === 'building' && x.properties?.isVisible !== false);
   const faces: RoofFace[] = [];
   const residential = new Map<string, boolean>();
   for (const b of buildings) {
     residential.set(b.id, isResidential(b));
     for (const f of roofFacesOf(b, o.margin)) {
+      if (f.kind === 'flat' && f.tris.length >= 9) {
+        f.rackAzimuth = rackFrame(f, o.racking).azimuth;
+        f.rackTilt = rackTilt;
+      }
       f.factor = f.kind === 'flat' ? FLAT_FACTOR[o.racking] : f.kind === 'terrace' ? 0 : yieldFactor(f.tilt, f.azimuth);
       if (o.kwhOf && f.kind !== 'terrace') {
         f.kwh = o.kwhOf(f);
@@ -375,7 +417,25 @@ export function solarOf(objects: readonly PlotraObject[], opts: Partial<SolarOpt
     }
   }
   const excluded = o.excluded ?? new Set<string>();
-  const moduleOf = (f: RoofFace) => (f.kind === 'flat' ? f.usable * FLAT_COVER[o.racking] : f.usable);
+  // Module je Fläche einzeln gesetzt (solarLayout.ts); die Modulfläche folgt aus der Zahl
+  const layouts = new Map<string, PlacedModule[]>();
+  const optKey = `${o.module.long},${o.module.short},${o.racking},${rackTilt},${o.margin}`;
+  const layoutOf = (f: RoofFace): PlacedModule[] => {
+    let l = layouts.get(f.id);
+    if (!l) {
+      // Panel, Prüfzeile, Bericht und Szene rechnen dieselben Flächen: Belegung nach Geometrie und Optionen zwischenspeichern
+      const key = `${optKey}|${geomKey(f)}`;
+      l = LAYOUT_CACHE.get(key);
+      if (!l) {
+        l = layoutFace(f, { module: o.module, racking: o.racking, tilt: rackTilt, margin: o.margin });
+        if (LAYOUT_CACHE.size > 400) LAYOUT_CACHE.delete(LAYOUT_CACHE.keys().next().value!);
+        LAYOUT_CACHE.set(key, l);
+      }
+      layouts.set(f.id, l);
+    }
+    return l;
+  };
+  const moduleOf = (f: RoofFace) => layoutOf(f).length * modArea;
   const candidates = faces.filter((f) => !excluded.has(f.id) && f.kind !== 'terrace' && f.usable >= MIN_FIELD);
   // Pflicht je Gebäude (Wohnen / Nichtwohnen); Gebäude unter der Mindest-Dachfläche sind frei
   const scopeOf = new Map<string, ReturnType<SolarDuty['scopeFor']>>();
@@ -421,16 +481,24 @@ export function solarOf(objects: readonly PlotraObject[], opts: Partial<SolarOpt
       got += m;
     }
   }
-  const used: UsedFace[] = picked.map((p) => ({ ...p, kwp: p.moduleArea * o.kwpPerM2 }));
+  const used: UsedFace[] = picked
+    .map((p) => {
+      const all = layoutOf(p.face);
+      const n = Math.min(all.length, Math.ceil(p.moduleArea / modArea - 1e-6));
+      const modules = all.slice(0, n);
+      return { face: p.face, modules, moduleArea: n * modArea, kwp: (n * o.module.wp) / 1000 };
+    })
+    .filter((u) => u.modules.length > 0);
   const moduleArea = used.reduce((s, u) => s + u.moduleArea, 0);
   const kwp = used.reduce((s, u) => s + u.kwp, 0);
   const factor = moduleArea ? used.reduce((s, u) => s + u.face.factor * u.moduleArea, 0) / moduleArea : 0;
   const kwhYear = o.kwhOf ? used.reduce((s, u) => s + u.kwp * (u.face.kwh ?? 0), 0) : null;
-  const per = new Map<string, { kwp: number; moduleArea: number }>();
+  const per = new Map<string, { kwp: number; moduleArea: number; count: number }>();
   for (const u of used) {
-    const e = per.get(u.face.buildingId) ?? { kwp: 0, moduleArea: 0 };
+    const e = per.get(u.face.buildingId) ?? { kwp: 0, moduleArea: 0, count: 0 };
     e.kwp += u.kwp;
     e.moduleArea += u.moduleArea;
+    e.count += u.modules.length;
     per.set(u.face.buildingId, e);
   }
   let dutyCheck: SolarDutyCheck | null = null;
@@ -444,12 +512,14 @@ export function solarOf(objects: readonly PlotraObject[], opts: Partial<SolarOpt
     used,
     moduleArea,
     kwp,
+    count: used.reduce((s, u) => s + u.modules.length, 0),
+    wp: o.module.wp,
     grossRoof: faces.reduce((s, f) => s + f.area, 0),
     suitableRoof: faces.reduce((s, f) => s + (f.suitable ? f.area : 0), 0),
     factor,
     kwhYear,
     specific: kwhYear !== null && kwp > 0 ? kwhYear / kwp : null,
     duty: dutyCheck,
-    perBuilding: buildings.map((b) => ({ buildingId: b.id, kwp: per.get(b.id)?.kwp ?? 0, moduleArea: per.get(b.id)?.moduleArea ?? 0 }))
+    perBuilding: buildings.map((b) => ({ buildingId: b.id, kwp: per.get(b.id)?.kwp ?? 0, moduleArea: per.get(b.id)?.moduleArea ?? 0, count: per.get(b.id)?.count ?? 0 }))
   };
 }
