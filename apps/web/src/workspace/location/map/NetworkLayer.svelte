@@ -192,6 +192,10 @@
   {#each stops as { s, label } (s.id)}
     <circle cx={s.at[0] * k} cy={-s.at[1] * k} r={s.kind === 'bus' ? 2 : 2.4} class="stop stop-{s.kind}" class:named={label}><title>{s.name ?? transitName(s.kind)}</title></circle>
   {/each}
+  <!-- Trefferflächen der Haltestellen: Klick zeigt Linien und Takt (LocationMap → TransitStopCard) -->
+  {#each stops as { s } (s.id)}
+    <circle cx={s.at[0] * k} cy={-s.at[1] * k} r="8" class="stop-hit" data-stop={s.id} data-x={s.at[0]} data-y={s.at[1]} data-kind={s.kind} data-name={s.name ?? ''}><title>{s.name ?? transitName(s.kind)}</title></circle>
+  {/each}
 
   {#each structure.bridges as b, i (i)}
     <g transform="translate({b.at[0] * k} {-b.at[1] * k})" class="bridge">

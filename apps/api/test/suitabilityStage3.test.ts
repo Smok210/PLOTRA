@@ -14,6 +14,7 @@ import { computePlotSun, sunGrid } from '../src/lib/site/plotSun.js';
 import { countRouteCrossings, mainRoadChains, type CrossingNode, type SchoolRouteStreet } from '../src/lib/site/schoolRoute.js';
 import { computeProfile, PROFILES, SCHOOL_SECURED_PENALTY, type SuitabilityInputs } from '../src/lib/site/suitability.js';
 import { zipEntries } from '../src/lib/site/zipStream.js';
+import { nameScore, transitStopInfo } from '../src/lib/site/transitStop.js';
 import { Readable } from 'node:stream';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'plotra-stage3-'));
@@ -331,6 +332,23 @@ describe('GTFS: Import und Zählung', () => {
     expect(s.map((d) => d.mode).sort()).toEqual(['bus', 'bus']);
     // beide Stationen: je Fahrt einmal (b1 fährt beide an)
     expect(gtfsDepartures(db, [markt.id, schule.id])).toHaveLength(6);
+  });
+
+  it('Haltestelle im Plan: Linien mit Takt, Name vor Entfernung, ohne Station in der Nähe none', () => {
+    expect(nameScore('Dresden, Markt Mitte', 'Markt, Mitte')).toBe(1);
+    expect(nameScore('Schule', 'Markt, Mitte')).toBe(0);
+    // Klick zwischen beiden Stationen, näher an „Schule“, Name „Markt“: Markt gewinnt
+    const r = transitStopInfo(db, [13.7415, 51.0607], 'Markt Mitte')!;
+    expect(r.info?.name).toBe('Markt, Mitte');
+    const lines = r.info!.lines;
+    // S-Bahn vor Straßenbahn vor Bus; Tram 7: t1, t2, x1 = 3 Abfahrten in 2 h → 1,5/h, je Richtung 0,75/h → kein Takt
+    expect(lines.map((l) => `${l.mode} ${l.name}`)).toEqual(['rail S1', 'tram 7', 'bus 61']);
+    expect(lines[1]).toMatchObject({ perHour: 1.5, everyMin: null });
+    expect(r.info!.perHour).toBe(2.5);
+    // ohne Namen: die nächste
+    expect(transitStopInfo(db, [13.7419, 51.0609])!.info?.name).toBe('Schule');
+    expect(transitStopInfo(db, [13.8, 51.1])!.info).toBeNull();
+    expect(transitStopInfo(path.join(tmp, 'fehlt.sqlite'), [13.74, 51.06])).toBeNull();
   });
 });
 

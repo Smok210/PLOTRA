@@ -84,6 +84,8 @@
   import { siteMapContext, TERRAIN_CREDIT } from '../../lib/workspace/siteMapContext.svelte';
   import { localToLonLat } from '../../lib/workspace/siteMapTerrain';
   import { planBrief } from '../../lib/workspace/planBrief.svelte';
+  import { transitStop } from '../../lib/workspace/transitStop.svelte';
+  import TransitStopCard from './TransitStopCard.svelte';
 
   interface Props {
     /** Plan statt siteMap.map (Vorschau, Tests, Blattexport) */
@@ -352,6 +354,28 @@
    * die Karte klappt nur auf, wenn dort ein Plan liegt (planBrief.show). Der Punkt wird über die Abbildung der Schicht
    * (isometrisch) in Planmeter und weiter in Länge/Breite zurückgerechnet.
    */
+  /** Klick in den Plan: zuerst Haltestelle (Linien und Takt), sonst auf der Ebene „Planungsrecht“ der Steckbrief des Bebauungsplans */
+  function onMapClick(e: MouseEvent) {
+    if (dragDist > 3 || e.defaultPrevented) return;
+    if (stopAt(e)) return;
+    if (transitStop.open) transitStop.close();
+    if (view === 'layers') planBriefAt(e);
+  }
+  /** Haltestelle unter dem Zeiger (Trefferfläche mit data-stop, auch unter darüberliegenden Ebenen des Stapels) */
+  function stopAt(e: MouseEvent): boolean {
+    const origin = m?.base.origin;
+    if (!svgEl || !origin || !siteMap.projectId || siteMap.sharedView) return false;
+    const el = document.elementsFromPoint(e.clientX, e.clientY).find((x) => svgEl!.contains(x) && x.hasAttribute('data-stop'));
+    if (!el) return false;
+    const x = Number(el.getAttribute('data-x'));
+    const y = Number(el.getAttribute('data-y'));
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+    const [lon, lat] = localToLonLat(x, y, origin);
+    const kind = el.getAttribute('data-kind');
+    planBrief.close();
+    void transitStop.show(siteMap.projectId, e.clientX, e.clientY, lon, lat, el.getAttribute('data-name') || undefined, kind === 'tram' || kind === 'rail' ? kind : 'bus');
+    return true;
+  }
   function planBriefAt(e: MouseEvent) {
     // nach einem Ziehen (Verschieben des Plans) kein Klick
     if (dragDist > 3 || e.defaultPrevented) return;
@@ -681,7 +705,7 @@
       onpointerdown={still ? undefined : onpointerdown}
       onpointermove={still ? undefined : onpointermove}
       onpointerup={still ? undefined : onpointerup}
-      onclick={still || view !== 'layers' ? undefined : planBriefAt}
+      onclick={still ? undefined : onMapClick}
       onpointercancel={still ? undefined : onpointerup}
     >
       <PoiSymbols {uid} />
@@ -845,6 +869,8 @@
       {#if busy}<span>{t('Paths, destinations and buildings come from our own OpenStreetMap file. The first calculation takes a few seconds.')}</span>{/if}
     </div>
   {/if}
+
+  {#if m && !still && mapProp === undefined}<TransitStopCard />{/if}
 
   {#if hud && m && !still}{@render hud(api)}{:else if m && !still && mapProp === undefined}<SketchEditor {api} part="hud" />{/if}
 </div>
@@ -1050,6 +1076,9 @@
   /* Haltestelle: kleiner gefüllter Punkt auf der Linie (Ringe bedeuten „Knoten“) */
   .lm :global(.stop) { fill: var(--c-mob); stroke: var(--m-halo); stroke-width: 1; }
   .lm :global(.stop-bus) { fill: var(--m-ink2); }
+  /* Trefferfläche einer Haltestelle: unsichtbar, größer als der Punkt; nicht in Blattexporten (still) */
+  .lm :global(.stop-hit) { fill: transparent; stroke: none; cursor: pointer; }
+  .lm.still :global(.stop-hit) { display: none; }
   .lm :global(.corr) { fill: none; stroke: var(--m-green-line); stroke-width: 4; stroke-dasharray: 0.1 9; stroke-linecap: round; }
   .lm :global(.barrier) { fill: none; stroke: var(--m-ink3); stroke-width: 10; stroke-dasharray: 1.5 3.5; opacity: 0.35; }
   .lm :global(.bridge path) { fill: none; stroke: var(--m-ink); stroke-width: 1.6; stroke-linecap: round; }
