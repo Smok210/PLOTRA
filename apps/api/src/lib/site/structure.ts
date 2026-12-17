@@ -573,7 +573,7 @@ export function analyseStructure(input: StructureInput): Structure {
   const stops: Structure['transit']['stops'] = input.pois
     .filter((p): p is MapPoi & { category: 'tram' | 'rail' | 'bus' } => p.category === 'tram' || p.category === 'rail' || p.category === 'bus')
     .filter((p) => Math.hypot(p.at[0], p.at[1]) <= R)
-    .map((p) => ({ id: p.id, at: p.at, kind: p.category, ...(p.name ? { name: p.name } : {}) }));
+    .map((p) => ({ id: p.id, at: p.at, kind: p.category, ...(p.name ? { name: p.name } : {}), ...(p.lines?.length ? { lines: p.lines } : {}) }));
 
   const corridors = analyseCorridors(input);
 

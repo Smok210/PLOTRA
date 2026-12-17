@@ -1,7 +1,8 @@
 // Steckbrief einer Haltestelle im Standort-Plan (Klick auf einen Haltestellenpunkt, Ansichten „Netz & Struktur“ und Ebene „ÖPNV“):
-// welche Linien dort abfahren und in welchem Takt. Die Punkte im Plan stammen aus OpenStreetMap, die Abfahrten aus der
-// Fahrplandatei (gtfs.ts, werktags 7–9 Uhr am Stichtag). Zuordnung: GTFS-Stationen bis MATCH_RADIUS_M um den Punkt; gleicher Name
-// zählt vor kurzer Entfernung. Liegen mehrere Stationen gleichen Namens beieinander (Bus- und Straßenbahnsteig als getrennte
+// welche Linien dort abfahren und in welchem Takt. Die Punkte im Plan stammen seit Revision 6 aus der Fahrplandatei (ersatzweise,
+// ohne Fahrplan im Umkreis, aus OpenStreetMap), die Abfahrten aus der Fahrplandatei (gtfs.ts, werktags 7–9 Uhr am Stichtag).
+// Zuordnung: GTFS-Stationen bis MATCH_RADIUS_M um den Punkt; gleicher Name zählt vor kurzer Entfernung, ohne passenden Namen nur
+// eine Station bis UNNAMED_MATCH_M. Liegen mehrere Stationen gleichen Namens beieinander (Bus- und Straßenbahnsteig als getrennte
 // Stationen), werden sie zusammengefasst – je Fahrt eine Abfahrt.
 //
 // Takt: die Datei kennt keine Fahrtrichtung. Abfahrten je Stunde zählen beide Richtungen; der Takt je Richtung ist die Hälfte
@@ -11,6 +12,11 @@ import type { LonLat } from './types.js';
 
 /** so weit darf die GTFS-Station vom angeklickten OSM-Punkt liegen (m) */
 export const MATCH_RADIUS_M = 250;
+/**
+ * Ohne passenden Namen gilt eine Station nur so nah am Punkt als dieselbe Haltestelle (m). Sonst zeigte ein OSM-Halt, den der
+ * Fahrplan nicht kennt (nur bei Umleitungen bedient), die Abfahrten der nächsten anderen Station.
+ */
+export const UNNAMED_MATCH_M = 40;
 /** Stationen gleichen Namens bis zu diesem Abstand gehören zur selben Haltestelle (m) */
 const SAME_NAME_M = 300;
 
@@ -78,7 +84,8 @@ export function transitStopInfo(gtfsFile: string, at: LonLat, name?: string): { 
   const meta = gtfsInfo(gtfsFile);
   if (!meta) return null;
   const around = (gtfsStationsAround(gtfsFile, at, SAME_NAME_M + MATCH_RADIUS_M) ?? []).map((s) => ({ s, d: distM(at, [s.lon, s.lat]), n: nameScore(name, s.name) }));
-  const near = around.filter((x) => x.d <= MATCH_RADIUS_M);
+  // mit Namen: gleichnamige Station im Radius oder irgendeine ganz nah am Punkt; ohne Namen: die nächste im Radius
+  const near = around.filter((x) => x.d <= MATCH_RADIUS_M && (!name || x.n >= 0.5 || x.d <= UNNAMED_MATCH_M));
   if (!near.length) return { info: null };
   // gleicher Name zuerst (ab der Hälfte gemeinsamer Wörter), dann die nächste
   const best = near.reduce((p, c) => {
