@@ -297,7 +297,7 @@ const onRing = (p: V, ring: readonly V[]) => ring.some((q0, k) => {
   return t > -0.01 && t < 1.01 && Math.abs(e.x * (p.y - q0.y) - e.y * (p.x - q0.x)) / L < 0.2;
 });
 
-function midFurnish(ring: readonly V[], furniture: OfficeFurniture[], solids: readonly (readonly V[])[], near?: { at: V; r: number }, rooms: readonly OfficeRoom[] = []): void {
+function midFurnish(ring: readonly V[], furniture: OfficeFurniture[], solids: readonly (readonly V[])[], near?: { at: V; r: number }, rooms: readonly OfficeRoom[] = [], edgeClr = 1.0): void {
   const n = ring.length;
   let k0 = 0;
   for (let k = 1; k < n; k++) if (len(sub(ring[(k + 1) % n]!, ring[k]!)) > len(sub(ring[(k0 + 1) % n]!, ring[k0]!))) k0 = k;
@@ -307,12 +307,13 @@ function midFurnish(ring: readonly V[], furniture: OfficeFurniture[], solids: re
   const box = (f: { at: V; w: number; d: number; rotation: number }) => { const a = (f.rotation * Math.PI) / 180, u = { x: Math.cos(a), y: Math.sin(a) }, v = { x: -u.y, y: u.x }; return [-1, 1].flatMap((i) => [-1, 1].map((j) => add(f.at, add(mul(u, (i * f.w) / 2), mul(v, (j * f.d) / 2))))); };
   // Weg zu Fassade und Kern 1,0 m; zu anderen Möbeln (Stühle eingeschlossen) 0,8 m – dichter, wie in den Referenzen
   const CLR = 1.0, CLR_F = 0.8;
+  // Abstand zur Kante der Fläche: 1,0 m an Fassade und Kern; eigener Raum am Flur (der Flur bleibt ohnehin frei) 0,6 m
   const far = (at: V, w: number, d: number) => {
     if (near && len(sub(at, near.at)) > near.r) return false;
     const cs = corners(at, w, d);
     if (!cs.every((c) => pointInRing(c, ring))) return false;
     const pts = [...cs, at];
-    for (let k = 0; k < n; k++) if (pts.some((p) => sd(p, ring[k]!, ring[(k + 1) % n]!) < CLR)) return false;
+    for (let k = 0; k < n; k++) if (pts.some((p) => sd(p, ring[k]!, ring[(k + 1) % n]!) < edgeClr)) return false;
     for (const q of solids) for (let k = 0; k < q.length; k++) if (pts.some((p) => sd(p, q[k]!, q[(k + 1) % q.length]!) < CLR)) return false;
     for (const f of furniture) {
       const fb = box(f);
@@ -1316,6 +1317,9 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
         else { rooms.splice(fi, 1); doors.length = nd; }
       }
     }
+    // Damen und Herren nebeneinander: Herren gespiegelt, beide Vorräume in der Mitte mit Eingängen auf derselben Seite (Nutzer 17.12.2026:
+    // „WC-Position beim 13,5-m-Riegel optimieren“)
+    let prevWc: { dv: number } | null = null;
     for (const svc of seq) {
       const w = svc.ax * grid;
       if (svc.combo) {
@@ -1380,36 +1384,40 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
       const wcCab = svc.kind === 'wc' && svc.name !== 'WC' ? (svc.men ? asrMenWc(wcN) : wcN) : 0;
       const wcUr = svc.kind === 'wc' && svc.men ? wcN - wcCab : 0;
       const split = svc.kind === 'wc' && svc.name !== 'WC' && f.D >= CABIN_D + 1.3 + INNER_WALL - 1e-6 && w - WC_VOR - INNER_WALL >= wcCab * CABIN_W + wcUr * 0.7 + 0.2 - 1e-6;
-      const ring = box(u, split ? u + w - WC_VOR : u + w);
+      const mirror: boolean = split && !!svc.men && !!prevWc;
+      const ring = mirror ? box(u + WC_VOR, u + w) : box(u, split ? u + w - WC_VOR : u + w);
       const ri = push(ring, svc.kind, 0, false);
       if (svc.name) rooms[ri]!.name = svc.name;
       const ucm = U(u + w / 2);
-      const dv = doorSides(ucm)[0]!;
+      const dv: number = mirror ? prevWc!.dv : doorSides(ucm)[0]!;
       // Tür nahe der kernfernen Seite (WC: Vorraum am Flur), sonst mittig
-      const ud = svc.kind === 'wc' ? U(u + w - 0.25 - DOOR_W / 2) : ucm;
+      const ud = svc.kind === 'wc' ? (mirror ? U(u + 0.25 + DOOR_W / 2) : U(u + w - 0.25 - DOOR_W / 2)) : ucm;
+      if (split && svc.kind === 'wc' && !svc.men) prevWc = { dv };
       if (split) {
-        const vi = push(box(u + w - WC_VOR, u + w), 'vorraum', 0, false);
+        const vi = push(mirror ? box(u, u + WC_VOR) : box(u + w - WC_VOR, u + w), 'vorraum', 0, false);
         rooms[vi]!.name = `Vorraum ${svc.name}`;
-        doorAt(ud, dv, at(f, U(u + w - WC_VOR / 2), f.D / 2));
+        doorAt(ud, dv, at(f, U(mirror ? u + WC_VOR / 2 : u + w - WC_VOR / 2), f.D / 2));
         // Innentür im Gang vor den Kabinen
         const aisle0 = dv < f.D / 2 ? INNER_WALL / 2 : CABIN_D + INNER_WALL / 2, aisle1 = dv < f.D / 2 ? f.D - CABIN_D - INNER_WALL / 2 : f.D - INNER_WALL / 2;
         const vd = Math.min(Math.max((aisle0 + aisle1) / 2, aisle0 + 0.1 + DOOR_W / 2), aisle1 - 0.1 - DOOR_W / 2);
-        doors.push({ at: rp(at(f, U(u + w - WC_VOR), vd)), dir: f.n, width: DOOR_W, into: rp(at(f, U(u + (w - WC_VOR) / 2), f.D / 2)), kind: 'innen' });
+        doors.push({ at: rp(at(f, U(mirror ? u + WC_VOR : u + w - WC_VOR), vd)), dir: f.n, width: DOOR_W, into: rp(at(f, U(mirror ? u + WC_VOR + (w - WC_VOR) / 2 : u + (w - WC_VOR) / 2), f.D / 2)), kind: 'innen' });
       } else doorAt(ud, dv, at(f, ucm, f.D / 2));
       const lo = Math.min(U(u), U(u + w)), hi = Math.max(U(u), U(u + w));
       const inner = (a: number, b: number) => [lo + INNER_WALL / 2 + a, hi - INNER_WALL / 2 - b] as const;
       if (split) {
         // Kabinen ab dem Kern, Urinale dahinter (Achsabstand 0,70 m)
         const [i0, i1] = inner(0, 0);
-        const dir = coreEnd ? -1 : 1;
-        let x = coreEnd ? i1 : i0;
+        const dir0 = coreEnd ? -1 : 1;
+        // gespiegelt: Kabinen vom kernfernen Ende her, Vorraum am Kernende
+        const dir = mirror ? -dir0 : dir0;
+        let x = (!!coreEnd !== mirror) ? i1 : i0;
         // ASR als Untergrenze, der Rest des Raums aufgefüllt (Nutzer 16.12.2026)
         const [fc, fu] = fillWc(w - WC_VOR - INNER_WALL - 0.1, !!svc.men, wcCab, wcN);
         for (let k = 0; k < fc; k++) { atWall('wc-kabine', x + dir * CABIN_W / 2, dv, CABIN_W, CABIN_D); atWall('wc', x + dir * CABIN_W / 2, dv, 0.4, 0.6, 0.05); x += dir * CABIN_W; }
         for (let k = 0; k < fu; k++) { atWall('urinal', x + dir * 0.35, dv, 0.4, 0.35, 0.05); x += dir * 0.7; }
         // Handwaschbecken (ASR A4.1 Tabelle 2) im Vorraum an der Wand gegenüber der Flurtür, von der Stirnwand aus gereiht
         const nHw = asrBasins(Math.ceil(persons / 2));
-        const ue = coreEnd ? i0 : i1;
+        const ue = (!!coreEnd !== mirror) ? i0 : i1;
         for (let k = 0; k < nHw; k++) {
           const uk = ue - dir * (0.45 + k * 0.7);
           if (Math.abs(uk - ue) > WC_VOR - 0.4) break;
@@ -1877,6 +1885,9 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     // reiner Open Space: Innenecke ohne Fenster bleibt Teil der offenen Fläche (Kommunikationszone ohne Tische, gleiche Farbe)
     if (pureOpen && r.kind === 'kombi') r.openFlow = true;
     r.workplaces = 0;
+    // die frei gewordene Fläche möblieren (Nutzer 17.12.2026: „Mitte der Spitze möblieren, sie ist nach wie vor leer“) – die Tische
+    // standen dort, als die Mitte möbliert wurde, und sperrten sie
+    if (r.kind === 'kombi' && r.area >= 20) midFurnish(r.ring, furniture, coreQ, undefined, rooms, 0.6);
   });
   // Prüfungen
   // Erreichbarkeit: Räume über Türen verbunden (Tür auf einer Kante beider Räume); Start = Flure und Räume an der Treppenhaustür
