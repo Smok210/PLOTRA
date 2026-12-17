@@ -5482,7 +5482,10 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       const v = norm(sub(p2, p1));
       return (Math.acos(Math.max(-1, Math.min(1, u.x * v.x + u.y * v.y))) * 180) / Math.PI < FLAT_CORNER_MAX_TURN_DEG;
     });
-    if (flatCorner) {
+    // Büro, Hotel, Wohnheim (Nutzer 17.12.2026: „Innenwände niemals als Winkelhalbierende in die Ecke“ – auch keine Gebäudefuge): ein
+    // Lauf, den die Struktur als eine Platte plant (Flur am Knick durchlaufend, floorplan.ts), wird nicht auf Gehrung in Häuser geteilt
+    const structureRun = openUse && !closed && centerline.length >= 3 && !(widths?.some((x) => Math.abs(x - width) > 1e-6)) && structurePlannable(centerline, width);
+    if (flatCorner && !structureRun) {
       // alle solchen Knicke zugleich (Dresden: zwei Knicke mit 63° und 70° Drehung, Mittelschenkel 24 m – an nur einem geteilt bliebe
       // der andere als Eckabschnitt ohne Grundriss), sonst nur am flachsten
       const ms = mitreSplitAll(FLAT_CORNER_MITRE_MAX_DEG) ?? mitreSplit(FLAT_CORNER_MITRE_MAX_DEG);
@@ -5646,9 +5649,8 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
     if (bad.length) {
       const bs = buttSplitAt(180 - FLAT_CORNER_MAX_TURN_DEG - 24, 90 + FLAT_CORNER_MITRE_MAX_DEG, bad);
       if (bs && bs.plotraObjects.every((o) => o.type !== 'building' || !badCorners(o as Building).length)) {
-        // Hotel, Wohnheim, Büro: statt des Stoßes Gehrung mit durchlaufendem Mittelflur, wo sie geht
-        const ms = openUse ? mitreSplitAt?.(OPEN_USE_MITRE_MAX_DEG) : null;
-        return ms ?? (polygonBars ? polygonBars(bs) : bs);
+        // Stoß statt Gehrung (Nutzer 17.12.2026: keine Fuge auf der Winkelhalbierenden)
+        return polygonBars ? polygonBars(bs) : bs;
       }
     }
   }

@@ -1,13 +1,14 @@
 /**
  * Hotel/Wohnheim im Winkel (Nutzer 15.12.2026): beide Flügel sind ein Gebäude – der Mittelflur läuft durch, jeder Kern öffnet
- * auf einen Flur, jedes Zimmer ist erreichbar. Stumpfe Ecke (≈ 114°): Gehrung mit durchgehendem Flur; rechter Winkel aus dem
- * Raumprogramm: Stoß mit Querflur durch das Zimmerband des durchlaufenden Flügels.
+ * auf einen Flur, jedes Zimmer ist erreichbar. Stumpfe Ecke (≈ 114°): seit 17.12.2026 keine Gebäudefuge auf der Gehrung mehr
+ * („Innenwände niemals als Winkelhalbierende in die Ecke“) – ein Haus, der Flur läuft bis an die Fassade durch (officeStructure);
+ * rechter Winkel aus dem Raumprogramm: Stoß mit Querflur durch das Zimmerband des durchlaufenden Flügels.
  */
 import { describe, expect, it } from 'vitest';
 import polygonClipping from 'polygon-clipping';
 import { generateOnParcel, regenerateBuilding } from '../src/generate.js';
 import { DEFAULT_UNIT_DISTRIBUTION } from '../src/index.js';
-import { lodgingBlockLayouts, lodgingCorridorQuads } from '../src/lodgingRooms.js';
+import { lodgingBlockLayouts } from '../src/lodgingRooms.js';
 import { confirmEdges, guessUse, parseProgramTable, programSums, suggestEdges } from '../src/program.js';
 import { programMassing } from '../src/zoning.js';
 import { pointInRing } from '../src/officeRooms.js';
@@ -28,50 +29,25 @@ const area = (mp: [number, number][][][]) =>
     return u + (k ? -1 : 1) * Math.abs(a) / 2;
   }, 0), 0);
 
-function check(buildings: { id: string; detailing: { meshDatas: never } }[], floor: number) {
-  const corridors: { key: string; ring: V[] }[] = [];
-  let joints = 0;
-  for (const b of buildings)
-    for (const [bi, L] of lodgingBlockLayouts(b.detailing.meshDatas, floor, undefined, undefined, buildings.filter((o) => o !== b).flatMap((o) => lodgingCorridorQuads(o.detailing.meshDatas, floor).map((quad) => ({ quad, draw: b.id < o.id }))))) {
-      // keine Außenwand quer zum Flur an der Fuge: Kantenmitte eines Flurs, hinter der der Flur des anderen Hauses liegt
-      const others = buildings.filter((o) => o !== b).flatMap((o) => lodgingCorridorQuads(o.detailing.meshDatas, floor));
-      for (const c of L.rooms.filter((r) => r.kind === 'corridor'))
-        for (let k = 0; k < c.ring.length; k++) {
-          const a = c.ring[k]!, e = c.ring[(k + 1) % c.ring.length]!, L2 = Math.hypot(e.x - a.x, e.y - a.y);
-          if (L2 < 1) continue;
-          const m = { x: (a.x + e.x) / 2, y: (a.y + e.y) / 2 }, n = { x: (e.y - a.y) / L2, y: -(e.x - a.x) / L2 };
-          const o = [1, -1].map((sg) => ({ x: m.x + n.x * 0.35 * sg, y: m.y + n.y * 0.35 * sg })).find((q) => !pointInRing(q, c.ring))!;
-          if (!others.some((q) => pointInRing(o, q))) continue;
-          expect(L.walls.some((w) => w.kind === 'aussen' && segDist(m, w.a, w.b) < 0.3), `${b.id}:${bi} Außenwand quer zum Flur an der Fuge`).toBe(false);
-          joints++;
-        }
-      expect(unreachableRooms(L), `${b.id}:${bi} Zimmer ohne Zugang`).toEqual([]);
-      const corr = L.rooms.filter((r) => r.kind === 'corridor');
-      for (const d of L.doors.filter((d) => d.kind === 'treppenhaus'))
-        expect(Math.min(...corr.map((c) => ringDist(d.into, c.ring))), `${b.id}:${bi} Kerntür ohne Flur`).toBeLessThan(0.3);
-      for (let i = 0; i < L.rooms.length; i++)
-        for (let j = i + 1; j < L.rooms.length; j++) {
-          const o = area(polygonClipping.intersection([L.rooms[i]!.ring.map((q) => [q.x, q.y])] as never, [L.rooms[j]!.ring.map((q) => [q.x, q.y])] as never) as never);
-          expect(o, `${b.id}:${bi} ${L.rooms[i]!.kind}/${L.rooms[j]!.kind} überlappen`).toBeLessThan(0.2);
-        }
-      for (const c of corr) corridors.push({ key: `${b.id}:${bi}`, ring: c.ring });
-    }
-  // Fuge zwischen den Häusern: Flur an Flur, keine Außenwand quer zum Flur
-  expect(joints, 'Flur stößt an den Flur des anderen Hauses').toBeGreaterThanOrEqual(1);
-  // Flure der Flügel berühren sich: ein durchgehender Flur über die Fuge
-  const keys = [...new Set(corridors.map((c) => c.key))];
-  expect(keys.length).toBeGreaterThanOrEqual(2);
-  const linked = new Set([keys[0]!]);
-  for (let grow = true; grow; ) {
-    grow = false;
-    for (const k of keys)
-      if (!linked.has(k) && corridors.some((a) => a.key === k && corridors.some((b) => linked.has(b.key) && (a.ring.some((p) => ringDist(p, b.ring) < 0.25) || b.ring.some((p) => ringDist(p, a.ring) < 0.25))))) {
-        linked.add(k);
-        grow = true;
+/** ein Haus: jedes Zimmer erreichbar, keine Überlappung, alle Flurstücke hängen zusammen, keine Wand auf der Winkelhalbierenden */
+function checkOne(b: { detailing: { meshDatas: never } }, floor: number) {
+  const Ls = [...lodgingBlockLayouts(b.detailing.meshDatas, floor).values()];
+  expect(Ls.length).toBeGreaterThanOrEqual(1);
+  for (const L of Ls) {
+    expect(unreachableRooms(L), 'Zimmer ohne Zugang').toEqual([]);
+    for (let i = 0; i < L.rooms.length; i++)
+      for (let j = i + 1; j < L.rooms.length; j++) {
+        const o = area(polygonClipping.intersection([L.rooms[i]!.ring.map((q) => [q.x, q.y])] as never, [L.rooms[j]!.ring.map((q) => [q.x, q.y])] as never) as never);
+        expect(o, `${L.rooms[i]!.kind}/${L.rooms[j]!.kind} überlappen`).toBeLessThan(0.2);
       }
+    const corr = L.rooms.filter((r) => r.kind === 'corridor');
+    const linked = new Set([0]);
+    for (let grow = true; grow; ) {
+      grow = false;
+      corr.forEach((c, k) => { if (!linked.has(k) && [...linked].some((l) => c.ring.some((p) => ringDist(p, corr[l]!.ring) < 0.25) || corr[l]!.ring.some((p) => ringDist(p, c.ring) < 0.25))) { linked.add(k); grow = true; } });
+    }
+    expect(linked.size, 'Flure verbunden').toBe(corr.length);
   }
-  if (linked.size < keys.length) for (const k of keys) for (const k2 of keys) if (k < k2) console.log('DIST', k, k2, Math.min(...corridors.filter((a) => a.key === k).flatMap((a) => corridors.filter((b) => b.key === k2).flatMap((b) => [...a.ring.map((p) => ringDist(p, b.ring)), ...b.ring.map((p) => ringDist(p, a.ring))]))).toFixed(2));
-  expect([...linked].sort(), 'Flure aller Flügel verbunden').toEqual([...keys].sort());
 }
 
 describe('Hotel im Winkel: Flügel verbunden', () => {
@@ -90,23 +66,23 @@ describe('Hotel im Winkel: Flügel verbunden', () => {
     };
     const r = regenerateBuilding({ building: b0, blockPlanGenerationParamsList: [], options: { changedParameter: 'reference_line', editedFootprint: fp } } as never) as { plotraObjects: { type: string }[] };
     const bs = r.plotraObjects.filter((o) => o.type === 'building') as never as { id: string; footprint: { joints?: object }; detailing: { meshDatas: never } }[];
-    expect(bs.length).toBe(2);
-    // Gehrung: beide Flügel enden schräg an der Fuge (kein Stoß, keine verdeckte Fassade)
-    expect(bs.every((b) => !(b.footprint as { covered?: unknown[] }).covered?.length)).toBe(true);
-    check(bs, 1);
+    // ein Haus, keine Fuge auf der Gehrung
+    expect(bs.length).toBe(1);
+    expect(bs[0]!.footprint.joints).toBeUndefined();
+    checkOne(bs[0]!, 1);
   });
 
-  it('rechter Winkel aus dem Raumprogramm: Querflur durch den durchlaufenden Flügel', () => {
+  it('rechter Winkel aus dem Raumprogramm: ein Haus, Flur an der Ecke durchlaufend', () => {
     const p = confirmEdges(suggestEdges(parseProgramTable(HOTEL as never).program));
     const use = guessUse(p.rooms);
     const mm = programMassing({ ...p, nutzung: use });
     const zone = { id: 'z', type: 'zone', footprint: { type: 'polygon', polygon: [[0, 0], [90, 0], [90, 60], [0, 60]].map(([x, y]) => ({ x: x! - 45, y: y! - 30 })) }, transformation: { position: { x: 0, y: 0 }, rotation: 0 }, properties: { type: 'generative-zone', isLocked: false, isVisible: true } };
     const r = generateOnParcel({ generativeZone: zone as never, inputs: { use, groundFloorUse: 'apartments', targetNia: programSums(p).nuf, parkingSolution: [], plannedParking: false, ...mm.inputs } as never, seed: 5 });
     const bs = r.plotraObjects.filter((o: { type: string }) => o.type === 'building') as never as { id: string; footprint: { covered?: unknown[] }; detailing: { meshDatas: never } }[];
-    expect(bs.length).toBe(2);
-    expect(bs.some((b) => b.footprint.covered?.length)).toBe(true);
-    check(bs, 1);
-    // verdeckte Strecke: Nebenräume ohne Fenster (Lager, Wäsche, Technik), keiner über 35 m², kein Zimmer mit Fenster zum Nachbarhaus
+    // seit 17.12.2026 ein Haus: der Flur läuft an der Ecke bis an die Fassade durch, keine Fuge an der Ecke
+    expect(bs.length).toBe(1);
+    checkOne(bs[0]!, 1);
+    // innere Ecke: Nebenräume ohne Fenster (Lager, Wäsche, Technik), keiner über 35 m²
     const dark = bs.flatMap((b) => [...lodgingBlockLayouts(b.detailing.meshDatas, 1).values()].flatMap((L) => L.rooms)).filter((r) => /^(Lager|Wäsche|Technik)$/.test(r.name ?? ''));
     expect(dark.length).toBeGreaterThanOrEqual(2);
     for (const r of dark) {

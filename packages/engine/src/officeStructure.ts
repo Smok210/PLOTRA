@@ -322,8 +322,12 @@ export function officeStructure(inp: StructureInput): OfficeStructure | null {
     const I = (a: number, b: number) => P(i, XI(j, a, b), a);
     const ring = [I(yc, yin), I(yin, yin), I(yin, yc), I(yc, yc)];
     if (ringArea(ring) < 0.5) continue;
-    // innere Ecke: Nebenraum ohne Fassade (berührt die Fassade nur in der einspringenden Ecke)
-    kites.push({ quad: ring, kind: 'Middle', seg: i, j, area: ringArea(ring) });
+    // innere Ecke: Nebenraum ohne Fassade (berührt die Fassade nur in der einspringenden Ecke). Über 30 m² zwei Räume (Nutzer 17.12.2026:
+    // große Räume an Ecken nur für Gemeinschaftsräume) – Wand parallel zum zweiten Schenkel, beide Hälften am durchlaufenden Flur
+    if (ringArea(ring) > 30) {
+      const mid = (yc + yin) / 2;
+      for (const q of [[I(yc, yin), I(yin, yin), I(yin, mid), I(yc, mid)], [I(yc, mid), I(yin, mid), I(yin, yc), I(yc, yc)]]) kites.push({ quad: q, kind: 'Middle', seg: i, j, area: ringArea(q) });
+    } else kites.push({ quad: ring, kind: 'Middle', seg: i, j, area: ringArea(ring) });
   }
   // schmale Reststücke am Eckfeld (z. B. Dreieck zwischen Kern und schräger Bandgrenze, < 2,5 m gerader Teil) gehören zum Eckfeld –
   // sonst bliebe ein Zwickel ohne Raum

@@ -711,6 +711,7 @@ function props(p: Partial<MeshProperties> & { type: MeshType; buildingId: string
     ...(p.noCore ? { noCore: true } : {}),
     ...(p.officeCorner ? { officeCorner: true } : {}),
     ...(p.lodgingCorner ? { lodgingCorner: true } : {}),
+    ...(p.lodgingStruct ? { lodgingStruct: true } : {}),
     ...(p.corridorDir !== undefined ? { corridorDir: round(p.corridorDir, 1) } : {}),
     ...(p.dark ? { dark: true } : {}),
   };
@@ -2905,6 +2906,7 @@ function restructureLodging(
           corridorDir: m.dir,
           ...(m.dark ? { dark: true } : {}),
           ...(m.kite ? { lodgingCorner: true } : {}),
+          lodgingStruct: true,
         }),
         mesh,
       });

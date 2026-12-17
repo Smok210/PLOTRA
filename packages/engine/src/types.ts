@@ -187,6 +187,8 @@ export interface MeshProperties {
   dark?: boolean;
   /** Hotel/Wohnheim: Eckzimmer am Knick aus zwei Stücken (Zimmermodul + äußeres Eckfeld, officeStructure) – ein Zimmer */
   lodgingCorner?: boolean;
+  /** Zimmer aus der Struktur (officeStructure/restructureLodging): schon geteilt, keine Gehrungs-Neuteilung */
+  lodgingStruct?: boolean;
 }
 
 /** Uncompressed mesh. z is up, coordinates local to the building (relative to transformation.position). */

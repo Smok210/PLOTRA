@@ -108,8 +108,8 @@ const isRect = (q: readonly V[]) => q.length === 4 && q.every((p, k) => {
 function regridMitre(mods: Module[], gfa: ReadonlyMap<number, V[][]>, blockers: ReadonlyMap<number, V[][]>, halls: ReadonlyMap<number, V[][]>): void {
   const byRow = new Map<string, Module[]>();
   for (const m of mods) {
-    // dunkle Eckfelder (innere Ecke am Knick, restructureLodging) bleiben ein Nebenraum – keine Zimmer darin
-    if (m.dark) continue;
+    // dunkle Eckfelder und Zimmer aus der Struktur (restructureLodging, Enden an Fassaden schräg) teilt die Gehrung nicht neu
+    if (m.dark || m.fixed) continue;
     const key = `${m.block}:${Math.round(Math.atan2(m.toward.y, m.toward.x) * 20)}`;
     byRow.set(key, [...(byRow.get(key) ?? []), m]);
   }
@@ -208,7 +208,7 @@ function regridMitre(mods: Module[], gfa: ReadonlyMap<number, V[][]>, blockers: 
   }
 }
 
-interface Module { quad: V[]; kind: 'Room' | 'Room-BF' | 'Service'; use: string; toward: V; unit: number; block: number; /** Eckzimmer an der Gehrung (regridMitre): Suite bzw. Zweier-Apartment */ corner?: boolean; /** ohne Fenster (verdeckte Strecke am Querflur) */ dark?: boolean; /** Rahmen (Flurkante, Tiefe) aus diesem Viereck statt aus dem Modul – Eckzimmer am Knick: das Eckfeld hängt als Überstand an */ frame?: V[] }
+interface Module { quad: V[]; kind: 'Room' | 'Room-BF' | 'Service'; use: string; toward: V; unit: number; block: number; /** Eckzimmer an der Gehrung (regridMitre): Suite bzw. Zweier-Apartment */ corner?: boolean; /** ohne Fenster (verdeckte Strecke am Querflur) */ dark?: boolean; /** Rahmen (Flurkante, Tiefe) aus diesem Viereck statt aus dem Modul – Eckzimmer am Knick: das Eckfeld hängt als Überstand an */ frame?: V[]; /** aus der Struktur geteilt (restructureLodging): keine Gehrungs-Neuteilung */ fixed?: boolean }
 
 /**
  * Grundriss eines Zimmermoduls: Räume (Ringe), Türen, Fenster, Möbel. `mirror` legt das Bad an das Ende u = W (Nachbarmodule gespiegelt,
@@ -427,7 +427,7 @@ function lodgingBlockLayoutsRiegel(meshDatas: readonly LodgingMeshLike[], floor0
           qs.splice(0, qs.length, pts);
         }
       }
-      for (const quad of qs) mods.push({ quad, kind: p.unitTypeName, use: p.useId ?? 'hotel', toward: { x: Math.cos(a), y: Math.sin(a) }, unit: p.blockIndex * 1000 + (p.unitIndex ?? 0) + 1, block: p.blockIndex, ...((p as { dark?: boolean }).dark ? { dark: true } : {}), ...(frame0 ? { corner: true, frame: frame0 } : {}) });
+      for (const quad of qs) mods.push({ quad, kind: p.unitTypeName, use: p.useId ?? 'hotel', toward: { x: Math.cos(a), y: Math.sin(a) }, unit: p.blockIndex * 1000 + (p.unitIndex ?? 0) + 1, block: p.blockIndex, ...((p as { dark?: boolean }).dark ? { dark: true } : {}), ...(frame0 ? { corner: true, frame: frame0 } : {}), ...((p as { lodgingStruct?: boolean }).lodgingStruct ? { fixed: true } : {}) });
     } else if ((p.type === 'room' && p.unitTypeName === 'Corridor' && !p.officeForm && p.floorIndex === floor) || (p.type === 'gallery' && p.floorIndex === floor)) {
       const qs0 = boxQuads(m.mesh.positions);
       // Vorraum am Vieleck-Zentralkern (building.ts): Stücke merken, sie werden zu einem Flur zusammengefasst (officeRooms.mergeLobby)
