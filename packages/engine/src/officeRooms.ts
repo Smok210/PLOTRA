@@ -405,7 +405,12 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     const Lz = (z: ZoneT) => zoneFrame(z).f.L;
     const dCore = (z: ZoneT) => (coreQ.length ? Math.min(...coreQ.map((cq) => len(sub(centroid(cq), centroid(z.quad))))) : 0);
     const dist = (a: ZoneT, b: ZoneT) => len(sub(centroid(a.quad), centroid(b.quad)));
-    const cand = [...all].sort((a, b) => dCore(a) - dCore(b));
+    // gerade Stücke vor schiefen (Zone am Knick mit schrägem Anfang/Ende): die Anlage hängt nicht von der Geometrie ab
+    const square = (z: ZoneT) => z.quad.length === 4 && z.quad.every((p, i) => {
+      const a = sub(z.quad[(i + 3) % 4]!, p), c = sub(z.quad[(i + 1) % 4]!, p);
+      return Math.abs(a.x * c.x + a.y * c.y) < 0.03 * len(a) * len(c);
+    });
+    const cand = [...all].sort((a, b) => Number(square(b)) - Number(square(a)) || dCore(a) - dCore(b));
     // n Anlagen vollständig verteilen: je Anlage ein Stück für Damen + Herren, sonst ein Paar (Damen, Herren) beidseits des Kerns
     // (≤ 25 m auseinander); Anlagen ≥ 20 m auseinander. Gelingt das nicht, weniger, dafür größere Anlagen.
     const allocate = (n: number, partial: boolean): Map<ZoneT, 'both' | 'D' | 'H'> | null => {

@@ -108,6 +108,8 @@ const isRect = (q: readonly V[]) => q.length === 4 && q.every((p, k) => {
 function regridMitre(mods: Module[], gfa: ReadonlyMap<number, V[][]>, blockers: ReadonlyMap<number, V[][]>, halls: ReadonlyMap<number, V[][]>): void {
   const byRow = new Map<string, Module[]>();
   for (const m of mods) {
+    // dunkle Eckfelder (innere Ecke am Knick, restructureLodging) bleiben ein Nebenraum – keine Zimmer darin
+    if (m.dark) continue;
     const key = `${m.block}:${Math.round(Math.atan2(m.toward.y, m.toward.x) * 20)}`;
     byRow.set(key, [...(byRow.get(key) ?? []), m]);
   }
@@ -413,14 +415,16 @@ function lodgingBlockLayoutsRiegel(meshDatas: readonly LodgingMeshLike[], floor0
       const qs = boxQuads(m.mesh.positions);
       let frame0: V[] | null = null;
       // Eckzimmer am Knick (Zimmermodul + äußeres Eckfeld, floorplan.ts restructureLodging): ein Modul aus beiden Stücken
-      if ((p as { lodgingCorner?: boolean }).lodgingCorner && qs.length === 2) {
-        const ring = (q: readonly V[]) => [[...ccw([...q]).map((v) => [v.x, v.y] as [number, number]), [ccw([...q])[0]!.x, ccw([...q])[0]!.y] as [number, number]]];
+      // dunkles Eckfeld mit Keilen der rechtwinklig abgeschnittenen Nachbarzimmer: ebenfalls ein Raum
+      const darkM = !!(p as { dark?: boolean }).dark;
+      if (((p as { lodgingCorner?: boolean }).lodgingCorner && qs.length === 2) || (darkM && qs.length >= 2)) {
+        const ring = (q: readonly V[]) => { const c = ccw(dropCollinear(q)); return [[...c.map((v) => [+v.x.toFixed(4), +v.y.toFixed(4)] as [number, number]), [+c[0]!.x.toFixed(4), +c[0]!.y.toFixed(4)] as [number, number]]]; };
         let u: ReturnType<typeof polygonClipping.union> = [];
-        try { u = polygonClipping.union(ring(qs[0]!) as never, ring(qs[1]!) as never); } catch { u = []; }
+        try { u = polygonClipping.union(ring(qs[0]!) as never, ...(qs.slice(1).map(ring) as never[])); } catch { u = []; }
         if (u.length === 1) {
           const pts = dropCollinear(u[0]![0]!.slice(0, -1).map(([x, y]) => ({ x, y })));
-          frame0 = qs[0]!;
-          qs.splice(0, 2, pts);
+          if (!darkM) frame0 = qs[0]!;
+          qs.splice(0, qs.length, pts);
         }
       }
       for (const quad of qs) mods.push({ quad, kind: p.unitTypeName, use: p.useId ?? 'hotel', toward: { x: Math.cos(a), y: Math.sin(a) }, unit: p.blockIndex * 1000 + (p.unitIndex ?? 0) + 1, block: p.blockIndex, ...((p as { dark?: boolean }).dark ? { dark: true } : {}), ...(frame0 ? { corner: true, frame: frame0 } : {}) });
@@ -478,6 +482,8 @@ function lodgingBlockLayoutsRiegel(meshDatas: readonly LodgingMeshLike[], floor0
   {
     const blockers = new Map<number, V[][]>();
     for (const [bi, qs] of [...cores, ...corr]) blockers.set(bi, [...(blockers.get(bi) ?? []), ...qs]);
+    // dunkle Eckfelder sind Hindernisse: Zimmer wachsen nicht hinein
+    for (const m of mods) if (m.dark) blockers.set(m.block, [...(blockers.get(m.block) ?? []), m.quad]);
     {
     // Rechenfehler der Polygonbibliothek (Rundbau: fast gleiche Punkte) – dann bleibt die gescherte Reihe
     const keep = [...mods];
@@ -819,6 +825,22 @@ function lodgingBlockLayoutsRiegel(meshDatas: readonly LodgingMeshLike[], floor0
         if (floorOffice.has(m) && r.rooms[0] && m.use === 'hotel') r.rooms[0].name = 'Etagenoffice';
         else if (t === 'service' && !facade && r.rooms[0] && !sp) {
           r.rooms[0].name = ['Lager', 'Wäsche', 'Technik'][darkN++ % 3]!;
+          // inneres Eckfeld am Knick (Vieleck aus Feld und Keilen): der Raum ist genau das Feld, nicht sein Rahmenrechteck
+          if (m.dark && r.rooms.length === 1 && !isRect(m.quad)) {
+            r.rooms[0].ring = ccw([...m.quad]);
+            r.rooms[0].area = r4(Math.abs(areaOf(m.quad)));
+            r.furniture = r.furniture.filter((fu) => pointInRing(fu.at, m.quad));
+            // Tür an der längsten Kante zum Flur, rechtwinklig zur Kante
+            const q = ccw([...m.quad]);
+            let best: { at: V; n: V; e: V; L: number } | null = null;
+            for (let k = 0; k < q.length; k++) {
+              const a = q[k]!, b = q[(k + 1) % q.length]!, d = sub(b, a), L = len(d);
+              if (L < 1.2) continue;
+              const n = { x: d.y / L, y: -d.x / L }, mid = mul(add(a, b), 0.5);
+              if ((corr.get(m.block) ?? []).some((cq) => pointInRing(add(mid, mul(n, 0.3)), cq)) && (!best || L > best.L)) best = { at: mid, n, e: mul(d, 1 / L), L };
+            }
+            if (best) r.doors = [{ at: best.at, dir: best.e, width: 1.0, into: add(best.at, mul(best.n, -1)), kind: 'innen' }];
+          }
         }
         // Wohnheim: Reststücke ab 2,4 m Breite als Gemeinschaftsraum mit Küche und Esstisch
         else if (t === 'service' && m.use === 'student' && r.rooms[0] && (f.W >= 2.4 || (floorOffice.has(m) && f.W >= 1.8))) {

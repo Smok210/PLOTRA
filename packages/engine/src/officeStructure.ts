@@ -95,6 +95,9 @@ export interface StructureInput {
   /** Eckfeld auch an der Außenseite (Eckraum mit zwei Fassaden, Büro); false: außen Gehrung bis an die Fassade (Hotel – das äußere
    * Eckfeld berührte den Flur nur in einem Punkt, ein Zimmer dort hätte keine Tür) */
   kiteOuter?: boolean;
+  /** Flur läuft an Knicks ab dieser Drehung (Grad) gerade durch bis an die Fassade (nur Zweibund: ein Flurband). Nutzer 17.12.2026:
+   * keine riesigen Eckeinheiten, Flur belichtet und belüftet, jeder Raum erschlossen; keine Innenwand auf der Winkelhalbierenden */
+  throughMinDeg?: number;
 }
 
 const sub = (a: V, b: V): V => ({ x: a.x - b.x, y: a.y - b.y });
@@ -130,15 +133,47 @@ export function officeStructure(inp: StructureInput): OfficeStructure | null {
   });
   const maxTurn = ((inp.maxTurnDeg ?? 120) * Math.PI) / 180;
   if (k.some((t) => Math.abs(2 * Math.atan(t)) > maxTurn + 1e-9)) return null;
+  // Durchlaufender Flur am Knick j: der Flur von Schenkel j−1 läuft gerade bis an die Außenfassade von Schenkel j (Fenster am Flurende),
+  // Schenkel j beginnt an der inneren Flurkante; die innere Ecke wird ein eigenes Feld (Nebenraum). Alle Grenzen liegen auf Fluchten
+  // der Fassaden bzw. des Flurs, keine auf der Winkelhalbierenden.
+  const corrBands = inp.bands.filter((b) => b.kind === 'Corridor').sort((p, q) => p.y0 - q.y0);
+  const phi = k.map((t) => 2 * Math.atan(t));
+  const thr = phi.map((f, j) => corrBands.length > 0 && j > 0 && j < m && inp.throughMinDeg !== undefined && Math.abs(f) >= (inp.throughMinDeg * Math.PI) / 180 - 1e-9);
+  const sgn = (j: number) => (phi[j]! > 0 ? 1 : -1);
+  // Innenkante des äußeren (yco) und des inneren Flurs (yci) am Knick j; Dreibund: dazwischen Mittelzone und zweiter Flur
+  const yco = (j: number) => (sgn(j) > 0 ? corrBands[0]!.y1 : corrBands[corrBands.length - 1]!.y0);
+  const yci = (j: number) => (sgn(j) > 0 ? corrBands[corrBands.length - 1]!.y1 : corrBands[0]!.y0);
+  // 0: außen bis einschließlich äußerem Flur, 1: bis einschließlich innerem Flur, 2: jenseits des inneren Flurs
+  const part = (j: number, b: StructureBand) =>
+    sgn(j) > 0 ? (b.y1 <= yco(j) + 1e-6 ? 0 : b.y1 <= yci(j) + 1e-6 ? 1 : 2) : b.y0 >= yco(j) - 1e-6 ? 0 : b.y0 >= yci(j) - 1e-6 ? 1 : 2;
+  // Lage längs Schenkel j−1, an der seine Linie y = a die Linie y' = b von Schenkel j schneidet (bzw. längs Schenkel j)
+  const XI = (j: number, a: number, b: number) => segs[j - 1]!.L + (a * Math.cos(phi[j]!) - b) / Math.sin(phi[j]!);
+  const XJ = (j: number, b: number, a: number) => (a - b * Math.cos(phi[j]!)) / Math.sin(phi[j]!);
   // Schenkel i: Anfang bei x = y·k_i (Knick) bzw. 0 (Giebel/Fuge), Ende bei x = L − y·k_{i+1}
   const xs = (i: number, y: number): number => y * k[i]!;
   const xe = (i: number, y: number): number => segs[i]!.L - y * k[i + 1]!;
+  // Anfang/Ende eines Bandes (an durchlaufenden Knicks je Band verschieden); inset: Fassadenseite um die Wandstärke eingerückt
+  const endX = (i: number, y: number, b: StructureBand | null, inset = false): number => {
+    const j = i + 1;
+    if (!b || !thr[j]) return xe(i, y);
+    const s = sgn(j), pt = part(j, b);
+    const target = pt === 2 ? (s * w) / 2 : pt === 1 ? yci(j) : (-s * w) / 2 + (inset ? s * inp.outerWall : 0);
+    return XI(j, y, target);
+  };
+  const startX = (i: number, y: number, b: StructureBand | null): number => {
+    if (!b || !thr[i]) return xs(i, y);
+    return XJ(i, y, part(i, b) === 2 ? (sgn(i) * w) / 2 : yco(i));
+  };
+  const bandAt = (y: number) => inp.bands.find((b) => y >= b.y0 - 1e-6 && y <= b.y1 + 1e-6) ?? null;
   const P = (i: number, x: number, y: number): V => {
     const s = segs[i]!;
     return { x: s.o.x + s.e.x * x + s.n.x * y, y: s.o.y + s.e.y * x + s.n.y * y };
   };
   // gerader (rechteckiger) Teil je Schenkel: dort dürfen Einheitsgrenzen und Kerne liegen
-  const rect = segs.map((_, i) => ({ lo: Math.max(xs(i, -w / 2), xs(i, w / 2)), hi: Math.min(xe(i, -w / 2), xe(i, w / 2)) }));
+  const rect = segs.map((_, i) => ({
+    lo: Math.max(...inp.bands.flatMap((b) => [startX(i, b.y0, b), startX(i, b.y1, b)])),
+    hi: Math.min(...inp.bands.flatMap((b) => [endX(i, b.y0, b), endX(i, b.y1, b)])),
+  }));
   if (rect.some((r) => r.hi - r.lo < -1e-6)) return null;
   // Lage längs der Flurachse (y = 0): Bogenlänge der Mittellinie
   const off: number[] = [];
@@ -186,7 +221,7 @@ export function officeStructure(inp: StructureInput): OfficeStructure | null {
   const depth = w - 2 * t;
   const cuts: number[][] = segs.map((sg, i) => {
     const lo = rect[i]!.lo, hi = rect[i]!.hi;
-    const xa = i === 0 ? 0 : xs(i, 0), xb = i === m - 1 ? sg.L : xe(i, 0);
+    const xa = i === 0 ? 0 : startX(i, 0, bandAt(0)), xb = i === m - 1 ? sg.L : endX(i, 0, bandAt(0));
     const out = [xa];
     let x = xa;
     for (const u of inp.units(xb - xa, depth)) {
@@ -205,16 +240,16 @@ export function officeStructure(inp: StructureInput): OfficeStructure | null {
   const zones: StructureZone[] = [];
   const coreQuads: StructureCore[] = [];
   const kites: { quad: V[]; kind: OfficeZoneKind; seg: number; j: number; area: number }[] = [];
-  const quad = (i: number, x0: number | null, x1: number | null, y0: number, y1: number): V[] => {
-    const lo = (y: number) => (x0 === null ? xs(i, y) : x0);
-    const hi = (y: number) => (x1 === null ? xe(i, y) : x1);
+  const quad = (i: number, x0: number | null, x1: number | null, y0: number, y1: number, b: StructureBand | null = null): V[] => {
+    const lo = (y: number) => (x0 === null ? startX(i, y, b) : x0);
+    const hi = (y: number) => (x1 === null ? endX(i, y, b) : x1);
     return [P(i, lo(y0), y0), P(i, hi(y0), y0), P(i, hi(y1), y1), P(i, lo(y1), y1)];
   };
   // dasselbe Viereck innerhalb der Außenwände (Fläche): Fassaden und Giebel um die Wandstärke eingerückt
-  const innerQuad = (i: number, x0: number | null, x1: number | null, y0: number, y1: number): V[] => {
+  const innerQuad = (i: number, x0: number | null, x1: number | null, y0: number, y1: number, b: StructureBand | null = null): V[] => {
     const c0 = Math.max(y0, -w / 2 + t), c1 = Math.min(y1, w / 2 - t);
-    const lo = (y: number) => Math.max(x0 === null ? xs(i, y) : x0, i === 0 && inp.startGable ? t : -Infinity);
-    const hi = (y: number) => Math.min(x1 === null ? xe(i, y) : x1, i === m - 1 && inp.endGable ? segs[i]!.L - t : Infinity);
+    const lo = (y: number) => Math.max(x0 === null ? startX(i, y, b) : x0, i === 0 && inp.startGable ? t : -Infinity);
+    const hi = (y: number) => Math.min(x1 === null ? endX(i, y, b, true) : x1, i === m - 1 && inp.endGable ? segs[i]!.L - t : Infinity);
     return [P(i, lo(c0), c0), P(i, hi(c0), c0), P(i, hi(c1), c1), P(i, lo(c1), c1)];
   };
   // Eckfelder (große Knicke): die Arbeitszonen an der Fassade enden rechtwinklig zu ihrem Schenkel dort, wo ihre nähere Ecke liegt;
@@ -225,7 +260,7 @@ export function officeStructure(inp: StructureInput): OfficeStructure | null {
   const yB = (b: StructureBand) => (b === inp.bands[0] || !outerBand(b) ? b.y1 : b.y0);
   // auch die Mittelzone (Dreibund): sonst trennte eine schräge Wand auf der Winkelhalbierenden die Mittelzonen beider Schenkel
   const kite = (j: number, b: StructureBand) => {
-    if (j <= 0 || j >= m || !((outerBand(b) && b.kind === 'Work') || (!outerBand(b) && b.kind === 'Middle'))) return null;
+    if (j <= 0 || j >= m || thr[j] || !((outerBand(b) && b.kind === 'Work') || (!outerBand(b) && b.kind === 'Middle'))) return null;
     const d = Math.abs(yF(b) - yB(b));
     if (d * Math.abs(k[j]!) < inp.kiteMin) return null;
     const i = j - 1;
@@ -266,8 +301,8 @@ export function officeStructure(inp: StructureInput): OfficeStructure | null {
         let x: number | null = first ? kite(i, b)?.xs ?? null : ux0;
         const end: number | null = last ? kite(i + 1, b)?.xr ?? null : ux1;
         const push = (x0: number | null, x1: number | null, y0: number, y1: number) => {
-          const q = quad(i, x0, x1, y0, y1);
-          if (ringArea(q) > 0.05) zones.push({ quad: q, kind: b.kind, seg: i, unit: ui, axis: axisDeg(i), area: ringArea(innerQuad(i, x0, x1, y0, y1)) });
+          const q = quad(i, x0, x1, y0, y1, b);
+          if (ringArea(q) > 0.05) zones.push({ quad: q, kind: b.kind, seg: i, unit: ui, axis: axisDeg(i), area: ringArea(innerQuad(i, x0, x1, y0, y1, b)) });
         };
         for (const c of hit) {
           const c0 = Math.max(c.x0, ux0), c1 = Math.min(c.x1, ux1);
@@ -281,6 +316,61 @@ export function officeStructure(inp: StructureInput): OfficeStructure | null {
       }
     }
   });
+  for (let j = 1; j < m; j++) {
+    if (!thr[j]) continue;
+    const yin = (sgn(j) * w) / 2, yc = yci(j), i = j - 1;
+    const I = (a: number, b: number) => P(i, XI(j, a, b), a);
+    const ring = [I(yc, yin), I(yin, yin), I(yin, yc), I(yc, yc)];
+    if (ringArea(ring) < 0.5) continue;
+    // innere Ecke: Nebenraum ohne Fassade (berührt die Fassade nur in der einspringenden Ecke)
+    kites.push({ quad: ring, kind: 'Middle', seg: i, j, area: ringArea(ring) });
+  }
+  // schmale Reststücke am Eckfeld (z. B. Dreieck zwischen Kern und schräger Bandgrenze, < 2,5 m gerader Teil) gehören zum Eckfeld –
+  // sonst bliebe ein Zwickel ohne Raum
+  const near = (p: V, q: V) => Math.hypot(p.x - q.x, p.y - q.y) < 1e-3;
+  for (const kq of kites) {
+    for (let guard = 0; guard < 4; guard++) {
+      const idx = zones.findIndex((z) => {
+        if (z.kind === 'Corridor' || (z.seg !== kq.seg && z.seg !== kq.seg + 1)) return false;
+        const pts = z.quad.filter((p, r) => !near(p, z.quad[(r + 1) % z.quad.length]!));
+        const sh = pts.filter((p) => kq.quad.some((q) => near(p, q))).length;
+        if (sh < 2) return false;
+        // gerader Teil: kleinste Breite längs des Schenkels
+        const f = segs[z.seg]!;
+        const xsL = pts.map((p) => (p.x - f.o.x) * f.e.x + (p.y - f.o.y) * f.e.y);
+        const ysL = pts.map((p) => (p.x - f.o.x) * f.n.x + (p.y - f.o.y) * f.n.y);
+        const y0 = Math.min(...ysL), y1 = Math.max(...ysL);
+        const at = (yy: number) => xsL.filter((_, r) => Math.abs(ysL[r]! - yy) < 1e-3);
+        const w0 = Math.max(...at(y0)) - Math.min(...at(y0)), w1 = Math.max(...at(y1)) - Math.min(...at(y1));
+        return Math.min(w0, w1) < 2.5;
+      });
+      if (idx < 0) break;
+      const z = zones[idx]!;
+      const ccw = (r: V[]) => (r.reduce((acc, p, u) => acc + p.x * r[(u + 1) % r.length]!.y - r[(u + 1) % r.length]!.x * p.y, 0) < 0 ? [...r].reverse() : r);
+      const A = ccw(kq.quad), Bq = ccw(z.quad.filter((p, r) => !near(p, z.quad[(r + 1) % z.quad.length]!)));
+      // gemeinsame Kante a→b in A (in Bq als b→a): A bis a, dann Bq von a herum bis b, dann A ab b
+      let merged: V[] | null = null;
+      for (let r = 0; r < A.length && !merged; r++) {
+        const a = A[r]!, b = A[(r + 1) % A.length]!;
+        const ib = Bq.findIndex((p) => near(p, b));
+        if (ib < 0 || !near(Bq[(ib + 1) % Bq.length]!, a)) continue;
+        const out: V[] = [];
+        for (let u = 0; u <= r; u++) out.push(A[u]!);
+        for (let u = 2; u < Bq.length; u++) out.push(Bq[(ib + u) % Bq.length]!);
+        for (let u = r + 1; u < A.length; u++) out.push(A[u]!);
+        merged = out;
+      }
+      if (!merged) break;
+      // kollineare Punkte entfernen
+      const clean = merged.filter((p, r) => {
+        const a = merged![(r + merged!.length - 1) % merged!.length]!, c = merged![(r + 1) % merged!.length]!;
+        return Math.abs((p.x - a.x) * (c.y - p.y) - (p.y - a.y) * (c.x - p.x)) > 1e-4;
+      });
+      kq.quad = clean;
+      kq.area += z.area;
+      zones.splice(idx, 1);
+    }
+  }
   for (const q of kites) {
     // Einheit: die kleinere der beiden angrenzenden (letzte des Schenkels vor dem Knick, erste danach) – Mieteinheit ≤ 400 m²
     const uA = zones.filter((z) => z.seg === q.seg).reduce((a, z) => Math.max(a, z.unit), 0);
@@ -321,10 +411,10 @@ export function officeStructure(inp: StructureInput): OfficeStructure | null {
     for (const x of ax)
       for (const y of rows) {
         // nicht in der Gehrung (dort steht die Stütze auf der Winkelhalbierenden)
-        if (x < xs(i, y) + h - 1e-6 || x > xe(i, y) - h + 1e-6) continue;
+        if (x < startX(i, y, bandAt(y)) + h - 1e-6 || x > endX(i, y, bandAt(y)) - h + 1e-6) continue;
         if (!inCore(i, x, y)) col(i, x, y);
       }
-    if (i + 1 < m)
+    if (i + 1 < m && !thr[i + 1])
       for (const y of rows) {
         const x = xe(i, y);
         // nur wenn das Raster nicht ohnehin dicht daneben steht

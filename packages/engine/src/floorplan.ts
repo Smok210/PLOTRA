@@ -2825,17 +2825,36 @@ function restructureLodging(
   }
   const div = divideLodging(bands.map((b) => b.seg), spec);
   assignService(div, bands.map((b) => b.seg), bands.map(() => depth), spec);
-  type Mod = { quad: V[]; kind: ModuleKind; dir: number; s: number; dark?: boolean; kite?: V[]; band?: number; last?: boolean; first?: boolean };
+  type Mod = { quad: V[]; kind: ModuleKind; dir: number; s: number; dark?: boolean; kite?: V[]; extra?: V[][]; band?: number; last?: boolean; first?: boolean };
   const mods: Mod[] = [];
   const dirOf = (i: number, toward: number) => (Math.atan2(F[i]!.n.y * toward, F[i]!.n.x * toward) * 180) / Math.PI;
+  // Zimmer am inneren Eckfeld rechtwinklig abschneiden, der Keil gehört zum Eckfeld (Nutzer 17.12.2026: Innenwände rechtwinklig an die
+  // Außenwand, Teilung neben der Ecke – sonst stark verzogene Zimmer, deren Bad und Bett in die Ecke ragen)
+  const darkZ = S.zones.filter((z) => z.corner && z.kind === 'Middle');
+  const pieces = new Map<(typeof darkZ)[number], V[][]>();
+  // beide Punkte auf dem Rand des Eckfelds (Ecke oder Kante)
+  const onRing = (q: readonly V[], p: V) => q.some((r, k) => {
+    const s2 = q[(k + 1) % q.length]!, dx = s2.x - r.x, dy = s2.y - r.y, L2 = dx * dx + dy * dy || 1;
+    const u = Math.max(0, Math.min(1, ((p.x - r.x) * dx + (p.y - r.y) * dy) / L2));
+    return Math.hypot(r.x + u * dx - p.x, r.y + u * dy - p.y) < 0.02;
+  });
+  const touches = (q: readonly V[], a: V, b: V) => onRing(q, a) && onRing(q, b);
   bands.forEach((b, bi) => {
     const d = div[bi]!;
-    const xa = Math.max(b.lo(b.yC), b.lo(b.yF));
+    const xa = Math.max(b.lo(b.yC), b.lo(b.yF)), xb = Math.min(b.hi(b.yC), b.hi(b.yF));
+    const wedge = (xc: number, xf: number, xr: number) => {
+      if (Math.abs(xc - xf) < 0.3) return false;
+      const z = darkZ.find((q) => touches(q.quad, P(b.i, xc, b.yC), P(b.i, xf, b.yF)));
+      if (!z) return false;
+      pieces.set(z, [...(pieces.get(z) ?? []), [P(b.i, xc, b.yC), P(b.i, xr, b.yC), P(b.i, xr, b.yF), P(b.i, xf, b.yF)]]);
+      return true;
+    };
+    const sqS = wedge(b.lo(b.yC), b.lo(b.yF), xa), sqE = wedge(b.hi(b.yC), b.hi(b.yF), xb);
     let x = xa;
     const n = d.widths.length;
     d.widths.forEach((wd, j) => {
-      const a = (y: number) => (j === 0 ? b.lo(y) : x);
-      const e = (y: number) => (j === n - 1 ? b.hi(y) : x + wd);
+      const a = (y: number) => (j === 0 ? (sqS ? xa : b.lo(y)) : x);
+      const e = (y: number) => (j === n - 1 ? (sqE ? xb : b.hi(y)) : x + wd);
       mods.push({ quad: [P(b.i, a(b.yC), b.yC), P(b.i, e(b.yC), b.yC), P(b.i, e(b.yF), b.yF), P(b.i, a(b.yF), b.yF)], kind: d.kinds[j]!, dir: dirOf(b.i, Math.sign(b.yC - b.yF)), s: off[b.i]! + x + wd / 2, band: bi, first: j === 0, last: j === n - 1 });
       x += wd;
     });
@@ -2856,7 +2875,7 @@ function restructureLodging(
   for (const z of S.zones) {
     if (!z.corner || z.kind !== 'Middle') continue;
     const cz = loc(z.seg, z.quad.reduce((a, p) => ({ x: a.x + p.x / z.quad.length, y: a.y + p.y / z.quad.length }), { x: 0, y: 0 }));
-    mods.push({ quad: z.quad, kind: 'Service', dir: dirOf(z.seg, -Math.sign(cz.y) || 1), s: off[z.seg]! + cz.x, dark: true });
+    mods.push({ quad: z.quad, kind: 'Service', dir: dirOf(z.seg, -Math.sign(cz.y) || 1), s: off[z.seg]! + cz.x, dark: true, ...(pieces.get(z) ? { extra: pieces.get(z) } : {}) });
   }
   const route = (s: number) => (coreIv.length ? Math.min(...coreIv.map(([c0, c1]) => (s < c0 ? c0 - s : s > c1 ? s - c1 : 0))) : -1);
   const stich = (s: number) => (coreIv.some(([, c1]) => c1 <= s + 1e-3) && coreIv.some(([c0]) => c0 >= s - 1e-3) ? 0 : route(s));
@@ -2875,8 +2894,9 @@ function restructureLodging(
       const mesh: Mesh = { positions: [], indices: [] };
       prism(mesh, m.quad, z0, z1 - 0.3);
       if (m.kite) prism(mesh, m.kite, z0, z1 - 0.3);
+      for (const e of m.extra ?? []) prism(mesh, e, z0, z1 - 0.3);
       // Fläche innerhalb der Außenwand (Fassadenkante um die Wandstärke)
-      const a = Math.max(0, ringArea(m.quad) - (m.dark ? 0 : t * Math.hypot(m.quad[3]!.x - m.quad[2]!.x, m.quad[3]!.y - m.quad[2]!.y))) + (m.kite ? S.zones.find((z) => z.quad === m.kite)?.area ?? ringArea(m.kite) : 0);
+      const a = Math.max(0, ringArea(m.quad) - (m.dark ? 0 : t * Math.hypot(m.quad[3]!.x - m.quad[2]!.x, m.quad[3]!.y - m.quad[2]!.y))) + (m.kite ? S.zones.find((z) => z.quad === m.kite)?.area ?? ringArea(m.kite) : 0) + (m.extra ?? []).reduce((acc, e) => acc + ringArea(e), 0);
       const r = route(m.s);
       meshDatas.push({
         properties: props({
@@ -4389,6 +4409,8 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
       midCoreMin: 3 * OFFICE_AXIS,
       midCoreDepth: Math.max(CORE_THROUGH_MIN, 4 * OFFICE_AXIS),
       kiteMin: 2 * OFFICE_AXIS,
+      // Flur an großen Knicks durchlaufend bis zur Fassade (Nutzer 17.12.2026), keine Wand auf der Winkelhalbierenden
+      throughMinDeg: 50,
     });
     if (S?.cores.length) restructureOffice(S, oz.form, meshDatas, lineDatas, { base, floors, zOff, H, input, cfg });
   }
@@ -4423,7 +4445,8 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
           units: (l) => [l],
           midCoreMin: Infinity,
           midCoreDepth: 0,
-          kiteMin: 2.7,
+          kiteMin: 1,
+          throughMinDeg: 50,
         });
         if (S?.cores.length) restructureLodging(S, spec, meshDatas, lineDatas, { base, floors, zOff, H, input, cfg, w, t });
       }
