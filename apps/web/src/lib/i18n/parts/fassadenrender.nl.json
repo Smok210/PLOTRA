@@ -28,5 +28,19 @@
  "The locked surroundings are no longer available.": "De vastgezette omgeving is niet meer beschikbaar.",
  "The locked surroundings need the same image format.": "De vastgezette omgeving vereist hetzelfde beeldformaat.",
  "A project can keep up to 50 views.": "Een project kan tot 50 weergaven opslaan.",
- "View not found": "Weergave niet gevonden"
+ "View not found": "Weergave niet gevonden",
+ "Gouache": "Gouache",
+ "Presentation model": "Presentatiemaquette",
+ "Like a photograph of the finished building": "Als een foto van het voltooide gebouw",
+ "Ink lines with light watercolour washes": "Inktlijnen met lichte aquarelwassingen",
+ "Freehand pencil sketch without colour": "Potloodschets uit de vrije hand, zonder kleur",
+ "Painted in flat, matt colours": "Geschilderd in vlakke, matte kleuren",
+ "Cut-out paper and photo pieces, flat colour fields": "Uitgeknipt papier en fotostukjes, vlakke kleurvelden",
+ "White model on a birch wood site model": "Wit model in een omgevingsmaquette van berkenhout",
+ "Pencil sketch": "Potloodschets",
+ "Surroundings from": "Omgeving",
+ "Photographic": "Fotografisch",
+ "Close to the scan": "Dicht bij de scan",
+ "Drawn from the 3D model and the ground map: sharp and photographic; tracks, roads and trees stay where they are, Google 3D gives colours and character.": "Getekend vanuit het 3D-model en de bodemkaart: scherp en fotografisch; sporen, straten en bomen blijven waar ze zijn, Google 3D geeft kleuren en karakter.",
+ "Drawn over the Google 3D scan: the existing buildings stay recognisable, but trees and surfaces can look like the scan.": "Over de Google 3D-scan getekend: bestaande gebouwen blijven herkenbaar, maar bomen en oppervlakken kunnen op de scan lijken."
 }

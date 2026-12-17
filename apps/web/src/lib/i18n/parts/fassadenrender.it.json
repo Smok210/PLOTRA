@@ -28,5 +28,19 @@
  "The locked surroundings are no longer available.": "Il contesto fissato non è più disponibile.",
  "The locked surroundings need the same image format.": "Il contesto fissato richiede lo stesso formato immagine.",
  "A project can keep up to 50 views.": "Un progetto può salvare fino a 50 viste.",
- "View not found": "Vista non trovata"
+ "View not found": "Vista non trovata",
+ "Gouache": "Guazzo",
+ "Presentation model": "Plastico di presentazione",
+ "Like a photograph of the finished building": "Come una foto dell'edificio finito",
+ "Ink lines with light watercolour washes": "Linee a china con leggere velature ad acquerello",
+ "Freehand pencil sketch without colour": "Schizzo a matita a mano libera, senza colore",
+ "Painted in flat, matt colours": "Dipinto a campiture opache",
+ "Cut-out paper and photo pieces, flat colour fields": "Ritagli di carta e foto, campiture piatte",
+ "White model on a birch wood site model": "Plastico bianco nel contesto in betulla",
+ "Pencil sketch": "Schizzo a matita",
+ "Surroundings from": "Contesto",
+ "Photographic": "Fotografico",
+ "Close to the scan": "Fedele alla scansione",
+ "Drawn from the 3D model and the ground map: sharp and photographic; tracks, roads and trees stay where they are, Google 3D gives colours and character.": "Disegnato dal modello 3D e dalla mappa del suolo: nitido e fotografico; binari, strade e alberi restano al loro posto, Google 3D dà colori e carattere.",
+ "Drawn over the Google 3D scan: the existing buildings stay recognisable, but trees and surfaces can look like the scan.": "Disegnato sulla scansione Google 3D: gli edifici esistenti restano riconoscibili, ma alberi e superfici possono sembrare scansionati."
 }

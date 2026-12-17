@@ -260,6 +260,11 @@ const renderFields = z
     /** Capture enthält die Google-3D-Umgebung (Photogrammetrie) – eigener Baustein für den Hintergrund */
     googleBackdrop: z.boolean().optional(),
     /**
+     * Grundlage der Umgebungsplatte bei Google 3D (Nutzer 17.12.): `photo` (Vorgabe) = sauberes Modell + Bodenkarte, Scan nur als
+     * Vorlage für Farben und Charakter – fotografisch; `scan` = der Scan selbst als Grundlage – nah an der echten Umgebung
+     */
+    environmentSource: z.enum(['photo', 'scan']).optional(),
+    /**
      * Referenzbild des Nutzers (JPEG/PNG, base64, Nutzer 29.11.2026): geht als letztes Bild an Gemini, nur als Vorlage.
      * Rechte am Bild regeln die Nutzungsbedingungen (§ 6), kein Hinweis in der App.
      */
@@ -516,6 +521,8 @@ export function renderRouter(ctx: Ctx): Router {
     allowFix: boolean;
     /** Umgebungsansicht ist ein Google-3D-Scan (ohne Modellansicht daneben) */
     googleBackdrop: boolean;
+    /** Grundlage der Platte, s. Body `environmentSource` */
+    environmentSource?: 'photo' | 'scan';
     /** Dok. 117 §5.5: eigenes Foto als fertige Platte */
     backdropPhoto?: Buffer;
     /** festgehaltene Umgebung eines früheren Renderings: fertige Platte, kein Plattenaufruf */
@@ -527,16 +534,25 @@ export function renderRouter(ctx: Ctx): Router {
     // 1) Platte: Grundlage = Umgebungsansicht – mit Google 3D der Scan selbst (Gleise, echte Bäume, Straßen bleiben, Nutzer 16.12.;
     // vorher war das Modell die Grundlage und der Scan nur Stilvorlage → Gleisfeld und Bäume frei erfunden); das Modell ohne Google
     // geht dann als Formvorlage für die Gebäudeumrisse mit. Nutzer-Referenzbilder dahinter
-    const base = o.environment;
-    const modelRef = o.environmentModel;
+    // Nutzer 17.12.: mit Bodenkarte wieder das Modell als Grundlage (fotografisch, Gleise sagt die Karte), der Scan nur Vorlage;
+    // „nah am Scan“ behält den Weg vom 16.12. für Orte, an denen die Nachbarn wiedererkennbar sein müssen
+    const fromModel = !!o.environmentModel && (o.environmentSource ?? 'photo') === 'photo';
+    const base = fromModel ? o.environmentModel! : o.environment;
+    const second = fromModel ? o.environment : o.environmentModel;
     const refText = referenceText(o.referencePurposes);
     // Bodenkarte als nächstes Bild: sagt eindeutig, wo Gleise, Straßen, Wege, Grün und Wasser liegen (Scan ist dort zu unscharf)
-    const groundOrdinal = o.groundMap ? (modelRef ? 'third' : 'second') : undefined;
+    const groundOrdinal = o.groundMap ? (second ? 'third' : 'second') : undefined;
     const platePrompt = [
-      buildPlatePrompt({ ...o.promptInput, withModelReference: !!modelRef, baseIsScan: !!modelRef || o.googleBackdrop, groundMapOrdinal: groundOrdinal }),
+      buildPlatePrompt({
+        ...o.promptInput,
+        withModelReference: !fromModel && !!second,
+        withScanReference: fromModel,
+        baseIsScan: !fromModel && (!!second || o.googleBackdrop),
+        groundMapOrdinal: groundOrdinal,
+      }),
       ...(refText ? [refText] : []),
     ].join('\n');
-    const images = [base, ...(modelRef ? [modelRef] : []), ...(o.groundMap ? [o.groundMap] : []), ...o.references];
+    const images = [base, ...(second ? [second] : []), ...(o.groundMap ? [o.groundMap] : []), ...o.references];
     const key = crypto.createHash('sha256').update(ctx.cfg.geminiLayerModel).update(o.size).update(o.aspectRatio).update(platePrompt);
     for (const b of images) key.update(b);
     const cacheDir = path.join(ctx.cfg.filesDir, o.projectId, 'render-plates');
@@ -889,6 +905,7 @@ export function renderRouter(ctx: Ctx): Router {
             lines,
             promptInput: { ...body, references: undefined, partRegions: parts!.regions },
             googleBackdrop: body.googleBackdrop === true,
+            environmentSource: body.environmentSource,
             size: size as '1K' | '2K',
             aspectRatio,
             references,

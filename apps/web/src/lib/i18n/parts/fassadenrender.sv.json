@@ -28,5 +28,19 @@
  "The locked surroundings are no longer available.": "Den låsta omgivningen är inte längre tillgänglig.",
  "The locked surroundings need the same image format.": "Den låsta omgivningen kräver samma bildformat.",
  "A project can keep up to 50 views.": "Ett projekt kan spara upp till 50 vyer.",
- "View not found": "Vyn hittades inte"
+ "View not found": "Vyn hittades inte",
+ "Gouache": "Gouache",
+ "Presentation model": "Presentationsmodell",
+ "Like a photograph of the finished building": "Som ett foto av den färdiga byggnaden",
+ "Ink lines with light watercolour washes": "Tuschlinjer med lätt akvarelllavering",
+ "Freehand pencil sketch without colour": "Frihandsskiss i blyerts, utan färg",
+ "Painted in flat, matt colours": "Målad i plana, matta färger",
+ "Cut-out paper and photo pieces, flat colour fields": "Utklippta pappers- och fotobitar, plana färgfält",
+ "White model on a birch wood site model": "Vit modell i en omgivningsmodell av björk",
+ "Pencil sketch": "Skiss",
+ "Surroundings from": "Omgivning",
+ "Photographic": "Fotografisk",
+ "Close to the scan": "Nära skanningen",
+ "Drawn from the 3D model and the ground map: sharp and photographic; tracks, roads and trees stay where they are, Google 3D gives colours and character.": "Ritad från 3D-modellen och markkartan: skarp och fotografisk; spår, gator och träd stannar där de är, Google 3D ger färger och karaktär.",
+ "Drawn over the Google 3D scan: the existing buildings stay recognisable, but trees and surfaces can look like the scan.": "Ritad över Google 3D-skanningen: befintliga byggnader förblir igenkännbara, men träd och ytor kan se ut som skanningen."
 }
