@@ -4,6 +4,8 @@
  *
  *   POST /api/compute/environment  { projectId, building }  → { enabled, environment: SiteEnvironment | null, timedOut }
  *   GET  /api/environment/wind/:projectId                    → { wind: SiteWind }  Hauptwindrichtung am Bezugspunkt (Dok. 49, W2)
+ *   POST /api/environment/solar-yield/:projectId  { orientations } → { source: 'pvgis' | 'approx', yields, lat }  PV-Ertrag je
+ *                                                               Neigung/Ausrichtung aus PVGIS (Dok. 129 S2)
  *   GET  /api/environment/landcover/:projectId               → { enabled, ...LandcoverResponse }  WorldCover-Klassen und blau-grüne
  *                                                               OSM-Flächen der Projektgrenzen (Oberflächenwärme, Blau-grünes Gerüst)
  *
@@ -25,6 +27,7 @@ import { objectIdSchema, parse } from '../lib/validate.js';
 import { ENVIRONMENT_PLANS } from '../lib/catalog.js';
 import { cachedLandcoverFor, readWorldCover, type Bounds, type LandcoverDeps } from '../lib/environment/landcover.js';
 import { fetchOverpassOnce } from '../lib/site/poi.js';
+import { PVGIS_MAX_ORIENTATIONS, pvYields } from '../lib/environment/pvgis.js';
 
 /** Höchstdauer einer Abfrage (ms), wie vor der Grundrissberechnung */
 const ENVIRONMENT_BUDGET_MS = 45_000;
@@ -102,6 +105,35 @@ export function environmentRouter(ctx: Ctx): Router {
     const access = requireProject(ctx, authOf(req).user.id, projectId);
     res.setHeader('Cache-Control', 'no-store');
     res.json({ wind: windForSite(projectReferencePoint(ctx, access.project)) });
+  });
+
+  /**
+   * PV-Ertrag je Neigung und Ausrichtung am Bezugspunkt (PVGIS, gerundet und ein Jahr zwischengespeichert, lib/environment/pvgis.ts).
+   * Leserecht genügt, keine Credits. Ohne Umweltdienste (Tests) oder bei Ausfall: nur Gespeichertes, die App rechnet den Rest
+   * mit der Näherung (`complete: false`).
+   */
+  const solarPerHour = createLimiter(ENVIRONMENT_PER_HOUR, 60 * 60 * 1000);
+  r.post('/environment/solar-yield/:projectId', requireAuth(ctx), async (req, res) => {
+    const projectId = parse(objectIdSchema, req.params['projectId']);
+    const body = parse(
+      z.object({
+        orientations: z
+          .array(z.object({ tilt: z.number().min(0).max(90), azimuth: z.number().min(-360).max(720) }))
+          .max(PVGIS_MAX_ORIENTATIONS * 4),
+      }),
+      req.body,
+    );
+    const { user } = authOf(req);
+    const access = requireProject(ctx, user.id, projectId);
+    const limit = solarPerHour.hit(user.id);
+    if (!limit.ok) {
+      res.setHeader('Retry-After', String(limit.retryAfterSec));
+      throw new HttpError(429, 'Hourly limit for solar yield reached.', { retryAfter: limit.retryAfterSec });
+    }
+    const [lon, lat] = projectReferencePoint(ctx, access.project);
+    const out = await pvYields(ctx, lat, lon, body.orientations, ctx.cfg.environmentData);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ source: 'pvgis', yields: out.yields, complete: out.complete, lat });
   });
 
   /**

@@ -11,6 +11,9 @@
     siteAnalysis,
     type ZensusCell
   } from '../../lib/workspace/siteAnalysis.svelte';
+  import TextInput from '../../components/ui/TextInput.svelte';
+  import Badge from '../../components/ui/Badge.svelte';
+  import { toast } from '../../lib/stores/ui';
   import { formatNumber } from '../../lib/util/math';
   import { t } from '../../lib/i18n/index.svelte';
 
@@ -35,6 +38,40 @@
   const lv = $derived(a?.landValues);
   const dem = $derived(a?.demography);
   const pl = $derived(a?.planning);
+
+  // eigener Bodenrichtwert (Länder ohne offenen Dienst, Gutachten): Formular im Abschnitt
+  let editing = $state(false);
+  let saving = $state(false);
+  let fValue = $state('');
+  let fStand = $state('');
+  let fUse = $state('');
+  let fWgfz = $state('');
+  let fSource = $state('');
+  function startEdit() {
+    const m = lv?.manual;
+    fValue = m ? String(m.value).replace('.', ',') : '';
+    fStand = m?.stand ?? `01.01.${new Date().getFullYear()}`;
+    fUse = m?.use ?? '';
+    fWgfz = m?.wgfz ?? '';
+    fSource = m?.source ?? lv?.portal?.name ?? '';
+    editing = true;
+  }
+  const fNumber = $derived(Number(fValue.replace(/\s/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')));
+  const fValid = $derived(Number.isFinite(fNumber) && fNumber > 0 && fNumber <= 200000);
+  async function saveManual() {
+    if (!fValid) return;
+    saving = true;
+    const ok = await siteAnalysis.setLandValue({ value: fNumber, stand: fStand.trim() || undefined, use: fUse.trim() || undefined, wgfz: fWgfz.trim() || undefined, source: fSource.trim() || undefined });
+    saving = false;
+    if (ok) editing = false;
+    else toast('danger', t('Could not save the land value.'));
+  }
+  async function removeManual() {
+    saving = true;
+    const ok = await siteAnalysis.setLandValue(null);
+    saving = false;
+    if (!ok) toast('danger', t('Could not save the land value.'));
+  }
 
   const pct = (v?: number) => (v === undefined ? '–' : `${formatNumber(v * 100, v < 0.1 ? 1 : 0)} %`);
   const num = (v?: number, d = 0, unit = '') => (v === undefined ? '–' : `${formatNumber(v, d)}${unit}`);
@@ -110,12 +147,35 @@
     {#if show('land')}
     <section class="sec" aria-labelledby="site-lv">
       <h3 id="site-lv" class="sec-title"><Icon name="receipt" size={14} />{t('Land value')}</h3>
-      {#if lv?.unavailable}
-        <p class="muted">{t('No official land value service is connected for this state yet (available: Saxony, Berlin, North Rhine-Westphalia).')}</p>
+      {#snippet lookLinks()}
+        {#if lv?.portal || lv?.viewUrl}
+          <p class="lv-links">
+            {#if lv.portal}<a class="link" href={lv.portal.url} target="_blank" rel="noopener noreferrer">{lv.portal.name} <Icon name="external" size={11} /></a>{/if}
+            {#if lv.viewUrl}<a class="link" href={lv.viewUrl} target="_blank" rel="noopener noreferrer">{t('BORIS-D at the site')} <Icon name="external" size={11} /></a>{/if}
+          </p>
+        {/if}
+      {/snippet}
+      {#if editing}
+        <form class="lv-form" onsubmit={(e) => { e.preventDefault(); void saveManual(); }}>
+          <TextInput label={t('Land value (€/m²)')} bind:value={fValue} inputmode="decimal" required />
+          <TextInput label={t('Reference date')} bind:value={fStand} placeholder="01.01.2026" />
+          <TextInput label={t('Type of use')} bind:value={fUse} />
+          <TextInput label={t('Relevant floor area ratio')} bind:value={fWgfz} inputmode="decimal" />
+          <TextInput label={t('Source')} bind:value={fSource} placeholder={t('e.g. BORIS-Bayern, zone 123, appraisal')} />
+          <div class="lv-actions">
+            <Button variant="primary" size="small" type="submit" disabled={!fValid || saving}>{t('Save')}</Button>
+            <Button variant="ghost" size="small" onclick={() => (editing = false)}>{t('Cancel')}</Button>
+          </div>
+        </form>
+      {:else if lv?.unavailable && !lv.manual}
+        <p class="muted">{t('No open land value service for this state. Look up the value in the official portal and enter it here:')}</p>
+        {@render lookLinks()}
+        {#if canEdit}<Button size="small" icon="plus" onclick={startEdit}>{t('Enter land value')}</Button>{/if}
       {:else if lv?.current}
         <div class="big">
           <span class="big-val hk-num">{formatNumber(lv.current.value, 0)} €/m²</span>
-          <span class="muted">{t('Reference date {date}', { date: lv.current.stand })}</span>
+          {#if lv.current.stand}<span class="muted">{t('Reference date {date}', { date: lv.current.stand })}</span>{/if}
+          {#if lv.manual}<Badge tone="grey">{t('Own entry')}</Badge>{/if}
         </div>
         <dl class="kv">
           {#if lv.current.use}<dt>{t('Type of use')}</dt><dd>{lv.current.use}</dd>{/if}
@@ -144,8 +204,23 @@
         {/if}
         {#if lv.current.committee}<p class="muted">{lv.current.committee}</p>{/if}
         {#if lv.current.link}<a class="link" href={lv.current.link} target="_blank" rel="noopener noreferrer">{t('Conversion coefficients (WGFZ)')} <Icon name="external" size={11} /></a>{/if}
+        {#if lv.manual}
+          <p class="muted">{[lv.manual.source, lv.manual.enteredBy].filter(Boolean).join(' · ')}</p>
+          {#if lv.official}<p class="muted">{t('Officially queried: {value} €/m² ({date})', { value: formatNumber(lv.official.value, 0), date: lv.official.stand })}</p>{/if}
+          {@render lookLinks()}
+          {#if canEdit}
+            <div class="lv-actions">
+              <Button size="small" onclick={startEdit} disabled={saving}>{t('Change value')}</Button>
+              <Button variant="ghost" size="small" onclick={removeManual} disabled={saving}>{t('Remove')}</Button>
+            </div>
+          {/if}
+        {:else if canEdit}
+          <button type="button" class="reach-link" onclick={startEdit}>{t('Enter a different value (e.g. from an appraisal)')} <span aria-hidden="true">›</span></button>
+        {/if}
       {:else if lv}
         <p class="muted">{t('No land value zone at the site.')}</p>
+        {@render lookLinks()}
+        {#if canEdit}<Button size="small" icon="plus" onclick={startEdit}>{t('Enter land value')}</Button>{/if}
       {/if}
     </section>
     {/if}
@@ -208,6 +283,21 @@
 </div>
 
 <style>
+  .lv-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    margin: 4px 0 8px;
+  }
+  .lv-form {
+    display: grid;
+    gap: 8px;
+  }
+  .lv-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 4px;
+  }
   /* Website-Sprache (18.11.2026): Abschnitte zwischen Haarlinien, Zeilen statt Kästen, Werte in Geist Mono Variable. */
   .site {
     display: flex;

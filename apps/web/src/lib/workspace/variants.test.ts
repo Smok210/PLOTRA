@@ -78,3 +78,14 @@ describe('compareVariants', () => {
     expect(row(rows, 'PARKING_BALANCE').cells[1].deviation).toBe('none');
   });
 });
+
+describe('compareVariants – Solar (Dok. 129 S3)', () => {
+  it('zeigt Leistung und Ertrag je Variante, ohne Solar keine Zeile', () => {
+    const a = { id: 'a', stats: { ...stats({ gfa: 1000 }), solar: { kwp: 78, mwh: 68.6 } } };
+    const b = { id: 'b', stats: { ...stats({ gfa: 1200 }), solar: { kwp: 90, mwh: null } } };
+    const rows = compareVariants([a, b], 'a').filter((r) => r.metric.group === 'energy');
+    expect(rows.map((r) => r.metric.key)).toEqual(['SOLAR_KWP', 'SOLAR_MWH']);
+    expect(rows[0]!.cells.find((c) => c.id === 'b')?.value).toBe(90);
+    expect(compareVariants([{ id: 'x', stats: stats({ gfa: 1 }) }], 'x').some((r) => r.metric.group === 'energy')).toBe(false);
+  });
+});

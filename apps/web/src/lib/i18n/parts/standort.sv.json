@@ -24,7 +24,6 @@
  "Updating…": "Uppdateras…",
  "Reload": "Ladda om",
  "Not reachable right now: {parts}. Reload later.": "Inte nåbart just nu: {parts}. Ladda om senare.",
- "No official land value service is connected for this state yet (available: Saxony, Berlin, North Rhine-Westphalia).": "För denna delstat finns ännu ingen officiell tjänst för markriktvärden ansluten (tillgängligt: Sachsen, Berlin, Nordrhein-Westfalen).",
  "Reference date {date}": "Referensdatum {date}",
  "Type of use": "Användningsslag",
  "Development stage": "Utvecklingsstadium",
@@ -93,5 +92,16 @@
  "Maps": "Kartor",
  "Loading destinations from OpenStreetMap… the public servers are slow at times.": "Laddar mål från OpenStreetMap … de offentliga servrarna är ibland långsamma.",
  "General practitioner": "Husläkare",
- "Other doctor": "Annan läkarmottagning"
+ "Other doctor": "Annan läkarmottagning",
+ "No open land value service for this state. Look up the value in the official portal and enter it here:": "Ingen öppen tjänst för markvärden i denna delstat. Slå upp värdet i den officiella portalen och ange det här:",
+ "BORIS-D at the site": "BORIS-D vid tomten",
+ "Land value (€/m²)": "Riktvärde för mark (€/m²)",
+ "Reference date": "Referensdatum",
+ "e.g. BORIS-Bayern, zone 123, appraisal": "t.ex. BORIS-Bayern, zon 123, värdering",
+ "Enter land value": "Ange markvärde",
+ "Own entry": "Egen uppgift",
+ "Officially queried: {value} €/m² ({date})": "Officiellt värde: {value} €/m² ({date})",
+ "Change value": "Ändra värde",
+ "Enter a different value (e.g. from an appraisal)": "Ange ett annat värde (t.ex. från en värdering)",
+ "Could not save the land value.": "Markvärdet kunde inte sparas."
 }

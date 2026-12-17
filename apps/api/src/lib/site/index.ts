@@ -7,7 +7,8 @@ import type { Ctx } from '../../context.js';
 import { fromJson, toJson } from '../../db.js';
 import { boundsCenter, outerRing, type LonLat } from '../geo.js';
 import { nowIso } from '../ids.js';
-import { landValuesAt } from './landValue.js';
+import { applyManualLandValue, landValuesAt } from './landValue.js';
+import type { ManualLandValue } from './types.js';
 import { accessibilityAt, localAccessibilityAt, type AccessPlot } from './poi.js';
 import { osmDbPath } from './osmDb.js';
 import { planDbPath } from './planDb.js';
@@ -21,7 +22,10 @@ export type * from './types.js';
 /** Version des Verfahrens: höher → gespeicherte Ergebnisse werden neu gerechnet */
 // 4 (20.11.2026): Innen-/Außenbereich aus den Gebäuden der Plan-Datei um das Grundstück statt aus den (anfangs leeren)
 // Umgebungsgebäuden; Bebauungspläne aus Stadt- und Landesdiensten (bplanSources)
-export const SITE_REVISION = 4;
+// 5 (17.12.2026): Bodenrichtwerte NI, HB, HH, HE, BB, TH, MV, ST, sonst Link aufs Landesportal (Dok. 128 §C1);
+// Überschwemmungsgebiete der Länder und der BfG in der Planungsabfrage (§C2)
+// 6 (17.12.2026): Rheinland-Pfalz über BORIS-D; Landesportal und BORIS-D am Punkt als Links (portal, viewUrl)
+export const SITE_REVISION = 6;
 
 const DEFAULT_DEPS: SiteDeps = { fetch: (url, init) => fetch(url, init), timeoutMs: 35_000 };
 let depsOverride: SiteDeps | undefined;
@@ -73,7 +77,18 @@ function localOsmFile(ctx: Ctx): string | undefined {
  * sonst Flurstück). Hat es sich seit dem Lauf geändert, wird – mit eigener OSM-Datei, in Millisekunden, ohne fremde Dienste –
  * nur die Erreichbarkeit neu bezogen und gespeichert; Zensus, Bodenrichtwert und Planung bleiben.
  */
+/** gespeicherte Standortanalyse mit dem eigenen Bodenrichtwert des Projekts (falls eingetragen) */
 export function cachedSiteAnalysis(ctx: Ctx, projectId: string, scenarioId?: string | null): SiteAnalysis | null {
+  return withManual(ctx, projectId, storedSiteAnalysis(ctx, projectId, scenarioId));
+}
+
+function withManual(ctx: Ctx, projectId: string, a: SiteAnalysis | null): SiteAnalysis | null {
+  const manual = a && manualLandValueOf(ctx, projectId);
+  return a && manual ? { ...a, landValues: applyManualLandValue(a.landValues, manual) } : a;
+}
+
+/** gespeicherte Fassung (wie abgefragt, ohne eigene Eingabe) */
+function storedSiteAnalysis(ctx: Ctx, projectId: string, scenarioId?: string | null): SiteAnalysis | null {
   const p = ctx.db.prepare('SELECT id, context_bounds, property, context_buildings FROM projects WHERE id = ?').get(projectId) as ProjectSiteRow | undefined;
   const at = p && sitePoint(p);
   if (!at) return null;
@@ -175,6 +190,18 @@ function mergePrevious(a: SiteAnalysis, prev: SiteAnalysis | null): SiteAnalysis
   return out;
 }
 
+/** eigener Bodenrichtwert des Projekts (projects.land_value_manual) */
+export function manualLandValueOf(ctx: Ctx, projectId: string): ManualLandValue | null {
+  const r = ctx.db.prepare('SELECT land_value_manual AS m FROM projects WHERE id = ?').get(projectId) as { m: string | null } | undefined;
+  return r?.m ? fromJson<ManualLandValue | null>(r.m, null) : null;
+}
+
+export function setManualLandValue(ctx: Ctx, projectId: string, m: ManualLandValue | null): void {
+  ctx.db.prepare('UPDATE projects SET land_value_manual = ? WHERE id = ?').run(m ? toJson(m) : null, projectId);
+  // Kennwerte der Projektübersicht hängen am Stand der Standortanalyse
+  ctx.db.prepare('UPDATE site_analysis SET updated_at = ? WHERE project_id = ?').run(nowIso(), projectId);
+}
+
 function store(ctx: Ctx, projectId: string, at: LonLat, a: SiteAnalysis) {
   if (!ctx.db.prepare('SELECT 1 FROM projects WHERE id = ?').get(projectId)) return;
   ctx.db
@@ -202,11 +229,11 @@ function startPlanningRefresh(ctx: Ctx, projectId: string, at: LonLat, p: Projec
   const plot = resolvePlot(ctx, projectId, scenarioId);
   const job = planningAt(deps, ctx.cfg, plot?.origin ?? at, fromJson<unknown[]>(p.context_buildings, []), { plot: plot?.plot, planFile: localPlanFile(ctx) })
     .then((planning) => {
-      const cur = cachedSiteAnalysis(ctx, projectId, scenarioId);
+      const cur = storedSiteAnalysis(ctx, projectId, scenarioId);
       if (!cur) return null;
       const next: SiteAnalysis = { ...cur, planning, planningPlot: plot?.hash ?? '', failed: cur.failed.filter((f) => f !== 'planning') };
       store(ctx, projectId, at, next);
-      return next;
+      return withManual(ctx, projectId, next);
     })
     .catch((e) => {
       console.warn('[api] planning refresh failed', (e as Error).message);
@@ -233,11 +260,11 @@ export function startSiteAnalysis(ctx: Ctx, projectId: string, force = false, sc
   if (running) return running;
   if (ctx.cfg.offlineLayers && !depsOverride) return Promise.resolve(null);
   if (!force) {
-    const cached = cachedSiteAnalysis(ctx, projectId, scenarioId);
+    const cached = storedSiteAnalysis(ctx, projectId, scenarioId);
     // ohne Gebäudedaten eingeordnet (Projekt war gerade angelegt): neu rechnen, sobald die Umgebungsgebäude da sind
     const stale = !!cached?.planning?.hint.noBuildingData && hasContextBuildings(ctx, projectId);
     if (cached && !stale && !cached.failed.length && !cached.pending?.length) {
-      if (!planningStale(ctx, projectId, cached, scenarioId)) return Promise.resolve(cached);
+      if (!planningStale(ctx, projectId, cached, scenarioId)) return Promise.resolve(withManual(ctx, projectId, cached));
       const row = ctx.db.prepare('SELECT id, context_bounds, property, context_buildings FROM projects WHERE id = ? AND deleted_at IS NULL').get(projectId) as ProjectSiteRow | undefined;
       const point = row && sitePoint(row);
       if (row && point) return startPlanningRefresh(ctx, projectId, point, row, scenarioId);
@@ -246,7 +273,7 @@ export function startSiteAnalysis(ctx: Ctx, projectId: string, force = false, sc
   const p = ctx.db.prepare('SELECT id, context_bounds, property, context_buildings FROM projects WHERE id = ? AND deleted_at IS NULL').get(projectId) as ProjectSiteRow | undefined;
   const at = p && sitePoint(p);
   if (!p || !at) return Promise.resolve(null);
-  const prev = cachedSiteAnalysis(ctx, projectId, scenarioId);
+  const prev = storedSiteAnalysis(ctx, projectId, scenarioId);
   const plot = resolvePlot(ctx, projectId, scenarioId);
   const job = computeSiteAnalysis(ctx, at, fromJson<unknown[]>(p.context_buildings, []), undefined, (partial) => {
     // Zwischenstand speichern und melden: Bodenrichtwert, Zensus und Planung sind da, die Erreichbarkeit folgt
@@ -256,7 +283,7 @@ export function startSiteAnalysis(ctx: Ctx, projectId: string, force = false, sc
     .then((a) => {
       const merged = mergePrevious(a, prev);
       store(ctx, projectId, at, merged);
-      return merged;
+      return withManual(ctx, projectId, merged);
     })
     .catch((e) => {
       console.warn('[api] site analysis failed', (e as Error).message);
