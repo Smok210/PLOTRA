@@ -1,0 +1,556 @@
+{
+  "quelle": "Recherche ÖPNV-Minderungen Großstädte, 17.12.2026",
+  "rules": [
+    {
+      "id": "wuerzburg",
+      "scope": "municipality",
+      "name": "Würzburg",
+      "land": "BY",
+      "ags": "09663000",
+      "source": {
+        "title": "Stellplatzsatzung Würzburg",
+        "date": "25.09.2025 (MP u. VBl. Nr. 230 vom 07.10.2025)",
+        "url": "https://www.wuerzburg.de/m_418557_dl",
+        "ref": "§§ 4–5, Anlage 1 Nr. 1.1"
+      },
+      "obligation": true,
+      "tiers": [
+        {
+          "maxUnitArea": 30,
+          "perUnit": 0.5
+        },
+        {
+          "maxUnitArea": 150,
+          "perUnit": 1.0
+        },
+        {
+          "maxUnitArea": null,
+          "perUnit": 2.0
+        }
+      ],
+      "subsidized": {
+        "perUnit": 0.5,
+        "ref": "Anlage 1 Nr. 1.1"
+      },
+      "reductions": [
+        {
+          "id": "mobilitaetskonzept",
+          "kind": "mobilityConcept",
+          "label": "Mobilitätskonzept",
+          "condition": "Abweichung mit Mobilitätskonzept und Vertrag, ohne feste Quote",
+          "pctRange": [
+            0,
+            50
+          ],
+          "byRight": false,
+          "ref": "§ 5"
+        }
+      ],
+      "rounding": "round",
+      "verified": true,
+      "note": "Zonen I (innerhalb Ringpark) und II betreffen nur die Ablöse (15.000 / 10.000 €), keine ÖPNV-Minderung. Fahrrad-Ersatz bis 20 % gilt nicht für Wohnungen. Rundung auf eine Nachkommastelle nach Summenbildung; Spanne des Mobilitätskonzepts ist ein Platzhalter (Satzung ohne Zahl)."
+    },
+    {
+      "id": "ingolstadt",
+      "scope": "municipality",
+      "name": "Ingolstadt",
+      "land": "BY",
+      "ags": "09161000",
+      "source": {
+        "title": "Stellplatzsatzung Ingolstadt (StS)",
+        "date": "17.06.2025, geändert 26.05.2026 (AM Nr. 28 vom 24.06.2026); Pflicht ab 01.10.2025",
+        "url": "https://www.ingolstadt.de/output/download.php?fid=465.1133.1.PDF",
+        "ref": "§§ 2, 4, 5, Anlage 1 Nr. 1.1"
+      },
+      "obligation": true,
+      "tiers": [
+        {
+          "maxUnitArea": 40,
+          "perUnit": 1.0
+        },
+        {
+          "maxUnitArea": 120,
+          "perUnit": 1.5
+        },
+        {
+          "maxUnitArea": null,
+          "perUnit": 2.0
+        }
+      ],
+      "subsidized": {
+        "perUnit": 0.5,
+        "ref": "Anlage 1 Nr. 1.1"
+      },
+      "reductions": [
+        {
+          "id": "mobilitaetskonzept",
+          "kind": "mobilityConcept",
+          "label": "Mobilitätskonzept (ÖPNV-Voraussetzung)",
+          "condition": "ab 10 Wohnungen; Richtlinie: Haltestelle(n) im Radius 600 m mit zusammen ≥ 3 Abfahrten/h je Richtung (Mo–Fr HVZ) und Nahversorger im Radius 800 m; Maßnahmen nach Katalog",
+          "pctRange": [
+            0,
+            15
+          ],
+          "auto": {
+            "maxDistanceM": 600,
+            "distance": "air",
+            "minPerHour": 3
+          },
+          "byRight": false,
+          "ref": "§ 5; Richtlinie Mobilitätskonzept"
+        }
+      ],
+      "maxReductionPct": 15,
+      "rounding": "round",
+      "verified": true,
+      "note": "Staffel für Mehrfamilienhäuser (EFH/ZFH 2,0). Seniorenwohnungen 0,8, geförderte Studentenwohnungen 0,3. Die ÖPNV-Bedingung steht in der Richtlinie (https://www.ingolstadt.de/output/download.php?fid=3052.9915.1.PDF) und erlaubt nur den Antrag auf Mobilitätskonzept; die Prüfung nimmt den Takt der stärksten Haltestelle statt der Summe. Zonen I–III regeln nur den ablösbaren Anteil. Rundung auf eine Nachkommastelle nach Summenbildung."
+    },
+    {
+      "id": "fuerth",
+      "scope": "municipality",
+      "name": "Fürth",
+      "land": "BY",
+      "ags": "09563000",
+      "source": {
+        "title": "Stellplatzsatzung Fürth (StellS)",
+        "date": "10.10.2025, geändert 09.01.2026; in Kraft rückwirkend 01.10.2025",
+        "url": "https://www.fuerth.de/fileadmin/redaktion/01-Rathaus/Ortsrecht/63_4_Kraftfahrzeugstellplaetze-2026-04-10.pdf",
+        "ref": "§ 3 Abs. 4–5, § 5, Anlage 1 Nr. 1.1"
+      },
+      "obligation": true,
+      "tiers": [
+        {
+          "maxUnitArea": null,
+          "perUnit": 1.0
+        }
+      ],
+      "subsidized": {
+        "perUnit": 0.5,
+        "ref": "Anlage 1 Nr. 1.1"
+      },
+      "reductions": [
+        {
+          "id": "mobilitaetskonzept",
+          "kind": "mobilityConcept",
+          "label": "Mobilitätskonzept",
+          "condition": "ab 10 neuen Wohnungen, Vertrag",
+          "pctRange": [
+            0,
+            50
+          ],
+          "byRight": false,
+          "ref": "§ 5"
+        }
+      ],
+      "maxReductionPct": 50,
+      "rounding": "round",
+      "verified": true,
+      "note": "Zone I/II (Karte Anlage 2, begründet mit ÖPNV-Erschließung, ohne Abstandsregel): nur 50 % bzw. 75 % müssen gebaut werden, der Rest wird in der Regel abgelöst – die Zahl der notwendigen Stellplätze sinkt nicht. Rundung auf eine Nachkommastelle nach Summenbildung."
+    },
+    {
+      "id": "erlangen",
+      "scope": "municipality",
+      "name": "Erlangen",
+      "land": "BY",
+      "ags": "09562000",
+      "source": {
+        "title": "Stellplatzsatzung Erlangen (StS)",
+        "date": "14.12.2023 i. d. F. 26.06.2025, in Kraft 18.07.2025",
+        "url": "https://erlangen.de/uwao-api/faila/files/bypath/Dokumente/Stadtrecht/206_00_stellplatzsatzung.pdf",
+        "ref": "§ 2, § 5, Anlage 1 Nr. 1.1"
+      },
+      "obligation": true,
+      "tiers": [
+        {
+          "maxUnitArea": null,
+          "perUnit": 1.0
+        }
+      ],
+      "subsidized": {
+        "perUnit": 0.25,
+        "ref": "Anlage 1 Nr. 1.1"
+      },
+      "reductions": [],
+      "rounding": "round",
+      "verified": true,
+      "note": "Studentenwohnungen 0,25, Altenwohnungen 0,5. Drei Zonen nur für die Ablöse, keine ÖPNV-Minderung; Mobilitätskonzept nur als Abweichung ohne Zahl. Erlassen auf altem Art. 81 BayBO, Neufassung nach der Reform 01.10.2025 nicht gefunden."
+    },
+    {
+      "id": "leverkusen",
+      "scope": "municipality",
+      "name": "Leverkusen",
+      "land": "NW",
+      "ags": "05316000",
+      "source": {
+        "title": "Stellplatzsatzung Leverkusen",
+        "date": "30.08.2021, in Kraft 09.10.2021",
+        "url": "https://www.leverkusen.de/service/veroeffentlichungen/satzungen-verordnungen/dez-3/Stellplatzsatzung-mit-Anlagen.pdf",
+        "ref": "§ 3, Anlagen 1–2"
+      },
+      "obligation": true,
+      "tiers": [],
+      "perArea": {
+        "m2": 75,
+        "spots": 1.2
+      },
+      "reductions": [
+        {
+          "id": "oepnv-sehr-gut",
+          "kind": "publicTransport",
+          "label": "Sehr gute ÖPNV-Anbindung",
+          "condition": "SPNV-Halt ≤ 500 m Fußweg, oder Schnellbus ≤ 300 m Fußweg mit Direktanbindung an SPNV (≤ 10 min Fahrzeit) und mind. 10-min-Takt Mo–Sa 6–19 Uhr",
+          "pct": 30,
+          "group": "oepnv",
+          "auto": [
+            {
+              "maxDistanceM": 500,
+              "distance": "walk",
+              "modes": [
+                "rail"
+              ]
+            },
+            {
+              "maxDistanceM": 300,
+              "distance": "walk",
+              "modes": [
+                "bus"
+              ],
+              "minPerHour": 6
+            }
+          ],
+          "byRight": false,
+          "ref": "§ 3 Abs. 3"
+        },
+        {
+          "id": "oepnv-gut",
+          "kind": "publicTransport",
+          "label": "Gute ÖPNV-Anbindung",
+          "condition": "Bushaltestelle oder Halt Schlebusch (KVB 4) ≤ 300 m Fußweg mit mind. 15-min-Takt",
+          "pct": 20,
+          "group": "oepnv",
+          "auto": {
+            "maxDistanceM": 300,
+            "distance": "walk",
+            "modes": [
+              "bus",
+              "tram"
+            ],
+            "minPerHour": 4
+          },
+          "byRight": false,
+          "ref": "§ 3 Abs. 3"
+        },
+        {
+          "id": "mobilstation",
+          "kind": "publicTransport",
+          "label": "Mobilstation am Halt",
+          "condition": "Halt der Stufe „gut“ als Mobilstation ausgebaut",
+          "pct": 5,
+          "byRight": false,
+          "ref": "§ 3 Abs. 3"
+        },
+        {
+          "id": "carsharing",
+          "kind": "carSharing",
+          "label": "Carsharing-Fahrzeug",
+          "condition": "Maßnahme nach Anlage 2, meist erst ab 20 Stellplätzen",
+          "replaces": 3,
+          "byRight": false,
+          "ref": "Anlage 2"
+        },
+        {
+          "id": "massnahmen",
+          "kind": "mobilityConcept",
+          "label": "Mobilitätsmaßnahmen",
+          "condition": "Maßnahmen nach Anlage 2 (Tickets, Rad, Sharing), meist erst ab 20 Stellplätzen; zusammen höchstens 30 %",
+          "pctRange": [
+            0,
+            30
+          ],
+          "byRight": false,
+          "ref": "Anlage 2"
+        }
+      ],
+      "maxReductionPct": 40,
+      "rounding": "ceil",
+      "verified": true,
+      "note": "Bemessung 1,2 je 100 m² BGF, umgerechnet wie Frankfurt (WF = 0,75 × BGF). Die ÖPNV-Stufen sind „kann“-Regeln mit abschließenden Kriterien, Nachweis mit dem Bauantrag; die Direktanbindung des Schnellbusses an die Schiene prüft die Automatik nicht. Zonen I/II betreffen nur die Ablöse. Kein eigener Wert für geförderte Wohnungen."
+    },
+    {
+      "id": "hamm",
+      "scope": "municipality",
+      "name": "Hamm",
+      "land": "NW",
+      "ags": "05915000",
+      "source": {
+        "title": "Stellplatzsatzung Hamm, 1. Fortschreibung",
+        "date": "10.12.2024, ausgefertigt 19.12.2024",
+        "url": "https://www.hamm.de/fileadmin/user_upload/Medienarchiv_neu/Dokumente/Stadtplanungsamt/Verkehr/Stellplatzsatzung_2025.pdf",
+        "ref": "§ 3, Anlagen 1–3"
+      },
+      "obligation": true,
+      "tiers": [],
+      "perArea": {
+        "m2": 75,
+        "spots": 1.2,
+        "maxPerUnit": 1
+      },
+      "subsidized": {
+        "perUnit": 0.8,
+        "ref": "Anlage 1"
+      },
+      "zones": [
+        {
+          "id": "city",
+          "label": "City / City-Umgebung",
+          "factor": 0.75,
+          "criteria": "Karte Anlage; Grundzahl 0,9 statt 1,2 je 100 m² BGF"
+        },
+        {
+          "id": "uebrig",
+          "label": "Übriges Stadtgebiet",
+          "factor": 1
+        }
+      ],
+      "reductions": [
+        {
+          "id": "bonus-city",
+          "kind": "publicTransport",
+          "label": "Verkehrsbonus City",
+          "condition": "Lage in der City laut Karte Anlage 2",
+          "pct": 40,
+          "group": "verkehrsbonus",
+          "byRight": true,
+          "ref": "§ 3, Anlage 2"
+        },
+        {
+          "id": "bonus-city-umgebung",
+          "kind": "publicTransport",
+          "label": "Verkehrsbonus City-Umgebung",
+          "condition": "Lage in der City-Umgebung laut Karte Anlage 2",
+          "pct": 30,
+          "group": "verkehrsbonus",
+          "byRight": true,
+          "ref": "§ 3, Anlage 2"
+        },
+        {
+          "id": "bonus-20",
+          "kind": "publicTransport",
+          "label": "Verkehrsbonus 20 %",
+          "condition": "laut Karte Anlage 2; Kriterien: Bezirk Mitte, Hauptbusachse mit ≥ 6 Abfahrten/h je Richtung im Umkreis 400 m oder Stadtteilzentrum im Umkreis 400 m",
+          "pct": 20,
+          "group": "verkehrsbonus",
+          "auto": {
+            "maxDistanceM": 400,
+            "distance": "air",
+            "modes": [
+              "bus"
+            ],
+            "minPerHour": 6
+          },
+          "byRight": false,
+          "ref": "§ 3, Anlage 2"
+        },
+        {
+          "id": "bonus-10",
+          "kind": "publicTransport",
+          "label": "Verkehrsbonus 10 %",
+          "condition": "laut Karte Anlage 2; Kriterien: Busachse mit ≥ 4 Abfahrten/h je Richtung im Umkreis 400 m oder SPNV-Halt im Umkreis 600 m",
+          "pct": 10,
+          "group": "verkehrsbonus",
+          "auto": [
+            {
+              "maxDistanceM": 400,
+              "distance": "air",
+              "modes": [
+                "bus"
+              ],
+              "minPerHour": 4
+            },
+            {
+              "maxDistanceM": 600,
+              "distance": "air",
+              "modes": [
+                "rail"
+              ]
+            }
+          ],
+          "byRight": false,
+          "ref": "§ 3, Anlage 2"
+        },
+        {
+          "id": "mobilitaetskonzept",
+          "kind": "mobilityConcept",
+          "label": "Mobilitätskonzept",
+          "condition": "mehr als 10 Stellplätze; je 10 % für Ticket, Leihrad, Carsharing",
+          "pctRange": [
+            0,
+            30
+          ],
+          "byRight": false,
+          "ref": "§ 3"
+        }
+      ],
+      "maxReductionPct": 70,
+      "rounding": "ceil",
+      "verified": true,
+      "note": "Bemessung 1,2 je 100 m² BGF (WF = 0,75 × BGF), höchstens 1 je Wohnung; gefördert (WFB NRW) 0,8, in City/City-Umgebung 0,6. Der Verkehrsbonus gilt rechtlich nach der Karte (Anlage 2); die Abstände und Takte sind die dahinterliegenden Kriterien, Messart und Verknüpfung stehen nicht im Text – deshalb nur als Hinweis (Ermessen) geprüft. Höchstgrenze 70 % nur in der City."
+    },
+    {
+      "id": "krefeld",
+      "scope": "municipality",
+      "name": "Krefeld",
+      "land": "NW",
+      "ags": "05114000",
+      "source": {
+        "title": "Stellplatzsatzung Krefeld",
+        "date": "13.04.2023 (Amtsblatt 16/2023)",
+        "url": "https://service.krefeld.de/system/files/2024-05/6.25_stellplatzsatzung_der_stadt_krefeld.pdf",
+        "ref": "§§ 3–5, Anlagen 1–3"
+      },
+      "obligation": true,
+      "tiers": [
+        {
+          "maxUnitArea": 60,
+          "perUnit": 0.5
+        },
+        {
+          "maxUnitArea": 90,
+          "perUnit": 1.0
+        },
+        {
+          "maxUnitArea": 130,
+          "perUnit": 1.5
+        },
+        {
+          "maxUnitArea": null,
+          "perUnit": 2.0
+        }
+      ],
+      "zones": [
+        {
+          "id": "zone-0",
+          "label": "Zone 0",
+          "factor": 0.25,
+          "criteria": "Karte Anlage"
+        },
+        {
+          "id": "zone-I",
+          "label": "Zone I",
+          "factor": 0.9,
+          "criteria": "Karte Anlage"
+        },
+        {
+          "id": "zone-II",
+          "label": "Zone II",
+          "factor": 0.95,
+          "criteria": "Karte Anlage"
+        },
+        {
+          "id": "zone-III",
+          "label": "Zone III",
+          "factor": 1,
+          "criteria": "Karte Anlage"
+        }
+      ],
+      "reductions": [
+        {
+          "id": "oepnv-bus",
+          "kind": "publicTransport",
+          "label": "Bus/Straßenbahn bis 250 m",
+          "condition": "Haltestelle Bus oder Straßenbahn mit mind. 20-min-Takt ≤ 250 m Fußweg ab Hauseingang (nicht Luftlinie)",
+          "pct": 10,
+          "auto": {
+            "maxDistanceM": 250,
+            "distance": "walk",
+            "modes": [
+              "bus",
+              "tram"
+            ],
+            "minPerHour": 3
+          },
+          "byRight": false,
+          "ref": "§ 3 Abs. 5"
+        },
+        {
+          "id": "oepnv-spnv",
+          "kind": "publicTransport",
+          "label": "SPNV-Bahnhof bis 1.000 m",
+          "condition": "SPNV-Bahnhof ≤ 1.000 m Fußweg ab Hauseingang",
+          "pct": 10,
+          "auto": {
+            "maxDistanceM": 1000,
+            "distance": "walk",
+            "modes": [
+              "rail"
+            ]
+          },
+          "byRight": false,
+          "ref": "§ 3 Abs. 5"
+        },
+        {
+          "id": "massnahmen",
+          "kind": "mobilityConcept",
+          "label": "Mobilitätsmaßnahmen",
+          "condition": "mehr als 10 Stellplätze; je Maßnahme 15 %",
+          "pctRange": [
+            0,
+            45
+          ],
+          "byRight": false,
+          "ref": "§ 4"
+        }
+      ],
+      "maxReductionPct": 50,
+      "capIncludesZone": true,
+      "rounding": "round",
+      "verified": true,
+      "note": "Staffel für Mehrfamilienhäuser (Grenzen 60/90/130 m²). Die beiden ÖPNV-Boni sind „kann“-Regeln und werden addiert. Zone, ÖPNV und Maßnahmen zusammen höchstens 50 %; Rundung kaufmännisch erst im Endergebnis. Kein eigener Wert für geförderte Wohnungen; Spanne der Maßnahmen ist eine Annahme (Zahl der Maßnahmen offen)."
+    },
+    {
+      "id": "offenbach-am-main",
+      "scope": "municipality",
+      "name": "Offenbach am Main",
+      "land": "HE",
+      "ags": "06413000",
+      "source": {
+        "title": "Stellplatzsatzung Offenbach am Main",
+        "date": "30.11.2023",
+        "url": "https://www.offenbach.de/vv/Stellplatzsatzung.pdf",
+        "ref": "Anlage 1 Nr. 1.1"
+      },
+      "obligation": true,
+      "tiers": [
+        {
+          "maxUnitArea": null,
+          "perUnit": 1.0
+        }
+      ],
+      "reductions": [
+        {
+          "id": "fahrrad-ersatz",
+          "kind": "bikeSubstitution",
+          "label": "Ersatz durch Fahrradplätze",
+          "condition": "außerhalb der Sonderzone bis 25 % (in der Sonderzone bis 50 %) der Stellplätze",
+          "pctRange": [
+            0,
+            25
+          ],
+          "byRight": true,
+          "ref": "Satzung"
+        }
+      ],
+      "rounding": "round",
+      "cap": {
+        "perUnit": 0.5,
+        "smallUpToUnits": 14,
+        "smallPerUnit": 0,
+        "until": "2030-12-31",
+        "label": "Deckel § 52 Abs. 1a HBO",
+        "ref": "§ 52 Abs. 1a HBO"
+      },
+      "verified": true,
+      "note": "Keine ÖPNV-Minderung; Sonderzonen per Karte mit gleichem Wohnwert. WG-Zimmer zählen als Wohneinheit. Mobilitätskonzept ab 20 Stellplätzen im Ermessen ohne Zahl. Laut Merkblatt 10.12.2025 ist die Berechnung nach Satzung trotz HBO-Deckel vorzulegen."
+    }
+  ]
+}

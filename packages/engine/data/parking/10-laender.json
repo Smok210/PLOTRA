@@ -332,10 +332,15 @@
           "id": "oepnv-oder-mobilitaetskonzept",
           "kind": "publicTransport",
           "label": "Günstige ÖPNV-Anbindung oder Mobilitätskonzept",
-          "condition": "günstige Anbindung an den ÖPNV oder kommunales Mobilitätskonzept lässt geringeren Bedarf erwarten: 0,3 statt 0,7 je Wohnung",
+          "condition": "günstige ÖPNV-Anbindung (VollzBekLBO 2026 Nr. 15: Haltepunkt < 400 m, mind. eine Linie höchstens alle 20 min während der normalen Nutzungszeiten; nennenswerte ÖPNV-Nutzung zu erwarten) oder kommunales Mobilitätskonzept: 0,3 statt 0,7 je Wohnung",
           "pct": 57.142857,
           "byRight": true,
-          "ref": "§ 49 Abs. 1 S. 5 Hs. 2"
+          "ref": "§ 49 Abs. 1 S. 5 Hs. 2; VollzBekLBO 03.03.2026 Nr. 15 zu § 49",
+          "auto": {
+            "maxDistanceM": 400,
+            "distance": "walk",
+            "minPerHour": 3
+          }
         }
       ],
       "rounding": "ceil",
@@ -352,7 +357,7 @@
         "note": "Nur wenn eine Satzung Ablöse vorsieht; höchstens 80 % der Herstellungskosten (§ 49 Abs. 3)."
       },
       "verified": true,
-      "note": "0,7 gilt im mehrgeschossigen Wohnungsbau 'in der Regel'; Satzungen gehen vor. Die Gemeinde kann ganz auf Stellplätze und Ablöse verzichten (Abs. 3), kein Mehrbedarf bei Teilung, Umnutzung, Aufstockung, Dachausbau."
+      "note": "0,7 gilt im mehrgeschossigen Wohnungsbau 'in der Regel'; Satzungen gehen vor. Die Gemeinde kann ganz auf Stellplätze und Ablöse verzichten (Abs. 3), kein Mehrbedarf bei Teilung, Umnutzung, Aufstockung, Dachausbau. Die 400 m/20-min-Regel ist ein Regelbeispiel der Vollzugsbekanntmachung (Erlass IM SH vom 03.03.2026, https://www.schleswig-holstein.de/DE/fachinhalte/B/bauen/Downloads/Bauordnung/Vollzugsbekanntmachung.pdf); ob Luftlinie oder Fußweg, sagt sie nicht – geprüft wird vorsichtig der Fußweg. Gilt mangels Satzung auch in Kiel und Lübeck (Lübecker Satzungsentwurf VO/2024/12987 mit 300 m/−10 bzw. −20 % nicht beschlossen)."
     },
     {
       "id": "land-sl",
