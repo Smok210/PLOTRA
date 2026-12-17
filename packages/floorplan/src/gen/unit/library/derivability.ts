@@ -258,7 +258,7 @@ function specOf(variant: BenchVariant, shaft: BenchShaft, W: number, D: number, 
 }
 
 /** Builds the SlotContext of a bench slot (pattern-independent; the typology is set per pattern by `forPattern`). */
-function contextOf(unitType: UnitTypeKey, variant: BenchVariant, shaft: BenchShaft, notch: BenchNotch | null, s: Spec): SlotContext {
+function contextOf(unitType: UnitTypeKey, variant: BenchVariant, shaft: BenchShaft, notch: BenchNotch | null, s: Spec, shaftVoids = true): SlotContext {
   const labels: BoundaryLabel[] = [];
   const len = (side: BoxSide) => (side === 'S' || side === 'N' ? s.W : s.D);
   for (const f of s.facades) {
@@ -274,7 +274,9 @@ function contextOf(unitType: UnitTypeKey, variant: BenchVariant, shaft: BenchSha
   for (const [i, p] of s.party.entries()) labels.push({ id: `lbl:party:${i}`, kind: 'PARTY', side: p.side, interval: { lo: p.lo, hi: p.hi }, neighbourSlotId: `slot:n${i}`, acousticWeight: 1 });
   for (const [i, c] of s.core.entries()) labels.push({ id: `lbl:core:${i}`, kind: 'CORE_STAIR', side: c.side, interval: { lo: c.lo, hi: c.hi }, acousticWeight: 1.5 });
   for (const [i, sh] of s.shafts.entries()) labels.push({ id: `lbl:shaft:${i}`, kind: 'SHAFT', side: null, interval: { lo: sh.x0, hi: sh.x1 }, rect: sh });
-  const voids = [...s.voids, ...s.shafts.filter((sh) => sh.x0 >= 0 && sh.y0 >= 0 && sh.x1 <= s.W && sh.y1 <= s.D)];
+  // shaftVoids false: wie der Generator (gen/floor/context.ts, Nutzer 03.11.2026) ist ein Schacht in der Wohnung nur ein
+  // Lagehinweis für die Nassräume, keine Aussparung – so prüfen Muster aus Plänen (Dok. 131), die der Generator gezeichnet hat
+  const voids = [...s.voids, ...(shaftVoids ? s.shafts.filter((sh) => sh.x0 >= 0 && sh.y0 >= 0 && sh.x1 <= s.W && sh.y1 <= s.D) : [])];
   for (const [i, v] of voids.entries()) labels.push({ id: `lbl:void:${i}`, kind: 'VOID', side: null, interval: { lo: v.x0, hi: v.x1 }, rect: v });
   const rank: Record<BoxSide, number> = { S: 0, W: 1, N: 2, E: 3 };
   labels.sort((a, b) => (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0) || (a.side === null ? -1 : rank[a.side]) - (b.side === null ? -1 : rank[b.side]) || a.interval.lo - b.interval.lo || (a.id < b.id ? -1 : 1));
@@ -328,8 +330,8 @@ export function benchContext(unitType: UnitTypeKey, variant: BenchVariant, shaft
  * Prüffeld aus einer eigenen Geometrie (Dok. 131: Rücktest eines Musters aus Plan im Feld des Plans). `variant` bestimmt nur
  * Feldart und Typologie (wie im Prüfstand).
  */
-export function benchContextOfSpec(unitType: UnitTypeKey, variant: BenchVariant, s: Spec, id: string, label_de = id): BenchContext {
-  return { id, unitType, variant, shaft: 'schacht', notch: null, W: s.W, D: s.D, label_de, ctx: contextOf(unitType, variant, 'schacht', null, s) };
+export function benchContextOfSpec(unitType: UnitTypeKey, variant: BenchVariant, s: Spec, id: string, label_de = id, o: { shaftVoids?: boolean } = {}): BenchContext {
+  return { id, unitType, variant, shaft: 'schacht', notch: null, W: s.W, D: s.D, label_de, ctx: contextOf(unitType, variant, 'schacht', null, s, o.shaftVoids ?? true) };
 }
 
 /** The fixed test matrix of one Zi and bench variant (widths × depths × shaft variants, sorted by id). */

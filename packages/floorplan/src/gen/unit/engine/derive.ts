@@ -831,6 +831,10 @@ export function polishCand(c: Cand, env: Pick<RunEnv, 'f' | 'params' | 'P'>, max
 export const PLAN_PATTERN_PREFIX = 'MU-';
 /** Kennung der allgemeinen Muster aus Plänen (vom Admin freigegebene Kopie, Dok. 131 §5) */
 export const GENERAL_PATTERN_PREFIX = 'PLOTRA-';
+/** Muster aus einem bearbeiteten Plan (Büro MU- oder allgemein PLOTRA-) */
+export function isPlanPatternId(id: string): boolean {
+  return id.startsWith(PLAN_PATTERN_PREFIX) || id.startsWith(GENERAL_PATTERN_PREFIX);
+}
 const planParamsCache = new WeakMap<UnitParams, UnitParams>();
 
 /**
@@ -840,7 +844,7 @@ const planParamsCache = new WeakMap<UnitParams, UnitParams>();
  */
 export function paramsForPattern(p: UnitPattern, env: Pick<RunEnv, 'params' | 'P'>): UnitParams {
   const o = env.params.options;
-  if (!(p.id.startsWith(PLAN_PATTERN_PREFIX) || p.id.startsWith(GENERAL_PATTERN_PREFIX)) || !o.storage.enabled) return env.params;
+  if (!isPlanPatternId(p.id) || !o.storage.enabled) return env.params;
   let q = planParamsCache.get(env.params);
   if (!q) {
     q = unitParams(env.P, { ...o, storage: { ...o.storage, enabled: false } });
@@ -870,6 +874,7 @@ export function runPattern(spec: RunSpec, env: RunEnv): Cand[] {
     zimmer: env.f.rooms,
     exhausted: false,
     fails: new Map(),
+    planRanges: isPlanPatternId(p.id),
   };
   if (p.requires && !compileGuard(p.requires)(slotGuardEnv(x))) return [];
   env.stats.patternsTried++;
@@ -967,7 +972,9 @@ export function selectAndPolish(cands: Cand[], n: number, env: RunEnv, ctx: Slot
     if (want) chosen[chosen.length - 1] = want;
   }
   const out = chosen.map((c) => {
-    const pol = polishCand(c, env, env.budget.maxPolishSweeps);
+    // Muster aus einem Plan (Dok. 131): kein Polish – seine Maße sind die gezeichneten; Polish schob die Räume nur auf ihre
+    // Mindestmaße zurück (Riegel Whg. 2: Schlafen 4,25 → 3,75 m)
+    const pol = polishCand(c, env, isPlanPatternId(c.spec.pattern.id) ? 0 : env.budget.maxPolishSweeps);
     const extra: TraceStep[] = [];
     if (pol.sweeps > 0 && pol.cost < c.cost) extra.push(trace('polish', 'POLISH', `Polish: ${pol.sweeps} Durchläufe, Kosten ${fmtNum(c.cost, 3)} → ${fmtNum(pol.cost, 3)}`, ['B-05', 'B-06', 'B-07'], { sweeps: pol.sweeps }));
     return { c, pol, extra };

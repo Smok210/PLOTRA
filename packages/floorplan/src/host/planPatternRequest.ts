@@ -155,7 +155,7 @@ export function planPatternFromRequest(raw: unknown): PlanPatternOutcome {
   const voidMm2 = spec0.voids.reduce((sum, v) => sum + (v.x1 - v.x0) * (v.y1 - v.y0), 0);
   const fieldOf = (dW: number, dD: number) => {
     try {
-      const bc = benchContextOfSpec(unitType, variant, shiftSpec(spec0, dW, dD), `plan|${dW}|${dD}`);
+      const bc = benchContextOfSpec(unitType, variant, shiftSpec(spec0, dW, dD), `plan|${dW}|${dD}`, undefined, { shaftVoids: false });
       const ctx = current ? forPattern(bc, current) : bc.ctx;
       // Zielfläche wie im Plan (Achsfläche des Feldes, ohne Kerbe): der Prüfstand nimmt sonst die Tabellenwerte des Wohnungstyps
       if (q.field.targetM2 === undefined) return ctx;

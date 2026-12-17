@@ -408,9 +408,17 @@ export function patternFromSketch(s: PlanSketch, opts: { tolerance?: PatternTole
   const box: Rect = { x0: 0, y0: 0, x1: s.W, y1: s.D };
   // Zerlegung je Raum: zuerst die mit den breitesten Teilstücken (ein 0,625 m schmaler Dielenstreifen scheitert an der
   // Mindestbreite eines Dielenarms; das Eingangsstück mit Garderobe + Flur geht), dann die übrigen, bis der Baum aufgeht
+  // … mit möglichst wenigen Stücken (WinkelB Whg. 3: T-Diele in zwei statt drei Stücken) und dann die mit dem breitesten Hauptstück (größte Fläche; es trägt die Mindestbreite des Raums): eine L-Wohnküche um
+  // ein Bad zerfiel sonst in einen 2,30 m tiefen Streifen als Hauptstück (WinkelB Whg. 5: 2,25 m < 3,05 m)
   const minSide = (c: Rect[]) => Math.min(...c.map((q) => Math.min(q.x1 - q.x0, q.y1 - q.y0)));
+  const mainSide = (c: Rect[]) => {
+    const big = c.reduce((a, q) => ((q.x1 - q.x0) * (q.y1 - q.y0) > (a.x1 - a.x0) * (a.y1 - a.y0) ? q : a));
+    return Math.min(3000, big.x1 - big.x0, big.y1 - big.y0);
+  };
   const options = tiled.map((r) => {
-    const cands = decompositions(r.rects).sort((a, b) => minSide(b) - minSide(a) || a.length - b.length);
+    const cands = decompositions(r.rects).sort(
+      (a, b) => Number(minSide(b) >= 900) - Number(minSide(a) >= 900) || a.length - b.length || mainSide(b) - mainSide(a) || minSide(b) - minSide(a),
+    );
     const seen = new Set<string>();
     return cands.filter((c) => {
       const k = JSON.stringify(c);
