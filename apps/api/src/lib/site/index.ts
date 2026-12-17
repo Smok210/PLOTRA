@@ -21,7 +21,8 @@ export type * from './types.js';
 /** Version des Verfahrens: höher → gespeicherte Ergebnisse werden neu gerechnet */
 // 4 (20.11.2026): Innen-/Außenbereich aus den Gebäuden der Plan-Datei um das Grundstück statt aus den (anfangs leeren)
 // Umgebungsgebäuden; Bebauungspläne aus Stadt- und Landesdiensten (bplanSources)
-// 5 (17.12.2026): Bodenrichtwerte NI, HB, HH, HE, BB, TH, MV, ST; sonst Link aufs Landesportal (Dok. 128 §C1)
+// 5 (17.12.2026): Bodenrichtwerte NI, HB, HH, HE, BB, TH, MV, ST, sonst Link aufs Landesportal (Dok. 128 §C1);
+// Überschwemmungsgebiete der Länder und der BfG in der Planungsabfrage (§C2)
 export const SITE_REVISION = 5;
 
 const DEFAULT_DEPS: SiteDeps = { fetch: (url, init) => fetch(url, init), timeoutMs: 35_000 };

@@ -54,3 +54,11 @@ describe('Bodenrichtwerte weiterer Länder', () => {
     await expect(landValuesAt(deps, [9.735, 52.375])).rejects.toThrow(/Niedersachsen nicht erreichbar/);
   });
 });
+
+describe('GML mit Punkten im Namensraum (Hamburg deegree, de.hh.up:)', () => {
+  it('liest die Felder', async () => {
+    const { parseGml: pg } = await import('../src/lib/site/featureInfo.js');
+    const xml = `<FeatureCollection xmlns="http://www.opengis.net/wfs" xmlns:gml="http://www.opengis.net/gml"><gml:featureMember><de.hh.up:ueberschwemmungsgebiete xmlns:de.hh.up="x" fid="1"><de.hh.up:name>ÜSG Alster</de.hh.up:name><de.hh.up:status>festgesetzt</de.hh.up:status></de.hh.up:ueberschwemmungsgebiete></gml:featureMember></FeatureCollection>`;
+    expect(pg(xml)).toEqual([{ layer: '', properties: { name: 'ÜSG Alster', status: 'festgesetzt' } }]);
+  });
+});
