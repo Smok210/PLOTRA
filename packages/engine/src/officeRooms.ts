@@ -1562,7 +1562,9 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     }
   }
   if (foyer) officeFoyer(rooms, doors, furniture, coreQ);
-  smokeSections(rooms, doors);
+  // reiner Open Space: der Weg ist Teil der offenen Fläche, kein notwendiger Flur – keine Rauchabschnitte im Flur
+  const pureOpen = rooms.some((r) => r.kind === 'open') && !rooms.some((r) => r.kind === 'single' || r.kind === 'double' || r.kind === 'kombi');
+  if (!pureOpen) smokeSections(rooms, doors);
   const walls = planarWalls(rooms, inset.map((z) => ({ quad: z.quad, facade: z.facade })), coreQ, nbQ, doors);
 
   // Arbeitsräume ohne Fenster (Innenecken, Zonen zwischen Kern und Nachbarzone) werden Nebenflächen ohne Arbeitsplätze:
@@ -2043,6 +2045,13 @@ export function planarWalls(rooms: readonly OfficeRoom[], zones: readonly { quad
       // Teile eines Programmraums über mehrere Zonen (Saal über die Gebäudetiefe): keine Wand dazwischen
       if (r.ref && rooms.some((o) => o !== r && o.ref === r.ref && pointInRing(out, o.ring))) continue;
       const joint = nb.find((n) => pointInRing(out, n.quad));
+      // Open Space (Nutzer 17.12.2026: „als eine Fläche darstellen, sonst sieht es aus wie Zellenbüros“): zwischen offenen Flächen und den
+      // Wegen darin keine Wände – auch nicht an den Grenzen der Mieteinheiten; Wände nur um Kerne, Teeküchen, Nebenräume und WC
+      const flow = (k: OfficeRoom['kind']) => k === 'open' || k === 'corridor';
+      if (flow(r.kind) && !joint) {
+        const o = rooms.find((x) => x !== r && pointInRing(out, x.ring));
+        if (o && flow(o.kind) && (r.kind === 'open' || o.kind === 'open') && !doors.some((x) => x.smoke && onSeg(x.at, a, b, 0.1))) { segs.push({ a, b, kind: 'virtuell' }); continue; }
+      }
       // Flur an Flur (Filler, Zwickel, Abschnitte): keine Wand – außer dort sitzt eine Rauchschutztür
       if (r.kind === 'corridor' && rooms.some((o) => o !== r && o.kind === 'corridor' && pointInRing(out, o.ring)) && !doors.some((x) => x.smoke && onSeg(x.at, a, b, 0.1))) {
         segs.push({ a, b, kind: 'virtuell' });
