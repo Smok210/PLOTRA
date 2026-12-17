@@ -106,7 +106,8 @@
     const covered = new Set<string>();
     for (const { s: st, label } of stops) {
       if (!label) continue;
-      const refs = refsAt(st);
+      // Linien aus dem Fahrplan (Revision 6), sonst die OSM-Linien in der Nähe
+      const refs = st.lines?.length ? st.lines : refsAt(st);
       for (const r of refs) covered.add(`${modeOf(st.kind)}|${r}`);
       const shown = refs.slice(0, 4).join(', ') + (refs.length > 4 ? ' …' : '');
       // Ortsvorsatz („Leipzig, …“) und Klammerzusatz weglassen; Art vor die Nummern („Straßenbahn 4, 9“)

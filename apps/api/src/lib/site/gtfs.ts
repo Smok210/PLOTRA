@@ -576,6 +576,50 @@ export function gtfsDepartures(file: string, stationIds: readonly number[]): Gtf
   return [...seen.values()];
 }
 
+export interface GtfsMapStop extends GtfsStation {
+  /** Verkehrsmittel mit Abfahrten im Zeitfenster, häufigstes zuerst */
+  modes: TransitMode[];
+  /** Liniennamen je Verkehrsmittel (natürlich sortiert) */
+  lines: Partial<Record<TransitMode, string[]>>;
+}
+
+/**
+ * Haltestellen für den Standort-Plan: Stationen im Rechteck um `center` mit regulären Abfahrten im Zeitfenster am Stichtag –
+ * Halte, die nur bei Umleitungen oder Sonderverkehr bedient werden, haben dort keine und fallen weg. null ohne Datei.
+ */
+export function gtfsMapStops(file: string, center: LonLat, radiusM: number): GtfsMapStop[] | null {
+  const around = gtfsStationsAround(file, center, radiusM);
+  if (!around) return null;
+  const h = openGtfsDb(file)!;
+  const byId = new Map(around.filter((s) => s.day > 0).map((s) => [s.id, { ...s, n: new Map<TransitMode, number>(), names: new Map<TransitMode, Set<string>>() }]));
+  const ids = [...byId.keys()];
+  for (let i = 0; i < ids.length; i += 500) {
+    const chunk = ids.slice(i, i + 500);
+    const rows = h.db
+      .prepare(`SELECT d.stop AS stop, r.m AS m, r.name AS name, COUNT(*) AS n FROM dep d JOIN trip t ON t.id = d.trip JOIN route r ON r.id = t.route WHERE d.stop IN (${chunk.map(() => '?').join(',')}) GROUP BY d.stop, r.m, r.name`)
+      .all(...chunk) as { stop: number; m: number; name: string | null; n: number }[];
+    for (const r of rows) {
+      const st = byId.get(r.stop)!;
+      const mode = TRANSIT_MODES[r.m] ?? 'other';
+      st.n.set(mode, (st.n.get(mode) ?? 0) + r.n);
+      if (r.name?.trim()) {
+        const set = st.names.get(mode) ?? new Set<string>();
+        set.add(r.name.trim());
+        st.names.set(mode, set);
+      }
+    }
+  }
+  const out: GtfsMapStop[] = [];
+  for (const { n, names, ...s } of byId.values()) {
+    if (!n.size) continue;
+    const modes = [...n.entries()].sort((a, b) => b[1] - a[1]).map(([m]) => m);
+    const lines: GtfsMapStop['lines'] = {};
+    for (const [m, set] of names) lines[m] = [...set].sort((a, b) => a.localeCompare(b, 'de', { numeric: true }));
+    out.push({ ...s, modes, lines });
+  }
+  return out;
+}
+
 /** Stand der Datei für Quelle und Rechenspeicher; null ohne Datei */
 export function gtfsInfo(file: string): { refDate: string; builtAt: string; stand?: string; stamp: string } | null {
   const h = openGtfsDb(file);
