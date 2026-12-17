@@ -297,7 +297,7 @@ const onRing = (p: V, ring: readonly V[]) => ring.some((q0, k) => {
   return t > -0.01 && t < 1.01 && Math.abs(e.x * (p.y - q0.y) - e.y * (p.x - q0.x)) / L < 0.2;
 });
 
-function midFurnish(ring: readonly V[], furniture: OfficeFurniture[], solids: readonly (readonly V[])[], near?: { at: V; r: number }, rooms: readonly OfficeRoom[] = [], edgeClr = 1.0, doorsIn: readonly OfficeDoor[] = [], passes?: [FurnitureGroupKind, number, number][][], caps: readonly number[] = []): void {
+function midFurnish(ring: readonly V[], furniture: OfficeFurniture[], solids: readonly (readonly V[])[], near?: { at: V; r: number }, rooms: readonly OfficeRoom[] = [], edgeClr = 1.0, doorsIn: readonly OfficeDoor[] = [], passes?: [FurnitureGroupKind, number, number][][], caps: readonly number[] = [], paths: readonly (readonly V[])[] = []): void {
   const n = ring.length;
   let k0 = 0;
   for (let k = 1; k < n; k++) if (len(sub(ring[(k + 1) % n]!, ring[k]!)) > len(sub(ring[(k0 + 1) % n]!, ring[k0]!))) k0 = k;
@@ -315,6 +315,8 @@ function midFurnish(ring: readonly V[], furniture: OfficeFurniture[], solids: re
     const pts = [...cs, at];
     for (let k = 0; k < n; k++) if (pts.some((p) => sd(p, ring[k]!, ring[(k + 1) % n]!) < edgeClr)) return false;
     for (const q of solids) for (let k = 0; k < q.length; k++) if (pts.some((p) => sd(p, q[k]!, q[(k + 1) % q.length]!) < CLR)) return false;
+    // Weg durch die Gemeinschaftsfläche: 1,4 m frei (ASR A1.8 Hauptgang ≥ 1,2 m); Mittellinie, Ecken und Mitte des Stücks dürfen nicht nah sein
+    for (const q of paths) { const s0 = add(q[0]!, mul(sub(q[3]!, q[0]!), 0.5)), s1 = add(q[1]!, mul(sub(q[2]!, q[1]!), 0.5)); if (pts.some((p) => sd(p, s0, s1) < 0.7) || [0, 0.25, 0.5, 0.75, 1].some((t) => pointInRing(add(s0, mul(sub(s1, s0), t)), cs as V[]))) return false; }
     // vor Türen 1,3 m frei
     for (const dr of doorsIn) if (pointInRing(dr.at, cs as V[]) || cs.some((c, i) => sd(dr.at, c, cs[[1, 3, 0, 2][i]!]!) < 1.3)) return false;
     for (const f of furniture) {
@@ -1892,6 +1894,7 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
   // Besprechung (offen) bzw. Lager (Zelle); ihre Tische entfallen
   // kleine Restflächen des Großraums an der Spitze (≤ 2 Plätze, < 30 m²) werden Teil der Gemeinschaftsfläche (Nutzer 17.12.2026)
   const smallRest = (r: OfficeRoom) => pureOpen && r.kind === 'open' && !r.ref && r.workplaces > 0 && r.workplaces <= 2 && r.area >= 12 && r.area < 30;
+  const commons: OfficeRoom[] = [];
   rooms.forEach((r) => {
     if (!r.workplaces || r.ref || (r.window && !smallRest(r))) return;
     for (let i = furniture.length - 1; i >= 0; i--) {
@@ -1904,18 +1907,20 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     r.workplaces = 0;
     // die frei gewordene Fläche möblieren (Nutzer 17.12.2026: „Mitte der Spitze möblieren, sie ist nach wie vor leer“) – die Tische
     // standen dort, als die Mitte möbliert wurde, und sperrten sie
-    // Gemeinschaftsfläche neu ordnen: was die frühere Möblierung der fensterlosen Mitte hineingestellt hat, entfällt
-    if (r.kind === 'kombi' && r.area >= 20) for (let i = furniture.length - 1; i >= 0; i--) if (pointInRing(furniture[i]!.at, r.ring)) furniture.splice(i, 1);
-    if (r.kind === 'kombi' && r.area >= 25) {
-      // Teeküche an der Kernwand (Zeile mit Stehtisch davor)
-      if (!furniture.some((m) => m.type === 'kuechenzeile' && pointInRing(m.at, r.ring))) coreKitchen(r, furniture, coreQ, doors, rooms);
-    }
-    // Gemeinschaftsfläche: erst Tafel und Sofas gegenüber, dann Lounge/Besprechung, dann kleine Tische; Pflanzkästen zum Weg
-    if (r.kind === 'kombi' && r.area >= 20) {
-      midFurnish(r.ring, furniture, coreQ, undefined, rooms, 0.3, doors, [[['cafe', 3.4, 1.9]], [['salon', 2.4, 3.2], ['lounge', 2.4, 2.4]], [['meeting', 2.4, 2.4]], [['lounge', 2.4, 2.4], ['treff', 1.9, 1.9]]], [1, 2, 1]);
-      edgePlanters(r, rooms, furniture, doors);
-    }
+    if (r.kind === 'kombi' && r.area >= 20) commons.push(r);
   });
+  for (const r of commons) {
+    // Flurbänder an der Spitze zusammenlegen (Nutzer 17.12.2026): der Flur, der an der Gemeinschaftsfläche entlangläuft, geht in ihr
+    // auf; auf seiner Mittellinie bleibt ein Weg von 2 m frei, offene Türen verbinden die Fläche mit den Fluren daneben
+    const paths = pureOpen && !r.window ? mergeBands(r, rooms, doors) : [];
+    // Gemeinschaftsfläche neu ordnen: was die frühere Möblierung der fensterlosen Mitte hineingestellt hat, entfällt
+    for (let i = furniture.length - 1; i >= 0; i--) if (pointInRing(furniture[i]!.at, r.ring)) furniture.splice(i, 1);
+    // Teeküche an der Kernwand (Zeile mit Stehtisch davor)
+    if (r.area >= 25 && !furniture.some((m) => m.type === 'kuechenzeile' && pointInRing(m.at, r.ring))) coreKitchen(r, furniture, coreQ, doors, rooms);
+    // erst Tafel und Sofas gegenüber, dann Lounge/Besprechung, dann kleine Tische; Pflanzkästen zum Weg
+    midFurnish(r.ring, furniture, coreQ, undefined, rooms, 0.3, doors.filter((d) => !OPEN_DOORS.has(d)), [[['cafe', 3.4, 1.9]], [['salon', 2.4, 3.2], ['lounge', 2.4, 2.4]], [['meeting', 2.4, 2.4]], [['lounge', 2.4, 2.4], ['treff', 1.9, 1.9]]], [1, 2, 1], paths);
+    edgePlanters(r, rooms, furniture, doors);
+  }
   // Prüfungen
   // Erreichbarkeit: Räume über Türen verbunden (Tür auf einer Kante beider Räume); Start = Flure und Räume an der Treppenhaustür
   const onEdge = (p: V, ring: readonly V[]) => ring.some((q0, k) => { const q1 = ring[(k + 1) % ring.length]!; const e = sub(q1, q0), L = len(e); if (L < 1e-6) return false; const t = dot(sub(p, q0), e) / (L * L); return t > -0.01 && t < 1.01 && Math.abs(cross(e, sub(p, q0))) / L < 0.2; });
@@ -2695,6 +2700,106 @@ function spitzeMeeting(r: OfficeRoom, rooms: OfficeRoom[], doors: OfficeDoor[], 
   for (let i = furniture.length - 1; i >= 0; i--) if (pointInRing(furniture[i]!.at, best.q)) furniture.splice(i, 1);
   rooms.push({ ring: best.q, kind: 'meeting', name: 'Besprechung', unit: r.unit, workplaces: 0, area: Math.abs(area(best.q)), window: false });
   doors.push(best.door);
+}
+
+/** Länge der Kanten von A, die auf dem Rand von B liegen (abgetastet, Toleranz wie onRing). */
+const touchLen = (A: readonly V[], B: readonly V[]): number => A.reduce((t, a, k) => {
+  const b = A[(k + 1) % A.length]!, e = sub(b, a), l = len(e);
+  return t + (l * [0.1, 0.3, 0.5, 0.7, 0.9].filter((x) => onRing(add(a, mul(e, x)), B)).length) / 5;
+}, 0);
+
+/** Ring ohne doppelte Punkte, Stacheln und Punkte auf einer Geraden. */
+function cleanRing(R: V[]): V[] {
+  let q = R.slice();
+  for (let changed = true; changed && q.length > 3; ) {
+    changed = false;
+    for (let i = 0; i < q.length && q.length > 3; i++) {
+      const p = q[(i + q.length - 1) % q.length]!, c = q[i]!, n = q[(i + 1) % q.length]!;
+      const u = sub(c, p), v = sub(n, c);
+      if (len(u) < 0.03 || Math.abs(cross(u, v)) / Math.max(1e-9, len(u) * len(v)) < 0.01) { q.splice(i, 1); changed = true; i--; }
+    }
+  }
+  return q;
+}
+
+/** Längster gemeinsamer Abschnitt zweier Ringe als offene Tür (wie carveWideCorridors). */
+function openDoorBetween(A: readonly V[], B: readonly V[]): OfficeDoor | null {
+  let best: OfficeDoor | null = null, bl = 1.0;
+  for (let k = 0; k < A.length; k++) {
+    const a = A[k]!, b = A[(k + 1) % A.length]!, e = sub(b, a), l = len(e);
+    if (l <= bl) continue;
+    const ts = Array.from({ length: 41 }, (_, j) => j / 40).filter((t) => onRing(add(a, mul(e, t)), B));
+    if (ts.length < 2) continue;
+    const t0 = ts[0]!, t1 = ts[ts.length - 1]!, sl = (t1 - t0) * l;
+    if (sl <= bl) continue;
+    const u = mul(e, 1 / l), m = add(a, mul(e, (t0 + t1) / 2)), nn = { x: -u.y, y: u.x };
+    const into = pointInRing(add(m, mul(nn, 0.5)), A) ? add(m, mul(nn, 0.5)) : sub(m, mul(nn, 0.5));
+    best = { at: rp(m), dir: u, width: Math.min(sl - 0.2, DOOR_W), into: rp(into), kind: 'innen' }; bl = sl;
+  }
+  return best;
+}
+
+/**
+ * Flur an der Gemeinschaftsfläche in sie aufnehmen: der Abschnitt des Flurs, an dem die Fläche anliegt (und Zwickel unter 4 m²), wird Teil
+ * der Fläche. Gibt die Mittellinien der aufgenommenen Abschnitte als schmale Hindernisse zurück (Weg bleibt frei).
+ */
+/** offene Durchgänge zwischen Gemeinschaftsfläche und Flur (ohne Wand, kein Freiraum vor der Tür nötig) */
+const OPEN_DOORS = new WeakSet<OfficeDoor>();
+function mergeBands(r: OfficeRoom, rooms: OfficeRoom[], doors: OfficeDoor[]): V[][] {
+  const paths: V[][] = [];
+  const toPoly = (q: readonly V[]) => [[...q.map((p) => [p.x, p.y] as [number, number])]];
+  const fromP = (P: [number, number][][]) => P[0]!.slice(0, -1).map(([x, y]) => rp({ x, y }));
+  const neighboursBefore = new Set<OfficeRoom>();
+  for (const c of [...rooms]) {
+    if (c === r || c.kind !== 'corridor' || touchLen(r.ring, c.ring) < 1.0) continue;
+    let piece: V[] | null = null, rest: V[] | null = null;
+    try {
+      if (c.area < 4) piece = c.ring;
+      else {
+        // Achse des Flurs: längste Kante
+        let k0 = 0;
+        for (let k = 1; k < c.ring.length; k++) if (len(sub(c.ring[(k + 1) % c.ring.length]!, c.ring[k]!)) > len(sub(c.ring[(k0 + 1) % c.ring.length]!, c.ring[k0]!))) k0 = k;
+        const ex = unit(sub(c.ring[(k0 + 1) % c.ring.length]!, c.ring[k0]!)), ey = { x: -ex.y, y: ex.x }, o = c.ring[k0]!;
+        const us = c.ring.map((p) => dot(sub(p, o), ex));
+        const cu0 = Math.min(...us), cu1 = Math.max(...us);
+        const on = r.ring.filter((p) => onRing(p, c.ring)).map((p) => dot(sub(p, o), ex));
+        if (on.length < 2) continue;
+        const a = Math.min(...on), b = Math.max(...on);
+        // nur ein Endabschnitt des Flurs (sonst zerfiele er in zwei Teile)
+        let lo: number, hi: number;
+        if (a - cu0 < 3.5) { lo = cu0 - 1; hi = b; } else if (cu1 - b < 3.5) { lo = a; hi = cu1 + 1; } else continue;
+        const slab = [add(o, add(mul(ex, lo), mul(ey, -50))), add(o, add(mul(ex, hi), mul(ey, -50))), add(o, add(mul(ex, hi), mul(ey, 50))), add(o, add(mul(ex, lo), mul(ey, 50)))];
+        const I = polygonClipping.intersection(toPoly(c.ring) as never, toPoly(slab) as never) as unknown as [number, number][][][];
+        const D = polygonClipping.difference(toPoly(c.ring) as never, toPoly(slab) as never) as unknown as [number, number][][][];
+        if (I.length !== 1 || D.length > 1) continue;
+        piece = fromP(I[0]!);
+        rest = D.length ? fromP(D[0]!) : null;
+        // zu kleiner Rest: der ganze Flur geht in der Fläche auf
+        if (rest && (Math.abs(area(rest)) < 2 || Math.abs(area(rest)) / Math.max(0.5, cu1 - cu0 - (Math.min(hi, cu1) - Math.max(lo, cu0))) < 1.2)) { rest = null; piece = c.ring; lo = cu0; hi = cu1; }
+        // Mittellinie des aufgenommenen Abschnitts
+        const vs = c.ring.map((p) => dot(sub(p, o), ey)), vm = (Math.min(...vs) + Math.max(...vs)) / 2;
+        const p0 = add(o, add(mul(ex, Math.max(lo, cu0)), mul(ey, vm))), p1 = add(o, add(mul(ex, Math.min(hi, cu1)), mul(ey, vm)));
+        paths.push([add(p0, mul(ey, -0.05)), add(p1, mul(ey, -0.05)), add(p1, mul(ey, 0.05)), add(p0, mul(ey, 0.05))]);
+      }
+      const U = polygonClipping.union(toPoly(r.ring) as never, toPoly(piece) as never) as unknown as [number, number][][][];
+      if (U.length !== 1 || U[0]!.length !== 1) { paths.length = Math.max(0, paths.length - (c.area < 4 ? 0 : 1)); continue; }
+      // Nachbarflure des aufgenommenen Stücks merken (bekommen eine offene Tür zur Fläche)
+      for (const o of rooms) if (o !== c && o !== r && o.kind === 'corridor' && touchLen(piece, o.ring) >= 1.0) neighboursBefore.add(o);
+      r.ring = cleanRing(fromP(U[0]!)); r.area = Math.abs(area(r.ring));
+      if (rest) { c.ring = rest; c.area = Math.abs(area(rest)); neighboursBefore.add(c); }
+      else { rooms.splice(rooms.indexOf(c), 1); neighboursBefore.delete(c); }
+      // Türen, die auf dem aufgenommenen Stück lagen und nun ins Leere führen, entfallen
+      for (let i = doors.length - 1; i >= 0; i--) { const d = doors[i]!; if (d.kind === 'innen' && pointInRing(d.into, r.ring) && pointInRing(sub(mul(d.at, 2), d.into), r.ring)) doors.splice(i, 1); }
+    } catch { continue; }
+  }
+  if (!paths.length && !neighboursBefore.size) return paths;
+  for (const o of rooms) {
+    if (o === r || o.kind !== 'corridor' || !(neighboursBefore.has(o) || touchLen(r.ring, o.ring) >= 1.0)) continue;
+    if (doors.some((d) => onRing(d.at, r.ring) && onRing(d.at, o.ring))) continue;
+    const d = openDoorBetween(r.ring, o.ring);
+    if (d) { doors.push(d); OPEN_DOORS.add(d); }
+  }
+  return paths;
 }
 
 /** Pflanzkästen an den Kanten zum Weg (Flur der offenen Fläche): 1,6 m lang, je Kante verteilt, nicht vor Türen und Möbeln. */
