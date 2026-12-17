@@ -5197,7 +5197,7 @@ export class SceneView {
 
   // ---- draw-tool markers (marker styles: Vertex, Hover, Snapped, Closing + ClosingHalo) ----
   private static markerTextures = new Map<string, THREE.Texture>();
-  private static markerTexture(kind: 'vertex' | 'hover' | 'snapped' | 'closing' | 'halo' | 'height' | 'section' | 'grenzpunkt' | 'eckpunkt') {
+  private static markerTexture(kind: 'vertex' | 'hover' | 'snapped' | 'closing' | 'halo' | 'height' | 'section' | 'push' | 'grenzpunkt' | 'eckpunkt') {
     const cached = SceneView.markerTextures.get(kind);
     if (cached) return cached;
     const size = 64;
@@ -5206,7 +5206,26 @@ export class SceneView {
     const g = c.getContext('2d')!;
     const mid = size / 2;
     const blue = PAL.graphite100;
-    if (kind === 'height' || kind === 'section') {
+    if (kind === 'push') {
+      // Schiebegriff an Wänden (Staffelgeschoss, Umgebungsgebäude): wie der Höhengriff, Doppelpfeil waagrecht
+      g.fillStyle = PAL.white;
+      g.beginPath();
+      g.arc(mid, mid, mid - 3, 0, Math.PI * 2);
+      g.fill();
+      g.strokeStyle = blue;
+      g.lineWidth = 4;
+      g.stroke();
+      g.fillStyle = blue;
+      for (const dir of [1, -1]) {
+        g.beginPath();
+        g.moveTo(mid + dir * 22, mid);
+        g.lineTo(mid + dir * 9, mid - 11);
+        g.lineTo(mid + dir * 9, mid + 11);
+        g.closePath();
+        g.fill();
+      }
+      g.fillRect(mid - 10, mid - 3.5, 20, 7);
+    } else if (kind === 'height' || kind === 'section') {
       // height handle (blue double arrow on the roof of the selected building); sections: smaller, lighter
       g.fillStyle = PAL.white;
       g.beginPath();
@@ -5358,7 +5377,10 @@ export class SceneView {
       v ? `v:${v.objectId ?? v.contextId}:${v.index}` : '',
       f ? `f:${f.h.objectId ?? f.h.contextId}:${f.h.index ?? ''}:${f.h.wall!.a.x.toFixed(2)},${f.h.wall!.a.y.toFixed(2)},${f.h.wall!.b.x.toFixed(2)}` : '',
     ].join('|');
-    if (key === this.hoverKey) return;
+    if (key === this.hoverKey) {
+      for (const c of this.hoverGroup.children) if (c.userData.pushDir) this.orientPush(c as THREE.Sprite);
+      return;
+    }
     this.clearHover();
     this.hoverKey = key;
     for (const h of arrows) {
@@ -5384,25 +5406,27 @@ export class SceneView {
       m.renderOrder = 5;
       m.userData.solidOf = f.h.objectId ?? f.h.contextId;
       this.hoverGroup.add(m);
-      // push/pull arrow from the face centre along the normal (both ways)
-      const c = toV3((a.x + b.x) / 2 + n.x * o, (a.y + b.y) / 2 + n.y * o, (bot + top) / 2);
-      const dir = new THREE.Vector3(n.x, 0, -n.y);
-      const len = Math.max(2.5, Math.min(6, Math.hypot(b.x - a.x, b.y - a.y) * 0.3));
-      for (const sg of [1, -1]) {
-        const arrow = new THREE.ArrowHelper(dir.clone().multiplyScalar(sg), c, len, PALN.graphite100, len * 0.35, len * 0.25);
-        arrow.traverse((x) => {
-          const mat = (x as THREE.Mesh).material as THREE.Material | undefined;
-          if (mat) {
-            mat.depthTest = false;
-            mat.transparent = true;
-          }
-          x.renderOrder = 6;
-          (x as THREE.Mesh).raycast = () => {};
-        });
-        arrow.userData.solidOf = f.h.objectId ?? f.h.contextId;
-        this.hoverGroup.add(arrow);
-      }
+      // Schiebegriff (Nutzer 17.12.2026: Pfeil viel zu groß, im PLOTRA-Stil): bildschirmfester Kreis wie der Höhengriff,
+      // Doppelpfeil zur Wandnormalen gedreht – statt zweier ArrowHelper mit 2,5–6 m Länge
+      const cx = (a.x + b.x) / 2 + n.x * o;
+      const cy = (a.y + b.y) / 2 + n.y * o;
+      const sp = this.marker({ x: cx, y: cy }, 'push', 26);
+      sp.position.copy(toV3(cx, cy, (bot + top) / 2));
+      sp.userData.solidOf = f.h.objectId ?? f.h.contextId;
+      sp.userData.pushDir = { at: { x: cx, y: cy }, z: (bot + top) / 2, n };
+      this.orientPush(sp);
+      this.hoverGroup.add(sp);
     }
+    this.dirty = true;
+  }
+
+  /** Schiebegriff zur Wandnormalen auf dem Bildschirm drehen (Doppelpfeil der Textur liegt waagrecht) */
+  private orientPush(sp: THREE.Sprite) {
+    const d = sp.userData.pushDir as { at: Point2; z: number; n: Point2 } | undefined;
+    if (!d) return;
+    const p0 = this.toScreen(d.at, d.z);
+    const p1 = this.toScreen({ x: d.at.x + d.n.x, y: d.at.y + d.n.y }, d.z);
+    (sp.material as THREE.SpriteMaterial).rotation = -Math.atan2(p1.y - p0.y, p1.x - p0.x);
     this.dirty = true;
   }
 
@@ -5547,7 +5571,7 @@ export class SceneView {
     this.dirty = true;
   }
 
-  private marker(p: Point2, kind: 'vertex' | 'hover' | 'snapped' | 'closing' | 'halo' | 'height' | 'section', px: number) {
+  private marker(p: Point2, kind: 'vertex' | 'hover' | 'snapped' | 'closing' | 'halo' | 'height' | 'section' | 'push', px: number) {
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: SceneView.markerTexture(kind), depthTest: false, sizeAttenuation: false, transparent: true }));
     const sc = this.spriteScaleForPx(px);
     sp.scale.set(sc, sc, 1);

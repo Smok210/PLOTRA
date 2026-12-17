@@ -120,4 +120,33 @@ describe('floorPlan', () => {
     expect(fp.bounds.maxY - fp.bounds.minY).toBeCloseTo(13, 1);
     expect(extractFloor(b, top - 1)!.roofs).toBeUndefined();
   });
+
+  // Nutzer 17.12.2026: niedrigere Hausteile „als einfache Dachaufsicht ohne Treppenkerne“
+  it('Abschnitte, die unter dem Geschoss enden, erscheinen nur als Dachaufsicht – ohne Kerne, nicht im Umriss', async () => {
+    const eng = await import('@plotra/engine');
+    const base = {
+      id: 'b2', type: 'building',
+      footprint: { type: 'polyline', points: [{ x: 0, y: 0 }, { x: 60, y: 0 }], width: 13, alignment: 'center' },
+      transformation: { position: { x: 0, y: 0 }, rotation: 0 },
+      detailing: { type: 'detailed', blocks: [], facadeAlignment: 'center' },
+      properties: {}
+    };
+    const b = eng.regenerateBuilding({ building: base as never, options: { changedParameter: 'width' } }).plotraObjects[0] as unknown as BuildingObject;
+    if (b.detailing.type !== 'detailed') throw new Error('detailed');
+    const blocks = new Set((b.detailing.meshDatas as { properties: { blockIndex: number } }[]).map((m) => m.properties.blockIndex));
+    expect(blocks.size).toBeGreaterThan(1);
+    const top = unitFloors(b).length - 1;
+    // Abschnitt 0 endet ein Geschoss tiefer: seine Wohnungen im obersten Geschoss fallen weg
+    (b.detailing as { meshDatas: unknown[] }).meshDatas = (b.detailing.meshDatas as { properties: { blockIndex: number; floorIndex: number; type: string } }[]).filter(
+      (m) => !(m.properties.blockIndex === 0 && m.properties.floorIndex === top && (m.properties.type === 'apartment' || m.properties.type === 'commercial'))
+    );
+    const fp = extractFloor(b, top)!;
+    expect(fp.lowerRoofs?.length).toBeGreaterThan(0);
+    expect(fp.units.some((u) => u.blockIndex === 0)).toBe(false);
+    expect((fp.coreBlocks ?? []).includes(0)).toBe(false);
+    const area = (rs: Ring[]) => rs.reduce((a, r) => a + Math.abs(ringArea(r)), 0);
+    expect(area(fp.outline) + area(fp.lowerRoofs!)).toBeCloseTo(60 * 13, 0);
+    // ein Geschoss tiefer steht der Abschnitt noch ganz da
+    expect(extractFloor(b, top - 1)!.lowerRoofs).toBeUndefined();
+  });
 });

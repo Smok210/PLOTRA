@@ -19,7 +19,7 @@ import { siteEntities, type SiteEnv } from './dxf';
 import { formatNumber } from '../util/math';
 import { labelPoint } from '../workspace/sitePlan';
 import { STAFFEL_BLOCK, isStaffelBlock } from '../workspace/groundBlock';
-import { extractFloor, roomSchema, unitFloors, type Ring } from '../workspace/floorPlan';
+import { extractFloor, ringArea, roomSchema, unitFloors, type Ring } from '../workspace/floorPlan';
 import { fpModelToBuilding, parseFpModel, ZI_TO_UNIT, type FpDraw, type FpVariant, type PtM } from '../workspace/floorPlanDto';
 import type { BasementLevel, BasementPlan } from '../workspace/basementPlan';
 import { furnitureRect } from '../workspace/planEdit';
@@ -449,6 +449,11 @@ class FloorDraw {
       const roof = Clipper.differenceD(Clipper.unionD(fp.roofs.map((r) => toPath(ringPts(r))), [], FillRule.NonZero, PREC), Clipper.unionD(fp.outline.map((r) => toPath(ringPts(r))), [], FillRule.NonZero, PREC), FillRule.NonZero, PREC);
       const rings = roof.filter((r) => r.length >= 3 && Math.abs(Clipper.areaD(r)) > 0.05);
       if (rings.length) this.under.push({ t: 'hatch', layer: L.roof.name, rings: rings.map((r) => r.map(this.P)) });
+    }
+    // niedrigere Hausteile ohne dieses Geschoss: Dachaufsicht wie im Planblatt, ohne Kerne (Nutzer 17.12.2026)
+    if (fp.lowerRoofs?.length) {
+      const rings = fp.lowerRoofs.filter((r) => r.length >= 3 && Math.abs(ringArea(r)) > 0.05);
+      if (rings.length) this.under.push({ t: 'hatch', layer: L.roof.name, rings: rings.map((r) => ringPts(r).map(this.P)) });
     }
     if (groundItems.length) {
       // EG mit Gewerbe als Grundriss (bearbeiteter Stand) statt der Wohnungen des Regelgeschosses

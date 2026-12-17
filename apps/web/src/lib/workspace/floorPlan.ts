@@ -45,6 +45,11 @@ export interface FloorPlan {
   outline: Ring[];
   /** Dachaufsicht unter diesem Geschoss (Geschossstapel): Umrisse der Teile, die direkt darunter enden – Dachterrasse der Staffel */
   roofs?: Ring[];
+  /**
+   * Abschnitte, die unter diesem Geschoss enden (niedrigere Hausteile): schlichte Dachaufsicht ohne Kerne und ohne Wohnungen
+   * (Nutzer 17.12.2026: „Die Gebäude, die nicht so hoch sind … als einfache Dachaufsicht ohne Treppenkerne“)
+   */
+  lowerRoofs?: Ring[];
   bounds: { minX: number; minY: number; maxX: number; maxY: number };
 }
 
@@ -195,11 +200,11 @@ export function stackChangedBlocks(b: BuildingObject, floor: number): Map<number
  * ihnen steht das zurückgesetzte Geschoss; was daneben frei bleibt, ist die Dachterrasse (Nutzer 12.12.2026: „Die Dachterrasse bzw.
  * Dachaufsicht sollte trotzdem zu sehen sein“). Leer ohne Stapel oder bei gedrehten Teilen.
  */
-export function stackRoofsBelow(b: BuildingObject, floor: number): Ring[] {
+export function stackRoofsBelow(b: BuildingObject, floor: number, skipBlock?: (k: number) => boolean): Ring[] {
   if (b.detailing.type !== 'detailed') return [];
   const st = stackParts(b as never);
   if (!st || st.rotation) return [];
-  return st.parts.filter((q) => q.floorTo === floor - 1 && q.polygon.length >= 3).map((q) => q.polygon.map((v) => [v.x, v.y] as P));
+  return st.parts.filter((q) => q.floorTo === floor - 1 && q.polygon.length >= 3 && !(skipBlock && q.blockIndex !== null && skipBlock(q.blockIndex))).map((q) => q.polygon.map((v) => [v.x, v.y] as P));
 }
 
 /** Volumen, die adoptFloorplan in einem Abschnitt ersetzt: Wohnungen, Gewerbe und Treppenräume */
@@ -231,8 +236,20 @@ export function extractFloor(b: BuildingObject, floor: number, division?: Readon
   // Staffelgrundrisses (stackPlan); der Umriss ist der des Geschosses (Browserprüfung 12.12.2026: Vorschau zeigte im Staffelgeschoss
   // die Regelwohnungen im vollen Umriss)
   const changed = stackChangedBlocks(b, floor);
+  // oberstes Wohn-/Gewerbegeschoss je Abschnitt: Abschnitte, die darunter enden, zeigt der Plan nur als Dachaufsicht
+  const topOf = new Map<number, number>();
   for (const m of md) {
     const p = m.properties;
+    if ((p.type === 'apartment' || p.type === 'commercial') && p.floorIndex >= 0) topOf.set(p.blockIndex, Math.max(topOf.get(p.blockIndex) ?? -1, p.floorIndex));
+  }
+  const below = (k: number) => floor > 0 && topOf.has(k) && topOf.get(k)! < floor;
+  const lowerTris: P[][] = [];
+  for (const m of md) {
+    const p = m.properties;
+    if (below(p.blockIndex)) {
+      if (p.type === 'block-volume') lowerTris.push(...bottomTriangles(m.mesh.positions, m.mesh.indices));
+      continue;
+    }
     if (changed.has(p.blockIndex) && !p.stackPlan && p.floorIndex === floor && (p.type === 'apartment' || p.type === 'commercial' || p.type === 'gallery')) continue;
     if (p.type === 'block-volume' && changed.has(p.blockIndex)) continue;
     if ((p.type === 'apartment' || p.type === 'commercial') && p.floorIndex === floor) {
@@ -285,17 +302,18 @@ export function extractFloor(b: BuildingObject, floor: number, division?: Readon
       });
     }
   }
-  if (!units.length && !outline.length) return null;
-  const roofs = stackRoofsBelow(b, floor);
+  const lowerRoofs = lowerTris.length ? boundaryRings(lowerTris) : [];
+  if (!units.length && !outline.length && !lowerRoofs.length) return null;
+  const roofs = stackRoofsBelow(b, floor, below);
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  for (const r of [...outline, ...roofs, ...units.map((u) => u.ring), ...cores])
+  for (const r of [...outline, ...roofs, ...lowerRoofs, ...units.map((u) => u.ring), ...cores])
     for (const [x, y] of r) {
       minX = Math.min(minX, x);
       minY = Math.min(minY, y);
       maxX = Math.max(maxX, x);
       maxY = Math.max(maxY, y);
     }
-  return { floors: unitFloors(b).length, floor, units, cores, coreBlocks, ...(galleries.length ? { galleries } : {}), outline, ...(roofs.length ? { roofs } : {}), bounds: { minX, minY, maxX, maxY } };
+  return { floors: unitFloors(b).length, floor, units, cores, coreBlocks, ...(galleries.length ? { galleries } : {}), outline, ...(roofs.length ? { roofs } : {}), ...(lowerRoofs.length ? { lowerRoofs } : {}), bounds: { minX, minY, maxX, maxY } };
 }
 
 // ---------------- room schema (stage 1) ----------------
