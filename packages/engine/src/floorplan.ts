@@ -4455,7 +4455,15 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
       // Treppenkern in der dunklen Innenecke ab 45° (Nutzer 17.12.2026), Fassade frei für Räume mit Tageslicht
       cornerCoreMinDeg: 45,
     });
-    if (S?.cores.length) restructureOffice(S, oz.form, meshDatas, lineDatas, { base, floors, zOff, H, input, cfg });
+    // spitzer Knick (Spitze < 90°, Nutzer 17.12.2026 nach Dudler): Open Space statt Zellen – sonst bleibt in der Mitte viel Fläche ohne
+    // Tageslicht; der Ausbau je Mieteinheit (officeFitOut) kann es überschreiben
+    const acuteKnick = input.centerline.slice(1, -1).some((p, i) => {
+      const a = input.centerline[i]!, c2 = input.centerline[i + 2]!;
+      const d1 = { x: p.x - a.x, y: p.y - a.y }, d2 = { x: c2.x - p.x, y: c2.y - p.y };
+      const turn = Math.abs(Math.atan2(d1.x * d2.y - d1.y * d2.x, d1.x * d2.x + d1.y * d2.y));
+      return turn > (90.5 * Math.PI) / 180;
+    });
+    if (S?.cores.length) restructureOffice(S, acuteKnick ? 'OS' : oz.form, meshDatas, lineDatas, { base, floors, zOff, H, input, cfg });
   }
   // Geknickter Hotel-/Wohnheimflügel (Nutzer 17.12.2026): dieselbe Struktur – Flur auf Gehrung, Zimmer je Schenkel, Kerne als Bucht
   {

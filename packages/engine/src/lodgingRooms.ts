@@ -208,7 +208,7 @@ function regridMitre(mods: Module[], gfa: ReadonlyMap<number, V[][]>, blockers: 
   }
 }
 
-interface Module { quad: V[]; kind: 'Room' | 'Room-BF' | 'Service'; use: string; toward: V; unit: number; block: number; /** Eckzimmer an der Gehrung (regridMitre): Suite bzw. Zweier-Apartment */ corner?: boolean; /** ohne Fenster (verdeckte Strecke am Querflur) */ dark?: boolean; /** Rahmen (Flurkante, Tiefe) aus diesem Viereck statt aus dem Modul – Eckzimmer am Knick: das Eckfeld hängt als Überstand an */ frame?: V[]; /** aus der Struktur geteilt (restructureLodging): keine Gehrungs-Neuteilung */ fixed?: boolean }
+interface Module { quad: V[]; kind: 'Room' | 'Room-BF' | 'Service'; use: string; toward: V; unit: number; block: number; /** Eckzimmer an der Gehrung (regridMitre): Suite bzw. Zweier-Apartment */ corner?: boolean; /** ohne Fenster (verdeckte Strecke am Querflur) */ dark?: boolean; /** Rahmen (Flurkante, Tiefe) aus diesem Viereck statt aus dem Modul – Eckzimmer am Knick: das Eckfeld hängt als Überstand an */ frame?: V[]; /** aus der Struktur geteilt (restructureLodging): keine Gehrungs-Neuteilung */ fixed?: boolean; /** an der gekappten Spitze beschnitten (cornerCut.ts): ein Raum genau im Modul */ cut?: boolean }
 
 /**
  * Grundriss eines Zimmermoduls: Räume (Ringe), Türen, Fenster, Möbel. `mirror` legt das Bad an das Ende u = W (Nachbarmodule gespiegelt,
@@ -419,17 +419,19 @@ function lodgingBlockLayoutsRiegel(meshDatas: readonly LodgingMeshLike[], floor0
       // Eckzimmer am Knick (Zimmermodul + äußeres Eckfeld, floorplan.ts restructureLodging): ein Modul aus beiden Stücken
       // dunkles Eckfeld mit Keilen der rechtwinklig abgeschnittenen Nachbarzimmer: ebenfalls ein Raum
       const darkM = !!(p as { dark?: boolean }).dark;
-      if (((p as { lodgingCorner?: boolean }).lodgingCorner && qs.length === 2) || (darkM && qs.length >= 2)) {
+      // an der gekappten Spitze beschnittenes Modul (cornerCut.ts): die Viereck-Stücke sind ein Raum
+      const cutM = !!(p as { cutTip?: boolean }).cutTip;
+      if (((p as { lodgingCorner?: boolean }).lodgingCorner && qs.length === 2) || ((darkM || cutM) && qs.length >= 2)) {
         const ring = (q: readonly V[]) => { const c = ccw(dropCollinear(q)); return [[...c.map((v) => [+v.x.toFixed(4), +v.y.toFixed(4)] as [number, number]), [+c[0]!.x.toFixed(4), +c[0]!.y.toFixed(4)] as [number, number]]]; };
         let u: ReturnType<typeof polygonClipping.union> = [];
         try { u = polygonClipping.union(ring(qs[0]!) as never, ...(qs.slice(1).map(ring) as never[])); } catch { u = []; }
         if (u.length === 1) {
           const pts = dropCollinear(u[0]![0]!.slice(0, -1).map(([x, y]) => ({ x, y })));
-          if (!darkM) frame0 = qs[0]!;
+          if (!darkM && !cutM) frame0 = qs[0]!;
           qs.splice(0, qs.length, pts);
         }
       }
-      for (const quad of qs) mods.push({ quad, kind: p.unitTypeName, use: p.useId ?? 'hotel', toward: { x: Math.cos(a), y: Math.sin(a) }, unit: p.blockIndex * 1000 + (p.unitIndex ?? 0) + 1, block: p.blockIndex, ...((p as { dark?: boolean }).dark ? { dark: true } : {}), ...(frame0 ? { corner: true, frame: frame0 } : {}), ...((p as { lodgingStruct?: boolean }).lodgingStruct ? { fixed: true } : {}) });
+      for (const quad of qs) mods.push({ quad, kind: p.unitTypeName, use: p.useId ?? 'hotel', toward: { x: Math.cos(a), y: Math.sin(a) }, unit: p.blockIndex * 1000 + (p.unitIndex ?? 0) + 1, block: p.blockIndex, ...((p as { dark?: boolean }).dark ? { dark: true } : {}), ...(frame0 ? { corner: true, frame: frame0 } : {}), ...((p as { lodgingStruct?: boolean }).lodgingStruct ? { fixed: true } : {}), ...(cutM ? { cut: true } : {}) });
     } else if ((p.type === 'room' && p.unitTypeName === 'Corridor' && !p.officeForm && p.floorIndex === floor) || (p.type === 'gallery' && p.floorIndex === floor)) {
       const qs0 = boxQuads(m.mesh.positions);
       // Vorraum am Vieleck-Zentralkern (building.ts): Stücke merken, sie werden zu einem Flur zusammengefasst (officeRooms.mergeLobby)
@@ -888,6 +890,27 @@ function lodgingBlockLayoutsRiegel(meshDatas: readonly LodgingMeshLike[], floor0
             r.furniture.push(...lodgingFurn(f, Array.from({ length: n }, (_, k) => ['waschmaschine', T2, 1.2 + 0.3 + k * 0.65, 'u', 0.6, 0.6] as [string, number, number, 'u', number, number])));
             if (f.W >= 2.8) r.furniture.push(...lodgingFurn(f, [['esstisch', f.W - T2, f.D / 2, 'u-', 1.2, 0.8]]));
           }
+        }
+        // gekappte Spitze (cornerCut.ts): das beschnittene Modul ist ein Raum genau in seinem Umriss, Fenster an der Schnittkante
+        if (m.cut && r.rooms[0]) {
+          const q = ccw([...m.quad]);
+          const keep = r.rooms.find((x) => x.kind !== 'bath' && x.kind !== 'vorraum') ?? r.rooms[0]!;
+          keep.ring = q.map(rp);
+          keep.area = r4(Math.abs(areaOf(q)));
+          r.rooms = [keep];
+          r.findings = [];
+          r.furniture = r.furniture.filter((fu) => pointInRing(fu.at, q));
+          r.doors = r.doors.filter((d) => nearRing(d.at, q, 0.3)).slice(0, 1);
+          const others = [...mods.filter((x) => x !== m && x.block === m.block).map((x) => x.quad), ...(corr.get(m.block) ?? [])];
+          r.windows = [];
+          for (let k = 0; k < q.length; k++) {
+            const a = q[k]!, b2 = q[(k + 1) % q.length]!, d = sub(b2, a), L = len(d);
+            if (L < 1.2) continue;
+            const mid = mul(add(a, b2), 0.5), out = add(mid, mul({ x: d.y / L, y: -d.x / L }, 0.3));
+            if (pointInRing(out, q) || others.some((o) => pointInRing(out, o))) continue;
+            r.windows.push({ at: rp(mid), dir: mul(d, 1 / L), width: Math.round(Math.min(1.5, L - 0.6) * 100) / 100 });
+          }
+          keep.window = r.windows.length > 0;
         }
         // Zimmer ohne Fenster an der Stirn, aber mit Außenwand an der Seite (Hofecke: Stirn stößt an den anderen Flügel):
         // Fenster in der Seitenwand nahe der Stirn

@@ -33,6 +33,8 @@ export interface OfficeZoneIn {
   corner?: boolean;
   /** Gemeinschaftsraum in der spitzen Außenecke (Nutzer 17.12.2026) */
   common?: boolean;
+  /** Stück einer an der gekappten Spitze beschnittenen Zone (cornerCut.ts): Stücke derselben Gruppe werden ein Raum */
+  cutGroup?: number;
   /** Nebenraum am Knick, als Fünfeck auf mehrere Zonen verteilt: ein Raum */
   knot?: boolean;
 }
@@ -1529,6 +1531,36 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     }
     }
   }
+  // gekappte Spitze (cornerCut.ts): die Stücke einer beschnittenen Zone sind ein Raum
+  for (const g of new Set(zonesIn0.flatMap((z) => (z.cutGroup ? [z.cutGroup] : [])))) {
+    const pieces = zonesIn0.filter((z) => z.cutGroup === g).map((z) => z.quad);
+    const idx = rooms.map((r, i) => ({ r, i })).filter(({ r }) => r.kind !== 'corridor' && pieces.some((q) => pointInRing(mul(r.ring.reduce((s0, p0) => add(s0, p0), { x: 0, y: 0 }), 1 / r.ring.length), q))).map(({ i }) => i);
+    if (idx.length < 2) continue;
+    const R = (q: readonly V[]) => [[...q.map((v) => [+v.x.toFixed(4), +v.y.toFixed(4)] as [number, number]), [+q[0]!.x.toFixed(4), +q[0]!.y.toFixed(4)] as [number, number]]];
+    let u: ReturnType<typeof polygonClipping.union> = [];
+    try { u = polygonClipping.union(R(rooms[idx[0]!]!.ring) as never, ...(idx.slice(1).map((i) => R(rooms[i]!.ring)) as never[])); } catch { u = []; }
+    if (u.length !== 1) continue;
+    // die Zone ist konvex (Viereck an einer Geraden beschnitten): Hülle der Stücke, ohne Kerben aus Türnischen
+    const hullPts = u[0]![0]!.slice(0, -1).map(([x, y]) => ({ x, y })).sort((p1, p2) => p1.x - p2.x || p1.y - p2.y);
+    const crossO = (o: V, a1: V, b1: V) => (a1.x - o.x) * (b1.y - o.y) - (a1.y - o.y) * (b1.x - o.x);
+    const lo: V[] = [], hi: V[] = [];
+    for (const pt of hullPts) { while (lo.length >= 2 && crossO(lo[lo.length - 2]!, lo[lo.length - 1]!, pt) <= 1e-9) lo.pop(); lo.push(pt); }
+    for (const pt of [...hullPts].reverse()) { while (hi.length >= 2 && crossO(hi[hi.length - 2]!, hi[hi.length - 1]!, pt) <= 1e-9) hi.pop(); hi.push(pt); }
+    const ring0 = [...lo.slice(0, -1), ...hi.slice(0, -1)];
+    const ring = ring0.filter((v, k) => { const a = ring0[(k - 1 + ring0.length) % ring0.length]!, c = ring0[(k + 1) % ring0.length]!; return Math.abs((v.x - a.x) * (c.y - v.y) - (v.y - a.y) * (c.x - v.x)) > 1e-4; });
+    const keep = rooms[idx[0]!]!;
+    keep.ring = ccw(ring);
+    keep.area = Math.round(Math.abs(area(ring)) * 100) / 100;
+    keep.workplaces = idx.reduce((t, i) => t + rooms[i]!.workplaces, 0);
+    keep.window = idx.some((i) => rooms[i]!.window);
+    // Türen zwischen den Stücken (innen im vereinigten Raum) entfallen
+    const onB = (pt: V) => ring.some((a, k) => { const b2 = ring[(k + 1) % ring.length]!, d = sub(b2, a), L = len(d); if (L < 1e-6) return false; const t = dot(sub(pt, a), d) / (L * L); if (t < -0.01 || t > 1.01) return false; return Math.abs((pt.x - a.x) * d.y - (pt.y - a.y) * d.x) / L < 0.2; });
+    for (let k = doors.length - 1; k >= 0; k--) if (pointInRing(doors[k]!.at, ring) && !onB(doors[k]!.at)) doors.splice(k, 1);
+    for (const i of idx.slice(1).sort((a, b) => b - a)) {
+      for (let k = findings.length - 1; k >= 0; k--) { const f = findings[k]! as { room?: number }; if (f.room === i) findings.splice(k, 1); else if (f.room !== undefined && f.room > i) f.room--; }
+      rooms.splice(i, 1);
+    }
+  }
   if (foyer) officeFoyer(rooms, doors, furniture, coreQ);
   smokeSections(rooms, doors);
   const walls = planarWalls(rooms, inset.map((z) => ({ quad: z.quad, facade: z.facade })), coreQ, nbQ, doors);
@@ -2123,10 +2155,26 @@ export function officeZonesOf(meshDatas: readonly MeshLike[], floor: number, blo
   const lifts: number[] = [];
   const columns: V[][] = [];
   for (const m of meshDatas) {
+  let cutGroupN = 0;
     const p = m.properties;
     if (blocks && !blocks.includes(p.blockIndex)) continue;
     if (p.type === 'room' && p.floorIndex === floor && (p.unitTypeName === 'Work' || p.unitTypeName === 'Middle' || p.unitTypeName === 'Corridor') && p.officeForm) {
-      for (const quad of boxQuads(m.mesh.positions)) zones.push({ quad, kind: p.unitTypeName, unit: p.blockIndex * 1000 + (p.unitIndex ?? 0), form: p.officeForm as OfficeForm, ...(p.officeAxis !== undefined ? { axis: p.officeAxis } : {}), ...(p.officeCorner ? { corner: true } : {}), ...(p.cornerCommon ? { common: true } : {}), ...(p.cornerKnot ? { knot: true } : {}) });
+      // an der gekappten Spitze beschnitten (cornerCut.ts): die Viereck-Stücke sind eine Zone
+      let qsZ = boxQuads(m.mesh.positions);
+      if ((p as { cutTip?: boolean }).cutTip && qsZ.length >= 2) {
+        const R = (q: readonly V[]) => [[...q.map((v) => [+v.x.toFixed(4), +v.y.toFixed(4)] as [number, number]), [+q[0]!.x.toFixed(4), +q[0]!.y.toFixed(4)] as [number, number]]];
+        try {
+          const u = polygonClipping.union(R(qsZ[0]!) as never, ...(qsZ.slice(1).map(R) as never[]));
+          if (u.length === 1) {
+            const ring = u[0]![0]!.slice(0, -1).map(([x, y]) => ({ x, y }));
+            const cl = ring.filter((v, k) => { const a = ring[(k - 1 + ring.length) % ring.length]!, c = ring[(k + 1) % ring.length]!; return Math.abs((v.x - a.x) * (c.y - v.y) - (v.y - a.y) * (c.x - v.x)) > 1e-6; });
+            // der Zonenplan rechnet mit Vierecken: nur wenn die Vereinigung eines ist
+            if (cl.length === 4) qsZ = [ring.filter((v, k) => { const a = ring[(k - 1 + ring.length) % ring.length]!, c = ring[(k + 1) % ring.length]!; return Math.abs((v.x - a.x) * (c.y - v.y) - (v.y - a.y) * (c.x - v.x)) > 1e-6; })];
+          }
+        } catch { /* Stücke einzeln */ }
+      }
+      const cg = (p as { cutTip?: boolean }).cutTip && qsZ.length >= 2 ? ++cutGroupN : undefined;
+      for (const quad of qsZ) zones.push({ quad, ...(cg ? { cutGroup: cg } : {}), kind: p.unitTypeName, unit: p.blockIndex * 1000 + (p.unitIndex ?? 0), form: p.officeForm as OfficeForm, ...(p.officeAxis !== undefined ? { axis: p.officeAxis } : {}), ...(p.officeCorner ? { corner: true } : {}), ...(p.cornerCommon ? { common: true } : {}), ...(p.cornerKnot ? { knot: true } : {}) });
     } else if (p.type === 'staircase') {
       const qs0 = boxQuads(m.mesh.positions);
       // Eckkern (Nutzer 17.12.2026): zweiter Quader ist der Aufsatz bis an die einspringende Ecke – kein eigener Kern

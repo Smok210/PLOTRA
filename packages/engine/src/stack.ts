@@ -14,6 +14,7 @@ import polygonClipping from 'polygon-clipping';
 import { add, centroid, dist, distPointSegment, ensureCCW, mul, norm, offsetPolyline, polygonArea, rotate, signedArea, sub, type V } from './geometry.js';
 import { hasMitre, mitreWarp, type Mitre } from './mitre.js';
 import { reliefOutline, type Relief } from './relief.js';
+import { applyCuts } from './cornerCut.js';
 import type { Building, Footprint, MeshData } from './types.js';
 
 export type Compass = 'N' | 'E' | 'S' | 'W';
@@ -113,7 +114,8 @@ export function footprintOutline(fp: Footprint): V[] {
   const [l, r] = al === 'center' ? [f(0.5), f(-0.5)] : al === 'left' ? [0, f(-1)] : [f(1), 0];
   const L = offsetPolyline(fp.points, l);
   const R = offsetPolyline(fp.points, r);
-  return [...L, ...R.reverse()];
+  const P = [...L, ...R.reverse()];
+  return fp.cuts?.length ? applyCuts(P, fp) : P;
 }
 
 /** Himmelsrichtung der Außennormalen einer Kante a→b eines CCW-Polygons (Welt: +y = Nord, `rot` = Drehung des Objekts) */

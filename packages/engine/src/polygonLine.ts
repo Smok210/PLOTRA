@@ -11,6 +11,7 @@
  */
 import { add, dist, ensureCCW, mul, norm, polygonArea, pointInPolygon, sub, dot, type V } from './geometry.js';
 import { footprintOutline } from './stack.js';
+import { applyCuts, cutPlanes } from './cornerCut.js';
 import type { PolylineFootprint } from './types.js';
 
 export interface PolygonLineResult {
@@ -31,6 +32,10 @@ const GABLE_MITRE_MAX_DEG = 40;
 
 /** Umriss mit schrägen Giebeln (gableMitre) und Fugen (joints): Kappen an Anfang und Ende geschert wie mitre.ts */
 export function lineOutline(fp: PolylineFootprint): V[] {
+  if (fp.cuts?.length) {
+    const { cuts, ...raw } = fp;
+    return applyCuts(lineOutline(raw as PolylineFootprint), { ...fp, cuts });
+  }
   const P = footprintOutline(fp);
   const n = fp.points.length;
   const s = fp.joints?.start ?? fp.gableMitre?.start;
@@ -193,6 +198,39 @@ export function polygonToLine(poly: V[], opts: PolygonLineOptions = {}): Polygon
   const P = clean(poly);
   const n = P.length;
   if (n < 4 || n > 40) return null;
+  let best = bestLine(P, P, o);
+  // gekappte Spitze (Nutzer 17.12.2026): kurze Kante zwischen zwei konvexen Ecken – die Nachbarkanten bis zum Schnitt verlängert ergeben
+  // einen Riegel mit Knick, dessen Außenecke dort liegt; der Riegel trägt die Kappung (cornerCut.ts)
+  if (!best || best.iou < 0.985)
+    for (let k = 0; k < n; k++) {
+      const a = P[(k - 1 + n) % n]!, b = P[k]!, c = P[(k + 1) % n]!, d = P[(k + 2) % n]!;
+      const len = dist(b, c);
+      if (len < 1 || len > 15) continue;
+      const turn = (p: V, q: V, r: V) => (q.x - p.x) * (r.y - q.y) - (q.y - p.y) * (r.x - q.x);
+      if (turn(a, b, c) <= 0 || turn(b, c, d) <= 0) continue;
+      const X = intersect(b, norm(sub(b, a)), c, norm(sub(c, d)));
+      if (!X || dot(sub(X, b), sub(b, a)) <= 0 || dot(sub(X, c), sub(c, d)) <= 0) continue;
+      const P2 = P.flatMap((p, j) => (j === k ? [X] : j === (k + 1) % n ? [] : [p]));
+      const r = bestLine(P2, P2, o, 0.9);
+      if (!r) continue;
+      const fp = r.footprint;
+      for (let i = 1; i + 1 < fp.points.length; i++) {
+        // nur spitze Knicke (Spitze < 90°, Nutzer 17.12.2026: „wenn der Winkel zu spitz wird“)
+        const u1 = norm(sub(fp.points[i]!, fp.points[i - 1]!)), u2 = norm(sub(fp.points[i + 1]!, fp.points[i]!));
+        if (dot(u1, u2) > Math.cos((90.5 * Math.PI) / 180)) continue;
+        const cp = cutPlanes(fp, [{ at: i, len }])[0];
+        if (!cp || dist(cp.o, X) > 0.6) continue;
+        const cut: PolylineFootprint = { ...fp, cuts: [{ at: i, len: Math.round(len * 100) / 100 }] };
+        const iou = rasterIou(P, lineOutline(cut));
+        if (iou >= o.minIou && (!best || iou > best.iou + 0.005)) best = { footprint: cut, iou, ratio: r.ratio };
+      }
+    }
+  return best && best.iou >= o.minIou ? { footprint: best.footprint, iou: best.iou } : null;
+}
+
+/** bestes Giebelpaar eines bereinigten Polygons (Deckung gegen `ref`) */
+function bestLine(P: V[], ref: V[], o: Required<PolygonLineOptions>, minIou = 0): (PolygonLineResult & { ratio: number }) | null {
+  const n = P.length;
   let best: (PolygonLineResult & { ratio: number }) | null = null;
   for (let i = 0; i < n; i++)
     for (let j = i + 2; j < n; j++) {
@@ -201,12 +239,12 @@ export function polygonToLine(poly: V[], opts: PolygonLineOptions = {}): Polygon
       if (!fp) continue;
       const out = lineOutline(fp);
       if (out.length < 4) continue;
-      const iou = rasterIou(P, out);
+      const iou = rasterIou(ref, out);
       // bei gleicher Deckung die längere Achse (ein 12 × 23 m großes Rechteck ist ein 23 m langer Riegel, nicht ein 12 m langer,
       // 23 m tiefer)
       const len = fp.points.reduce((sum, p, k) => (k ? sum + dist(fp.points[k - 1]!, p) : 0), 0);
       const ratio = len / Math.max(1, fp.width);
       if (!best || iou > best.iou + 0.005 || (Math.abs(iou - best.iou) <= 0.005 && ratio > best.ratio + 1e-6)) best = { footprint: fp, iou, ratio };
     }
-  return best && best.iou >= o.minIou ? { footprint: best.footprint, iou: best.iou } : null;
+  return best && best.iou >= minIou ? best : null;
 }

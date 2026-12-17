@@ -65,6 +65,8 @@ export interface PolylineFootprint {
    * der Abschnitt wird rechtwinklig geplant und am Ende geschert (Gehrungswinkel in Grad wie `joints`, mitre.ts)
    */
   gableMitre?: { start?: number; end?: number };
+  /** gekappte Spitzen (Nutzer 17.12.2026): an Knickpunkt `at` die Außenecke rechtwinklig zur Winkelhalbierenden abgeschnitten, Schnittkante `len` m (cornerCut.ts) */
+  cuts?: { at: number; len: number }[];
   /** verdeckte Fassadenstrecken (lokal, a–b auf der Fassade): dort stößt ein anderes Teil an – keine Fenster, keine Freisitze */
   covered?: { a: Point2; b: Point2 }[];
   /** Verbund (Dok. 69): bei der Zerlegung geglättete Fassadensprünge (Strecke a→b, Versatz d m; + = vor) – die Fassade zeigt sie wieder (relief.ts reliefFromRuns) */

@@ -6,6 +6,7 @@ import { isBigPointBlock, isDeepPointBlock, isEckkernLgId, UNIT_SIZES, type Unit
 import { signedArea } from './geometry.js';
 import { compactBars, outerWing, pieceWings, rectPieces, courtyardBars, courtyardL, courtyardRing, courtyardU, mitreSplit, taperPieces, triangleCut } from './courtyard.js';
 import { lineOutline, polygonToLine } from './polygonLine.js';
+import { clipBuildingToCuts } from './cornerCut.js';
 import { HOCHHAUS_ABOVE_M, HOCHHAUS_C_MAX_M } from './coreDepth.js';
 import { isPointBlock } from './floorplan.js';
 import { fanDivision, isCompactOutline, type FanDivision } from './fan.js';
@@ -4454,6 +4455,7 @@ function relayoutBuilding(
   // Fugen und verdeckte Strecken eines Verbundteils bleiben (Dok. 69)
   if (b.footprint.type === 'polyline' && b.footprint.joints) fp.joints = { ...b.footprint.joints };
   if (b.footprint.type === 'polyline' && b.footprint.gableMitre) fp.gableMitre = { ...b.footprint.gableMitre };
+  if (b.footprint.type === 'polyline' && b.footprint.cuts?.length) fp.cuts = b.footprint.cuts.map((c) => ({ ...c }));
   if (b.footprint.type === 'polyline' && b.footprint.covered?.length) fp.covered = b.footprint.covered.map((c) => ({ a: { ...c.a }, b: { ...c.b } }));
   if (b.footprint.type === 'polyline' && b.footprint.facadeRuns?.length) fp.facadeRuns = b.footprint.facadeRuns.map((r) => ({ a: { ...r.a }, b: { ...r.b }, d: r.d }));
   if (b.footprint.type === 'polyline' && b.footprint.alignment !== 'center') {
@@ -5654,6 +5656,12 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       }
     }
   }
+  // gekappte Spitzen (Nutzer 17.12.2026): Grundriss für die volle Spitze geplant, an der Schnittkante beschnitten
+  if ((fp as PolylineFootprint).cuts?.length) {
+    ofp.cuts = (fp as PolylineFootprint).cuts!.filter((c) => c.at >= 1 && c.at <= ofp.points.length - 2).map((c) => ({ ...c }));
+    if (!ofp.cuts.length) delete ofp.cuts;
+    out = clipBuildingToCuts(out);
+  } else delete ofp.cuts;
   const result: ComputeResult = { plotraObjects: [out], messages: [], success: true };
   // Mittelgang gewählt, aber nicht möglich (Länge außerhalb 21–56 m, Ecken): Hinweis, die Teilung ist die ohne Mittelgang
   const mgBlocks = (out.detailing as DetailedDetailing).blocks?.filter((bl) => isMittelgangId(bl.typologyId)).length ?? 0;
