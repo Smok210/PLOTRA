@@ -194,3 +194,24 @@ describe('further render settings (Nutzer 02.12.2026)', () => {
     expect(buildRenderPrompt({ style: 'physicalModel', paving: 'gravel', greening: 'climbers', crowd: 'lively' })).not.toMatch(/gravel|climbing|lively/);
   });
 });
+
+describe('render styles (Nutzer 17.12.)', () => {
+  it('working model, collage, sketch, gouache and diagram each get their own look', () => {
+    const work = buildRenderPrompt({ style: 'workingModel', facadeMaterial: 'redBrick', crowd: 'lively' });
+    expect(work).toMatch(/chipboard/);
+    expect(work).not.toMatch(/clinker|lively|Atmosphere/);
+    const coll = buildRenderPrompt({ style: 'collage', facadeMaterial: 'redBrick' });
+    expect(coll).toMatch(/cut-out pieces of paper/);
+    expect(coll).toContain('red clinker brick');
+    expect(buildRenderPrompt({ style: 'pencilSketch' })).toMatch(/graphite/);
+    expect(buildRenderPrompt({ style: 'gouache', facadeMaterial: 'whiteRender' })).toMatch(/gouache[\s\S]*white mineral render/);
+    const dia = buildRenderPrompt({ style: 'diagram', background: 'urban' });
+    expect(dia).toMatch(/petrol/);
+    expect(dia).not.toMatch(/Atmosphere/);
+    expect(buildRenderPrompt({ style: 'diagram', cameraPitchDeg: 60 })).toMatch(/seen from above/);
+  });
+  it('interior prompts know every style', () => {
+    for (const style of ['workingModel', 'collage', 'pencilSketch', 'gouache', 'diagram'] as const)
+      expect(buildRenderPrompt({ style, interior: { roomType: 'WOHNEN', furniture: [] } as never }).split('\n')[0]).toMatch(/^[A-Z]/);
+  });
+});

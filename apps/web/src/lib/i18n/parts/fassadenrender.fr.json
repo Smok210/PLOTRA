@@ -28,5 +28,18 @@
  "The locked surroundings are no longer available.": "L’environnement figé n’est plus disponible.",
  "The locked surroundings need the same image format.": "L’environnement figé nécessite le même format d’image.",
  "A project can keep up to 50 views.": "Un projet peut enregistrer jusqu’à 50 vues.",
- "View not found": "Vue introuvable"
+ "View not found": "Vue introuvable",
+ "Gouache": "Gouache",
+ "Diagram": "Diagramme",
+ "Presentation model": "Maquette de présentation",
+ "Working model": "Maquette d'étude",
+ "Like a photograph of the finished building": "Comme une photo du bâtiment achevé",
+ "Ink lines with light watercolour washes": "Traits d'encre et lavis d'aquarelle légers",
+ "Freehand pencil sketch without colour": "Croquis au crayon à main levée, sans couleur",
+ "Painted in flat, matt colours": "Peint en aplats de couleurs mates",
+ "Cut-out paper and photo pieces, flat colour fields": "Découpes de papier et de photos, aplats de couleur",
+ "White model on a birch wood site model": "Maquette blanche dans un site en bouleau",
+ "Quick study model in grey card and foam": "Maquette d'étude rapide en carton gris et mousse",
+ "Massing diagram: new buildings in one colour, white context": "Diagramme de volumes : neuf d'une couleur, contexte blanc",
+ "Pencil sketch": "Croquis"
 }

@@ -67,6 +67,20 @@
     return providerSizes.some((x) => x.size === want) ? want : (providerSizes.at(-1)?.size ?? '1K');
   });
   let style = $state('photorealistic');
+  /** Renderstile mit Vorschaubild (Nutzer 17.12.): Reihenfolge = Kachelfeld */
+  const RENDER_STYLE_LIST: { id: string; name: string; hint: string }[] = [
+    { id: 'photorealistic', name: 'Photorealistic', hint: 'Like a photograph of the finished building' },
+    { id: 'lineAndWash', name: 'Line and wash', hint: 'Ink lines with light watercolour washes' },
+    { id: 'pencilSketch', name: 'Pencil sketch', hint: 'Freehand pencil sketch without colour' },
+    { id: 'gouache', name: 'Gouache', hint: 'Painted in flat, matt colours' },
+    { id: 'collage', name: 'Collage', hint: 'Cut-out paper and photo pieces, flat colour fields' },
+    { id: 'physicalModel', name: 'Presentation model', hint: 'White model on a birch wood site model' },
+    { id: 'workingModel', name: 'Working model', hint: 'Quick study model in grey card and foam' },
+    { id: 'diagram', name: 'Diagram', hint: 'Massing diagram: new buildings in one colour, white context' }
+  ];
+  /** Stile mit echten Materialien bzw. reine Modellstile – wie MATERIAL_STYLES/MODEL_STYLES in renderPrompts.ts */
+  const materialStyle = $derived(style === 'photorealistic' || style === 'collage' || style === 'gouache');
+  const modelStyle = $derived(style === 'physicalModel' || style === 'workingModel' || style === 'diagram');
   const unitCost = $derived(providerSizes.find((x) => x.size === chosenSize)?.credits ?? 3);
   /**
    * Ebenen (Dok. 115 Stufe B, Nano Banana 3): erst die Umgebung ohne Neubauten als neues HD-Foto (Google 3D nur als Vorlage), dann die
@@ -575,7 +589,7 @@
   let seqOn = $state(false);
   let seqIndex = $state(0);
   let playing = $state(false);
-  const STYLE_NAMES: Record<string, string> = { photorealistic: 'Photorealistic', lineAndWash: 'Line and wash', physicalModel: 'Physical model', collage: 'Collage' };
+  const STYLE_NAMES: Record<string, string> = Object.fromEntries(RENDER_STYLE_LIST.map((s) => [s.id, s.name]));
   const series = $derived(lightbox?.series ? ($renders.data ?? []).filter((r) => r.series === lightbox!.series).sort((a, b) => LIGHT_ORDER.indexOf(String(a.light)) - LIGHT_ORDER.indexOf(String(b.light))) : []);
   const LIGHT_ORDER = ['morning', 'noon', 'afternoon', 'evening', 'dusk', 'night'];
   const LIGHT_NAMES: Record<string, string> = { morning: 'Morning', noon: 'Noon', afternoon: 'Afternoon', evening: 'Evening', dusk: 'Dusk', night: 'Night' };
@@ -1130,7 +1144,7 @@
       const designs = renderBuildings.flatMap((b) => designOf(b) ?? []);
       // Bauteilkarte (Dok. 115 Stufe A): Wand- und Dachmaterial je Gebäude – aus der Gestaltung, sonst aus diesem Panel
       const parts: PartMapInput | undefined =
-        style === 'physicalModel'
+        modelStyle
           ? undefined
           : {
               buildings: Object.fromEntries(
@@ -1146,7 +1160,7 @@
               ),
               skipPlainFrames: windowFrames !== 'auto'
             };
-      const furnish = walking && streetFurnitureOn && (style === 'photorealistic' || style === 'collage');
+      const furnish = walking && streetFurnitureOn && materialStyle;
       // Bodenkarte für die Umgebungsplatte (Nutzer 16.12.: Gleise wurden zu Straßen); ohne Kartenbild einfach ohne
       const groundClasses = layeredOn && !!parts && (await view.prepareGroundClasses());
       const shot = view.captureForRender({
@@ -1160,7 +1174,7 @@
         // Dok. 117: Geschosskarte für Bauablauf/Schnitt (mit Ebenen), Gehwegpunkte zum Beleben (Fußgänger)
         floors: layeredOn && !!parts,
         walk: walking ? walkPoints(streetEdgesNow(), ws.view!.eyePoint()) : undefined,
-        maskMaterials: designs.length && style !== 'physicalModel' ? maskPreference(designs) : undefined,
+        maskMaterials: designs.length && !modelStyle ? maskPreference(designs) : undefined,
         parts,
         // Fugen, Bretter, Falze in der Materialfarbe (Dok. 115): das Modell liest das Material am Bild, ohne Kartenfarbe
         buildingPatterns: style === 'photorealistic' ? Object.fromEntries(renderBuildings.map((b) => [b.id, parts?.buildings[b.id]?.wall ?? null])) : undefined
@@ -1357,18 +1371,17 @@
       </div>
     {/if}
   {/if}
-  <Select
-    size="small"
-    label={t('Style')}
-    stretch
-    bind:value={style}
-    options={[
-      { value: 'photorealistic', label: t('Photorealistic') },
-      { value: 'lineAndWash', label: t('Line and wash') },
-      { value: 'physicalModel', label: t('Physical model') },
-      { value: 'collage', label: t('Collage') }
-    ]}
-  />
+  <div class="style-pick" role="radiogroup" aria-label={t('Style')}>
+    <span class="label">{t('Style')}</span>
+    <div class="style-grid">
+      {#each RENDER_STYLE_LIST as st (st.id)}
+        <button type="button" role="radio" aria-checked={style === st.id} class="style-tile" class:on={style === st.id} title={t(st.hint)} onclick={() => (style = st.id)}>
+          <i class="style-thumb"><img src="/render-stile/{st.id}.jpg" alt="" loading="lazy" onerror={(e) => ((e.currentTarget as HTMLImageElement).style.visibility = 'hidden')} /></i>
+          <span>{t(st.name)}</span>
+        </button>
+      {/each}
+    </div>
+  </div>
   {#if ws.interior}
     <div class="interior-card">
       <div class="interior-head">
@@ -1384,7 +1397,7 @@
       {#if (interiorPreview?.views ?? 0) > 1}
         <Button size="small" icon="refresh" stretch onclick={() => (ws.interiorView += 1)}>{t('Other view point ({i} of {n})', { i: (ws.interiorView % interiorPreview!.views) + 1, n: interiorPreview!.views })}</Button>
       {/if}
-      {#if style === 'photorealistic' || style === 'collage'}
+      {#if materialStyle}
         <Select size="small" label={t('Floor')} stretch bind:value={interiorFloor} options={[{ value: 'oak', label: t('Oak parquet') }, { value: 'lightOak', label: t('Light oak boards') }, { value: 'tiles', label: t('Stone-look tiles') }, { value: 'screed', label: t('Polished screed') }]} />
         <Select size="small" label={t('Walls')} stretch bind:value={interiorWalls} options={[{ value: 'white', label: t('White plaster') }, { value: 'lime', label: t('Lime plaster') }, { value: 'concrete', label: t('Fair-faced concrete') }]} />
       {/if}
@@ -1395,7 +1408,7 @@
       <p class="design-note">{t('The room is built from the floor plan with its walls, windows and furniture; the view out of the windows comes from the 3D model.')}</p>
     </div>
   {/if}
-  {#if style !== 'physicalModel' && !ws.interior}
+  {#if !modelStyle && !ws.interior}
     {#if !allDesigned}
       <Select
         size="small"
@@ -1473,7 +1486,7 @@
       <Button icon="upload" size="small" stretch disabled={ws.readOnly} onclick={() => referenceInput?.click()}>{references.length ? t('Add another reference image') : t('Upload reference images')}</Button>
     {/if}
   </div>
-  {#if walking && !ws.interior && (style === 'photorealistic' || style === 'collage')}
+  {#if walking && !ws.interior && materialStyle}
     <Checkbox checked={streetFurnitureOn} onchange={(v: boolean) => (streetFurnitureOn = v)} label={t('Add street furniture')} />
     <p class="design-note">{t('Lamps, benches, bicycle stands and planters on the pavements near you; movable in the result like the trees.')}</p>
   {/if}
@@ -1487,7 +1500,7 @@
   {/if}
   <button class="collapsible" aria-expanded={advanced} onclick={() => (advanced = !advanced)}>{t('More settings')} <Icon name={advanced ? 'chevron-down' : 'chevron-right'} size={14} /></button>
   {#if advanced}
-    {#if style !== 'physicalModel'}
+    {#if !modelStyle}
       <Select
         size="small"
         label={t('Roof')}
@@ -2482,4 +2495,15 @@
     justify-content: flex-end;
     gap: 8px;
   }
+  .style-pick { display: flex; flex-direction: column; gap: 6px; }
+  .style-pick .label { font-size: var(--p-schrift-12); color: var(--tinte-2); }
+  .style-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .style-tile { display: flex; flex-direction: column; gap: 3px; padding: 0; border: 0; background: none; cursor: pointer; text-align: left; color: inherit; font: inherit; min-width: 0; }
+  .style-tile .style-thumb { display: block; aspect-ratio: 4 / 3; border-radius: var(--r-kasten); overflow: hidden; background: var(--p-farbe-vertieft); outline: 1px solid var(--linie); outline-offset: -1px; }
+  .style-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .style-tile span { font-size: 11px; line-height: 1.2; color: var(--tinte-2); overflow: hidden; hyphens: auto; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; min-height: 2.4em; }
+  .style-tile:hover .style-thumb { outline-color: var(--tinte-2); }
+  .style-tile.on .style-thumb { outline: 2px solid var(--p-farbe-zustand); outline-offset: -2px; }
+  .style-tile.on span { color: var(--tinte); font-weight: var(--p-gewicht-betont); }
+  .style-tile:focus-visible { outline: 2px solid var(--fokus); outline-offset: 2px; border-radius: var(--r-kasten); }
 </style>

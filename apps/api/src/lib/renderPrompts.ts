@@ -13,7 +13,13 @@
 
 import { partTableText, type PartRegion } from './renderParts.js';
 
-export const RENDER_STYLES = ['photorealistic', 'lineAndWash', 'physicalModel', 'collage'] as const;
+export const RENDER_STYLES = ['photorealistic', 'lineAndWash', 'physicalModel', 'workingModel', 'collage', 'pencilSketch', 'gouache', 'diagram'] as const;
+type RenderStyle = (typeof RENDER_STYLES)[number];
+/** Stile mit echten Fassadenmaterialien (Dach, Begrünung, Vegetation, Beläge, Bauteiltabelle) */
+const MATERIAL_STYLES = new Set<RenderStyle>(['photorealistic', 'collage', 'gouache']);
+/** Modellstile: keine Materialien, keine Atmosphäre, keine Menschen – das Modell spricht für sich */
+const MODEL_STYLES = new Set<RenderStyle>(['physicalModel', 'workingModel', 'diagram']);
+export const isModelStyle = (s: RenderStyle) => MODEL_STYLES.has(s);
 /** `asModelled`: Gebäude mit eigener Fassadengestaltung (Dok. 76) – Materialien stehen im Eingabebild und in der Materialkarte */
 export const FACADE_MATERIALS = ['mixed', 'redBrick', 'lightBrick', 'whiteRender', 'woodCladding', 'glassAndSteel', 'zinc', 'concrete', 'asModelled'] as const;
 
@@ -244,11 +250,15 @@ export function buildInteriorPrompt(p: RenderPromptInput & { interior: InteriorI
   const furniture = [...counts].map(([n, c]) => (c > 1 ? `${c} × ${n}` : n));
   const floorName = i.floorIndex == null ? '' : i.floorIndex <= 0 ? ' on the ground floor' : ` on the ${ordinal(i.floorIndex)} floor`;
   const wet = WET.has(i.roomType);
-  const head: Record<Of<typeof RENDER_STYLES>, string> = {
+  const head: Record<RenderStyle, string> = {
     photorealistic: 'Interior architectural photograph of a newly built apartment, full-frame camera with a 20 mm lens at 1.5 m eye height, verticals perfectly vertical (two-point perspective), natural true colours, crisp detail.',
     lineAndWash: 'Interior architectural illustration of a newly built apartment at eye height: fine black ink lines with light, transparent watercolour washes on white paper, verticals vertical.',
     physicalModel: 'Photograph into an architectural interior model: walls, floor and furniture in matt white card and light birch wood, soft studio light, verticals vertical.',
-    collage: 'Interior architectural collage at eye height: flat photographic textures, muted pastel colours, slightly graphic look, verticals vertical.',
+    workingModel: 'Photograph into a rough architectural working model of an interior: walls cut from grey chipboard with slightly uneven hand-cut edges, furniture as simple blocks of pale foam and card, pencil marks and glue seams visible, flat desk-lamp light, verticals vertical.',
+    collage: 'Interior architectural collage at eye height, assembled from flat cut-out pieces: walls and floor as flat photographic material textures without shading gradients, furniture as cut-out photographs with crisp cut edges, flat translucent grey shadows, visible paper grain and a subtle print texture, muted pastel palette with one strong accent, verticals vertical.',
+    pencilSketch: 'Freehand interior sketch in graphite on off-white sketch paper at eye height: loose confident lines, a few construction lines and overshooting corners, hatching for shade, no colour, verticals vertical.',
+    gouache: 'Interior painting in opaque gouache on paper at eye height: flat matt areas of colour with soft visible brush strokes, simplified details, calm warm palette, verticals vertical.',
+    diagram: 'Clean interior diagram: walls, floor and ceiling as smooth plain white surfaces with soft ambient occlusion, furniture as simple solid volumes in one muted petrol blue-green, no textures, soft even light, verticals vertical.',
   };
   const lines = [
     head[style],
@@ -256,7 +266,7 @@ export function buildInteriorPrompt(p: RenderPromptInput & { interior: InteriorI
     `The room: ${i.roomLabel ? `${i.roomLabel}, a ` : 'a '}${room}${i.areaM2 ? ` of about ${Math.round(i.areaM2)} m²` : ''}${i.clearHeightM ? `, clear ceiling height ${i.clearHeightM.toFixed(2)} m` : ''}${floorName}.`,
   ];
   if (furniture.length) lines.push(`Furniture in view (keep each as modelled): ${furniture.join(', ')}.`);
-  if (style === 'photorealistic' || style === 'collage') {
+  if (MATERIAL_STYLES.has(style)) {
     const floor = wet ? 'large light grey stone-look floor tiles' : FLOOR_EN[i.floor ?? 'oak'];
     const walls = wet ? 'light wall tiles to 1.20 m and in the shower to the ceiling, white plaster above' : WALL_EN[i.walls ?? 'white'];
     const frames = p.windowFrames && p.windowFrames !== 'auto' ? `${p.windowFrames} window frames` : 'white window frames';
@@ -345,7 +355,7 @@ const LOCK_END =
   'Keep the framing of the input exactly: same zoom and the same content at all four image edges. Match the geometry of the input: do not extend the buildings, do not add storeys and do not add new buildings. No text, labels, logos or watermarks.';
 
 /** Stil je Blickhöhe (Augenhöhe unter 35° Neigung, sonst Luftbild) */
-const STYLE: Record<Of<typeof RENDER_STYLES>, { eye: string; aerial: string }> = {
+const STYLE: Record<RenderStyle, { eye: string; aerial: string }> = {
   photorealistic: {
     eye: 'Architectural photograph at eye level of a newly completed residential scheme. Natural light, true colours, crisp detail, as if taken with a full-frame camera.',
     aerial:
@@ -361,10 +371,30 @@ const STYLE: Record<Of<typeof RENDER_STYLES>, { eye: string; aerial: string }> =
     aerial:
       'Photograph of a physical architectural model on a table, seen from above: new buildings in matt white foam board with crisp edges, context in light birch wood, small abstract model trees, soft studio light.',
   },
-  collage: {
-    eye: 'Architectural competition collage at eye level: flat photographic textures, cut-out people and trees, muted pastel sky, slightly graphic look.',
+  workingModel: {
+    eye: 'Photograph of a rough architectural working model, camera at model eye level: new buildings cut from grey chipboard and pale blue extruded foam with slightly uneven hand-cut edges, visible glue seams and pencil marks, window openings roughly cut or only drawn in pencil; neighbouring buildings as plain blocks of grey card without any details; streets and paths drawn in pencil on the grey board base; trees as small tufts of wire or dried twigs; a few loose card offcuts on the base; flat, slightly harsh desk-lamp light. It must look like a quick study model on the studio desk, not a polished presentation model. No people and no cars.',
     aerial:
-      'Architectural competition collage seen from above: flat photographic textures, cut-out trees, muted pastel colours, slightly graphic look.',
+      'Photograph of a rough architectural working model on a studio desk, seen from above: new buildings cut from grey chipboard and pale blue extruded foam with slightly uneven hand-cut edges, visible glue seams and pencil marks, window openings roughly cut or only drawn in pencil; neighbouring buildings as plain blocks of grey card without any details; streets and paths drawn in pencil on the grey board base; trees as small tufts of wire or dried twigs; a few loose card offcuts on the base; flat, slightly harsh desk-lamp light. It must look like a quick study model, not a polished presentation model. No people and no cars.',
+  },
+  collage: {
+    eye: 'Architectural collage at eye level, assembled from flat cut-out pieces of paper and photographs. The new buildings are covered with flat photographic textures of their materials, pasted on without shading gradients; the sky is a single flat pale colour field with a faint old-paper texture; trees and people are cut-out photographs with crisp cut edges, some slightly out of scale; shadows are flat translucent grey shapes; neighbouring buildings are simplified flat paper planes in pale tones; visible paper grain, a subtle risograph print texture and slightly misregistered edges; a restrained palette of muted pastels with one or two strong accents. It must clearly read as a hand-made collage, not as a photograph or a rendering.',
+    aerial:
+      'Architectural collage seen from above, assembled from flat cut-out pieces of paper and photographs. The new buildings are covered with flat photographic textures of their materials, pasted on without shading gradients; the sky is a single flat pale colour field with a faint old-paper texture; trees and people are cut-out photographs with crisp cut edges, some slightly out of scale; shadows are flat translucent grey shapes; neighbouring buildings are simplified flat paper planes in pale tones; visible paper grain, a subtle risograph print texture and slightly misregistered edges; a restrained palette of muted pastels with one or two strong accents. It must clearly read as a hand-made collage, not as a photograph or a rendering.',
+  },
+  pencilSketch: {
+    eye: 'Freehand architectural pencil sketch at eye level on off-white sketch paper: loose, confident graphite lines, some construction lines and overshooting corners, hatching for shade and cast shadows, no colour at all. The new buildings are drawn with firmer lines, the surroundings lighter and sparser, the drawing gets lighter toward the image edges. A few sketched people and trees as quick outlines.',
+    aerial:
+      'Freehand architectural pencil sketch seen from above on off-white sketch paper: loose, confident graphite lines, some construction lines and overshooting corners, hatching for shade and cast shadows, no colour at all. The new buildings are drawn with firmer lines, the surroundings lighter and sparser, the drawing gets lighter toward the image edges. Trees as quick scribbled circles.',
+  },
+  gouache: {
+    eye: 'Architectural painting at eye level in opaque gouache on paper: flat, matt areas of colour with soft visible brush strokes, simplified details, calm harmonious palette and warm light, slightly graphic like a picture-book illustration. Facades keep the colours of their real materials.',
+    aerial:
+      'Architectural painting seen from above in opaque gouache on paper: flat, matt areas of colour with soft visible brush strokes, simplified details, calm harmonious palette and warm light, slightly graphic like a picture-book illustration. Facades keep the colours of their real materials.',
+  },
+  diagram: {
+    eye: 'Clean urban design diagram rendered in 3D at eye level: the new buildings as smooth solid volumes in one single muted petrol blue-green, with their windows and balconies as modelled in the same colour; neighbouring buildings as plain white volumes without windows; the ground in very light grey, streets a shade lighter, green areas in a pale sage tint; trees as simple white spheres on thin stems; no textures anywhere, soft overcast light with gentle ambient-occlusion shadows. No people and no cars.',
+    aerial:
+      'Clean urban design diagram rendered in 3D seen from above: the new buildings as smooth solid volumes in one single muted petrol blue-green, with their windows and balconies as modelled in the same colour; neighbouring buildings as plain white volumes without windows; the ground in very light grey, streets a shade lighter, green areas in a pale sage tint; trees as simple white spheres on thin stems; no textures anywhere, soft overcast light with gentle ambient-occlusion shadows. No people and no cars.',
   },
 };
 
@@ -565,7 +595,8 @@ export function buildRenderPrompt(p: RenderPromptInput): string {
   if (p.interior) return buildInteriorPrompt(p as RenderPromptInput & { interior: InteriorInput });
   const style = p.style ?? 'photorealistic';
   const aerial = (p.cameraPitchDeg ?? 30) >= 35;
-  const realistic = style === 'photorealistic' || style === 'collage';
+  const realistic = MATERIAL_STYLES.has(style);
+  const model = MODEL_STYLES.has(style);
   const insert = p.layerStep === 'insert';
   const lines: string[] = insert ? [] : [LOCK, STYLE[style][aerial ? 'aerial' : 'eye']];
 
@@ -604,8 +635,8 @@ export function buildRenderPrompt(p: RenderPromptInput): string {
     if ((p.facadeMaterial ?? 'mixed') === 'mixed')
       lines.push(`${FACADE.mixed.replace(/\.$/, '')} – only for new buildings without walls in the table below.`);
   } else if (realistic) lines.push(perBuilding ?? FACADE[single]);
-  else if (style === 'lineAndWash' && p.facadeMaterial && p.facadeMaterial !== 'mixed')
-    lines.push(`Washes hint at the facade material: ${FACADE[p.facadeMaterial].replace(/^Facades: /, '')}`);
+  else if ((style === 'lineAndWash' || style === 'pencilSketch') && p.facadeMaterial && p.facadeMaterial !== 'mixed')
+    lines.push(`${style === 'pencilSketch' ? 'Hatching hints' : 'Washes hint'} at the facade material: ${FACADE[p.facadeMaterial].replace(/^Facades: /, '')}`);
 
   // gestaltete Gebäude: Materialkarte als zweites Bild mit Legende, sonst die Materialien als Text
   const legend = (p.materialLegend ?? []).filter((id) => id in MASK_MATERIALS).slice(0, MASK_COLOURS.length);
@@ -617,7 +648,7 @@ export function buildRenderPrompt(p: RenderPromptInput): string {
           'It carries no colour. Keep every change of material exactly on these lines, and never draw the lines themselves.',
       );
     lines.push('Every surface shows the true colour of its real material. No flat signal colours such as magenta, violet, cyan, neon green or bright yellow on the buildings.');
-  } else if (legend.length && style !== 'physicalModel') {
+  } else if (legend.length && !model) {
     const kind = p.materialMapKind ?? 'colour';
     const names = legend.map((id) => MASK_MATERIALS[id]).join('; ');
     if (p.withMaterialMap && kind === 'outline')
@@ -642,7 +673,7 @@ export function buildRenderPrompt(p: RenderPromptInput): string {
     lines.push(
       `Match the input – windows, doors and balconies: keep their number, size and position${frames ? `, ${frames}` : ''}; don't add, invent or move any.`,
     );
-  } else if (style !== 'physicalModel') {
+  } else if (!model) {
     lines.push(
       `Windows: a calm, regular window pattern that follows the storey heights${frames ? `, ${frames}` : ''}; no balconies unless the input shows them.`,
     );
@@ -650,7 +681,7 @@ export function buildRenderPrompt(p: RenderPromptInput): string {
   if (realistic && ROOF[p.roof ?? 'auto']) lines.push(ROOF[p.roof ?? 'auto']);
   if (realistic && p.greening && p.greening !== 'none') lines.push(GREENING[p.greening]);
 
-  if (style !== 'physicalModel') {
+  if (!model) {
     const gf = p.groundFloor ?? 'auto';
     if (gf !== 'auto') lines.push(GROUND_FLOOR[gf]);
     else if (!aerial && p.groundFloors?.length) lines.push(groundFloorLines(p.groundFloors));
@@ -659,7 +690,7 @@ export function buildRenderPrompt(p: RenderPromptInput): string {
   if (realistic && !aerial && p.streetFurniture)
     lines.push('The small grey objects on the pavements are street furniture: slim street lamps, wooden benches, steel bicycle stands and planters with shrubs – keep each one where it is, at its size.');
 
-  if (style !== 'physicalModel' && !p.withPhoto && !insert) {
+  if (!model && !p.withPhoto && !insert) {
     const bg = p.background ?? 'auto';
     if (bg !== 'auto') lines.push(BACKGROUND[bg]);
     else
@@ -673,7 +704,7 @@ export function buildRenderPrompt(p: RenderPromptInput): string {
     if (p.paving && p.paving !== 'auto') lines.push(PAVING[p.paving]);
   }
 
-  if (style !== 'physicalModel' && !insert) {
+  if (!model && !insert) {
     const chosenLight = p.light && p.light !== 'auto';
     const light = chosenLight ? LIGHT[p.light as Exclude<Of<typeof LIGHTS>, 'auto'>] : lightFromTime(p.timeOfDayMinutes);
     const se = seasonOf(p.dayOfYear, p.season);

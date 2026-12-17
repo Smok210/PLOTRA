@@ -28,5 +28,18 @@
  "The locked surroundings are no longer available.": "Den låsta omgivningen är inte längre tillgänglig.",
  "The locked surroundings need the same image format.": "Den låsta omgivningen kräver samma bildformat.",
  "A project can keep up to 50 views.": "Ett projekt kan spara upp till 50 vyer.",
- "View not found": "Vyn hittades inte"
+ "View not found": "Vyn hittades inte",
+ "Gouache": "Gouache",
+ "Diagram": "Diagram",
+ "Presentation model": "Presentationsmodell",
+ "Working model": "Arbetsmodell",
+ "Like a photograph of the finished building": "Som ett foto av den färdiga byggnaden",
+ "Ink lines with light watercolour washes": "Tuschlinjer med lätt akvarelllavering",
+ "Freehand pencil sketch without colour": "Frihandsskiss i blyerts, utan färg",
+ "Painted in flat, matt colours": "Målad i plana, matta färger",
+ "Cut-out paper and photo pieces, flat colour fields": "Utklippta pappers- och fotobitar, plana färgfält",
+ "White model on a birch wood site model": "Vit modell i en omgivningsmodell av björk",
+ "Quick study model in grey card and foam": "Snabb studiemodell i gråpapp och skum",
+ "Massing diagram: new buildings in one colour, white context": "Volymdiagram: nybygget i en färg, omgivningen vit",
+ "Pencil sketch": "Skiss"
 }

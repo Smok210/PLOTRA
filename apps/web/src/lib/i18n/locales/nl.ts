@@ -5737,5 +5737,18 @@ const dict: Record<string, string> = {
   "The locked surroundings need the same image format.": "De vastgezette omgeving vereist hetzelfde beeldformaat.",
   "A project can keep up to 50 views.": "Een project kan tot 50 weergaven opslaan.",
   "View not found": "Weergave niet gevonden",
+  "Gouache": "Gouache",
+  "Diagram": "Diagram",
+  "Presentation model": "Presentatiemaquette",
+  "Working model": "Werkmaquette",
+  "Like a photograph of the finished building": "Als een foto van het voltooide gebouw",
+  "Ink lines with light watercolour washes": "Inktlijnen met lichte aquarelwassingen",
+  "Freehand pencil sketch without colour": "Potloodschets uit de vrije hand, zonder kleur",
+  "Painted in flat, matt colours": "Geschilderd in vlakke, matte kleuren",
+  "Cut-out paper and photo pieces, flat colour fields": "Uitgeknipt papier en fotostukjes, vlakke kleurvelden",
+  "White model on a birch wood site model": "Wit model in een omgevingsmaquette van berkenhout",
+  "Quick study model in grey card and foam": "Snelle studiemaquette van grijskarton en schuim",
+  "Massing diagram: new buildings in one colour, white context": "Massadiagram: nieuwbouw in één kleur, omgeving wit",
+  "Pencil sketch": "Potloodschets",
 };
 export default dict;

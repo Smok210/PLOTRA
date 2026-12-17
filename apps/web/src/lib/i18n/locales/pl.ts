@@ -5737,5 +5737,18 @@ const dict: Record<string, string> = {
   "The locked surroundings need the same image format.": "Zablokowane otoczenie wymaga tego samego formatu obrazu.",
   "A project can keep up to 50 views.": "Projekt może zapisać do 50 widoków.",
   "View not found": "Nie znaleziono widoku",
+  "Gouache": "Gwasz",
+  "Diagram": "Diagram",
+  "Presentation model": "Makieta prezentacyjna",
+  "Working model": "Makieta robocza",
+  "Like a photograph of the finished building": "Jak zdjęcie gotowego budynku",
+  "Ink lines with light watercolour washes": "Linie tuszem z lekkim lawowaniem akwarelą",
+  "Freehand pencil sketch without colour": "Odręczny szkic ołówkiem, bez koloru",
+  "Painted in flat, matt colours": "Malowane płaskimi, matowymi kolorami",
+  "Cut-out paper and photo pieces, flat colour fields": "Wycinki papieru i zdjęć, płaskie pola koloru",
+  "White model on a birch wood site model": "Biała makieta w otoczeniu z brzozy",
+  "Quick study model in grey card and foam": "Szybka makieta studyjna z szarej tektury i pianki",
+  "Massing diagram: new buildings in one colour, white context": "Diagram brył: nowe budynki w jednym kolorze, otoczenie białe",
+  "Pencil sketch": "Szkic",
 };
 export default dict;
