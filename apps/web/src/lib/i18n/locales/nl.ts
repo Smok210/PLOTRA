@@ -5868,5 +5868,14 @@ const dict: Record<string, string> = {
   "Yield per year": "Opbrengst per jaar",
   "{n} more": "{n} meer",
   "{n} years": "{n} jaar",
+  "less than hourly": "minder dan elk uur",
+  "every {n} min": "elke {n} min",
+  "Loading timetable…": "Dienstregeling laden …",
+  "The timetable could not be loaded.": "De dienstregeling kon niet worden geladen.",
+  "No timetable data available on this server.": "Op deze server zijn geen dienstregelinggegevens beschikbaar.",
+  "No timetable stop with departures on weekdays found here.": "Hier is geen halte met vertrekken op werkdagen gevonden.",
+  "No departures on weekdays between 7 and 9 am.": "Op werkdagen tussen 7 en 9 uur geen vertrekken.",
+  "{n} departures per hour in total (both directions)": "In totaal {n} vertrekken per uur (beide richtingen)",
+  "Weekdays 7–9 am, reference day {date}. Interval per direction, approximate.": "Werkdagen 7–9 uur, peildatum {date}. Frequentie per richting, afgerond.",
 };
 export default dict;

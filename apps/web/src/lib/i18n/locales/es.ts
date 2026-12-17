@@ -5868,5 +5868,14 @@ const dict: Record<string, string> = {
   "Yield per year": "Producción anual",
   "{n} more": "{n} más",
   "{n} years": "{n} años",
+  "less than hourly": "menos de una vez por hora",
+  "every {n} min": "cada {n} min",
+  "Loading timetable…": "Cargando horarios …",
+  "The timetable could not be loaded.": "No se pudieron cargar los horarios.",
+  "No timetable data available on this server.": "No hay datos de horarios en este servidor.",
+  "No timetable stop with departures on weekdays found here.": "Aquí no hay ninguna parada con salidas en días laborables.",
+  "No departures on weekdays between 7 and 9 am.": "Sin salidas en días laborables entre las 7 y las 9.",
+  "{n} departures per hour in total (both directions)": "{n} salidas por hora en total (ambos sentidos)",
+  "Weekdays 7–9 am, reference day {date}. Interval per direction, approximate.": "Días laborables 7–9 h, día de referencia {date}. Frecuencia por sentido, redondeada.",
 };
 export default dict;
