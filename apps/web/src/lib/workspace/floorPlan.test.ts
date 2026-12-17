@@ -145,8 +145,19 @@ describe('floorPlan', () => {
     expect(fp.units.some((u) => u.blockIndex === 0)).toBe(false);
     expect((fp.coreBlocks ?? []).includes(0)).toBe(false);
     const area = (rs: Ring[]) => rs.reduce((a, r) => a + Math.abs(ringArea(r)), 0);
-    expect(area(fp.outline) + area(fp.lowerRoofs!)).toBeCloseTo(60 * 13, 0);
+    expect(area(fp.outline) + area(fp.lowerRoofs!.map((r) => r.ring))).toBeCloseTo(60 * 13, 0);
+    expect(fp.lowerRoofs!.every((r) => r.top === top - 1 && r.label)).toBe(true);
     // ein Geschoss tiefer steht der Abschnitt noch ganz da
     expect(extractFloor(b, top - 1)!.lowerRoofs).toBeUndefined();
+    // Nutzer 17.12.2026: Höhenunterschiede bleiben sichtbar – endet ein zweiter Abschnitt zwei Geschosse tiefer, je Höhe ein Umriss
+    expect(blocks.size).toBeGreaterThan(2);
+    {
+      (b.detailing as { meshDatas: unknown[] }).meshDatas = (b.detailing.meshDatas as { properties: { blockIndex: number; floorIndex: number; type: string } }[]).filter(
+        (m) => !(m.properties.blockIndex === 2 && m.properties.floorIndex >= top - 1 && (m.properties.type === 'apartment' || m.properties.type === 'commercial'))
+      );
+      const lv = extractFloor(b, top)!.lowerRoofs!;
+      expect(new Set(lv.map((r) => r.top))).toEqual(new Set([top - 1, top - 2]));
+      expect(lv[0]!.z).toBeLessThan(lv[lv.length - 1]!.z);
+    }
   });
 });

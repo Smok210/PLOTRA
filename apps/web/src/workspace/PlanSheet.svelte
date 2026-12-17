@@ -25,6 +25,7 @@
   import Modal from '../components/ui/Modal.svelte';
   import { getWorkspace } from '../lib/workspace/context';
   import { objectLabel } from '../lib/workspace/factory';
+  import { roman } from '../lib/workspace/sitePlan';
   import { extractFloor, stackChangedBlocks, hasPlanDivision, labelPoint, pinwheelFan, roomSchema, ringArea, unitFloors, type Ring } from '../lib/workspace/floorPlan';
   import { plan } from '../lib/workspace/planState.svelte';
   import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
@@ -3379,7 +3380,7 @@
                 <!-- Dachaufsicht wie beim gewählten Haus (Nutzer 12.12.2026: „die Dachaufsicht ist nur in der Ansicht des jeweiligen Gebäudes sichtbar“) -->
                 {#each hfp.roofs ?? [] as r, i (i)}<path class="roof-below" d={dTf(r, h.tf)} fill="url(#roof-hatch)" stroke={SK.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke" pointer-events="none"><title>{t('Roof terrace')}</title></path>{/each}
                 <!-- niedrigere Hausteile ohne dieses Geschoss: schlichte Dachaufsicht ohne Kerne (Nutzer 17.12.2026) -->
-                {#each hfp.lowerRoofs ?? [] as r, i (i)}<path class="roof-lower" d={dTf(r, h.tf)} fill={SK.fog10} stroke={SK.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke" pointer-events="none"><title>{t('Roof')}</title></path>{/each}
+                {#each hfp.lowerRoofs ?? [] as r, i (i)}<path class="roof-lower" d={dTf(r.ring, h.tf)} fill={SK.fog10} stroke={SK.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke" pointer-events="none"><title>{t('Roof')} {roman(r.top + 1)}</title></path>{/each}
                 <path d={hfp.outline.map((r) => dTf(r, h.tf)).join(' ')} fill={SK.white} fill-rule="evenodd" stroke={SK.graphite100} stroke-width="1.6" vector-effect="non-scaling-stroke" />
                 {#each hfp.units.filter((u) => !h.done.has(u.blockIndex)) as u, ui (u.key)}
                   <path d={u.rings.map((r) => dTf(r, h.tf)).join(' ')} fill={unitTypeColor(u.type, order)} fill-opacity={unitOp} stroke={SK.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke" />
@@ -3473,7 +3474,11 @@
         <!-- Dachaufsicht des Geschosses darunter (Nutzer 12.12.2026): neben dem zurückgesetzten Geschoss bleibt die Dachterrasse sichtbar -->
         {#each fp.roofs ?? [] as r, i (i)}<path class="roof-below" d={d(r)} fill="url(#roof-hatch)" stroke={SK.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke" pointer-events="none"><title>{t('Roof terrace')}</title></path>{/each}
         <!-- niedrigere Hausteile ohne dieses Geschoss: schlichte Dachaufsicht ohne Kerne (Nutzer 17.12.2026) -->
-        {#each fp.lowerRoofs ?? [] as r, i (i)}<path class="roof-lower" d={d(r)} fill={SK.fog10} stroke={SK.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke" pointer-events="none"><title>{t('Roof')}</title></path>{/each}
+        {#each fp.lowerRoofs ?? [] as r, i (i)}<path class="roof-lower" d={d(r.ring)} fill={SK.fog10} stroke={SK.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke" pointer-events="none"><title>{t('Roof')} {roman(r.top + 1)}</title></path>{/each}
+        {#each (fp.lowerRoofs ?? []).filter((r) => r.label) as r, i (i)}
+          {@const c = rot(...r.label!)}
+          <text class="roof-level" x={c[0]} y={c[1]} font-size={fs * 0.7} text-anchor="middle" fill={SK.graphite75} pointer-events="none">{roman(r.top + 1)}</text>
+        {/each}
         <path d={rp(fp.outline)} fill={SK.white} fill-rule="evenodd" stroke={SK.graphite100} stroke-width="1.6" vector-effect="non-scaling-stroke" />
         {#each zoned as { u, s } (u.key)}
           <g class="unit" class:sel={plan.unitKey === u.key} class:nofit={u.fit && !u.fit.ok} role="button" tabindex="0" aria-label={`${t(u.type)} ${formatNumber(u.nia, 0)} m²${u.fit && !u.fit.ok ? `, ${t('not plannable')}` : ''}`} onclick={() => (plan.unitKey = plan.unitKey === u.key ? null : u.key)} onkeydown={(e) => e.key === 'Enter' && (plan.unitKey = u.key)}>

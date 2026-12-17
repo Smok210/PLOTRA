@@ -452,7 +452,7 @@ class FloorDraw {
     }
     // niedrigere Hausteile ohne dieses Geschoss: Dachaufsicht wie im Planblatt, ohne Kerne (Nutzer 17.12.2026)
     if (fp.lowerRoofs?.length) {
-      const rings = fp.lowerRoofs.filter((r) => r.length >= 3 && Math.abs(ringArea(r)) > 0.05);
+      const rings = fp.lowerRoofs.map((r) => r.ring).filter((r) => r.length >= 3 && Math.abs(ringArea(r)) > 0.05);
       if (rings.length) this.under.push({ t: 'hatch', layer: L.roof.name, rings: rings.map((r) => ringPts(r).map(this.P)) });
     }
     if (groundItems.length) {

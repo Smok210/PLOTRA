@@ -49,7 +49,7 @@ export interface FloorPlan {
    * Abschnitte, die unter diesem Geschoss enden (niedrigere Hausteile): schlichte Dachaufsicht ohne Kerne und ohne Wohnungen
    * (Nutzer 17.12.2026: „Die Gebäude, die nicht so hoch sind … als einfache Dachaufsicht ohne Treppenkerne“)
    */
-  lowerRoofs?: Ring[];
+  lowerRoofs?: LowerRoof[];
   bounds: { minX: number; minY: number; maxX: number; maxY: number };
 }
 
@@ -207,6 +207,67 @@ export function stackRoofsBelow(b: BuildingObject, floor: number, skipBlock?: (k
   return st.parts.filter((q) => q.floorTo === floor - 1 && q.polygon.length >= 3 && !(skipBlock && q.blockIndex !== null && skipBlock(q.blockIndex))).map((q) => q.polygon.map((v) => [v.x, v.y] as P));
 }
 
+/**
+ * Dachfläche eines niedrigeren Hausteils: je Höhenstufe ein eigener Umriss (Abschnitte verschiedener Höhe, Staffelgeschosse), damit
+ * die Dachaufsicht die Höhensprünge zeigt (Nutzer 17.12.2026). `top` = oberstes Geschoss darunter, `z` = Oberkante über Gelände (m).
+ */
+export interface LowerRoof {
+  ring: Ring;
+  top: number;
+  z: number;
+  /** Ort der Geschosszahl (römisch, wie im Lageplan): im sichtbaren Teil (ohne die höheren Stufen darüber); fehlt, wenn dort kein Platz ist */
+  label?: P;
+}
+
+/**
+ * Höhenstufen der niedrigeren Abschnitte: mit Geschossstapel die Stapel-Teile (Staffel, Rücksprung) je Abschnitt, sonst je
+ * Abschnittshöhe ein Umriss aus den Blockvolumen. Aufsteigend nach Höhe (die höheren liegen beim Zeichnen oben).
+ */
+function lowerRoofLevels(b: BuildingObject, below: (k: number) => boolean, topOf: Map<number, number>, tris: Map<number, P[][]>): LowerRoof[] {
+  const out: LowerRoof[] = [];
+  const blocks = b.detailing.type === 'detailed' ? b.detailing.blocks : [];
+  const st = stackParts(b as never);
+  if (st && !st.rotation) {
+    // gleicher Umriss über mehrere Teile: nur der oberste
+    const seen = new Map<string, LowerRoof>();
+    for (const q of st.parts) {
+      if (q.blockIndex === null || !below(q.blockIndex) || q.polygon.length < 3) continue;
+      const ring = q.polygon.map((v) => [v.x, v.y] as P);
+      const key = `${q.blockIndex}:${ring.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(';')}`;
+      const prev = seen.get(key);
+      if (!prev || prev.top < q.floorTo) seen.set(key, { ring, top: q.floorTo, z: q.z1 });
+    }
+    out.push(...seen.values());
+  }
+  if (!out.length) {
+    // ohne Stapel: Abschnitte gleicher Höhe zu einem Umriss (gemeinsame Trennwände entfallen), verschiedene Höhen getrennt
+    const byTop = new Map<number, P[][]>();
+    for (const [k, ts] of tris) {
+      const top = topOf.get(k) ?? 0;
+      byTop.set(top, [...(byTop.get(top) ?? []), ...ts]);
+    }
+    for (const [top, ts] of byTop) {
+      const bl = blocks.find((_, k) => topOf.get(k) === top) as { firstFloorHeight?: number; floorHeight?: number } | undefined;
+      const z = (bl?.firstFloorHeight ?? 3) + (bl?.floorHeight ?? 3) * top;
+      for (const ring of boundaryRings(ts)) out.push({ ring, top, z });
+    }
+  }
+  out.sort((x, y) => x.z - y.z);
+  // Geschosszahl in den sichtbaren Teil jeder Stufe (die höheren liegen darüber)
+  out.forEach((r, i) => {
+    let vis: Ring[] = [r.ring];
+    const higher = out.slice(i + 1).filter((o) => o.z > r.z + 0.05).map((o) => [[...o.ring, o.ring[0]!]] as Polygon);
+    if (higher.length) {
+      try {
+        vis = polygonClipping.difference([[...r.ring, r.ring[0]!]] as Polygon, ...higher).map((pg) => pg[0]!.slice(0, -1) as Ring);
+      } catch { /* ganzer Umriss */ }
+    }
+    const big = vis.sort((x, y) => Math.abs(ringArea(y)) - Math.abs(ringArea(x)))[0];
+    if (big && Math.abs(ringArea(big)) >= 12) r.label = labelPoint(big);
+  });
+  return out;
+}
+
 /** Volumen, die adoptFloorplan in einem Abschnitt ersetzt: Wohnungen, Gewerbe und Treppenräume */
 export const DIVISION_MESH_TYPES = new Set(['apartment', 'commercial', 'staircase']);
 
@@ -243,11 +304,11 @@ export function extractFloor(b: BuildingObject, floor: number, division?: Readon
     if ((p.type === 'apartment' || p.type === 'commercial') && p.floorIndex >= 0) topOf.set(p.blockIndex, Math.max(topOf.get(p.blockIndex) ?? -1, p.floorIndex));
   }
   const below = (k: number) => floor > 0 && topOf.has(k) && topOf.get(k)! < floor;
-  const lowerTris: P[][] = [];
+  const lowerTris = new Map<number, P[][]>();
   for (const m of md) {
     const p = m.properties;
     if (below(p.blockIndex)) {
-      if (p.type === 'block-volume') lowerTris.push(...bottomTriangles(m.mesh.positions, m.mesh.indices));
+      if (p.type === 'block-volume') lowerTris.set(p.blockIndex, [...(lowerTris.get(p.blockIndex) ?? []), ...bottomTriangles(m.mesh.positions, m.mesh.indices)]);
       continue;
     }
     if (changed.has(p.blockIndex) && !p.stackPlan && p.floorIndex === floor && (p.type === 'apartment' || p.type === 'commercial' || p.type === 'gallery')) continue;
@@ -302,11 +363,11 @@ export function extractFloor(b: BuildingObject, floor: number, division?: Readon
       });
     }
   }
-  const lowerRoofs = lowerTris.length ? boundaryRings(lowerTris) : [];
+  const lowerRoofs = lowerTris.size ? lowerRoofLevels(b, below, topOf, lowerTris) : [];
   if (!units.length && !outline.length && !lowerRoofs.length) return null;
   const roofs = stackRoofsBelow(b, floor, below);
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  for (const r of [...outline, ...roofs, ...lowerRoofs, ...units.map((u) => u.ring), ...cores])
+  for (const r of [...outline, ...roofs, ...lowerRoofs.map((r) => r.ring), ...units.map((u) => u.ring), ...cores])
     for (const [x, y] of r) {
       minX = Math.min(minX, x);
       minY = Math.min(minY, y);
