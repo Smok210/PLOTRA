@@ -2755,6 +2755,8 @@ function restructureOffice(
     else if (p.type === 'staircase' || p.type === 'column') meshDatas.splice(i, 1);
   }
   const f0 = form as keyof typeof OFFICE_M2_PER_WORKPLACE;
+  // Open Space (Nutzer 17.12.2026: „bei Open Space Spitzen sollte alles eine Farbe sein“): Spitze und Knickraum gehören zur offenen Fläche
+  const osOpen = (z: OfficeStructure['zones'][number]) => form === 'OS' && (!!z.common || (!!z.knot && z.kind === 'Middle'));
   for (const f of [...officeFloors].sort((a, b) => a - b)) {
     const z0 = zOff + (f === 0 ? 0 : input.firstFloorHeight + (f - 1) * input.floorHeight);
     const z1 = z0 + (f === 0 ? input.firstFloorHeight : input.floorHeight);
@@ -2767,14 +2769,14 @@ function restructureOffice(
       const u = S.units[z.unit]!;
       meshDatas.push({
         properties: props({
-          ...base, type: 'room', netInternalArea: a, grossInternalArea: a, floorIndex: f, unitIndex: z.unit, unitTypeName: z.kind, useId: fn,
+          ...base, type: 'room', netInternalArea: a, grossInternalArea: a, floorIndex: f, unitIndex: z.unit, unitTypeName: osOpen(z) ? 'Work' : z.kind, useId: fn,
           officeForm: form, officeAxis: z.axis,
-          ...(z.kind === 'Work' && ospec?.workplaces ? { workplaces: a / OFFICE_M2_PER_WORKPLACE[f0] } : {}),
+          ...((z.kind === 'Work' || osOpen(z)) && ospec?.workplaces ? { workplaces: a / OFFICE_M2_PER_WORKPLACE[f0] } : {}),
           ...(u.route >= 0 ? { escapeRoute: u.route } : {}),
           ...(u.noCore ? { noCore: true } : {}),
           ...(z.corner ? { officeCorner: true } : {}),
-          ...(z.common ? { cornerCommon: true } : {}),
-          ...(z.knot ? { cornerKnot: true } : {}),
+          ...(z.common && form !== 'OS' ? { cornerCommon: true } : {}),
+          ...(z.knot && !osOpen(z) && !(form === 'OS' && z.kind === 'Corridor') ? { cornerKnot: true } : {}),
         }),
         mesh,
       });

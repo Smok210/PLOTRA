@@ -29,7 +29,8 @@ type V = { x: number; y: number };
 export const OFFICE_ROOM_TYPE: Record<OfficeRoomKind, string> = { single: 'BUERO', double: 'BUERO', open: 'BUERO', kombi: 'KOMBIZONE', meeting: 'BESPRECHUNG', kitchen: 'TEEKUECHE', copy: 'COPY', wc: 'WC', vorraum: 'FLUR', corridor: 'FLUR', storage: 'NEBENRAUM', program: 'NEBENRAUM', reserve: 'NEBENRAUM', guest: 'GASTZIMMER', student: 'ZIMMER', bath: 'BAD', service: 'NEBENRAUM', common: 'WOHNKUECHE', lobby: 'FOYER', breakfast: 'ESSEN' };
 export const OFFICE_ROOM_LABEL: Record<OfficeRoomKind, string> = { single: 'Einzelbüro', double: 'Doppelbüro', open: 'Open Space', kombi: 'Kombizone', meeting: 'Besprechung', kitchen: 'Teeküche', copy: 'Kopie', wc: 'WC', vorraum: 'Vorraum', corridor: 'Flur', storage: 'Lager', program: 'Raum', reserve: 'Reserve', guest: 'Hotelzimmer', student: 'Apartment', bath: 'Bad', service: 'Etagenoffice', common: 'Gemeinschaftsraum', lobby: 'Lobby', breakfast: 'Frühstück' };
 /** Raumtyp und Name eines Raums; Programmräume (N6) tragen Raumart und Namen aus dem Raumprogramm */
-const roomType = (r: OfficeLayout['rooms'][number]) => (r.kind === 'program' ? (r.raumart === 'SANITAER' ? 'WC' : r.raumart ?? 'NEBENRAUM') : OFFICE_ROOM_TYPE[r.kind]);
+// Weg im reinen Open Space (engine openFlow): Farbe der offenen Fläche
+const roomType = (r: OfficeLayout['rooms'][number]) => ((r as { openFlow?: boolean }).openFlow ? 'BUERO' : r.kind === 'program' ? (r.raumart === 'SANITAER' ? 'WC' : r.raumart ?? 'NEBENRAUM') : OFFICE_ROOM_TYPE[r.kind]);
 const roomLabel = (r: OfficeLayout['rooms'][number]) => r.name ?? OFFICE_ROOM_LABEL[r.kind];
 
 const r4 = (n: number) => Math.round(n * 10000) / 10000;
@@ -584,7 +585,7 @@ export function planVariantSketch(b: BuildingObject, v: string | number): PlanSk
       const rooms: PlanSketch['rooms'] = [];
       const cores: Pt[][] = [];
       for (const L of lays.values()) {
-        for (const r of L.rooms) rooms.push({ ring: r.ring.map((p) => [p.x, p.y] as Pt), code: OFFICE_ROOM_TYPE[r.kind] ?? 'NEBENRAUM' });
+        for (const r of L.rooms) rooms.push({ ring: r.ring.map((p) => [p.x, p.y] as Pt), code: (r as { openFlow?: boolean }).openFlow ? 'BUERO' : OFFICE_ROOM_TYPE[r.kind] ?? 'NEBENRAUM' });
         for (const c of L.coreFits ?? []) {
           const base = c.items.find((i) => i.kind === 'basis');
           for (const it of base ? [base] : c.items) if (it.ring.length > 2) cores.push(it.ring.map((p) => [p.x, p.y] as Pt));
