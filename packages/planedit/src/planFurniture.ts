@@ -232,6 +232,12 @@ export function furnitureShapes(type: string, w: number, d: number, joins?: Shap
       out.push(seg(-h, d - 0.03, h, d - 0.03));
       if (w >= 0.8) out.push(seg(0, 0, 0, d - 0.03));
       break;
+    case 'pflanzkasten': {
+      // Pflanzkasten: Kasten mit Pflanzen (Kreise) in einer Reihe
+      const n = Math.max(1, Math.round(w / 0.4)), r = Math.max(0.08, Math.min(0.16, d / 2 - 0.05));
+      for (let k = 0; k < n; k++) out.push(circle(-h + (w * (k + 0.5)) / n, d / 2, r, 12));
+      break;
+    }
     case 'regal': {
       const n = Math.max(1, Math.round(w / 0.8));
       for (let k = 1; k < n; k++) out.push(seg(-h + (w * k) / n, 0, -h + (w * k) / n, d));

@@ -326,13 +326,15 @@ function midFurnish(ring: readonly V[], furniture: OfficeFurniture[], solids: re
   };
   const c0 = ring[0]!;
   const us = ring.map((p) => dot(sub(p, c0), ex)), vs = ring.map((p) => dot(sub(p, c0), ey));
-  const kinds: [FurnitureGroupKind, number, number][] = [['lounge', 2.4, 2.4], ['meeting', 2.4, 2.4], ['treff', 1.9, 1.9]];
+  // erst die großen Gruppen (Lounge, Besprechung) im Wechsel, dann kleine Tische in die Reste – sonst belegen Stehtische am Rand
+  // die Fläche, bevor eine Sitzgruppe passt (Nutzer 17.12.2026: „Ecke in der Mitte nicht möbliert“)
+  for (const kinds of [[['lounge', 2.4, 2.4], ['meeting', 2.4, 2.4]], [['treff', 1.9, 1.9]]] as [FurnitureGroupKind, number, number][][]) {
   let t = 0;
   for (let v = Math.min(...vs); v <= Math.max(...vs); v += 0.3)
     for (let u = Math.min(...us); u <= Math.max(...us); u += 0.3) {
       const at = add(c0, add(mul(ex, u), mul(ey, v)));
-      // die nächste Gruppe im Wechsel, sonst eine kleinere, die hier passt (Keile an spitzen Ecken)
-      const kk = [0, 1, 2].map((o) => kinds[(t + o) % kinds.length]!).find(([, w0, d0]) => far(at, w0, d0));
+      // die nächste Gruppe im Wechsel, sonst die andere, die hier passt (Keile an spitzen Ecken)
+      const kk = kinds.map((_, o) => kinds[(t + o) % kinds.length]!).find(([, w0, d0]) => far(at, w0, d0));
       if (!kk) continue;
       const [type, w, d] = kk;
       const n0 = furniture.length;
@@ -348,6 +350,7 @@ function midFurnish(ring: readonly V[], furniture: OfficeFurniture[], solids: re
       for (let i = n0; i < furniture.length; i++) FREE_STANDING.add(furniture[i]!);
       t++;
     }
+  }
 }
 
 export const pointInRing = (p: V, r: readonly V[]): boolean => {
@@ -388,7 +391,6 @@ const GROUP_SETS: Record<FurnitureGroupKind, { cw: number; cd: number; pieces: (
   ],
   treff: [
     { cw: 1.9, cd: 1.9, pieces: () => [{ type: 'rundtisch', u: 0, v: 0, w: 1.9, d: 1.9 }] },
-    { cw: 1.2, cd: 1.2, pieces: () => [{ type: 'stehtisch', u: 0, v: 0, w: 1.2, d: 1.2 }] },
     { cw: 1.4, cd: 1.8, pieces: () => [{ type: 'esstisch', u: 0, v: 0, w: 1.4, d: 1.8 }] }
   ]
 };
@@ -604,7 +606,8 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
   /** Achsen der WC-Anlage: Damen (Kabinen 1,0 m + Vorraum mit Handwaschbecken) und Herren (≥ 1/3 Toiletten, Rest Urinale 0,7 m) */
   const wcAxes = (persons: number): [number, number] => {
     const n = wcCount(persons), hw = asrBasins(Math.ceil(persons / 2));
-    const vor = Math.max(1.35, 0.7 * hw + 0.6);
+    // Vorraum 1,80 m + Trennwand + 0,20 m Spiel – so breit, wie die Anlage ihn mit Vorraum zeichnet (sonst ein Raum ohne Vorraum)
+    const vor = Math.max(WC_VOR + INNER_WALL + 0.2, 0.7 * hw + 0.6);
     const m = asrMenWc(n);
     return [Math.max(2, Math.ceil((n * 1.0 + vor) / grid)), Math.max(2, Math.ceil((m * 1.0 + 0.7 * (n - m) + vor) / grid))];
   };
@@ -2411,7 +2414,31 @@ export function planarWalls(rooms: readonly OfficeRoom[], zones: readonly { quad
   }
   // je Raumgrenze eine Wand (wie im Wohnungsgrundriss): an Enden anderer Wände und Raumecken auf der Achse teilen
   const knots = [...out.flatMap((w) => [w.a, w.b]), ...rooms.flatMap((r) => r.ring)];
-  return out.flatMap((w) => {
+  // Innenwände enden am Kern (Staffel: schmalere Mittelzone, deren Wände sonst quer durch den Kern liefen)
+  const clipCore = (w: OfficeWall): OfficeWall[] => {
+    if (w.kind === 'kern' || w.kind === 'aussen' || !cores.length) return [w];
+    const d = sub(w.b, w.a), L = len(d);
+    if (L < 0.1) return [w];
+    // echt im Kern: nicht auf seinem Rand (Wand an der Kernkante bleibt)
+    const deep = (m: V) => cores.some((c) => pointInRing(m, c) && c.every((p, i) => { const q = c[(i + 1) % c.length]!, g = sub(q, p), gl = len(g); const t = Math.max(0, Math.min(1, dot(sub(m, p), g) / (gl * gl))); return len(sub(m, add(p, mul(g, t)))) > 0.05; }));
+    const ts = [0, L];
+    for (const c of cores) c.forEach((p, i) => {
+      const q = c[(i + 1) % c.length]!, e = sub(q, p), den = cross(d, e);
+      if (Math.abs(den) < 1e-9) return;
+      const t = cross(sub(p, w.a), e) / den, u = cross(sub(p, w.a), d) / den;
+      if (t > 0 && t < 1 && u >= -1e-6 && u <= 1 + 1e-6) ts.push(t * L);
+    });
+    if (ts.length === 2 && !deep(add(w.a, mul(d, 0.5)))) return [w];
+    ts.sort((x, y) => x - y);
+    const e = mul(d, 1 / L), pcs: OfficeWall[] = [];
+    for (let i = 1; i < ts.length; i++) {
+      if (ts[i]! - ts[i - 1]! < 0.05) continue;
+      if (deep(add(w.a, mul(e, (ts[i]! + ts[i - 1]!) / 2)))) continue;
+      pcs.push({ ...w, a: ts[i - 1]! < 1e-6 ? w.a : rp(add(w.a, mul(e, ts[i - 1]!))), b: ts[i]! > L - 1e-6 ? w.b : rp(add(w.a, mul(e, ts[i]!))) });
+    }
+    return pcs;
+  };
+  return out.flatMap(clipCore).flatMap((w) => {
     const d = sub(w.b, w.a), L = len(d);
     if (L < 0.1) return [w];
     const ts = [...new Set(knots.map((p) => { const t = dot(sub(p, w.a), d) / L; return Math.abs(cross(d, sub(p, w.a))) / L < 0.02 && t > 0.05 && t < L - 0.05 ? Math.round(t * 1000) / 1000 : null; }).filter((t): t is number => t !== null))].sort((x, y) => x - y);
@@ -2585,7 +2612,7 @@ export function officeBlockLayouts(meshDatas: readonly MeshLike[], floor: number
         }
     if (lay.rooms.length) out.set(bi, lay);
   }
-  if (!blocks.some((bi) => tradeUseOf(meshDatas, floor, bi))) { fillCells(out); floorAmenities(out, meshDatas, floor); }
+  if (!blocks.some((bi) => tradeUseOf(meshDatas, floor, bi))) { fillCells(out); floorAmenities(out, meshDatas, floor); for (const L of out.values()) corridorScreens(L); }
   // Teeküche ohne Küchenzeile (Zufallsprüfung 16.12.2026: schiefe Keilräume 2,3–2,7 m breit, 7–8 m²): Küchenzeile an eine freie Wand,
   // notfalls kürzer
   for (const L of out.values())
@@ -2593,6 +2620,65 @@ export function officeBlockLayouts(meshDatas: readonly MeshLike[], floor: number
       if (r.kind === 'kitchen' && !L.furniture.some((m) => m.type === 'kuechenzeile' && pointInRing(m.at, r.ring)))
         [2.4, 1.8, 1.2].some((w) => placeAlongWalls(r.ring, L.furniture, L.doors, L.windows, 'kuechenzeile', w, 0.6, 0.9));
   return out;
+}
+
+/**
+ * Zwischen Flur und Schreibtischen (Nutzer 17.12.2026: „Die komischen Kreise löschen und Pflanzkästen / Regale zwischen Verkehrsfläche
+ * und Schreibtische stellen“): kleine Stehtische (als bloße Scheibe gezeichnet) entfallen; vor jeder Tischreihe, deren Kopf zum Flur
+ * zeigt, steht an der Flurkante ein Pflanzkasten oder Regal (0,40 m tief, im Wechsel) – die Gänge zwischen den Reihen bleiben frei.
+ */
+function corridorScreens(L: OfficeLayout): void {
+  const discs = L.furniture.filter((m) => m.type === 'stehtisch' && Math.min(m.w, m.d) < 1.65);
+  L.furniture.splice(0, L.furniture.length, ...L.furniture.filter((m) => !discs.includes(m)));
+  // Raum ohne andere Möbel: Sofa oder Sideboard an die Wand, sonst bleibt der Stehtisch
+  for (const r of L.rooms) {
+    const had = discs.filter((m) => pointInRing(m.at, r.ring));
+    if (!had.length || L.furniture.some((m) => pointInRing(m.at, r.ring))) continue;
+    if (!placeAlongWalls(r.ring, L.furniture, L.doors, L.windows, 'sofa', 2.0, 0.85, 0.8) && !placeAlongWalls(r.ring, L.furniture, L.doors, L.windows, 'sideboard', 1.2, 0.45, 0.6)) L.furniture.push(had[0]!);
+  }
+  const halls = L.rooms.filter((r) => r.kind === 'corridor');
+  if (!halls.length) return;
+  const boxOf = (m: OfficeFurniture) => { const a = (m.rotation * Math.PI) / 180, u = { x: Math.cos(a), y: Math.sin(a) }, v = { x: -u.y, y: u.x }; return [-1, 1].flatMap((i) => [-1, 1].map((j) => add(m.at, add(mul(u, (i * m.w) / 2), mul(v, (j * m.d) / 2))))); };
+  let turn = 0;
+  for (const r of L.rooms) {
+    if (r.kind !== 'open' || !r.workplaces) continue;
+    const inR = L.furniture.filter((m) => pointInRing(m.at, r.ring));
+    const n = r.ring.length;
+    for (let k = 0; k < n; k++) {
+      const a = r.ring[k]!, b = r.ring[(k + 1) % n]!, El = len(sub(b, a));
+      if (El < 1.5) continue;
+      const e = mul(sub(b, a), 1 / El);
+      const mid = mul(add(a, b), 0.5);
+      const nn = pointInRing(add(mid, { x: -e.y * 0.3, y: e.x * 0.3 }), r.ring) ? { x: -e.y, y: e.x } : { x: e.y, y: -e.x };
+      // Flurkante: dahinter liegt über die Länge ein Flur
+      const hits = [0.2, 0.5, 0.8].filter((t) => { const p = sub(add(a, mul(e, t * El)), mul(nn, 0.3)); return halls.some((h) => pointInRing(p, h.ring)); }).length;
+      if (hits < 2) continue;
+      const span = (m: OfficeFurniture) => { const cs = boxOf(m); const ts = cs.map((p) => dot(sub(p, a), e)), ss = cs.map((p) => dot(sub(p, a), nn)); return { t0: Math.min(...ts), t1: Math.max(...ts), s: Math.min(...ss) }; };
+      // Köpfe der Tischreihen nahe der Kante
+      const iv: [number, number][] = [];
+      for (const m of inR) {
+        if (m.type !== 'schreibtisch') continue;
+        const q = span(m);
+        if (q.s < 0.5 || q.s > 2.4 || q.t1 < 0.3 || q.t0 > El - 0.3) continue;
+        const o = iv.find(([x0, x1]) => q.t0 < x1 + 0.2 && q.t1 > x0 - 0.2);
+        if (o) { o[0] = Math.min(o[0], q.t0); o[1] = Math.max(o[1], q.t1); } else iv.push([q.t0, q.t1]);
+      }
+      for (const [x0, x1] of iv) {
+        // über die Reihe samt Stühlen (je 0,45 m), mindestens 0,9 m Gang zur nächsten Reihe
+        const t0 = Math.max(0.3, x0 - 0.45), t1 = Math.min(El - 0.3, x1 + 0.45), w = t1 - t0;
+        if (w < 0.8) continue;
+        // nichts anderes (Stühle, Regale) in diesem Streifen, keine Tür davor
+        if (inR.some((m) => m.type !== 'schreibtisch' && (() => { const q = span(m); return q.t1 > t0 && q.t0 < t1 && q.s < 0.9; })())) continue;
+        if (L.doors.some((d) => { const t = dot(sub(d.at, a), e), sv = dot(sub(d.at, a), nn); return t > t0 - 1 && t < t1 + 1 && Math.abs(sv) < 1.2; })) continue;
+        const tm = (t0 + t1) / 2, back = add(add(a, mul(e, tm)), mul(nn, 0.05));
+        const dirX = { x: nn.y, y: -nn.x }; // dep = links von dir = nn
+        const piece: OfficeFurniture = { type: turn % 2 === 0 ? 'pflanzkasten' : 'regal', back: rp(back), rotation: r4(degOf(dirX)), w: r4(w), d: 0.4, at: rp(add(back, mul(nn, 0.2))) };
+        if (!boxOf({ ...piece, w: w - 0.1, d: 0.3 }).every((p) => pointInRing(p, r.ring))) continue;
+        L.furniture.push(piece);
+        turn++;
+      }
+    }
+  }
 }
 
 /**
