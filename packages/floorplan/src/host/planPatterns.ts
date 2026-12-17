@@ -29,7 +29,8 @@ import { BUDGETS, defaultProjectOptions } from '@/core';
 import { derivationQuality, derivePatternOnly } from '@/gen/unit/library/derivability';
 
 /** Kennung von Mustern aus Plänen: MU-<Typ>-<Inhalt> (nie gleich einem Hand-, Daten- oder Assistentenmuster) */
-export const PLAN_PATTERN_PREFIX = 'MU-';
+export { PLAN_PATTERN_PREFIX } from '@/gen/unit/engine/derive';
+import { PLAN_PATTERN_PREFIX } from '@/gen/unit/engine/derive';
 
 /** Toleranzstufe beim Speichern (Dok. 131 §4); Vorgabe 'normal' (Nutzer 17.12.2026) */
 export type PatternTolerance = 'eng' | 'normal' | 'weit';
@@ -193,7 +194,8 @@ export function tileRooms(s: PlanSketch): { tag: string; type: RoomType | null; 
 
 type Stiff = 'flex' | 'mid' | 'rigid';
 const FLEX: ReadonlySet<RoomType> = new Set<RoomType>(['WOHNEN', 'WOHNKUECHE', 'SCHLAFEN', 'ZIMMER', 'SCHALTZIMMER']);
-const MID: ReadonlySet<RoomType> = new Set<RoomType>(['KUECHE', 'ESSEN', 'KOCHNISCHE', 'FREISITZ']);
+// Abstellraum mittel: Stauraum darf gestückelt sein und mit dem Keller zählen (Nutzer 17.12.2026) – er gibt ±0,25 m nach
+const MID: ReadonlySet<RoomType> = new Set<RoomType>(['KUECHE', 'ESSEN', 'KOCHNISCHE', 'FREISITZ', 'ABSTELL']);
 const stiffOf = (t: RoomType): Stiff => (FLEX.has(t) ? 'flex' : MID.has(t) ? 'mid' : 'rigid');
 const RANK: Record<Stiff, number> = { flex: 0, mid: 1, rigid: 2 };
 

@@ -30,7 +30,7 @@ import { compileGuard } from './guards';
 import { evalIntents, OWN_SHAFT, ownShaftBath, shaftContactOf, shaftGapOf, shaftRule } from './intents';
 import { Memo } from './memo';
 import { passageMessage, passFrameOf, unitPassage } from './passage';
-import type { UnitParams } from './params';
+import { unitParams, type UnitParams } from './params';
 import { repairFast, type CutInfo } from './repair';
 import { freisitzEval, hasCorridorDiele, netDims, roomEval, roomLabel } from './roomCost';
 import { NIGHT_TYPES, hasKitchen, isLiving } from './tags';
@@ -818,15 +818,35 @@ function polishRun(
   return { vals, cost: cur, terms: curTerms, sweeps };
 }
 
-export function polishCand(c: Cand, env: Pick<RunEnv, 'f' | 'params'>, maxSweeps: number): { vals: number[]; cost: number; terms: CostTerms; sweeps: number } {
+export function polishCand(c: Cand, env: Pick<RunEnv, 'f' | 'params' | 'P'>, maxSweeps: number): { vals: number[]; cost: number; terms: CostTerms; sweeps: number } {
   const p = c.spec.pattern;
-  const r = polishVals(c.topo, c.vals, c.fast, env.f, env.params, p.contract.intents, c.cp.nonRoomTags, maxSweeps, c.cp.p.id);
+  const r = polishVals(c.topo, c.vals, c.fast, env.f, paramsForPattern(p, env), p.contract.intents, c.cp.nonRoomTags, maxSweeps, c.cp.p.id);
   if (!r) return { vals: [...c.vals], cost: c.cost, terms: c.terms, sweeps: 0 };
   const structural = c.terms['structure'] ?? 0;
   return { vals: r.vals, cost: roundScore(r.cost + p.prior + structural), terms: { ...r.terms, prior: roundScore(p.prior), structure: structural }, sweeps: r.sweeps };
 }
 
 /** Expands one pattern and finalises its best parts. */
+/** Kennung der Muster aus bearbeiteten Plänen (Dok. 131; host/planPatterns) */
+export const PLAN_PATTERN_PREFIX = 'MU-';
+const planParamsCache = new WeakMap<UnitParams, UnitParams>();
+
+/**
+ * Parameter für ein Muster: Muster aus Plänen gelten wie gezeichnet – die Stauraum-Vorgabe des Büros vergrößert ihren
+ * Abstellraum nicht (Nutzer 17.12.2026: „Muster gilt“; Stauraum darf gestückelt sein, Keller zählt mit, die Bürofläche
+ * ist eine Empfehlung, meist reichen 3 m²). Die Stauraumbilanz der Wohnung wird weiter berechnet und angezeigt.
+ */
+export function paramsForPattern(p: UnitPattern, env: Pick<RunEnv, 'params' | 'P'>): UnitParams {
+  const o = env.params.options;
+  if (!p.id.startsWith(PLAN_PATTERN_PREFIX) || !o.storage.enabled) return env.params;
+  let q = planParamsCache.get(env.params);
+  if (!q) {
+    q = unitParams(env.P, { ...o, storage: { ...o.storage, enabled: false } });
+    planParamsCache.set(env.params, q);
+  }
+  return q;
+}
+
 export function runPattern(spec: RunSpec, env: RunEnv): Cand[] {
   const p = spec.pattern;
   let cp: CPattern;
@@ -838,7 +858,7 @@ export function runPattern(spec: RunSpec, env: RunEnv): Cand[] {
   }
   const x: XCtx = {
     f: env.f,
-    params: env.params,
+    params: paramsForPattern(p, env),
     P: env.P,
     cp,
     intents: p.contract.intents,

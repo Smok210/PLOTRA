@@ -46,7 +46,8 @@ describe('Muster aus Plan: Rundreise mit Handmustern (3 Zi, zweiseitig)', () => 
       }, certify(opts), P, { options: opts });
       expect(chk.errors).toEqual([]);
       expect(chk.reproduced).toBe(true);
-      expect(chk.replay?.maxDevMm).toBe(0);
+      // Plan mit Stauraum-Vorgabe gezeichnet; das Muster gilt ohne sie – der Abstellraum darf um ein Rasterfeld abweichen
+      expect(chk.replay?.maxDevMm ?? Number.POSITIVE_INFINITY).toBeLessThanOrEqual(125);
       expect(chk.probes.filter((x) => x.derived).length).toBeGreaterThanOrEqual(3);
     });
   }
@@ -101,11 +102,13 @@ describe('Muster aus Plan: Beispiel des Nutzers (17.12.2026)', () => {
     expect(midband && midband.rhs.kind === 'split' ? midband.rhs.axis : null).toBe('along');
   });
 
-  it('Büro-Vorgabe Stauraum 5 m²: der Generator vergrößert den Abstellraum – Rücktest nennt ihn statt still zu speichern', () => {
+  it('Muster gilt (Nutzer 17.12.2026): die Büro-Vorgabe Stauraum 5 m² vergrößert den Abstellraum des Musters nicht', () => {
     const opts = defaultProjectOptions();
+    expect(opts.storage.enabled).toBe(true);
     const chk = checkPlanPattern(BEISPIEL_NACHHER, BEISPIEL_VORHER, field, certify(opts), P, { options: opts });
-    expect(chk.reproduced).toBe(false);
-    expect(chk.errors.join(' ')).toMatch(/Abstellraum/);
+    expect(chk.errors).toEqual([]);
+    expect(chk.reproduced).toBe(true);
+    expect(chk.replay?.devByTag.find((x) => x.tag === 'a')?.devMm ?? Number.POSITIVE_INFINITY).toBeLessThanOrEqual(REPLAY_TOL_MM);
   });
 
   it('vorher (Generatorfassung) ist ebenfalls als Muster darstellbar', () => {
