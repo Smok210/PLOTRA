@@ -1,0 +1,259 @@
+<script lang="ts">
+  // Verwaltung · Wohnungsmuster aus Plänen (Dok. 131): Büros schlagen Muster vor, die sie aus bearbeiteten Grundrissen gespeichert
+  // haben. Freigeben legt eine anonyme Kopie (PLOTRA-…) in die allgemeine Bibliothek – sie gilt dann für alle Büros, die sie nicht
+  // abwählen; Ablehnen (mit Grund) lässt das Muster beim Büro. Allgemeine Muster lassen sich aus- und einschalten oder löschen.
+  import Button from '../../components/ui/Button.svelte';
+  import Badge from '../../components/ui/Badge.svelte';
+  import Toggle from '../../components/ui/Toggle.svelte';
+  import TextInput from '../../components/ui/TextInput.svelte';
+  import Modal from '../../components/ui/Modal.svelte';
+  import PatternPlan from '../../workspace/agent/PatternPlan.svelte';
+  import { adminApi } from '../../lib/api/admin';
+  import { notify } from '../../lib/stores/ui';
+  import type { PlanPattern } from '../../lib/workspace/patternLibrary';
+
+  let queue = $state<PlanPattern[] | null>(null);
+  let general = $state<PlanPattern[] | null>(null);
+  let busy = $state<string | null>(null);
+  /** Freigabe bzw. Ablehnung im Dialog: Name bzw. Grund */
+  let dlg = $state<{ kind: 'release' | 'reject'; p: PlanPattern; text: string } | null>(null);
+  let dlgOpen = $state(false);
+  let confirmDelete = $state<PlanPattern | null>(null);
+
+  const err = (e: unknown) => notify.error(e instanceof Error ? e.message : String(e));
+  async function load() {
+    try {
+      const [q, g] = await Promise.all([adminApi.patternQueue(), adminApi.generalPatterns()]);
+      queue = q.patterns;
+      general = g.patterns;
+    } catch (e) {
+      err(e);
+    }
+  }
+  $effect(() => {
+    void load();
+  });
+
+  const STRENGTH: Record<string, { label: string; tone: 'dark' | 'blue' | 'grey' }> = { kern: { label: 'Kern', tone: 'dark' }, ziel: { label: 'Ziel', tone: 'blue' }, ausweg: { label: 'Ausweg', tone: 'grey' } };
+  const date = (s: string) => new Date(s).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+
+  function open(kind: 'release' | 'reject', p: PlanPattern) {
+    dlg = { kind, p, text: kind === 'release' ? p.label : '' };
+    dlgOpen = true;
+  }
+  async function confirm() {
+    if (!dlg) return;
+    const { kind, p, text } = dlg;
+    const office = p.officeKey ?? '';
+    busy = p.id;
+    try {
+      if (kind === 'release') {
+        const r = await adminApi.releasePattern(office, p.id, text.trim() && text.trim() !== p.label ? text.trim() : undefined);
+        notify.success(`Freigegeben als ${r.pattern.id} – gilt jetzt für alle Büros`);
+      } else {
+        await adminApi.rejectPattern(office, p.id, text.trim() || undefined);
+        notify.success('Abgelehnt – das Muster bleibt beim Büro');
+      }
+      dlgOpen = false;
+      dlg = null;
+      await load();
+    } catch (e) {
+      err(e);
+    } finally {
+      busy = null;
+    }
+  }
+  async function setActive(p: PlanPattern, on: boolean) {
+    busy = p.id;
+    try {
+      const r = await adminApi.setGeneralPattern(p.id, on ? 'active' : 'off');
+      general = (general ?? []).map((x) => (x.id === p.id ? r.pattern : x));
+    } catch (e) {
+      err(e);
+    } finally {
+      busy = null;
+    }
+  }
+  async function remove() {
+    const p = confirmDelete;
+    if (!p) return;
+    busy = p.id;
+    try {
+      await adminApi.deleteGeneralPattern(p.id);
+      notify.success('Gelöscht');
+      confirmDelete = null;
+      await load();
+    } catch (e) {
+      err(e);
+    } finally {
+      busy = null;
+    }
+  }
+</script>
+
+{#snippet card(p: PlanPattern, actions: import('svelte').Snippet)}
+  <li class="card" data-testid="admin-pattern">
+    <div class="plan">{#if p.preview}<PatternPlan preview={p.preview} label={p.label} />{:else}<span class="muted">ohne Vorschau</span>{/if}</div>
+    <div class="info">
+      <div class="head">
+        <strong>{p.label}</strong>
+        <Badge tone="grey">{p.unitType.replace('Zi', ' Zi')}</Badge>
+        {#if p.scope === 'general'}<Badge tone={p.status === 'active' ? 'green' : 'grey'}>{p.status === 'active' ? 'aktiv' : 'aus'}</Badge>{/if}
+      </div>
+      <p class="meta"><code>{p.id}</code> · {p.originOffice ?? p.officeKey ?? 'PLOTRA'} · {date(p.createdAt)}</p>
+      {#if p.check}
+        <p class="meta">
+          {p.check.reproduced ? `Rücktest bestanden (≤ ${Math.round((p.check.maxDevMm ?? 0) / 10)} cm)` : 'Rücktest nicht bestanden'} · Probefelder
+          {p.check.probes.filter((x) => x.derived).length}/{p.check.probes.length}
+        </p>
+        {#if p.check.changes.length}
+          <ul class="changes">
+            {#each p.check.changes as c (c.no)}
+              <li><span class="no">{c.no}</span> {c.text_de} {#if c.strength && STRENGTH[c.strength]}<Badge tone={STRENGTH[c.strength]!.tone}>{STRENGTH[c.strength]!.label}</Badge>{/if}</li>
+            {/each}
+          </ul>
+        {/if}
+      {/if}
+      <div class="actions">{@render actions()}</div>
+    </div>
+  </li>
+{/snippet}
+
+<section>
+  <h3>Zur Prüfung {#if queue}<span class="muted">{queue.length}</span>{/if}</h3>
+  {#if !queue}<p class="muted">Lädt …</p>
+  {:else if !queue.length}<p class="muted">Kein Muster wartet auf Prüfung.</p>
+  {:else}
+    <ul class="list">
+      {#each queue as p (p.officeKey + p.id)}
+        {#snippet qa()}
+          <Button size="small" variant="primary" loading={busy === p.id} onclick={() => open('release', p)}>Für alle freigeben</Button>
+          <Button size="small" variant="secondary" disabled={busy === p.id} onclick={() => open('reject', p)}>Ablehnen</Button>
+        {/snippet}
+        {@render card(p, qa)}
+      {/each}
+    </ul>
+  {/if}
+</section>
+
+<section>
+  <h3>Allgemeine Muster {#if general}<span class="muted">{general.length}</span>{/if}</h3>
+  <p class="muted lead">Gelten für alle Büros, die sie nicht abwählen. Ausgeschaltete Muster nutzt der Generator nicht mehr.</p>
+  {#if !general}<p class="muted">Lädt …</p>
+  {:else if !general.length}<p class="muted">Noch keine allgemeinen Muster.</p>
+  {:else}
+    <ul class="list">
+      {#each general as p (p.id)}
+        {#snippet ga()}
+          <Toggle checked={p.status === 'active'} label="Aktiv" disabled={busy === p.id} onchange={(v) => setActive(p, v)} />
+          <Button size="small" variant="ghost" icon="trash" disabled={busy === p.id} onclick={() => (confirmDelete = p)}>Löschen</Button>
+        {/snippet}
+        {@render card(p, ga)}
+      {/each}
+    </ul>
+  {/if}
+</section>
+
+{#if dlg}
+  <Modal bind:open={dlgOpen} title={dlg.kind === 'release' ? 'Für alle freigeben' : 'Muster ablehnen'} width="30rem">
+    {#if dlg.kind === 'release'}
+      <p>Eine anonyme Kopie geht in die allgemeine Bibliothek und gilt sofort für alle Büros. Das Büro sieht, dass sein Vorschlag freigegeben wurde.</p>
+      <TextInput bind:value={dlg.text} label="Name in der Bibliothek" hint="10 bis 120 Zeichen; ohne Hinweis auf das Büro" />
+    {:else}
+      <p>Das Muster bleibt beim Büro und gilt dort weiter, wenn es eingeschaltet ist.</p>
+      <TextInput bind:value={dlg.text} label="Grund (für das Büro, freiwillig)" />
+    {/if}
+    {#snippet footer()}
+      <Button onclick={() => (dlgOpen = false)}>Abbrechen</Button>
+      <Button variant={dlg?.kind === 'release' ? 'primary' : 'danger'} loading={!!busy} disabled={dlg?.kind === 'release' && (dlg.text.trim().length < 10 || dlg.text.trim().length > 120)} onclick={confirm}>{dlg?.kind === 'release' ? 'Freigeben' : 'Ablehnen'}</Button>
+    {/snippet}
+  </Modal>
+{/if}
+
+<Modal open={!!confirmDelete} title="Allgemeines Muster löschen" width="28rem" onclose={() => (confirmDelete = null)}>
+  <p>„{confirmDelete?.label}“ wird für alle Büros entfernt. Das lässt sich nicht rückgängig machen; das Büro, von dem es stammt, behält sein eigenes Muster.</p>
+  {#snippet footer()}
+    <Button onclick={() => (confirmDelete = null)}>Abbrechen</Button>
+    <Button variant="danger" loading={!!busy} onclick={remove}>Löschen</Button>
+  {/snippet}
+</Modal>
+
+<style>
+  section {
+    display: grid;
+    gap: 10px;
+    margin-bottom: 28px;
+  }
+  h3 {
+    margin: 0;
+    font-size: var(--p-schrift-15, 15px);
+    font-weight: var(--p-gewicht-betont);
+  }
+  .lead {
+    margin: -4px 0 0;
+  }
+  .list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 10px;
+  }
+  .card {
+    display: grid;
+    grid-template-columns: 14rem 1fr;
+    gap: 16px;
+    padding: 14px 16px;
+    border: 1px solid var(--linie);
+    border-radius: var(--r-kasten);
+    background: var(--white);
+  }
+  .plan {
+    align-self: start;
+  }
+  .info {
+    display: grid;
+    gap: 6px;
+    align-content: start;
+  }
+  .head {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  strong {
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
+  }
+  .meta,
+  p {
+    margin: 0;
+    font-size: var(--p-schrift-13);
+    color: var(--tinte-2);
+  }
+  code {
+    font: var(--p-schrift-12) var(--font-family-mono);
+  }
+  .changes {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 3px;
+    font-size: var(--p-schrift-13);
+  }
+  .no {
+    color: var(--tinte-2);
+    font-variant-numeric: tabular-nums;
+  }
+  .actions {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-top: 4px;
+  }
+  .muted {
+    color: var(--tinte-2);
+  }
+</style>

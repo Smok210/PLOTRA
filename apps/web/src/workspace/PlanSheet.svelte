@@ -38,6 +38,9 @@
   import { agentAsk } from '../lib/workspace/agentAsk.svelte';
   import PlanSelection from './PlanSelection.svelte';
   import PlanEditFindings from './PlanEditFindings.svelte';
+  import SavePatternDialog from './SavePatternDialog.svelte';
+  import { isAdminUser } from '../lib/api/admin';
+  import { user } from '../lib/stores/session';
   import { environmentData } from '../lib/workspace/environmentData.svelte';
   import { facadeBandQuads, originLabel } from '../lib/workspace/environment';
   import { bandLegend } from '../lib/workspace/legends';
@@ -1570,6 +1573,21 @@
     planEditor.selection = null;
   }
   /** Innenansicht des gewählten Raums rendern (Dok. 115 Stufe D): Raum, Geschosshöhe und Lage ans Render-Panel */
+  // Als Muster speichern (Dok. 131 Stufe 3): die Wohnung des gewählten Raums, bearbeitete Fassung und berechneter Plan
+  let patternDlg = $state<{ after: FpVariant; before: FpVariant | null; unitIndex: number; unitLabel: string } | null>(null);
+  let patternOpen = $state(false);
+  let patternAdmin = $state(false);
+  function savePatternSel() {
+    if (sel?.kind !== 'room' || sel.common || !building) return;
+    const it = shown.find((x) => x.blockIndex === sel.blockIndex);
+    const hit = it ? dtoRoomOf(it.variant, sel.part, sel.id) : null;
+    const u = it && hit ? it.variant.units[hit.ui] : undefined;
+    if (!it || !u) return;
+    const base = baseOf(sel.blockIndex) ?? null;
+    patternDlg = { after: it.variant, before: base && base !== it.variant ? base : null, unitIndex: u.index, unitLabel: `${t(u.unitType)} · ${formatNumber(u.woflvM2, 1)} m² · ${floorName(plan.floor)}` };
+    patternOpen = true;
+    void isAdminUser($user?.email).then((a) => (patternAdmin = a));
+  }
   function renderInteriorSel() {
     if (sel?.kind !== 'room' || sel.common || !building || plan.floor < 0) return;
     const bi = srcBlock(sel.blockIndex);
@@ -3791,6 +3809,7 @@
             <IconButton size="small" icon="polyline" label={t('Add wall')} description={t('Divides the room with a new interior wall')} placement="bottom" onclick={startWallTool} />
             <IconButton size="small" icon="facade" label={t('Add window')} description={sel.windowSpot ? t('In an exterior wall of the room, near the last click') : t('No room for a window on the exterior walls of this room')} disabled={!sel.windowSpot} placement="bottom" onclick={addWindowSel} />
             <IconButton size="small" icon="image" label={t('Render interior view')} description={plan.floor < 0 ? t('Not available in the basement') : t('AI image of this room from inside, with the real view out of the windows')} disabled={plan.floor < 0} placement="bottom" onclick={renderInteriorSel} />
+            {#if !groundLv && !groundGp && !ws.readOnly}<IconButton size="small" icon="layout" label={t('Save apartment as pattern')} description={t('PLOTRA learns the layout of this apartment and can use it in other projects')} placement="bottom" onclick={savePatternSel} />{/if}
             <!-- seltene Raum-Aktionen (tauschen, versetzen, löschen und verbinden) hinter „…“ (Dok. 74 §12) -->
             <IconButton size="small" icon="more" label={t('More room actions')} description={t('Swap, move, delete and join')} selected={roomMore} pressed={roomMore} placement="bottom" onclick={() => (roomMore = !roomMore)} />
             {#if roomMore}
@@ -3890,6 +3909,10 @@
     <Button variant="danger" onclick={doReset}>{t('Discard')}</Button>
   {/snippet}
 </Modal>
+
+{#if patternDlg}
+  <SavePatternDialog bind:open={patternOpen} after={patternDlg.after} before={patternDlg.before} unitIndex={patternDlg.unitIndex} unitLabel={patternDlg.unitLabel} projectId={ws.projectId ?? null} land={egLand ?? undefined} admin={patternAdmin} />
+{/if}
 
 <style>
   /* Website-Sprache (18.11.2026): Planblatt als Fläche mit Haarlinie, Radius 12 und Schwebeschatten; Kopfleiste

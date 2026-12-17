@@ -231,8 +231,6 @@ export function floorplanRouter(ctx: Ctx): Router {
       general: listGeneralPatterns(ctx, 'active').map((p) => planPatternView(p, { optedOut: off.has(p.id) })),
     });
   });
-  // Muster aus einem bearbeiteten Plan (Dok. 131): prüfen, bauen, wiedererzeugen; beim Büro als Entwurf (Prüfung durch den Admin,
-  // außer „nur für mein Büro“) – der Admin kann direkt in die allgemeine Bibliothek speichern
   // Muster aus Plan (Dok. 131): `request` = Skizze + Feld (Stufe 2) oder `plan` = Wohnung einer Grundriss-Fassung aus dem Editor
   // (Stufe 3, Umwandlung auf dem Server). `dryRun`: nur prüfen (Prüfansicht), nichts speichern.
   r.post('/unit-patterns/from-plan', requireAuth(ctx), async (req, res) => {

@@ -57,6 +57,85 @@ export interface OfficePattern {
   preview: PatternPreview | null;
 }
 
+/* ---------------- Muster aus Plänen (Dok. 131): Büro, Prüfung durch den Admin, allgemeine Muster ---------------- */
+
+export type ChangeStrength = 'kern' | 'ziel' | 'ausweg' | null;
+export interface PlanChange {
+  no: number;
+  kind: 'raumNeu' | 'raumWeg' | 'lage' | 'zuschnitt' | 'groesse' | 'tuer';
+  tag: string;
+  text_de: string;
+  strength: ChangeStrength;
+  gegenprobe?: 'passt' | 'passtNicht';
+}
+export interface PlanProbe {
+  dW: number;
+  dD: number;
+  label_de: string;
+  derived: boolean;
+  reason_de: string | null;
+}
+/** Skizze im Musterrahmen (mm), wie die Engine sie aus der Wohnung des Plans liest */
+export interface PlanSketchView {
+  unitType: string;
+  W: number;
+  D: number;
+  rooms: { tag: string; type: string; rects: { x0: number; y0: number; x1: number; y1: number }[] }[];
+  voids: { x0: number; y0: number; x1: number; y1: number }[];
+}
+/** Prüfansicht: Rücktest im eigenen Feld, Probefelder, Änderungen gegenüber der Ausgangsfassung */
+export interface PlanPatternCheck {
+  reproduced: boolean;
+  maxDevMm: number | null;
+  devByTag: { tag: string; devMm: number }[];
+  probes: PlanProbe[];
+  changes: PlanChange[];
+  sketchAfter?: PlanSketchView | null;
+  sketchBefore?: PlanSketchView | null;
+  field?: { variant: string; spec: { shafts: { x0: number; y0: number; x1: number; y1: number }[] }; targetM2: number } | null;
+}
+/** Muster aus einem Plan (Büro MU-…, allgemein PLOTRA-…) */
+export interface PlanPattern extends OfficePattern {
+  scope: 'office' | 'general';
+  review: 'pending' | 'released' | 'rejected' | null;
+  reviewNote: string | null;
+  releasedId: string | null;
+  check: PlanPatternCheck | null;
+  optedOut?: boolean;
+  /** nur in der Verwaltung */
+  officeKey?: string | null;
+  originOffice?: string | null;
+}
+export const isPlanPatternId = (id: string) => id.startsWith('MU-') || id.startsWith('PLOTRA-');
+
+/** Skizze (mm) → Vorschau (m) für PatternPlan */
+export function sketchAsPreview(s: PlanSketchView, field?: PlanPatternCheck['field']): PatternPreview {
+  const m = (r: { x0: number; y0: number; x1: number; y1: number }): CatalogRect => [r.x0 / 1000, r.y0 / 1000, r.x1 / 1000, r.y1 / 1000];
+  return {
+    field: { w: s.W / 1000, d: s.D / 1000, variant: field?.variant ?? '', label_de: '' },
+    rooms: s.rooms.map((r) => ({ type: r.type, rects: r.rects.map(m) })),
+    voids: s.voids.map(m),
+    shafts: (field?.spec.shafts ?? []).map(m)
+  };
+}
+
+/** Grundriss-Fassung auf die Felder gekürzt, die die Umwandlung liest (kleine Anfrage, keine Zeichnung, kein Bauteilmodell) */
+export function trimVariantForPattern(v: {
+  units: { index: number; unitType: string; polygon: { x: number; y: number }[]; rooms: { type: string; label: string; polygon: { x: number; y: number }[] }[]; freisitze: unknown[] }[];
+  walls: { a: { x: number; y: number }; b: { x: number; y: number }; thicknessM: number; kind: string }[];
+  doors: { a: { x: number; y: number }; b: { x: number; y: number }; kind: string }[];
+  shafts: { x: number; y: number }[][];
+}) {
+  const r3 = (n: number) => Math.round(n * 1000) / 1000;
+  const p = (q: { x: number; y: number }) => ({ x: r3(q.x), y: r3(q.y) });
+  return {
+    units: v.units.map((u) => ({ index: u.index, unitType: u.unitType, polygon: u.polygon.map(p), rooms: u.rooms.map((r) => ({ type: r.type, label: r.label, polygon: r.polygon.map(p) })), freisitze: u.freisitze.map(() => ({})) })),
+    walls: v.walls.map((w) => ({ a: p(w.a), b: p(w.b), thicknessM: w.thicknessM, kind: w.kind })),
+    doors: v.doors.map((d) => ({ a: p(d.a), b: p(d.b), kind: d.kind })),
+    shafts: v.shafts.map((s) => s.map(p))
+  };
+}
+
 /** Eigenes Muster als Eintrag des Verzeichnisses (gleiche Darstellung wie die Muster des Generators) */
 export function officeAsCatalog(p: OfficePattern): CatalogPattern {
   return { id: p.id, label_de: p.label, family: p.family ?? 'GENERIC', unitTypes: [p.unitType], slotKinds: p.slotKinds, typologies: p.typologies, modes: [], requires: '', source_de: null, freisitz: null, kitchenVariants: [], preview: p.preview };

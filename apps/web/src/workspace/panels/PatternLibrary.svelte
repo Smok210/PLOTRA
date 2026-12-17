@@ -7,6 +7,7 @@
   import Modal from '../../components/ui/Modal.svelte';
   import SearchInput from '../../components/ui/SearchInput.svelte';
   import Spinner from '../../components/ui/Spinner.svelte';
+  import Toggle from '../../components/ui/Toggle.svelte';
   import { accessVariantApi, floorPlanApi, unitPatternApi } from '../../lib/api/endpoints';
   import AccessVariantCard from '../agent/AccessVariantCard.svelte';
   import { officeAccessVariants } from '../../lib/workspace/accessVariants.svelte';
@@ -15,7 +16,7 @@
   import Button from '../../components/ui/Button.svelte';
   import Checkbox from '../../components/ui/Checkbox.svelte';
   import { commonFrame, frameViewBox, scaleBarMetres } from '../../lib/workspace/planThumbs';
-  import { countByUnitType, filterPatterns, officeAsCatalog, previewBounds, roomArea, roomGroup, type CatalogPattern, type OfficePattern, type PatternCatalog } from '../../lib/workspace/patternLibrary';
+  import { countByUnitType, filterPatterns, isPlanPatternId, officeAsCatalog, previewBounds, roomArea, roomGroup, type CatalogPattern, type OfficePattern, type PatternCatalog, type PlanPattern } from '../../lib/workspace/patternLibrary';
   import { formatNumber } from '../../lib/util/math';
   import { t } from '../../lib/i18n/index.svelte';
 
@@ -37,15 +38,49 @@
   let openId = $state<string | null>(null);
 
   /** eigene Muster des Büros (vom Assistenten entworfen), jedes Öffnen neu geladen */
-  let office = $state<OfficePattern[]>([]);
+  let office = $state<(OfficePattern & Partial<PlanPattern>)[]>([]);
+  /** allgemeine Muster von PLOTRA (aus geprüften Plänen der Büros); abwählbar je Büro */
+  let general = $state<PlanPattern[]>([]);
   let officeBusy = $state<string | null>(null);
   $effect(() => {
     if (!open) return;
     unitPatternApi
       .list()
-      .then((r) => (office = r.patterns))
-      .catch(() => (office = []));
+      .then((r) => {
+        office = r.patterns;
+        general = r.general ?? [];
+      })
+      .catch(() => {
+        office = [];
+        general = [];
+      });
   });
+  async function propose(p: OfficePattern, on: boolean) {
+    officeBusy = p.id;
+    try {
+      const n = await unitPatternApi.propose(p.id, on);
+      office = office.map((x) => (x.id === p.id ? n : x));
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      officeBusy = null;
+    }
+  }
+  async function optOut(p: PlanPattern, off: boolean) {
+    officeBusy = p.id;
+    try {
+      await unitPatternApi.optOut(p.id, off);
+      general = general.map((x) => (x.id === p.id ? { ...x, optedOut: off } : x));
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      officeBusy = null;
+    }
+  }
+  /** Muster aus einem Plan: Rücktest statt Prüfstand */
+  const usable = (o: OfficePattern & Partial<PlanPattern>) => o.bench.passes || (isPlanPatternId(o.id) && !!o.check?.reproduced);
+  const reviewText = (o: Partial<PlanPattern>): string =>
+    o.review === 'pending' ? t('Waiting for review by PLOTRA') : o.review === 'released' ? t('Released by PLOTRA for every office') : o.review === 'rejected' ? (o.reviewNote ? t('Not released: {note}', { note: o.reviewNote }) : t('Not released by PLOTRA')) : t('Only for your office');
   async function setOffice(p: OfficePattern, s: 'active' | 'off' | 'delete') {
     officeBusy = p.id;
     try {
@@ -224,12 +259,21 @@
                 </span>
               </div>
               <p class="label">{o.label}</p>
-              <p class="muted">{o.bench.passes ? t('Test bench: works in {n} of {m} test fields', { n: o.bench.derived, m: o.bench.applicable }) : t('Test bench: works in no test field yet')}</p>
+              {#if isPlanPatternId(o.id)}
+                <p class="muted">{t('From an edited floor plan')} · {reviewText(o)}</p>
+              {:else}
+                <p class="muted">{o.bench.passes ? t('Test bench: works in {n} of {m} test fields', { n: o.bench.derived, m: o.bench.applicable }) : t('Test bench: works in no test field yet')}</p>
+              {/if}
               <div class="oact">
                 {#if o.status === 'active'}
                   <Button size="small" disabled={officeBusy === o.id} onclick={() => setOffice(o, 'off')}>{t('Switch off')}</Button>
-                {:else if o.bench.passes}
+                {:else if usable(o)}
                   <Button size="small" variant="primary" disabled={officeBusy === o.id} onclick={() => setOffice(o, 'active')}>{t('Activate for the office')}</Button>
+                {/if}
+                {#if isPlanPatternId(o.id) && (o.review === null || o.review === undefined || o.review === 'rejected')}
+                  <Button size="small" variant="secondary" disabled={officeBusy === o.id} onclick={() => propose(o, true)}>{t('Propose for every office')}</Button>
+                {:else if o.review === 'pending'}
+                  <Button size="small" variant="ghost" disabled={officeBusy === o.id} onclick={() => propose(o, false)}>{t('Withdraw proposal')}</Button>
                 {/if}
                 <Button size="small" variant="ghost" disabled={officeBusy === o.id} onclick={() => setOffice(o, 'delete')}>{t('Delete')}</Button>
               </div>
@@ -237,6 +281,34 @@
           </li>
         {/each}
       </ul>
+    {/if}
+    {#if general.length}
+      <h3 class="sec">{t('Patterns from PLOTRA')}</h3>
+      <p class="muted">{t('Learned from floor plans that offices edited and PLOTRA reviewed. They are used in every calculation unless your office switches them off.')}</p>
+      <ul class="grid">
+        {#each general as g (g.id)}
+          {@const p = officeAsCatalog(g)}
+          <li class="card">
+            <div class="fig" class:none={!p.preview}>
+              {#if p.preview}{@render plan(p)}{:else}<div class="nofig">{t('No example plan')}</div>{/if}
+            </div>
+            <div class="body">
+              <div class="head">
+                <span class="tags">
+                  {#if g.optedOut}<Badge tone="grey">{t('switched off for the office')}</Badge>{:else}<Badge tone="green">{t('in use')}</Badge>{/if}
+                  <span class="tag">{zi(g.unitType)}</span>
+                </span>
+              </div>
+              <p class="label">{g.label}</p>
+              <div class="oact">
+                <Toggle checked={!g.optedOut} label={t('Use in my office')} disabled={officeBusy === g.id} onchange={(v) => optOut(g, !v)} />
+              </div>
+            </div>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    {#if officeList.length || general.length}
       <h3 class="sec">{t('Built-in patterns')}</h3>
     {/if}
     <p class="count">{t('{n} of {m} patterns', { n: list.length, m: all.length })} · <span class="mono">{catalog.handLibraryVersion}</span></p>

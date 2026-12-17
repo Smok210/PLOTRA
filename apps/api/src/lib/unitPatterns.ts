@@ -225,10 +225,27 @@ export function markReviewed(ctx: Ctx, officeKey: string, id: string, review: 'r
 }
 
 /** Sicht eines Musters aus Plan: Prüfansicht (Änderungen, Probefelder, Rücktest) und Prüfstatus */
+type SketchRect = { x0: number; y0: number; x1: number; y1: number };
+/** Vorschau (m, wie die Muster des Generators) aus der gespeicherten Skizze und dem Feld des Plans */
+function sketchPreview(req: unknown) {
+  const q = (req ?? {}) as { after?: { W?: number; D?: number; rooms?: { type: string; rects: SketchRect[] }[]; voids?: SketchRect[] }; field?: { variant?: string; spec?: { shafts?: SketchRect[] } } };
+  const a = q.after;
+  if (!a || typeof a.W !== 'number' || typeof a.D !== 'number' || !Array.isArray(a.rooms)) return null;
+  const m = (r: SketchRect): [number, number, number, number] => [r.x0 / 1000, r.y0 / 1000, r.x1 / 1000, r.y1 / 1000];
+  return {
+    field: { w: a.W / 1000, d: a.D / 1000, variant: q.field?.variant ?? '', label_de: 'Feld des Plans' },
+    rooms: a.rooms.map((r) => ({ type: r.type, rects: (r.rects ?? []).map(m) })),
+    voids: (a.voids ?? []).map(m),
+    shafts: (q.field?.spec?.shafts ?? []).map(m),
+  };
+}
+
 export function planPatternView(r: UnitPatternRow, opts: { admin?: boolean; optedOut?: boolean } = {}) {
   const src = fromJson<Partial<PlanPatternSource>>(r.source ?? '{}', {});
+  const base = patternView(r);
   return {
-    ...patternView(r),
+    ...base,
+    preview: base.preview ?? sketchPreview(src.request),
     scope: r.scope ?? 'office',
     review: r.review ?? null,
     reviewNote: r.review_note ?? null,
