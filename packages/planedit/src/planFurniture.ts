@@ -92,6 +92,10 @@ export const FURNITURE_CATALOG: readonly CatalogEntry[] = [
   e('konferenz-8', 'konferenztisch', 2.8, 2.3, 'meeting', 'Conference table for {n}', { n: 8 }),
   e('konferenz-10', 'konferenztisch', 3.6, 2.3, 'meeting', 'Conference table for {n}', { n: 10 }),
   e('stehtisch', 'stehtisch', 1.2, 0.8, 'meeting', 'Standing table'),
+  // runde und ovale Besprechungstische samt Stühlen (Nutzer 17.12.2026: „Abwechslung – ovale oder runde Besprechungstische“)
+  e('rundtisch-4', 'rundtisch', 2.2, 2.2, 'meeting', 'Round table for {n}', { n: 4 }),
+  e('ovaltisch-6', 'ovaltisch', 2.6, 2.3, 'meeting', 'Oval table for {n}', { n: 6 }),
+  e('ovaltisch-8', 'ovaltisch', 3.4, 2.3, 'meeting', 'Oval table for {n}', { n: 8 }),
   e('kopierer', 'kopierer', 1.2, 0.7, 'office', 'Copier'),
   e('fokusbox', 'fokusbox', 1.2, 1.2, 'office', 'Focus booth'),
   e('regal-200', 'regal', 2, 0.4, 'storage', 'Shelf {w} cm', { w: 200 }),
@@ -109,7 +113,7 @@ export const catalogFor = (basement: boolean, office = false): CatalogEntry[] =>
 const FAMILY_OF_TYPE: Record<string, FurnitureFamily> = {
   'bett-einzel': 'bed', 'bett-doppel': 'bed', kleiderschrank: 'wardrobe', einbauschrank: 'wardrobe', schreibtisch: 'desk', esstisch: 'dining', sofa: 'sofa', sessel: 'armchair',
   ecksofa: 'sofa', sitzgruppe: 'sofa', sideboard: 'storage', kommode: 'storage', regal: 'storage', nachttisch: 'storage', bartresen: 'bar',
-  couchtisch: 'coffee', konferenztisch: 'meeting', stehtisch: 'meeting', kopierer: 'office', fokusbox: 'office', urinal: 'wc', 'wc-kabine': 'wc', vorwand: 'wc', kuechenzeile: 'kitchen', kochinsel: 'island', wc: 'wc', waschtisch: 'basin', handwaschbecken: 'basin', dusche: 'shower', badewanne: 'tub', waschmaschine: 'washer', STELLPLATZ: 'parking'
+  couchtisch: 'coffee', konferenztisch: 'meeting', stehtisch: 'meeting', rundtisch: 'meeting', ovaltisch: 'meeting', kopierer: 'office', fokusbox: 'office', urinal: 'wc', 'wc-kabine': 'wc', vorwand: 'wc', kuechenzeile: 'kitchen', kochinsel: 'island', wc: 'wc', waschtisch: 'basin', handwaschbecken: 'basin', dusche: 'shower', badewanne: 'tub', waschmaschine: 'washer', STELLPLATZ: 'parking'
 };
 export const familyOf = (type: string): FurnitureFamily | null => FAMILY_OF_TYPE[type] ?? null;
 /**
@@ -303,6 +307,34 @@ export function furnitureShapes(type: string, w: number, d: number, joins?: Shap
         }
       }
       break;
+    case 'rundtisch': {
+      // runder Tisch mit Stühlen ringsum: Platte füllt das Maß abzüglich der Stuhlzone, ein Stuhl je 0,75 m Umfang (4 bei Ø 1,0–1,2 m)
+      out.length = 0;
+      const R = Math.min(w, d) / 2, tr = Math.max(0.3, R - CHAIR_M - CHAIR_GAP_M);
+      out.push(circle(0, d / 2, tr, 24));
+      const n = Math.max(3, Math.min(8, Math.round((2 * Math.PI * (tr + 0.25)) / 0.75)));
+      for (let k = 0; k < n; k++) {
+        const a = (2 * Math.PI * k) / n + Math.PI / 4, cx = Math.cos(a) * (tr + CHAIR_GAP_M + CHAIR_M / 2), cy = d / 2 + Math.sin(a) * (tr + CHAIR_GAP_M + CHAIR_M / 2);
+        const c = CHAIR_M / 2, ca = Math.cos(a), sa = Math.sin(a);
+        out.push({ closed: true, p: [[-c, -c], [c, -c], [c, c], [-c, c]].map(([x, y]) => [cx + x * ca - y * sa, cy + x * sa + y * ca] as FpModelPt) });
+      }
+      break;
+    }
+    case 'ovaltisch': {
+      // ovale Platte (Stadionform) mit Stühlen an den Längsseiten und je einem an den Kopfenden
+      out.length = 0;
+      const y0 = (d - TABLE_DEPTH_M) / 2, y1 = y0 + TABLE_DEPTH_M, r = TABLE_DEPTH_M / 2, ym = (y0 + y1) / 2;
+      const hx = h - CHAIR_M - CHAIR_GAP_M, sx = Math.max(0, hx - r);
+      const arc = (cx: number, from: number): FpModelPt[] => Array.from({ length: 9 }, (_, k) => { const a = from + (Math.PI * k) / 8; return [cx + r * Math.cos(a), ym + r * Math.sin(a)] as FpModelPt; });
+      out.push({ closed: true, p: [...arc(sx, -Math.PI / 2), ...arc(-sx, Math.PI / 2)] });
+      const n = Math.max(1, Math.round((2 * sx + r) / 0.65));
+      for (let k = 0; k < n; k++) {
+        const x = -sx - r / 2 + ((2 * sx + r) * (k + 0.5)) / n;
+        out.push(rect(x - CHAIR_M / 2, y0 - CHAIR_GAP_M - CHAIR_M, x + CHAIR_M / 2, y0 - CHAIR_GAP_M), rect(x - CHAIR_M / 2, y1 + CHAIR_GAP_M, x + CHAIR_M / 2, y1 + CHAIR_GAP_M + CHAIR_M));
+      }
+      out.push(rect(-h, ym - CHAIR_M / 2, -h + CHAIR_M, ym + CHAIR_M / 2), rect(h - CHAIR_M, ym - CHAIR_M / 2, h, ym + CHAIR_M / 2));
+      break;
+    }
     case 'konferenztisch': {
       // Besprechungstisch mit Stühlen ringsum (auch an den Kopfenden ab 1,80 m Länge)
       if (d < TABLE_DEPTH_M + 2 * CHAIR_M) break;

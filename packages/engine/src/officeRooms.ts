@@ -202,6 +202,121 @@ const area = (r: readonly V[]) => {
   for (let i = 0; i < r.length; i++) s += cross(r[i]!, r[(i + 1) % r.length]!);
   return s / 2;
 };
+/** Möbel frei in der Fläche: Besprechungstische und Sitzgruppen im Raster, ausgerichtet an der längsten Kante, mit freiem Umgang */
+/** frei stehende Möbel der offenen Fläche (midFurnish): dürfen über die Grenzen der offenen Räume und den Weg der Fläche reichen */
+const FREE_STANDING = new WeakSet<OfficeFurniture>();
+/**
+ * Breite Flurflächen (an spitzen Ecken bleibt zwischen den Wegen ein Keil übrig) werden Kommunikationszone: der Teil des Flurs,
+ * der mehr als 2 × 1,40 m breit ist, wird eigener offener Raum; der Weg (≤ 2,80 m) bleibt Flur. Nur wenn der Rest ohne Loch bleibt.
+ */
+function carveWideCorridors(rooms: OfficeRoom[], doors: OfficeDoor[]): void {
+  const D = 1.4;
+  type PC = [number, number][][];
+  const ringOf = (r: readonly V[]): [number, number][] => { const q = r.map((p) => [p.x, p.y] as [number, number]); return [...q, q[0]!]; };
+  const vOf = (r: [number, number][]): V[] => r.slice(0, -1).map(([x, y]) => ({ x, y }));
+  const bands = (r: readonly V[], d: number): PC[] => r.map((a, i) => {
+    const b = r[(i + 1) % r.length]!, e = sub(b, a), l = len(e);
+    if (l < 1e-6) return null;
+    const u = mul(e, 1 / l), w = { x: -u.y * d, y: u.x * d }, a0 = sub(a, mul(u, d)), b0 = add(b, mul(u, d));
+    return [ringOf([sub(a0, w), sub(b0, w), add(b0, w), add(a0, w)])];
+  }).filter((x): x is PC => !!x);
+  const n = rooms.length;
+  for (let i = 0; i < n; i++) {
+    const c = rooms[i]!;
+    if (c.kind !== 'corridor' || c.area < 12) continue;
+    try {
+      const core = polygonClipping.difference([ringOf(c.ring)], ...bands(c.ring, D)).filter((pg) => Math.abs(area(vOf(pg[0]!))) > 0.05);
+      if (!core.length) continue;
+      // zurück auf die volle Breite: Kern plus Band um seine Kanten, auf den Flur begrenzt
+      const parts: PC[] = [...core.map((pg) => [pg[0]!] as PC), ...core.flatMap((pg) => bands(vOf(pg[0]!), D))];
+      const grown = polygonClipping.union(parts[0]!, ...parts.slice(1));
+      const wideP = polygonClipping.intersection([ringOf(c.ring)], grown).filter((pg) => pg.length === 1 && Math.abs(area(vOf(pg[0]!))) >= 6);
+      if (!wideP.length) continue;
+      const rest = polygonClipping.difference([ringOf(c.ring)], ...wideP.map((pg) => [pg[0]!] as PC)).filter((pg) => Math.abs(area(vOf(pg[0]!))) > 0.5);
+      // der Flur bleibt ein Raum, und jede seiner Türen bleibt am Flur
+      if (rest.length !== 1 || rest[0]!.length > 1) continue;
+      const restR = vOf(rest[0]![0]!);
+      if (doors.some((d) => onRing(d.at, c.ring) && !onRing(d.at, restR))) continue;
+      // Zugang: offene Tür auf der längsten gemeinsamen Kante zwischen Kommunikationszone und Flur
+      const add1: { ring: V[]; door: OfficeDoor }[] = [];
+      for (const pg of wideP) {
+        const ring = vOf(pg[0]!);
+        let best: OfficeDoor | null = null, bl = 1.0;
+        for (let k = 0; k < ring.length; k++) {
+          const a = ring[k]!, b = ring[(k + 1) % ring.length]!, e = sub(b, a), l = len(e), m = mul(add(a, b), 0.5);
+          if (l <= bl || !onRing(m, restR)) continue;
+          const u = mul(e, 1 / l), nn = { x: -u.y, y: u.x }, into = pointInRing(add(m, mul(nn, 0.5)), ring) ? add(m, mul(nn, 0.5)) : sub(m, mul(nn, 0.5));
+          best = { at: m, dir: u, width: Math.min(l - 0.2, DOOR_W), into, kind: 'innen' }; bl = l;
+        }
+        if (!best) break;
+        add1.push({ ring, door: best });
+      }
+      if (add1.length !== wideP.length) continue;
+      c.ring = restR; c.area = Math.abs(area(restR));
+      for (const { ring, door } of add1) { rooms.push({ ...c, ring, area: Math.abs(area(ring)), kind: 'kombi', name: 'Kommunikation', openFlow: true, window: true }); doors.push(door); }
+    } catch { /* Geometrie unsauber: Flur bleibt, wie er ist */ }
+  }
+}
+
+const onRing = (p: V, ring: readonly V[]) => ring.some((q0, k) => {
+  const q1 = ring[(k + 1) % ring.length]!, e = sub(q1, q0), L = len(e);
+  if (L < 1e-6) return false;
+  const t = dot(sub(p, q0), e) / (L * L);
+  return t > -0.01 && t < 1.01 && Math.abs(e.x * (p.y - q0.y) - e.y * (p.x - q0.x)) / L < 0.2;
+});
+
+function midFurnish(ring: readonly V[], furniture: OfficeFurniture[], solids: readonly (readonly V[])[], near?: { at: V; r: number }, rooms: readonly OfficeRoom[] = []): void {
+  const n = ring.length;
+  let k0 = 0;
+  for (let k = 1; k < n; k++) if (len(sub(ring[(k + 1) % n]!, ring[k]!)) > len(sub(ring[(k0 + 1) % n]!, ring[k0]!))) k0 = k;
+  const e0 = sub(ring[(k0 + 1) % n]!, ring[k0]!), ex = mul(e0, 1 / len(e0)), ey = { x: -ex.y, y: ex.x };
+  const sd = (p: V, a: V, b: V) => { const e = sub(b, a), L2 = dot(e, e); const t = L2 < 1e-9 ? 0 : Math.max(0, Math.min(1, dot(sub(p, a), e) / L2)); return len(sub(p, add(a, mul(e, t)))); };
+  const corners = (at: V, w: number, d: number) => [-1, 1].flatMap((i) => [-1, 1].map((j) => add(at, add(mul(ex, (i * w) / 2), mul(ey, (j * d) / 2)))));
+  const box = (f: { at: V; w: number; d: number; rotation: number }) => { const a = (f.rotation * Math.PI) / 180, u = { x: Math.cos(a), y: Math.sin(a) }, v = { x: -u.y, y: u.x }; return [-1, 1].flatMap((i) => [-1, 1].map((j) => add(f.at, add(mul(u, (i * f.w) / 2), mul(v, (j * f.d) / 2))))); };
+  const CLR = 1.0;
+  const far = (at: V, w: number, d: number) => {
+    if (near && len(sub(at, near.at)) > near.r) return false;
+    const cs = corners(at, w, d);
+    if (!cs.every((c) => pointInRing(c, ring))) return false;
+    const pts = [...cs, at];
+    for (let k = 0; k < n; k++) if (pts.some((p) => sd(p, ring[k]!, ring[(k + 1) % n]!) < CLR)) return false;
+    for (const q of solids) for (let k = 0; k < q.length; k++) if (pts.some((p) => sd(p, q[k]!, q[(k + 1) % q.length]!) < CLR)) return false;
+    for (const f of furniture) {
+      const fb = box(f);
+      const r0 = Math.hypot(w, d) / 2, r1 = Math.hypot(f.w, f.d) / 2;
+      if (len(sub(f.at, at)) > r0 + r1 + CLR) continue;
+      // Abstand über die Ecken beider Rechtecke (grob, Rechtecke achsnah)
+      const gap = Math.min(...pts.map((p) => Math.min(...fb.map((q, i) => sd(p, q, fb[(i + 1) % 4]!)))), ...fb.map((p) => Math.min(...cs.map((q, i) => sd(p, q, cs[[1, 3, 0, 2][i]!]!)))));
+      if (gap < CLR || pointInRing(f.at, cs as V[])) return false;
+    }
+    return true;
+  };
+  const c0 = ring[0]!;
+  const us = ring.map((p) => dot(sub(p, c0), ex)), vs = ring.map((p) => dot(sub(p, c0), ey));
+  const kinds: [FurnitureGroupKind, number, number][] = [['lounge', 2.4, 2.4], ['meeting', 2.4, 2.4], ['treff', 1.9, 1.9]];
+  let t = 0;
+  for (let v = Math.min(...vs); v <= Math.max(...vs); v += 0.45)
+    for (let u = Math.min(...us); u <= Math.max(...us); u += 0.45) {
+      const at = add(c0, add(mul(ex, u), mul(ey, v)));
+      // die nächste Gruppe im Wechsel, sonst eine kleinere, die hier passt (Keile an spitzen Ecken)
+      const kk = [0, 1, 2].map((o) => kinds[(t + o) % kinds.length]!).find(([, w0, d0]) => far(at, w0, d0));
+      if (!kk) continue;
+      const [type, w, d] = kk;
+      const n0 = furniture.length;
+      if (!pushGroup(furniture, type, add(at, mul(ey, -d / 2)), ey, w, d)) continue;
+      // nie in einem Flur (Rettungsweg bleibt frei)
+      // jedes Stück ganz in einem Raum, nie im Flur (Rettungsweg bleibt frei)
+      const bad = furniture.slice(n0).some((m) => {
+        const host = rooms.find((r) => pointInRing(m.at, r.ring));
+        if (!host || host.kind === 'corridor') return true;
+        return box({ ...m, w: m.w - 0.1, d: m.d - 0.1 }).some((p) => !pointInRing(p, host.ring));
+      });
+      if (bad) { furniture.length = n0; continue; }
+      for (let i = n0; i < furniture.length; i++) FREE_STANDING.add(furniture[i]!);
+      t++;
+    }
+}
+
 export const pointInRing = (p: V, r: readonly V[]): boolean => {
   let inside = false;
   for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
@@ -217,6 +332,56 @@ interface Frame { a: V; ex: V; n: V; L: number; D: number }
 const at = (f: Frame, u: number, v: number): V => add(f.a, add(mul(f.ex, u), mul(f.n, v)));
 const rect = (f: Frame, u0: number, u1: number, v0: number, v1: number): V[] => [at(f, u0, v0), at(f, u1, v0), at(f, u1, v1), at(f, u0, v1)].map(rp);
 const degOf = (d: V) => (Math.atan2(d.y, d.x) * 180) / Math.PI;
+const norm1 = (d: V): V => { const l = Math.hypot(d.x, d.y) || 1; return { x: d.x / l, y: d.y / l }; };
+
+/**
+ * Möbelgruppen im Wechsel (Nutzer 17.12.2026: „Ersetze die komischen Quadrate … Lounge-Sessel, ovale oder runde Besprechungstische,
+ * kleine Tischgruppen, Sofas – Abwechslung, möbliert je nach Nutzung der Zone“; Maße nach Raumpilot Arbeiten/VBG Büroraumplanung).
+ * Feld: Breite cw quer, Tiefe cd ab der Rückseite. Stück: Mitte der Rückseite bei (u, v), Tiefe in Feldrichtung (flip: zur Rückseite).
+ */
+type GroupPiece = { type: string; u: number; v: number; w: number; d: number; flip?: boolean };
+export type FurnitureGroupKind = 'meeting' | 'lounge' | 'treff';
+const GROUP_SETS: Record<FurnitureGroupKind, { cw: number; cd: number; pieces: (cw: number, cd: number) => GroupPiece[] }[]> = {
+  meeting: [
+    { cw: 2.4, cd: 2.3, pieces: (cw) => [{ type: 'ovaltisch', u: 0, v: 0, w: Math.min(cw, 3.4), d: 2.3 }] },
+    { cw: 2.2, cd: 2.2, pieces: () => [{ type: 'rundtisch', u: 0, v: 0, w: 2.2, d: 2.2 }] },
+    { cw: 1.8, cd: 2.3, pieces: (cw) => [{ type: 'konferenztisch', u: 0, v: 0, w: Math.min(cw, 2.0), d: 2.3 }] }
+  ],
+  lounge: [
+    { cw: 2.2, cd: 2.2, pieces: (_cw, cd) => [{ type: 'sitzgruppe', u: 0, v: 0, w: 2.2, d: Math.min(cd, 2.4) }] },
+    { cw: 2.0, cd: 1.8, pieces: () => [{ type: 'sofa', u: 0, v: 0, w: 2.0, d: 0.85 }, { type: 'couchtisch', u: 0, v: 1.2, w: 1.0, d: 0.5 }] },
+    { cw: 1.8, cd: 2.2, pieces: (_cw, cd) => [{ type: 'sessel', u: -0.5, v: 0, w: 0.8, d: 0.8 }, { type: 'sessel', u: 0.5, v: 0, w: 0.8, d: 0.8 }, { type: 'couchtisch', u: 0, v: cd / 2 - 0.25, w: 0.7, d: 0.5 }, { type: 'sessel', u: 0, v: cd, w: 0.8, d: 0.8, flip: true }] },
+    { cw: 2.4, cd: 1.6, pieces: () => [{ type: 'ecksofa', u: 0, v: 0, w: 2.4, d: 1.6 }, { type: 'couchtisch', u: -0.45, v: 1.0, w: 0.8, d: 0.5 }] }
+  ],
+  treff: [
+    { cw: 1.9, cd: 1.9, pieces: () => [{ type: 'rundtisch', u: 0, v: 0, w: 1.9, d: 1.9 }] },
+    { cw: 1.2, cd: 1.2, pieces: () => [{ type: 'stehtisch', u: 0, v: 0, w: 1.2, d: 1.2 }] },
+    { cw: 1.4, cd: 1.8, pieces: () => [{ type: 'esstisch', u: 0, v: 0, w: 1.4, d: 1.8 }] }
+  ]
+};
+/** Zähler je Gruppenart, je Geschoss zurückgesetzt (officeFloorLayout) – gleiche Eingabe, gleiche Möbel */
+const groupTurn: Record<FurnitureGroupKind, number> = { meeting: 0, lounge: 0, treff: 0 };
+/**
+ * Setzt die nächste passende Fassung einer Gruppe in ein Feld cw × cd (Rückseite mittig bei `back`, Tiefe in Richtung `dep`, Einheitsvektor).
+ * false, wenn keine Fassung passt.
+ */
+function pushGroup(furniture: OfficeFurniture[], kind: FurnitureGroupKind, back: V, dep: V, cw: number, cd: number): boolean {
+  const sets = GROUP_SETS[kind];
+  const across = { x: dep.y, y: -dep.x };
+  for (let t = 0; t < sets.length; t++) {
+    const k = (groupTurn[kind] + t) % sets.length, set = sets[k]!;
+    if (set.cw > cw + 1e-6 || set.cd > cd + 1e-6) continue;
+    for (const pc of set.pieces(cw, cd)) {
+      const b = add(back, add(mul(across, pc.u), mul(dep, pc.v)));
+      const dd = pc.flip ? mul(dep, -1) : dep;
+      const dir = { x: dd.y, y: -dd.x };
+      furniture.push({ type: pc.type, back: b, rotation: degOf(dir), w: pc.w, d: pc.d, at: add(b, mul(dd, pc.d / 2)) });
+    }
+    groupTurn[kind] = k + 1;
+    return true;
+  }
+  return false;
+}
 
 function frameOf(q: V[], k: number): Frame {
   const a = q[k]!, b = q[(k + 1) % 4]!;
@@ -327,6 +492,7 @@ export const asrMenWc = (places: number): number => Math.max(1, Math.ceil(places
 export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: readonly V[][], grid = OFFICE_GRID, neighbours: readonly OfficeNeighbour[] = [], cells?: ReadonlyMap<number, readonly PlannedCell[]>, axes: readonly V[] = [], sanitary: readonly boolean[] = [], fitOut?: OfficeFitOut, centre?: V, floorSanitary = false, foyer = false, hochhaus = false, lifts: readonly number[] = [], wcPlan?: { persons: number } | null, annexIn: readonly V[][] = []): OfficeLayout {
   // Erdgeschoss mit Foyer: Zonenplan des Generators (Foyer, Empfang) – Vorgabe Open Space nur in den Bürogeschossen
   const zonesIn = applyFitOut(zonesIn0, fitOut, centre, foyer ? null : 'open');
+  groupTurn.meeting = 0; groupTurn.lounge = 0; groupTurn.treff = 0;
   const { inset, coreQ, nbQ } = prepareZones(zonesIn, cores, neighbours);
   /** Sanitärkern (Blockrand-Ecke ohne Treppe) je Eintrag von coreQ */
   const coreSan = cores.map((c, i) => [c, !!sanitary[i]] as const).filter(([c]) => c.length >= 3).map(([, x]) => x);
@@ -711,12 +877,13 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
       let si = 0;
       for (const [gi, uc] of groups.entries()) {
         if (uc - DESK_D - MOVE_D < 0.05) continue;
-        if (groups.length >= 6 && gi % 6 === 5 && f.D >= 4.2) {
+        // mit Mittelzone stehen an der Fassade nur Schreibtische (Nutzer 17.12.2026: „Schreibtische an den Fassaden, der Rest in den Mittelzonen“)
+        if (groups.length >= 6 && gi % 6 === 5 && f.D >= 4.2 && !inset.some((zz) => zz.kind === 'Middle')) {
           const kind = special[si++ % special.length]!;
           // Besprechungstisch mit Stühlen ringsum (Nutzer 16.12.2026: „richtige Besprechungstische statt der komischen Rechtecke“):
           // Möbelmaß mit Stuhlzone 2,30 m, sonst zeichnet das Symbol nur die Platte
-          if (kind === 'meeting') put('konferenztisch', uc, f.D / 2 - 1.15, inV, 2.4, 2.3);
-          else if (kind === 'lounge') put('sitzgruppe', uc, f.D / 2 - 1.2, inV, 2.4, 2.4);
+          if (kind === 'meeting') pushGroup(furniture, 'meeting', at(f, uc, f.D / 2 - 1.15), norm1(inV), 2.4, 2.3);
+          else if (kind === 'lounge') pushGroup(furniture, 'lounge', at(f, uc, f.D / 2 - 1.2), norm1(inV), 2.4, 2.4);
           else for (const o of [-0.65, 0.65]) put('fokusbox', uc + o, f.D - 0.05, mul(inV, -1), 1.2, 1.2);
           continue;
         }
@@ -780,7 +947,8 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
           if (free < 1.1 || taken(um)) continue;
           const span = vTop - 0.6;
           // zwischen den Bänken in der Regel halbhohe Regale; jede dritte Lücke Besprechung, Sitzgruppe oder Fokusboxen im Wechsel
-          const order: (typeof kinds)[number][] = gi % 3 === 2 ? [kinds[1 + (gk % 3)]!, 'storage'] : ['storage', kinds[1 + (gk % 3)]!];
+          // mit Mittelzone an der Fassade nur Stauraum zwischen den Bänken – Besprechung und Lounge stehen in der Mittelzone (Nutzer 17.12.2026)
+          const order: (typeof kinds)[number][] = inset.some((zz) => zz.kind === 'Middle') ? ['storage'] : gi % 3 === 2 ? [kinds[1 + (gk % 3)]!, 'storage'] : ['storage', kinds[1 + (gk % 3)]!];
           for (let t = 0; t < order.length; t++) {
             const kind = order[t]!;
             const half = kind === 'lounge' ? 1.2 : kind === 'focus' ? 0.6 : kind === 'meeting' ? 1.15 : 0.45;
@@ -800,8 +968,8 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
               if (fits(ut - 0.5, ut + 0.5, v1 - 0.5, v1 + 0.5)) furniture.push({ type: 'stehtisch', back: rp(at(f, ut, v1 - 0.5)), rotation: r4(degOf(f.ex)), w: 1.0, d: 1.0, at: rp(at(f, ut, v1)) });
               if (v2 - v1 >= 1.6) for (const sgn of [-1, 1] as const) if (fits(ut - 0.4, ut + 0.4, v2 - 0.8, v2 + 0.8)) put('sessel', ut, v2 + sgn * 0.75, mul(inV, -sgn), 0.75, 0.75);
             }
-            if (kind === 'storage') { /* Regale oben gesetzt */ } else if (kind === 'meeting') put('konferenztisch', um - 1.15, vc, f.ex, 1.8, 2.3);
-            else if (kind === 'lounge') put('sitzgruppe', um - 1.2, vc, f.ex, 2.4, 2.4);
+            if (kind === 'storage') { /* Regale oben gesetzt */ } else if (kind === 'meeting') pushGroup(furniture, 'meeting', at(f, um - 1.15, vc), f.ex, 1.8, 2.3);
+            else if (kind === 'lounge') pushGroup(furniture, 'lounge', at(f, um - 1.2, vc), f.ex, 2.4, 2.4);
             else for (const o of [-0.65, 0.65]) put('fokusbox', um - 0.6, vc + o, f.ex, 1.2, 1.2);
             if (kind !== 'storage') gk++;
             break;
@@ -847,8 +1015,8 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
               const hw = 1.25, dep = kind === 'storage' ? 0.5 : need;
               const corners = [at(f, uc - hw, back - 0.05), at(f, uc + hw, back - 0.05), at(f, uc + hw, back - dep), at(f, uc - hw, back - dep)];
               if (!corners.every((p) => pointInRing(p, q)) || corners.some((p) => coreQ.some((cq) => pointInRing(p, cq) || cq.some((a, k) => segDistance(p, a, cq[(k + 1) % cq.length]!) < 0.2)))) continue;
-              if (kind === 'lounge') put('sitzgruppe', uc, back - 2.45, inV, 2.4, 2.4);
-              else if (kind === 'meeting') put('konferenztisch', uc, back - 2.45, inV, 2.4, 2.3);
+              if (kind === 'lounge') pushGroup(furniture, 'lounge', at(f, uc, back - 2.45), norm1(inV), 2.4, 2.4);
+              else if (kind === 'meeting') pushGroup(furniture, 'meeting', at(f, uc, back - 2.45), norm1(inV), 2.4, 2.3);
               else if (kind === 'focus') for (const u of pts) put('fokusbox', u, back, mul(inV, -1), 1.2, 1.2);
               else put('regal', uc, back, mul(inV, -1), 2.4, 0.45);
               ki = (ki + t + 1) % kinds.length;
@@ -1256,13 +1424,18 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
         // Sitzgruppe mittig in der Tiefe (Rückseite v = D/2 − sd/2, Tiefe zu +v wie der Besprechungstisch)
         const sg = Math.min(2.4, len - 2.2), sd = Math.min(2.6, f.D - 0.6);
         const uc = U(u + 1.4 + sg / 2);
-        furniture.push({ type: 'sitzgruppe', back: rp(at(f, uc, f.D / 2 - sd / 2)), rotation: r4(degOf(f.ex)), w: sg, d: sd, at: rp(at(f, uc, f.D / 2)) });
+        pushGroup(furniture, 'lounge', at(f, uc, f.D / 2 - sd / 2), { x: -f.ex.y, y: f.ex.x }, sg, sd) || furniture.push({ type: 'sitzgruppe', back: rp(at(f, uc, f.D / 2 - sd / 2)), rotation: r4(degOf(f.ex)), w: sg, d: sd, at: rp(at(f, uc, f.D / 2)) });
         // dahinter bis zur Ruhezone (Nutzer 16.12.2026: „Mehr Möbel“): Stehtische als Treffpunkt und ein Sideboard an der Stirnwand
         const restU0 = u + 1.4 + sg + 0.9, restU1 = f.L - INNER_WALL / 2 - (len >= 9 ? 4.2 : 0.6);
         if (restU1 - restU0 >= 1.0 && f.D >= 4.0)
           for (let x = restU0 + 0.45; x + 0.45 <= restU1 + 1e-6; x += 1.9)
             for (const vv of f.D >= 5 ? [f.D / 2 - 1.1, f.D / 2 + 1.1] : [f.D / 2])
               furniture.push({ type: 'stehtisch', back: rp(at(f, U(x), vv - 0.45)), rotation: r4(degOf(f.ex)), w: 0.9, d: 0.9, at: rp(at(f, U(x), vv)) });
+        // Treffpunkte im Wechsel statt lauter gleicher Stehtische: runder Tisch, Stehtisch, kleine Tischgruppe (alle ≤ 1,9 m)
+        {
+          const ts = furniture.filter((m) => m.type === 'stehtisch' && m.w === 0.9 && pointInRing(m.at, box(u, f.L)));
+          for (const [k, m] of ts.entries()) if (k % 2 === 1) { furniture.splice(furniture.indexOf(m), 1); pushGroup(furniture, 'treff', sub(m.at, mul({ x: -f.ex.y, y: f.ex.x }, 0.7)), { x: -f.ex.y, y: f.ex.x }, 1.4, 1.4); }
+        }
         if (len < 9 && len >= 6.5 && f.D >= 3.6) atEnd('sideboard', U(f.L - INNER_WALL / 2), (U(f.L) > U(u) ? -1 : 1) as 1 | -1, f.D / 2, Math.min(2.4, f.D - 2.4), 0.45);
       }
       // kurzes Stück (Mittelzone zwischen zwei Kernen, 2,7 × 6,2 m, Formvergleich 15.12.2026: blieb leer): Stehtisch und Sideboard an der
@@ -1583,6 +1756,47 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
   if (!pureOpen) smokeSections(rooms, doors);
   // der Weg im reinen Open Space ist Teil der offenen Fläche: gleiche Farbe (Fläche zählt weiter als Verkehrsfläche)
   if (pureOpen) for (const r of rooms) if (r.kind === 'corridor' || r.kind === 'kombi') r.openFlow = true;
+  // fensterlose Mitte im Open Space (Innenecke am Knick, 60–90 m²) und breite Flurplätze: keine Arbeitsplätze ohne Tageslicht,
+  // dafür Besprechungstisch und Sitzgruppe am Rand als Kommunikationszone; der Weg zwischen den Schenkeln bleibt frei
+  if (pureOpen)
+    for (const r of rooms) {
+      if (r.area < 25 || !(r.kind === 'corridor' || ((r.kind === 'kombi' || r.kind === 'open') && !r.window))) continue;
+      const lg = Math.max(...r.ring.map((p, k) => len(sub(r.ring[(k + 1) % r.ring.length]!, p))));
+      if (r.area / lg < 3) continue;
+      const has = (t: string) => furniture.some((f) => f.type === t && pointInRing(f.at, r.ring));
+      if (!has('konferenztisch')) placeAlongWalls(r.ring, furniture, doors, windows, 'konferenztisch', 2.4, 2.3, 1.2) || placeAlongWalls(r.ring, furniture, doors, windows, 'konferenztisch', 1.8, 2.3, 1.2);
+      if (r.area >= 40 && !has('sitzgruppe')) placeAlongWalls(r.ring, furniture, doors, windows, 'sitzgruppe', 2.4, 2.4, 1.2);
+    }
+  // auch die Mitte (Nutzer 17.12.2026 „im spitzen Grundriss die Mitte möblieren“): über die ganze offene Fläche (Vereinigung der offenen
+  // Räume, Kerne und Nebenräume als Löcher), nur bei spitzen Umrissen – am geraden Riegel bleiben die Wege der Mittelzone frei
+  if (pureOpen) {
+    const flowKinds = new Set(['open', 'kombi', 'corridor', 'lobby']);
+    const polys = rooms.filter((r) => flowKinds.has(r.kind)).map((r) => [[...r.ring.map((p) => [p.x, p.y] as [number, number]), [r.ring[0]!.x, r.ring[0]!.y] as [number, number]]]);
+    let U: [number, number][][][] = [];
+    try { U = polys.length ? (polygonClipping.union(polys[0] as never, ...(polys.slice(1) as never[])) as never) : []; } catch { U = []; }
+    for (const P of U) {
+      const outer = P[0]!.slice(0, -1).map(([x, y]) => ({ x, y }));
+      // Löcher ohne Fläche (Fugen zwischen zwei offenen Räumen) sind keine Hindernisse
+      const holes = P.slice(1).map((h) => h.slice(0, -1).map(([x, y]) => ({ x, y }))).filter((h) => Math.abs(area(h)) > 0.5);
+      const m = outer.length;
+      let minA = 180, tip = outer[0]!;
+      for (let k = 0; k < m; k++) {
+        const a0 = outer[(k + m - 1) % m]!, p0 = outer[k]!, c0 = outer[(k + 1) % m]!;
+        const u = sub(a0, p0), v = sub(c0, p0), lu = len(u), lv = len(v);
+        if (lu < 0.3 || lv < 0.3) continue;
+        const turn = u.x * v.y - u.y * v.x;
+        const ang = (Math.acos(Math.max(-1, Math.min(1, dot(u, v) / lu / lv))) * 180) / Math.PI;
+        // Umlaufsinn der Vereinigung: außen gegen den Uhrzeigersinn – konvexe Ecken haben turn < 0
+        if (turn < 0 && ang < minA) { minA = ang; tip = p0; }
+      }
+      // ganze offene Mitte; Flure (Wege zwischen den Tischreihen) bleiben frei (carveWideCorridors/corridors)
+        if (minA < 75) {
+        // schmale Flure bleiben frei; breite Flurflächen (≥ 3 m, offen) werden mit Möbeln zur Kommunikationszone
+        carveWideCorridors(rooms, doors);
+        midFurnish(outer, furniture, [...coreQ, ...holes], { at: tip, r: 60 }, rooms);
+      }
+    }
+  }
   const walls = planarWalls(rooms, inset.map((z) => ({ quad: z.quad, facade: z.facade })), coreQ, nbQ, doors);
 
   // Arbeitsräume ohne Fenster (Innenecken, Zonen zwischen Kern und Nachbarzone) werden Nebenflächen ohne Arbeitsplätze:
@@ -2187,8 +2401,8 @@ export function officeZonesOf(meshDatas: readonly MeshLike[], floor: number, blo
   const sanitary: boolean[] = [];
   const lifts: number[] = [];
   const columns: V[][] = [];
-  for (const m of meshDatas) {
   let cutGroupN = 0;
+  for (const m of meshDatas) {
     const p = m.properties;
     if (blocks && !blocks.includes(p.blockIndex)) continue;
     if (p.type === 'room' && p.floorIndex === floor && (p.unitTypeName === 'Work' || p.unitTypeName === 'Middle' || p.unitTypeName === 'Corridor') && p.officeForm) {
@@ -2715,6 +2929,7 @@ export function fitFurniture(rooms: OfficeRoom[], furniture: OfficeFurniture[]):
   for (let i = furniture.length - 1; i >= 0; i--) {
     const x = furniture[i]!;
     const cs0 = corners(x);
+    if (FREE_STANDING.has(x)) continue;
     const host = rooms.find((r) => pointInRing(x.at, r.ring)) ?? rooms.find((r) => pointInRing(x.back, r.ring)) ?? rooms.reduce<OfficeRoom | null>((best, r) => (cs0.filter((p) => pointInRing(p, r.ring)).length > (best ? cs0.filter((p) => pointInRing(p, best.ring)).length : 0) ? r : best), null);
     if (!host) { furniture.splice(i, 1); continue; }
     // Möbel im Flur (Rettungsweg frei, MBO §36): entfällt; ein Schreibtisch nimmt den Platz des Raums mit, aus dem er stammt
@@ -2792,7 +3007,8 @@ function officeFoyer(rooms: OfficeRoom[], doors: OfficeDoor[], furniture: Office
       set.push(next);
       areaSum += next.area;
     }
-  if (r0.kind === 'open') { openFoyer(rooms, furniture, r0, coreC); return; }
+  // Open Space: die nächste große offene Fläche (≥ 30 m²) – kleine Reststücke neben dem Kern tragen kein Foyer
+  if (r0.kind === 'open') { openFoyer(rooms, furniture, cands.find((r) => r.kind === 'open' && r.area >= 30) ?? r0, coreC); return; }
   if (areaSum < 18) return;
   const ring = hull(set.flatMap((r) => r.ring)).map(rp);
   if (Math.abs(Math.abs(area(ring)) - areaSum) > 1.0) return; // nicht zusammenhängend
@@ -2845,9 +3061,13 @@ function openFoyer(rooms: OfficeRoom[], furniture: OfficeFurniture[], r0: Office
   const uc = Math.max(u0 + W / 2, Math.min(u1 - W / 2, dot(sub(c, o), ex)));
   const box = (a: number, b: number): V[] => [[a, v0], [b, v0], [b, v1], [a, v1]].map(([u, v]) => add(o, add(mul(ex, u!), mul(ey, v!))));
   const cut = (a: number, b: number) => { if (b - a < 0.5) return null; const q = clipPolygon(ccw([...ring0]), ccw(box(a, b))).filter((p, i, arr) => len(sub(p, arr[(i + 1) % arr.length]!)) > 0.02).map(rp); return q.length >= 3 && Math.abs(area(q)) >= 4 ? q : null; };
-  const lobby = cut(uc - W / 2, uc + W / 2);
+  // Reste unter drei Achsen (4,05 m) neben dem Foyer gehören zum Foyer – kein schmaler Streifen mit einem einzelnen Tischpaar
+  let fa = uc - W / 2, fb = uc + W / 2;
+  if (fa - u0 < 3 * OFFICE_GRID - 1e-6) fa = u0 - 1;
+  if (u1 - fb < 3 * OFFICE_GRID - 1e-6) fb = u1 + 1;
+  const lobby = cut(fa, fb);
   if (!lobby || Math.abs(area(lobby)) < 18) return;
-  const rest = [cut(u0 - 1, uc - W / 2), cut(uc + W / 2, u1 + 1)].filter((q): q is V[] => !!q);
+  const rest = [fa > u0 ? cut(u0 - 1, fa) : null, fb < u1 ? cut(fb, u1 + 1) : null].filter((q): q is V[] => !!q);
   for (let i = furniture.length - 1; i >= 0; i--) if (pointInRing(furniture[i]!.at, lobby)) furniture.splice(i, 1);
   const desks = (q: V[]) => furniture.filter((m) => m.type === 'schreibtisch' && pointInRing(m.at, q)).length;
   const idx = rooms.indexOf(r0);
@@ -2856,7 +3076,7 @@ function openFoyer(rooms: OfficeRoom[], furniture: OfficeFurniture[], r0: Office
   // Empfangstresen mittig im Feld, Sitzgruppe daneben
   const lc = centroid(lobby);
   const put = (type: string, at: V, dep: V, w: number, d: number) => furniture.push({ type, back: rp(sub(at, mul(dep, d / 2))), rotation: r4(degOf({ x: dep.y, y: -dep.x })), w, d, at: rp(at) });
-  put('bartresen', add(lc, mul(ex, -1.2)), ex, Math.min(3.0, W - 2.4), 1.1);
+  put('bartresen', add(lc, mul(ex, -1.2)), ex, Math.min(3.0, Math.min(fb, u1) - Math.max(fa, u0) - 2.4), 1.1);
   put('sitzgruppe', add(lc, mul(ex, 1.3)), mul(ex, -1), 2.2, 2.2);
 }
 

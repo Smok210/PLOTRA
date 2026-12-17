@@ -472,22 +472,36 @@ export function stackParts(b: Pick<Building, 'footprint' | 'detailing' | 'proper
     const outlines = d.blocks.map((bl) => blockOutline(bl, width));
     const areaSum = outlines.reduce((s, o) => s + polygonArea(o), 0) || 1;
     const pivot = outlines.reduce((acc, o) => add(acc, mul(centroid(o), polygonArea(o) / areaSum)), { x: 0, y: 0 });
+    // Büro, Hotel, Wohnheim (Skelett ohne Wohnungsteilung): die Kerne stehen als Treppenhaus-Körper im Modell – ein Kern an der Fassade
+    // hält die Kernseite im Staffelgeschoss bündig wie im Wohnungsbau (Nutzer 17.12.2026: „der Kern auch im Staffelgeschoss funktioniert“)
+    const skelCores = (bi: number): StaffelTeilung | undefined => {
+      const rects: V[][] = [];
+      let f0 = Number.POSITIVE_INFINITY;
+      for (const m of d.meshDatas ?? []) { const q = m.properties as { type?: string; blockIndex?: number; floorIndex?: number }; if (q.type === 'staircase' && q.blockIndex === bi) f0 = Math.min(f0, q.floorIndex ?? 0); }
+      for (const m of d.meshDatas ?? []) {
+        const q = m.properties as { type?: string; blockIndex?: number; floorIndex?: number };
+        if (q.type !== 'staircase' || q.blockIndex !== bi || (q.floorIndex ?? 0) !== f0) continue;
+        rects.push(...meshFootprints(m.mesh.positions));
+      }
+      return rects.length ? { cores: rects.map((rect) => ({ rect })) } : undefined;
+    };
     d.blocks.forEach((bl, bi) => {
       const heights = Array.from({ length: bl.numberOfFloors }, (_, f) => (f === 0 ? bl.firstFloorHeight : bl.floorHeight));
       const others = outlines.filter((_, j) => j !== bi);
       const party = (a: V, c: V) => others.some((o) => onBoundary(mul(add(a, c), 0.5), o));
+      const tB = staffelBaseTeilung(bl.teilung) ?? (bl.teilung ? undefined : skelCores(bi));
       const stOp = ops.find((o): o is Extract<StackOp, { type: 'staffel' }> => o.type === 'staffel');
-      const keepOp = stOp ? staffelKeepOp(stOp, outlines[bi], staffelBaseTeilung(bl.teilung), party) : null;
+      const keepOp = stOp ? staffelKeepOp(stOp, outlines[bi], tB, party) : null;
       // Knotenmodul „Kern im Keil“: bleibt auch ohne „Treppenhausseite bündig“ in voller Höhe – zurückgesetzt ist die Eckwohnung nicht planbar
-      const knot = !!(staffelBaseTeilung(bl.teilung) as StaffelTeilung | undefined)?.knot && ops.some((o) => o.type === 'staffel');
-      const keepCore = keepOp ? staffelKeptEdges(outlines[bi], staffelBaseTeilung(bl.teilung), keepOp, rot, party) : knot ? () => true : null;
+      const knot = !!(tB as StaffelTeilung | undefined)?.knot && ops.some((o) => o.type === 'staffel');
+      const keepCore = keepOp ? staffelKeptEdges(outlines[bi], tB, keepOp, rot, party) : knot ? () => true : null;
       const fixed = keepCore ? (a: V, c: V) => party(a, c) || keepCore(a, c) : party;
       // Umrisse mit Abschnittsbezug (aufgesetzte Volumen) nur in ihrem Abschnitt
       const opsBi = ops.filter((o) => o.type !== 'polygon' || o.block === undefined || o.block === bi);
       const r = floorOutlines(outlines[bi], heights.length, opsBi, rot, fixed, pivot);
       warnings.push(...r.warnings);
       // reiner Staffel-Stapel: veränderte Geschosse ∪ Kerne der Teilung (Treppe läuft durch, Dok. 118)
-      const cores = staffelOnly(ops) ? (staffelBaseTeilung(bl.teilung)?.cores ?? []).map((c) => c.rect) : [];
+      const cores = staffelOnly(ops) ? (tB?.cores ?? []).map((c) => c.rect) : [];
       if (cores.length) {
         const base = ensureCCW(outlines[bi]);
         r.polygons = r.polygons.map((p) => (samePoly(p, base) ? p : withCores(p, cores)));
@@ -629,4 +643,19 @@ export function roofVolumeOutline(drawn: readonly V[], roof: readonly V[]): V[] 
   } catch {
     return null;
   }
+}
+
+/** Grundflächen (Unterseite) der Quader eines Körpers (je 8 Eckpunkte, wie officeRooms.boxQuads) */
+function meshFootprints(positions: readonly number[]): V[][] {
+  const out: V[][] = [];
+  for (let i = 0; i + 24 <= positions.length; i += 24) {
+    const pts = Array.from({ length: 8 }, (_, k) => ({ x: positions[i + 3 * k]!, y: positions[i + 3 * k + 1]!, z: positions[i + 3 * k + 2]! }));
+    const z0 = Math.min(...pts.map((p) => p.z));
+    const bot = pts.filter((p) => p.z < z0 + 1e-3).map((p) => ({ x: p.x, y: p.y }));
+    if (bot.length !== 4) continue;
+    const c = centroid(bot);
+    bot.sort((a, b) => Math.atan2(a.y - c.y, a.x - c.x) - Math.atan2(b.y - c.y, b.x - c.x));
+    out.push(bot);
+  }
+  return out;
 }

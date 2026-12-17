@@ -476,7 +476,10 @@ export function withOfficeOpen<T>(fn: () => T): T {
   OFFICE_OPEN_FORCE = true;
   try { return fn(); } finally { OFFICE_OPEN_FORCE = prev; }
 }
-const officeZonesFp = (y0: number, y1: number, eb = 0) => officeZones(y0, y1, eb, OFFICE_OPEN, OFFICE_OPEN_FORCE);
+// Büro-Open-Space (Nutzer 17.12.2026): Kern in der Mittelzone wie beim Trapez-Bürohaus – ab 13,50 m lichter Tiefe 4 Achsen Mittelzone,
+// der Durchgangskern (5,35 m) liegt ganz innen, man geht auf beiden Seiten an ihm vorbei, und er bleibt im Staffelgeschoss innerhalb
+// der zurückgesetzten Fassade (vorher 3 m Mittelzone, der 6,7 m tiefe Kern stand an der Fassade)
+const officeZonesFp = (y0: number, y1: number, eb = 0) => officeZones(y0, y1, eb, OFFICE_OPEN, OFFICE_OPEN_FORCE || (OFFICE_OPEN && !OFFICE_OPEN_TRADE));
 
 function officeKnotLanes(strips: readonly Strip[], st: Strip, y0: number, y1: number, yIn: (st: Strip) => [number, number], eb = 0): { x0: number; x1: number; kind: OfficeZoneKind }[] | null {
   const k = strips.indexOf(st);
