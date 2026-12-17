@@ -2071,7 +2071,7 @@ const dict: Record<string, string> = {
   "no noise data – standard assumption": "keine Lärmdaten – Standardannahme (Straße laut, Hof ruhig)",
   "No notices yet.": "Noch keine Meldungen.",
   "No official land value service for this state.": "Für dieses Land gibt es keinen amtlichen Bodenrichtwertdienst.",
-  "No official land value service is connected for this state yet (available: Saxony, Berlin, North Rhine-Westphalia).": "Für dieses Land ist noch kein amtlicher Bodenrichtwertdienst angebunden (verfügbar: Sachsen, Berlin, Nordrhein-Westfalen).",
+  "No open land value service for this state. Values are available in the official portal:": "Für dieses Land gibt es keinen offenen Bodenrichtwertdienst. Die Werte stehen im amtlichen Portal:",
   "No other place in the apartment fits this room.": "Kein anderer Platz in der Wohnung passt für diesen Raum.",
   "No overall score until the exclusion reasons and open checks are cleared": "Keine Gesamtnote, bis Ausschlussgründe und offene Prüfungen geklärt sind",
   "No parking": "Keine Parkierung",

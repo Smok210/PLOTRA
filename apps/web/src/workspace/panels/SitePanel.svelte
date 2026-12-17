@@ -111,7 +111,7 @@
     <section class="sec" aria-labelledby="site-lv">
       <h3 id="site-lv" class="sec-title"><Icon name="receipt" size={14} />{t('Land value')}</h3>
       {#if lv?.unavailable}
-        <p class="muted">{t('No official land value service is connected for this state yet (available: Saxony, Berlin, North Rhine-Westphalia).')}</p>
+        <p class="muted">{t('No open land value service for this state. Values are available in the official portal:')}{#if lv.source.url}{' '}<a href={lv.source.url} target="_blank" rel="noopener noreferrer">{lv.source.name}</a>{/if}</p>
       {:else if lv?.current}
         <div class="big">
           <span class="big-val hk-num">{formatNumber(lv.current.value, 0)} €/m²</span>

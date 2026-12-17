@@ -24,7 +24,7 @@
  "Updating…": "Wird aktualisiert …",
  "Reload": "Neu laden",
  "Not reachable right now: {parts}. Reload later.": "Gerade nicht erreichbar: {parts}. Später neu laden.",
- "No official land value service is connected for this state yet (available: Saxony, Berlin, North Rhine-Westphalia).": "Für dieses Land ist noch kein amtlicher Bodenrichtwertdienst angebunden (verfügbar: Sachsen, Berlin, Nordrhein-Westfalen).",
+ "No open land value service for this state. Values are available in the official portal:": "Für dieses Land gibt es keinen offenen Bodenrichtwertdienst. Die Werte stehen im amtlichen Portal:",
  "Reference date {date}": "Stichtag {date}",
  "Type of use": "Art der Nutzung",
  "Development stage": "Entwicklungszustand",

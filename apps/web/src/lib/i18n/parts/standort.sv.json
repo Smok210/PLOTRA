@@ -24,7 +24,7 @@
  "Updating…": "Uppdateras…",
  "Reload": "Ladda om",
  "Not reachable right now: {parts}. Reload later.": "Inte nåbart just nu: {parts}. Ladda om senare.",
- "No official land value service is connected for this state yet (available: Saxony, Berlin, North Rhine-Westphalia).": "För denna delstat finns ännu ingen officiell tjänst för markriktvärden ansluten (tillgängligt: Sachsen, Berlin, Nordrhein-Westfalen).",
+ "No open land value service for this state. Values are available in the official portal:": "För denna delstat finns ingen öppen tjänst för riktvärden för mark. Värdena finns i den officiella portalen:",
  "Reference date {date}": "Referensdatum {date}",
  "Type of use": "Användningsslag",
  "Development stage": "Utvecklingsstadium",

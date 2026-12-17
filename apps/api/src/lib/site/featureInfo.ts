@@ -21,6 +21,8 @@ export interface FeatureInfoQuery {
   /** halbe Kantenlänge des Abfrageausschnitts (m) */
   halfM?: number;
   featureCount?: number;
+  /** FORMAT des eingebetteten GetMap-Teils; manche Dienste (LGLN Niedersachsen/Bremen) verlangen ihn */
+  mapFormat?: string;
 }
 
 export function featureInfoUrl(q: FeatureInfoQuery): string {
@@ -43,6 +45,7 @@ export function featureInfoUrl(q: FeatureInfoQuery): string {
     [v === '1.3.0' ? 'J' : 'Y']: '5',
     INFO_FORMAT: q.format,
     FEATURE_COUNT: String(q.featureCount ?? 5),
+    ...(q.mapFormat ? { FORMAT: q.mapFormat } : {}),
   });
   return `${q.base}${q.base.includes('?') ? '&' : '?'}${p.toString()}`;
 }

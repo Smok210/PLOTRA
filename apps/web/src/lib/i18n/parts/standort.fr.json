@@ -24,7 +24,7 @@
  "Updating…": "Mise à jour…",
  "Reload": "Recharger",
  "Not reachable right now: {parts}. Reload later.": "Actuellement inaccessible : {parts}. Rechargez plus tard.",
- "No official land value service is connected for this state yet (available: Saxony, Berlin, North Rhine-Westphalia).": "Aucun service officiel de valeurs foncières de référence n’est encore connecté pour ce Land (disponibles : Saxe, Berlin, Rhénanie-du-Nord-Westphalie).",
+ "No open land value service for this state. Values are available in the official portal:": "Aucun service ouvert de valeurs foncières de référence pour ce Land. Les valeurs figurent sur le portail officiel :",
  "Reference date {date}": "Date de référence {date}",
  "Type of use": "Type d’usage",
  "Development stage": "Stade d’aménagement",

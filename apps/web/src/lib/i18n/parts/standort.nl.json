@@ -24,7 +24,7 @@
  "Updating…": "Wordt bijgewerkt…",
  "Reload": "Opnieuw laden",
  "Not reachable right now: {parts}. Reload later.": "Nu niet bereikbaar: {parts}. Laad later opnieuw.",
- "No official land value service is connected for this state yet (available: Saxony, Berlin, North Rhine-Westphalia).": "Voor deze deelstaat is nog geen officiële dienst voor referentiegrondwaarden gekoppeld (beschikbaar: Saksen, Berlijn, Noordrijn-Westfalen).",
+ "No open land value service for this state. Values are available in the official portal:": "Voor deze deelstaat is er geen open dienst voor grondwaarden. De waarden staan in het officiële portaal:",
  "Reference date {date}": "Peildatum {date}",
  "Type of use": "Soort gebruik",
  "Development stage": "Ontwikkelingsfase",

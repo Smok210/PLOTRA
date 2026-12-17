@@ -2071,7 +2071,7 @@ const dict: Record<string, string> = {
   "no noise data – standard assumption": "inga bullerdata – standardantagande (gatan bullrig, gården tyst)",
   "No notices yet.": "Inga meddelanden än.",
   "No official land value service for this state.": "Ingen officiell tjänst för markriktvärden i denna delstat.",
-  "No official land value service is connected for this state yet (available: Saxony, Berlin, North Rhine-Westphalia).": "För denna delstat finns ännu ingen officiell tjänst för markriktvärden ansluten (tillgängligt: Sachsen, Berlin, Nordrhein-Westfalen).",
+  "No open land value service for this state. Values are available in the official portal:": "För denna delstat finns ingen öppen tjänst för riktvärden för mark. Värdena finns i den officiella portalen:",
   "No other place in the apartment fits this room.": "Ingen annan plats i lägenheten passar för det här rummet.",
   "No overall score until the exclusion reasons and open checks are cleared": "Inget totalbetyg förrän uteslutningsgrunder och öppna kontroller är utredda",
   "No parking": "Ingen parkering",
