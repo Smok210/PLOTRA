@@ -551,7 +551,8 @@ export function officeFloorLayout(zonesIn0: readonly OfficeZoneIn[], cores: read
     const zq = ccw([...q]);
     const push = (ring0: V[], kind: OfficeRoomKind, wp: number, win: boolean) => {
       let ring = ring0;
-      if (skewZone) {
+      // Flur bleibt, wie er ist (Vorraum-Keil am Eckkern: die Verlängerung an die Stirnen schnitt ihn ab)
+      if (skewZone && kind !== 'corridor') {
         const ext = ring0.map((p) => { const r = sub(p, f.a); const u = dot(r, f.ex), v = dot(r, f.n); return u < 0.05 ? at(f, -20, v) : u > f.L - 0.05 ? at(f, f.L + 20, v) : p; });
         const c = clipPolygon(ccw(ext), zq).map(rp);
         if (c.length >= 3 && Math.abs(area(c)) > 0.5) ring = c;

@@ -1024,6 +1024,12 @@ function lodgingBlockLayoutsRiegel(meshDatas: readonly LodgingMeshLike[], floor0
         const k = doors.findIndex((x) => x.kind === 'treppenhaus' && len(sub(x.at, p)) < 0.01);
         if (k >= 0) { const x = doors[k]!; const sh = sub(best.q, p); doors[k] = { ...x, at: rp(best.q), into: rp(add(x.into, sh)) }; }
       }
+      // Eckkern an zwei Fluren (Nutzer 17.12.2026, Kern in der Innenecke): eine Flurtür, hinter der Schacht oder Aufzug des Musters liegt,
+      // entfällt, solange der Kern eine andere Flurtür behält
+      const solid = fit.items.filter((x) => x.ring.length && (x.kind === 'wand' || x.kind === 'aufzug' || x.kind === 'schacht'));
+      const mine = doors.filter((x) => x.kind === 'treppenhaus' && c.some((q, k) => { const r = c[(k + 1) % 4]!, d = sub(r, q), L = len(d) || 1; const t = dot(sub(x.at, q), d) / (L * L); return t > -0.02 && t < 1.02 && Math.abs(cross(d, sub(x.at, q))) / L < 0.3; }));
+      const blocked = mine.filter((x) => { const v = sub(x.at, x.into), L = len(v) || 1; const inP = add(x.at, mul(v, 0.3 / L)); return solid.some((sx) => pointInRing(inP, sx.ring)); });
+      if (blocked.length && blocked.length < mine.length) for (const x of blocked) doors.splice(doors.indexOf(x), 1);
     }
     const nb = [...blocks.filter((bj) => bj !== bi).flatMap((bj) => [...mods.filter((m) => m.block === bj).map((m) => ({ quad: m.quad, draw: bi < bj })), ...(corr.get(bj) ?? []).map((q) => ({ quad: q, draw: bi < bj })), ]), ...adj];
     // Fuge zum Flur des nächsten Abschnitts: dort steht die Wand dieses Abschnitts (draw) – sie bekommt eine Rauchschutztür über die Flurbreite

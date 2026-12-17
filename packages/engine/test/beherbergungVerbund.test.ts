@@ -2,7 +2,7 @@
  * Hotel/Wohnheim im Winkel (Nutzer 15.12.2026): beide Flügel sind ein Gebäude – der Mittelflur läuft durch, jeder Kern öffnet
  * auf einen Flur, jedes Zimmer ist erreichbar. Stumpfe Ecke (≈ 114°): seit 17.12.2026 keine Gebäudefuge auf der Gehrung mehr
  * („Innenwände niemals als Winkelhalbierende in die Ecke“) – ein Haus, der Flur läuft bis an die Fassade durch (officeStructure);
- * rechter Winkel aus dem Raumprogramm: Stoß mit Querflur durch das Zimmerband des durchlaufenden Flügels.
+ * rechter Winkel aus dem Raumprogramm: ein Haus, Treppenkern in der Innenecke (17.12.2026).
  */
 import { describe, expect, it } from 'vitest';
 import polygonClipping from 'polygon-clipping';
@@ -82,9 +82,18 @@ describe('Hotel im Winkel: Flügel verbunden', () => {
     // seit 17.12.2026 ein Haus: der Flur läuft an der Ecke bis an die Fassade durch, keine Fuge an der Ecke
     expect(bs.length).toBe(1);
     checkOne(bs[0]!, 1);
-    // innere Ecke: Nebenräume ohne Fenster (Lager, Wäsche, Technik), keiner über 35 m²
+    // innere Ecke (Nutzer 17.12.2026): dort steht der Treppenkern – ein Kern berührt beide Flure der Ecke
+    const cores = (bs[0]!.detailing.meshDatas as unknown as { properties: { type: string }; mesh: { positions: number[] } }[]).filter((m) => m.properties.type === 'staircase');
+    const corrs = [...lodgingBlockLayouts(bs[0]!.detailing.meshDatas, 1).values()].flatMap((L) => L.rooms).filter((r) => r.kind === 'corridor');
+    const atCorner = cores.some((m) => {
+      const ps = m.mesh.positions, q: V[] = [];
+      for (let i = 0; i < ps.length / 2; i += 3) q.push({ x: ps[i]!, y: ps[i + 1]! });
+      const touch = corrs.filter((c) => q.some((p) => ringDist(p, c.ring) < 0.3));
+      return touch.length >= 2;
+    });
+    expect(atCorner, 'Kern in der Innenecke').toBe(true);
+    // Nebenräume ohne Fenster (Lager, Wäsche, Technik): keiner über 35 m²
     const dark = bs.flatMap((b) => [...lodgingBlockLayouts(b.detailing.meshDatas, 1).values()].flatMap((L) => L.rooms)).filter((r) => /^(Lager|Wäsche|Technik)$/.test(r.name ?? ''));
-    expect(dark.length).toBeGreaterThanOrEqual(2);
     for (const r of dark) {
       expect(r.window).toBe(false);
       expect(r.area).toBeLessThanOrEqual(35);

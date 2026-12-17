@@ -98,6 +98,34 @@ export interface StructureInput {
   /** Flur läuft an Knicks ab dieser Drehung (Grad) gerade durch bis an die Fassade (nur Zweibund: ein Flurband). Nutzer 17.12.2026:
    * keine riesigen Eckeinheiten, Flur belichtet und belüftet, jeder Raum erschlossen; keine Innenwand auf der Winkelhalbierenden */
   throughMinDeg?: number;
+  /** Treppenkern in der Innenecke ab dieser Drehung (Grad, nur an durchlaufenden Knicks). Nutzer 17.12.2026: Kern in die dunkle Innenecke,
+   * Fassade frei für Räume mit Tageslicht; ein Rechteck (Kernbreite = bay, Tiefe = inneres Band), am Schenkel vor dem Knick ausgerichtet,
+   * reicht bis an den Flur des zweiten Schenkels – kleinere Winkel: der Kern belegt etwas Innenfassade, größere: Restkeil wird Nebenraum */
+  cornerCoreMinDeg?: number;
+}
+
+/** Dreieck als Viereck (Mittelpunkt der längsten Kante): die Leser der Raumprismen (boxQuads) erwarten vier Ecken */
+function quad4(r: V[]): V[] {
+  if (r.length !== 3) return r;
+  let k = 0, best = -1;
+  for (let i = 0; i < 3; i++) { const d = Math.hypot(r[(i + 1) % 3]!.x - r[i]!.x, r[(i + 1) % 3]!.y - r[i]!.y); if (d > best) { best = d; k = i; } }
+  const a = r[k]!, b = r[(k + 1) % 3]!;
+  return [...r.slice(0, k + 1), { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, ...r.slice(k + 1)];
+}
+
+/** Vieleck an der Halbebene a·x + b·y ≤ c abschneiden (Sutherland–Hodgman) */
+function clipHalf(r: readonly V[], a: number, b: number, c: number): V[] {
+  const out: V[] = [];
+  for (let i = 0; i < r.length; i++) {
+    const p = r[i]!, q = r[(i + 1) % r.length]!;
+    const fp = a * p.x + b * p.y - c, fq = a * q.x + b * q.y - c;
+    if (fp <= 1e-9) out.push(p);
+    if ((fp < -1e-9 && fq > 1e-9) || (fp > 1e-9 && fq < -1e-9)) {
+      const u = fp / (fp - fq);
+      out.push({ x: p.x + (q.x - p.x) * u, y: p.y + (q.y - p.y) * u });
+    }
+  }
+  return out.filter((p, i) => Math.hypot(p.x - out[(i + 1) % out.length]!.x, p.y - out[(i + 1) % out.length]!.y) > 1e-4);
 }
 
 const sub = (a: V, b: V): V => ({ x: a.x - b.x, y: a.y - b.y });
@@ -149,6 +177,19 @@ export function officeStructure(inp: StructureInput): OfficeStructure | null {
   // Lage längs Schenkel j−1, an der seine Linie y = a die Linie y' = b von Schenkel j schneidet (bzw. längs Schenkel j)
   const XI = (j: number, a: number, b: number) => segs[j - 1]!.L + (a * Math.cos(phi[j]!) - b) / Math.sin(phi[j]!);
   const XJ = (j: number, b: number, a: number) => (a - b * Math.cos(phi[j]!)) / Math.sin(phi[j]!);
+  // Eckkern am Knick j (Lage längs Schenkel j−1): rechte Kante am Flur des Schenkels j, Breite bay
+  const cc: ({ xl: number; xr: number; vx: number; y0: number; y1: number } | null)[] = phi.map((f, j) => {
+    if (!thr[j] || inp.cornerCoreMinDeg === undefined || Math.abs(f) < (inp.cornerCoreMinDeg * Math.PI) / 180 - 1e-9) return null;
+    const yin = (sgn(j) * w) / 2, yc = yci(j);
+    const xr = Math.min(XI(j, yc, yc), XI(j, yin, yc));
+    const vx = XI(j, yin, yin);
+    let xl = xr - inp.bay;
+    // schmaler Streifen zwischen einspringender Ecke und Kern: Kern bis an die Ecke verbreitern
+    if (xl > vx && xl - vx < 2) xl = vx;
+    // der Schenkel davor braucht noch einen geraden Teil
+    if (xl < 4) return null;
+    return { xl, xr, vx, y0: Math.min(yc, yin), y1: Math.max(yc, yin) };
+  });
   // Schenkel i: Anfang bei x = y·k_i (Knick) bzw. 0 (Giebel/Fuge), Ende bei x = L − y·k_{i+1}
   const xs = (i: number, y: number): number => y * k[i]!;
   const xe = (i: number, y: number): number => segs[i]!.L - y * k[i + 1]!;
@@ -158,7 +199,9 @@ export function officeStructure(inp: StructureInput): OfficeStructure | null {
     if (!b || !thr[j]) return xe(i, y);
     const s = sgn(j), pt = part(j, b);
     const target = pt === 2 ? (s * w) / 2 : pt === 1 ? yci(j) : (-s * w) / 2 + (inset ? s * inp.outerWall : 0);
-    return XI(j, y, target);
+    // Eckkern: das innere Band endet an seiner linken Kante, wo er über die Fassadenflucht des zweiten Schenkels hinausreicht
+    // und sonst rechtwinklig an der einspringenden Ecke (nicht schräg auf der Fassadenflucht des zweiten Schenkels)
+    return pt === 2 && cc[j] ? Math.min(cc[j]!.xl, Math.max(cc[j]!.vx, XI(j, y, target))) : XI(j, y, target);
   };
   const startX = (i: number, y: number, b: StructureBand | null): number => {
     if (!b || !thr[i]) return xs(i, y);
@@ -185,7 +228,23 @@ export function officeStructure(inp: StructureInput): OfficeStructure | null {
   const t = inp.outerWall;
   const a0 = inp.startGable ? t : 0, b0 = S - (inp.endGable ? t : 0);
   const n = Math.max(1, Math.ceil((b0 - a0) / (2 * inp.reach) - 1e-9));
-  const want = Array.from({ length: n }, (_, j) => a0 + ((j + 0.5) * (b0 - a0)) / n);
+  // Eckkerne stehen fest; weitere Kerne nur, wo der Rettungsweg sie verlangt (freie Enden ≤ reach, Abstand ≤ 2·reach)
+  const fixedS = cc.flatMap((c, j) => (c ? [off[j - 1]! + (c.xl + c.xr) / 2] : [])).sort((p, q) => p - q);
+  const R2 = 2 * inp.reach;
+  const want = !fixedS.length
+    ? Array.from({ length: n }, (_, j) => a0 + ((j + 0.5) * (b0 - a0)) / n)
+    : (() => {
+        const out: number[] = [];
+        const g0 = fixedS[0]! - a0, nA = Math.max(0, Math.ceil(g0 / R2 - 0.5 - 1e-9));
+        for (let q = 1; q <= nA; q++) out.push(fixedS[0]! - (q * g0) / (nA + 0.5));
+        for (let r = 1; r < fixedS.length; r++) {
+          const g = fixedS[r]! - fixedS[r - 1]!, nn = Math.max(0, Math.ceil(g / R2 - 1e-9) - 1);
+          for (let q = 1; q <= nn; q++) out.push(fixedS[r - 1]! + (q * g) / (nn + 1));
+        }
+        const g1 = b0 - fixedS[fixedS.length - 1]!, nE = Math.max(0, Math.ceil(g1 / R2 - 0.5 - 1e-9));
+        for (let q = 1; q <= nE; q++) out.push(fixedS[fixedS.length - 1]! + (q * g1) / (nE + 0.5));
+        return out;
+      })();
   // Kernlage quer: Mittelzone (breit genug), sonst Bucht in der Arbeitszone der Innenseite (Drehsinn der Knicke)
   const mid = inp.bands.find((b) => b.kind === 'Middle' && b.y1 - b.y0 >= inp.midCoreMin - 1e-6);
   const turnSum = k.reduce((acc, t) => acc + Math.sign(t), 0);
@@ -202,8 +261,10 @@ export function officeStructure(inp: StructureInput): OfficeStructure | null {
     // Schenkel mit Platz für ein Kernfeld, am nächsten an s
     let best: { seg: number; x: number; d: number } | null = null;
     for (let i = 0; i < m; i++) {
-      const lo = rect[i]!.lo + (i === 0 && inp.startGable ? t : 0) + B / 2;
-      const hi = rect[i]!.hi - (i === m - 1 && inp.endGable ? t : 0) - B / 2;
+      // Knick ohne Eckkern (unter 45°): Kern mindestens 4 m (ein Zimmer) vom Knick weg – sonst bleibt zwischen Kern und Gehrung ein Keil
+      const kgap = (j: number) => (j > 0 && j < m && !cc[j] ? 4 : 0);
+      const lo = rect[i]!.lo + (i === 0 && inp.startGable ? t : 0) + kgap(i) + B / 2;
+      const hi = rect[i]!.hi - (i === m - 1 && inp.endGable ? t : 0) - kgap(i + 1) - B / 2;
       if (hi < lo - 1e-6) continue;
       // auf das Konstruktionsraster ab dem geraden Teil
       const base = rect[i]!.lo + (i === 0 && inp.startGable ? t : 0);
@@ -215,7 +276,10 @@ export function officeStructure(inp: StructureInput): OfficeStructure | null {
     }
     if (best) cores.push({ seg: best.seg, x0: best.x - B / 2, x1: best.x + B / 2 });
   }
-  const coreIv = cores.map((c) => [off[c.seg]! + c.x0, off[c.seg]! + c.x1] as const);
+  const coreIv = [
+    ...cores.map((c) => [off[c.seg]! + c.x0, off[c.seg]! + c.x1] as const),
+    ...cc.flatMap((c, j) => (c ? [[off[j - 1]! + c.xl, off[j - 1]! + c.xr] as const] : [])),
+  ];
 
   // --- Mieteinheiten je Schenkel auf dem geraden Teil (Grenzen nie in der Gehrung)
   const depth = w - 2 * t;
@@ -322,11 +386,24 @@ export function officeStructure(inp: StructureInput): OfficeStructure | null {
     const I = (a: number, b: number) => P(i, XI(j, a, b), a);
     const ring = [I(yc, yin), I(yin, yin), I(yin, yc), I(yc, yc)];
     if (ringArea(ring) < 0.5) continue;
+    // Rechteck-Schnitte rechtwinklig zum Schenkel i (Lage längs x in Schenkel i)
+    const e = segs[i]!.e, ex = (x: number) => e.x * segs[i]!.o.x + e.y * segs[i]!.o.y + x;
+    const c = cc[j];
+    if (c) {
+      // Eckkern im Feld; was links und rechts übrig bleibt (Keil), wird Nebenraum (Vorraum, Schacht, Lager)
+      const left = clipHalf(clipHalf(ring, e.x, e.y, ex(c.xl)), -e.x, -e.y, -ex(c.vx));
+      const right = clipHalf(ring, -e.x, -e.y, -ex(c.xr));
+      if (left.length >= 3 && ringArea(left) > 0.3) kites.push({ quad: quad4(left), kind: 'Middle', seg: i, j, area: ringArea(left) });
+      // Keil zwischen Kern und dem Flur des zweiten Schenkels: bis 25 m² Vorraum vor dem Kern (Teil des Flurs), größer ein Nebenraum
+      if (right.length >= 3 && ringArea(right) > 0.3) kites.push({ quad: quad4(right), kind: ringArea(right) <= 25 ? 'Corridor' : 'Middle', seg: i, j, area: ringArea(right) });
+      continue;
+    }
     // innere Ecke: Nebenraum ohne Fassade (berührt die Fassade nur in der einspringenden Ecke). Über 30 m² zwei Räume (Nutzer 17.12.2026:
     // große Räume an Ecken nur für Gemeinschaftsräume) – Wand parallel zum zweiten Schenkel, beide Hälften am durchlaufenden Flur
     if (ringArea(ring) > 30) {
-      const mid = (yc + yin) / 2;
-      for (const q of [[I(yc, yin), I(yin, yin), I(yin, mid), I(yc, mid)], [I(yc, mid), I(yin, mid), I(yin, yc), I(yc, yc)]]) kites.push({ quad: q, kind: 'Middle', seg: i, j, area: ringArea(q) });
+      // Trennwand rechtwinklig zum Schenkel (nicht parallel zum zweiten Schenkel: schräg zur Flurwand)
+      const xsR = ring.map((p) => p.x * e.x + p.y * e.y), xm = (Math.min(...xsR) + Math.max(...xsR)) / 2;
+      for (const q of [clipHalf(ring, e.x, e.y, xm), clipHalf(ring, -e.x, -e.y, -xm)]) if (q.length >= 3 && ringArea(q) > 0.3) kites.push({ quad: q, kind: 'Middle', seg: i, j, area: ringArea(q) });
     } else kites.push({ quad: ring, kind: 'Middle', seg: i, j, area: ringArea(ring) });
   }
   // schmale Reststücke am Eckfeld (z. B. Dreieck zwischen Kern und schräger Bandgrenze, < 2,5 m gerader Teil) gehören zum Eckfeld –
@@ -389,6 +466,9 @@ export function officeStructure(inp: StructureInput): OfficeStructure | null {
     const y1 = mid ? cy1 : side > 0 ? w / 2 : cy1;
     coreQuads.push({ quad: quad(c.seg, c.x0, c.x1, y0, y1), seg: c.seg, s0: off[c.seg]! + c.x0, s1: off[c.seg]! + c.x1 });
   }
+  cc.forEach((c, j) => {
+    if (c) coreQuads.push({ quad: quad(j - 1, c.xl, c.xr, c.y0, c.y1), seg: j - 1, s0: off[j - 1]! + c.xl, s1: off[j - 1]! + c.xr });
+  });
 
   // --- Stützen: Reihen an den Fassaden und den Grenzen der Arbeitszonen, Achsen im Konstruktionsraster; auf der Winkelhalbierenden je
   // Reihe eine Stütze (Gehrung)
@@ -400,7 +480,7 @@ export function officeStructure(inp: StructureInput): OfficeStructure | null {
     else if (lo.kind !== 'Work' && hi.kind === 'Work') rows.push(hi.y0 + h);
   }
   const columns: V[][] = [];
-  const inCore = (i: number, x: number, y: number) => cores.some((c) => c.seg === i && x > c.x0 - 0.2 && x < c.x1 + 0.2 && y > Math.min(cy0, side > 0 ? cy0 : -w / 2) - 0.2 && y < Math.max(cy1, side > 0 ? w / 2 : cy1) + 0.2);
+  const inCore = (i: number, x: number, y: number) => !!cc[i + 1] && x > cc[i + 1]!.xl - 0.2 && y > cc[i + 1]!.y0 - 0.2 && y < cc[i + 1]!.y1 + 0.2 || cores.some((c) => c.seg === i && x > c.x0 - 0.2 && x < c.x1 + 0.2 && y > Math.min(cy0, side > 0 ? cy0 : -w / 2) - 0.2 && y < Math.max(cy1, side > 0 ? w / 2 : cy1) + 0.2);
   const col = (i: number, x: number, y: number) => {
     const c = P(i, x, y), e = segs[i]!.e, nn = segs[i]!.n;
     columns.push([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => ({ x: c.x + (e.x * a! + nn.x * b!) * h, y: c.y + (e.y * a! + nn.y * b!) * h })));

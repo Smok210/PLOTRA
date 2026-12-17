@@ -4410,9 +4410,11 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
       units: (l, d) => officeUnits(l, d, ospec0),
       midCoreMin: 3 * OFFICE_AXIS,
       midCoreDepth: Math.max(CORE_THROUGH_MIN, 4 * OFFICE_AXIS),
-      kiteMin: 2 * OFFICE_AXIS,
+      kiteMin: 0.5,
       // Flur an großen Knicks durchlaufend bis zur Fassade (Nutzer 17.12.2026), keine Wand auf der Winkelhalbierenden
-      throughMinDeg: 50,
+      throughMinDeg: 45,
+      // Treppenkern in der dunklen Innenecke ab 45° (Nutzer 17.12.2026), Fassade frei für Räume mit Tageslicht
+      cornerCoreMinDeg: 45,
     });
     if (S?.cores.length) restructureOffice(S, oz.form, meshDatas, lineDatas, { base, floors, zOff, H, input, cfg });
   }
@@ -4448,7 +4450,8 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
           midCoreMin: Infinity,
           midCoreDepth: 0,
           kiteMin: 1,
-          throughMinDeg: 50,
+          throughMinDeg: 45,
+          cornerCoreMinDeg: 45,
         });
         if (S?.cores.length) restructureLodging(S, spec, meshDatas, lineDatas, { base, floors, zOff, H, input, cfg, w, t });
       }
