@@ -1,26 +1,61 @@
-// Grundrisse im Bericht (Nutzer 17.12.2026): mehrere Geschosse wählbar, Darstellungstiefe (alle schematisch auf einem Blatt,
-// je Blatt ein Grundriss, je Blatt möbliert) und Farben (ohne, nach Wohnungsgröße, nach Raumart); die Legende folgt den Farben.
+// Grundrisse im Bericht (Nutzer 17.12.2026): mehrere Geschosse wählbar, je Grundriss Detaillierung (schematisch, detailliert,
+// möbliert) und Farben (ohne, nach Wohnungsgröße, nach Raumart), getrennt davon die Zahl der Grundrisse je Blatt; die Legende folgt den Farben.
 // Reine Hilfen ohne Svelte-Zustand; die Pläne selbst sammelt ReportSheets.svelte.
 import { ZI_TO_UNIT, type FpVariant } from './floorPlanDto';
 import { ROOM_LEGEND } from './roomColors';
 
-export type PlanDepth = 'schematic' | 'plan' | 'furnished';
+export type PlanDetail = 'schematic' | 'detailed' | 'furnished';
 export type PlanColors = 'none' | 'units' | 'rooms';
-export interface ReportPlanSettings {
-  depth: PlanDepth;
+/** Grundrisse je Blatt (Layout, getrennt von der Detaillierung; Nutzer 17.12.2026) */
+export type PlansPerSheet = 1 | 2 | 4 | 9;
+export const PER_SHEET: PlansPerSheet[] = [1, 2, 4, 9];
+export interface PlanLook {
+  detail: PlanDetail;
   colors: PlanColors;
-  /** gewählte Grundrisse (Schlüssel der Einträge); null = Vorgabe (Schema: alle, sonst der im Schritt „Grundrisse“ gewählte) */
-  picks: string[] | null;
 }
-export const PLAN_SETTINGS_DEFAULT: ReportPlanSettings = { depth: 'plan', colors: 'units', picks: null };
+export interface ReportPlanSettings {
+  perSheet: PlansPerSheet;
+  /** gewählte Grundrisse (Schlüssel der Einträge); null = Vorgabe (ein Blatt je Plan: der im Schritt „Grundrisse“ gewählte, sonst alle) */
+  picks: string[] | null;
+  /** Detaillierung und Farben je Grundriss (Nutzer 17.12.2026: „Wohnungsgröße trifft auf das EG nicht zu“) */
+  looks: Record<string, PlanLook>;
+}
+export const PLAN_SETTINGS_DEFAULT: ReportPlanSettings = { perSheet: 1, picks: null, looks: {} };
+
+const DETAILS: PlanDetail[] = ['schematic', 'detailed', 'furnished'];
+const COLORS: PlanColors[] = ['none', 'units', 'rooms'];
 
 export function planSettingsOf(v: unknown): ReportPlanSettings {
-  const o = (v && typeof v === 'object' ? v : {}) as Partial<ReportPlanSettings>;
-  return {
-    depth: o.depth === 'schematic' || o.depth === 'furnished' || o.depth === 'plan' ? o.depth : PLAN_SETTINGS_DEFAULT.depth,
-    colors: o.colors === 'none' || o.colors === 'rooms' || o.colors === 'units' ? o.colors : PLAN_SETTINGS_DEFAULT.colors,
-    picks: Array.isArray(o.picks) ? o.picks.filter((x): x is string => typeof x === 'string') : null
-  };
+  const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  const looks: Record<string, PlanLook> = {};
+  if (o.looks && typeof o.looks === 'object')
+    for (const [k, x] of Object.entries(o.looks as Record<string, Partial<PlanLook>>))
+      if (x && DETAILS.includes(x.detail as PlanDetail) && COLORS.includes(x.colors as PlanColors)) looks[k] = { detail: x.detail!, colors: x.colors! };
+  // alter Stand (eine Tiefe für alle): Schema hieß „alle auf einem Blatt“
+  const perSheet = PER_SHEET.includes(o.perSheet as PlansPerSheet) ? (o.perSheet as PlansPerSheet) : o.depth === 'schematic' ? 9 : 1;
+  return { perSheet, picks: Array.isArray(o.picks) ? o.picks.filter((x): x is string => typeof x === 'string') : null, looks };
+}
+
+/**
+ * Vorgabe je Geschoss: Obergeschosse nach Wohnungsgröße, EG nach Raumart (Gewerbe, Allgemeinflächen haben keine Wohnungsgröße),
+ * UG ohne Farben; auf Blättern mit mehreren Plänen schematisch
+ */
+export function defaultLook(floor: number, perSheet: PlansPerSheet): PlanLook {
+  return { detail: perSheet > 2 ? 'schematic' : 'detailed', colors: floor < 0 ? 'none' : floor === 0 ? 'rooms' : 'units' };
+}
+
+/** Beschriftung zur Detaillierung: Schema ohne, möbliert je Raum, sonst je Wohnung (nach Raumart je Raum) */
+export function labelsOf(l: PlanLook): 'none' | 'rooms' | 'units' {
+  if (l.detail === 'schematic') return 'none';
+  if (l.detail === 'furnished' || l.colors !== 'units') return 'rooms';
+  return 'units';
+}
+
+/** Gewählte Pläne in Blätter aufteilen */
+export function chunk<T>(list: readonly T[], n: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n));
+  return out;
 }
 
 /** Geschosse mit gleichem Grundriss (gleiche Signatur) hintereinander zu einem Eintrag „1.–4. OG“ zusammenfassen */
@@ -74,12 +109,16 @@ export function planLegend(items: readonly Item[], colors: PlanColors, unitColor
   return ROOM_LEGEND.filter((g) => g.codes.some((c) => seen.has(c))).map((g) => ({ label: g.label, fill: g.fill }));
 }
 
-/** Spalten des Schema-Blatts je Zahl der Grundrisse (Blatt quer) */
-export function schematicCols(n: number): number {
+/** gemeinsame Legende eines Blatts mit mehreren Plänen (je Plan eigener Farbmodus), ohne doppelte Einträge */
+export function sheetLegend(list: readonly { items: readonly Item[]; colors: PlanColors }[], unitColor: (type: string) => string, order: readonly string[]): LegendEntry[] {
+  const out = new Map<string, LegendEntry>();
+  for (const e of list) for (const l of planLegend(e.items, e.colors, unitColor, order)) out.set(l.label, l);
+  return [...out.values()];
+}
+
+/** Spalten eines Blatts mit n Grundrissen (Blatt quer) */
+export function sheetCols(n: number): number {
   if (n <= 1) return 1;
   if (n <= 4) return 2;
-  if (n <= 9) return 3;
-  return 4;
+  return 3;
 }
-/** höchstens so viele Grundrisse auf dem Schema-Blatt */
-export const SCHEMATIC_MAX = 12;

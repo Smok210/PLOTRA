@@ -1,6 +1,6 @@
 // Grundrisse im Bericht (Nutzer 17.12.2026): Geschosse zusammenfassen, Wohnungen zählen, Legende je Farbmodus.
 import { describe, expect, it } from 'vitest';
-import { groupFloors, planLegend, planSettingsOf, schematicCols, unitSummary } from './reportPlans';
+import { chunk, defaultLook, groupFloors, labelsOf, planLegend, planSettingsOf, sheetCols, sheetLegend, unitSummary } from './reportPlans';
 import type { FpVariant } from './floorPlanDto';
 
 const room = (type: string) => ({ type, label: type, areaM2: 10, polygon: [] });
@@ -30,8 +30,27 @@ describe('Grundrisse im Bericht', () => {
     expect(planLegend(items, 'rooms', () => '', order).map((l) => l.label)).toEqual(['Living / dining', 'Kitchen', 'Bedroom', 'Bath / WC', 'Hall / corridor', 'Balcony / loggia']);
     expect(planLegend(items, 'none', () => '', order)).toEqual([]);
   });
-  it('Einstellungen robust lesen, Spalten des Schemas', () => {
-    expect(planSettingsOf({ depth: 'x', colors: 'rooms', picks: ['a', 3] })).toEqual({ depth: 'plan', colors: 'rooms', picks: ['a'] });
-    expect([1, 2, 4, 5, 9, 12].map(schematicCols)).toEqual([1, 2, 2, 3, 3, 4]);
+  it('Einstellungen robust lesen, alter Stand „Schema“ wird mehrere je Blatt', () => {
+    expect(planSettingsOf({ perSheet: 4, picks: ['a', 3], looks: { a: { detail: 'furnished', colors: 'rooms' }, b: { detail: 'x', colors: 'units' } } })).toEqual({ perSheet: 4, picks: ['a'], looks: { a: { detail: 'furnished', colors: 'rooms' } } });
+    expect(planSettingsOf({ depth: 'schematic' }).perSheet).toBe(9);
+    expect(planSettingsOf(null)).toEqual({ perSheet: 1, picks: null, looks: {} });
+  });
+  it('Vorgaben je Geschoss: EG nach Raumart, UG ohne Farben, OG nach Wohnungsgröße', () => {
+    expect(defaultLook(0, 1)).toEqual({ detail: 'detailed', colors: 'rooms' });
+    expect(defaultLook(-1, 1).colors).toBe('none');
+    expect(defaultLook(2, 1).colors).toBe('units');
+    expect(defaultLook(2, 4).detail).toBe('schematic');
+    expect(labelsOf({ detail: 'schematic', colors: 'units' })).toBe('none');
+    expect(labelsOf({ detail: 'detailed', colors: 'units' })).toBe('units');
+    expect(labelsOf({ detail: 'detailed', colors: 'none' })).toBe('rooms');
+    expect(labelsOf({ detail: 'furnished', colors: 'units' })).toBe('rooms');
+  });
+  it('Layout: Blätter und Spalten', () => {
+    expect(chunk([1, 2, 3, 4, 5], 2)).toEqual([[1, 2], [3, 4], [5]]);
+    expect([1, 2, 4, 5, 9].map(sheetCols)).toEqual([1, 2, 2, 3, 3]);
+  });
+  it('gemeinsame Legende eines Blatts ohne Doppelte', () => {
+    const l = sheetLegend([{ items, colors: 'units' }, { items, colors: 'units' }, { items, colors: 'rooms' }], () => '#000', order).map((x) => x.label);
+    expect(l).toEqual(['1-bed', '3-bed', 'Living / dining', 'Kitchen', 'Bedroom', 'Bath / WC', 'Hall / corridor', 'Balcony / loggia']);
   });
 });

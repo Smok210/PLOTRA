@@ -54,3 +54,60 @@ describe('Fugen zwischen Abschnitten', () => {
     expect(u).toHaveLength(2);
   });
 });
+
+describe('Straßen im Lageplan (Nutzer 17.12.2026)', () => {
+  it('Straßenkanten mit Begrenzungslinie, Fläche und je Straße einem Namen', () => {
+    const m = sitePlanModel(fx.objects as never);
+    expect(m.streets?.length).toBe(6);
+    // nach außen gerichtet: die Achse liegt außerhalb des Baufelds
+    const svg = sitePlanSVG(m, { aspect: 800 / 716 });
+    if (process.env.SITEPLAN_STREETS) writeFileSync(process.env.SITEPLAN_STREETS, sitePlanSVG(m, { aspect: 800 / 716, standalone: true }));
+    const names = [...svg.matchAll(/<textPath[^>]*>([^<]+)</g)].map((x) => x[1]);
+    expect(new Set(names)).toEqual(new Set(['Hedwigstraße', 'Uferstraße', 'Leipziger Str.']));
+    expect(names.length).toBe(3);
+    expect(sitePlanSVG(m, { streets: false })).not.toContain('street-names');
+  });
+  it('Straßenachsen wie Mapbox: Rand und Fahrbahn, Name auf der Achse', () => {
+    const m0 = sitePlanModel(fx.objects as never);
+    // Achsen aus den Straßenkanten, 60 m verlängert (Ersatz für die Mapbox-Kacheln)
+    const roads = m0.streets!.map((st) => {
+      const L = Math.hypot(st.b.x - st.a.x, st.b.y - st.a.y);
+      const t = { x: (st.b.x - st.a.x) / L, y: (st.b.y - st.a.y) / L };
+      const c = (p: { x: number; y: number }, k: number) => ({ x: p.x + st.n.x * st.half + t.x * k, y: p.y + st.n.y * st.half + t.y * k });
+      return { line: [c(st.a, -60), c(st.b, 60)], cls: st.half > 10 ? 'secondary' : 'street', ...(st.name ? { name: st.name } : {}) };
+    });
+    const m = sitePlanModel(fx.objects as never, { roads });
+    const svg = sitePlanSVG(m, { aspect: 800 / 716 });
+    if (process.env.SITEPLAN_STREETS) writeFileSync(process.env.SITEPLAN_STREETS, sitePlanSVG(m, { aspect: 800 / 716, standalone: true }));
+    expect(svg).toContain('id="roads"');
+    expect(svg).not.toContain('id="streets"');
+    expect([...svg.matchAll(/<textPath[^>]*>([^<]+)</g)].map((x) => x[1]).sort()).toEqual(['Hedwigstraße', 'Leipziger Str.', 'Uferstraße']);
+  });
+});
+
+describe('Lageplan mit Umgebung (Nutzer 17.12.2026)', () => {
+  it('Flurstücke, Verkehrsflächen, Bestand und Bestandsbäume', () => {
+    const m0 = sitePlanModel(fx.objects as never);
+    // Ersatz für Kataster und Umgebung: je Straßenkante eine Verkehrsfläche, dahinter Bestandsblöcke und Bäume am Rand
+    const parcels: { polygons: { x: number; y: number }[][][]; label: string; road: boolean }[] = [];
+    const context: { id: string; polygon: { x: number; y: number }[]; height: number }[] = [];
+    const trees: { position: { x: number; y: number }; crownDiameter: number }[] = [];
+    m0.streets!.forEach((st, i) => {
+      const L = Math.hypot(st.b.x - st.a.x, st.b.y - st.a.y);
+      const t = { x: (st.b.x - st.a.x) / L, y: (st.b.y - st.a.y) / L };
+      const P = (p: { x: number; y: number }, k: number, w: number) => ({ x: p.x + t.x * k + st.n.x * w, y: p.y + t.y * k + st.n.y * w });
+      const W = st.half * 2;
+      parcels.push({ polygons: [[[P(st.a, -30, 0), P(st.b, 30, 0), P(st.b, 30, W), P(st.a, -30, W)]]], label: `90${i}`, road: true });
+      parcels.push({ polygons: [[[P(st.a, 0, W), P(st.b, 0, W), P(st.b, 0, W + 30), P(st.a, 0, W + 30)]]], label: `84${i}/${i + 1}`, road: false });
+      context.push({ id: `c${i}`, polygon: [P(st.a, 4, W + 3), P(st.b, -4, W + 3), P(st.b, -4, W + 15), P(st.a, 4, W + 15)], height: 15 });
+      for (let k = 6; k < L; k += 11) trees.push({ position: P(st.a, k, W - 2.2), crownDiameter: 7 });
+    });
+    const m = sitePlanModel(fx.objects as never, { parcels, context: context as never, trees });
+    const svg = sitePlanSVG(m, { aspect: 800 / 716 });
+    if (process.env.SITEPLAN_ENV) writeFileSync(process.env.SITEPLAN_ENV, sitePlanSVG(m, { aspect: 800 / 716, standalone: true }));
+    expect(svg).toContain('id="road-parcels"');
+    expect(svg).toContain('id="parcels"');
+    expect(svg).toContain('id="context-trees"');
+    expect(svg).toMatch(/<text[^>]*>84\d\/\d<\/text>/);
+  });
+});

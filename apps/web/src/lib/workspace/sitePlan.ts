@@ -50,6 +50,59 @@ export interface SitePlanModel {
   /** extent of the scenario itself (site boundary if there is one), without context */
   bounds: PlanBounds;
   empty: boolean;
+  /**
+   * Straßen vor dem Grundstück (Nutzer 17.12.2026: Straßengrenzen und Straßennamen in allen Lageplänen): je Straßenkante der
+   * Grundstücksgrenze (sonst des Baufelds) die Kante, die Richtung nach außen, die halbe Straßenbreite und der Name
+   */
+  streets?: PlanStreet[];
+  /** Straßenachsen aus Mapbox (Nutzer 17.12.2026: „Straßen wie bei Mapbox oder wie ein richtiger Lageplan“) */
+  roadLines?: { line: Point2[]; cls: string; name?: string }[];
+  /** Bestandsbäume der Umgebung (Kataster, OSM, Laser): Stamm und Kronendurchmesser */
+  contextTrees?: { p: Point2; r: number }[];
+  /** Flurstücke aus dem Kataster: Grenzen, Nummern, Verkehrsflächen (= Straßenkanten) */
+  parcels?: { rings: Point2[][]; label: string; road: boolean }[];
+}
+
+/** Fahrbahnbreite (m) je Straßenklasse von mapbox-streets-v8 */
+export function roadWidthOf(cls: string): number {
+  if (cls.startsWith('motorway') || cls.startsWith('trunk')) return 18;
+  if (cls.startsWith('primary')) return 14;
+  if (cls.startsWith('secondary')) return 12;
+  if (cls.startsWith('tertiary')) return 10;
+  if (cls === 'service') return 4.5;
+  return 8;
+}
+
+export interface PlanStreet {
+  a: Point2;
+  b: Point2;
+  /** Einheitsvektor nach außen (zur Straße) */
+  n: Point2;
+  half: number;
+  name: string | null;
+}
+
+/** Straßenkanten eines Rings aus den gespeicherten halben Breiten und Namen (Zone/Grundstück) */
+export function streetEdgesOf(ring: Point2[], halves: readonly number[] | undefined, names: readonly (string | null)[] | undefined): PlanStreet[] {
+  const n = ring.length;
+  if (!halves || halves.length !== n) return [];
+  let area = 0;
+  for (let i = 0; i < n; i++) area += ring[i].x * ring[(i + 1) % n].y - ring[(i + 1) % n].x * ring[i].y;
+  const out: PlanStreet[] = [];
+  for (let i = 0; i < n; i++) {
+    const half = halves[i] ?? 0;
+    if (!(half > 0.2)) continue;
+    const a = ring[i];
+    const b = ring[(i + 1) % n];
+    const L = Math.hypot(b.x - a.x, b.y - a.y);
+    if (L < 0.5) continue;
+    const dx = (b.x - a.x) / L;
+    const dy = (b.y - a.y) / L;
+    // außen: bei Gegenuhrzeigersinn rechts der Laufrichtung
+    const nrm = area > 0 ? { x: dy, y: -dx } : { x: -dy, y: dx };
+    out.push({ a, b, n: nrm, half, name: (names?.length === n ? names[i] : null) ?? null });
+  }
+  return out;
 }
 
 const ORDER: PlanLayer[] = ['context', 'road', 'park', 'parking', 'zone', 'building', 'site'];
@@ -87,7 +140,15 @@ function layerOf(o: PlotraObject): PlanLayer | null {
  * @param floors floors per building id (from the statistics)
  * @param context neighbour buildings; only those near the scenario are kept
  */
-export function sitePlanModel(objects: PlotraObject[], opts: { floors?: Map<string, number>; context?: ContextBuildingNormalized[] } = {}): SitePlanModel {
+export interface SitePlanContext {
+  floors?: Map<string, number>;
+  context?: ContextBuildingNormalized[];
+  roads?: { line: Point2[]; cls: string; name?: string }[];
+  trees?: { position: Point2; crownDiameter?: number; hidden?: boolean }[];
+  parcels?: { polygons: Point2[][][]; label: string; road: boolean }[];
+}
+
+export function sitePlanModel(objects: PlotraObject[], opts: SitePlanContext = {}): SitePlanModel {
   const shapes: PlanShape[] = [];
   const trees: Point2[] = [];
   for (const o of objects) {
@@ -126,7 +187,32 @@ export function sitePlanModel(objects: PlotraObject[], opts: { floors?: Map<stri
     }
   }
   shapes.sort((a, b) => ORDER.indexOf(a.layer) - ORDER.indexOf(b.layer));
-  return { shapes, trees, bounds, empty };
+  // Straßen: Kanten der Grundstücksgrenze, ohne Straßenkanten dort die des Baufelds
+  const streetsOf = (kind: 'site-boundary' | 'generative-zone') => {
+    const list: PlanStreet[] = [];
+    for (const o of objects) {
+      if (o.type !== 'zone' || o.properties.type !== kind || o.properties.isVisible === false) continue;
+      const ring = transformPoints(footprintPolygon(o.footprint), o.transformation);
+      list.push(...streetEdgesOf(ring, o.properties.streetHalfWidths, o.properties.streetNames));
+    }
+    return list;
+  };
+  const streets = streetsOf('site-boundary');
+  if (!streets.length) streets.push(...streetsOf('generative-zone'));
+  // Straßenachsen im Umkreis des Grundstücks
+  const reach = Math.max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY) * 1.5 + 80;
+  const near = (p: Point2) => p.x > bounds.minX - reach && p.x < bounds.maxX + reach && p.y > bounds.minY - reach && p.y < bounds.maxY + reach;
+  const roadLines = empty ? [] : (opts.roads ?? []).filter((r) => r.line.length >= 2 && r.line.some(near));
+  const ownB = shapes.filter((x) => x.layer === 'building');
+  const contextTrees = empty
+    ? []
+    : (opts.trees ?? [])
+        .filter((tr) => !tr.hidden && near(tr.position) && !ownB.some((b) => inside(tr.position, b.pts)))
+        .map((tr) => ({ p: tr.position, r: Math.min(9, Math.max(1.5, (tr.crownDiameter ?? 6) / 2)) }));
+  const parcels = empty
+    ? []
+    : (opts.parcels ?? []).flatMap((pc) => pc.polygons.filter((rings) => rings[0]?.some(near)).map((rings) => ({ rings, label: pc.label, road: pc.road })));
+  return { shapes, trees, bounds, empty, ...(streets.length ? { streets } : {}), ...(roadLines.length ? { roadLines } : {}), ...(contextTrees.length ? { contextTrees } : {}), ...(parcels.length ? { parcels } : {}) };
 }
 
 /**
@@ -249,9 +335,13 @@ export const PLAN_COLORS = {
   // Stufe 5: Land Weave-Grün 25 %, Straßen weiß, Grün Weave-Grün, Bäume Weave-Grün mit Fog-Kontur,
   // alle Gebäude weiß (geplant Graphite-Kontur), Grundstück Sunrise
   paper: PAL.mapGreen25,
-  context: PAL.white,
-  contextLine: PAL.fog75,
+  // Bestand grau wie im amtlichen Lageplan (Nutzer 17.12.2026: Umgebung gehört dazu)
+  context: PAL.fog50,
+  contextLine: PAL.graphite50,
+  parcelLine: PAL.graphite50,
+  treeLine: PAL.fog150,
   road: PAL.white,
+  roadCasing: PAL.fog75,
   park: PAL.mapGreen50,
   parking: PAL.mapGreen50,
   parkingLine: PAL.graphite75,
@@ -263,6 +353,63 @@ export const PLAN_COLORS = {
   ink: PAL.graphite100,
   ink2: PAL.graphite75
 } as const;
+
+const polyLen = (pts: Point2[]) => pts.reduce((a, p, i) => (i ? a + Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y) : 0), 0);
+
+/**
+ * Lage der Straßennamen: je Name das längste Stück einer Achse im Ausschnitt (von links nach rechts lesbar); ohne Achsen
+ * die Mitte der Straße vor der längsten Straßenkante
+ */
+function streetLabels(roads: { line: Point2[]; name?: string }[], streets: PlanStreet[], win: { x: number; y: number; w: number; h: number }): { name: string; pts: Point2[]; len: number }[] {
+  const m = Math.min(win.w, win.h) * 0.04;
+  const best = new Map<string, { name: string; pts: Point2[]; len: number }>();
+  const offer = (name: string, pts: Point2[]) => {
+    if (pts.length < 2) return;
+    const len = polyLen(pts);
+    if ((best.get(name)?.len ?? 0) >= len) return;
+    // lesbar: Schrift läuft von links nach rechts
+    const flip = pts[pts.length - 1].x < pts[0].x;
+    best.set(name, { name, pts: flip ? [...pts].reverse() : pts, len });
+  };
+  const x0 = win.x + m, x1 = win.x + win.w - m, y0 = win.y + m, y1 = win.y + win.h - m;
+  // Strecke auf das Fenster kappen (Liang–Barsky); null, wenn ganz außerhalb
+  const clip = (p: Point2, q: Point2): [Point2, Point2] | null => {
+    let t0 = 0, t1 = 1;
+    const dx = q.x - p.x, dy = q.y - p.y;
+    for (const [pp, qq] of [[-dx, p.x - x0], [dx, x1 - p.x], [-dy, p.y - y0], [dy, y1 - p.y]] as const) {
+      if (pp === 0) {
+        if (qq < 0) return null;
+        continue;
+      }
+      const r = qq / pp;
+      if (pp < 0) t0 = Math.max(t0, r);
+      else t1 = Math.min(t1, r);
+      if (t0 > t1) return null;
+    }
+    return [{ x: p.x + dx * t0, y: p.y + dy * t0 }, { x: p.x + dx * t1, y: p.y + dy * t1 }];
+  };
+  for (const r of roads) {
+    if (!r.name) continue;
+    let run: Point2[] = [];
+    for (let i = 1; i < r.line.length; i++) {
+      const c = clip(r.line[i - 1], r.line[i]);
+      const last = run[run.length - 1];
+      if (c && last && Math.hypot(last.x - c[0].x, last.y - c[0].y) < 1e-6) run.push(c[1]);
+      else {
+        offer(r.name, run);
+        run = c ? [c[0], c[1]] : [];
+      }
+    }
+    offer(r.name, run);
+  }
+  if (!roads.length)
+    for (const st of streets) {
+      if (!st.name) continue;
+      const off = (p: Point2) => ({ x: p.x + st.n.x * st.half, y: p.y + st.n.y * st.half });
+      offer(st.name, [off(st.a), off(st.b)]);
+    }
+  return [...best.values()];
+}
 
 /** Höhe über Gelände im Lageplan: „22,0 m“ */
 const formatHeight = (h: number) => `${formatNumber(h, 1)} m`;
@@ -328,6 +475,8 @@ export interface SitePlanSvgOptions {
    * gestrichelt grau, Konflikt flächig rot – wie die Schicht in der Szene (SETBACK_STYLE). Der Ausschnitt wächst mit.
    */
   setbacks?: { pts: Point2[]; kind: 'free' | 'existing' | 'conflict' | 'street' }[];
+  /** Straßen vor dem Grundstück mit Begrenzungslinie und Namen (Vorgabe an) */
+  streets?: boolean;
 }
 
 /** Farben der Abstandsflächen im Plan (gleich SETBACK_STYLE der Szene) */
@@ -339,7 +488,9 @@ export const SETBACK_COLORS = { free: PAL.graphite50, existing: PAL.graphite25, 
  */
 export function sitePlanSVG(m: SitePlanModel, o: SitePlanSvgOptions = {}): string {
   const sb = o.setbacks?.filter((x) => x.pts.length >= 3) ?? [];
-  const bounds = sb.length ? boundsOf([[{ x: m.bounds.minX, y: m.bounds.minY }, { x: m.bounds.maxX, y: m.bounds.maxY }], ...sb.map((x) => x.pts)]) : m.bounds;
+  // Ausschnitt: Grundstück, Abstandsflächen und die Straßenachsen davor (Namen sollen lesbar sein)
+  const axes = o.streets === false ? [] : (m.streets ?? []).map((st) => [st.a, st.b].map((p) => ({ x: p.x + st.n.x * st.half * 2, y: p.y + st.n.y * st.half * 2 })));
+  const bounds = sb.length || axes.length ? boundsOf([[{ x: m.bounds.minX, y: m.bounds.minY }, { x: m.bounds.maxX, y: m.bounds.maxY }], ...sb.map((x) => x.pts), ...axes]) : m.bounds;
   const win = planWindow(bounds, o.aspect ?? 1.4, sb.length ? 0.06 : 0.14);
   const u = win.w / 100; // 1 % of the width – lettering and line weights follow the window
   const Y = (y: number) => -y;
@@ -360,11 +511,43 @@ export function sitePlanSVG(m: SitePlanModel, o: SitePlanSvgOptions = {}): strin
     for (const s of list) out.push(`<path d="${d(s.pts)}"${extra ? extra(s) : ''}/>`);
     out.push('</g>');
   };
-  group('context', `fill="${C.context}" stroke="${C.contextLine}" stroke-width="0.6"`);
+  // Kataster wie im amtlichen Lageplan: Verkehrsflächen weiß (Straßenkanten), alle Flurstücksgrenzen fein
+  const parcels = o.streets === false ? [] : (m.parcels ?? []);
+  const ringsD = (rings: Point2[][]) => rings.map(d).join('');
+  if (parcels.some((x) => x.road)) {
+    out.push(`<g id="road-parcels" fill="${C.road}" stroke="${C.roadCasing}" stroke-width="${n2(u * 0.14)}" fill-rule="evenodd">`);
+    for (const x of parcels) if (x.road) out.push(`<path d="${ringsD(x.rings)}"/>`);
+    out.push('</g>');
+  }
   group('road', `fill="${C.road}" stroke="none"`);
+  const streets = o.streets === false ? [] : (m.streets ?? []);
+  const roadLines = o.streets === false ? [] : (m.roadLines ?? []);
+  if (roadLines.length && !parcels.some((x) => x.road)) {
+    // wie Mapbox: erst alle Ränder (grau), dann alle Fahrbahnen (weiß) – Kreuzungen fließen ineinander
+    const pl = (line: Point2[]) => line.map((p, i) => `${i ? 'L' : 'M'}${n2(p.x)} ${n2(Y(p.y))}`).join('');
+    const sorted = [...roadLines].sort((x, y) => roadWidthOf(x.cls) - roadWidthOf(y.cls));
+    out.push(`<g id="roads" fill="none" stroke-linecap="round" stroke-linejoin="round">`);
+    for (const r of sorted) out.push(`<path d="${pl(r.line)}" stroke="${C.roadCasing}" stroke-width="${n2(roadWidthOf(r.cls) + Math.max(0.6, u * 0.35))}"/>`);
+    for (const r of sorted) out.push(`<path d="${pl(r.line)}" stroke="${C.road}" stroke-width="${n2(roadWidthOf(r.cls))}"/>`);
+    out.push('</g>');
+  }
+  group('context', `fill="${C.context}" stroke="${C.contextLine}" stroke-width="${n2(u * 0.1)}" stroke-linejoin="round"`);
+  if (parcels.length) {
+    out.push(`<g id="parcels" fill="none" stroke="${C.parcelLine}" stroke-width="${n2(u * 0.07)}">`);
+    for (const x of parcels) out.push(`<path d="${ringsD(x.rings)}"/>`);
+    out.push('</g>');
+  }
   group('park', `fill="${C.park}" stroke="none"`);
   group('parking', `fill="${C.parking}" stroke="${C.parkingLine}" stroke-width="${n2(u * 0.14)}"`);
   group('zone', `fill="${C.zone}" fill-opacity="0.07" stroke="${C.zone}" stroke-width="${n2(u * 0.16)}" stroke-dasharray="${n2(u * 0.9)} ${n2(u * 0.6)}"`);
+  if (m.contextTrees?.length) {
+    // Bestandsbäume: Krone als Kreis mit Stammpunkt (Planzeichen Baum, Bestand)
+    out.push(`<g id="context-trees" fill="${C.tree}" fill-opacity="0.55" stroke="${C.treeLine}" stroke-width="${n2(u * 0.08)}">`);
+    for (const tr of m.contextTrees) out.push(`<circle cx="${n2(tr.p.x)}" cy="${n2(Y(tr.p.y))}" r="${n2(tr.r)}"/>`);
+    out.push(`</g><g fill="${C.treeLine}">`);
+    for (const tr of m.contextTrees) out.push(`<circle cx="${n2(tr.p.x)}" cy="${n2(Y(tr.p.y))}" r="${n2(Math.max(0.25, u * 0.12))}"/>`);
+    out.push('</g>');
+  }
   if (m.trees.length) {
     out.push(`<g id="trees" fill="${C.tree}" fill-opacity="0.28" stroke="${C.tree}" stroke-width="${n2(u * 0.1)}">`);
     for (const p of m.trees) out.push(`<circle cx="${n2(p.x)}" cy="${n2(Y(p.y))}" r="${n2(Math.max(2.2, u * 0.9))}"/>`);
@@ -415,7 +598,44 @@ export function sitePlanSVG(m: SitePlanModel, o: SitePlanSvgOptions = {}): strin
     }
     out.push('</g>');
   }
+  if (streets.length) {
+    // Straßenbegrenzungslinie an der Grundstückskante (wie im Lageplan des Vermessers)
+    out.push(`<g id="street-lines" fill="none" stroke="${C.ink2}" stroke-linecap="round" stroke-width="${n2(u * 0.22)}">`);
+    for (const st of streets) out.push(`<path d="M${n2(st.a.x)} ${n2(Y(st.a.y))}L${n2(st.b.x)} ${n2(Y(st.b.y))}"/>`);
+    out.push('</g>');
+  }
+  // Straßennamen: längs der Achse (Mapbox), je Name einmal am längsten sichtbaren Stück; ohne Achsen vor der Straßenkante
+  const labels = streetLabels(roadLines, streets, win);
+  if (labels.length) {
+    const fs = u * 1.35;
+    out.push(`<defs>${labels.map((l, i) => `<path id="sn-${i}" d="${l.pts.map((p, k) => `${k ? 'L' : 'M'}${n2(p.x)} ${n2(Y(p.y))}`).join('')}"/>`).join('')}</defs>`);
+    out.push(`<g id="street-names" fill="${C.ink2}" font-size="${n2(fs)}" letter-spacing="${n2(fs * 0.04)}">`);
+    labels.forEach((l, i) => {
+      if (l.len < l.name.length * fs * 0.6) return;
+      out.push(`<text dy="${n2(fs * 0.35)}"><textPath href="#sn-${i}" startOffset="50%" text-anchor="middle">${esc(l.name)}</textPath></text>`);
+    });
+    out.push('</g>');
+  }
   group('site', `fill="none" stroke="${C.site}" stroke-width="${n2(u * 0.34)}" stroke-linejoin="round" stroke-dasharray="${n2(u * 1.6)} ${n2(u * 0.5)} ${n2(u * 0.3)} ${n2(u * 0.5)}"`);
+  // Flurstücksnummern (klein, kursiv) in Flurstücken, die groß genug sind; nicht auf Gebäuden des Entwurfs
+  if (parcels.length) {
+    const fs = u * 0.95;
+    const own = m.shapes.filter((x) => x.layer === 'building' || x.layer === 'context');
+    const seen = new Set<string>();
+    out.push(`<g id="parcel-labels" fill="${C.parcelLine}" font-size="${n2(fs)}" font-style="italic" text-anchor="middle">`);
+    for (const x of parcels) {
+      if (x.road || !x.label || seen.has(x.label)) continue;
+      const ring = x.rings[0];
+      const b = boundsOf([ring]);
+      if (Math.min(b.maxX - b.minX, b.maxY - b.minY) < fs * 3 || polygonArea(ring) < 80) continue;
+      const q = labelPoint(ring);
+      if (q.x < win.x || q.x > win.x + win.w || q.y < win.y || q.y > win.y + win.h) continue;
+      if (own.some((bd) => inside(q, bd.pts))) continue;
+      seen.add(x.label);
+      out.push(`<text x="${n2(q.x)}" y="${n2(Y(q.y))}">${esc(x.label)}</text>`);
+    }
+    out.push('</g>');
+  }
   // Grenzpunkte (Designsystem D, wie im Lageplan des Vermessers): Ringe an den Ecken der Grundstücksgrenze, ohne Grenze an
   // den Ecken der generativen Zone
   // nur für die gewählte Grenze oder Zone (Nutzer 17.11.2026: Eckpunkte nur bei Auswahl)

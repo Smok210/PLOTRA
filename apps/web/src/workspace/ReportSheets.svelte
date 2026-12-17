@@ -1,5 +1,7 @@
 <script lang="ts">
   import { PAL } from '../lib/palette.gen';
+  import { fetchMapboxRoads, normalizeContextTrees, type RoadLine } from '../lib/scene/contextData';
+  import { isTrafficParcel } from '../lib/workspace/parcels.svelte';
   // Layout-Blätter für die Präsentation (Lauf 2, 2026-11-10): fertige Seiten im Querformat aus dem aktuellen Szenario –
   // Grundstückspotenzial (Lageplan + Kennzahlen), Flächen & Wohnungen, Visualisierung, Grundriss, Standort, Eignung, Umwelt, Dichte.
   // Berichtsvorlage je Modus (Dok. 61 §5.4, lib/modes/reportTemplates.ts): Auswahl und Reihenfolge ohne gespeicherte Wahl des Projekts.
@@ -40,7 +42,8 @@
   import { environmentData } from '../lib/workspace/environmentData.svelte';
   import { siteAnalysis, categoryLabel, groupLabel, formatDistance, POI_GROUPS, type PoiCategory } from '../lib/workspace/siteAnalysis.svelte';
   import { MAP_GROUP_COLOR } from '../lib/workspace/siteMapDraw';
-  import { environmentReportRows, hazardHints, hazardStatusLines, originLabel, overrideCount } from '../lib/workspace/environment';
+  import { hazardHints, hazardStatusLines, NOISE_CLASS_RANGE, NOISE_CLASSES, NOISE_COLORS, noiseClassLabel, overrideCount, SUN_BAND_LIMITS, SUN_BANDS, SUN_COLORS, type SunBand } from '../lib/workspace/environment';
+  import { envPlanSVG, envSummary } from '../lib/workspace/envPlan';
   import { siteMap, MAP_VIEWS, MODE_VIEWS, VIEW_ICON, viewLabel, type MapView } from '../lib/workspace/siteMap.svelte';
   import { siteMapContext } from '../lib/workspace/siteMapContext.svelte';
   import { ISO_MINUTES, SPEED_KMH } from '../lib/workspace/siteMapTypes';
@@ -70,7 +73,7 @@
   import { groundPlansOf } from '../lib/workspace/groundFloorModel';
   import { ugPlansOf } from '../lib/workspace/planSpots.svelte';
   import { isStaffelBlock } from '../lib/workspace/groundBlock';
-  import { planLegend, planSettingsOf, schematicCols, SCHEMATIC_MAX, unitSummary, groupFloors, type PlanColors, type PlanDepth, type ReportPlanSettings } from '../lib/workspace/reportPlans';
+  import { chunk, defaultLook, groupFloors, labelsOf, PER_SHEET, planLegend, planSettingsOf, sheetCols, sheetLegend, unitSummary, type PlanColors, type PlanDetail, type PlanLook, type PlansPerSheet, type ReportPlanSettings } from '../lib/workspace/reportPlans';
   import type { FpVariant } from '../lib/workspace/floorPlanDto';
   import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
   import { facadeReportOf, type FacadeReportBuilding } from '../lib/workspace/facadeReport';
@@ -127,7 +130,23 @@
   const pct = (v: number) => formatNumber(v * 100, 0);
   const n0 = (v: number) => formatNumber(v, 0);
 
-  const model = $derived(sitePlanModel(ws.objects, { floors: new Map(ws.stats.buildings.map((b) => [b.buildingId, b.floors])), context: contextBuildings }));
+  /** Straßenachsen aus Mapbox für die Lagepläne (Nutzer 17.12.2026: Straßen wie bei Mapbox, mit Namen) */
+  let roadLines = $state<RoadLine[]>([]);
+  $effect(() => {
+    const b = ws.project?.contextBounds;
+    const ref = ws.referencePoint;
+    if (!open || !b || b.length !== 4 || !ref[0]) return;
+    let live = true;
+    fetchMapboxRoads(b as [number, number, number, number], ref).then((r) => live && (roadLines = r), () => {});
+    // Flurstücke (Kataster) für Grenzen, Nummern und Straßenkanten; dieselben Daten wie die Straßenkanten-Erkennung
+    void ws.parcels.load(b as [number, number, number, number], ref).catch(() => {});
+    return () => (live = false);
+  });
+  const planTrees = $derived(ws.referencePoint[0] ? normalizeContextTrees(ws.contextTrees.entities, ws.referencePoint) : []);
+  const planParcels = $derived(ws.parcels.status === 'ready' ? ws.parcels.parcels.map((p) => ({ polygons: p.polygons, label: p.label, road: isTrafficParcel(p) })) : []);
+  const model = $derived(
+    sitePlanModel(ws.objects, { floors: new Map(ws.stats.buildings.map((b) => [b.buildingId, b.floors])), context: contextBuildings, roads: roadLines, trees: planTrees, parcels: planParcels })
+  );
   /** frame of the site plan on sheet 1 (px): 800 × 716 */
   const planSvg = $derived(model.empty ? '' : sitePlanSVG(model, { aspect: 800 / 716, title: t('Site plan') }));
   const planLayers = $derived(new Set(model.shapes.map((s) => s.layer)));
@@ -283,23 +302,28 @@
     planCfg = { ...planCfg, ...patch };
     if (ws.evaluationId) storage.set(planCfgKey(ws.evaluationId), planCfg);
   }
-  /** gewählte Grundrisse; ohne Wahl im Schema alle, sonst der im Schritt „Grundrisse“ gewählte */
+  /** gewählte Grundrisse; ohne Wahl bei einem Plan je Blatt der im Schritt „Grundrisse“ gewählte, sonst alle */
   const planChosen = $derived.by<PlanEntry[]>(() => {
     const picked = planCfg.picks ? planEntries.filter((e) => planCfg.picks!.includes(e.key)) : [];
-    if (picked.length) return planCfg.depth === 'schematic' ? picked.slice(0, SCHEMATIC_MAX) : picked;
-    if (planCfg.depth === 'schematic') return planEntries.slice(0, SCHEMATIC_MAX);
+    if (picked.length) return picked;
+    if (planCfg.perSheet > 1) return planEntries;
     const cur = planEntries.find((e) => e.b.id === fpBuilding?.id && e.floors.includes(fpFloor)) ?? planEntries[0];
     return cur ? [cur] : [];
   });
+  /** Detaillierung und Farben eines Plans: gespeichert, sonst Vorgabe nach Geschoss */
+  const lookOf = (e: PlanEntry): PlanLook => planCfg.looks[e.key] ?? defaultLook(e.floors[0]!, planCfg.perSheet);
+  function setLook(e: PlanEntry, patch: Partial<PlanLook>) {
+    setPlanCfg({ looks: { ...planCfg.looks, [e.key]: { ...lookOf(e), ...patch } } });
+  }
   function togglePlanPick(k: string) {
     const cur = planChosen.map((e) => e.key);
     const next = cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k];
     // Reihenfolge wie in der Liste (UG, EG, OG …)
     setPlanCfg({ picks: planEntries.map((e) => e.key).filter((x) => next.includes(x)) });
   }
-  /** Blätter: Schema = ein Blatt; sonst je gewähltem Grundriss eins (das erste trägt den Schalter „Grundrisse“) */
+  /** Blätter: je Blatt so viele Pläne wie eingestellt (das erste trägt den Schalter „Grundrisse“) */
   const planKey = (i: number): SheetKey => (i === 0 ? 'plans' : `plans-${i}`);
-  const planPages = $derived(planCfg.depth === 'schematic' ? (planChosen.length ? [planChosen] : []) : planChosen.map((e) => [e]));
+  const planPages = $derived(chunk(planChosen, planCfg.perSheet));
   const planOf = (k: SheetKey) => planPages.find((_, i) => planKey(i) === k) ?? null;
   const planUnitColor = (type: string) => unitTypeColor(type, order);
   /** Hintergrund des Deckblatts (wählbar) und Schriftfarbe dazu: auf hellem Grund dunkel */
@@ -328,14 +352,18 @@
    * Umwelt (Dok. 49, Paket U4): Fassadenwerte, Standortgefahren und Quellen eines Gebäudes mit geladenen Umweltdaten oder
    * eigenen Korrekturen – das im Schritt „Grundrisse“ gewählte, sonst das erste. Orientierend, ersetzt kein Gutachten.
    */
-  const ENV_ROWS_MAX = 20;
   const envBuildings = $derived(
     ws.objects.filter((o): o is BuildingObject => o.type === 'building' && o.detailing.type === 'detailed' && (!!environmentData.of(o as BuildingObject) || overrideCount(o as BuildingObject) > 0))
   );
   const envBuilding = $derived(envBuildings.find((b) => b.id === plan.buildingId) ?? envBuildings[0]);
   const envData = $derived(envBuilding ? environmentData.of(envBuilding) : null);
-  const envRows = $derived(envBuilding ? environmentReportRows(envBuilding, envData) : []);
   const envHints = $derived(hazardHints(envData?.hazards));
+  const envSum = $derived(envBuilding ? envSummary(envBuilding, envData) : { facades: 0, noise: {}, loudestDb: null, sun: {}, sunMin: null, sunMax: null });
+  const ENV_C = { building: PAL.white, line: PAL.graphite100, ink: PAL.graphite100 };
+  const envNoiseSvg = $derived(envBuilding ? envPlanSVG(envBuilding, envData, 'noise', ENV_C, t('Noise at the facade')) : null);
+  const envSunSvg = $derived(envBuilding ? envPlanSVG(envBuilding, envData, 'sun', ENV_C, t('Sunlight hours on 21 March')) : null);
+  const sunBandText = (c: SunBand) =>
+    c === 'none' ? t('under {h} h', { h: formatNumber(SUN_BAND_LIMITS[0], 1) }) : c === 'low' ? `${formatNumber(SUN_BAND_LIMITS[0], 1)}–${formatNumber(SUN_BAND_LIMITS[1], 0)} h` : c === 'medium' ? `${formatNumber(SUN_BAND_LIMITS[1], 0)}–${formatNumber(SUN_BAND_LIMITS[2], 0)} h` : t('{h} h and more', { h: formatNumber(SUN_BAND_LIMITS[2], 0) });
 
   /**
    * Fassade (Dok. 76 §12): Ansichten je Gebäude (ein Blatt je Gebäude, Gebäude mit Grundriss zuerst, höchstens FACADE_MAX) und ein
@@ -1219,40 +1247,38 @@
   </ul>
 {/snippet}
 {#snippet planControls()}
-  <!-- Einstellungen der Grundrissblätter, nur am Bildschirm -->
+  <!-- Einstellungen der Grundrissblätter, nur am Bildschirm: Layout für alle, Detaillierung und Farben je Grundriss -->
   <div class="pl-ctl no-print" data-testid="report-plan-settings">
     <div class="pl-row">
-      <span class="pl-l">{t('Depth')}</span>
+      <span class="pl-l">{t('Per sheet')}</span>
       <SegmentedControl
-        label={t('Depth')}
-        value={planCfg.depth}
-        onchange={(v) => setPlanCfg({ depth: v as PlanDepth })}
-        options={[
-          { value: 'schematic', label: t('All on one sheet') },
-          { value: 'plan', label: t('One per sheet') },
-          { value: 'furnished', label: t('Furnished') }
-        ]}
+        label={t('Floor plans per sheet')}
+        value={String(planCfg.perSheet)}
+        onchange={(v) => setPlanCfg({ perSheet: Number(v) as PlansPerSheet })}
+        options={PER_SHEET.map((n) => ({ value: String(n), label: String(n) }))}
       />
     </div>
-    <div class="pl-row">
-      <span class="pl-l">{t('Colours')}</span>
-      <SegmentedControl
-        label={t('Colours')}
-        value={planCfg.colors}
-        onchange={(v) => setPlanCfg({ colors: v as PlanColors })}
-        options={[
-          { value: 'none', label: t('No colours') },
-          { value: 'units', label: t('Apartment size') },
-          { value: 'rooms', label: t('Room type') }
-        ]}
-      />
-    </div>
-    <div class="pl-picks" role="group" aria-label={t('Floor plans')}>
+    <ul class="pl-list" aria-label={t('Floor plans')}>
       {#each planEntries as e (e.key)}
         {@const on = planChosen.some((x) => x.key === e.key)}
-        <button type="button" class="pl-pick" class:on aria-pressed={on} onclick={() => togglePlanPick(e.key)}>{e.label}</button>
+        {@const lk = lookOf(e)}
+        <li class:on>
+          <label class="pl-pick"><input type="checkbox" checked={on} onchange={() => togglePlanPick(e.key)} />{e.label}</label>
+          {#if on}
+            <select aria-label={t('Detail')} value={lk.detail} onchange={(ev) => setLook(e, { detail: (ev.currentTarget as HTMLSelectElement).value as PlanDetail })}>
+              <option value="schematic">{t('Schematic')}</option>
+              <option value="detailed">{t('Detailed')}</option>
+              <option value="furnished">{t('Furnished')}</option>
+            </select>
+            <select aria-label={t('Colours')} value={lk.colors} onchange={(ev) => setLook(e, { colors: (ev.currentTarget as HTMLSelectElement).value as PlanColors })}>
+              <option value="none">{t('No colours')}</option>
+              <option value="units">{t('Apartment size')}</option>
+              <option value="rooms">{t('Room type')}</option>
+            </select>
+          {/if}
+        </li>
       {/each}
-    </div>
+    </ul>
   </div>
 {/snippet}
 {#snippet figure(icon: string, label: string, value: string, unit?: string)}
@@ -1351,7 +1377,7 @@
             {:else}
             <!-- Blätter sind Papier: auch im dunklen Modus hell, ebenso im Druck (data-theme wandert mit der Kopie) -->
             <article class="page" data-theme="light" aria-label={pg.title}>
-              {#if isSuit(pg.key)}{@render suitHead(pg.key)}{:else if pg.key === 'density'}{@render statementHead(pg.key, t('Density and open space'), densHead)}{:else if pg.key === 'bplan'}{@render statementHead(pg.key, t('Decision paper'), bpHead)}{:else if pg.key === 'setbacks'}{@render statementHead(pg.key, t('Setback areas'), sbHead)}{:else if pg.key === 'highrise'}{@render statementHead(pg.key, t('High-rise'), highRiseHead)}{:else if pg.key === 'sun'}{@render statementHead(pg.key, t('Sun study'), studyHeadline(study?.rating ?? null, study?.figures ?? null))}{:else if pg.key === 'solar'}{@render statementHead(pg.key, t('Solar'), solarHead)}{:else if pg.key === 'sun-maps'}{@render pageHead(pg.key, `${t('Sun study')} · ${t('Sunlight hours and sky component')}`)}{:else if facadeOf(pg.key)}{@render pageHead(pg.key, `${t('Facade elevations')} · ${objectLabel(facadeOf(pg.key)!.building)}`)}{:else if planOf(pg.key) && planCfg.depth !== 'schematic'}{@render pageHead(pg.key, `${t('Floor plan')} · ${planOf(pg.key)![0]!.label}`)}{:else if pg.key === 'plans'}{@render pageHead(pg.key, t('Floor plans'))}{:else}{@render pageHead(pg.key, pg.title)}{/if}
+              {#if isSuit(pg.key)}{@render suitHead(pg.key)}{:else if pg.key === 'density'}{@render statementHead(pg.key, t('Density and open space'), densHead)}{:else if pg.key === 'bplan'}{@render statementHead(pg.key, t('Decision paper'), bpHead)}{:else if pg.key === 'setbacks'}{@render statementHead(pg.key, t('Setback areas'), sbHead)}{:else if pg.key === 'highrise'}{@render statementHead(pg.key, t('High-rise'), highRiseHead)}{:else if pg.key === 'sun'}{@render statementHead(pg.key, t('Sun study'), studyHeadline(study?.rating ?? null, study?.figures ?? null))}{:else if pg.key === 'solar'}{@render statementHead(pg.key, t('Solar'), solarHead)}{:else if pg.key === 'sun-maps'}{@render pageHead(pg.key, `${t('Sun study')} · ${t('Sunlight hours and sky component')}`)}{:else if facadeOf(pg.key)}{@render pageHead(pg.key, `${t('Facade elevations')} · ${objectLabel(facadeOf(pg.key)!.building)}`)}{:else if planOf(pg.key)?.length === 1}{@render pageHead(pg.key, `${t('Floor plan')} · ${planOf(pg.key)![0]!.label}`)}{:else if pg.key === 'plans'}{@render pageHead(pg.key, t('Floor plans'))}{:else}{@render pageHead(pg.key, pg.title)}{/if}
 
               {#if pg.key === 'site'}
                 <div class="p-body site">
@@ -1507,19 +1533,19 @@
                 </div>
               {:else if planOf(pg.key)}
                 {@const list = planOf(pg.key)!}
-                {@const allItems = list.flatMap((e) => e.items)}
-                {@const legend = planLegend(allItems, planCfg.colors, planUnitColor, order)}
-                {#if planCfg.depth === 'schematic'}
-                  <!-- Schema (Nutzer 17.12.2026): alle gewählten Grundrisse auf einem Blatt, ohne Möbel und Beschriftung -->
-                  <div class="p-body plans-schema" data-testid="report-plans-schema">
-                    <div class="ps-grid" style:--cols={schematicCols(list.length)}>
+                {@const legend = sheetLegend(list.map((e) => ({ items: e.items, colors: lookOf(e).colors })), planUnitColor, order)}
+                {#if list.length > 1}
+                  <!-- mehrere Grundrisse je Blatt (Layout), jeder in seiner Detaillierung und seinen Farben -->
+                  <div class="p-body plans-schema" data-testid="report-plans-grid">
+                    <div class="ps-grid" style:--cols={sheetCols(list.length)}>
                       {#each list as e (e.key)}
+                        {@const lk = lookOf(e)}
                         <figure class="ps-cell">
                           <div class="ps-fig">
                             {#if e.items.length}
-                              <DetailedPlanFigure building={e.b} items={e.items} {order} title={e.label} colors={planCfg.colors} labels="none" compact />
+                              <DetailedPlanFigure building={e.b} items={e.items} {order} title={e.label} colors={lk.colors} furniture={lk.detail === 'furnished'} labels={labelsOf(lk)} compact />
                             {:else if e.floors[0]! >= 0}
-                              <FloorPlanFigure building={e.b} floor={e.floors[0]!} {order} rooms={false} title={e.label} />
+                              <FloorPlanFigure building={e.b} floor={e.floors[0]!} {order} rooms={lk.detail !== 'schematic'} title={e.label} />
                             {/if}
                           </div>
                           <figcaption>{e.label}</figcaption>
@@ -1531,13 +1557,14 @@
                   </div>
                 {:else}
                   {@const e = list[0]!}
+                  {@const lk = lookOf(e)}
                   {@const units = unitSummary(e.items, order)}
                   <div class="p-body plans">
                     <div class="fp-frame">
                       {#if e.items.length}
-                        <DetailedPlanFigure building={e.b} items={e.items} {order} title={`${objectLabel(e.b)}, ${e.label}`} colors={planCfg.colors} furniture={planCfg.depth === 'furnished'} labels={planCfg.colors === 'rooms' || planCfg.depth === 'furnished' ? 'rooms' : 'units'} />
+                        <DetailedPlanFigure building={e.b} items={e.items} {order} title={`${objectLabel(e.b)}, ${e.label}`} colors={lk.colors} furniture={lk.detail === 'furnished'} labels={labelsOf(lk)} compact={lk.detail === 'schematic'} />
                       {:else if e.floors[0]! >= 0}
-                        <FloorPlanFigure building={e.b} floor={e.floors[0]!} {order} title={`${objectLabel(e.b)}, ${e.label}`} />
+                        <FloorPlanFigure building={e.b} floor={e.floors[0]!} {order} rooms={lk.detail !== 'schematic'} title={`${objectLabel(e.b)}, ${e.label}`} />
                       {/if}
                     </div>
                     <div class="side">
@@ -1556,7 +1583,7 @@
                             <tbody>
                               {#each units as r (r.type)}
                                 <tr>
-                                  <td><span class="ty">{#if planCfg.colors === 'units'}<span class="u-sw" style:background={planUnitColor(r.type)} aria-hidden="true"></span>{/if}{t(r.type)}</span></td>
+                                  <td><span class="ty">{#if lk.colors === 'units'}<span class="u-sw" style:background={planUnitColor(r.type)} aria-hidden="true"></span>{/if}{t(r.type)}</span></td>
                                   <td class="r">{r.n}</td>
                                   <td class="r">{formatNumber(r.sum / r.n, 1)}</td>
                                   <td class="r">{n0(r.sum)}</td>
@@ -1569,7 +1596,7 @@
                           </table>
                         </section>
                       {/if}
-                      {#if planCfg.colors === 'rooms' && legend.length}
+                      {#if lk.colors === 'rooms' && legend.length}
                         <section class="blk">
                           <h3>{t('Room types')}</h3>
                           {@render planLegendRow(legend, true)}
@@ -1963,26 +1990,36 @@
               {:else if pg.key === 'highrise'}
                 <HighRiseBody list={highRiseList} law={highRiseLaw} plan={highRisePlan} />
               {:else if pg.key === 'env' && envBuilding}
+                <!-- Umwelt (Nutzer 17.12.2026: zu kompliziert): zwei Pläne mit Farbsaum statt Tabelle, Kennzahlen, Gefahren knapp -->
                 <div class="p-body env" data-testid="report-environment">
-                  <section class="env-main">
-                    <h3><Icon name="building" size={18} />{objectLabel(envBuilding)}<span class="aside">{t('Noise and sunlight per facade')}</span></h3>
-                    <table class="tbl env-tbl">
-                      <thead>
-                        <tr><th>{t('Section')}</th><th>{t('Facade')}</th><th>{t('Noise')}</th><th>{t('Sun')}</th></tr>
-                      </thead>
-                      <tbody>
-                        {#each envRows.slice(0, ENV_ROWS_MAX) as r (`${r.blockIndex}-${r.side}`)}
-                          <tr>
-                            <td>{r.blockIndex + 1}</td>
-                            <td>{r.label}</td>
-                            <td><span class="ev">{#if r.noiseColor}<i style:background={r.noiseColor}></i>{/if}{r.noise}<small class="eo">{originLabel(r.noiseOrigin, 'noise')}</small></span></td>
-                            <td><span class="ev">{#if r.sunColor}<i style:background={r.sunColor}></i>{/if}{r.sun}<small class="eo">{originLabel(r.sunOrigin, 'sun')}</small></span></td>
-                          </tr>
-                        {/each}
-                      </tbody>
-                    </table>
-                  </section>
+                  <div class="env-figs">
+                    {#each [{ mode: 'noise' as const, svg: envNoiseSvg, title: t('Noise at the facade') }, { mode: 'sun' as const, svg: envSunSvg, title: t('Sunlight hours on 21 March') }] as f (f.mode)}
+                      <figure class="env-fig">
+                        <figcaption>{f.title}</figcaption>
+                        <div class="env-svg">
+                          {#if f.svg}{@html f.svg}{:else}<p class="env-none">{t('No values for this building.')}</p>{/if}
+                        </div>
+                        <ul class="env-leg">
+                          {#if f.mode === 'noise'}
+                            {#each NOISE_CLASSES as c (c)}<li class:off={!envSum.noise[c]}><i style:background={NOISE_COLORS[c]}></i>{noiseClassLabel(c)} <small>{NOISE_CLASS_RANGE[c]}</small></li>{/each}
+                          {:else}
+                            {#each SUN_BANDS as c (c)}<li class:off={!envSum.sun[c]}><i style:background={SUN_COLORS[c]}></i>{sunBandText(c)}</li>{/each}
+                          {/if}
+                        </ul>
+                      </figure>
+                    {/each}
+                  </div>
                   <div class="side">
+                    <div class="hero">
+                      <span class="hero-l"><Icon name="building" size={20} />{objectLabel(envBuilding)}</span>
+                      <span class="hero-v sm">{t('{n} facades', { n: envSum.facades })}</span>
+                    </div>
+                    <dl class="env-kv">
+                      {#if envSum.loudestDb !== null}<div><dt>{t('Loudest facade')}</dt><dd>{formatNumber(envSum.loudestDb, 0)} dB(A)</dd></div>{/if}
+                      <div><dt>{t('Quiet facades')}</dt><dd>{envSum.noise.quiet ?? 0} / {envSum.facades}</dd></div>
+                      {#if envSum.sunMin !== null}<div><dt>{t('Sun on 21 March')}</dt><dd>{formatNumber(envSum.sunMin, 1)}–{formatNumber(envSum.sunMax ?? 0, 1)} h</dd></div>{/if}
+                      <div><dt>{t('Facades under 1.5 h')}</dt><dd>{envSum.sun.none ?? 0} / {envSum.facades}</dd></div>
+                    </dl>
                     <section class="blk">
                       <h3>{t('Site hazards')}</h3>
                       <ul class="env-list">
@@ -1991,16 +2028,8 @@
                         {#if !envData}<li class="st unchecked">{t('Not checked: environmental data not loaded.')}</li>{/if}
                       </ul>
                     </section>
-                    {#if envData}
-                      <section class="blk">
-                        <h3>{t('Sources')}</h3>
-                        <ul class="env-list src">
-                          {#each envData.sources as s (s.id)}
-                            <li class:bad={!s.ok}>{s.attribution || s.name_de}{!s.ok ? ` – ${t('not available')}` : ''}</li>
-                          {/each}
-                          {#if !envData.sources.length}<li class="st unchecked">{t('No map service answered for this site.')}</li>{/if}
-                        </ul>
-                      </section>
+                    {#if envData?.sources.length}
+                      <p class="env-src">{t('Sources')}: {envData.sources.filter((x) => x.ok).map((x) => x.attribution || x.name_de).join(' · ')}</p>
                     {/if}
                   </div>
                 </div>
@@ -2754,25 +2783,44 @@
     width: 64px;
     color: var(--ui-text-2);
   }
-  .pl-picks {
+  .pl-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
     display: flex;
-    flex-wrap: wrap;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 220px;
+    overflow: auto;
+  }
+  .pl-list li {
+    display: flex;
+    align-items: center;
     gap: 6px;
+    color: var(--ui-text-2);
+  }
+  .pl-list li.on {
+    color: var(--ui-text);
   }
   .pl-pick {
-    padding: 3px 8px;
-    border: 1px solid var(--ui-line-strong);
-    border-radius: 8px;
-    background: none;
-    font: inherit;
-    font-size: var(--p-schrift-11);
-    color: var(--ui-text-2);
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     cursor: pointer;
   }
-  .pl-pick.on {
-    background: var(--tinte);
-    border-color: var(--tinte);
-    color: var(--ui-surface, #fff);
+  .pl-list select {
+    font: inherit;
+    font-size: var(--p-schrift-11);
+    padding: 2px 4px;
+    border: 1px solid var(--ui-line-strong);
+    border-radius: 8px;
+    background: var(--ui-surface, #fff);
+    color: inherit;
   }
   /* Bildauswahl am Visualisierungsblatt (nur Bildschirm) */
   .vp {
@@ -3841,35 +3889,90 @@
   }
 
   /* Blatt Umwelt */
-  .env-main {
+  .env-figs {
     flex: 1;
     min-width: 0;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+  }
+  .env-fig {
+    margin: 0;
+    min-height: 0;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
   }
-  .env-tbl {
+  .env-fig figcaption {
     font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
   }
-  .tbl.env-tbl td {
-    padding: 4px 10px 4px 0;
-    vertical-align: top;
+  .env-svg {
+    flex: 1;
+    min-height: 0;
+    display: flex;
   }
-  .ev {
+  .env-svg :global(svg) {
+    width: 100%;
+    height: 100%;
+  }
+  .env-none {
+    margin: auto;
+    color: var(--ui-text-2);
+    font-size: var(--p-schrift-12);
+  }
+  .env-leg {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    font-size: var(--p-schrift-12);
+  }
+  .env-leg li {
     display: inline-flex;
     align-items: center;
     gap: 6px;
   }
-  .ev i {
-    display: inline-block;
-    width: 10px;
-    height: 10px;
-    border-radius: var(--r-balken);
-    flex-shrink: 0;
+  .env-leg li.off {
+    opacity: 0.4;
   }
-  .tbl .eo {
-    margin-left: 2px;
+  .env-leg small {
+    color: var(--ui-text-2);
+  }
+  .env-leg i {
+    width: 14px;
+    height: 8px;
+    border-radius: 2px;
+  }
+  .env-kv {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: var(--p-schrift-13);
+  }
+  .env-kv > div {
+    display: flex;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--ui-line);
+    padding-bottom: 4px;
+  }
+  .env-kv dt {
+    color: var(--ui-text-2);
+  }
+  .env-kv dd {
+    margin: 0;
+    font-weight: var(--p-gewicht-betont);
+    font-variant-numeric: tabular-nums;
+  }
+  .env-src {
+    margin: auto 0 0;
     font-size: var(--p-schrift-11);
+    line-height: var(--p-zeile-klein);
+    color: var(--ui-text-2);
   }
   .env-list {
     list-style: none;
