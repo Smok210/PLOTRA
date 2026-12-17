@@ -260,8 +260,9 @@
     filter: saturate(0.55);
     transition: filter var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  /* Grundkarte kommt schon schlicht vom Server (layerBackdrop.ts): ohne Filter */
   .thumb img.grund {
-    filter: grayscale(1) contrast(0.55) brightness(1.18);
+    filter: none;
   }
   .on .thumb {
     border-color: var(--v-500);

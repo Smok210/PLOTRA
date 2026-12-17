@@ -220,7 +220,7 @@ small { font-size: var(--p-schrift-12); line-height: 1rem; }
 }
 .hk-tooltip-desc { font-weight: var(--p-gewicht-normal); color: var(--g-text-2); margin-top: 0.2rem; }
 /* Tooltip mit Vorschaubild (Kartenebenen, 17.12.2026): feste Bildgröße, damit die Lage vor dem Laden stimmt;
-   transparente Kartenbilder liegen auf einer entsättigten Grundkarte, sonst auf Papier */
+   transparente Kartenbilder liegen auf der schlichten Grundkarte des Servers (layerBackdrop.ts), sonst auf Papier */
 .hk-tooltip--bild { width: 260px; padding: 6px 6px 8px; }
 .hk-tooltip--bild .hk-tooltip-title,
 .hk-tooltip--bild .hk-tooltip-desc { padding: 0 4px; }
@@ -239,7 +239,6 @@ small { font-size: var(--p-schrift-12); line-height: 1rem; }
   height: 100%;
   object-fit: cover;
 }
-.hk-tooltip-bild .hk-tooltip-bild-grund { filter: grayscale(1) contrast(0.55) brightness(1.18); }
 
 /* Abgeschnittene Hinweise aufklappen (lib/actions/expandable.ts) */
 .hk-expandable {

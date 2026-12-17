@@ -99,7 +99,7 @@
   /** live opacity while dragging an upload's slider (committed on change) */
   let refOpacity = $state<Record<string, number>>({});
 
-  /* ---------- Vorschaubilder (17.12.2026): Kartenbild am Projektort; transparente Fachkarten auf entsättigter Grundkarte ---------- */
+  /* ---------- Vorschaubilder (17.12.2026): Kartenbild am Projektort; transparente Fachkarten auf schlichter Grundkarte (Server) ---------- */
   const thumbs = $derived(layers?.thumbs ?? {});
   /** ruhige Grundkarte im selben Ausschnitt (Server: TopPlusOpen, `_backdrop`), sonst eine Grundkarte aus der Liste */
   const backdrop = $derived(thumbs._backdrop ?? rows.filter((r) => r.group === 'base').map((r) => thumbs[r.key]).find(Boolean));
