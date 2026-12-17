@@ -91,6 +91,15 @@ function zipEntry(buf: Buffer, re: RegExp): Buffer | null {
   return e ? zipEntryData(e, buf.subarray(e.local)) : null;
 }
 
+/** alle Einträge eines ZIP-Archivs, deren Name passt */
+function zipEntriesMatching(buf: Buffer, re: RegExp): Buffer[] {
+  const tailOffset = Math.max(0, buf.length - 66_000);
+  const { cdOffset, cdSize } = zipDirectory(buf.subarray(tailOffset), tailOffset);
+  return zipEntries(buf.subarray(cdOffset, cdOffset + cdSize))
+    .filter((x) => re.test(x.name))
+    .map((e) => zipEntryData(e, buf.subarray(e.local)));
+}
+
 /** erstes GeoTIFF eines ZIP-Archivs (oder die Datei selbst, wenn sie schon ein TIFF ist) */
 export function tiffFromPayload(buf: Buffer): Buffer | null {
   if (isTiff(buf)) return buf;
@@ -135,6 +144,8 @@ export function parseXyz(buf: Buffer): UtmRaster | null {
     }
   }
   if (xs.length < 4) return null;
+  // Rechtswert mit Zonenkennung (Bremerhaven: 32466000.5) → ohne
+  if (xs[0]! > 1e7) for (let k = 0; k < xs.length; k++) xs[k] = xs[k]! - Math.floor(xs[k]! / 1e6) * 1e6;
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   for (let k = 0; k < xs.length; k++) {
     if (xs[k]! < minX) minX = xs[k]!;
@@ -167,8 +178,9 @@ export function decodePayload(buf: Buffer): { tif: Buffer } | { raster: UtmRaste
   if (isZip(buf)) {
     const tif = zipEntry(buf, /\.tiff?$/i);
     if (tif) return { tif };
-    const txt = zipEntry(buf, /\.(xyz|txt|asc|csv)$/i);
-    const r = txt ? parseXyz(txt) : null;
+    // alle XYZ-Einträge zusammen (Baden-Württemberg: vier 1-km-Dateien je 2-km-ZIP)
+    const txts = zipEntriesMatching(buf, /\.(xyz|txt|asc)$/i);
+    const r = txts.length ? parseXyz(txts.length === 1 ? txts[0]! : Buffer.concat(txts.flatMap((t) => [t, Buffer.from('\n')]))) : null;
     return r ? { raster: r } : null;
   }
   // Fehlerseiten (HTML/XML) sind keine Höhen
@@ -229,7 +241,7 @@ async function tile(cacheDir: string, src: DemSource, kind: 'dgm' | 'dom', e: nu
   }
   const getUrl = kind === 'dgm' ? src.dgmUrl : src.domUrl;
   if (!getUrl) return null;
-  let url: string | null;
+  let url: Awaited<ReturnType<typeof getUrl>>;
   try {
     url = await getUrl(e, n, cacheDir);
   } catch {
@@ -241,7 +253,7 @@ async function tile(cacheDir: string, src: DemSource, kind: 'dgm' | 'dom', e: nu
     fs.writeFileSync(none, '');
     return null;
   }
-  const raw = await download(url);
+  const raw = typeof url === 'string' ? await download(url) : await url.fetch().catch(() => null);
   if (!raw) return null; // Dienst gestört: nicht merken
   // Wartungs-/Fehlerseite statt Daten (Thüringen 17.12.): ebenfalls nicht merken
   if (raw.toString('latin1', 0, Math.min(200, raw.length)).trimStart().startsWith('<')) return null;
@@ -263,11 +275,12 @@ async function tile(cacheDir: string, src: DemSource, kind: 'dgm' | 'dom', e: nu
 }
 
 /** Kacheln (linke untere Ecke in km) für einen UTM-Kasten */
-function tilesFor(box: [number, number, number, number], tileM: number): [number, number][] {
+export function tilesFor(box: [number, number, number, number], tileM: number, originKm: [number, number] = [0, 0]): [number, number][] {
   const out: [number, number][] = [];
   const k = tileM / 1000;
-  for (let x = Math.floor(box[0] / tileM) * k; x * 1000 <= box[2]; x += k)
-    for (let y = Math.floor(box[1] / tileM) * k; y * 1000 <= box[3]; y += k) out.push([Math.round(x), Math.round(y)]);
+  const [ox, oy] = originKm;
+  for (let x = Math.floor((box[0] - ox * 1000) / tileM) * k + ox; x * 1000 <= box[2]; x += k)
+    for (let y = Math.floor((box[1] - oy * 1000) / tileM) * k + oy; y * 1000 <= box[3]; y += k) out.push([Math.round(x), Math.round(y)]);
   return out;
 }
 
@@ -306,7 +319,7 @@ function gridSize(b: Bounds, res: number, maxPx = 2048) {
 /** Höhen einer Quelle auf dem Lon/Lat-Raster der Projektgrenzen; NaN, wo die Quelle nichts hat. Füllt nur Pixel, die noch NaN sind. */
 async function sampleInto(cacheDir: string, src: DemSource, kind: 'dgm' | 'dom', b: Bounds, data: Float32Array, width: number, height: number): Promise<boolean> {
   const box = utmBox(b, src.zone);
-  const keys = tilesFor([box[0] - 2, box[1] - 2, box[2] + 2, box[3] + 2], src.tileM);
+  const keys = tilesFor([box[0] - 2, box[1] - 2, box[2] + 2, box[3] + 2], src.tileM, src.tileOriginKm);
   if (keys.length > 16) return false;
   const tiles = (await Promise.all(keys.map(([e, n]) => tile(cacheDir, src, kind, e, n)))).filter((t): t is UtmRaster => !!t);
   if (!tiles.length) return false;
