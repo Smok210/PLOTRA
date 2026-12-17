@@ -34,9 +34,22 @@ describe('Deckblatt: Lageplan in Linien', () => {
     expect(svg).toContain('stroke-dasharray="12 5 2 5"'); // Grundstück
     expect(svg).toContain('class="cover-design"'); // Entwurf, deckend verschnitten
     expect(svg).toMatch(/fill="#3E7C80" stroke="none"/); // Umgebungsgebäude verschnitten
-    // Grundstück rechts der Mitte (Mittelpunkt bei 64 % der Breite)
+    // Grundstück mittig im freien Feld rechts vom Titel (Vorgabe: ab 58 % der Breite, 56 px Rand)
     const m = /M([\d.]+) [\d.]+L([\d.]+) [\d.]+L[\d.]+ [\d.]+L[\d.]+ [\d.]+Z" stroke-width="1.6" stroke-dasharray/.exec(svg)!;
-    expect((+m[1] + +m[2]) / 2).toBeCloseTo(896, 0);
+    expect((+m[1] + +m[2]) / 2).toBeCloseTo(1106, 0);
+  });
+  it('Grundstück ganz rechts vom gemessenen Titelblock und ganz auf dem Blatt (Nutzer 18.12.2026)', () => {
+    for (const freeLeft of [500, 900]) {
+      const svg = coverPlanSVG(model, { w: 1400, h: 990, ground: '#3E7C80', ink: '#FFFFFF', base, referencePoint: [13.73, 51.06], freeLeft });
+      const d = /<path d="([^"]+)" stroke-width="1.6" stroke-dasharray/.exec(svg)![1]!;
+      const nums = [...d.matchAll(/([\d.]+) ([\d.]+)/g)].map((x) => [+x[1]!, +x[2]!]);
+      for (const [x, y] of nums) {
+        expect(x).toBeGreaterThanOrEqual(freeLeft);
+        expect(x).toBeLessThanOrEqual(1400);
+        expect(y).toBeGreaterThanOrEqual(0);
+        expect(y).toBeLessThanOrEqual(990);
+      }
+    }
   });
   it('ohne Grundkarte nur das Szenario', () => {
     const svg = coverPlanSVG(model, { w: 1400, h: 990, ground: '#3E7C80', ink: '#FFFFFF' });

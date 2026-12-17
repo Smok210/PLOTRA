@@ -72,6 +72,7 @@
   import { groundPlansOf } from '../lib/workspace/groundFloorModel';
   import { ugPlansOf } from '../lib/workspace/planSpots.svelte';
   import { isStaffelBlock } from '../lib/workspace/groundBlock';
+  import { logoAlpha } from '../lib/workspace/logoAlpha';
   import { chunk, defaultLook, groupFloors, labelsOf, PER_SHEET, planLegend, planSettingsOf, sheetCols, sheetLegend, unitSummary, type PlanColors, type PlanDetail, type PlanLook, type PlansPerSheet, type ReportPlanSettings } from '../lib/workspace/reportPlans';
   import type { FpVariant } from '../lib/workspace/floorPlanDto';
   import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
@@ -211,7 +212,7 @@
       if (!g) return;
       g.drawImage(img, 0, 0, c.width, c.height);
       const d = g.getImageData(0, 0, c.width, c.height);
-      for (let i = 0; i < d.data.length; i += 4) if (d.data[i] > 235 && d.data[i + 1] > 235 && d.data[i + 2] > 235) d.data[i + 3] = 0;
+      logoAlpha(d.data, c.width, c.height);
       g.putImageData(d, 0, 0);
       URL.revokeObjectURL(url);
       setCover({ [which]: c.toDataURL('image/png') });
@@ -331,6 +332,7 @@
     return 0.2126 * r + 0.7152 * g + 0.0722 * b > 150;
   });
   const coverInk = $derived(coverLight ? PAL.graphite100 : PAL.white);
+  let cvTextW = $state(0);
   const coverSvg = $derived(
     coverPlanSVG(model, {
       w: 1400,
@@ -339,7 +341,9 @@
       ink: coverInk,
       base: siteMap.map && siteMap.projectId === ws.projectId ? siteMap.map.base : null,
       referencePoint: ws.referencePoint,
-      context: contextBuildings
+      context: contextBuildings,
+      // freies Feld rechts vom Titelblock (gemessen; Titel und Untertitel sind frei bearbeitbar)
+      freeLeft: cvTextW ? 44 + cvTextW + 24 : undefined
     })
   );
   const floorLabel = (f: number) => (f === 0 ? t('Ground floor') : t('{n}. floor', { n: f }));
@@ -1316,7 +1320,16 @@
                   </div>
                 {/snippet}
                 {@render logo('clientLogo', 'client', t('Client'))}
-                <div class="cv-text">
+                <!-- Schein in Hintergrundfarbe nur um die Buchstaben (Nutzer 18.12.2026): weichgezeichnete Kopie des Titelblocks unter
+                     der Schrift; Weichzeichnen per Filter bleibt farbgleich mit dem Grund (gestapelte Textschatten dunkelten nach) -->
+                <div class="cv-text cv-halo" aria-hidden="true">
+                  <div class="cv-kicker">{coverText('kicker')}</div>
+                  <div class="cv-title">{coverText('title')}</div>
+                  <div class="cv-sub">{coverText('subtitle')}</div>
+                  <div class="cv-sub">{coverText('place')}</div>
+                  <div class="cv-date">{coverText('date')}</div>
+                </div>
+                <div class="cv-text" bind:clientWidth={cvTextW}>
                   <div class="cv-edit cv-kicker" contenteditable="plaintext-only" role="textbox" tabindex="0" aria-label={t('Kicker')} data-ph={t('Kicker')} onblur={(e) => editCover('kicker', e)} use:coverField={coverText('kicker')}></div>
                   <div class="cv-edit cv-title" contenteditable="plaintext-only" role="textbox" tabindex="0" aria-label={t('Title')} data-ph={t('Title')} onblur={(e) => editCover('title', e)} use:coverField={coverText('title')}></div>
                   <div class="cv-edit cv-sub" contenteditable="plaintext-only" role="textbox" tabindex="0" aria-label={t('Subtitle')} data-ph={t('Subtitle')} onblur={(e) => editCover('subtitle', e)} use:coverField={coverText('subtitle')}></div>
@@ -2192,7 +2205,10 @@
     width: 100%;
     height: 100%;
   }
-  /* Farbfläche in Hintergrundfarbe hinter den Texten (Nutzer 27.11.2026): der Lageplan läuft nicht durch die Schrift */
+  /*
+   * Hintergrundfarbe nur hinter den Buchstaben, mit weichen Rändern (Nutzer 18.12.2026: keine Farbfläche hinter dem Text): siehe
+   * .cv-halo – eine Kopie des Blocks in Grundfarbe, breit konturiert und weichgezeichnet, deckt den Lageplan unter der Schrift ab
+   */
   .cv-text {
     position: absolute;
     left: 44px;
@@ -2202,7 +2218,16 @@
     flex-direction: column;
     gap: 12px;
     padding: 24px;
-    background: var(--cv-bg, var(--petrol-100));
+  }
+  .cv-halo {
+    color: var(--cv-bg, var(--petrol-100));
+    -webkit-text-stroke: 22px var(--cv-bg, var(--petrol-100));
+    filter: blur(9px);
+    pointer-events: none;
+    user-select: none;
+  }
+  .cv-halo > div {
+    min-height: 1em;
   }
   .cv-edit {
     outline: none;
@@ -2268,15 +2293,20 @@
     object-position: left bottom;
     filter: brightness(0) invert(1);
   }
+  .cv-author img {
+    max-width: 220px;
+    max-height: 64px;
+  }
   .cv-client-t {
     font-size: var(--p-schrift-20);
     font-weight: var(--p-gewicht-betont);
     line-height: var(--p-zeile-eng);
     max-width: 360px;
   }
+  /* Verfasser kleiner (Nutzer 18.12.2026): nicht größer als der Untertitel */
   .cv-author-t {
     font-family: var(--font-family-display);
-    font-size: var(--p-schrift-48);
+    font-size: var(--p-schrift-24);
     font-weight: var(--p-gewicht-betont);
     line-height: 1;
     letter-spacing: -0.02em;
