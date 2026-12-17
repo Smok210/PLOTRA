@@ -1329,70 +1329,10 @@ function regenPolyX(F: BendFrame, g: Geo, k: number): { ring: V2[]; wedges: { pt
   };
   const lages = pr.edges.map((e) => (e ? g.lageOfLine[e.line]! : null));
   const mixed = new Set(lages.filter((x) => x)).size > 1;
-  if (!mixed || pr.kind !== 'room' || !DIELE_FLUR.has(pr.type)) return { ring: ringOf(el), wedges: [], mixed };
-  // Mehrheitslage nach Kantenlänge
-  let wA = 0;
-  let wB = 0;
-  pr.edges.forEach((e, i) => {
-    if (!e) return;
-    const l = len(sub(pr.pts[(i + 1) % n]!, pr.pts[i]!));
-    if (lages[i] === 'A') wA += l;
-    else wB += l;
-  });
-  const M: Lage = wA >= wB ? 'A' : 'B';
-  const sg = Math.sign(signedArea(pr.pts)) || 1;
-  const el2 = [...el];
-  const minority: number[] = [];
-  for (let i = 0; i < n; i++) {
-    const e = pr.edges[i];
-    if (!e || lages[i] === M) continue;
-    const line = g.lines[e.line]!;
-    // virtuelle Grenzen (offen zum Nachbarraum) können keine Wandfläche aufnehmen; an Kernwänden keine Vorsatzschale (Nutzer 17.12.2026:
-    // „Treppenhaus hat immer noch versetzte Linien“ – Kernwände bleiben einfach und gerade, 25 cm; die Diele wird leicht schief, Nutzer 12.12.)
-    if (line.thick <= 0 || line.rank === KIND_RANK.kern) return { ring: ringOf(el), wedges: [], mixed };
-    const a0 = pr.pts[i]!;
-    const b0 = pr.pts[(i + 1) % n]!;
-    const dir0 = unit(sub(b0, a0));
-    const nIn = rotV(mul({ x: -dir0.y, y: dir0.x }, sg), F.th(M));
-    const L = el[i]!;
-    const foot = (p: V2) => add(L.p, mul(L.d, dot(sub(guessOf(p), L.p), L.d)));
-    const qa = foot(a0);
-    const qb = foot(b0);
-    const deep = dot(qa, nIn) > dot(qb, nIn) ? qa : qb;
-    // kollinearer Nachbar der Mehrheitslage: dieselbe Gerade (Raumkante bleibt gerade), wenn der Keil dann außerhalb liegt
-    let pSel = deep;
-    let key = `v${i}`;
-    for (const j of [(i - 1 + n) % n, (i + 1) % n]) {
-      if (lages[j] !== M || !pr.edges[j]) continue;
-      const dj = unit(sub(pr.pts[(j + 1) % n]!, pr.pts[j]!));
-      if (Math.abs(cross(dj, dir0)) > 1e-3 || dot(dj, dir0) < 0) continue;
-      const nb = el[j]!;
-      if (dot(sub(deep, nb.p), nIn) <= 0.002) {
-        pSel = nb.p;
-        key = nb.key;
-      }
-      break;
-    }
-    el2[i] = { p: pSel, d: rotV(dir0, F.th(M)), key };
-    minority.push(i);
-  }
-  const ring = ringOf(el2);
-  const wedges: { pts: V2[]; style: FloorPlanDrawDTO['s'] }[] = [];
-  for (const i of minority) {
-    const prev = el2[(i - 1 + n) % n]!;
-    const cur = el2[i]!;
-    const next = el2[(i + 1) % n]!;
-    const onCur = (p: V2) => add(cur.p, mul(cur.d, dot(sub(guessOf(p), cur.p), cur.d)));
-    const e1 = lineX(prev.p, prev.d, cur.p, cur.d) ?? onCur(pr.pts[i]!);
-    const e2 = lineX(cur.p, cur.d, next.p, next.d) ?? onCur(pr.pts[(i + 1) % n]!);
-    const L = el[i]!;
-    const f1 = add(L.p, mul(L.d, dot(sub(e1, L.p), L.d)));
-    const f2 = add(L.p, mul(L.d, dot(sub(e2, L.p), L.d)));
-    if (Math.max(len(sub(e1, f1)), len(sub(e2, f2))) > VORSATZ_MAX_M) return { ring: ringOf(el), wedges: [], mixed };
-    const line = g.lines[pr.edges[i]!.line]!;
-    wedges.push({ pts: [e1, e2, f2, f1], style: STYLE_OF_RANK[Math.min(5, line.rank)]! });
-  }
-  return { ring, wedges, mixed: false };
+  // keine Vorsatzschale mehr: liegt eine Diele/ein Flur an Wänden beider Schenkel, bleiben alle Wände gerade und gleich stark, die Diele
+  // nimmt den Keil auf und wird leicht schief (Nutzer 17.12.2026: Kernwand „versetzte Linien“, Trennwand unter der Diele „Wand fehlerhaft“ –
+  // ein Keil aus Wandfläche 4…24 cm; Nutzerregel 12.12.: gerade Innenwände, Keil in der Diele)
+  return { ring: ringOf(el), wedges: [], mixed };
 }
 
 /** schnelle Bewertung einer Lösung: Gültigkeit, Flächenverlust, Mindestmaße */
