@@ -27,14 +27,14 @@ const DEEP_LINE_MAX = 18.5;
 const POINT_MAX_RATIO = 1.8;
 import { decomposePolygon } from './decompose.js';
 import { protectedRadius, solitaireCompositions, type SolitaireTree } from './solitaer.js';
-import { buildingTotals } from './statistics.js';
+import { buildingTotals, staffelUnitAreas } from './statistics.js';
 import { DEFAULT_INPUTS, DEFAULT_UNIT_DISTRIBUTION } from './defaults.js';
 import { FUGE_ID, KEIL_ID, keilCoreDepth } from './knot.js';
 /** Geschosszahl, für die die Segmentierung den Keil auslegt (Kern mit Krankentragen-Aufzug; höchstens Hochhausgrenze) */
 const KNOT_SEG_FLOORS = 8;
 import { plasticityOf, reliefFromRuns, type Plasticity } from './relief.js';
 import polygonClipping from 'polygon-clipping';
-import { adjustFloorFunctions, assembleBuilding, segBlocksToSpecs, type AssembledBuilding, type BlockSpec } from './building.js';
+import { adjustFloorFunctions, assembleBuilding, segBlocksToSpecs, type AssembledBuilding, type BlockSpec, type BuildingSpec } from './building.js';
 import { PLAN, resolveGlobalInputs, resolveInputs } from './defaults.js';
 import { groundFloorHeightFor } from './groundFloorHeight.js';
 import {
@@ -82,7 +82,7 @@ import { applyTeilungVolumes } from './handTeilung.js';
 import { LG_CORNER_ARM_SIDE_REVISION } from './floorplan.js';
 import type { SideNoiseMap } from './noiseDivision.js';
 import { laubengangNoiseAlternative } from './noiseAlternative.js';
-import { GENERIC_ID, MG_W, chooseFamily, emptyCounter, isLaubengangCId, isLaubengangId, isMittelgangId, laubengangFor, mittelgangFor } from './typologies.js';
+import { GENERIC_ID, MG_W, chooseFamily, emptyCounter, type UnitCounter, isLaubengangCId, isLaubengangId, isMittelgangId, laubengangFor, mittelgangFor } from './typologies.js';
 /** Mittelflur ohne passende Riegeltiefe: 16 m (passt für kurze und lange Mittelgang-Riegel) */
 const MG_DEFAULT_DEPTH = 16;
 /** Längen mit Mittelgang-Teilung (typologies.ts MG-Familien, segmentMittelgang): kurz 24–28 m, lang 46–56 m bei höchstens 16 m Tiefe */
@@ -702,6 +702,20 @@ function staffelStep(inputs: GenerateOnParcelInputs, rules: SetbackRules): numbe
   return Math.ceil(Math.max(STAFFEL_GEN_MIN_DEPTH, need) * 4 - 1e-9) / 4;
 }
 const autoStaffelOn = (inputs: GenerateOnParcelInputs) => inputs.autoStaffel !== false;
+/** Wohnflächen aller Wohnungen eines zusammengesetzten Gebäudes; mit Staffel (Dok. 126) die Wohnungen der Staffel-Teilung statt der
+ *  vollen Regelgeschosse */
+function unitAreasOf(a: AssembledBuilding): number[] {
+  const all = a.plans.flatMap((p) => p.units.map((u) => u.area));
+  const st = stackParts(a.building);
+  if (!st || !st.firstModified.size || st.rotation) return all;
+  const keep = a.plans.flatMap((p, bi) => {
+    const fm = st.firstModified.get(bi);
+    return p.units.filter((u) => fm === undefined || u.floor < fm).map((u) => u.area);
+  });
+  const d = a.building.detailing;
+  return [...keep, ...staffelUnitAreas(a.building, d.type === 'detailed' ? d.meshDatas ?? [] : [])];
+}
+
 /** Abschnitte eines gestapelten Gebäudes, zu denen die angegebenen Wände gehören (buildingSolid nennt den Abschnitt je Teil) */
 function sectionsOfWalls(b: Building, walls: { polygon: V[] }[]): number[] {
   const solid = buildingSolid(b);
@@ -1534,8 +1548,30 @@ function generateZoneCore(
     side.T = T;
     return { objects: [], messages: [], ok: false };
   }
+  /** Bauangaben eines Gebäudes der Anordnung – dieselben für die Kernprobe und den Zusammenbau, damit die Teilungen (Eckmodule mit
+   *  dem Wohnungszähler im Schlüssel) aus dem Zwischenspeicher kommen */
+  const specOf = (l: ScoredLayout, i: number, floorsOf: number[], counter: UnitCounter, level: Plasticity, id: string, tw: (v: V) => V, hint: V): BuildingSpec => {
+    const b = l.buildings[i];
+    return {
+      ...(level !== 'off' ? { properties: { isLocked: false, isVisible: true, plasticity: level } } : {}),
+      id,
+      points: b.points.map(tw),
+      width: b.width,
+      blocks: segBlocksToSpecs(b.blocks, l.floors[i], tw, b.shape !== 'point').map((bs, k) => {
+        const eg = groundFloorFunctionFor(inputs.groundFloorUse, b.blocks[k]?.centerline ?? [], b.width, inputs.accessStreets);
+        const withFloors = { ...bs, numberOfFloors: floorsOf[k] ?? bs.numberOfFloors, floorFunctionIds: [eg] };
+        return inputs.roof && inputs.roof.type !== 'flat' ? { ...withFloors, roof: inputs.roof } : withFloors;
+      }),
+      firstFloorHeight: inputs.firstFloorHeight,
+      floorHeight: inputs.floorHeight,
+      targetUnitDistribution: inputs.targetUnitDistribution,
+      cfg,
+      counter,
+      courtyardHint: hint,
+    };
+  };
   // Dok. 126: Seiten je Abschnitt, die im Staffelgeschoss bündig bleiben (Kern an der Fassade, Giebel am Kern, Knoten). Dafür wird
-  // die Anordnung probeweise zusammengesetzt – nur die Gebäude, die eine Staffel tragen.
+  // die Anordnung probeweise zusammengesetzt, alle Gebäude in derselben Reihenfolge wie beim Zusammenbau (gemeinsamer Wohnungszähler).
   const probeCoreSides =
     rules.enabled && autoStaffelOn(inputs) && !inputs.accentFloors
       ? (l: ScoredLayout): Map<string, Set<Compass>> => {
@@ -1543,31 +1579,18 @@ function generateZoneCore(
           const step = staffelStep(inputs, rules);
           const hint = tw(centroid(genZone));
           const counter = emptyCounter();
+          const level = plasticityOf(inputs.plasticity);
           const out = new Map<string, Set<Compass>>();
-          l.buildings.forEach((b, i) => {
-            if (!l.blockStaffel?.[i]?.some(Boolean)) return;
-            const a = assembleBuilding({
-              id: `kernprobe-${i}`,
-              points: b.points.map(tw),
-              width: b.width,
-              blocks: segBlocksToSpecs(b.blocks, l.floors[i], tw, b.shape !== 'point').map((bs, k) => ({
-                ...bs,
-                numberOfFloors: l.blockFloors?.[i]?.[k] ?? bs.numberOfFloors,
-                floorFunctionIds: [groundFloorFunctionFor(inputs.groundFloorUse, b.blocks[k]?.centerline ?? [], b.width, inputs.accessStreets)],
-              })),
-              firstFloorHeight: inputs.firstFloorHeight,
-              floorHeight: inputs.floorHeight,
-              targetUnitDistribution: inputs.targetUnitDistribution,
-              cfg,
-              counter,
-              courtyardHint: hint,
-            });
-            if (a.building.detailing.type !== 'detailed') return;
+          const lastCut = l.buildings.reduce((m, _, i) => (l.blockStaffel?.[i]?.some(Boolean) ? i : m), -1);
+          for (let i = 0; i <= lastCut; i++) {
+            const fl = l.blockFloors?.[i] ?? l.buildings[i].blocks.map(() => l.floors[i]);
+            const a = assembleBuilding(specOf(l, i, fl, counter, level, `kernprobe-${i}`, tw, hint));
+            if (!l.blockStaffel?.[i]?.some(Boolean) || a.building.detailing.type !== 'detailed') continue;
             a.building.detailing.blocks.forEach((_, k) => {
               const fs = staffelFixedSides(a.building, k, step);
               if (fs.length) out.set(`${i}:${k}`, new Set(fs));
             });
-          });
+          }
           return out;
         }
       : undefined;
@@ -1830,25 +1853,7 @@ function generateZoneCore(
   };
   const assembleAll = (level: Plasticity = plast, only?: ReadonlySet<number>): AssembledBuilding[] => {
     const counter = emptyCounter();
-    return best.buildings.map((b, i) => withStaffel(i,
-      assembleBuilding({
-        ...((only ? only.has(i) : true) && level !== 'off' ? { properties: { isLocked: false, isVisible: true, plasticity: level } } : {}),
-        id: ids[i],
-        points: b.points.map(toWorld),
-        width: b.width,
-        blocks: segBlocksToSpecs(b.blocks, best.floors[i], toWorld, b.shape !== 'point').map((bs, k) => {
-          const eg = groundFloorFunctionFor(inputs.groundFloorUse, b.blocks[k]?.centerline ?? [], b.width, inputs.accessStreets);
-          const withFloors = { ...bs, numberOfFloors: blockFloors[i][k] ?? bs.numberOfFloors, floorFunctionIds: [eg] };
-          return inputs.roof && inputs.roof.type !== 'flat' ? { ...withFloors, roof: inputs.roof } : withFloors;
-        }),
-        firstFloorHeight: inputs.firstFloorHeight,
-        floorHeight: inputs.floorHeight,
-        targetUnitDistribution: inputs.targetUnitDistribution,
-        cfg,
-        counter,
-        courtyardHint,
-      })),
-    );
+    return best.buildings.map((_, i) => withStaffel(i, assembleBuilding(specOf(best, i, blockFloors[i], counter, (only ? only.has(i) : true) ? level : 'off', ids[i], toWorld, courtyardHint))));
   };
   let assembled = assembleAll();
   if (plast !== 'off' && rules.enabled) {
@@ -2128,7 +2133,7 @@ function generateZoneCore(
     zone, zoneArea, frame, toWorld, inputs, global, rules, rng, objects, messages,
     buildings: assembled.map((a) => a.building),
     partQuads: best.buildings.flatMap((b) => b.parts.map((p) => p.quad)),
-    unitAreas: assembled.flatMap((a) => a.plans.flatMap((p) => p.units.map((u) => u.area))),
+    unitAreas: assembled.flatMap((a) => unitAreasOf(a)),
     keepFree: treeObstacles,
     standing: existing.flatMap((e) => e.parts.map((p) => p.quad)).filter((q) => insideOverlap(zone, q) > 0),
   });

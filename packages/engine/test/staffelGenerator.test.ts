@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { buildingSolid, checkSetbacks, DEFAULT_SETBACK_RULES, stackOps, stackParts } from '../src/index.js';
 import { staffelFixedSides } from '../src/stack.js';
 import { staffelBlocks } from '../src/staffel.js';
+import { staffelUnitAreas } from '../src/statistics.js';
 import { rect, run, worldZone } from './helpers.js';
 
 const SB = { setbackRules: { enabled: true, factor: 0.4, minDepth: 3, exemptAngleDeg: 75 } };
@@ -61,6 +62,21 @@ describe('Staffelgeschosse im Generator', () => {
     const a = run(trap, { ...inp, autoStaffel: false }, { seed: 1 });
     const b = run(trap, inp, { seed: 1 });
     expect(b.far).toBeGreaterThanOrEqual(a.far - 0.005);
+  });
+
+  it('Wohnungen im Staffelgeschoss zählen (Statistik und Stellplatzbedarf), nicht null und nicht wie ein volles Geschoss', () => {
+    const withSt = on.buildings.filter((b) => stackOps(b).length);
+    const staffelUnits = withSt.reduce((a, b) => a + staffelUnitAreas(b, (b.detailing as { meshDatas?: never[] }).meshDatas ?? []).length, 0);
+    expect(staffelUnits).toBeGreaterThan(0);
+    // je Staffel-Abschnitt so viele Wohnungen wie seine Staffel-Teilung Felder hat
+    const fields = withSt.reduce((a, b) => a + staffelBlocks(b)!.blocks.reduce((t, s) => t + s.teilung.fields.length * s.floors.length, 0), 0);
+    expect(staffelUnits).toBe(fields);
+    // Statistik: Regelgeschosse ohne das gestapelte Geschoss plus die Staffel-Wohnungen
+    const meshUnits = on.buildings.reduce((a, b) => a + ((b.detailing as { meshDatas?: { properties: { type: string } }[] }).meshDatas ?? []).filter((m) => m.properties.type === 'apartment').length, 0);
+    const apts = on.stat('NUMBER_OF_APTS')!;
+    expect(apts).toBeLessThan(meshUnits + staffelUnits);
+    expect(apts).toBeGreaterThan(meshUnits - fields);
+    expect(on.stat('AVERAGE_UNIT_SIZE')!).toBeGreaterThan(40);
   });
 
   it('ohne Schalter keine Staffel', () => {

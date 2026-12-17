@@ -67,14 +67,19 @@ function once(c: Case, seed: number, auto: boolean) {
   const far = computeStatistics(r.plotraObjects, polygonArea(c.poly)).find((x) => x.name === 'FLOOR_AREA_RATIO')?.value ?? 0;
   const v = scenarioSetbackCheck([...buildings, zone]).violations;
   const ops = buildings.flatMap((b) => stackOps(b));
-  let planned = 0, skipped = 0;
+  let planned = 0, skipped = 0, units = 0, bad = 0, empty = 0;
   for (const b of buildings) {
     if (!stackOps(b).length) continue;
     const s = staffelBlocks(b);
     planned += s?.blocks.length ?? 0;
     skipped += s?.skipped.filter((x) => x.reason !== 'no-staffel').length ?? 0;
+    for (const sb of s?.blocks ?? []) {
+      units += sb.teilung.fields.length;
+      bad += sb.teilung.fields.filter((f) => f.fit && !f.fit.ok && f.fit.range).length;
+      if (!sb.teilung.fields.length) empty++;
+    }
   }
-  return { far, v, ms, staffel: ops.length, planned, skipped, fallback: STAFFEL_STATS.fallback - s0.fallback, corePass: STAFFEL_STATS.corePass - s0.corePass, checks: STAFFEL_STATS.checks - s0.checks };
+  return { far, v, ms, staffel: ops.length, planned, skipped, units, bad, empty, fallback: STAFFEL_STATS.fallback - s0.fallback, corePass: STAFFEL_STATS.corePass - s0.corePass, checks: STAFFEL_STATS.checks - s0.checks };
 }
 
 const rows: Record<string, unknown>[] = [];
@@ -89,7 +94,7 @@ for (const c of CASES) {
     sumOff += Math.min(a.far, T); sumOn += Math.min(b.far, T); tOff += a.ms; tOn += b.ms; n++;
     if (b.far < a.far - 0.005) worse++;
     viol += b.v; fb += b.fallback; skip += b.skipped;
-    console.log(`${c.name.padEnd(15)} s${seed} Ziel ${T.toFixed(1)} | ohne ${a.far.toFixed(2)} V${a.v} ${a.ms.toFixed(0).padStart(5)} ms | mit ${b.far.toFixed(2)} ${b.ms.toFixed(0).padStart(5)} ms St ${b.staffel} plan ${b.planned}/${b.planned + b.skipped} V ${b.v} RF ${b.fallback} KP ${b.corePass} Pr ${b.checks}${b.far < a.far - 0.005 ? '  SCHLECHTER' : ''}`);
+    console.log(`${c.name.padEnd(15)} s${seed} Ziel ${T.toFixed(1)} | ohne ${a.far.toFixed(2)} V${a.v} ${a.ms.toFixed(0).padStart(5)} ms | mit ${b.far.toFixed(2)} ${b.ms.toFixed(0).padStart(5)} ms St ${b.staffel} plan ${b.planned}/${b.planned + b.skipped} WE ${b.units} unpassend ${b.bad} leer ${b.empty} V ${b.v} RF ${b.fallback} KP ${b.corePass} Pr ${b.checks}${b.far < a.far - 0.005 ? '  SCHLECHTER' : ''}`);
   }
 }
 console.log(`\nSumme (bis Ziel gekappt): ohne ${sumOff.toFixed(2)} mit ${sumOn.toFixed(2)} (+${(((sumOn - sumOff) / sumOff) * 100).toFixed(1)} %) · Zeit ohne ${(tOff / 1000).toFixed(1)} s mit ${(tOn / 1000).toFixed(1)} s (×${(tOn / tOff).toFixed(2)}) · schlechter ${worse}/${n} · Verstöße ${viol} · Rückfälle ${fb} · Staffel ohne Plan ${skip}`);

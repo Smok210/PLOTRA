@@ -11,7 +11,7 @@ import { add, polygonArea, polylineLength, pointInPolygon, rotate } from './geom
 import { GENERIC_ID, getFamily, getVariant } from './typologies.js';
 import { stackAdjustedMeshes, stackedSimpleTotals, stackParts } from './stack.js';
 import { fanMatches } from './fan.js';
-import { staffelFanBuilding } from './staffel.js';
+import { staffelBlocks, staffelFanBuilding } from './staffel.js';
 import type { Building, DetailedDetailing, PlotraObject, MeshData, Parking, Statistic, StatisticName, Zone } from './types.js';
 
 interface Totals {
@@ -110,12 +110,53 @@ export function detailedMeshes(b: Building): MeshData[] {
   return out;
 }
 
+/**
+ * Dok. 126: Wohnflächen der Wohnungen in Staffelgeschossen, deren Grundriss (noch) nicht übernommen ist (keine `stackPlan`-Meshes) –
+ * je Feld der Staffel-Teilung (staffelBlocks) und Staffelgeschoss eine Wohnung. Die Wohnfläche folgt dem Verhältnis von Wohnfläche zu
+ * Feldfläche im Geschoss darunter desselben Abschnitts. `meshes`: die Meshes des Gebäudes (mit oder ohne Stapel-Anpassung).
+ */
+export function staffelUnitAreas(b: Building, meshes: MeshData[]): number[] {
+  const d = b.detailing;
+  if (d.type !== 'detailed') return [];
+  const r = staffelBlocks(b);
+  if (!r?.blocks.length) return [];
+  const planned = new Set<number>();
+  for (const m of meshes)
+    if (m.properties.stackPlan) {
+      planned.add(m.properties.blockIndex ?? 0);
+      for (const j of m.properties.stackCovers ?? []) planned.add(j);
+    }
+  const rectArea = (f: { rects: { x: number; y: number }[][] }) => f.rects.reduce((a, q) => a + Math.abs(polygonArea(q)), 0);
+  const out: number[] = [];
+  for (const s of r.blocks) {
+    if (planned.has(s.blockIndex)) continue;
+    const bl = d.blocks[s.blockIndex];
+    if (!bl) continue;
+    const floors = s.floors.filter((k) => (bl.floorFunctionIds[k] ?? 'apartments') === 'apartments').length;
+    if (!floors) continue;
+    const below = Math.min(...s.floors) - 1;
+    const regNia = meshes
+      .filter((m) => m.properties.type === 'apartment' && !m.properties.stackPlan && (m.properties.blockIndex ?? 0) === s.blockIndex && m.properties.floorIndex === below)
+      .reduce((a, m) => a + (m.properties.netInternalArea ?? 0), 0);
+    const t = bl.teilung?.fields.length ? bl.teilung : bl.teilung?.alt;
+    const regRect = (t?.fields ?? []).reduce((a, f) => a + rectArea(f), 0);
+    const k = regNia > 0 && regRect > 0 ? regNia / regRect : 0.8;
+    for (const f of s.teilung.fields) for (let n = 0; n < floors; n++) out.push(k * rectArea(f));
+  }
+  return out;
+}
+
 export function buildingTotals(b: Building): Totals {
   const t = zero();
   const d = b.detailing;
   const wall = DEFAULT_BLOCK_PLAN_CONFIG.outerWallThickness;
   if (d.type === 'detailed') {
-    addMeshes(t, stackAdjustedMeshes(b, detailedMeshes(b), wall));
+    const meshes = stackAdjustedMeshes(b, detailedMeshes(b), wall);
+    addMeshes(t, meshes);
+    // Staffelgeschosse ohne übernommenen Grundriss (Dok. 126): Wohnungen der Staffel-Teilung statt keiner
+    const st = staffelUnitAreas(b, meshes);
+    t.units += st.length;
+    t.apartmentNia += st.reduce((a, x) => a + x, 0);
     return t;
   }
   const fan = d.type === 'basic' && b.footprint.type === 'polygon' && fanMatches(d.fan, b.footprint.polygon) ? d.fan : undefined;
