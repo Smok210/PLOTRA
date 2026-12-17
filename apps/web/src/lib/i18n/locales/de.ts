@@ -5877,5 +5877,17 @@ const dict: Record<string, string> = {
   "Yield per year": "Ertrag im Jahr",
   "{n} more": "{n} weitere",
   "{n} years": "{n} Jahre",
+  "House sections · floors · height": "Hausabschnitte · Geschosse · Höhe",
+  "S = setback storey": "S = Staffelgeschoss",
+  "5 · 10 · 15 min": "5 · 10 · 15 min zu Fuß",
+  "Viewpoint: current 3D view in the map view. Times as standard time (UTC{off}), without daylight saving time.": "Standpunkt: aktuelle 3D-Ansicht in der Kartenansicht. Uhrzeiten als Normalzeit (UTC{off}), ohne Sommerzeit.",
+  "All criteria, checklist and sources": "Alle Kriterien, Prüfliste und Quellen",
+  "Storey counts from OpenStreetMap. Guide values for a closer look, not limits.": "Geschosszahlen aus OpenStreetMap. Orientierungswerte für den genaueren Blick, keine Grenzwerte.",
+  "unbuilt share above ground; underground garage {a} m² below counts towards GRZ II": "unbebauter Anteil oberirdisch; Tiefgarage {a} m² darunter zählt zur GRZ II",
+  "Underground garage {a} m²: the area above stays open space (measured above ground) and counts towards GRZ II (§ 19 (4) BauNVO).": "Tiefgarage {a} m²: die Fläche darüber bleibt Freifläche (oberirdisch gemessen) und zählt zur GRZ II (§ 19 Abs. 4 BauNVO).",
+  "Rendering {n}": "Rendering {n}",
+  "3D view": "3D-Ansicht",
+  "Simple model": "Einfaches Modell",
+  "Choose images (up to three)": "Bilder wählen (bis zu drei)",
 };
 export default dict;
