@@ -14,7 +14,7 @@
 import { siteBound, siteStats, siteTerms } from './siteRules.js';
 import { PLAN } from './defaults.js';
 import { officeSpec } from './office.js';
-import { activeMix } from './useMix.js';
+import { activeMix, isResidentialUse } from './useMix.js';
 import { lodgingSpec } from './lodging.js';
 import { structurePlannable } from './officeStructure.js';
 import {
@@ -969,8 +969,10 @@ function segmentCached(ctx: ZoneCtx, pts: V[], closed: boolean, w: number, opts:
   // wechseln können – eine durchgehende Büroplatte trug nur eine Nutzung (Nutzer 18.12.2026: U-Form Büro 60 / Wohnen 40 → nur Büro)
   const inp = opts.inputs;
   const mixed = inp.useLayout !== 'ensemble' && !(inp.useLayout === 'podium' && inp.podiumUse) && (activeMix(inp) ?? []).some((m) => m.use !== (inp.use || 'apartments') && !(officeSpec(m.use) && officeSpec(inp.use)));
+  // mit Wohnungen im Mix die Spänner-Teilung (Familien mit Wohnungsgrundriss), auch für die Hotel-/Wohnheim-Abschnitte daneben
+  const mixedRes = mixed && (activeMix(inp) ?? []).some((m) => isResidentialUse(m.use));
   const skeleton = (!!officeSpec(opts.inputs.use) && !mixed) || (!!lodgingSpec(opts.inputs.use) && !mixed && !closed && pts.length >= 3 && !laubengangFor(w, opts.inputs.laubengang) && structurePlannable(pts, w));
-  if (!ctx.seg.has(key)) ctx.seg.set(key, segmentRun(pts, closed, w, opts.cfg, undefined, { laubengang: laubengangFor(w, opts.inputs.laubengang), north: opts.north, ...(skeleton ? { skeleton: true } : {}), ...(lodgingSpec(opts.inputs.use) ? { openPlan: true, lodging: true } : {}) }));
+  if (!ctx.seg.has(key)) ctx.seg.set(key, segmentRun(pts, closed, w, opts.cfg, undefined, { laubengang: laubengangFor(w, opts.inputs.laubengang), north: opts.north, ...(skeleton ? { skeleton: true } : {}), ...(lodgingSpec(opts.inputs.use) && !mixedRes ? { openPlan: true, lodging: true } : {}) }));
   const r = ctx.seg.get(key)!;
   // tiefe Kopie (nur Zahlen, Punkte, Zeichenketten), weil die Blöcke später ergänzt werden
   return r ? (JSON.parse(JSON.stringify(r)) as SegBlock[]) : null;

@@ -416,6 +416,55 @@ export function lodgingBlockLayouts(meshDatas: readonly LodgingMeshLike[], floor
   return ring ?? old;
 }
 
+/**
+ * Mittelflur im Staffelgeschoss mittig (Nutzer 18.12.2026: „Flur muss mittiger liegen, damit die unteren Zimmer mehr Platz haben“ –
+ * 2,50 m Rücksprung an einer Seite ließ dort 4,1 m tiefe Zimmer mit Küchenzeile vor dem Bad, gegenüber 7,3 m): springt eine Zimmerreihe
+ * zurück und die gegenüberliegende nicht, rückt der Flur um den halben Verlust von der zurückgesetzten Seite weg – die flache Reihe
+ * wächst, die tiefe gibt ab, beide behalten Bad und Zimmer. Kerne, Treppen und Aufzüge bleiben, wo sie in allen Geschossen sind.
+ */
+function centreStaffelCorridor(mods: Module[], corr: Map<number, V[][]>, outline: ReadonlyMap<number, readonly V[]>): void {
+  for (const [bi, c] of outline) {
+    const ms = mods.filter((m) => m.block === bi);
+    if (!ms.length) continue;
+    // gerade Zimmer der Reihen (Eck-, Dunkel- und Spitzenfelder wandern nur an ihren Flurpunkten mit)
+    const info = ms.filter((m) => !m.dark && !m.corner && !m.cut && !m.frame).map((m) => {
+      const f = frameOf(m.quad, m.toward);
+      const q = clipToOutline(m.quad, c);
+      const fc = q ? frameOf(q, m.toward) : null;
+      return { m, f: f!, lost: f ? (fc ? f.D - fc.D : f.D) : 0, rect: !!f && m.quad.length === 4 && Math.abs(areaOf(m.quad) - f.W * f.D) < 0.1 };
+    }).filter((x) => x.rect);
+    // Reihen nach Richtung; je Gegenpaar (Flur dazwischen) eine Verschiebung
+    const lines: { o: V; n: V; shift: V }[] = [];
+    const done = new Set<number>();
+    for (let i = 0; i < info.length; i++) {
+      if (done.has(i)) continue;
+      const n0 = info[i]!.f.n;
+      const A = info.filter((x) => dot(x.f.n, n0) > 0.99), B = info.filter((x) => dot(x.f.n, n0) < -0.99);
+      info.forEach((x, k) => { if (dot(x.f.n, n0) > 0.99 || dot(x.f.n, n0) < -0.99) done.add(k); });
+      if (!A.length || !B.length) continue;
+      // beide Reihen an derselben Flurachse (Abstand der Flurkanten = Flurbreite, höchstens 3 m)
+      const gapAB = dot(sub(B[0]!.f.o, A[0]!.f.o), A[0]!.f.n);
+      if (gapAB > 0.05 || gapAB < -3.2) continue;
+      const med = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
+      const la = med(A.map((x) => x.lost)), lb = med(B.map((x) => x.lost));
+      const [S, O, loss] = la > 0.5 && lb < 0.1 ? [A, B, la] : lb > 0.5 && la < 0.1 ? [B, A, lb] : [null, null, 0];
+      if (!S || !O) continue;
+      const use = S[0]!.m.use === 'student' ? 'student' : 'hotel';
+      const need = LODGING_BATH[use].d + 2.4;
+      const delta = Math.min(loss / 2, Math.min(...O.map((x) => x.f.D)) - need - 0.3);
+      if (delta < 0.3) continue;
+      const shift = mul(S[0]!.f.n, -delta);
+      lines.push({ o: S[0]!.f.o, n: S[0]!.f.n, shift }, { o: O[0]!.f.o, n: O[0]!.f.n, shift });
+    }
+    if (!lines.length) continue;
+    // jeder Punkt auf einer verschobenen Flurkante wandert mit ihr (am Knick auf zwei Kanten: mit beiden)
+    const move = (p: V): V => lines.reduce((q, l) => (Math.abs(dot(sub(p, l.o), l.n)) < 0.02 ? add(q, l.shift) : q), p);
+    for (const m of ms) m.quad = m.quad.map(move);
+    const qs = corr.get(bi);
+    if (qs) corr.set(bi, qs.map((q) => q.map(move)));
+  }
+}
+
 function lodgingBlockLayoutsRiegel(meshDatas: readonly LodgingMeshLike[], floor0: number, outline?: ReadonlyMap<number, readonly V[]>, mix?: LodgingMix, adjacent?: readonly LodgingAdjacent[]): Map<number, OfficeLayout> {
   // Hotel-Erdgeschoss (Lobby-Fläche ohne Module): Raster des ersten Zimmergeschosses als Vorlage (Lobby, Frühstück, WC, Küche, Gepäck)
   const lobby = meshDatas.some((m) => m.properties.type === 'room' && m.properties.floorIndex === floor0 && m.properties.unitTypeName === 'Lobby');
@@ -475,6 +524,7 @@ function lodgingBlockLayoutsRiegel(meshDatas: readonly LodgingMeshLike[], floor0
   // Staffelgeschoss (Geschossstapel): Zimmer und Flure auf den Umriss beschneiden; ein Zimmer, das danach zu flach für Bad und
   // Bett ist, entfällt (dort liegt die Dachterrasse)
   if (outline?.size) {
+    centreStaffelCorridor(mods, corr, outline);
     const shallow: Module[] = [], merged = new Set<Module>();
     for (let i = mods.length - 1; i >= 0; i--) {
       const m = mods[i]!, c = outline.get(m.block);

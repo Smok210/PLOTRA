@@ -1617,6 +1617,55 @@ function mixFinished(objects: PlotraObject[], inputs: GenerateOnParcelInputs, ru
   });
 }
 
+/**
+ * Teilung nach der Nutzung, die das Haus am Ende trägt (Nutzer 18.12.2026: Büro 60 / Wohnen 40 → das Wohnhaus stand als Büroplatte
+ * „Generic_straight“ da, ohne Wohnungsgrundriss, 0 Wohnungen): Die Suche teilt alle Häuser nach der Hauptnutzung, die Nutzungen
+ * vergibt sie danach. Ein Haus mit Wohnungen in einer Büroplatte wird in Spänner-Abschnitte neu geteilt, ein reines Bürohaus in
+ * Abschnitten (Mix „gemischt“) zur durchgehenden Platte – wie beim Ändern der Nutzung im Gebäude-Panel (regenerateBuilding).
+ */
+function useSegmentation(r: ZoneResult, inputs: GenerateOnParcelInputs, global: GlobalInputs): ZoneResult {
+  if (!activeMix(inputs) && !inputs.podiumUse) return r;
+  type Det = { blocks?: { typologyId: string; floorFunctionIds: string[] }[] };
+  const wrong = (b: Building): boolean => {
+    if (b.footprint.type !== 'polyline' || b.detailing.type !== 'detailed') return false;
+    const bl = (b.detailing as Det).blocks ?? [];
+    if (!bl.length) return false;
+    // nur Häuser mit einer Nutzung (die Neuteilung nimmt die Geschossnutzungen des ersten Abschnitts für alle)
+    const upper = (x: { floorFunctionIds: string[] }) => [...new Set(x.floorFunctionIds.slice(1).length ? x.floorFunctionIds.slice(1) : x.floorFunctionIds)].sort().join();
+    if (bl.some((x) => upper(x) !== upper(bl[0]!))) return false;
+    const fns = bl.flatMap((x) => x.floorFunctionIds);
+    const officeOnly = fns.every((f) => f === 'commercial' || !!officeSpec(f)) && fns.some((f) => !!officeSpec(f));
+    if (officeOnly) return bl.some((x) => x.typologyId !== GENERIC_ID);
+    return bl.some((x) => x.typologyId === GENERIC_ID && x.floorFunctionIds.some((f) => isResidentialUse(f) && !lodgingSpec(f)));
+  };
+  if (!r.objects.some((o) => o.type === 'building' && wrong(o as Building))) return r;
+  return {
+    ...r,
+    objects: r.objects.map((o) => {
+      if (o.type !== 'building' || !wrong(o as Building)) return o;
+      try {
+        const b = structuredClone(o as Building);
+        const out = regenerateBuilding({ building: b, userProjectDefaults: global, options: { changedParameter: 'reference_line', editedFootprint: b.footprint, keepLength: true } });
+        const nb = out.plotraObjects?.find((x) => x.type === 'building' && x.id === o.id) as Building | undefined;
+        // Wohnungen in Bürotiefe (16,2/18,9 m) finden keine Spänner-Familie: dann in der Wohntiefe (Vorgabe im Band 10–16,5 m, sonst
+        // 13 m) – schmaler auf derselben Mittellinie, die Abstandsflächen bleiben eingehalten
+        if (nb && ((nb.detailing as Det).blocks ?? []).some((x) => x.typologyId === GENERIC_ID) && nb.footprint.type === 'polyline') {
+          const d = inputs.slabDepth >= 10 && inputs.slabDepth <= 16.5 && inputs.slabDepth < nb.footprint.width ? inputs.slabDepth : 13;
+          if (d < nb.footprint.width - 0.1) {
+            const fp = { ...nb.footprint, width: d, widths: undefined };
+            const r2 = regenerateBuilding({ building: { ...structuredClone(nb), footprint: fp }, userProjectDefaults: global, options: { changedParameter: 'width', editedFootprint: fp, keepLength: true } });
+            const nb2 = r2.plotraObjects?.find((x) => x.type === 'building' && x.id === o.id) as Building | undefined;
+            if (nb2 && !((nb2.detailing as Det).blocks ?? []).some((x) => x.typologyId === GENERIC_ID)) return nb2;
+          }
+        }
+        return nb ?? o;
+      } catch {
+        return o;
+      }
+    }),
+  };
+}
+
 /** Anteil der Mittellinie eines Hauses, der an einer Straße liegt (Fassade höchstens 8 m von der Straßenkante; Nutzungsmix L1) */
 function streetExposure(b: { points: V[]; width: number }, streets: { a: V; b: V; half: number }[]): number {
   const st = streets.filter((x) => x.half > 0);
@@ -1687,7 +1736,7 @@ const OFFICE_DEPTHS = [13.5, 16.2, 18.9];
 
 /** Zone erzeugen; mit Nutzungsmix ein Hinweis, wenn eine Nutzung ihren Anteil um mehr als 10 Punkte verfehlt (Dok. 125 Stufe 4) */
 function generateZone(...args: Parameters<typeof generateZoneBase>): ZoneResult {
-  const r = generateZoneBase(...args);
+  const r = useSegmentation(generateZoneBase(...args), args[1], args[2]);
   const mix = activeMix(args[1]);
   if (!mix) return r;
   const w = new Map<string, number>();
@@ -1879,7 +1928,7 @@ function generateZoneBase(
       // 2. Hausabschnitte mit eigenem Kern
       if (lay === 'ensemble') {
         const sec = again({ ...inputs, useLayout: 'mixed' }, false);
-        if (!bad(sec) && mixMiss(sec, inputs) < miss - 0.1 && gfaOf(sec) >= 0.9 * gfaOf(res))
+        if (!bad(sec) && mixMiss(sec, inputs) < miss - 0.1 && gfaOf(sec) >= 0.8 * gfaOf(res))
           return { ...sec, messages: [{ message: 'Use programme: separate buildings do not fit with the selected typology – the uses were split by building section (own core each).' }, ...sec.messages.filter((m) => !/^Use (mix|programme):/.test(m.message))] };
       }
     }
@@ -1948,7 +1997,11 @@ function generateZoneDepths(
   // Gleichstand, die anderen Tiefen treten gegen sie an
   const raw = inputs.slabDepth > 0 ? inputs.slabDepth : 16.2;
   const given = OFFICE_DEPTHS.reduce((m, d) => (Math.abs(d - raw) < Math.abs(m - raw) ? d : m));
-  const depths = [given, ...OFFICE_DEPTHS.filter((d) => d !== given)];
+  // „gemischt“ mit Wohnen (Dok. 132 §5): Büro und Wohnungen teilen die Abschnitte eines Hauses – nur die Zweibundtiefe 13,5 m trägt
+  // beide (in 16,2/18,9 m findet die Wohnung keine Spänner-Familie und bleibt ohne Grundriss); mit Beherbergung deren Mindesttiefe
+  const mix = activeMix(inputs);
+  const sharedDepth = useLayoutOf(inputs) === 'mixed' && mix?.some((m) => isResidentialUse(m.use)) ? Math.max(OFFICE_DEPTHS[0]!, mixMinDepth(mix) ?? 0) : null;
+  const depths = sharedDepth ? [sharedDepth] : [given, ...OFFICE_DEPTHS.filter((d) => d !== given)];
   const T = inputs.targetFloorAreaRatio * polygonArea(cleanPolygon(ensureCCW(polyLocal)));
   const gfa = (r: ZoneResult) => r.objects.reduce((s2, o) => s2 + (o.type === 'building' ? (buildingTotals(o as Building).gfa ?? 0) : 0), 0);
   const viol = (r: ZoneResult) => (r.messages.some((m) => /still violate the setback rules/.test(m.message)) ? 1 : 0);
