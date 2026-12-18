@@ -1,4 +1,10 @@
 <script lang="ts">
+  // Nutzung der Zimmer- und Büromodule (Dok. 121 §18)
+  const USE_DE: Record<string, string> = { apartments: 'Wohnen', hotel: 'Hotel', student: 'Wohnheim', office: 'Büro' };
+  const MODULE_DE: Record<string, string> = {
+    hotel: 'Zimmer', 'hotel-bf': 'Zimmer barrierefrei', 'hotel-suite': 'Suite', student: 'Zimmer', 'student-bf': 'Zimmer barrierefrei', 'student-double': 'Zweier-Apartment',
+    'office-cell': 'Einzelbüro', 'office-double': 'Doppelbüro', 'office-meeting': 'Besprechung', 'office-middle': 'Mittelzone',
+  };
   // Verwaltung · Wohnungsmuster aus Plänen (Dok. 131): Büros schlagen Muster vor, die sie aus bearbeiteten Grundrissen gespeichert
   // haben. Freigeben legt eine anonyme Kopie (PLOTRA-…) in die allgemeine Bibliothek – sie gilt dann für alle Büros, die sie nicht
   // abwählen; Ablehnen (mit Grund) lässt das Muster beim Büro; „Zurück ans Büro“ (mit Notiz) bittet um Überarbeitung. Ähnliche
@@ -139,7 +145,7 @@
     <div class="info">
       <div class="head">
         <strong>{p.label}</strong>
-        <Badge tone="grey">{p.unitType.replace('Zi', ' Zi')}</Badge>
+        {#if p.kind === 'module'}<Badge tone="grey">{USE_DE[p.use ?? 'hotel']} · {MODULE_DE[p.unitType] ?? p.unitType}</Badge>{:else}<Badge tone="grey">{p.unitType.replace('Zi', ' Zi')}</Badge>{/if}
         {#if p.scope === 'general'}<Badge tone={p.status === 'active' ? 'green' : 'grey'}>{p.status === 'active' ? 'aktiv' : 'aus'}</Badge>{/if}
       </div>
       <p class="meta"><code>{p.id}</code> · {p.originOffice ?? p.officeKey ?? 'PLOTRA'} · {date(p.createdAt)}</p>
@@ -148,6 +154,7 @@
       {#if p.rework?.length}
         <p class="meta warn">Wiederkehrende Nacharbeit: {p.rework.map((r) => r.text_de).join(' · ')}</p>
       {/if}
+      {#if p.kind !== 'module'}
       <div class="impact" data-testid="pattern-impact">
         {#if p.impact?.status === 'running'}
           <p class="meta">Wirkung an den Prüfgebäuden wird berechnet …</p>
@@ -171,6 +178,7 @@
           <Button size="small" variant="ghost" disabled={busy === p.id} onclick={() => impact(p)}>{p.impact ? 'Wirkung neu berechnen' : 'Wirkung berechnen'}</Button>
         {/if}
       </div>
+      {/if}
       {#if p.check}
         <p class="meta">
           {p.check.reproduced ? `Rücktest bestanden (≤ ${Math.round((p.check.maxDevMm ?? 0) / 10)} cm)` : 'Rücktest nicht bestanden'} · Probefelder
@@ -199,7 +207,7 @@
         {#snippet qa()}
           <Button size="small" variant="primary" loading={busy === p.id} onclick={() => open('release', p)}>Für alle freigeben</Button>
           <Button size="small" variant="secondary" disabled={busy === p.id} onclick={() => open('return', p)}>Zurück ans Büro</Button>
-          {#if p.similar?.items?.length}<Button size="small" variant="secondary" disabled={busy === p.id} onclick={() => open('merge', p)}>Mit {p.similar.items.length} ähnlichen zusammenführen</Button>{/if}
+          {#if p.similar?.items?.length && p.kind !== 'module'}<Button size="small" variant="secondary" disabled={busy === p.id} onclick={() => open('merge', p)}>Mit {p.similar.items.length} ähnlichen zusammenführen</Button>{/if}
           <Button size="small" variant="ghost" disabled={busy === p.id} onclick={() => open('reject', p)}>Ablehnen</Button>
         {/snippet}
         {@render card(p, qa)}
@@ -218,7 +226,7 @@
       {#each general as p (p.id)}
         {#snippet ga()}
           <Toggle checked={p.status === 'active'} label="Aktiv" disabled={busy === p.id} onchange={(v) => setActive(p, v)} />
-          {#if p.similar?.items?.length}<Button size="small" variant="secondary" disabled={busy === p.id} onclick={() => open('merge', p)}>Mit {p.similar.items.length} ähnlichen zusammenführen</Button>{/if}
+          {#if p.similar?.items?.length && p.kind !== 'module'}<Button size="small" variant="secondary" disabled={busy === p.id} onclick={() => open('merge', p)}>Mit {p.similar.items.length} ähnlichen zusammenführen</Button>{/if}
           <Button size="small" variant="ghost" icon="trash" disabled={busy === p.id} onclick={() => (confirmDelete = p)}>Löschen</Button>
         {/snippet}
         {@render card(p, ga)}

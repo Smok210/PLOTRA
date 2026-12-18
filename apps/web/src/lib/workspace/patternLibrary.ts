@@ -37,10 +37,24 @@ export interface PatternCatalog {
 }
 
 /** Eigenes Wohnungsmuster des Büros (API /unit-patterns, Assistent design_unit_pattern) */
+/** Nutzung eines Musters (Dok. 121 §18): Wohnen = Wohnungsmuster; Hotel, Wohnheim, Büro = Zimmer- bzw. Büromodule */
+export type PatternUse = 'apartments' | 'hotel' | 'student' | 'office';
+export const PATTERN_USE_LABEL: Record<PatternUse, string> = { apartments: 'Housing', hotel: 'Hotel', student: 'Student housing', office: 'Office' };
+export const useOf = (p: { use?: string }): PatternUse => (p.use as PatternUse | undefined) ?? 'apartments';
+/** Nutzungen, für die es neben Wohnen Muster gibt (leer = keine Nutzungswahl zeigen) */
+export function otherUses(ps: readonly { use?: string }[]): PatternUse[] {
+  const order: PatternUse[] = ['hotel', 'student', 'office'];
+  const have = new Set(ps.map(useOf));
+  return order.filter((u) => have.has(u));
+}
+
 export interface OfficePattern {
   id: string;
   label: string;
   unitType: string;
+  /** Dok. 121 §18: fehlt bei älteren Antworten = Wohnen, Wohnung */
+  use?: PatternUse;
+  kind?: 'unit' | 'module';
   status: 'draft' | 'active' | 'off';
   slotKinds: string[];
   typologies: string[];
@@ -306,7 +320,18 @@ export function roomGroup(type: string): 'live' | 'sleep' | 'wet' | 'circ' | 'st
     case 'WOHNEN':
     case 'WOHNKUECHE':
     case 'ESSEN':
+    // Büro (Dok. 121 §18, wie roomColors.ts auf wt/nutzungen)
+    case 'BUERO':
+    case 'KOMBIZONE':
       return 'live';
+    case 'BESPRECHUNG':
+    case 'TEEKUECHE':
+    case 'FOYER':
+      return 'kitchen';
+    case 'GASTZIMMER':
+      return 'sleep';
+    case 'VORRAUM':
+      return 'circ';
     case 'KUECHE':
     case 'KOCHNISCHE':
       return 'kitchen';

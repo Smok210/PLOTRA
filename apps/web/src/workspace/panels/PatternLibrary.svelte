@@ -16,7 +16,7 @@
   import Button from '../../components/ui/Button.svelte';
   import Checkbox from '../../components/ui/Checkbox.svelte';
   import { commonFrame, frameViewBox, scaleBarMetres } from '../../lib/workspace/planThumbs';
-  import { byUsage, countByUnitType, filterPatterns, isPlanPatternId, type PatternOrigin, officeAsCatalog, usageText, previewBounds, roomArea, roomGroup, previewRoomFill, roomOutlinePath, ROOM_GROUP_FILL, type CatalogPattern, type OfficePattern, type PatternCatalog, type PlanPattern } from '../../lib/workspace/patternLibrary';
+  import { byUsage, countByUnitType, filterPatterns, isPlanPatternId, type PatternOrigin, officeAsCatalog, usageText, previewBounds, roomArea, roomGroup, previewRoomFill, otherUses, useOf, PATTERN_USE_LABEL, type PatternUse, roomOutlinePath, ROOM_GROUP_FILL, type CatalogPattern, type OfficePattern, type PatternCatalog, type PlanPattern } from '../../lib/workspace/patternLibrary';
   import { formatNumber, normalizeNumberInput } from '../../lib/util/math';
   import { t } from '../../lib/i18n/index.svelte';
   import { ApiError } from '../../lib/api/http';
@@ -41,6 +41,8 @@
   let width = $state<number | null>(null);
   let depth = $state<number | null>(null);
   let origin = $state<PatternOrigin | null>(null);
+  // Nutzung (Dok. 121 §18): Wahl erscheint erst, wenn es Zimmer- oder Büromuster gibt
+  let use = $state<PatternUse | null>(null);
   let byUse = $state(false);
   const readSize = (e: Event): number | null => {
     const v = (e.currentTarget as HTMLInputElement).value.trim();
@@ -149,9 +151,11 @@
       error = e instanceof Error ? e.message : String(e);
     }
   }
-  const officeAll = $derived(origin && origin !== 'office' ? [] : filterPatterns(office.map(officeAsCatalog), filt).map((c) => office.find((o) => o.id === c.id)!));
+  const usesHere = $derived(otherUses([...office, ...general]));
+  const useOk = (o: { use?: string }) => use === null || useOf(o) === use;
+  const officeAll = $derived(origin && origin !== 'office' ? [] : filterPatterns(office.filter(useOk).map(officeAsCatalog), filt).map((c) => office.find((o) => o.id === c.id)!));
   const officeList = $derived(byUse ? byUsage(officeAll) : officeAll);
-  const generalAll = $derived(origin && origin !== 'plotra' ? [] : filterPatterns(general.map(officeAsCatalog), filt).map((c) => general.find((o) => o.id === c.id)!));
+  const generalAll = $derived(origin && origin !== 'plotra' ? [] : filterPatterns(general.filter(useOk).map(officeAsCatalog), filt).map((c) => general.find((o) => o.id === c.id)!));
   const generalList = $derived(byUse ? byUsage(generalAll) : generalAll);
 
   $effect(() => {
@@ -176,12 +180,14 @@
   ];
   const kindLabel = (k: string) => t(KINDS.find((x) => x[0] === k)?.[1] ?? k);
   const zi = (u: string) => t('{n}-room', { n: u.replace('Zi', '') });
+  // Zimmer- und Büromodule (Dok. 121 §18): Nutzung statt Zimmerzahl
+  const typeTag = (o: { unitType: string; use?: string; kind?: string }) => (o.kind === 'module' ? t(PATTERN_USE_LABEL[useOf(o)]) : zi(o.unitType));
 
   const all = $derived(catalog?.patterns ?? []);
   const counts = $derived(countByUnitType(all));
   // Muster mit Beispielgrundriss zuerst (sonst Reihenfolge der Bibliothek, nach Kennung)
   const list = $derived(
-    (origin && origin !== 'builtin' ? [] : filterPatterns(all, filt))
+    ((origin && origin !== 'builtin') || (use !== null && use !== 'apartments') ? [] : filterPatterns(all, filt))
       .filter((p) => !onlyPreview || p.preview)
       .sort((a, b) => Number(!!b.preview) - Number(!!a.preview))
   );
@@ -282,6 +288,15 @@
         <button role="radio" aria-checked={origin === 'plotra'} class:on={origin === 'plotra'} onclick={() => (origin = origin === 'plotra' ? null : 'plotra')}>{t('From PLOTRA')} <span class="n">{general.length}</span></button>
         <button role="radio" aria-checked={origin === 'builtin'} class:on={origin === 'builtin'} onclick={() => (origin = origin === 'builtin' ? null : 'builtin')}>{t('Built-in')} <span class="n">{all.length}</span></button>
       </span>
+      {#if usesHere.length}
+        <span class="sep"></span>
+        <span role="radiogroup" aria-label={t('Use')} class="chips inline" data-testid="pattern-use">
+          <button role="radio" aria-checked={use === null} class:on={use === null} onclick={() => (use = null)}>{t('All uses')}</button>
+          {#each ['apartments', ...usesHere] as PatternUse[] as u (u)}
+            <button role="radio" aria-checked={use === u} class:on={use === u} onclick={() => (use = use === u ? null : u)}>{t(PATTERN_USE_LABEL[u])}</button>
+          {/each}
+        </span>
+      {/if}
       <span class="only"><Checkbox bind:checked={byUse} label={t('most used first')} /></span>
     </div>
     <div class="legend" aria-hidden="true">
@@ -321,7 +336,7 @@
               <div class="head">
                 <span class="tags">
                   {#if o.status === 'active'}<Badge tone="green">{t('active for the office')}</Badge>{:else if o.status === 'off'}<Badge tone="grey">{t('switched off')}</Badge>{:else}<Badge tone="grey">{t('draft')}</Badge>{/if}
-                  <span class="tag">{zi(o.unitType)}</span>
+                  <span class="tag">{typeTag(o)}</span>
                   {#each o.slotKinds as k (k)}<span class="tag soft">{kindLabel(k)}</span>{/each}
                 </span>
               </div>
@@ -374,7 +389,7 @@
               <div class="head">
                 <span class="tags">
                   {#if g.optedOut}<Badge tone="grey">{t('switched off for the office')}</Badge>{:else}<Badge tone="green">{t('in use')}</Badge>{/if}
-                  <span class="tag">{zi(g.unitType)}</span>
+                  <span class="tag">{typeTag(g)}</span>
                 </span>
               </div>
               <p class="label">{g.label}</p>

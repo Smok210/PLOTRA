@@ -14,6 +14,7 @@ import { createHash } from 'node:crypto';
 import { patternStats, reworkSuggestions, type PatternStats, type ReworkSuggestion } from './patternLearning.js';
 import { ROOM_DE } from './learning.js';
 import { impactOf, startImpact } from './patternImpact.js';
+import { modulePreview, moduleSimilarKey } from './modulePatterns.js';
 
 export type UnitPatternStatus = 'draft' | 'active' | 'off';
 /** Prüfung durch den Admin (Dok. 131 §10.1/§10.2): jedes Muster aus Plan geht in die Warteschlange, außer „nur für mein Büro“ */
@@ -42,6 +43,9 @@ export interface UnitPatternRow {
   source?: string;
   /** allgemeine Muster: Büro, aus dem der Vorschlag kam (nur in der Verwaltung sichtbar) */
   origin_office?: string | null;
+  /** Dok. 121 §18: Nutzung (apartments | hotel | student | office) und Art (unit = Wohnungsmuster, module = Zimmer-/Büromodul) */
+  use_id?: string;
+  kind?: string;
 }
 
 /** Höchstzahl gespeicherter Muster je Büro (Entwürfe eingeschlossen) */
@@ -104,10 +108,11 @@ export function learnedPrior(prior: number, factor: number | undefined): number 
 }
 
 export async function activeUnitPatterns(ctx: Ctx, user: UserRow, patternScale?: Record<string, number>): Promise<{ patterns: unknown[]; labels: string[] } | null> {
-  const own = ctx.db.prepare("SELECT id, label_de, pattern FROM unit_patterns WHERE office_key = ? AND status = 'active' ORDER BY id").all(officeKeyOf(user)) as Pick<UnitPatternRow, 'id' | 'label_de' | 'pattern'>[];
+  // nur Wohnungsmuster: Zimmer- und Büromodule (Dok. 121 §18) rechnet der Wohnungsgenerator nicht
+  const own = ctx.db.prepare("SELECT id, label_de, pattern FROM unit_patterns WHERE office_key = ? AND status = 'active' AND kind = 'unit' AND use_id = 'apartments' ORDER BY id").all(officeKeyOf(user)) as Pick<UnitPatternRow, 'id' | 'label_de' | 'pattern'>[];
   // Dok. 131 §5: die allgemeinen Muster laufen in jeden Auftrag, außer das Büro hat sie für sich ausgeschaltet
   const off = optedOut(ctx, user);
-  const general = (ctx.db.prepare("SELECT id, label_de, pattern FROM unit_patterns WHERE office_key = ? AND status = 'active' ORDER BY id").all(GENERAL_OFFICE_KEY) as Pick<UnitPatternRow, 'id' | 'label_de' | 'pattern'>[]).filter((r) => !off.has(r.id));
+  const general = (ctx.db.prepare("SELECT id, label_de, pattern FROM unit_patterns WHERE office_key = ? AND status = 'active' AND kind = 'unit' AND use_id = 'apartments' ORDER BY id").all(GENERAL_OFFICE_KEY) as Pick<UnitPatternRow, 'id' | 'label_de' | 'pattern'>[]).filter((r) => !off.has(r.id));
   const rows = [...own, ...general];
   if (!rows.length) return null;
   const fp = await loadFloorplan();
@@ -130,6 +135,8 @@ export function patternView(r: UnitPatternRow) {
     id: r.id,
     label: r.label_de,
     unitType: r.unit_type,
+    use: r.use_id ?? 'apartments',
+    kind: r.kind ?? 'unit',
     status: r.status,
     slotKinds: p.slotKinds ?? [],
     typologies: p.typologies ?? [],
@@ -148,7 +155,7 @@ export function patternView(r: UnitPatternRow) {
       rooms: bench.rooms ?? [],
       diagnosis: bench.diagnosis ?? null,
     },
-    preview: bench.preview ?? null,
+    preview: bench.preview ?? (r.kind === 'module' ? modulePreview(r.pattern) : null),
   };
 }
 
@@ -180,7 +187,7 @@ export function proposeUnitPattern(ctx: Ctx, user: UserRow, id: string, propose:
   if (!row) return undefined;
   if (row.review === 'released') return row;
   ctx.db.prepare('UPDATE unit_patterns SET review = ?, updated_at = ? WHERE office_key = ? AND id = ?').run(propose ? 'pending' : null, nowIso(), row.office_key, id);
-  if (propose && !impactOf(row)) startImpact(ctx, row.office_key, id);
+  if (propose && (row.kind ?? 'unit') === 'unit' && !impactOf(row)) startImpact(ctx, row.office_key, id);
   return getUnitPattern(ctx, user, id);
 }
 
@@ -288,7 +295,7 @@ export function similarKey(patternJson: string): string {
 
 /** Prüfliste mit Bündeln: je Eintrag die übrigen Muster mit gleichem Schlüssel (Anzahl, Büros, Kennungen samt Büro; allgemeine Muster mit Büro '*') */
 export function similarInQueue(rows: readonly UnitPatternRow[]): Map<string, { count: number; offices: number; ids: string[]; items: { office: string; id: string }[] }> {
-  const keyOf = new Map(rows.map((r) => [`${r.office_key}|${r.id}`, similarKey(r.pattern)] as const));
+  const keyOf = new Map(rows.map((r) => [`${r.office_key}|${r.id}`, `${r.use_id ?? 'apartments'}|${r.kind ?? 'unit'}|${r.kind === 'module' ? moduleSimilarKey(r.pattern) : similarKey(r.pattern)}`] as const));
   const out = new Map<string, { count: number; offices: number; ids: string[]; items: { office: string; id: string }[] }>();
   for (const r of rows) {
     const k = keyOf.get(`${r.office_key}|${r.id}`)!;

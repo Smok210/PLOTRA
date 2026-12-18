@@ -21,7 +21,13 @@ import { BUDGETS, defaultProjectOptions } from '@/core';
 import { certifyLibrary } from '@/graph';
 import { profileView, resolveProfile } from '@/rules';
 import { activeLibrary, deriveUnit } from '@/gen/unit';
-import { benchMatrix, benchVariantsOf, derivationQuality, derivePatternOnly, forPattern } from '@/gen/unit/library/derivability';
+import {
+  benchMatrix,
+  benchVariantsOf,
+  derivationQuality,
+  derivePatternOnly,
+  forPattern,
+} from '@/gen/unit/library/derivability';
 import { blockToGenInput, ZI_TO_ENGINE_UNIT, type BlockGeometry } from './adapter';
 import { generate, initData } from './index';
 
@@ -42,9 +48,46 @@ export interface PatternImpactCase {
 
 /** Prüfgebäude (wie test/integration/patternUse.test.ts) */
 export const IMPACT_BUILDINGS: readonly { label_de: string; geom: BlockGeometry }[] = [
-  { label_de: 'Riegel 25 × 13 m', geom: { centerline: [{ x: -12.5, y: 0 }, { x: 12.5, y: 0 }], width: 13, numberOfFloors: 5, firstFloorHeight: 3, floorHeight: 3 } },
-  { label_de: 'Winkel 24 + 24 m, 12,5 m tief', geom: { centerline: [{ x: 0, y: 0 }, { x: 24, y: 0 }, { x: 24, y: 24 }], width: 12.5, numberOfFloors: 5, firstFloorHeight: 3, floorHeight: 3 } },
-  { label_de: 'Langer Riegel 40 × 12 m', geom: { centerline: [{ x: -20, y: 0 }, { x: 20, y: 0 }], width: 12, numberOfFloors: 4, firstFloorHeight: 3, floorHeight: 3 } },
+  {
+    label_de: 'Riegel 25 × 13 m',
+    geom: {
+      centerline: [
+        { x: -12.5, y: 0 },
+        { x: 12.5, y: 0 },
+      ],
+      width: 13,
+      numberOfFloors: 5,
+      firstFloorHeight: 3,
+      floorHeight: 3,
+    },
+  },
+  {
+    label_de: 'Winkel 24 + 24 m, 12,5 m tief',
+    geom: {
+      centerline: [
+        { x: 0, y: 0 },
+        { x: 24, y: 0 },
+        { x: 24, y: 24 },
+      ],
+      width: 12.5,
+      numberOfFloors: 5,
+      firstFloorHeight: 3,
+      floorHeight: 3,
+    },
+  },
+  {
+    label_de: 'Langer Riegel 40 × 12 m',
+    geom: {
+      centerline: [
+        { x: -20, y: 0 },
+        { x: 20, y: 0 },
+      ],
+      width: 12,
+      numberOfFloors: 4,
+      firstFloorHeight: 3,
+      floorHeight: 3,
+    },
+  },
 ];
 
 export interface PatternImpactBuilding {
@@ -94,32 +137,63 @@ function mixFor(unitType: string): Record<string, number> {
   return mix;
 }
 
-function bestS(geom: BlockGeometry, state: string, mix: Record<string, number>, custom: UnitPattern | null, patternId: string): { s: number | null; units: number } {
-  const a = blockToGenInput(geom, { state: state as never, mix, effort: 'fast', nVariants: 10, ...(custom ? { customPatterns: [custom] } : {}) } as never);
+function bestS(
+  geom: BlockGeometry,
+  state: string,
+  mix: Record<string, number>,
+  custom: UnitPattern | null,
+  patternId: string,
+): { s: number | null; units: number } {
+  const a = blockToGenInput(geom, {
+    state: state as never,
+    mix,
+    effort: 'fast',
+    nVariants: 10,
+    ...(custom ? { customPatterns: [custom] } : {}),
+  } as never);
   if (!a.ok) return { s: null, units: 0 };
   const best = generate(a.input).variants[0];
   if (!best) return { s: null, units: 0 };
   return { s: r3(best.score.S), units: best.floor.units.filter((u) => u.patternId === patternId).length };
 }
 
-export function buildingImpact(pattern: UnitPattern, state: string = FALLBACK_STATE, only?: readonly number[]): PatternImpactBuilding[] {
+export function buildingImpact(
+  pattern: UnitPattern,
+  state: string = FALLBACK_STATE,
+  only?: readonly number[],
+): PatternImpactBuilding[] {
   const mix = mixFor(pattern.contract.template);
   return IMPACT_BUILDINGS.filter((_, i) => !only || only.includes(i)).map((b) => {
     const key = `${state}|${JSON.stringify(mix)}|${b.label_de}`;
     if (!BASELINE.has(key)) BASELINE.set(key, bestS(b.geom, state, mix, null, pattern.id).s);
     const before = BASELINE.get(key) ?? null;
     const after = bestS(b.geom, state, mix, pattern, pattern.id);
-    return { label_de: b.label_de, units: after.units, sBefore: before, sAfter: after.s, worse: before !== null && after.s !== null && after.s < before - IMPACT_S_DROP };
+    return {
+      label_de: b.label_de,
+      units: after.units,
+      sBefore: before,
+      sAfter: after.s,
+      worse: before !== null && after.s !== null && after.s < before - IMPACT_S_DROP,
+    };
   });
 }
 
-export function patternImpact(pattern: UnitPattern, state: string = FALLBACK_STATE, o: { buildings?: boolean | readonly number[] } = {}): PatternImpact {
+export function patternImpact(
+  pattern: UnitPattern,
+  state: string = FALLBACK_STATE,
+  o: { buildings?: boolean | readonly number[] } = {},
+): PatternImpact {
   const t0 = Date.now();
-  const buildings = o.buildings === false ? [] : buildingImpact(pattern, state, Array.isArray(o.buildings) ? o.buildings : undefined);
+  const buildings =
+    o.buildings === false ? [] : buildingImpact(pattern, state, Array.isArray(o.buildings) ? o.buildings : undefined);
   const buildingsUsed = buildings.filter((b) => b.units > 0).length;
   const buildingsWorse = buildings.filter((b) => b.worse).length;
   const init = initData();
-  const profile = resolveProfile(init.rules, init.stateProfiles, { state: state as never, funding: 'free', mode: 'standard' });
+  const profile = resolveProfile(init.rules, init.stateProfiles, {
+    state: state as never,
+    funding: 'free',
+    mode: 'standard',
+  });
   const P = profileView(profile);
   const baseOpts = defaultProjectOptions();
   const baseLib = activeLibrary(baseOpts);
@@ -146,8 +220,15 @@ export function patternImpact(pattern: UnitPattern, state: string = FALLBACK_STA
       const own = run.derivations.find((d) => derivationQuality(d, ctx, P, ownOpts).ok);
       if (!own) continue;
       fits++;
-      const base = deriveUnit(ctx, baseLib, baseCert, P, BUDGETS.fast, baseOpts).derivations.find((d) => derivationQuality(d, ctx, P, baseOpts).ok);
-      const c: PatternImpactCase = { field_de: bc.label_de, own: r3(own.cost), builtin: base ? r3(base.cost) : null, delta: base ? r3(own.cost - base.cost) : null };
+      const base = deriveUnit(ctx, baseLib, baseCert, P, BUDGETS.fast, baseOpts).derivations.find(
+        (d) => derivationQuality(d, ctx, P, baseOpts).ok,
+      );
+      const c: PatternImpactCase = {
+        field_de: bc.label_de,
+        own: r3(own.cost),
+        builtin: base ? r3(base.cost) : null,
+        delta: base ? r3(own.cost - base.cost) : null,
+      };
       if (!base) {
         gap++;
         betterCases.push(c);
@@ -166,17 +247,38 @@ export function patternImpact(pattern: UnitPattern, state: string = FALLBACK_STA
   const fmtS = (x: number | null) => (x === null ? '–' : x.toFixed(3).replace('.', ','));
   const parts: string[] = [];
   if (buildings.length) {
-    parts.push(`steht in ${buildingsUsed} von ${buildings.length} Prüfgebäuden im besten Grundriss (${buildings.reduce((n, b) => n + b.units, 0)} Wohnungen)`);
-    for (const b of buildings.filter((x) => x.units > 0 || x.worse)) parts.push(`${b.label_de}: Bewertung ${fmtS(b.sBefore)} → ${fmtS(b.sAfter)}`);
+    parts.push(
+      `steht in ${buildingsUsed} von ${buildings.length} Prüfgebäuden im besten Grundriss (${buildings.reduce((n, b) => n + b.units, 0)} Wohnungen)`,
+    );
+    for (const b of buildings.filter((x) => x.units > 0 || x.worse))
+      parts.push(`${b.label_de}: Bewertung ${fmtS(b.sBefore)} → ${fmtS(b.sAfter)}`);
     parts.push(buildingsWorse ? `${buildingsWorse} Prüfgebäude schlechter` : 'kein Prüfgebäude schlechter');
   }
   if (applicable) parts.push(`passt in ${fits} von ${applicable} zugelassenen Prüffeldern (${fields} Felder des Typs)`);
   if (gap) parts.push(`füllt ${gap} Lücke${gap === 1 ? '' : 'n'} der eingebauten Bibliothek`);
   if (better) parts.push(`${better}-mal mindestens so gut wie das eingebaute Muster`);
-  if (applicable) parts.push(worse ? `${worse}-mal schlechter als das eingebaute Muster (bis +${worstDelta.toFixed(2).replace('.', ',')} Kosten)` : 'kein Prüffeld schlechter');
+  if (applicable)
+    parts.push(
+      worse
+        ? `${worse}-mal schlechter als das eingebaute Muster (bis +${worstDelta.toFixed(2).replace('.', ',')} Kosten)`
+        : 'kein Prüffeld schlechter',
+    );
   return {
-    patternId: pattern.id, buildings, buildingsUsed, buildingsWorse, unitType, fields, applicable, fits, gap, better, worse, worstDelta: r3(worstDelta),
-    examplesWorse: worseCases.slice(0, EXAMPLES), examplesBetter: betterCases.slice(0, EXAMPLES),
-    summary_de: parts.join('; ') + '.', ms: Date.now() - t0,
+    patternId: pattern.id,
+    buildings,
+    buildingsUsed,
+    buildingsWorse,
+    unitType,
+    fields,
+    applicable,
+    fits,
+    gap,
+    better,
+    worse,
+    worstDelta: r3(worstDelta),
+    examplesWorse: worseCases.slice(0, EXAMPLES),
+    examplesBetter: betterCases.slice(0, EXAMPLES),
+    summary_de: parts.join('; ') + '.',
+    ms: Date.now() - t0,
   };
 }

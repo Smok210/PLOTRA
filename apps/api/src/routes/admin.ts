@@ -25,6 +25,7 @@ import { authOf, requireAuth } from '../lib/auth.js';
 import { PLANS } from '../lib/catalog.js';
 import { HttpError } from '../lib/errors.js';
 import { loadFloorplan } from '../lib/floorplans.js';
+import { isModuleRow, releaseModulePattern, setPatternMeta, validateModulePattern, type PatternUse } from '../lib/modulePatterns.js';
 import { deleteGeneralPattern, getGeneralPattern, getOfficePattern, listGeneralPatterns, markReviewed, planPatternView, reviewQueue, similarInQueue, statsFor, reworkFor, saveGeneralPattern, setGeneralStatus, type PlanPatternSource } from '../lib/unitPatterns.js';
 import { fromJson } from '../db.js';
 import {
@@ -210,6 +211,20 @@ export function adminRouter(ctx: Ctx): Router {
     const id = String(req.params.id);
     const row = getOfficePattern(ctx, office, id);
     if (!row || row.review !== 'pending') throw new HttpError(404, 'No pending pattern with this id.');
+    // Zimmer- und Büromodule (Dok. 121 §18): gleiche Vorlage unter PLOTRA-Z-…, ohne Generator
+    if (isModuleRow(row)) {
+      const { label } = parse(z.object({ label: z.string().trim().min(10).max(120).optional() }), req.body ?? {});
+      const v = validateModulePattern(fromJson<unknown>(row.pattern, null));
+      if (!v.pattern) throw new HttpError(422, v.errors.join(' '));
+      const g = releaseModulePattern({ ...v.pattern, id: row.id }, label);
+      const admin = authOf(req).user;
+      const gen = saveGeneralPattern(ctx, admin, { ...g, unitTypes: [g.kind] }, null, office);
+      setPatternMeta(ctx, gen.office_key, gen.id, row.use_id as PatternUse, 'module');
+      markReviewed(ctx, office, id, 'released', null, g.id);
+      audit(ctx, admin.id, 'unit-pattern.release', 'unit_pattern', g.id, { from: id, office, kind: 'module' });
+      res.json({ pattern: planPatternView(getGeneralPattern(ctx, g.id)!, { admin: true }) });
+      return;
+    }
     const fp = await loadFloorplan();
     if (!fp?.releasePlanPattern) throw new HttpError(503, 'The floor plan generator cannot release patterns on this server.');
     const { label } = parse(z.object({ label: z.string().trim().min(10).max(120).optional() }), req.body ?? {});
@@ -235,6 +250,7 @@ export function adminRouter(ctx: Ctx): Router {
       if (it.office !== '*' && row.review !== 'pending') throw new HttpError(409, `Pattern ${it.id} is not waiting for review.`);
       return row;
     });
+    if (rows.some(isModuleRow)) throw new HttpError(422, 'Only apartment patterns can be merged so far.');
     const fp = await loadFloorplan();
     if (!fp?.mergePlanPatterns) throw new HttpError(503, 'The floor plan generator cannot merge patterns on this server.');
     const sources = rows.map((r) => ({ pattern: fromJson<Record<string, unknown>>(r.pattern, {}), request: fromJson<Partial<PlanPatternSource>>(r.source ?? '{}', {}).request }));
@@ -258,7 +274,9 @@ export function adminRouter(ctx: Ctx): Router {
   r.post('/admin/unit-patterns/impact/:office/:id', (req, res) => {
     const office = String(req.params.office);
     const id = String(req.params.id);
-    if (!getOfficePattern(ctx, office, id)) throw new HttpError(404, 'Pattern not found');
+    const row = getOfficePattern(ctx, office, id);
+    if (!row) throw new HttpError(404, 'Pattern not found');
+    if (isModuleRow(row)) throw new HttpError(422, 'The impact on test buildings is only computed for apartment patterns so far.');
     const started = startImpact(ctx, office, id);
     res.status(started ? 202 : 200).json({ started });
   });

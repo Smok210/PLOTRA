@@ -10,6 +10,7 @@
  *
  * Socket-Ereignisse an den Nutzer: floorPlanProgress (≤ 2/s), floorPlanReady (Auftrag beendet).
  */
+import { saveModulePattern, validateModulePattern } from '../lib/modulePatterns.js';
 import { Router } from 'express';
 import { z } from 'zod';
 
@@ -293,6 +294,22 @@ export function floorplanRouter(ctx: Ctx): Router {
     }
     const row = savePlanPattern(ctx, user, out.pattern, src, { onlyOffice: !!body.onlyOffice, projectId: body.projectId ?? null });
     res.status(201).json({ saved: true, pattern: planPatternView(row), check });
+  });
+  // Zimmer- oder Büromodul als Muster (Dok. 121 §18, Fundament): prüfen und beim Büro speichern; Prüfung durch den Admin wie bei
+  // Wohnungen. `dryRun`: nur prüfen. Der Wohnungsgenerator rechnet damit nicht; eingesetzt wird es auf wt/nutzungen.
+  r.post('/unit-patterns/module', requireAuth(ctx), (req, res) => {
+    const body = parse(z.object({ pattern: z.unknown(), onlyOffice: z.boolean().optional(), projectId: z.string().max(64).nullable().optional(), dryRun: z.boolean().optional() }), req.body);
+    const v = validateModulePattern(body.pattern);
+    if (!v.pattern) {
+      res.status(422).json({ saved: false, errors: v.errors });
+      return;
+    }
+    if (body.dryRun) {
+      res.json({ saved: false, errors: [], pattern: { id: v.pattern.id, label_de: v.pattern.label_de, use: v.pattern.use, kind: v.pattern.kind } });
+      return;
+    }
+    const row = saveModulePattern(ctx, authOf(req).user, v.pattern, { onlyOffice: !!body.onlyOffice, projectId: body.projectId ?? null });
+    res.status(201).json({ saved: true, pattern: planPatternView(row) });
   });
   // Muster aus einem Plan mit anderer Feldtoleranz neu erzeugen (Dok. 131 §7): aus der gespeicherten Skizze, als neues Muster des
   // Büros (gleiche Prüfung wie beim Speichern); das bisherige bleibt, bis das Büro es löscht
