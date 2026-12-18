@@ -293,6 +293,22 @@ export function wallEnds(part: FpModel, wallId: string): [WallEnd, WallEnd] | nu
   return [end(w.a, w.b), end(w.b, w.a)];
 }
 
+/**
+ * Wandende an einer Raumecke (Achspunkt der Raumfläche) für den Eckgriff: verglichen werden die Knoten des Wandgraphen, nicht die
+ * Rohenden des Modells – eine Innenwand endet dort an der Fläche der Wand, auf die sie stößt (z. B. 17,5 cm vor der Fassadenachse), der
+ * Knoten liegt auf der Achse (Nutzer 18.12.2026: „Raumecken lassen sich nicht zuverlässig verschieben“). Ein verschiebbares Ende geht vor.
+ */
+export function cornerEnd(part: FpModel, p: readonly number[], tol = 0.03): { wallId: string; end: WallEnd } | null {
+  let best: { wallId: string; end: WallEnd } | null = null;
+  const reach = Math.max(0.6, ...part.walls.map((w) => w.thickness)) + tol;
+  for (const w of part.walls) {
+    if (Math.min(Math.hypot(w.a[0] - p[0]!, w.a[1] - p[1]!), Math.hypot(w.b[0] - p[0]!, w.b[1] - p[1]!)) > reach) continue;
+    const end = wallEnds(part, w.id)?.find((x) => Math.hypot(x.p[0] - p[0]!, x.p[1] - p[1]!) <= tol);
+    if (end && (!best || (end.movable && !best.end.movable))) best = { wallId: w.id, end };
+  }
+  return best;
+}
+
 export interface NodeDragCtx { geom: SnapGeom; end: WallEnd; wallId: string }
 /**
  * Knotengriff ziehen: Ziel gefangen wie ein Zeichenpunkt (Bezug = anderes Wandende: Lot, Winkel, parallel); ein T-Stoß gleitet nur längs
@@ -318,6 +334,17 @@ export function snapNodeDrag(ctx: NodeDragCtx, q: DPt, o: SnapOpts): { op: PlanO
   } else {
     snap = snapDrawPoint({ geom: ctx.geom, guides: [], pts: [], base: end.other }, q, o);
     to = snap.point;
+  }
+  // nicht am eigenen Ausgangspunkt einrasten (dort enden die Nachbarwände noch): die Ecke bliebe stehen, obwohl gezogen
+  // (Nutzer 18.12.2026: „Raumecken lassen sich nicht zuverlässig verschieben“) – dann wie ohne Fang
+  if (snap?.kind && dist(to, end.p) < 1e-3 && dist(q, end.p) > 1e-3) {
+    snap = null;
+    const step = grid ? gridStepFor(o.scale) : 0.001;
+    if (end.host) {
+      const d = unitOf(end.host.A, end.host.B);
+      const tt = Math.round(((q[0] - end.p[0]) * d[0] + (q[1] - end.p[1]) * d[1]) / step) * step;
+      to = [end.p[0] + d[0] * tt, end.p[1] + d[1] * tt];
+    } else to = [end.p[0] + Math.round((q[0] - end.p[0]) / step) * step, end.p[1] + Math.round((q[1] - end.p[1]) / step) * step];
   }
   const res = snap ?? { point: to, delta: [to[0] - q[0], to[1] - q[1]] as [number, number], kind: null, handle: 0, marker: null, dir: null, guides: [] };
   const t = rp(to);
@@ -365,7 +392,8 @@ export function orthoNodeOps(part: FpModel, wallId: string, end: WallEnd, to: P)
   const ops: PlanOp[] = [];
   for (const g of groups) {
     // die gegriffene Wand zuerst, sonst eine verschiebbare der Richtung; ohne verschiebbare Wand bleibt diese Richtung stehen
-    const cands = [...g.walls].sort((x, y) => (x.id === wallId ? -1 : y.id === wallId ? 1 : 0)).filter((w) => isEditableWall(w));
+    const cands = [...g.walls].sort((x, y) => (x.id === wallId ? -1 : y.id === wallId ? 1 : 0)).filter((w) => isEditableWall(w) && w.kind !== 'kern');
+    // Kernwände wandern beim Eckziehen nicht mit (Kerne in allen Geschossen gleich, CLAUDE.md): die Ecke gleitet an ihnen entlang
     for (const w of cands) { const o = moveOf(w.id, dirOf(w)!); if (o) { ops.push(o); break; } }
   }
   return ops;

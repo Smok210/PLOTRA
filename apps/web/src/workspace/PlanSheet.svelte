@@ -117,7 +117,7 @@
   import { faceAt as faceAtRoom, faceContains as faceContainsRoom, graphAndFaces as graphAndFacesRoom } from '@plotra/planedit/planGraph/faces';
   import { DrawMode, type DrawCommit, type DrawEnv } from '../lib/workspace/planDrawMode.svelte';
   import { DRAW_TOOLS, drawPreview, type DrawTool } from '../lib/workspace/planDraw';
-  import { DRAW_REASON_TEXT, DRAW_THICKNESSES, DRAW_THICKNESS_RANGE, drawWhy, inTrimBand, lastReason, partHit, snapNodeDrag, orthoNodeOps, snapWallTrim, wallEnds, wallRotateSubject, type DrawReason, type TrimDragCtx, type WallEnd } from '../lib/workspace/planDrawBind';
+  import { DRAW_REASON_TEXT, DRAW_THICKNESSES, DRAW_THICKNESS_RANGE, drawWhy, inTrimBand, lastReason, partHit, snapNodeDrag, orthoNodeOps, snapWallTrim, wallEnds, cornerEnd, wallRotateSubject, type DrawReason, type TrimDragCtx, type WallEnd } from '../lib/workspace/planDrawBind';
   import { graphCapable } from '../lib/workspace/planGraphOps';
   import { graphFailureText } from '../lib/planGraph/reasons';
   import type { SnapKind, SnapResult } from '../lib/workspace/planSnap';
@@ -591,6 +591,8 @@
   // Bearbeiten anfordern aus dem Panel links (Editor-Karte)
   $effect(() => { if (plan.editing && !editing && canEdit) startEditing(); });
   function stopEditing() {
+    // Fertig mitten im Zug: gesetzte Wandabschnitte bleiben
+    if (draw.busy) commitDraw(draw.keep());
     editing = false;
     plan.editing = false;
     grab = null; rasterFb = null;
@@ -758,6 +760,8 @@
     if (rotMode.active) cancelRotate();
     if (tool) cancelTool();
     if (building && draw.env) planEditor.setPreview(building.id, draw.env.blockIndex, null);
+    // Werkzeugwechsel mitten im Zug: gesetzte Wandabschnitte bleiben
+    if (draw.busy) commitDraw(draw.keep());
     draw.setTool(t);
     dim = null;
     snapFb = null;
@@ -975,13 +979,7 @@
     const B = (p: readonly number[]) => fpModelToBuilding(part.frame, [p[0]!, p[1]!]);
     const near = (a: readonly number[], b: readonly number[], tol = 0.03) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!) <= tol;
     const corners = f.axis.map((p) => {
-      let best: { wallId: string; end: WallEnd } | null = null;
-      for (const w of part.walls) {
-        if (!(near(w.a, p) || near(w.b, p))) continue;
-        const ends = wallEnds(part, w.id);
-        const end = ends?.find((x) => near(x.p, p));
-        if (end && (!best || (end.movable && !best.end.movable))) best = { wallId: w.id, end };
-      }
+      const best = cornerEnd(part, p);
       return { at: B(p), movable: !!best?.end.movable, wallId: best?.wallId ?? null, end: best?.end ?? null };
     });
     const edges: { at: PtM; wallId: string; angle: number }[] = [];
@@ -2697,7 +2695,8 @@
       const r = snapNodeDrag({ geom: ng.geom, end: ng.end, wallId: ng.wallId }, q, so);
       // rechtwinklige Ecke: Wände bleiben gerade (parallel verschoben); Alt zieht den Knoten frei
       const ortho = e.altKey ? null : orthoNodeOps(ng.part, ng.wallId, ng.end, r.to);
-      if (ortho) {
+      // keine Wand zum Mitschieben (z. B. Ecke an einer Trennlinie): frei ziehen statt stehen bleiben
+      if (ortho?.length) {
         nodeGrab = { ...ng, moved: true, op: null, ops: ortho, to: r.to };
         dragging = true;
         showSnap(ng.part, r.snap);
@@ -3162,7 +3161,7 @@
       if (draw.active && !e.metaKey && !e.ctrlKey) {
         if (e.key === 'Enter') { commitDraw(draw.enter()); e.preventDefault(); return; }
         if (e.key === 'Backspace' || e.key === 'Delete') { draw.back(); dim = null; e.preventDefault(); return; }
-        if (e.key === 'Escape') { if (draw.busy) draw.cancel(); else selectDrawTool(null); dim = null; snapFb = null; e.preventDefault(); return; }
+        if (e.key === 'Escape') { if (draw.busy) commitDraw(draw.keep()); else selectDrawTool(null); dim = null; snapFb = null; e.preventDefault(); return; }
       }
       // Werkzeuge per Kürzel (V Auswahl, W Wand, N Rechteck, P Polygon, L Hilfslinie, D Messen)
       if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !grab && !nodeGrab && !endGrab && !rotMode.active) {
@@ -3697,7 +3696,7 @@
             {:else}
               <span class="hint" title={drawHint}>{drawHint}</span>
             {/if}
-            <IconButton size="small" icon="x" label={draw.busy ? t('Cancel') : t('Select')} description="Esc" placement="bottom" onclick={() => (draw.busy ? draw.cancel() : selectDrawTool(null))} />
+            <IconButton size="small" icon="x" label={draw.busy ? t('Cancel') : t('Select')} description="Esc" placement="bottom" onclick={() => (draw.busy ? commitDraw(draw.keep()) : selectDrawTool(null))} />
           {:else if tool}
             <span class="wall-label">{t('Add wall')}</span>
             <IconButton size="small" icon="rotate" label={t('Turn wall direction')} description="R" placement="bottom" onclick={turnTool} />
