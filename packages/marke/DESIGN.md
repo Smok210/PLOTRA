@@ -163,6 +163,18 @@ Tokens in `system.json` (`roh.dauer`, `roh.kurve`); für Motion/GSAP/Svelte als 
 | Szenen | spielen beim Hereinscrollen einmal und bleiben auf dem letzten Bild stehen; keine Endlosschleifen |
 | Reduzierte Bewegung | Deckkraft bleibt (160 ms), Wege und Skalierung entfallen, Schleifen laufen einmal |
 
+### Panel-Inhalt (seit 17.12.2026)
+Anlass: Im Solar-Panel liefen Werte über den Rand, weil das linke Panel keine Grundschrift setzte und Tabellen 16 px vom Browser erbten. Regeln für jedes Panel der App:
+
+| Regel | Wie |
+|---|---|
+| Grundschrift | `.step-panel` setzt 13 px / 1,3. Kein Baustein erbt Browsergrößen |
+| Vier Schriftstufen | 13 (Werte, Namen, Titel 500), 12 (Nebenangaben, Beschriftungen von Bedienelementen), 11 (Achsen, Einheiten), 24 (große Kennzahlen). Keine em-Größen, keine 14/15/16/20/32 im Panel |
+| Bausteine | `components/panel/`: `KpiGrid` (2 × n große Zahlen, Einheit vor dem Namen), `PanelSection` (Haarlinie über die Panelbreite, Titel 13/500, Nebenwert rechts), `Row` (Name links gedämpft mit „…“, Wert/Bedienelement rechts, nie umbrechend; 24 hoch, mit Bedienelement 32), `Rows`, `StatusRow` (Prüfzeile mit Statusring); `components/charts/MonthBars` |
+| Abstände | Abschnitte 16 (Haarlinie, Polster 16), Elemente im Abschnitt 12, Wertzeilen ohne Abstand (die Zeilenhöhe trägt) |
+| Nichts läuft über | Werte `white-space: nowrap`, Namen kürzen mit „…“, Raster mit `minmax(0, 1fr)` |
+| Möglichst wenig Text | Keine Erklärsätze, Quellenangaben, Stände, Haftungshinweise oder Kleingedrucktes im Panel. Herleitungen als Tooltip am Namen (`Row hint`, gepunktete Unterlinie). Bleiben dürfen: Hinweise, die zum Handeln auffordern (Fehler, Konflikt), in einer Zeile; leere Zustände in einem kurzen Satz. Quellen und Haftung stehen auf den Berichtsblättern |
+
 ## Offen
 - Svelte-Bausteine der App lesen die Komponenten-Tokens noch über die alten Namen; beim nächsten Umbau eines Bausteins direkt auf `--p-knopf-*`, `--p-segment-*` … umstellen.
 - Abstände sind gerundet, aber noch nicht als Tokens geschrieben (zu viele Stellen); `pruefe-werte.mjs` hält sie auf dem Raster.

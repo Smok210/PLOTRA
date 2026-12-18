@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest';
 import { applyEnvironment, buildingFacades, buildingFootprints, clearEnvironmentCache, computeEnvironment, envQueryOf, noiseMapState } from '../src/lib/environment/index.js';
 import {
   AGGLOMERATION_LAYER, DIN_SHIELDING_DB, MAP_THRESHOLD_DB, NOISE_LAYER_GROUPS, PROBES_MAX, PROBES_MIN, SHIELDING_DB, UBA_NOISE_ATTRIBUTION, classOfLpb, energySum, isJointEnd, laOfSide, levelsOfFeatures, lpbOfLa,
-  belowThresholdNoise, coverageOfFeatures, noiseForFacades, parseNoiseClass, probeLine, probePoints,
+  belowThresholdNoise, coverageOfFeatures, noiseForFacades, parseNoiseClass, probeLine, probePoints, LINE_END_INSET_M,
 } from '../src/lib/environment/noise.js';
 import {
   arcgisIdentify, arcgisIdentifyUrl, getFeatureInfoUrl, lonLatToWebMercator, localToLonLat, parseArcgisIdentify, parseGeoJsonFeatureInfo, settleLimited, wmsGetFeatureInfo, WmsQueryError,
@@ -232,11 +232,11 @@ describe('Anbieter Lärm mit eingespielten Antworten', () => {
     expect(deps.asked.every((a) => a.kind === 'linie')).toBe(true);
     expect(deps.asked.filter((a) => !a.hlq)).toHaveLength(4);
     expect(deps.asked.filter((a) => a.hlq).map((a) => a.y > 7)).toEqual([false, false, false]);
-    // Linie vor der Nordfassade: ganze Länge, 3 m vor der Fassade
+    // Linie vor der Nordfassade: 3 m vor der Fassade, je Ende 8 m von der Ecke eingerückt (30 m → 14 m)
     const north = deps.asked.find((a) => !a.hlq && a.y > 7)!;
     expect(north.paths).toHaveLength(1);
     expect(north.paths![0]![0]!.y).toBeCloseTo(9, 1);
-    expect(Math.abs(north.paths![0]![1]!.x - north.paths![0]![0]!.x)).toBeGreaterThan(29.9);
+    expect(Math.abs(north.paths![0]![1]!.x - north.paths![0]![0]!.x)).toBeCloseTo(30 - 2 * LINE_END_INSET_M, 1);
     const sn = r.value![0]!.sideNoise!;
     // Nordseite: Straße 74/64 → La 77; Schiene 74/64 − 5 → 69/59 → 72; Summe 78,2 dB; Lnight 64 ⊕ 64 = 67; Lden 77
     expect(sn.left).toMatchObject({ levelDbA: 78.2, levelNightDbA: 67, levelDenDbA: 77, lpb: 'VI', class: 'very_loud' });
@@ -471,6 +471,11 @@ describe('Anbieter Lärm mit eingespielten Antworten', () => {
     const line = probeLine(left, buildingFootprints(b));
     expect(line).toHaveLength(1);
     expect(line[0]![0]!.y).toBeCloseTo(9, 6);
+    // Enden von den Gebäudeecken eingerückt (Nutzer 18.12.2026): die Klasse der Straßenseite greift um die Ecke und machte Rückseiten laut
+    const lenL = Math.hypot(left.b.x - left.a.x, left.b.y - left.a.y);
+    const along = (p: { x: number; y: number }) => ((p.x - left.a.x) * (left.b.x - left.a.x) + (p.y - left.a.y) * (left.b.y - left.a.y)) / lenL;
+    expect(Math.min(along(line[0]![0]!), along(line[0]![1]!))).toBeGreaterThanOrEqual(Math.min(LINE_END_INSET_M, 0.3 * lenL) - 1e-6);
+    expect(lenL - Math.max(along(line[0]![0]!), along(line[0]![1]!))).toBeGreaterThanOrEqual(Math.min(LINE_END_INSET_M, 0.3 * lenL) - 1e-6);
     // Winkel: die Linie vor der Innenseite endet am anderen Flügel (keine Abfrage im eigenen Baukörper)
     const l = { ...row(), footprint: { type: 'polyline', width: 12 }, detailing: { type: 'detailed', blocks: [{ centerline: [{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 30 }], numberOfFloors: 4, firstFloorHeight: 3, floorHeight: 3 }] } };
     const lf = buildingFacades(l);

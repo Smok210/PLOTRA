@@ -8,6 +8,7 @@
   import { footprintPolygon, transformPoints } from '../../lib/util/geo';
   import { formatNumber } from '../../lib/util/math';
   import { t } from '../../lib/i18n/index.svelte';
+  import { tooltip } from '../../lib/actions/tooltip';
   import type { ZoneObject } from '../../lib/types';
 
   let { zone, disabled = false }: { zone: ZoneObject; disabled?: boolean } = $props();
@@ -60,7 +61,8 @@
 </script>
 
 <div class="edges">
-  <p class="lead">{t('Edges of the plot')}</p>
+  <!-- Regel als Tooltip am Titel statt als Satz unter der Liste (Panel-Inhalt 17.12.2026) -->
+  <p class="lead"><span class="has-hint" use:tooltip={{ text: t('Edges of the plot'), description: t('Setback areas may reach the middle of a street, never onto a neighbour plot.') }}>{t('Edges of the plot')}</span></p>
   {#each rows as r (r.i)}
     {@const a = sketch[r.i]}
     {@const b = sketch[(r.i + 1) % sketch.length]}
@@ -94,7 +96,6 @@
       {/if}
     </div>
   {/each}
-  <p class="hint">{t('Setback areas may reach the middle of a street, never onto a neighbour plot.')}</p>
 </div>
 
 <style>
@@ -106,7 +107,7 @@
   }
   .lead {
     margin: 0;
-    font-size: var(--ui-fs-1);
+    font-size: var(--p-text-ui);
     font-weight: var(--p-gewicht-betont);
     color: var(--ui-text);
   }
@@ -144,11 +145,11 @@
     line-height: var(--p-zeile-eng);
   }
   .name {
-    font-size: var(--ui-fs-1);
+    font-size: var(--p-text-ui);
     color: var(--ui-text);
   }
   .len {
-    font-size: var(--p-schrift-11);
+    font-size: var(--p-text-klein);
     color: var(--ui-text-2);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -174,9 +175,9 @@
   .u {
     color: var(--ui-text-2);
   }
-  .hint {
-    margin: 0;
-    font-size: var(--p-schrift-12);
-    color: var(--ui-text-2);
+  .has-hint {
+    text-decoration: underline dotted var(--fog);
+    text-underline-offset: 3px;
+    cursor: help;
   }
 </style>

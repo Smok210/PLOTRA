@@ -11,7 +11,7 @@ export { fmtM, fmtM2, fmtPct, fmtNum } from './format';
 export { fundingCap, type FundingCapsExt } from './fundingCap';
 export { UNIT_NET_TARGET_M2 } from './targets';
 export {
-  roomTargetM2, ASPECT_DEVIATION_PREFIX, roomAreaCapM2, roomTargetInputOf, wohnkuecheMinM2, roomSizeM2, hwrTargetM2, expectedNicheM2, NICHE_EXPECTED_FROM_ROOMS, ROOM_OVER_HARD_FACTOR, ROOM_OVER_HARD_FACTOR_SIDE, HARD_CAP_TYPES, HARD_CAP_SIDE_TYPES, roomHardCap, roomHardFactor, roomHardPctDe, hardCapApplies, ZIMMER_FREE_M2,
+  roomTargetM2, ASPECT_DEVIATION_PREFIX, roomAreaCapM2, roomTargetInputOf, wohnkuecheMinM2, roomSizeM2, hwrTargetM2, expectedNicheM2, NICHE_EXPECTED_FROM_ROOMS, ROOM_OVER_HARD_FACTOR, ROOM_OVER_HARD_FACTOR_SIDE, HARD_CAP_TYPES, HARD_CAP_SIDE_TYPES, roomHardCap, roomHardFactor, roomHardPctDe, hardCapApplies, ZIMMER_FREE_M2, HWR_CAP_MIN_M2,
   type RoomTargetInput, type RoomSize, type RoomSizeOpts,
 } from './roomCaps';
 export { liftIsRequired, liftRuleText, liftStoreyRule } from './liftObligation';

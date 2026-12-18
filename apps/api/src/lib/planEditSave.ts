@@ -113,6 +113,10 @@ export async function savePlanEditCore(ctx: Ctx, user: UserRow, key: PlanEditKey
   // Lernen aus Korrekturen (Dok. 52 §3, L-a): neue bzw. geänderte Operationen als Signale protokollieren (nie blockierend)
   // mit den Server-Ergebnissen beider Fassungen: Raumvergleich statt Deutung einzelner Operationen (Dok. 57 E4)
   const plans = prev?.parts && next?.parts && prevOps === (stored?.ops ?? '[]') ? { prev, next } : undefined;
-  recordPlanFeedback(ctx, user, key, prevOps, saved.ops, learningContext, plans);
+  // Dok. 131 Stufe 5: Wohnungen aus Bibliotheksmustern gegen die Ausgangsfassung (vorige Fassung nur, wenn sie die gespeicherte ist)
+  const patterns = next?.parts && next.baseParts && next.base.units.some((u) => u.pattern)
+    ? { base: { variant: next.base, parts: next.baseParts }, prev: stored && plans ? prev : null, next }
+    : undefined;
+  recordPlanFeedback(ctx, user, key, prevOps, saved.ops, learningContext, plans, patterns);
   return { edit: planEditFromRow(saved), server: { replayed: !!next?.parts, skipped: next?.parts ? next.skipped : null } };
 }

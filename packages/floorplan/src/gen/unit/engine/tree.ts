@@ -10,7 +10,7 @@ import { applyD4Point, applyD4Rect, areaMm2, intersection, intersects } from '@/
 export type PNode =
   // lock: the pattern fixes the leaf's size along this axis (size spec min = max, e.g. the Flur of flurOver) – polish
   // keeps it (derive polishVals)
-  | { k: 'leaf'; rect: Rect; tag: string; type: RoomType | null; rule: string; lock?: { axis: Axis; size: Mm } }
+  | { k: 'leaf'; rect: Rect; tag: string; type: RoomType | null; rule: string; lock?: { axis: Axis; size: Mm }; range?: LeafRange }
   | { k: 'cut'; rect: Rect; axis: Axis; at: Mm; lo: PNode; hi: PNode; rule: string };
 
 export function pLeaf(rect: Rect, tag: string, type: RoomType | null, rule: string): PNode {
@@ -121,6 +121,8 @@ export interface TNode {
   rule: string;
   /** leaf size fixed by the pattern along this axis (PNode lock) */
   lock?: { axis: Axis; size: Mm };
+  /** Muster aus Plan (Dok. 131): Größenspanne des Musters je Achse, die Polish und Reparatur nicht verlassen */
+  range?: LeafRange;
 }
 
 export interface TCut {
@@ -160,6 +162,7 @@ export function toTopo(root: PNode, box: Rect, voids: readonly Rect[]): Topo {
     if (n.k === 'leaf') {
       const tn: TNode = { leaf: true, axis: 'x', cut: -1, lo: -1, hi: -1, tag: n.tag, type: n.type, rule: n.rule };
       if (n.lock) tn.lock = n.lock;
+      if (n.range) tn.range = n.range;
       nodes.push(tn);
       return idx;
     }
@@ -248,13 +251,26 @@ export function leafRect(t: Topo, leaf: number, vals: readonly number[]): Rect {
   return { x0: ev(e[0] as EdgeExpr, vals), y0: ev(e[1] as EdgeExpr, vals), x1: ev(e[2] as EdgeExpr, vals), y1: ev(e[3] as EdgeExpr, vals) };
 }
 
-/** Every leaf with a pattern lock keeps its size along the lock axis. */
+/** Größenspanne eines Blatts je Achse [min, max] (mm), aus der nächsten Teilung des Musters, die das Blatt ganz umfasst */
+export interface LeafRange {
+  x?: [Mm, Mm];
+  y?: [Mm, Mm];
+}
+
+/** Every leaf with a pattern lock keeps its size along the lock axis (and within its pattern range, Dok. 131). */
 export function locksHold(t: Topo, vals: readonly number[]): boolean {
   for (const l of t.leaves) {
     const n = t.nodes[l] as TNode;
-    if (!n.lock) continue;
+    if (!n.lock && !n.range) continue;
     const r = leafRect(t, l, vals);
-    if ((n.lock.axis === 'x' ? r.x1 - r.x0 : r.y1 - r.y0) !== n.lock.size) return false;
+    if (n.lock && (n.lock.axis === 'x' ? r.x1 - r.x0 : r.y1 - r.y0) !== n.lock.size) return false;
+    const g = n.range;
+    if (g) {
+      const w = r.x1 - r.x0;
+      const h = r.y1 - r.y0;
+      if (g.x && (w < g.x[0] || w > g.x[1])) return false;
+      if (g.y && (h < g.y[0] || h > g.y[1])) return false;
+    }
   }
   return true;
 }

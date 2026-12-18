@@ -384,6 +384,8 @@ interface WF {
   cornerNight?: boolean;
   /** echter Umriss der Wohnung im Arbeitsrahmen (SlotContext.realOutline) */
   realOutline?: Vec2[];
+  /** Kanten der Wohnung am Treppenhauskern (LANDING/CORE_STAIR/CORE_LIFT) im Arbeitsrahmen – Bad bündig an der Kernkante (coreFlush) */
+  core?: { side: BoxSide; c: number; lo: number; hi: number }[];
 }
 
 type ElKind = 'room' | 'stub' | 'void';
@@ -455,6 +457,7 @@ function workFrames(ctx: SlotContext): WF[] {
       shafts: f.shafts.map((v) => applyD4Rect(t, v)),
       nearShafts: f.nearShafts.map((v) => applyD4Rect(t, v)),
       fac, entry: { ...e, gallery: false, noisy: false, noise: null, north: false, noWin: false }, day: applyD4Side(d4, f.daySide),
+      core: f.labels.filter((l) => (l.kind === 'LANDING' || l.kind === 'CORE_STAIR' || l.kind === 'CORE_LIFT') && l.side !== null).map((l) => mapLine(t, { side: l.side as BoxSide, c: l.c, lo: l.lo, hi: l.hi })),
       px: mod(o.x, G), py: mod(o.y, G),
       ...(f.skew ? { skew: mapSkew(t, f.skew) } : {}),
       ...(f.dayZone ? { dayZone: applyD4Rect(t, f.dayZone), ...(f.dayZoneLossMm2 ? { dayZoneLossMm2: f.dayZoneLossMm2 } : {}), ...(f.facadeGrowthMm ? { facadeGrowthMm: f.facadeGrowthMm } : {}), ...(f.cornerNight ? { cornerNight: true } : {}), ...(f.realOutline ? { realOutline: f.realOutline.map((v) => applyD4Point(t, v)) } : {}) } : {}),
@@ -1901,6 +1904,56 @@ interface Layout {
   rp?: Map<string, RoomP>;
 }
 
+/**
+ * Bad bündig an der Kernkante (Nutzer 17.12.2026, Eckwohnung neben dem Treppenhaus: „Bad näher an den Eingang schieben, in die
+ * Flucht der Treppenhauswand“): liegt im Band an der Eingangsseite die Diele an der Wohnungstür und gleich daneben das Bad, endet die
+ * Diele in dieser Variante genau an der Kernkante – das Bad rückt um den Versatz heran, der Raum dahinter (Wohnraum-Fortsatz, Zimmer)
+ * gibt die Länge ab oder nimmt sie auf. Die Variante wird wie jede andere bewertet (Türen, Mindestmaße); nur Eingänge auf N/S.
+ */
+const CORE_FLUSH_MAX = 3000;
+function coreFlushLayouts(l: Layout, wf: WF, typeOf: Map<string, RoomType>): Layout[] {
+  const e = wf.entry;
+  if (!wf.core?.length || (e.side !== 'N' && e.side !== 'S')) return [];
+  // Kernkante: zusammenhängende Kernstrecke auf der Eingangsseite, die den Eingang enthält
+  const segs = wf.core.filter((c) => c.side === e.side && Math.abs(c.c - e.c) <= 1).map((c) => [c.lo, c.hi] as [number, number]).sort((a, b) => a[0] - b[0]);
+  let lo = e.lo;
+  let hi = e.hi;
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const [a, b] of segs) if (a <= hi + 1 && b >= lo - 1 && (a < lo || b > hi)) { lo = Math.min(lo, a); hi = Math.max(hi, b); grew = true; }
+  }
+  const out: Layout[] = [];
+  const onEntry = (r: Rect) => (e.side === 'N' ? r.y1 === e.c : r.y0 === e.c);
+  for (const d of l.placed) {
+    const dt = typeOf.get(d.tag);
+    if (!(dt === 'DIELE' || dt === 'FLUR') || !onEntry(d.rect)) continue;
+    if (Math.min(d.rect.x1, e.hi) - Math.max(d.rect.x0, e.lo) < 1000) continue;
+    for (const dir of [1, -1] as const) {
+      const dEdge = dir === 1 ? d.rect.x1 : d.rect.x0;
+      const target = dir === 1 ? hi : lo;
+      const delta = target - dEdge;
+      if (delta === 0 || Math.abs(delta) > CORE_FLUSH_MAX) continue;
+      const b = l.placed.find((q) => typeOf.get(q.tag) === 'BAD' && q.rect.y0 === d.rect.y0 && q.rect.y1 === d.rect.y1 && (dir === 1 ? q.rect.x0 === dEdge : q.rect.x1 === dEdge));
+      if (!b) continue;
+      const bEdge = dir === 1 ? b.rect.x1 : b.rect.x0;
+      const n = l.placed.find((q) => q !== b && q.rect.y0 === d.rect.y0 && q.rect.y1 === d.rect.y1 && (dir === 1 ? q.rect.x0 === bEdge : q.rect.x1 === bEdge));
+      if (!n || typeOf.get(n.tag) === 'BAD' || typeOf.get(n.tag) === 'WC') continue;
+      const nd = dir === 1 ? { ...d.rect, x1: d.rect.x1 + delta } : { ...d.rect, x0: d.rect.x0 + delta };
+      const nb = { ...b.rect, x0: b.rect.x0 + delta, x1: b.rect.x1 + delta };
+      const nn = dir === 1 ? { ...n.rect, x0: n.rect.x0 + delta } : { ...n.rect, x1: n.rect.x1 + delta };
+      if (nd.x1 - nd.x0 < 1500 || nn.x1 - nn.x0 < 1000) continue;
+      const moved = new Map<Placed, Rect>([[d, nd], [b, nb], [n, nn]]);
+      const placed = l.placed.map((q) => (moved.has(q) ? { tag: q.tag, rect: moved.get(q) as Rect } : q));
+      const shift = (x: [number, number], r: Rect, to: Rect): [number, number] => (x[0] === r.x0 && x[1] === r.x1 ? [to.x0, to.x1] : x);
+      const bands = l.bands.map((bd) => (bd.y[0] === d.rect.y0 && bd.y[1] === d.rect.y1
+        ? { y: bd.y, els: bd.els.map((el) => ({ ...el, x: el.tag === d.tag ? shift(el.x, d.rect, nd) : el.tag === b.tag ? shift(el.x, b.rect, nb) : el.tag === n.tag ? shift(el.x, n.rect, nn) : el.x })) }
+        : bd));
+      out.push({ placed, key: `${l.key}|kern${dir}`, bands });
+    }
+  }
+  return out;
+}
+
 /** k-element subsets of xs in list order (lexicographic by index) */
 function* combinations<T>(xs: readonly T[], k: number, from = 0): Generator<T[]> {
   if (k === 0) {
@@ -3075,6 +3128,7 @@ function search(ctx: SlotContext, it: Inst, params: UnitParams, budget: GenBudge
                     lay.push(...hwrToCorridorEnd(l0, typeOf));
                   }
                 }
+                lay.push(...lay.flatMap((l) => coreFlushLayouts(l, wf, typeOf)));
                 for (const l of lay) {
                   if (skewStrictOn && wf.skew && strictChainOf(l.placed, typeOf, wf)) {
                     skip('SKIP|Kette am Gelenk');

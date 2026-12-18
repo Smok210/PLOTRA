@@ -21,5 +21,8 @@ describe('96°-Ecke mit Eckkern: Abstellraum als Keil', () => {
     expect(v0.skewStage).toBe(4);
     const hits = planDefects(v0 as never).filter((h) => h.kind === 'schief' || h.kind === 'moebel');
     expect(hits.map((h) => `${h.kind} ${h.note}`)).toEqual([]);
+    // Nutzer 17.12.2026 („Wände bei Winkeln, die nicht 90° sind, merkwürdig verzerrt“): neben Varianten aus dem Bauteilmodell keine aus
+    // Stufe 3 (Übergang) mit schiefen Zimmerwänden, verdrehten Möbeln und Balkonen
+    expect(r.plan!.variants.map((v) => (v as { skewStage?: number }).skewStage)).not.toContain(3);
   }, 900_000);
 });

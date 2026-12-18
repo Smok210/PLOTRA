@@ -19,8 +19,18 @@
     ring?: Ring;
     order: string[];
     title?: string;
+    /** Farben (Nutzer 17.12.2026): ohne, nach Wohnungsgröße (Vorgabe), nach Raumart */
+    colors?: 'none' | 'units' | 'rooms';
+    /** Möblierung zeigen */
+    furniture?: boolean;
+    /** Beschriftung: je Wohnung (Zimmer, Fläche), je Raum (Name, Fläche) oder keine (Schema) */
+    labels?: 'units' | 'rooms' | 'none';
+    /** Schema-Blatt: Nordpfeil und Maßstab kleiner */
+    compact?: boolean;
+    /** nur Außen-, Kern- und Wohnungstrennwände (Nutzer 18.12.2026) */
+    schematic?: boolean;
   }
-  let { building, items, ring, order, title }: Props = $props();
+  let { building, items, ring, order, title, colors = 'units', furniture = false, labels = 'units', compact = false, schematic = false }: Props = $props();
 
   const ang = $derived(sheetAngle(ring ?? items[0]?.variant.outline.map((p) => [p.x, p.y] as [number, number]), building.transformation.rotation));
   const rot = (x: number, y: number): [number, number] => {
@@ -38,7 +48,9 @@
   });
   const w = $derived(box.maxX - box.minX);
   const pad = $derived(Math.max(w, box.maxY - box.minY) * 0.04 + 1.2);
-  const vb = $derived(`${box.minX - pad} ${box.minY - pad} ${w + 2 * pad} ${box.maxY - box.minY + 2 * pad + 3.4}`);
+  /** Maß von Nordpfeil und Maßstab: im Schema am Plan gemessen, damit sie bei kleinen Plänen nicht überwiegen */
+  const k = $derived(compact ? Math.max(1, Math.max(w, box.maxY - box.minY) / 40) : 1);
+  const vb = $derived(`${box.minX - pad} ${box.minY - pad} ${w + 2 * pad} ${box.maxY - box.minY + 2 * pad + 3.4 * k}`);
   // Schrift in Planmetern: so groß, dass Raumnamen auf dem Blatt lesbar bleiben
   const fs = $derived(Math.max(0.7, Math.min(1.25, w / 34)));
   /** Nordpfeil: Richtung von Norden auf dem Blatt */
@@ -48,7 +60,9 @@
     return (Math.atan2(X, -Y) * 180) / Math.PI;
   });
   // Maßstabsbalken 5 / 10 m
-  const bar = $derived(w > 40 ? 10 : 5);
+  const bar = $derived(w > 120 ? 25 : w > 60 ? 20 : w > 40 ? 10 : 5);
+  /** Maßstab in der skalierten Gruppe: Länge zurückrechnen, damit er im Plan stimmt */
+  const bw = $derived(bar / k);
 </script>
 
 <svg class="fig" viewBox={vb} preserveAspectRatio="xMidYMid meet" role="img" aria-label={title ?? t('Floor plan')} font-family="Geist Variable, Geist, Helvetica, Arial, sans-serif">
@@ -58,17 +72,17 @@
       <line x1="0" y1="0" x2="0" y2="0.6" stroke={PAL.graphite50} stroke-width="0.12" />
     </pattern>
   </defs>
-  <DetailedPlanLayer {items} tf={rot} {fs} labels furniture={false} unitFill unitLabels {order} selectedKey={null} onselect={() => {}} />
+  <DetailedPlanLayer {items} tf={rot} {fs} labels={labels !== 'none'} {furniture} {schematic} unitFill={colors === 'units'} roomColors={colors === 'rooms'} unitLabels={labels === 'units'} {order} selectedKey={null} onselect={() => {}} />
   <!-- Nordpfeil und Maßstab unten links -->
-  <g transform="translate({box.minX} {box.maxY + pad + 1.6})">
+  <g transform="translate({box.minX} {box.maxY + pad + 1.6 * k}) scale({k})">
     <g transform="translate(1 0) rotate({north})">
       <path d="M0 -1.3L0.55 0.7L0 0.35L-0.55 0.7Z" fill={PAL.graphite100} />
     </g>
     <g transform="translate(3 0)">
-      <rect x="0" y="-0.12" width={bar / 2} height="0.24" fill={PAL.graphite100} />
-      <rect x={bar / 2} y="-0.12" width={bar / 2} height="0.24" fill="none" stroke={PAL.graphite100} stroke-width="0.06" />
+      <rect x="0" y="-0.12" width={bw / 2} height="0.24" fill={PAL.graphite100} />
+      <rect x={bw / 2} y="-0.12" width={bw / 2} height="0.24" fill="none" stroke={PAL.graphite100} stroke-width="0.06" />
       <text x="0" y="1.1" font-size="0.62" fill={PAL.graphite75}>0</text>
-      <text x={bar} y="1.1" font-size="0.62" fill={PAL.graphite75} text-anchor="end">{bar} m</text>
+      <text x={bw} y="1.1" font-size="0.62" fill={PAL.graphite75} text-anchor="end">{bar} m</text>
     </g>
   </g>
 </svg>

@@ -995,6 +995,8 @@ export interface AgentRunInput {
   geometry?: boolean;
   /** Geometrie für das Planbild mitliefern (Teilstücke, Wohnungen, Umriss) */
   render?: boolean;
+  /** die Fassung nach den Befehlen mitliefern (Muster aus dem Plan, Dok. 131 §7) */
+  variant?: boolean;
 }
 export interface AgentRunOutput {
   ok: boolean;
@@ -1007,6 +1009,8 @@ export interface AgentRunOutput {
   /** Operationen der gespeicherten Bearbeitung, die schon jetzt nicht greifen */
   skippedBefore: number;
   render?: { parts: FpModel[]; units: FpUnit[]; outline: { x: number; y: number }[]; before?: { parts: FpModel[]; units: FpUnit[] } };
+  /** Fassung nach den Befehlen (nur mit `variant`) */
+  variant?: FpVariant;
 }
 
 /**
@@ -1028,5 +1032,6 @@ export function agentPlanRun(inp: AgentRunInput): AgentRunOutput {
     out.render = { parts: after.parts, units: after.variant.units, outline: (inp.base.outline ?? []) as { x: number; y: number }[] };
     if (newOps.length) out.render.before = { parts: before.parts, units: before.variant.units };
   }
+  if (inp.variant) out.variant = after.variant;
   return out;
 }

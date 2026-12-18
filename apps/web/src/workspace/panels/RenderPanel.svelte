@@ -1395,12 +1395,10 @@
       <div class="plate-lock" class:off={lockOff}>
         {#if plateLock.thumb}<img src={plateLock.thumb} alt="" />{/if}
         <div>
-          <strong><Icon name="lock" size={12} /> {t('Surroundings locked')}</strong>
-          <p>
-            {#if !layeredOn}{t('Only used with layers.')}
-            {:else if lockOff}{t('The camera or image format has changed – the locked surroundings no longer fit.')}
-            {:else}{t('Only the new buildings are rendered again, at half the price.')}{/if}
-          </p>
+          <strong use:tooltip={{ text: t('Surroundings locked'), description: t('Only the new buildings are rendered again, at half the price.') }}><Icon name="lock" size={12} /> {t('Surroundings locked')}</strong>
+          {#if !layeredOn || lockOff}
+            <p>{!layeredOn ? t('Only used with layers.') : t('View changed – surroundings no longer fit.')}</p>
+          {/if}
           <div class="plate-actions">
             {#if lockOff}<button type="button" class="link" onclick={() => plateLock && applyPose({ ...plateLock.pose, format: plateLock.ratio })}>{t('Restore view')}</button>{/if}
             <button type="button" class="link" onclick={releasePlate}>{t('Release')}</button>
@@ -1443,7 +1441,6 @@
         <span class="label">{t('Light')}</span>
         <SegmentedControl value={interiorLight} label={t('Light')} stretch options={[{ value: 'daylight', label: t('Daylight') }, { value: 'evening', label: t('Evening, lamps on') }]} onchange={(v) => (interiorLight = v as 'daylight' | 'evening')} />
       </div>
-      <p class="design-note">{t('The room is built from the floor plan with its walls, windows and furniture; the view out of the windows comes from the 3D model.')}</p>
     </div>
   {/if}
   {#if layersPossible && !ws.interior}
@@ -1475,7 +1472,6 @@
           />
         {/if}
         {#if designedCount}
-          <p class="design-note">{allDesigned ? t('The materials come from the facade design of the buildings.') : t('{n} building(s) use the material of their facade design.', { n: designedCount })}</p>
           <!-- Materialgrenzen (Nutzer 02.12.2026): Linien statt Farbflächen, damit keine Kartenfarbe ins Bild gerät -->
           <div class="choice">
           <span class="label">{t('Material boundaries')} <span use:tooltip={{ text: t('Material boundaries'), description: materialMap === 'outline' ? t('The model gets the material boundaries as black lines, without colours. Keeps materials in place.') : t('The model only gets the material names. Boundaries may shift.') }}><Icon name="info" size={13} /></span></span>
@@ -1723,9 +1719,6 @@
             />
           </div>
         {/each}
-        {#if references.length}
-          <p class="design-note">{t('Surroundings guide the character of the existing buildings and the street; mood guides light, colours and atmosphere.')}</p>
-        {/if}
         {#if references.length < MAX_REFERENCES}
           <Button icon="upload" size="small" stretch disabled={ws.readOnly} onclick={() => referenceInput?.click()}>{references.length ? t('Add another reference image') : t('Upload reference images')}</Button>
         {/if}
@@ -1755,7 +1748,7 @@
     />
     {#if freeQuota}
       <p class="env-note">
-        {#if freeQuota.paused}{t('Free renders are paused for today. Please try again tomorrow or upgrade your plan.')}
+        {#if freeQuota.paused}{t('Free renders paused for today.')}
         {:else}{t('{left} of {limit} free renders left this month · 1K with watermark', { left: freeLeft ?? 0, limit: freeQuota.limit })}{/if}
         <button type="button" class="link" onclick={() => openUpgrade(ws.creditTrigger())}>{t('Upgrade for 2K/4K without watermark')}</button>
       </p>
@@ -1771,13 +1764,12 @@
       <input bind:this={backdropInput} type="file" accept="image/jpeg,image/png" hidden onchange={pickBackdrop} />
       {#if backdrop}
         <div class="extra-card">
-          <span class="label">{t('Design in your photo')}: {backdrop.name}</span>
-          <p class="design-note">{t('Turn and move the view until the model sits on the photo, then generate. The photo becomes the background; only the new buildings are added.')}</p>
+          <span class="label" use:tooltip={{ text: t('Design in your photo'), description: t('Turn and move the view until the model sits on the photo, then generate. The photo becomes the background; only the new buildings are added.') }}>{t('Design in your photo')}: {backdrop.name}</span>
           <label class="label" for="backdrop-opacity">{t('Photo opacity')}</label>
           <input id="backdrop-opacity" class="wipe-range" type="range" min="0" max="1" step="0.05" bind:value={backdropOpacity} />
           <label class="label" for="backdrop-fov">{t('Lens angle')} {Math.round(fov)}°</label>
           <input id="backdrop-fov" class="wipe-range" type="range" min="15" max="90" step="1" bind:value={fov} oninput={() => ws.view?.setFov(fov)} />
-          {#if !layeredOn}<p class="design-note">{t('Placing the design in your own photo needs a paid plan, photorealistic style and layers.')}</p>{/if}
+          {#if !layeredOn}<p class="design-note">{t('Needs a paid plan, photorealistic style and layers.')}</p>{/if}
           <Button size="small" variant="secondary" onclick={clearBackdrop}>{t('Remove photo')}</Button>
         </div>
       {:else}
@@ -2084,7 +2076,7 @@
   .view-row {
     display: flex;
     align-items: flex-end;
-    gap: 6px;
+    gap: var(--p-abstand-bedien);
   }
   .view-row .control {
     flex: 1;
@@ -2092,11 +2084,11 @@
   }
   .plate-lock {
     display: flex;
-    gap: 10px;
-    padding: 8px;
+    gap: var(--p-abstand-zeile);
+    padding: var(--p-abstand-bedien);
     border: 1px solid var(--linie);
-    border-radius: 8px;
-    font-size: 12px;
+    border-radius: var(--p-radius-bedien);
+    font-size: var(--p-text-klein);
   }
   .plate-lock.off {
     border-color: var(--ui-warn-line);
@@ -2105,7 +2097,7 @@
     width: 64px;
     height: 48px;
     object-fit: cover;
-    border-radius: 4px;
+    border-radius: var(--r-balken);
     flex: none;
   }
   .plate-lock strong {
@@ -2128,8 +2120,8 @@
     right: 6px;
     top: 6px;
     padding: 1px 6px;
-    border-radius: 4px;
-    font-size: var(--p-schrift-12, 12px);
+    border-radius: var(--r-marke);
+    font-size: var(--p-text-klein);
     font-variant-numeric: tabular-nums;
     color: #fff;
     background: rgba(20, 24, 26, 0.55);
@@ -2181,7 +2173,7 @@
   .ref-item {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--p-abstand-bedien);
   }
   .ref-card {
     display: flex;
@@ -2355,15 +2347,15 @@
   .interior-card {
     display: flex;
     flex-direction: column;
-    gap: var(--p-abstand-2, 8px);
-    padding: var(--p-abstand-2, 8px);
-    border-radius: 8px;
+    gap: var(--p-abstand-bedien);
+    padding: var(--p-abstand-bedien);
+    border-radius: var(--p-radius-bedien);
     background: var(--p-farbe-flaeche);
   }
   .interior-head {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--p-abstand-bedien);
   }
   .interior-title {
     flex: 1;
@@ -2371,12 +2363,12 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .interior-preview {
     width: 100%;
     aspect-ratio: 4 / 3;
-    border-radius: 6px;
+    border-radius: var(--p-radius-bedien);
     object-fit: cover;
     display: block;
   }
@@ -2384,7 +2376,7 @@
     display: grid;
     place-items: center;
     color: var(--p-farbe-text-leise, inherit);
-    font-size: 12px;
+    font-size: var(--p-text-klein);
   }
   .result-frame img.tree-layer {
     position: absolute;
@@ -2460,8 +2452,8 @@
   .wipe-label {
     position: absolute;
     bottom: 12px;
-    padding: 3px 8px;
-    border-radius: 6px;
+    padding: var(--p-abstand-inline) var(--p-abstand-bedien);
+    border-radius: var(--p-radius-bedien);
     background: rgba(255, 255, 255, 0.85);
     color: var(--tinte, #22292b);
     font-size: var(--p-schrift-12);
@@ -2506,9 +2498,9 @@
   }
   .pick-dot {
     position: absolute;
-    width: 14px;
-    height: 14px;
-    margin: -7px 0 0 -7px;
+    width: 16px;
+    height: 16px;
+    margin: -8px 0 0 -8px;
     border-radius: 50%;
     border: 2px solid var(--p-farbe-auf-zustand);
     background: var(--p-farbe-zustand);
@@ -2536,11 +2528,11 @@
     justify-content: flex-end;
     gap: 8px;
   }
-  .style-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-  .style-tile { display: flex; flex-direction: column; gap: 3px; padding: 0; border: 0; background: none; cursor: pointer; text-align: left; color: inherit; font: inherit; min-width: 0; }
+  .style-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--p-abstand-bedien); }
+  .style-tile { display: flex; flex-direction: column; gap: var(--p-abstand-inline); padding: 0; border: 0; background: none; cursor: pointer; text-align: left; color: inherit; font: inherit; min-width: 0; }
   .style-tile .style-thumb { display: block; aspect-ratio: 4 / 3; border-radius: var(--r-kasten); overflow: hidden; background: var(--p-farbe-vertieft); outline: 1px solid var(--linie); outline-offset: -1px; }
   .style-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .style-tile span { font-size: 11px; line-height: 1.2; color: var(--tinte-2); overflow: hidden; hyphens: auto; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; min-height: 2.4em; }
+  .style-tile span { font-size: var(--p-text-mini); line-height: var(--p-zeile-eng); color: var(--tinte-2); overflow: hidden; hyphens: auto; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; min-height: 2.4em; }
   .style-tile:hover .style-thumb { outline-color: var(--tinte-2); }
   .style-tile.on .style-thumb { outline: 2px solid var(--p-farbe-zustand); outline-offset: -2px; }
   .style-tile.on span { color: var(--tinte); font-weight: var(--p-gewicht-betont); }
@@ -2548,20 +2540,20 @@
   /* Gliederung (Nutzer 17.12.): wenige sichtbare Abschnitte, Rest in Gruppen mit Kurzfassung */
   .sect { display: flex; flex-direction: column; gap: 8px; }
   .sect-title { font-size: var(--p-schrift-13); font-weight: var(--p-gewicht-betont); color: var(--tinte); letter-spacing: -0.005em; }
-  .env-grid { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: 6px; }
+  .env-grid { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: var(--p-abstand-bedien); }
   .env-card {
     display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0;
-    padding: 10px 10px 9px; border-radius: var(--r-kasten); text-align: left; font: inherit; cursor: pointer;
+    padding: var(--p-abstand-bedien); border-radius: var(--r-kasten); text-align: left; font: inherit; cursor: pointer;
     color: var(--tinte-2); background: var(--flaeche); border: 1px solid var(--linie);
     transition: border-color var(--p-dauer-bedien, 120ms) ease-out, background-color var(--p-dauer-bedien, 120ms) ease-out;
   }
   .env-card :global(svg) { margin-bottom: 4px; }
-  .env-name { font-size: var(--p-schrift-12); font-weight: var(--p-gewicht-betont); color: var(--tinte); line-height: 1.2; overflow-wrap: anywhere; hyphens: auto; }
-  .env-sub { font-size: 11px; line-height: 1.2; color: var(--tinte-2); overflow-wrap: anywhere; hyphens: auto; }
+  .env-name { font-size: var(--p-schrift-12); font-weight: var(--p-gewicht-betont); color: var(--tinte); line-height: var(--p-zeile-eng); overflow-wrap: anywhere; hyphens: auto; }
+  .env-sub { font-size: var(--p-text-mini); line-height: var(--p-zeile-eng); color: var(--tinte-2); overflow-wrap: anywhere; hyphens: auto; }
   @media (hover: hover) and (pointer: fine) { .env-card:hover { border-color: var(--tinte-2); } }
   .env-card.on { border-color: var(--p-farbe-zustand); box-shadow: inset 0 0 0 1px var(--p-farbe-zustand); color: var(--p-farbe-zustand); }
   .env-card:focus-visible { outline: 2px solid var(--fokus); outline-offset: 2px; }
   .groups { display: flex; flex-direction: column; border-bottom: 1px solid var(--linie-2); }
-  .group-body { display: flex; flex-direction: column; gap: 10px; padding: 0 2px 14px; }
+  .group-body { display: flex; flex-direction: column; gap: var(--p-abstand-zeile); padding: 0 2px var(--p-abstand-gruppe); }
   .group-body.flush { padding: 0; }
 </style>

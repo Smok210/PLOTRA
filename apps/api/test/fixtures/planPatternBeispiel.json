@@ -1,0 +1,460 @@
+{
+ "after": {
+  "unitType": "3Zi",
+  "W": 9875,
+  "D": 12750,
+  "intents": [
+   {
+    "a": "d",
+    "b": "EXT",
+    "kind": "entrance"
+   },
+   {
+    "a": "d",
+    "b": "k+e+w",
+    "kind": "door"
+   },
+   {
+    "a": "d",
+    "b": "s",
+    "kind": "door"
+   },
+   {
+    "a": "d",
+    "b": "z1",
+    "kind": "door"
+   },
+   {
+    "a": "d",
+    "b": "b",
+    "kind": "door"
+   },
+   {
+    "a": "d",
+    "b": "a",
+    "kind": "door"
+   },
+   {
+    "a": "k+e+w",
+    "b": "f",
+    "kind": "door"
+   },
+   {
+    "a": "b",
+    "b": "SHAFT",
+    "kind": "adjShaft"
+   }
+  ],
+  "extraTags": [
+   {
+    "tag": "f",
+    "type": "FREISITZ"
+   }
+  ],
+  "voids": [
+   {
+    "x0": 0,
+    "y0": 0,
+    "x1": 5875,
+    "y1": 6875
+   }
+  ],
+  "entry": {
+   "side": "W",
+   "lo": 6875,
+   "hi": 8375,
+   "at": 0
+  },
+  "slotKind": "L",
+  "typology": "Zweispaenner",
+  "rooms": [
+   {
+    "tag": "b",
+    "type": "BAD",
+    "rects": [
+     {
+      "x0": 0,
+      "y0": 9000,
+      "x1": 1875,
+      "y1": 12750
+     }
+    ]
+   },
+   {
+    "tag": "z1",
+    "type": "ZIMMER",
+    "rects": [
+     {
+      "x0": 1875,
+      "y0": 8375,
+      "x1": 5375,
+      "y1": 12750
+     }
+    ]
+   },
+   {
+    "tag": "s",
+    "type": "SCHLAFEN",
+    "rects": [
+     {
+      "x0": 5375,
+      "y0": 8375,
+      "x1": 9875,
+      "y1": 12750
+     }
+    ]
+   },
+   {
+    "tag": "d",
+    "type": "DIELE",
+    "rects": [
+     {
+      "x0": 0,
+      "y0": 6875,
+      "x1": 8000,
+      "y1": 8375
+     },
+     {
+      "x0": 0,
+      "y0": 8375,
+      "x1": 1875,
+      "y1": 9000
+     }
+    ]
+   },
+   {
+    "tag": "a",
+    "type": "ABSTELL",
+    "rects": [
+     {
+      "x0": 8000,
+      "y0": 6875,
+      "x1": 9875,
+      "y1": 8375
+     }
+    ]
+   },
+   {
+    "tag": "k+e+w",
+    "type": "WOHNKUECHE",
+    "rects": [
+     {
+      "x0": 5875,
+      "y0": 0,
+      "x1": 9875,
+      "y1": 6875
+     }
+    ]
+   }
+  ],
+  "doors": [
+   {
+    "a": "d",
+    "b": "b",
+    "widthMm": 760,
+    "at": {
+     "x": 1000,
+     "y": 9000
+    }
+   },
+   {
+    "a": "d",
+    "b": "a",
+    "widthMm": 885,
+    "at": {
+     "x": 8000,
+     "y": 7625
+    }
+   },
+   {
+    "a": "d",
+    "b": "z1",
+    "widthMm": 885,
+    "at": {
+     "x": 2500,
+     "y": 8375
+    }
+   },
+   {
+    "a": "d",
+    "b": "s",
+    "widthMm": 885,
+    "at": {
+     "x": 6000,
+     "y": 8375
+    }
+   },
+   {
+    "a": "d",
+    "b": "k+e+w",
+    "widthMm": 885,
+    "at": {
+     "x": 7500,
+     "y": 6875
+    }
+   }
+  ],
+  "furniture": [
+   {
+    "kind": "dining",
+    "tag": "k+e+w",
+    "rect": {
+     "x0": 7600,
+     "y0": 4600,
+     "x1": 9600,
+     "y1": 6600
+    }
+   },
+   {
+    "kind": "washingMachine",
+    "tag": "a",
+    "rect": {
+     "x0": 9150,
+     "y0": 7000,
+     "x1": 9750,
+     "y1": 7600
+    }
+   },
+   {
+    "kind": "garderobe",
+    "tag": "d",
+    "rect": {
+     "x0": 100,
+     "y0": 8400,
+     "x1": 1800,
+     "y1": 8900
+    }
+   }
+  ]
+ },
+ "before": {
+  "unitType": "3Zi",
+  "W": 9875,
+  "D": 12750,
+  "intents": [
+   {
+    "a": "d",
+    "b": "EXT",
+    "kind": "entrance"
+   },
+   {
+    "a": "d",
+    "b": "k+e+w",
+    "kind": "door"
+   },
+   {
+    "a": "d",
+    "b": "s",
+    "kind": "door"
+   },
+   {
+    "a": "d",
+    "b": "z1",
+    "kind": "door"
+   },
+   {
+    "a": "d",
+    "b": "b",
+    "kind": "door"
+   },
+   {
+    "a": "d",
+    "b": "a",
+    "kind": "door"
+   },
+   {
+    "a": "k+e+w",
+    "b": "f",
+    "kind": "door"
+   },
+   {
+    "a": "b",
+    "b": "SHAFT",
+    "kind": "adjShaft"
+   }
+  ],
+  "extraTags": [
+   {
+    "tag": "f",
+    "type": "FREISITZ"
+   }
+  ],
+  "voids": [
+   {
+    "x0": 0,
+    "y0": 0,
+    "x1": 5875,
+    "y1": 6875
+   }
+  ],
+  "entry": {
+   "side": "W",
+   "lo": 6875,
+   "hi": 8375,
+   "at": 0
+  },
+  "slotKind": "L",
+  "typology": "Zweispaenner",
+  "rooms": [
+   {
+    "tag": "b",
+    "type": "BAD",
+    "rects": [
+     {
+      "x0": 0,
+      "y0": 8375,
+      "x1": 1750,
+      "y1": 12750
+     }
+    ]
+   },
+   {
+    "tag": "a",
+    "type": "ABSTELL",
+    "rects": [
+     {
+      "x0": 1750,
+      "y0": 8375,
+      "x1": 3250,
+      "y1": 12750
+     }
+    ]
+   },
+   {
+    "tag": "z1",
+    "type": "ZIMMER",
+    "rects": [
+     {
+      "x0": 3250,
+      "y0": 8375,
+      "x1": 6000,
+      "y1": 12750
+     }
+    ]
+   },
+   {
+    "tag": "s",
+    "type": "SCHLAFEN",
+    "rects": [
+     {
+      "x0": 6000,
+      "y0": 8375,
+      "x1": 9875,
+      "y1": 12750
+     }
+    ]
+   },
+   {
+    "tag": "d",
+    "type": "DIELE",
+    "rects": [
+     {
+      "x0": 0,
+      "y0": 6875,
+      "x1": 7000,
+      "y1": 8375
+     }
+    ]
+   },
+   {
+    "tag": "k+e+w",
+    "type": "WOHNKUECHE",
+    "rects": [
+     {
+      "x0": 5875,
+      "y0": 0,
+      "x1": 9875,
+      "y1": 6875
+     },
+     {
+      "x0": 7000,
+      "y0": 6875,
+      "x1": 9875,
+      "y1": 8375
+     }
+    ]
+   }
+  ],
+  "doors": [
+   {
+    "a": "d",
+    "b": "b",
+    "widthMm": 885
+   },
+   {
+    "a": "d",
+    "b": "a",
+    "widthMm": 885
+   },
+   {
+    "a": "d",
+    "b": "z1",
+    "widthMm": 885
+   },
+   {
+    "a": "d",
+    "b": "s",
+    "widthMm": 885
+   },
+   {
+    "a": "d",
+    "b": "k+e+w",
+    "widthMm": 885
+   }
+  ]
+ },
+ "field": {
+  "variant": "L-dual",
+  "spec": {
+   "W": 9875,
+   "D": 12750,
+   "nightSide": "N",
+   "voids": [
+    {
+     "x0": 0,
+     "y0": 0,
+     "x1": 5875,
+     "y1": 6875
+    }
+   ],
+   "facades": [
+    {
+     "side": "S",
+     "lo": 5875,
+     "hi": 9875
+    },
+    {
+     "side": "N"
+    }
+   ],
+   "entry": {
+    "side": "W",
+    "lo": 6875,
+    "hi": 8375
+   },
+   "party": [
+    {
+     "side": "E",
+     "lo": 0,
+     "hi": 12750
+    }
+   ],
+   "core": [
+    {
+     "side": "W",
+     "lo": 8375,
+     "hi": 12750
+    }
+   ],
+   "shafts": [
+    {
+     "x0": -250,
+     "y0": 11250,
+     "x1": 0,
+     "y1": 12500
+    }
+   ]
+  }
+ },
+ "label_de": "3 Zi Abstellraum am Flurende"
+}

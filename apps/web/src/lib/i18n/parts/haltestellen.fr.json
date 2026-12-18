@@ -1,0 +1,11 @@
+{
+ "less than hourly": "moins d’une fois par heure",
+ "every {n} min": "toutes les {n} min",
+ "Loading timetable…": "Chargement des horaires …",
+ "The timetable could not be loaded.": "Impossible de charger les horaires.",
+ "No timetable data available on this server.": "Aucune donnée horaire disponible sur ce serveur.",
+ "No timetable stop with departures on weekdays found here.": "Aucun arrêt avec des départs en semaine trouvé ici.",
+ "No departures on weekdays between 7 and 9 am.": "Aucun départ en semaine entre 7 h et 9 h.",
+ "{n} departures per hour in total (both directions)": "{n} départs par heure au total (deux sens)",
+ "Weekdays 7–9 am, reference day {date}. Interval per direction, approximate.": "En semaine 7 h–9 h, jour de référence {date}. Intervalle par sens, arrondi."
+}

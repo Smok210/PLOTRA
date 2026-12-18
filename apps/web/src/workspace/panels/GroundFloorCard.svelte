@@ -8,6 +8,8 @@
   import { groundFloorOf } from '../../lib/workspace/groundFloorOf';
   import { MAILBOX_ROWS } from '../../lib/workspace/groundFloorPlan';
   import { formatNumber } from '../../lib/util/math';
+  import Row from '../../components/panel/Row.svelte';
+  import Rows from '../../components/panel/Rows.svelte';
 
   interface Props { building: BuildingObject }
   let { building }: Props = $props();
@@ -22,14 +24,16 @@
       <span class="hk-group-title">{t('Ground floor with commercial use')}</span>
       <span class="tag">{t('derived')}</span>
     </div>
-    <div class="kv"><span>{t('Commercial space')}</span><b>{gp.commercialUnits} × · {formatNumber(gp.commercialM2, 0)} m²</b></div>
-    <div class="kv"><span>{t('Ancillary rooms')}</span><b>{formatNumber(gp.ancillaryM2, 0)} m²</b></div>
-    <div class="kv"><span>{t('Mailboxes')}</span><b>{gp.mailboxColumns * MAILBOX_ROWS}</b></div>
-    <div class="kv"><span>{t('Column grid')}</span><b>{formatNumber(gp.axis, 2)} m</b></div>
-    <div class="kv"><span>{t('Walls above on an axis')}</span><b>{gp.wallsOnAxis} / {gp.wallsTotal}</b></div>
-    <div class="kv" class:short={gp.beams > 0}><span>{t('Transfer beams')}</span><b>{gp.beams}</b></div>
-    <p class="hint">{t('Grid {a} m: three parking spaces of 2.40 m between the columns of the garage, two facade bays of 3.75 m above. Walls of the floors above that are not on an axis are carried by transfer beams.', { a: formatNumber(gp.axis, 2) })}</p>
-    {#if gp.unplacedM2 > 0.5}<p class="hint warn">{t('{a} m² of ancillary rooms find no space in the entrance zones.', { a: formatNumber(gp.unplacedM2, 0) })}</p>{/if}
+    <Rows>
+      <Row label={t('Commercial space')} value={`${gp.commercialUnits} × · ${formatNumber(gp.commercialM2, 0)} m²`} />
+      <Row label={t('Ancillary rooms')} value={`${formatNumber(gp.ancillaryM2, 0)} m²`} />
+      <Row label={t('Mailboxes')} value={String(gp.mailboxColumns * MAILBOX_ROWS)} />
+      <!-- Herleitung des Rasters als Tooltip (Panel-Inhalt 17.12.2026) -->
+      <Row label={t('Column grid')} hint={t('Grid {a} m: three parking spaces of 2.40 m between the columns of the garage, two facade bays of 3.75 m above. Walls of the floors above that are not on an axis are carried by transfer beams.', { a: formatNumber(gp.axis, 2) })} value={`${formatNumber(gp.axis, 2)} m`} />
+      <Row label={t('Walls above on an axis')} value={`${gp.wallsOnAxis} / ${gp.wallsTotal}`} />
+      <Row label={t('Transfer beams')} value={String(gp.beams)} warn={gp.beams > 0} />
+    </Rows>
+    {#if gp.unplacedM2 > 0.5}<p class="hint warn">{t('Ancillary rooms without space: {a} m²', { a: formatNumber(gp.unplacedM2, 0) })}</p>{/if}
   </div>
 {/if}
 
@@ -37,7 +41,7 @@
   .group {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    min-width: 0;
   }
   .row-head {
     display: flex;
@@ -52,32 +56,13 @@
     background: var(--salbei-2);
     color: var(--tinte-2);
   }
-  .kv {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 0;
-    border-bottom: 1px solid var(--linie-2);
-    color: var(--tinte-2);
-    font-size: var(--fs-wert);
-  }
-  .kv b {
-    font: 500 var(--fs-wert) var(--font-family-mono);
-    font-variant-numeric: tabular-nums;
-    color: var(--tinte);
-    white-space: nowrap;
-  }
-  .kv.short b {
-    color: var(--ui-warn);
-  }
   .hint {
-    margin: 8px 0 0;
+    margin: 4px 0 0;
     font-size: var(--ui-fs-1);
     line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
   }
   .hint.warn {
-    color: var(--ui-warn);
+    color: var(--ui-warn-text);
   }
 </style>

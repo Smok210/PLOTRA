@@ -229,9 +229,25 @@ export const accessVariantApi = {
   remove: (id: string) => http.del(`/access-variants/${encodeURIComponent(id)}`)
 };
 
-/** Eigene Wohnungsmuster des Büros (vom Assistenten entworfen): Liste, Freigabe/Ausschalten, Löschen */
+type PlanPatternT = import('../workspace/patternLibrary').PlanPattern;
+type PlanPatternCheckT = import('../workspace/patternLibrary').PlanPatternCheck;
+/** Anfrage „Als Muster speichern“: Wohnung der bearbeiteten Fassung, Ausgangsfassung für die Änderungsliste */
+export interface PatternFromPlanBody {
+  plan: { after: unknown; before?: unknown; unitIndex: number; label_de?: string; tolerance?: 'eng' | 'normal' | 'weit'; state?: string };
+  onlyOffice?: boolean;
+  projectId?: string | null;
+  general?: boolean;
+  dryRun?: boolean;
+}
+/** Eigene Wohnungsmuster des Büros (Assistent, Muster aus Plänen) und allgemeine Muster von PLOTRA */
 export const unitPatternApi = {
-  list: () => http.get<{ patterns: import('../workspace/patternLibrary').OfficePattern[] }>('/unit-patterns'),
+  list: () => http.get<{ patterns: (import('../workspace/patternLibrary').OfficePattern & Partial<PlanPatternT>)[]; general?: PlanPatternT[] }>('/unit-patterns'),
+  /** prüfen (dryRun) bzw. speichern; 422 mit `errors` und `check` im Fehlerkörper */
+  fromPlan: (body: PatternFromPlanBody) => http.post<{ saved: boolean; errors: string[]; check: PlanPatternCheckT; pattern: PlanPatternT | { id: string; label_de: string; unitTypes: string[] } }>('/unit-patterns/from-plan', body),
+  propose: (id: string, propose: boolean) => http.patch<PlanPatternT>(`/unit-patterns/${encodeURIComponent(id)}`, { propose }),
+  /** mit anderer Feldtoleranz neu erzeugen: neues Muster des Büros; 422 mit `errors`, wenn der Nachbau nicht gelingt */
+  retolerance: (id: string, tolerance: 'eng' | 'normal' | 'weit') => http.post<{ saved: true; pattern: import('../workspace/patternLibrary').OfficePattern & Partial<PlanPatternT>; previous: string }>(`/unit-patterns/${encodeURIComponent(id)}/tolerance`, { tolerance }),
+  optOut: (id: string, off: boolean) => http.post<{ id: string; optedOut: boolean }>(`/unit-patterns/general/${encodeURIComponent(id)}/opt-out`, { off }),
   setStatus: (id: string, status: 'draft' | 'active' | 'off') => http.patch<import('../workspace/patternLibrary').OfficePattern>(`/unit-patterns/${encodeURIComponent(id)}`, { status }),
   remove: (id: string) => http.del(`/unit-patterns/${encodeURIComponent(id)}`)
 };
@@ -283,7 +299,10 @@ export const environmentApi = {
   /** Hauptwindrichtung am Bezugspunkt des Projekts mit Herkunft (reine Auskunft: ändert weder Umweltdaten noch Teilung) */
   wind: (projectId: string) => http.get<{ wind: import('../workspace/siteWind').SiteWind }>(`/environment/wind/${projectId}`),
   /** WorldCover-Klassen und blau-grüne OSM-Flächen der Projektgrenzen (Oberflächenwärme, Blau-grünes Gerüst) */
-  landcover: (projectId: string) => http.get<import('../scene/terrainAnalysis').LandcoverResponse>(`/environment/landcover/${projectId}`, { timeout: TIMEOUT.long })
+  landcover: (projectId: string) => http.get<import('../scene/terrainAnalysis').LandcoverResponse>(`/environment/landcover/${projectId}`, { timeout: TIMEOUT.long }),
+  /** PV-Ertrag (kWh/kWp) je Neigung/Ausrichtung am Bezugspunkt aus PVGIS (Dok. 129 S2) */
+  solarYield: (projectId: string, orientations: { tilt: number; azimuth: number }[]) =>
+    http.post<import('../workspace/solarYield').SolarYieldResponse>(`/environment/solar-yield/${projectId}`, { orientations }, { timeout: TIMEOUT.long })
 };
 
 export const computeApi = {

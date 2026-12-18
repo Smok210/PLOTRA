@@ -19,6 +19,9 @@
     return { ...computed, areas: { ...computed.areas, ...s.areas }, ratios: { ...computed.ratios, ...(s.ratios ?? {}) }, quantities: { ...computed.quantities, ...s.quantities } };
   };
   import { compareVariants, variantName, type CompareCell, type CompareRow, type VariantMetric } from '../../lib/workspace/variants';
+  import { solarFor, solarLand, solarSettingsOf, solarSettingsStore } from '../../lib/workspace/solarSettings';
+  import { solarState } from '../../lib/workspace/solarState.svelte';
+  import { specificOf, yieldTable } from '../../lib/workspace/solarYield';
   import { getWorkspace } from '../../lib/workspace/context';
   import { formatNumber } from '../../lib/util/math';
   import type { Evaluation } from '../../lib/types';
@@ -38,13 +41,24 @@
     );
     return ids.length ? ids.map((id) => all.find((e) => e._id === id)).filter((e): e is Evaluation => !!e) : all;
   });
+  /** Solar je Variante mit ihren eigenen Einstellungen; Ertrag aus PVGIS (sonst Näherung), ohne Verschattung */
+  function solarOfVariant(id: string, objects: Evaluation['plotraObjects']) {
+    const s = solarSettingsOf($solarSettingsStore, id);
+    const table = yieldTable(solarState.yields);
+    const lat = ws.referencePoint[1];
+    const r = solarFor(objects ?? [], s, solarLand(), (f) => specificOf(f, s.racking, table, lat).kwh).result;
+    return { kwp: r.kwp, mwh: r.kwhYear === null ? null : r.kwhYear / 1000 };
+  }
   const columns = $derived(
     evals.map((e) => ({
       id: e._id,
       e,
-      stats: (e._id === ws.evaluationId
-        ? ws.stats
-        : savedOver(computeScenarioStatistics(e.plotraObjects ?? [], Number(e.config?.blockPlanConfig?.outerWallThickness ?? 0.5)), (e as { statisticsRaw?: unknown }).statisticsRaw)) as ScenarioStatistics
+      stats: {
+        ...((e._id === ws.evaluationId
+          ? ws.stats
+          : savedOver(computeScenarioStatistics(e.plotraObjects ?? [], Number(e.config?.blockPlanConfig?.outerWallThickness ?? 0.5)), (e as { statisticsRaw?: unknown }).statisticsRaw)) as ScenarioStatistics),
+        solar: solarOfVariant(e._id, e._id === ws.evaluationId ? ws.objects : e.plotraObjects)
+      }
     }))
   );
   // Referenz: zuerst die geöffnete Variante (sonst die erste), danach die Wahl im Kopf
@@ -54,7 +68,8 @@
     { key: 'areas', label: t('Areas & efficiency') },
     { key: 'ratios', label: t('Density') },
     { key: 'units', label: t('Units & mix') },
-    { key: 'parking', label: t('Parking') }
+    { key: 'parking', label: t('Parking') },
+    { key: 'energy', label: t('Solar') }
   ]);
   const grouped = $derived(GROUPS.map((g) => ({ ...g, rows: rows.filter((r) => r.metric.group === g.key && (!onlyDiff || r.differs)) })).filter((g) => g.rows.length));
 

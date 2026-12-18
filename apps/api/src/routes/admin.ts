@@ -24,9 +24,14 @@ import type { Ctx } from '../context.js';
 import { authOf, requireAuth } from '../lib/auth.js';
 import { PLANS } from '../lib/catalog.js';
 import { HttpError } from '../lib/errors.js';
+import { loadFloorplan } from '../lib/floorplans.js';
+import { isModuleRow, releaseModulePattern, setPatternMeta, validateModulePattern, type PatternUse } from '../lib/modulePatterns.js';
+import { deleteGeneralPattern, getGeneralPattern, getOfficePattern, listGeneralPatterns, markReviewed, planPatternView, reviewQueue, similarInQueue, statsFor, reworkFor, saveGeneralPattern, setGeneralStatus, type PlanPatternSource } from '../lib/unitPatterns.js';
+import { fromJson } from '../db.js';
 import {
   adjustCredits,
   adminSearch,
+  audit,
   auditCsv,
   csvCell,
   isAdmin,
@@ -61,6 +66,8 @@ import { adminUnsubscribe, listNewsletter, newsletterCsv } from '../lib/newslett
 import { adminRemoveWaitlist, listWaitlist, waitlistCsv } from '../lib/warteliste.js';
 import { listContactRequests, REQUEST_STATUS, updateContactRequest } from '../lib/contactRequests.js';
 import { parse } from '../lib/validate.js';
+import { recheckPlanPatterns } from '../lib/patternRecheck.js';
+import { startImpact } from '../lib/patternImpact.js';
 
 const listQuery = (req: Request, filters: string[]): ListQuery => {
   const s = (k: string) => (typeof req.query[k] === 'string' ? (req.query[k] as string) : undefined);
@@ -187,6 +194,141 @@ export function adminRouter(ctx: Ctx): Router {
   r.get('/admin/metrics', (_req, res) => res.json(metricsSnapshot()));
   r.get('/admin/errors', (req, res) => res.json(listServerErrors(ctx, Number(req.query.days ?? 7))));
   r.delete('/admin/errors', (req, res) => res.json({ deleted: clearServerErrors(ctx, authOf(req).user) }));
+
+  // Musterbibliothek (Dok. 131 Stufe 2): Warteschlange der Büromuster, Freigabe für alle (Kopie PLOTRA-…), Ablehnung mit Grund,
+  // allgemeine Bibliothek an/aus/löschen; jede Aktion im Protokoll
+  // Dok. 131 §6.3: ähnliche Vorschläge mehrerer Büros gebündelt (gleicher Typ, gleiche Räume, gleiche Baumstruktur)
+  r.get('/admin/unit-patterns/queue', (_req, res) => {
+    const rows = reviewQueue(ctx);
+    // Dok. 131 §18: ähnlich auch zu allgemeinen Mustern (zusammenführen statt doppelt freigeben)
+    const sim = similarInQueue([...rows, ...listGeneralPatterns(ctx)]);
+    const stats = statsFor(ctx, rows, null);
+    const rework = reworkFor(ctx, rows, null);
+    res.json({ patterns: rows.map((p) => planPatternView(p, { admin: true, stats: stats.get(p.id), rework: rework.get(p.id), similar: sim.get(`${p.office_key}|${p.id}`) })) });
+  });
+  r.post('/admin/unit-patterns/queue/:office/:id/release', async (req, res) => {
+    const office = String(req.params.office);
+    const id = String(req.params.id);
+    const row = getOfficePattern(ctx, office, id);
+    if (!row || row.review !== 'pending') throw new HttpError(404, 'No pending pattern with this id.');
+    // Zimmer- und Büromodule (Dok. 121 §18): gleiche Vorlage unter PLOTRA-Z-…, ohne Generator
+    if (isModuleRow(row)) {
+      const { label } = parse(z.object({ label: z.string().trim().min(10).max(120).optional() }), req.body ?? {});
+      const v = validateModulePattern(fromJson<unknown>(row.pattern, null));
+      if (!v.pattern) throw new HttpError(422, v.errors.join(' '));
+      const g = releaseModulePattern({ ...v.pattern, id: row.id }, label);
+      const admin = authOf(req).user;
+      const gen = saveGeneralPattern(ctx, admin, { ...g, unitTypes: [g.kind] }, null, office);
+      setPatternMeta(ctx, gen.office_key, gen.id, row.use_id as PatternUse, 'module');
+      markReviewed(ctx, office, id, 'released', null, g.id);
+      audit(ctx, admin.id, 'unit-pattern.release', 'unit_pattern', g.id, { from: id, office, kind: 'module' });
+      res.json({ pattern: planPatternView(getGeneralPattern(ctx, g.id)!, { admin: true }) });
+      return;
+    }
+    const fp = await loadFloorplan();
+    if (!fp?.releasePlanPattern) throw new HttpError(503, 'The floor plan generator cannot release patterns on this server.');
+    const { label } = parse(z.object({ label: z.string().trim().min(10).max(120).optional() }), req.body ?? {});
+    const src = fromJson<PlanPatternSource | null>(row.source ?? '{}', null);
+    const g = fp.releasePlanPattern({ ...fromJson<Record<string, unknown>>(row.pattern, {}), ...(label ? { label_de: label } : {}) });
+    const admin = authOf(req).user;
+    const gen = saveGeneralPattern(ctx, admin, g, src, office);
+    markReviewed(ctx, office, id, 'released', null, g.id);
+    audit(ctx, admin.id, 'unit-pattern.release', 'unit_pattern', g.id, { from: id, office });
+    res.json({ pattern: planPatternView(gen, { admin: true }) });
+  });
+  // Dok. 131 §18 Vorschlag 6: fast gleiche Muster (Prüfliste und/oder allgemeine, Büro '*') zu einem allgemeinen Muster zusammenführen.
+  // Das erste Muster führt (Türen, Absichten); die Spannen umfassen alle. Vorschläge gelten danach als freigegeben (mit Verweis),
+  // allgemeine Vorlagen werden ausgeschaltet (nicht gelöscht).
+  r.post('/admin/unit-patterns/merge', async (req, res) => {
+    const { items, label } = parse(
+      z.object({ items: z.array(z.object({ office: z.string().min(1).max(200), id: z.string().min(1).max(80) })).min(2).max(12), label: z.string().trim().min(10).max(120).optional() }),
+      req.body ?? {},
+    );
+    const rows = items.map((it) => {
+      const row = getOfficePattern(ctx, it.office, it.id);
+      if (!row) throw new HttpError(404, `Pattern ${it.id} not found`);
+      if (it.office !== '*' && row.review !== 'pending') throw new HttpError(409, `Pattern ${it.id} is not waiting for review.`);
+      return row;
+    });
+    if (rows.some(isModuleRow)) throw new HttpError(422, 'Only apartment patterns can be merged so far.');
+    const fp = await loadFloorplan();
+    if (!fp?.mergePlanPatterns) throw new HttpError(503, 'The floor plan generator cannot merge patterns on this server.');
+    const sources = rows.map((r) => ({ pattern: fromJson<Record<string, unknown>>(r.pattern, {}), request: fromJson<Partial<PlanPatternSource>>(r.source ?? '{}', {}).request }));
+    const out = fp.mergePlanPatterns(sources, label ? { label_de: label } : {});
+    if (!out.ok || !out.pattern) {
+      res.status(422).json({ merged: false, errors: out.errors, checks: out.checks });
+      return;
+    }
+    const admin = authOf(req).user;
+    const lead = rows[0]!;
+    const gen = saveGeneralPattern(ctx, admin, out.pattern, fromJson<PlanPatternSource | null>(lead.source ?? '{}', null), lead.office_key === '*' ? lead.origin_office ?? null : lead.office_key);
+    for (const r of rows) {
+      if (r.office_key === '*') {
+        if (r.id !== gen.id) setGeneralStatus(ctx, r.id, 'off');
+      } else markReviewed(ctx, r.office_key, r.id, 'released', 'Mit ähnlichen Mustern zu einem allgemeinen Muster zusammengeführt', gen.id);
+    }
+    audit(ctx, admin.id, 'unit-pattern.merge', 'unit_pattern', gen.id, { from: items });
+    res.json({ merged: true, pattern: planPatternView(gen, { admin: true }), checks: out.checks });
+  });
+  // Dok. 131 §18: Wirkung an den Prüfgebäuden (neu) berechnen – Büromuster der Prüfliste oder allgemeines Muster (office '*')
+  r.post('/admin/unit-patterns/impact/:office/:id', (req, res) => {
+    const office = String(req.params.office);
+    const id = String(req.params.id);
+    const row = getOfficePattern(ctx, office, id);
+    if (!row) throw new HttpError(404, 'Pattern not found');
+    if (isModuleRow(row)) throw new HttpError(422, 'The impact on test buildings is only computed for apartment patterns so far.');
+    const started = startImpact(ctx, office, id);
+    res.status(started ? 202 : 200).json({ started });
+  });
+  r.post('/admin/unit-patterns/queue/:office/:id/reject', (req, res) => {
+    const office = String(req.params.office);
+    const id = String(req.params.id);
+    const row = getOfficePattern(ctx, office, id);
+    if (!row || row.review !== 'pending') throw new HttpError(404, 'No pending pattern with this id.');
+    const { note } = parse(z.object({ note: z.string().trim().max(500).optional() }), req.body ?? {});
+    markReviewed(ctx, office, id, 'rejected', note ?? null, null);
+    audit(ctx, authOf(req).user.id, 'unit-pattern.reject', 'unit_pattern', id, { office, note: note ?? null });
+    res.json({ ok: true });
+  });
+  // Dok. 131 §9: Muster aus Plänen mit dem aktuellen Generator nachprüfen (force = auch schon geprüfte)
+  r.post('/admin/unit-patterns/recheck', async (req, res) => {
+    const { force } = parse(z.object({ force: z.boolean().optional() }), req.body ?? {});
+    const sum = await recheckPlanPatterns(ctx, { force: !!force });
+    audit(ctx, authOf(req).user.id, 'unit-pattern.recheck', 'unit_pattern', '*', { ...sum });
+    res.json(sum);
+  });
+  // Dok. 131 §7: „Zurück ans Büro“ mit Notiz – das Büro überarbeitet das Muster und schlägt es erneut vor
+  r.post('/admin/unit-patterns/queue/:office/:id/return', (req, res) => {
+    const office = String(req.params.office);
+    const id = String(req.params.id);
+    const row = getOfficePattern(ctx, office, id);
+    if (!row || row.review !== 'pending') throw new HttpError(404, 'No pending pattern with this id.');
+    const { note } = parse(z.object({ note: z.string().trim().min(1).max(500) }), req.body ?? {});
+    markReviewed(ctx, office, id, 'returned', note, null);
+    audit(ctx, authOf(req).user.id, 'unit-pattern.return', 'unit_pattern', id, { office, note });
+    res.json({ ok: true });
+  });
+  r.get('/admin/unit-patterns/general', (_req, res) => {
+    const rows = listGeneralPatterns(ctx);
+    const stats = statsFor(ctx, rows, null);
+    const rework = reworkFor(ctx, rows, null);
+    const sim = similarInQueue(rows);
+    res.json({ patterns: rows.map((p) => planPatternView(p, { admin: true, stats: stats.get(p.id), rework: rework.get(p.id), similar: sim.get(`${p.office_key}|${p.id}`) })) });
+  });
+  r.patch('/admin/unit-patterns/general/:id', (req, res) => {
+    const { status } = parse(z.object({ status: z.enum(['active', 'off']) }), req.body);
+    const id = String(req.params.id);
+    if (!getGeneralPattern(ctx, id)) throw new HttpError(404, 'Pattern not found');
+    const row = setGeneralStatus(ctx, id, status)!;
+    audit(ctx, authOf(req).user.id, `unit-pattern.${status === 'active' ? 'on' : 'off'}`, 'unit_pattern', id);
+    res.json({ pattern: planPatternView(row, { admin: true }) });
+  });
+  r.delete('/admin/unit-patterns/general/:id', (req, res) => {
+    const id = String(req.params.id);
+    if (!deleteGeneralPattern(ctx, id)) throw new HttpError(404, 'Pattern not found');
+    audit(ctx, authOf(req).user.id, 'unit-pattern.delete', 'unit_pattern', id);
+    res.json({ ok: true });
+  });
 
   r.get('/admin/system', async (_req, res) => res.json(await systemStatus(ctx)));
   r.post('/admin/mail-test', async (req, res) => res.json(await sendTestMail(ctx, authOf(req).user)));

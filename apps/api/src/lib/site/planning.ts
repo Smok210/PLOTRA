@@ -5,6 +5,7 @@
 // Daraus ein Hinweis auf die planungsrechtliche Einordnung (§ 30 / § 34 / § 35 BauGB) – ausdrücklich nur ein Hinweis: Er beruht
 // auf dem Treffer eines festgesetzten Bebauungsplans bzw., wo es keine landesweiten B-Pläne gibt, auf der Bebauungsdichte der
 // Umgebung. Verbindlich ist allein die Auskunft der Gemeinde.
+import { statesNear } from '../germanStates.js';
 import { arcgisIdentify } from '../environment/wmsQuery.js';
 import { layersAt, type CatalogLayer } from '../layerCatalog.js';
 import type { AppConfig } from '../../config.js';
@@ -15,7 +16,12 @@ import { BPLAN_SOURCES, bplansAt } from './bplanSources.js';
 import type { LonLat, Planning, PlanningHit, SiteDeps } from './types.js';
 
 /** Umweltebenen, die für die Bebaubarkeit rechtlich zählen (die übrigen Umweltdaten stehen in Dok. 49) */
-const ENV_LAYERS = new Set(['saxony-flood-zones', 'by-ueg', 'germany-flood-hazard-bfg', 'saxony-seveso-sites']);
+/**
+ * Überschwemmungsgebiete der Länder und der BfG-Bund (Dok. 128 §C2, geprüft 17.12.2026 mit Treffern in NI, NW, BB, HB, SL, TH, HE,
+ * RP, BE, HH, BfG). Sie stehen im Katalog nur als Kartenebene (mapOnly), werden für die Hochwasserbewertung aber trotzdem abgefragt.
+ */
+export const FLOOD_ZONE_LAYERS = ['be-uesg', 'bb-uesg', 'hb-uesg', 'hh-uesg', 'he-uesg', 'ni-uesg', 'nw-uesg', 'rp-uesg', 'sl-uesg', 'th-uesg', 'de-uesg-bfg'] as const;
+const ENV_LAYERS = new Set<string>(['saxony-flood-zones', 'by-ueg', 'germany-flood-hazard-bfg', 'saxony-seveso-sites', ...FLOOD_ZONE_LAYERS]);
 /** Ebenen mit landesweiten Bebauungsplänen */
 const BPLAN_LAYERS = new Set(['be-bplan', 'hh-bplan']);
 
@@ -161,7 +167,9 @@ export async function bplanAreasAt(deps: SiteDeps, cfg: AppConfig, at: LonLat, l
 }
 
 export async function planningAt(deps: SiteDeps, cfg: AppConfig, at: LonLat, context: unknown[], opts: { plot?: LonLat[]; planFile?: string } = {}): Promise<Planning> {
-  const layers = layersAt(cfg, at[0], at[1]).filter((l) => !l.isLive && !l.mapOnly && (l.metadata.group === 'planning' || l.metadata.group === 'protection' || ENV_LAYERS.has(l.layerId) || l.layerId.endsWith('-brw')));
+  // der BfG-Bund enthält Baden-Württemberg nicht: dort wäre „kein Treffer“ keine Auskunft
+  const noBfg = statesNear(at, 300).near.includes('BW');
+  const layers = layersAt(cfg, at[0], at[1]).filter((l) => !l.isLive && !(noBfg && l.layerId === 'de-uesg-bfg') && (!l.mapOnly || ENV_LAYERS.has(l.layerId)) && (l.metadata.group === 'planning' || l.metadata.group === 'protection' || ENV_LAYERS.has(l.layerId) || l.layerId.endsWith('-brw')));
   const [results, bplans] = await Promise.all([Promise.all(layers.map(async (l) => ({ l, res: await query(deps, l, at) }))), bplansAt(deps, at, opts.plot)]);
   const hits: PlanningHit[] = [];
   for (const { l, res } of results) {

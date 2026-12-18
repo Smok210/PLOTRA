@@ -13,6 +13,7 @@
  * Welche Variante zählt: die vom Nutzer als Favorit markierte (zuletzt markierte), sonst die zuletzt geänderte mit Bebauung, sonst
  * die zuletzt geänderte.
  */
+import { manualLandValueOf } from './site/index.js';
 import type { Ctx } from '../context.js';
 import { fromJson, toJson } from '../db.js';
 import { loadEngine } from '../engine.js';
@@ -276,6 +277,11 @@ type SetbackCheck = (objects: unknown[]) => { violations?: number } | Promise<{ 
 
 /** Bodenrichtwert aus der gespeicherten Standortanalyse */
 function landValueOf(ctx: Ctx, projectId: string): ProjectFiguresData['landValue'] {
+  const manual = manualLandValueOf(ctx, projectId);
+  if (manual) {
+    const y = Number(/(\d{4})/.exec(manual.stand ?? '')?.[1]);
+    return { value: manual.value, ...(Number.isFinite(y) ? { year: y } : {}) };
+  }
   const row = ctx.db
     .prepare("SELECT json_extract(data, '$.landValues.current.value') AS v, json_extract(data, '$.landValues.current.year') AS y FROM site_analysis WHERE project_id = ?")
     .get(projectId) as { v: number | null; y: number | null } | undefined;

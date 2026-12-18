@@ -92,7 +92,8 @@ describe.each(STATES)('D1 – storage (%s)', (state) => {
   });
 
   it('EV-STORAGE: 5,78-m² Abstellraum meets the 5,0-m² target; without a room: warning (total and separate room)', () => {
-    const ri = makeRuleInput(state);
+    // Ziel 5 m² ausdrücklich (Vorgabe seit 17.12.2026: 3 m²)
+    const ri = makeRuleInput(state, withOptions({ storage: { targetM2: 5 } }));
     expect(ofUnit0(run('EV-STORAGE', ri), ri)[0]).toMatchObject({ status: 'pass', measured: 5.78, required: 4, unit: 'm2' });
     noStorageRoom(ri);
     const f = ofUnit0(run('EV-STORAGE', ri), ri)[0];
@@ -118,7 +119,7 @@ describe.each(STATES)('D1 – storage (%s)', (state) => {
   });
 
   it('EV-STORAGE: HWR counts with its area minus the appliances (Fixer round 2); target adjustable; option off ⇒ info only', () => {
-    const ri = makeRuleInput(state);
+    const ri = makeRuleInput(state, withOptions({ storage: { targetM2: 5 } }));
     const a = room(ri, 'a');
     a.variant = 'HWR';
     // 5,78 m² − 2 × 0,60 × 0,60 m = 5,06 m² ≥ 4,00 m² (80 % of 5,0 m²): an HWR alone meets the target (D1)
@@ -314,7 +315,7 @@ describe('severity policy: options only switch DESIGN rules', () => {
 
   it('defaults reproduce the behaviour without options (absent ≡ explicit defaults)', () => {
     const a = makeRuleInput('SN');
-    const b = makeRuleInput('SN', withOptions({ storage: { enabled: true, targetM2: 5, cellarM2: 0, countNiches: true, hwr: 'auto' }, avoidPassThrough: true, kitchenMode: 'auto' }));
+    const b = makeRuleInput('SN', withOptions({ storage: { enabled: true, targetM2: 3, cellarM2: 0, countNiches: true, hwr: 'auto' }, avoidPassThrough: true, kitchenMode: 'auto' }));
     for (const id of ['C-H3', 'EV-STORAGE', 'B-09', 'EV-KUECHE-ZONE', 'EV-HWR', 'LBO-ABSTELL']) expect(run(id, b), id).toEqual(run(id, a));
   });
 });

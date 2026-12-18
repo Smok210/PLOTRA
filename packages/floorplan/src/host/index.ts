@@ -9,7 +9,7 @@
 import type { GenInput, GenResult, RulesJson, Variant, Candidate, StateProfilesFile, WorkerInitData } from '@/model';
 import rulesJson from '@/data/rules.json';
 import stateProfilesJson from '@/data/state-profiles.json';
-import { generateSync, newCaches, type GenerateSyncOptions, type PipelineCaches } from '@/gen/pipeline';
+import { generateSync, newCaches, type CandidateFilter, type GenerateSyncOptions, type PipelineCaches } from '@/gen/pipeline';
 import { bundledAttributionText, loadBundledData } from '@/rules';
 import { hash64Hex } from '@/core';
 import { planToBuilding, type BlockFrame } from './adapter';
@@ -48,7 +48,12 @@ export { FALLBACK_STATE, LAND_IDS, type StateId, type LandId } from '@/model';
 /** Musterverzeichnis (nur Lesen) für die Bibliotheksansicht der Web-App */
 export { patternCatalog, type PatternCatalog, type CatalogPattern, type PatternPreview } from './catalog';
 /** Eigene Wohnungsmuster des Büros (vom Assistenten entworfen): Prüfung, Prüfstand, Anleitung */
-export { customPatternFromSpec, validCustomPatterns, benchCustomPattern, customPatternGuide, CUSTOM_PATTERN_PREFIX, NAMED_CONTRACTS, type CustomPatternSpec, type CustomPatternCheck, type CustomPatternBench } from './customPatterns';
+export { planPatternFromRequest, planPatternFromPlan, planPatternFromPlanSchema, planPatternRequestSchema, releasePlanPattern, shiftSpec, isPlanPatternId, GENERAL_PATTERN_PREFIX, type PlanPatternRequest, type PlanPatternOutcome, type PlanPatternFromPlanOutcome } from './planPatternRequest';
+export { planUnitSketches, type PlanUnitSketch, type PlanUnitField } from './planFromVariant';
+export { patternFromSketch, sketchFromDerivation, tileRooms, replayPlanPattern, planChanges, checkPlanPattern, PLAN_PATTERN_PREFIX, FIELD_TOLERANCE_M, REPLAY_TOL_MM, PROBE_FIELDS, STANDARD_DOOR_MM, type PlanSketch, type PlanPatternResult, type PlanPatternReplay, type PlanPatternCheck, type PlanChange, type ChangeStrength, type PatternTolerance, type SketchDoor } from './planPatterns';
+export { mergePlanPatterns, sameStructure, type MergeSource, type MergeOutcome } from './mergePatterns';
+export { patternImpact, IMPACT_EVEN, type PatternImpact, type PatternImpactCase } from './patternImpact';
+export { customPatternFromSpec, validCustomPatterns, MAX_CUSTOM_PATTERNS_PER_RUN, benchCustomPattern, customPatternGuide, CUSTOM_PATTERN_PREFIX, NAMED_CONTRACTS, type CustomPatternSpec, type CustomPatternCheck, type CustomPatternBench } from './customPatterns';
 
 let INIT: WorkerInitData | null = null;
 
@@ -330,7 +335,10 @@ const PACKAGE_VERSION = '0.1.0';
  *    rechtwinklig (Stufe 1, skew.ts: Kernecke auf die zurückgedrehte Fassade, Wandköpfe als Ganzes, Fassadenecke nur von Fassaden
  *    verlängert), den Keil nehmen die Wohnungen dahinter auf.
  */
-const DTO_REVISION = 71;
+/* 72 (Dok. 131 Stufe 4, Nutzer 17.12.2026: „PLOTRA lernt aus Mustern“) = Herkunft je Wohnung: FloorPlanUnitDTO.pattern mit der
+ *    Kennung eigener bzw. allgemeiner Bibliotheksmuster (MU-, PLOTRA-, KI-); eingebaute Muster bleiben verborgen.
+ */
+const DTO_REVISION = 72;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';
@@ -640,19 +648,24 @@ function skewTryStage(v: unknown, skew: readonly SkewBend[], rules: SkewRules | 
  * (dasselbe wie placeDTO danach). So rücken sichere Alternativen nach, statt dass die zuerst gewählten Top-Varianten alle
  * verworfen werden. Ohne Knickdaten: null (kein Filter). Ergebnis je Kandidat wird zwischengespeichert (Variant-Objekt).
  */
-export function skewAcceptor(frame: BlockFrame, skew: readonly SkewBend[] | undefined): ((v: Candidate['variant']) => boolean | string) | null {
+export function skewAcceptor(frame: BlockFrame, skew: readonly SkewBend[] | undefined): CandidateFilter | null {
   if (!skew?.length) return null;
   const rules = skewRulesOf(skew);
-  const memo = new WeakMap<object, boolean | string>();
-  return (v) => {
+  const memo = new WeakMap<object, { ok: boolean | string; stage?: SkewStage }>();
+  const run = (v: Candidate['variant']): { ok: boolean | string; stage?: SkewStage } => {
     const hit = memo.get(v);
     if (hit !== undefined) return hit;
     const placed = placeDTOPlain({ variants: [variantToDTO({ ...v, rank: 0, flags: { ...v.flags } as Variant['flags'] }, IDENTITY_FRAME)] }, frame).variants[0]!;
     const tr = skewTry(placed, skew, rules);
-    const ok: boolean | string = 'after' in tr ? true : [...new Set(tr.violations)].join(', ') || false;
-    memo.set(v, ok);
-    return ok;
+    const res = 'after' in tr ? { ok: true, stage: tr.stage } : { ok: [...new Set(tr.violations)].join(', ') || false };
+    memo.set(v, res);
+    return res;
   };
+  const accept: CandidateFilter = (v) => run(v).ok;
+  // Stufe 3 (Übergang, skewLegacy) verzieht Wände, Türen, Möbel und Balkone (Nutzer 17.12.2026: „Wände in Grundrissen bei Gebäuden mit
+  // Winkeln, die nicht 90° sind, merkwürdig verzerrt“): solche Kandidaten nur, wenn kein Kandidat aus Stufe 1, 2 oder 4 zugelassen ist
+  accept.preferred = (v) => { const r = run(v); return r.ok === true && r.stage !== 3; };
+  return accept;
 }
 
 function skewPlaced<T>(placed: T, skew: readonly SkewBend[]): T {
@@ -688,7 +701,9 @@ function skewPlaced<T>(placed: T, skew: readonly SkewBend[]): T {
       }
     }
   }
-  const sorted = order.map((i, r) => ({ ...(kept[i] as object), rank: r + 1 }));
+  // Stufe 3 (Übergang) verzieht Wände, Türen, Möbel und Balkone (Nutzer 17.12.2026): neben einer Variante aus Stufe 1, 2 oder 4 entfällt sie
+  const clean = order.some((i) => stages[i] !== 3);
+  const sorted = order.filter((i) => !clean || stages[i] !== 3).map((i, r) => ({ ...(kept[i] as object), rank: r + 1 }));
   kept.length = 0;
   kept.push(...sorted);
   const notice = kept.length

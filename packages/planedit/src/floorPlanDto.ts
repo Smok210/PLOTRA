@@ -21,6 +21,8 @@ export interface FpUnit {
   name?: string;
   /** Nummer für Raumnummern (R n.m) statt `index`, wenn der Index nur im Abschnitt gilt (EG über alle Abschnitte, groundFloorModel.ts) */
   no?: number;
+  /** Herkunft (Dok. 131 Stufe 4, ab DTO 72): Kennung des eigenen bzw. allgemeinen Bibliotheksmusters; eingebaute Muster ohne */
+  pattern?: string;
 }
 export interface FpOpening { a: PtM; b: PtM }
 export interface FpDoor extends FpOpening { kind: 'entrance' | 'interior' | 'freisitz'; swing: 'in' | 'out' | 'sliding'; hinge: 'a' | 'b' }

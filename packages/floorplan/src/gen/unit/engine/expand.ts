@@ -51,10 +51,14 @@ export interface XCtx {
   zimmer: number;
   exhausted: boolean;
   fails: Map<string, FailInfo>;
+  /** Muster aus Plan (Dok. 131): Spannen des Musters an den Blättern festhalten */
+  planRanges?: boolean;
 }
 
 const IPEN_W = 2;
 const FLEX_W = 0.25;
+/** Muster aus Plan: Kosten je Meter Abweichung von den Maßen des Plans (Dok. 131) */
+const PLAN_DEV_W = 4;
 const CHOICE_CAP = 12;
 /** cost per m² of a void leaf not covered by a notch/shaft (rejected in finalize) */
 const VOID_UNCOVERED_W = 50;
@@ -238,7 +242,10 @@ function expandRule(x: XCtx, rule: GRule, rect: Rect): Part[] {
           // a direct room child knows its cross extent: its minimum area becomes a minimum length (B2)
           const t = leafTypeOf(x.cp, c.sym);
           const tg = leafTagOf(x.cp, c.sym);
-          if (t && cross > x.params.wall && !isLivingArm(t, tg ?? undefined, (x.cp.roomTagCount.get(tg ?? '') ?? 0) > 1)) {
+          // Muster aus einem Plan (Dok. 131): ein Stück eines Raums aus mehreren Stücken trägt nicht dessen ganze Mindestfläche
+          // (Lang15 Whg. 1: Dielenstück neben der Kerbe 1,5 m breit – 2,25 m Mindestlänge passten nicht mehr)
+          const multi = (x.cp.roomTagCount.get(tg ?? '') ?? 0) > 1;
+          if (t && cross > x.params.wall && !isLivingArm(t, tg ?? undefined, multi) && !(x.planRanges && multi)) {
             const rp = x.params.room(t, x.zimmer);
             const need = Math.ceil((rp.minA / (cross - x.params.wall) + x.params.wall) / 125) * 125;
             if (need > k.min && (k.max === null || need <= k.max)) {
@@ -250,7 +257,10 @@ function expandRule(x: XCtx, rule: GRule, rect: Rect): Part[] {
             // the other children (before: the rest child took it – Zimmer 31 m², Schlafen 37 m² on the bench)
             if (hardCapApplies(t)) {
               const hard = roomHardCap(rp.capA + ((tg ?? '').includes('+') ? 8e6 : 0), t);
-              const maxLen = Math.floor((hard / (cross - x.params.wall) + x.params.wall) / 125) * 125;
+              let maxLen = Math.floor((hard / (cross - x.params.wall) + x.params.wall) / 125) * 125;
+              // Muster aus einem Plan (Dok. 131, „Muster gilt“): der Raum darf so groß bleiben wie im Plan (Riegel Whg. 2:
+              // Schlafen 4,25 m breit im Plan, die Kappung ließ 3,75 m)
+              if (x.planRanges) maxLen = Math.max(maxLen, k.pref);
               if (maxLen >= k.min) k.max = k.max === null ? maxLen : Math.min(k.max, maxLen);
             }
           }
@@ -300,10 +310,17 @@ function expandRule(x: XCtx, rule: GRule, rect: Rect): Part[] {
             // a room leaf of fixed size (min = max) keeps that size in polish (PNode lock)
             const k = kids[i] as FlexKid;
             const size = sol.sizes[i] as number;
-            lists.push(k.max !== null && k.min === k.max ? l.map((q) => ({ ...q, node: lockNode(q.node, axis, size) })) : l);
+            const ll = k.max !== null && k.min === k.max ? l.map((q) => ({ ...q, node: lockNode(q.node, axis, size) })) : l;
+            // Muster aus einem Plan (Dok. 131): die Spanne des Musters gilt auch nach dem Flex-Löser – Polish und Reparatur
+            // dürfen die Zone nicht unter ihr Minimum schieben (Winkel Whg. 5: Mittelzone 2,0 → 1,625 m bei min 1,875 m)
+            lists.push(x.planRanges ? ll.map((q) => ({ ...q, node: rangeNode(q.node, axis, size, [k.min, k.max ?? Number.POSITIVE_INFINITY]) })) : ll);
           }
           if (!ok) continue;
-          for (const part of combine(x, rect, lists, axis, rule.id, sol.cost * FLEX_W + rc - credit)) outO.push(part);
+          // Muster aus einem Plan (Dok. 131): jede Abweichung von den Maßen des Plans kostet linear – sonst gewinnen die
+          // weichen Raumkosten (Übergröße, Fläche) gegen das Muster (Riegel Whg. 2: Schlafen 4,0 statt 4,25 m)
+          let planDev = 0;
+          if (x.planRanges) for (let i = 0; i < kids.length; i++) planDev += Math.abs((sol.sizes[i] as number) - (kids[i] as FlexKid).pref);
+          for (const part of combine(x, rect, lists, axis, rule.id, sol.cost * FLEX_W + (planDev / 1000) * PLAN_DEV_W + rc - credit)) outO.push(part);
         }
         // keep the best per order (beam diversity: mirrored alternatives must survive for the parent's intents)
         out.push(...sortParts(outO, x.K));
@@ -338,6 +355,18 @@ function expandRule(x: XCtx, rule: GRule, rect: Rect): Part[] {
       return sortParts(out, 2 * x.K);
     }
   }
+}
+
+/** Gibt jedem Raumblatt, das die ganze Größe des Kinds längs `axis` einnimmt, die Spanne des Musters; eine innere Spanne bleibt. */
+function rangeNode(n: PNode, axis: Axis, size: number, span: [number, number]): PNode {
+  if (n.k === 'leaf') {
+    const ext = axis === 'x' ? n.rect.x1 - n.rect.x0 : n.rect.y1 - n.rect.y0;
+    if (!n.tag || ext !== size || n.range?.[axis]) return n;
+    const lo = Math.min(span[0], size);
+    const hi = Math.max(span[1], size);
+    return { ...n, range: { ...n.range, [axis]: [lo, hi] } };
+  }
+  return { ...n, lo: rangeNode(n.lo, axis, size, span), hi: rangeNode(n.hi, axis, size, span) };
 }
 
 /** Locks every room leaf of a fixed-size child that spans the child's full size along `axis` (polish keeps it). */

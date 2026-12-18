@@ -70,7 +70,14 @@ const gRule = z.strictObject({
   why_de: z.string(),
 });
 
-const doorIntent = z.strictObject({ a: z.string().min(1), b: z.string().min(1), kind: z.enum(['door', 'open', 'entrance', 'adjShaft']) });
+const doorIntent = z.strictObject({
+  a: z.string().min(1),
+  b: z.string().min(1),
+  kind: z.enum(['door', 'open', 'entrance', 'adjShaft']),
+  pos: z.enum(['nahEingang', 'fernEingang', 'mitte']).optional(),
+  width: z.literal('schmal').optional(),
+});
+const patternFurniture = z.strictObject({ tag: z.string().min(1).max(32), kind: z.enum(['dining', 'sofa', 'bed', 'kitchenRun', 'garderobe', 'washingMachine']), near: z.string().min(1).max(32) });
 
 /** UnitPattern (model.ts §8) as plain data; `mining` is set by the app (data.ts), never read from the file. */
 export const unitPatternSchema = z.strictObject({
@@ -92,6 +99,7 @@ export const unitPatternSchema = z.strictObject({
   prior: num,
   refs: z.array(z.string()),
   source_de: z.string().min(1),
+  furniture: z.array(patternFurniture).max(24).optional(),
 });
 
 const quantiles = z.strictObject({ p10: num, p20: num, p50: num, p80: num, p90: num });

@@ -13,6 +13,7 @@
   import { VSC_MAX_PCT } from '@plotra/engine/sun';
   import { formatNumber } from '../lib/util/math';
   import { t } from '../lib/i18n/index.svelte';
+  import CropImage, { FULL_CROP, type Crop } from './CropImage.svelte';
 
   let {
     part,
@@ -21,7 +22,9 @@
     failed,
     settings,
     onsettings,
-    onrerun
+    onrerun,
+    crop = FULL_CROP,
+    oncrop
   }: {
     part: 'shadows' | 'maps';
     study: SunStudy | null;
@@ -31,6 +34,9 @@
     settings: StudySettings;
     onsettings: (s: StudySettings) => void;
     onrerun: () => void;
+    /** Ausschnitt aller Bilder der Studie (Nutzer 18.12.2026: an einem Bild gewählt, gilt für alle) */
+    crop?: Crop;
+    oncrop?: (c: Crop) => void;
   } = $props();
 
   // ---- Raster der Schattenstände (Maße in lib/workspace/sunStudy.ts, wie die Aufnahmen) ----
@@ -68,7 +74,7 @@
           <span class="ss-day"><strong>{t(DAY_LABEL[d.key])}</strong><small>{dayDate(d, study.year)}</small></span>
           {#each study.shots[i] as s (s.minutes)}
             {#if s.src}
-              <img class="ss-cell" src={s.src} alt={t('Shadows on {date} at {time}', { date: dayDate(d, study.year), time: fmtClock(s.minutes) })} />
+              <CropImage class="ss-cell" src={s.src} alt={t('Shadows on {date} at {time}', { date: dayDate(d, study.year), time: fmtClock(s.minutes) })} {crop} onchange={oncrop} />
             {:else}
               <span class="ss-cell ss-night">{t('Sun below the horizon')}</span>
             {/if}
@@ -80,7 +86,7 @@
     <section class="ss-maps">
       <figure class="ss-map">
         <figcaption><strong>{t('Sunlight hours')}</strong><span>{dayDate(SUN_HOURS_DAY, study.year)} · {t('sunrise to sunset')}</span></figcaption>
-        <img src={study.sunImg} alt={t('Sunlight hours')} />
+        <CropImage class="ss-img" src={study.sunImg} alt={t('Sunlight hours')} {crop} onchange={oncrop} />
         <div class="ss-legend">
           <span class="num">0 h</span><i style:background={gradient(SUN_PALETTE)}></i><span class="num">{formatNumber(study.sunMax, 0)} h</span>
         </div>
@@ -92,7 +98,7 @@
       </figure>
       <figure class="ss-map">
         <figcaption><strong>{t('Sky component (VSC)')}</strong><span>{t('CIE overcast sky')}</span></figcaption>
-        <img src={study.vscImg} alt={t('Sky component (VSC)')} />
+        <CropImage class="ss-img" src={study.vscImg} alt={t('Sky component (VSC)')} {crop} onchange={oncrop} />
         <div class="ss-legend">
           <span class="num">0 %</span><i style:background={gradient(VSC_PALETTE)}></i><span class="num">{formatNumber(VSC_MAX_PCT, 1)} %</span>
         </div>
@@ -136,7 +142,7 @@
 
   <footer class="ss-foot">
     <p>
-      {#if study}{t('Viewpoint: current 3D view. Times as standard time (UTC{off}), without daylight saving time.', { off: study.utc >= 0 ? `+${study.utc}` : `${study.utc}` })}{/if}
+      {#if study}{t('Viewpoint: current 3D view in the map view. Times as standard time (UTC{off}), without daylight saving time.', { off: study.utc >= 0 ? `+${study.utc}` : `${study.utc}` })}{/if}
     </p>
     {#if part === 'shadows'}<div class="ss-tools no-print">
       <SegmentedControl
@@ -201,7 +207,7 @@
     color: var(--ui-text-2);
     font-size: var(--p-schrift-12);
   }
-  .ss-cell {
+  .ss-matrix :global(.ss-cell) {
     display: block;
     width: var(--cell-w);
     height: var(--cell-h);
@@ -246,11 +252,10 @@
   figcaption span {
     color: var(--ui-text-2);
   }
-  .ss-map img {
+  .ss-map :global(.ss-img) {
     flex: 1;
     min-height: 0;
     width: 100%;
-    object-fit: cover;
     border-radius: 2px;
   }
   .ss-legend {

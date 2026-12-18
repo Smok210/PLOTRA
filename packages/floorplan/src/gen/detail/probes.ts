@@ -8,7 +8,7 @@
  * kitchenModuleWidth) on the wall nearest to the unit's shaft. Failures are real (s_furn, rule B-07 / EV-18).
  * TODO(module-contracts §4.7 probes.ts): a free 0,90-m circulation path between the placed objects is not checked yet.
  */
-import type { DetailedUnit, FurnitureProbe, Mm, ProfileView, Rect, Room, StorageRules, Vec2 } from '@/model';
+import type { DetailedUnit, FurnitureProbe, Mm, PatternFurniture, ProfileView, Rect, Room, StorageRules, Vec2 } from '@/model';
 import { mm, passageCheck } from '@/core';
 import { unitPassageQuery } from '@/rules';
 import { areaMm2, maxRectDecomposition, pointInPolygon } from '@/geom';
@@ -267,7 +267,28 @@ function dropBlockingNiches(u: DetailedUnit, probes: FurnitureProbe[]): void {
 }
 
 /** Furniture probes of a detailed unit (LOCAL placements). `shafts` (LOCAL) steer the kitchen run towards the riser. */
-export function runDetailProbes(u: DetailedUnit, P: ProfileView, shafts: readonly Rect[] = []): FurnitureProbe[] {
+/** Mitte der längsten gemeinsamen Kante zweier Räume (Achsrechtecke), null ohne Berührung */
+function sharedMid(a: Room, b: Room): Vec2 | null {
+  let best: { l: number; p: Vec2 } | null = null;
+  for (const p of a.axisRects) for (const q of b.axisRects) {
+    if (p.x1 === q.x0 || q.x1 === p.x0) {
+      const lo = Math.max(p.y0, q.y0);
+      const hi = Math.min(p.y1, q.y1);
+      if (hi > lo && (!best || hi - lo > best.l)) best = { l: hi - lo, p: { x: p.x1 === q.x0 ? p.x1 : p.x0, y: (lo + hi) / 2 } };
+    }
+    if (p.y1 === q.y0 || q.y1 === p.y0) {
+      const lo = Math.max(p.x0, q.x0);
+      const hi = Math.min(p.x1, q.x1);
+      if (hi > lo && (!best || hi - lo > best.l)) best = { l: hi - lo, p: { x: (lo + hi) / 2, y: p.y1 === q.y0 ? p.y1 : p.y0 } };
+    }
+  }
+  return best?.p ?? null;
+}
+
+/** Abstand eines Rechtecks zu einem Punkt (0 innerhalb) */
+const distTo = (r: Rect, p: Vec2): number => Math.hypot(Math.max(r.x0 - p.x, 0, p.x - r.x1), Math.max(r.y0 - p.y, 0, p.y - r.y1));
+
+export function runDetailProbes(u: DetailedUnit, P: ProfileView, shafts: readonly Rect[] = [], hints: readonly PatternFurniture[] = []): FurnitureProbe[] {
   const out: FurnitureProbe[] = [];
   const zi = zimmerOf(u.unitType);
   const bed = P.get('design.bed');
@@ -300,6 +321,14 @@ export function runDetailProbes(u: DetailedUnit, P: ProfileView, shafts: readonl
     for (const rid of o.between) addZone(rid, o.id, z);
   }
   const entrance = u.doors.find((d) => d.kind === 'entrance');
+  // Muster aus Plan (Dok. 131 Ebene 5): gemerkter Ort eines Möbels = Punkt an der Grenze zum Nachbarraum bzw. an der Wohnungstür
+  const hintAt = (room: Room, kind: PatternFurniture['kind']): Vec2 | null => {
+    const h = hints.find((x) => x.kind === kind && hasTag(room, x.tag));
+    if (!h) return null;
+    if (h.near === 'EINGANG') return entrance?.center ?? null;
+    const nb = u.rooms.find((x) => x.id !== room.id && hasTag(x, h.near));
+    return nb ? sharedMid(room, nb) : null;
+  };
 
   for (const room of [...u.rooms].sort((a, b) => (a.id < b.id ? -1 : 1))) {
     const ns = netRects(room);
@@ -315,7 +344,8 @@ export function runDetailProbes(u: DetailedUnit, P: ProfileView, shafts: readonl
       const dbl = room.type === 'SCHLAFEN';
       const [bw, bl] = (dbl ? bed.double : bed.single).map((x) => mm(x)) as [Mm, Mm];
       // head against a wall; access zone at the foot and the sides (single bed: one long side at the wall)
-      const pos = place(bw + (dbl ? access + otherSide : access), bl, otherSide);
+      const hb = hintAt(room, 'bed');
+      const pos = place(bw + (dbl ? access + otherSide : access), bl, otherSide, hb ? (o) => distTo(o.obj, hb) : undefined);
       const placements = pos.slice(0, 6).map((p) => p.obj);
       out.push({ roomId: room.id, kind: 'bed', placements, pass: placements.length > 0, count: pos.length });
     }
@@ -325,7 +355,8 @@ export function runDetailProbes(u: DetailedUnit, P: ProfileView, shafts: readonl
       const len = room.type === 'KOCHNISCHE' || zi <= 1 ? Math.min(runLen, 2700) : runLen;
       // the run stands on the wall nearest to the shaft (sink reach, C-H8)
       const shaftDist = (o: WallObj) => (ownShafts.length ? Math.min(...ownShafts.map((s) => gap(o.obj, s))) : 0);
-      let pos = place(len, runDepth, strip, shaftDist);
+      const hk = hintAt(room, 'kitchenRun');
+      let pos = place(len, runDepth, strip, hk ? (o) => distTo(o.obj, hk) : shaftDist);
       let run: Rect[] = pos.length ? [pos[0]!.obj] : [];
       // Nutzer 24.11.2026 („Küche als Kochnische zwischen Bad und Fassade, da diese Fläche sonst schwer nutzbar ist“): hat die
       // Wohnküche eine Nische (kleines Teilrechteck, z. B. der Fortsatz am Ende des Flurbands einer Eckwohnung), steht die Küche dort
@@ -403,7 +434,9 @@ export function runDetailProbes(u: DetailedUnit, P: ProfileView, shafts: readonl
       // review round 2: the dining rect stands in a corner / along a wall and leaves room for the sofa (joint
       // search in living rooms) – the first free rect of the scan used to block the middle of a Wohnküche
       const contact = (r: Rect) => ns.reduce((a, n) => a + Number(r.x0 === n.x0) + Number(r.x1 === n.x1) + Number(r.y0 === n.y0) + Number(r.y1 === n.y1), 0);
-      const ranked = cands.map((r, i) => ({ r, i, c: contact(r) })).sort((a, b) => b.c - a.c || a.i - b.i).map((x) => x.r);
+      const hd = hintAt(room, 'dining');
+      // gemerkter Ort (Muster aus Plan): nächste Lage zuerst, dann Wand-/Eckkontakt
+      const ranked = cands.map((r, i) => ({ r, i, c: contact(r), d: hd ? Math.round(distTo(r, hd) / STEP) : 0 })).sort((a, b) => a.d - b.d || b.c - a.c || a.i - b.i).map((x) => x.r);
       const living = room.type === 'WOHNEN' || room.type === 'WOHNKUECHE';
       let pick = ranked[0];
       if (living) {
@@ -420,7 +453,8 @@ export function runDetailProbes(u: DetailedUnit, P: ProfileView, shafts: readonl
     }
 
     if (room.type === 'WOHNEN' || room.type === 'WOHNKUECHE') {
-      const pos = place(SOFA[0], SOFA[1], SOFA[2]);
+      const hs = hintAt(room, 'sofa');
+      const pos = place(SOFA[0], SOFA[1], SOFA[2], hs ? (o) => distTo(o.obj, hs) : undefined);
       const sofa = pos.length ? [pos[0]!.obj] : [];
       out.push({ roomId: room.id, kind: 'sofa', placements: sofa, pass: sofa.length > 0, count: pos.length });
       if (pos[0]) blocked.push(pos[0].zone);
@@ -472,8 +506,11 @@ export function runDetailProbes(u: DetailedUnit, P: ProfileView, shafts: readonl
   // niches are dropped (largest first) until the free circulation polygon passes (same test as the report)
   dropBlockingNiches(u, out);
   const bf = P.tryGet('law.barrierFree');
-  if (bf?.washingMachineSpace && u.mode !== 'standard') {
-    const host = u.rooms.find((x) => x.type === 'ABSTELL') ?? u.rooms.find((x) => x.type === 'BAD');
+  // Muster aus Plan (Nutzer 17.12.2026: Waschmaschine im Abstellraum): der Raum ist festgelegt, die Probe gilt in allen Modi
+  const wmHint = hints.find((x) => x.kind === 'washingMachine');
+  const wmRoom = wmHint ? u.rooms.find((x) => hasTag(x, wmHint.tag)) : undefined;
+  if (wmRoom || (bf?.washingMachineSpace && u.mode !== 'standard')) {
+    const host = wmRoom ?? u.rooms.find((x) => x.type === 'ABSTELL') ?? u.rooms.find((x) => x.type === 'BAD');
     if (host) {
       const ns = netRects(host);
       const fr = freeRects(ns, 600, 600, (doorZones.get(host.id) ?? []).map((z) => z.r), 1);

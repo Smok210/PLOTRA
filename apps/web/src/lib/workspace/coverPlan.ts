@@ -2,7 +2,7 @@
 // der Farbfläche – Straßen als Doppellinie (Kante weiß, Innenseite in der Grundfarbe), Gebäude der Umgebung als Umriss, Bäume
 // als Kreis, das Grundstück strichpunktiert, der Entwurf kräftig. Quelle der Umgebung ist die Grundkarte des Standort-Plans
 // (SiteMapBase, Planmeter um base.origin); ohne sie zeichnet das Blatt nur, was das Szenario mitbringt (Umgebungsgebäude,
-// Grundstück, Entwurf, Bäume). Das Grundstück sitzt rechts der Mitte, links bleibt Platz für Titel und Logos.
+// Grundstück, Entwurf, Bäume). Das Grundstück sitzt ganz im freien Feld rechts, links bleibt Platz für Titel und Logos.
 
 import type { SitePlanModel } from './sitePlan';
 import type { SiteMapBase, StreetClass, Flat } from './siteMapTypes';
@@ -22,6 +22,8 @@ export interface CoverPlanOptions {
   referencePoint?: [number, number] | null;
   /** Umgebungsgebäude des Szenarios (Szenario-Koordinaten), wenn keine Grundkarte da ist – ohne Reichweitengrenze */
   context?: { polygon: Point2[]; hidden?: boolean }[];
+  /** linke Kante des freien Felds (px) rechts von Titel und Logos */
+  freeLeft?: number;
 }
 
 
@@ -67,10 +69,16 @@ export function coverPlanSVG(model: SitePlanModel, o: CoverPlanOptions): string 
   }
   const cx = (x0 + x1) / 2;
   const cy = (y0 + y1) / 2;
-  const size = Math.max(40, x1 - x0, y1 - y0);
-  // Maßstab: das Grundstück nimmt gut ein Drittel der Blatthöhe ein, höchstens 4,5 px/m – genug Umgebung mit Straßen ringsum
-  const k = Math.max(0.9, Math.min(4.5, (o.h * 0.36) / size));
-  const px = o.w * 0.64; // Grundstück rechts der Mitte
+  // Grundstück ganz im freien Feld rechts von Titel und Logos (Nutzer 18.12.2026: so positioniert, dass man alles erkennt):
+  // Grundstück dicht rechts neben dem Titelblock statt mittig im Restfeld (Nutzer 18.12.2026: „zu weit rechts“): höchstens 60 % der
+  // Restbreite, mit 40 px Abstand zum Titel; rechts bleibt Umgebung sichtbar
+  const left = o.freeLeft ?? o.w * 0.5;
+  const pad = 56;
+  const gap = 40;
+  const fw = Math.max(200, o.w - left - pad);
+  const fh = o.h - pad * 2 - 80;
+  const k = Math.max(0.9, Math.min(4.5, (fw * 0.6) / Math.max(30, x1 - x0), (fh * 0.7) / Math.max(30, y1 - y0)));
+  const px = left + gap + (k * Math.max(30, x1 - x0)) / 2;
   const py = o.h * 0.5;
   const X = (x: number) => px + (x - cx) * k;
   const Y = (y: number) => py - (y - cy) * k;

@@ -159,6 +159,37 @@ describe('Server-Grundriss: ausgerückter Kern', () => {
   });
 });
 
+describe('Server-Grundriss: Möbel und Schächte starr, keine Löcher im Kern (Nutzer 17.12.2026)', () => {
+  // Kern zwischen u 4 und 9 links 0,5 m vor, Mittelwohnung rechts (y < 0) zwischen u 11 und 18 um 0,8 m vor
+  const R = [{ side: 1 as const, u0: 4, u1: 9, d: 0.5, kind: 'core' as const }, { side: -1 as const, u0: 11, u1: 18, d: 0.8, kind: 'unit' as const }];
+  const rect = (x0: number, y0: number, x1: number, y1: number) => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+  const drawing = [
+    { s: 'core', k: 'poly', p: rect(4.2, 2, 7, 5.5) }, // Treppenhausfläche bis an die Innenseite der Außenwand
+    { s: 'core', k: 'line', p: [{ x: 4.5, y: 5 }, { x: 6.8, y: 5 }] }, // Stufe
+    { s: 'shaft', k: 'poly', p: rect(7, 4.3, 8.8, 5.5) }, // Schacht an der Fassade
+    { s: 'shaft', k: 'line', p: [{ x: 7, y: 4.3 }, { x: 8.8, y: 5.5 }] },
+    { s: 'furniture', k: 'poly', e: 'm1', p: rect(12, -5.5, 15, -4.9) }, // Küchenzeile an der Fassade
+    { s: 'furniture', k: 'poly', e: 'm1', p: rect(12.5, -4.4, 13, -3.9) }, // Glied der Gruppe, außerhalb des Bands
+    { s: 'furniture', k: 'poly', e: 'm2', p: rect(17.5, -5.5, 19, -2) }, // Mitte außerhalb der Spanne: bleibt
+  ];
+  const v: any = (reliefDTO({ variants: [{ drawing }] }, { x: 0, y: 0 }, { x: 20, y: 0 }, 12, R) as any).variants[0];
+  it('Möbel wandern als Ganzes (Gruppe gemeinsam) oder gar nicht', () => {
+    expect(v.drawing[4].p.map((q: any) => q.y)).toEqual([-6.3, -6.3, -5.7, -5.7]);
+    expect(v.drawing[5].p.map((q: any) => +q.y.toFixed(9))).toEqual([-5.2, -5.2, -4.7, -4.7]);
+    expect(v.drawing[6].p).toEqual(drawing[6]!.p);
+  });
+  it('Treppenhausfläche reicht bis an die neue Außenwand, Stufe und Schacht bleiben, die Lücke vor dem Schacht ist Kernwand', () => {
+    expect(Math.max(...v.drawing[0].p.map((q: any) => q.y))).toBeCloseTo(6, 9);
+    expect(v.drawing[1].p).toEqual(drawing[1]!.p);
+    expect(v.drawing[2].p).toEqual(drawing[2]!.p);
+    expect(v.drawing[3].p).toEqual(drawing[3]!.p);
+    expect(v.drawing).toHaveLength(drawing.length + 1);
+    const fill = v.drawing[drawing.length];
+    expect(fill.s).toBe('wallCore');
+    expect(fill.p.map((q: any) => [+q.x.toFixed(6), +q.y.toFixed(6)])).toEqual([[7, 5.5], [8.8, 5.5], [8.8, 6], [7, 6]]);
+  });
+});
+
 describe('Geglättete Fassadensprünge der Zerlegung als Relief (Dok. 69 §12)', () => {
   const cl = [{ x: 0, y: 0 }, { x: 20, y: 0 }];
   it('reliefFromRuns: Strecken an den Längsfassaden werden Sprünge mit Seite, Spanne und Versatz; andere entfallen', () => {

@@ -1,4 +1,4 @@
-import type { CertifiedInstance, ContractBinding, DeriveResult, GenBudget, LibraryCertification, ProfileView, ProjectOptions, Rejection, SlotContext, UnitDerivation, UnitPattern } from '@/model';
+import type { CertifiedInstance, ContractBinding, DeriveResult, GenBudget, LibraryCertification, BoxSide, ProfileView, ProjectOptions, Rejection, SlotContext, UnitDerivation, UnitPattern } from '@/model';
 import { aggregateRejections, byKey, DIELE_MAX_M2, hashHex, mulberry32, rejection, resolveProjectOptions, roundScore, stableSortBy, trace } from '@/core';
 import { newRunEnv, runPattern, selectAndPolish, STRIP_TERM, type Cand } from './engine/derive';
 import { circNetM2 } from './engine/strips';
@@ -209,14 +209,97 @@ export function deriveUnit(ctx: SlotContext, lib: readonly UnitPattern[], cert: 
       res = { ...small, rejections: aggregateRejections([...res.rejections, ...small.rejections]) };
     }
   }
+  res = preferOwn(res, lib, opts);
   cache.set(key, res);
   return res;
+}
+
+const OPPOSITE: Record<string, BoxSide> = { S: 'N', N: 'S', W: 'E', E: 'W' };
+
+/**
+ * Grundrisse aus eigenen Mustern mit einer anderen Fassade als Tagseite (Dok. 131 §17): je Fassade des Felds (ohne Laubengang)
+ * ein Durchgang mit eigenem Arbeitsbudget; die Grundrisse liegen wie alle im kanonischen Rahmen des Felds.
+ */
+function ownTurnedDerivations(ctx: SlotContext, own: readonly UnitPattern[], cert: LibraryCertification, params: ReturnType<typeof unitParams>, P: ProfileView, budget: GenBudget): UnitDerivation[] {
+  if (!own.length) return [];
+  const sides = [...new Set(ctx.labels.filter((l) => l.kind === 'FACADE' && l.side && l.side !== ctx.galleryFacadeSide).map((l) => l.side as BoxSide))].filter((s) => s !== ctx.daySide);
+  const facade = new Set(ctx.labels.filter((l) => l.kind === 'FACADE' && l.side).map((l) => l.side));
+  const out: UnitDerivation[] = [];
+  const done = new Set<string>();
+  for (const day of sides) {
+    const todo = own.filter((p) => !done.has(p.id));
+    if (!todo.length) break;
+    const night: BoxSide = facade.has(OPPOSITE[day] as BoxSide) ? (OPPOSITE[day] as BoxSide) : ctx.daySide;
+    const alt: SlotContext = { ...ctx, daySide: day, nightSide: night };
+    const env = newRunEnv(frameOf(alt, 'pattern'), params, P, budget);
+    const cands: Cand[] = [];
+    for (const p of todo) {
+      const b = bindingOf(cert, p);
+      if (!b || !b.ok || !b.instanceId) continue;
+      for (const c of runPattern({ pattern: p, instanceId: b.instanceId, synthesizer: 'pattern' }, env)) cands.push(c);
+    }
+    const ok = cands.filter((c) => c.terms[OWN_SHAFT] === undefined);
+    // Tageslichtbad mit eigenem Schacht: vorläufiger Grundriss wie im Hauptdurchgang (die Pipeline legt den Schacht nach)
+    const prov = ok.length ? [] : cands.filter((c) => c.terms[OWN_SHAFT] !== undefined);
+    if (!ok.length && !prov.length) continue;
+    const use = ok.length ? ok : prov;
+    for (const c of use) done.add(c.spec.pattern.id);
+    const ds = selectAndPolish(use, Math.max(1, new Set(use.map((c) => c.spec.pattern.id)).size), env, alt);
+    for (const d of ds) {
+      d.trace.unshift(trace('derive', 'OWN_PATTERN_TURNED', `Eigenes Muster mit der Fassade ${day} als Tagseite abgeleitet (im Plan lag die Tagseite an einer anderen Fassade)`, ['Dok. 131'], { daySide: day }));
+      out.push({ ...d, id: `${d.id}:tag${day}${ok.length ? '' : `:${OWN_SHAFT}`}` });
+    }
+  }
+  return out;
+}
+
+/** Vorsprung der eigenen Muster in der Versuchsreihenfolge eines Felds (größer als jede Spanne der eingebauten Zuschläge) */
+const OWN_FIRST = 10;
+/** Zuschlag, ab dem ein eigenes Muster seinen Vorrang im Feld verliert (Grundwert eines Musters aus einem Plan, Dok. 131) */
+export const OWN_PRIOR_BASE = 0.05;
+/** Abstand, um den ein eigenes Muster vor dem besten anderen Grundriss des Felds liegt */
+const OWN_LEAD = 0.01;
+
+/**
+ * Eigene Muster des Büros gehen vor (Dok. 131 §17): ist ein eigenes Muster im Feld regelkonform ableitbar, liegt sein Grundriss
+ * knapp vor dem besten anderen des Felds – die Bürovorgabe schlägt die eingebauten Muster und die Zonen-Suche, auch wenn
+ * deren Entwurfskosten etwas niedriger sind (Lang Whg. 2/4/5: 3,08 gegen 1,42, 18,96 gegen 17,10). Das Lernen wirkt über den
+ * Zuschlag: ein oft stark bearbeitetes Muster (Zuschlag über dem Grundwert) fällt um die Differenz zurück.
+ */
+export function preferOwn(res: DeriveResult, lib: readonly UnitPattern[], opts: ProjectOptions): DeriveResult {
+  const own = new Set((opts.customPatterns ?? []).map((p) => p.id));
+  if (!own.size || !res.derivations.some((d) => own.has(d.patternId))) return res;
+  const others = res.derivations.filter((d) => !own.has(d.patternId) && !d.id.endsWith(`:${OWN_SHAFT}`));
+  if (!others.length) return res;
+  const best = Math.min(...others.map((d) => d.cost));
+  const prior = new Map(lib.map((p) => [p.id, p.prior]));
+  const derivations = res.derivations.map((d) => {
+    if (!own.has(d.patternId)) return d;
+    const cost = roundScore(Math.min(d.cost, best - OWN_LEAD) + Math.max(0, (prior.get(d.patternId) ?? OWN_PRIOR_BASE) - OWN_PRIOR_BASE));
+    if (cost >= d.cost) return d;
+    return { ...d, cost, costTerms: { ...d.costTerms, ownPattern: roundScore(cost - d.cost) }, trace: [...d.trace, trace('derive', 'OWN_PATTERN', `Eigenes Muster ${d.patternId} vor den eingebauten Mustern (Bürovorgabe)`, ['Dok. 131'])] };
+  });
+  derivations.sort((a, b) => a.cost - b.cost || Number(own.has(b.patternId)) - Number(own.has(a.patternId)) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return { ...res, derivations };
 }
 
 /** Small units (m², slot target) that may do without a storage room of their own (Nutzer 03.11.2026) [ANNAHME BKG-H]. */
 export const SMALL_UNIT_NO_STORE_M2 = 60;
 
+/**
+ * Ableitung eines Felds; Grundrisse aus eigenen Mustern (Dok. 131 §17) bleiben dabei, auch wenn die weichen Nachfilter (schlanke
+ * Diele, Streifen, Seitenverhältnis, Zonen-Ersatz) sie sonst gegen eingebaute Grundrisse oder die Zonen-Suche tauschen.
+ */
 function deriveUncached(ctx: SlotContext, lib: readonly UnitPattern[], cert: LibraryCertification, P: ProfileView, budget: GenBudget, opts: ProjectOptions): DeriveResult {
+  const own: UnitDerivation[] = [];
+  const res = deriveCore(ctx, lib, cert, P, budget, opts, own);
+  const have = new Set(res.derivations.map((d) => d.id));
+  const missing = own.filter((d) => !have.has(d.id));
+  if (!missing.length) return res;
+  return { ...res, derivations: [...res.derivations, ...missing].sort((a, b) => a.cost - b.cost || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) };
+}
+
+function deriveCore(ctx: SlotContext, lib: readonly UnitPattern[], cert: LibraryCertification, P: ProfileView, budget: GenBudget, opts: ProjectOptions, ownSink: UnitDerivation[]): DeriveResult {
   const f = frameOf(ctx, 'pattern');
   const params = unitParams(P, opts);
   const env = newRunEnv(f, params, P, budget);
@@ -244,9 +327,12 @@ function deriveUncached(ctx: SlotContext, lib: readonly UnitPattern[], cert: Lib
   const loggiaPenalty = lo.penalty;
   const freisitzRank = (p: UnitPattern): number => (loggiaHere && p.freisitz !== 'loggia' ? loggiaPenalty : 0);
   const loggiaWhy = lo.why;
+  const ownIds = new Set((opts.customPatterns ?? []).map((p) => p.id));
   const pats = lib
     .filter((p) => applicable(p, ctx) && (opts.freisitz !== 'balkon' || p.freisitz !== 'loggia') && kitchenAccepts(opts.kitchenMode, kindOfPattern.get(p.id) ?? 'none', ctx.rooms, below))
-    .map((p) => ({ p, k: p.prior + freisitzRank(p) + 0.1 * kitchenRank(opts.kitchenMode, kindOfPattern.get(p.id) ?? 'none', ctx.rooms, below) + rng.uniform(-0.05, 0.05) }))
+    // eigene Muster des Büros zuerst (Dok. 131 §17): das Arbeitsbudget des Felds war sonst oft verbraucht, bevor ein eigenes
+    // Muster an die Reihe kam (Riegel Whg. 1/3: Platz 14–19 von 23, nie versucht)
+    .map((p) => ({ p, k: (ownIds.has(p.id) ? -OWN_FIRST : 0) + p.prior + freisitzRank(p) + 0.1 * kitchenRank(opts.kitchenMode, kindOfPattern.get(p.id) ?? 'none', ctx.rooms, below) + rng.uniform(-0.05, 0.05) }))
     .sort((a, b) => a.k - b.k || (a.p.id < b.p.id ? -1 : a.p.id > b.p.id ? 1 : 0))
     .map((x) => x.p);
   const cands: Cand[] = [];
@@ -264,6 +350,10 @@ function deriveUncached(ctx: SlotContext, lib: readonly UnitPattern[], cert: Lib
     for (const c of runPattern({ pattern: p, instanceId: b.instanceId, synthesizer: 'pattern' }, env)) cands.push(c);
   }
   if (unbound) env.rejections.push(rejection('contract', ctx.cacheKey, 'CONTRACT', `${unbound} Muster ohne gültige Vertragsbindung übersprungen`, { count: unbound }));
+  // Dok. 131 §17: eigene Muster ohne Ableitung im Feld auch mit jeder anderen Fassade als Tagseite – der Generator legt die
+  // Tagseite nach der Sonne, die Wohnung im Plan zeigt sie oft an eine andere Fassade (Kopfwohnung mit langer Giebelwand,
+  // zweiseitige Wohnung um 180° gedreht: Winkel Whg. 1/2/5/7)
+  const ownTurned = ownIds.size ? ownTurnedDerivations(ctx, pats.filter((p) => ownIds.has(p.id) && !cands.some((c) => c.spec.pattern.id === p.id)), cert, params, P, budget) : [];
   // the trigger is part of the explanation of every pattern layout of the slot (RFC 017 § 11)
   const loggiaTrace = loggiaHere ? trace('derive', 'LOGGIA_TRIGGER', `Loggia untersucht: ${loggiaWhy}; Muster ohne Loggia +${loggiaPenalty.toFixed(2).replace('.', ',')}`, ['RFC 017', 'B-10']) : null;
   const diversity = opts.kitchenMode === 'auto' && ctx.rooms >= below
@@ -301,7 +391,9 @@ function deriveUncached(ctx: SlotContext, lib: readonly UnitPattern[], cert: Lib
   // shaft of its own that only the wet-led floor plan gives it) take no place of a regular layout and suppress no
   // fallback; the best one is offered in addition (gen/pipeline uses it to seed the wet-led plan, never in a floor)
   const provCands = dropFlagged(cands.filter((c) => c.terms[OWN_SHAFT] !== undefined), (c) => c.terms);
-  const patCands = dropFlagged(cands.filter((c) => c.terms[OWN_SHAFT] === undefined), (c) => c.terms);
+  const patCands = dropFlagged(cands.filter((c) => c.terms[OWN_SHAFT] === undefined && !ownIds.has(c.spec.pattern.id)), (c) => c.terms);
+  // eigene Muster (Dok. 131 §17): ohne die weiche Entwurfsauslese und ohne Platzgrenze – je eigenem Muster sein bester Grundriss
+  const ownCands = cands.filter((c) => c.terms[OWN_SHAFT] === undefined && ownIds.has(c.spec.pattern.id));
   // RFC 021 (Nutzer 04.11.2026 „Ja, antreten lassen“): with more derivable patterns than places, up to PATTERN_EXTRA more
   // places, so that every pattern's best layout (e.g. En Suite, Ankleide beside the cheaper KERBE variants) reaches the
   // floor and is weighed there by S – the per-unit design cost alone decided before
@@ -309,6 +401,9 @@ function deriveUncached(ctx: SlotContext, lib: readonly UnitPattern[], cert: Lib
   const nSel = Math.max(1, budget.derivationsPerContext, Math.min(nPat, budget.derivationsPerContext + PATTERN_EXTRA));
   const loggiaBias = loggiaHere ? (c: Cand) => (c.spec.pattern.freisitz === 'loggia' ? 0 : loggiaPenalty) : undefined;
   let derivations: UnitDerivation[] = patCands.length ? selectAndPolish(patCands, nSel, selEnv, selCtx, diversity, loggiaBias) : [];
+  if (ownCands.length) ownSink.push(...selectAndPolish(ownCands, new Set(ownCands.map((c) => c.spec.pattern.id)).size, selEnv, selCtx));
+  ownSink.push(...ownTurned);
+  if (ownSink.length) derivations = [...derivations, ...ownSink].sort((a, b) => a.cost - b.cost || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   if (loggiaTrace) {
     for (const d of derivations) {
       d.trace.unshift(loggiaTrace);

@@ -489,7 +489,7 @@
     background: var(--white);
   }
   .t-score {
-    font: var(--p-gewicht-betont) var(--p-schrift-20)/1 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-24)/var(--p-zeile-titel) var(--font-family-sans);
     color: var(--tinte);
   }
   /* angepasste Gewichtung: Hinweis, keine Wertung (Tinte, Rahmen) */
@@ -611,7 +611,7 @@
   }
   .a-score {
     grid-area: score;
-    font: var(--p-gewicht-betont) var(--p-schrift-15)/1 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-text-ui)/1 var(--font-family-mono);
   }
   .a-head :global(svg) {
     grid-area: chev;

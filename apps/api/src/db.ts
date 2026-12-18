@@ -394,6 +394,12 @@ CREATE TABLE IF NOT EXISTS site_market (
   data TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+-- PV-Ertrag aus PVGIS je gerundetem Standort/Neigung/Ausrichtung (Dok. 129 S2), ein Jahr gültig
+CREATE TABLE IF NOT EXISTS pvgis_cache (
+  key TEXT PRIMARY KEY,
+  data TEXT NOT NULL,
+  fetched_at TEXT NOT NULL
+);
 -- Zensus-Datenbank (GENESIS): Wohnungskennzahlen je Tabelle, Ebene (municipality/district/germany) und Gebietsschlüssel, 30 Tage gültig
 CREATE TABLE IF NOT EXISTS zensus_db_cache (
   table_code TEXT NOT NULL,
@@ -844,6 +850,37 @@ function migrate(db: DB) {
     CREATE INDEX IF NOT EXISTS credit_ledger_created ON credit_ledger (created_at);
     CREATE INDEX IF NOT EXISTS share_links_project ON share_links (project_id);
     CREATE INDEX IF NOT EXISTS sessions_last_used ON sessions (last_used_at);`);
+  // Musterbibliothek aus Plänen (Dok. 131 Stufe 2): Ebene (Büro/allgemein), Prüfung durch den Admin, Quellskizze
+  const up = cols('unit_patterns');
+  if (!up.has('scope')) db.exec("ALTER TABLE unit_patterns ADD COLUMN scope TEXT NOT NULL DEFAULT 'office'");
+  if (!up.has('review')) db.exec('ALTER TABLE unit_patterns ADD COLUMN review TEXT');
+  if (!up.has('review_note')) db.exec('ALTER TABLE unit_patterns ADD COLUMN review_note TEXT');
+  if (!up.has('released_id')) db.exec('ALTER TABLE unit_patterns ADD COLUMN released_id TEXT');
+  if (!up.has('source')) db.exec("ALTER TABLE unit_patterns ADD COLUMN source TEXT NOT NULL DEFAULT '{}'");
+  if (!up.has('origin_office')) db.exec('ALTER TABLE unit_patterns ADD COLUMN origin_office TEXT');
+  // Dok. 121 §18 / Dok. 131 §18.3: Nutzung und Art (Wohnungsmuster | Zimmer-/Büromodul); bestehende Muster = Wohnen, Wohnung
+  if (!up.has('use_id')) db.exec("ALTER TABLE unit_patterns ADD COLUMN use_id TEXT NOT NULL DEFAULT 'apartments'");
+  if (!up.has('kind')) db.exec("ALTER TABLE unit_patterns ADD COLUMN kind TEXT NOT NULL DEFAULT 'unit'");
+  db.exec(`CREATE INDEX IF NOT EXISTS unit_patterns_review ON unit_patterns (review);
+    CREATE TABLE IF NOT EXISTS unit_pattern_opt_out (
+      office_key TEXT NOT NULL,
+      pattern_id TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (office_key, pattern_id)
+    );
+    -- Dok. 131 Stufe 5: wie oft ein Bibliotheksmuster im besten Grundriss eines Abschnitts gewählt wurde (je Büro, Projekt und Abschnitt
+    -- eine Zeile – Neuberechnungen zählen nicht doppelt)
+    CREATE TABLE IF NOT EXISTS unit_pattern_usage (
+      office_key TEXT NOT NULL,
+      pattern_id TEXT NOT NULL,
+      project_id TEXT NOT NULL,
+      building_id TEXT NOT NULL,
+      block_index INTEGER NOT NULL,
+      units INTEGER NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (office_key, pattern_id, project_id, building_id, block_index)
+    );
+    CREATE INDEX IF NOT EXISTS unit_pattern_usage_pattern ON unit_pattern_usage (pattern_id);`);
   // Lernen: Benchmark-Gate (Autonomlauf 17.11.2026)
   const lp = cols('learned_preferences');
   if (!lp.has('gate')) db.exec("ALTER TABLE learned_preferences ADD COLUMN gate TEXT NOT NULL DEFAULT 'none'");
@@ -851,6 +888,8 @@ function migrate(db: DB) {
   migratePlanTypes(db);
   // Isometrie der geplanten Gebäude für die Projektübersicht (relativer Pfad unter filesDir)
   if (!cols('projects').has('iso_image')) db.exec('ALTER TABLE projects ADD COLUMN iso_image TEXT');
+  // eigener Bodenrichtwert (Länder ohne offenen Dienst oder abweichende Auskunft, Dok. 128 §C1): JSON, NULL = keiner
+  if (!cols('projects').has('land_value_manual')) db.exec('ALTER TABLE projects ADD COLUMN land_value_manual TEXT');
   // Arbeitsmodi (Dok. 61): Modus am Projekt (NULL = Modus des Erstellers)
   if (!cols('projects').has('mode')) db.exec("ALTER TABLE projects ADD COLUMN mode TEXT CHECK (mode IS NULL OR mode IN ('development','design','urban','review'))");
   // Arbeitsmodus „Prüfung“ (Dok. 75 §4.5): die Prüfregel der Spalte kennt ältere Datenbanken nur mit drei Modi. SQLite kann eine

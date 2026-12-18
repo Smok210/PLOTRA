@@ -70,11 +70,11 @@
     <Icon name="info" size={14} />
     <div class="body">
       {#if pending.length}
-        <p>{t('You moved a party wall (section {n}). Adopt the new division and it applies as a requirement for the next calculation – the unit boundaries then stay where you put them.', { n: sections(pending) })}</p>
+        <p>{t('Party wall moved (section {n})', { n: sections(pending) })}</p>
         {#if !readOnly}<Button size="small" variant="primary" icon="check" onclick={adopt}>{t('Adopt division')}</Button>{/if}
       {/if}
       {#if applied.length}
-        <p>{stale ? t('The new division of section {n} is the requirement for future calculations. Recalculate the floor plans so that unit mix and figures follow.', { n: sections(applied) }) : t('The division of section {n} follows your edit and is kept on every recalculation.', { n: sections(applied) })}</p>
+        <p>{stale ? t('Division of section {n} changed · recalculate', { n: sections(applied) }) : t('Division of section {n} is fixed', { n: sections(applied) })}</p>
         {#if !readOnly}
           <div class="acts">
             {#if stale}<Button size="small" variant="primary" icon="refresh" onclick={recalc}>{t('Recalculate with this division')}</Button>{/if}
@@ -85,10 +85,10 @@
         {/if}
       {/if}
       {#if foreign.length}
-        <p class="sub">{t('The floor plan of section {n} does not follow the unit division of the building (e.g. after the building was recalculated, or with some gallery-access types) – the moved party wall stays an edit of this plan only.', { n: sections(foreign) })}</p>
+        <p class="sub">{t('Section {n}: wall moved in this plan only', { n: sections(foreign) })}</p>
       {/if}
       {#if unmatched.length}
-        <p class="sub">{t('The moved party wall of section {n} does not lie on a boundary of the unit division – it stays an edit of this plan only.', { n: sections(unmatched) })}</p>
+        <p class="sub">{t('Section {n}: wall moved in this plan only', { n: sections(unmatched) })}</p>
       {/if}
     </div>
   </div>

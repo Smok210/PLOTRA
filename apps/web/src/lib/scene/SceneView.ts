@@ -6893,6 +6893,51 @@ export class SceneView {
     }
   }
 
+  /**
+   * Besonnungsstudie immer in der Standard-Kartenansicht (Nutzer 17.12.2026): für die Dauer von `fn` Kartenmodell im hellen
+   * Farbmodus und als Boden das helle Kartenbild (isoGround, sonst liegt es schon im Boden), danach Modellart, Bäume,
+   * Materialstruktur und Boden wie vorher. Kamera und Sonne bleiben dem Aufrufer.
+   */
+  async withStandardMap<T>(fn: () => Promise<T>): Promise<T> {
+    const prev = { style: modelState.style, trees: modelState.trees, detail: modelState.detail };
+    const plane = this.ground.children.find((o) => (o as THREE.Mesh).isMesh && ((o as THREE.Mesh).material as THREE.MeshBasicMaterial).map) as THREE.Mesh | undefined;
+    const mat = plane?.material as THREE.MeshBasicMaterial | undefined;
+    const swap = !!mat && !!this.isoGround;
+    if (prev.style === 'map' && !swap && !this.themeDark) return fn();
+    modelState.style = 'map';
+    modelState.trees = 'natural';
+    modelState.detail = false;
+    applySceneTheme(false);
+    this.refreshTheme();
+    const prevMap = mat?.map ?? null;
+    let tex: THREE.CanvasTexture | null = null;
+    if (mat && swap) {
+      tex = new THREE.CanvasTexture(this.isoGround!);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+      mat.map = tex;
+      mat.needsUpdate = true;
+    }
+    const surroundVisible = this.surround.visible;
+    if (swap) this.surround.visible = false;
+    try {
+      return await fn();
+    } finally {
+      this.surround.visible = surroundVisible;
+      if (mat && swap) {
+        mat.map = prevMap;
+        mat.needsUpdate = true;
+      }
+      tex?.dispose();
+      modelState.style = prev.style;
+      modelState.trees = prev.trees;
+      modelState.detail = prev.detail;
+      applySceneTheme(this.themeDark);
+      this.refreshTheme();
+      this.renderFrame(this.camera);
+    }
+  }
+
   private captureIsoUniform(width: number, height: number): string | null {
     // Baukörper weiß: nur das Weißmodell zeichnet geplante Gebäude weiß (Kartenmodell: Ahorn). Boden immer die helle Karte – liegt sie
     // nicht schon im Boden (Dunkelmodus, Luftbild, Straßenkarte, Modellplatte), liefert der Arbeitsbereich sie als isoGround.

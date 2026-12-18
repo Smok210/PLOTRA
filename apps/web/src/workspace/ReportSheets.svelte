@@ -1,5 +1,7 @@
 <script lang="ts">
   import { PAL } from '../lib/palette.gen';
+  import { fetchMapboxRoads, normalizeContextTrees, type RoadLine } from '../lib/scene/contextData';
+  import { isTrafficParcel } from '../lib/workspace/parcels.svelte';
   // Layout-Blätter für die Präsentation (Lauf 2, 2026-11-10): fertige Seiten im Querformat aus dem aktuellen Szenario –
   // Grundstückspotenzial (Lageplan + Kennzahlen), Flächen & Wohnungen, Visualisierung, Grundriss, Standort, Eignung, Umwelt, Dichte.
   // Berichtsvorlage je Modus (Dok. 61 §5.4, lib/modes/reportTemplates.ts): Auswahl und Reihenfolge ohne gespeicherte Wahl des Projekts.
@@ -33,13 +35,15 @@
   import { EXPORT_GATE } from '../lib/config';
   import { planType } from '../lib/stores/session';
   import type { StatNorm } from '../lib/workspace/statistics';
-  import type { BuildingObject, ContextBuildingNormalized, ZoneObject } from '../lib/types';
+  import type { BuildingObject, ContextBuildingNormalized, Render, ZoneObject } from '../lib/types';
+  import { renderApi } from '../lib/api/endpoints';
   import { t } from '../lib/i18n/index.svelte';
   import { variantName } from '../lib/workspace/variants';
   import { environmentData } from '../lib/workspace/environmentData.svelte';
   import { siteAnalysis, categoryLabel, groupLabel, formatDistance, POI_GROUPS, type PoiCategory } from '../lib/workspace/siteAnalysis.svelte';
   import { MAP_GROUP_COLOR } from '../lib/workspace/siteMapDraw';
-  import { environmentReportRows, hazardHints, hazardStatusLines, originLabel, overrideCount } from '../lib/workspace/environment';
+  import { hazardHints, hazardStatusLines, NOISE_CLASS_RANGE, NOISE_CLASSES, NOISE_COLORS, noiseClassLabel, overrideCount, SUN_BAND_LIMITS, SUN_BANDS, SUN_COLORS, type SunBand } from '../lib/workspace/environment';
+  import { envPlanSVG, envSummary } from '../lib/workspace/envPlan';
   import { siteMap, MAP_VIEWS, MODE_VIEWS, VIEW_ICON, viewLabel, type MapView } from '../lib/workspace/siteMap.svelte';
   import { siteMapContext } from '../lib/workspace/siteMapContext.svelte';
   import { ISO_MINUTES, SPEED_KMH } from '../lib/workspace/siteMapTypes';
@@ -47,34 +51,42 @@
   import { buildViewSheet, renderPlan, sheetSources, type RenderedPlan } from './location/sheetExport';
   import { suitability } from '../lib/workspace/suitability.svelte';
   import type { SuitabilityCriterion, SuitabilitySubArea } from '../lib/workspace/suitabilityTypes';
-  import { blockText, checklistLabel, checklistStatusLabel, criterionDetail, criterionLabel, criterionValue, exclusionText, marketCompare, marketDistrict, marketGrid, marketLabel, marketNumber, marketPlain, marketUnit, marketValue, marketVintage, missingInfoLabel, pointsText, profileLabel, subAreaLabel } from '../lib/workspace/suitabilityText';
+  import { blockText, checklistLabel, criterionDetail, criterionLabel, criterionValue, exclusionText, marketCompare, marketLabel, marketNumber, marketPlain, marketUnit, marketValue, marketVintage, missingInfoLabel, pointsText, profileLabel, subAreaLabel } from '../lib/workspace/suitabilityText';
   import { annexSources, checklistCounts, keyStatements, locationHeadline, marketBars, overviewHeadline, planningSentence, riskHeadline, riskRows, riskStatusLabel, topCriteria } from '../lib/workspace/suitabilitySheets';
   import { prefixIds, unwrapSvg, SHEET_LAYOUT } from '../lib/workspace/siteMapSheet';
   import { chosenWithTemplate, mapEntryKey, orderSheets, reportSelectionKey, reportTemplate, templateIncludes, templateMapReport } from '../lib/modes/reportTemplates';
   import { openSpaceArea } from '@plotra/engine/siteFigures';
   import BplanReportBody from './BplanReportBody.svelte';
   import FacadeElevationBody from './FacadeElevationBody.svelte';
-  import HighRiseBody from './HighRiseBody.svelte';
   import SunStudyBody from './SunStudyBody.svelte';
+  import SolarReportBody from './SolarReportBody.svelte';
+  import { solarFor, solarLand, solarSettingsOf, solarSettingsStore, solarUseOf } from '../lib/workspace/solarSettings';
+  import { solarState } from '../lib/workspace/solarState.svelte';
+  import { solarEconomics, monthlyYield } from '../lib/workspace/solarEconomics';
+  import { BEAM_SHARE } from '../lib/workspace/solarYield';
   import { createSunStudy, type SunStudy } from '../lib/scene/sunStudyCapture';
   import { scenarioPrisms } from '../lib/scene/scenarioPrisms';
   import type { Prism } from '../lib/scene/sunAnalysis';
   import { DEFAULT_STUDY, studyHeadline, type StudySettings } from '../lib/workspace/sunStudy';
-  import { effectivePlans } from '../lib/workspace/effectivePlans.svelte';
+  import { effectivePlans, plansOnFloor } from '../lib/workspace/effectivePlans.svelte';
+  import { groundPlansOf } from '../lib/workspace/groundFloorModel';
+  import { ugPlansOf } from '../lib/workspace/planSpots.svelte';
+  import { isStaffelBlock } from '../lib/workspace/groundBlock';
+  import CropImage, { FULL_CROP, type Crop } from './CropImage.svelte';
+  import { logoAlpha } from '../lib/workspace/logoAlpha';
+  import { chunk, defaultLook, groupFloors, labelsOf, PER_SHEET, planLegend, planSettingsOf, sheetCols, sheetLegend, unitSummary, type PlanColors, type PlanDetail, type PlanLook, type PlansPerSheet, type ReportPlanSettings } from '../lib/workspace/reportPlans';
+  import type { FpVariant } from '../lib/workspace/floorPlanDto';
   import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
   import { facadeReportOf, type FacadeReportBuilding } from '../lib/workspace/facadeReport';
   import { facadeContextOf } from '../lib/workspace/facadeContext';
   import { guardLawOf } from '../lib/workspace/guardLaw';
   import { daylightLawOf } from '../lib/workspace/daylightLaw';
-  import { highRiseBuilding, highRiseHeadline, highRiseLawOf, strictestTier, type HighRiseBuilding } from '../lib/workspace/highRiseLaw';
-  import { highRisePlanSummary, withFacadeRows } from '../lib/workspace/highRiseChecks';
-  import { highRiseFacadeCheck } from '../lib/workspace/highRiseFacade';
   import BplanReportExtra from './BplanReportExtra.svelte';
   import { roman } from '../lib/workspace/bplanForm';
   import { bplan } from '../lib/workspace/bplan.svelte';
   import { compareSurroundings, compareZone, surroundingsOf } from '../lib/workspace/bplanCompare';
   import { designFigures, windowsLocal } from '../lib/workspace/bplanDesign';
-  import { bplanHeadline, concernHeadline, concerns, neighbourHeadline } from '../lib/workspace/bplanSheet';
+  import { bplanHeadline, concernHeadline, concerns } from '../lib/workspace/bplanSheet';
   import { BAUNVO_17, DENSITY_BANDS, SCALE_MAX, bandLabel, densityBand, densityFigures, densityHeadline, fitsBaugebiet, scalePos, suitabilityValue } from '../lib/workspace/densitySheet';
 
   interface Props {
@@ -113,25 +125,31 @@
     const total = [...m.values()].reduce((a, e) => a + e.n, 0);
     return [...m].map(([type, e]) => ({ type, n: e.n, share: e.n / total, avg: e.nia / e.n, sum: e.nia })).sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type));
   });
-  const ratioRows = $derived(
-    (
-      [
-        ['floors', T.far, R.floorAreaRatio === undefined ? null : formatNumber(R.floorAreaRatio, 2), ''],
-        ['zone-site', T.scr, R.siteCoverageRatio === undefined ? null : formatNumber(R.siteCoverageRatio, 2), ''],
-        ['layout', `${T.nia} / ${T.gfa}`, R.niaGfaRatio === undefined ? null : formatNumber(R.niaGfaRatio * 100, 0), '%'],
-        ['floors', t('Average floors'), Q.numberOfBuildings ? formatNumber(Q.averageFloors, 1) : null, ''],
-        ['units', t('Average apartment size'), Q.numberOfUnits ? formatNumber(A.averageUnitSize, 1) : null, 'm²'],
-        ['car', t('Parking spots per apartment'), R.parkingPerApartment === undefined ? null : formatNumber(R.parkingPerApartment, 2), '']
-      ] as [string, string, string | null, string][]
-    ).filter((r) => r[2] !== null)
-  );
   const pct = (v: number) => formatNumber(v * 100, 0);
   const n0 = (v: number) => formatNumber(v, 0);
 
-  const model = $derived(sitePlanModel(ws.objects, { floors: new Map(ws.stats.buildings.map((b) => [b.buildingId, b.floors])), context: contextBuildings }));
+  /** Straßenachsen aus Mapbox für die Lagepläne (Nutzer 17.12.2026: Straßen wie bei Mapbox, mit Namen) */
+  let roadLines = $state<RoadLine[]>([]);
+  $effect(() => {
+    const b = ws.project?.contextBounds;
+    const ref = ws.referencePoint;
+    if (!open || !b || b.length !== 4 || !ref[0]) return;
+    let live = true;
+    fetchMapboxRoads(b as [number, number, number, number], ref).then((r) => live && (roadLines = r), () => {});
+    // Flurstücke (Kataster) für Grenzen, Nummern und Straßenkanten; dieselben Daten wie die Straßenkanten-Erkennung
+    void ws.parcels.load(b as [number, number, number, number], ref).catch(() => {});
+    return () => (live = false);
+  });
+  const planTrees = $derived(ws.referencePoint[0] ? normalizeContextTrees(ws.contextTrees.entities, ws.referencePoint) : []);
+  const planParcels = $derived(ws.parcels.status === 'ready' ? ws.parcels.parcels.map((p) => ({ polygons: p.polygons, label: p.label, road: isTrafficParcel(p) })) : []);
+  const model = $derived(
+    sitePlanModel(ws.objects, { floors: new Map(ws.stats.buildings.map((b) => [b.buildingId, b.floors])), context: contextBuildings, roads: roadLines, trees: planTrees, parcels: planParcels })
+  );
   /** frame of the site plan on sheet 1 (px): 800 × 716 */
   const planSvg = $derived(model.empty ? '' : sitePlanSVG(model, { aspect: 800 / 716, title: t('Site plan') }));
   const planLayers = $derived(new Set(model.shapes.map((s) => s.layer)));
+  const planHasParts = $derived(model.shapes.some((s) => s.parts?.length));
+  const planHasStaffel = $derived(model.shapes.some((s) => s.parts?.some((p) => p.staffel)));
 
   // ---- Deckblatt (Nutzer 26.11.2026: „Blaupause“ in PLOTRA-Petrol) ---------------------------------------------------
   // Lageplan in weißen Linien auf Petrol, links Kicker, Titel, Untertitel, Ort und Datum, oben das Logo des Auftraggebers,
@@ -158,6 +176,22 @@
     author: ''
   });
   const coverText = (f: CoverField) => cover[f] ?? coverDefaults[f];
+  /** Kopfzeile aller Blätter = Titel und Untertitel des Deckblatts (Bericht 17.12.2026: „Leipziger Str. 1“ vorn, Flurstück im Kopf) */
+  const headTitle = $derived(coverText('title') || ws.project?.name || '');
+  const headSub = $derived(coverText('subtitle') || variantName(ws.evaluation?.name));
+  /**
+   * Text eines bearbeitbaren Deckblattfelds ohne Svelte-Textknoten: tippt man in ein leeres Feld, legt der Browser einen eigenen
+   * Textknoten an, und Svelte schrieb seinen daneben – „Stadt Dresden Stadt Dresden“ (Bericht 17.12.2026). Das Feld setzt seinen
+   * Text selbst, nur solange es nicht bearbeitet wird.
+   */
+  function coverField(node: HTMLElement, value: string) {
+    node.textContent = value;
+    return {
+      update(v: string) {
+        if (document.activeElement !== node && node.textContent !== v) node.textContent = v;
+      }
+    };
+  }
   function editCover(f: CoverField, e: Event) {
     const v = ((e.currentTarget as HTMLElement).textContent ?? '').replace(/\s+/g, ' ').trim();
     setCover({ [f]: v === coverDefaults[f] ? undefined : v });
@@ -179,7 +213,7 @@
       if (!g) return;
       g.drawImage(img, 0, 0, c.width, c.height);
       const d = g.getImageData(0, 0, c.width, c.height);
-      for (let i = 0; i < d.data.length; i += 4) if (d.data[i] > 235 && d.data[i + 1] > 235 && d.data[i + 2] > 235) d.data[i + 3] = 0;
+      logoAlpha(d.data, c.width, c.height);
       g.putImageData(d, 0, 0);
       URL.revokeObjectURL(url);
       setCover({ [which]: c.toDataURL('image/png') });
@@ -191,7 +225,7 @@
   const sbSum = $derived(ws.setbacks ? setbackSummary(ws.setbacks) : null);
   const sbHead = $derived(setbackHeadline(sbSum, ws.setbacksLoading));
   /** Planrahmen des Blatts (px): 860 × 700 */
-  const sbSvg = $derived(model.empty ? '' : sitePlanSVG(model, { aspect: 860 / 700, title: t('Setback areas'), setbacks: setbackPlanAreas(ws.setbacks) }));
+  const sbSvg = $derived(model.empty ? '' : sitePlanSVG(model, { aspect: 860 / 700, title: t('Setback areas'), setbacks: setbackPlanAreas(ws.setbacks), faintContext: true }));
   // Bericht offen, Prüfung fehlt (z. B. direkt aus Grundstück geöffnet): einmal anstoßen
   $effect(() => {
     if (open && !ws.setbacks && !ws.setbacksLoading && Q.numberOfBuildings > 0) untrack(() => void ws.refreshSetbacks());
@@ -217,8 +251,79 @@
     return fpBuilding.id === plan.buildingId && fl.includes(plan.floor) ? plan.floor : (fl.find((f) => f >= 1) ?? fl[0]);
   });
   const fp = $derived(fpBuilding ? extractFloor(fpBuilding, fpFloor) : null);
-  /** generierter Grundriss (Möbel, Wände, Räume) des Gebäudes, mit gespeicherten Bearbeitungen – sonst die Wohnungsteilung */
-  const fpDetailed = $derived(fpBuilding && fp?.units.length ? effectivePlans(fpBuilding).map((x) => ({ blockIndex: x.blockIndex, variant: x.variant })) : []);
+
+  /**
+   * Grundrisse im Bericht (Nutzer 17.12.2026): alle Geschosse aller Häuser mit Grundriss – UG, EG, Obergeschosse (gleiche hintereinander
+   * als „1.–4. OG“), Staffel. Wählbar, mit Darstellungstiefe und Farben; Einstellungen je Variante auf diesem Gerät.
+   */
+  type PlanItem = { blockIndex: number; variant: FpVariant };
+  type PlanEntry = { key: string; b: BuildingObject; floors: number[]; label: string; items: PlanItem[] };
+  const planEntries = $derived.by<PlanEntry[]>(() => {
+    if (!open) return [];
+    const many = detailed.length > 1;
+    const out: PlanEntry[] = [];
+    const pick = (xs: { blockIndex: number; variant: FpVariant }[]) => xs.map((x) => ({ blockIndex: x.blockIndex, variant: x.variant }));
+    for (const b of detailed) {
+      const name = (f: string) => (many ? `${objectLabel(b)} · ${f}` : f);
+      const fl = unitFloors(b);
+      try {
+        const u = ugPlansOf(b, ws.objects, 1);
+        if (u && u.variants.length && (!u.owner || u.owner.id === b.id)) out.push({ key: `${b.id}:ug`, b, floors: [-1], label: name(t('Basement')), items: pick(u.variants) });
+      } catch {
+        /* ohne UG */
+      }
+      let eg: PlanItem[] = [];
+      try {
+        const g = groundPlansOf(b, ws.objects, effectivePlans(b));
+        eg = g ? pick(g.variants) : fl.includes(0) ? pick(plansOnFloor(b, 0)) : [];
+      } catch {
+        eg = [];
+      }
+      if (eg.length || fl.includes(0)) out.push({ key: `${b.id}:0`, b, floors: [0], label: name(floorLabel(0)), items: eg });
+      const sig = (f: number) => plansOnFloor(b, f).map((x) => `${x.blockIndex}/${x.editKey}`).join(',');
+      for (const grp of groupFloors(fl.filter((f) => f >= 1), sig)) {
+        const items = pick(plansOnFloor(b, grp[0]!));
+        const staffel = items.some((x) => isStaffelBlock(x.blockIndex));
+        const lab = grp.length > 1 ? t('{a}.–{b}. floor', { a: grp[0]!, b: grp[grp.length - 1]! }) : floorLabel(grp[0]!);
+        out.push({ key: `${b.id}:${grp[0]}`, b, floors: grp, label: name(staffel ? `${lab} · ${t('Setback storey')}` : lab), items });
+      }
+    }
+    return out;
+  });
+  const planCfgKey = (id: string) => `reportPlans:${id}`;
+  let planCfg = $state<ReportPlanSettings>(planSettingsOf(null));
+  $effect(() => {
+    const id = ws.evaluationId;
+    planCfg = planSettingsOf(id ? storage.get<unknown>(planCfgKey(id), null) : null);
+  });
+  function setPlanCfg(patch: Partial<ReportPlanSettings>) {
+    planCfg = { ...planCfg, ...patch };
+    if (ws.evaluationId) storage.set(planCfgKey(ws.evaluationId), planCfg);
+  }
+  /** gewählte Grundrisse; ohne Wahl bei einem Plan je Blatt der im Schritt „Grundrisse“ gewählte, sonst alle */
+  const planChosen = $derived.by<PlanEntry[]>(() => {
+    const picked = planCfg.picks ? planEntries.filter((e) => planCfg.picks!.includes(e.key)) : [];
+    if (picked.length) return picked;
+    if (planCfg.perSheet > 1) return planEntries;
+    const cur = planEntries.find((e) => e.b.id === fpBuilding?.id && e.floors.includes(fpFloor)) ?? planEntries[0];
+    return cur ? [cur] : [];
+  });
+  /** Detaillierung und Farben eines Plans: gespeichert, sonst Vorgabe nach Geschoss */
+  const lookOf = (e: PlanEntry): PlanLook => planCfg.looks[e.key] ?? defaultLook(e.floors[0]!, planCfg.perSheet);
+  function setLook(e: PlanEntry, patch: Partial<PlanLook>) {
+    setPlanCfg({ looks: { ...planCfg.looks, [e.key]: { ...lookOf(e), ...patch } } });
+  }
+  function togglePlanPick(k: string) {
+    const cur = planChosen.map((e) => e.key);
+    const next = cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k];
+    // Reihenfolge wie in der Liste (UG, EG, OG …)
+    setPlanCfg({ picks: planEntries.map((e) => e.key).filter((x) => next.includes(x)) });
+  }
+  /** Blätter: je Blatt so viele Pläne wie eingestellt (das erste trägt den Schalter „Grundrisse“) */
+  const planKey = (i: number): SheetKey => (i === 0 ? 'plans' : `plans-${i}`);
+  const planPages = $derived(chunk(planChosen, planCfg.perSheet));
+  const planOf = (k: SheetKey) => planPages.find((_, i) => planKey(i) === k) ?? null;
+  const planUnitColor = (type: string) => unitTypeColor(type, order);
   /** Hintergrund des Deckblatts (wählbar) und Schriftfarbe dazu: auf hellem Grund dunkel */
   const coverBg = $derived(cover.bg ?? PAL.petrol100);
   const coverLight = $derived.by(() => {
@@ -228,6 +333,7 @@
     return 0.2126 * r + 0.7152 * g + 0.0722 * b > 150;
   });
   const coverInk = $derived(coverLight ? PAL.graphite100 : PAL.white);
+  let cvTextW = $state(0);
   const coverSvg = $derived(
     coverPlanSVG(model, {
       w: 1400,
@@ -236,33 +342,29 @@
       ink: coverInk,
       base: siteMap.map && siteMap.projectId === ws.projectId ? siteMap.map.base : null,
       referencePoint: ws.referencePoint,
-      context: contextBuildings
+      context: contextBuildings,
+      // freies Feld rechts vom Titelblock (gemessen; Titel und Untertitel sind frei bearbeitbar)
+      freeLeft: cvTextW ? 44 + cvTextW + 24 : undefined
     })
   );
-  const fpTypes = $derived.by(() => {
-    const m = new Map<string, { n: number; nia: number }>();
-    for (const u of fp?.units ?? []) {
-      const e = m.get(u.type) ?? { n: 0, nia: 0 };
-      e.n += 1;
-      e.nia += u.nia;
-      m.set(u.type, e);
-    }
-    return [...m].map(([type, e]) => ({ type, n: e.n, avg: e.nia / e.n, sum: e.nia })).sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type));
-  });
   const floorLabel = (f: number) => (f === 0 ? t('Ground floor') : t('{n}. floor', { n: f }));
 
   /**
    * Umwelt (Dok. 49, Paket U4): Fassadenwerte, Standortgefahren und Quellen eines Gebäudes mit geladenen Umweltdaten oder
    * eigenen Korrekturen – das im Schritt „Grundrisse“ gewählte, sonst das erste. Orientierend, ersetzt kein Gutachten.
    */
-  const ENV_ROWS_MAX = 20;
   const envBuildings = $derived(
     ws.objects.filter((o): o is BuildingObject => o.type === 'building' && o.detailing.type === 'detailed' && (!!environmentData.of(o as BuildingObject) || overrideCount(o as BuildingObject) > 0))
   );
   const envBuilding = $derived(envBuildings.find((b) => b.id === plan.buildingId) ?? envBuildings[0]);
   const envData = $derived(envBuilding ? environmentData.of(envBuilding) : null);
-  const envRows = $derived(envBuilding ? environmentReportRows(envBuilding, envData) : []);
   const envHints = $derived(hazardHints(envData?.hazards));
+  const envSum = $derived(envBuilding ? envSummary(envBuilding, envData) : { facades: 0, noise: {}, loudestDb: null, sun: {}, sunMin: null, sunMax: null });
+  const ENV_C = { building: PAL.white, line: PAL.graphite100, ink: PAL.graphite100 };
+  const envNoiseSvg = $derived(envBuilding ? envPlanSVG(envBuilding, envData, 'noise', ENV_C, t('Noise at the facade')) : null);
+  const envSunSvg = $derived(envBuilding ? envPlanSVG(envBuilding, envData, 'sun', ENV_C, t('Sunlight hours on 21 March')) : null);
+  const sunBandText = (c: SunBand) =>
+    c === 'none' ? t('under {h} h', { h: formatNumber(SUN_BAND_LIMITS[0], 1) }) : c === 'low' ? `${formatNumber(SUN_BAND_LIMITS[0], 1)}–${formatNumber(SUN_BAND_LIMITS[1], 0)} h` : c === 'medium' ? `${formatNumber(SUN_BAND_LIMITS[1], 0)}–${formatNumber(SUN_BAND_LIMITS[2], 0)} h` : t('{h} h and more', { h: formatNumber(SUN_BAND_LIMITS[2], 0) });
 
   /**
    * Fassade (Dok. 76 §12): Ansichten je Gebäude (ein Blatt je Gebäude, Gebäude mit Grundriss zuerst, höchstens FACADE_MAX) und ein
@@ -275,39 +377,6 @@
     return ov === 'MBO' ? null : (ov ?? detailedPlans.law?.land ?? null);
   });
   const facadeLaw = $derived(daylightLawOf(facadeLand));
-  /**
-   * Hochhaus (Dok. 77, Stufe 1): Gebäude, deren oberster Fußboden über 22 m liegt, mit Höhenstufe; das Blatt nennt die Anforderungen
-   * der Hochhausrichtlinie des Landes. Verfügbar nur, wenn es ein solches Gebäude gibt, dann aber vorausgewählt.
-   */
-  const highRiseLaw = $derived(highRiseLawOf(facadeLand));
-  const highRiseList = $derived.by<{ id: string; label: string; hr: HighRiseBuilding }[]>(() => {
-    if (!open) return [];
-    const out: { id: string; label: string; hr: HighRiseBuilding }[] = [];
-    for (const o of ws.objects) {
-      if (o.type !== 'building' || o.properties?.isVisible === false) continue;
-      const hr = highRiseBuilding(o as BuildingObject, highRiseLaw);
-      if (hr) out.push({ id: o.id, label: objectLabel(o as BuildingObject), hr });
-    }
-    return out.sort((a, c) => c.hr.level - a.hr.level);
-  });
-  /** Dok. 81 Phase B: Hochhausregeln aus den gewählten Grundrissen der Gebäude über der Grenze (null: noch kein Grundriss) */
-  const highRisePlan = $derived.by(() => {
-    if (!open || !highRiseList.length) return null;
-    const ids = new Set(highRiseList.map((x) => x.id));
-    // Höhenvergleich: nur das höchste Gebäude (dessen Regelgeschoss und Geschosszahl stehen auf dem Blatt)
-    const topId = highRiseList[0]!.id;
-    const all = ws.objects.filter((o) => o.type === 'building' && ids.has(o.id)).flatMap((o) => detailedPlans.selected(o as BuildingObject).map((s) => ({ id: o.id, v: s.variant })));
-    const sum = highRisePlanSummary(all.map((x) => x.v.hochhaus), all.filter((x) => x.id === topId).map((x) => x.v));
-    // Dok. 81 Phase E: Brüstung und nichtbrennbare Außenwand aus der gestalteten Fassade der Hochhäuser
-    const checks = facadeList.filter((fr) => ids.has(fr.building.id) && fr.withPlans).map((fr) => highRiseFacadeCheck(fr.rec, fr.design, highRiseLaw.cellParapet));
-    return sum ? withFacadeRows(sum, checks, highRiseLaw.cellParapet) : null;
-  });
-  const highRiseHead = $derived.by(() => {
-    const tier = strictestTier(highRiseList.map((x) => x.hr.tier));
-    if (!tier) return '';
-    const h = highRiseHeadline(tier, highRiseLaw);
-    return t(h.text, h.params);
-  });
   const facadeList = $derived.by<FacadeReportBuilding[]>(() => {
     if (!open) return [];
     const out: FacadeReportBuilding[] = [];
@@ -331,8 +400,8 @@
   // der Bericht ist für alle gleich und ändert sich nicht mit der Bedienung im Schritt. Die Planblätter ersetzen den
   // Standortsteckbrief (Mockup Dok. 59); der Steckbrief bleibt als abwählbare Seite erhalten und ist ohne Planblätter gewählt.
   type MapSheetKey = `map-${string}`;
-  type SuitKey = 'suitability' | 'suit-location' | 'suit-risks' | 'suit-annex' | 'suit-annex-market' | 'suit-annex-sources';
-  type SheetKey = 'cover' | 'site' | 'location' | MapSheetKey | SuitKey | 'areas' | 'setbacks' | 'view' | 'sun' | 'sun-maps' | 'plans' | 'facade' | `facade-${string}` | 'highrise' | 'env' | 'density' | 'bplan' | 'bplan-neighbours' | 'bplan-concerns';
+  type SuitKey = 'suitability' | 'suit-location' | 'suit-risks' | 'suit-annex';
+  type SheetKey = 'cover' | 'site' | 'location' | MapSheetKey | SuitKey | 'areas' | 'setbacks' | 'view' | 'sun' | 'sun-maps' | 'plans' | `plans-${number}` | 'facade' | `facade-${string}` | 'env' | 'density' | 'bplan' | 'solar';
   /** `parent`: Folgeblatt ohne eigenen Schalter (gewählt mit dem Blatt `parent`) */
   type SheetDef = { key: SheetKey; icon: string; title: string; available: boolean; map?: ReportSheet; parent?: SheetKey };
   const isMapKey = (k: SheetKey): k is MapSheetKey => k.startsWith('map-');
@@ -413,7 +482,7 @@
   // Blatt 3
   const suitHead3 = $derived(suit ? riskHeadline(suit, suitList, suitData?.market) : '');
   const suitRisks = $derived(suit ? riskRows(suit) : []);
-  const suitPlanning = $derived(suit ? planningSentence(suit) : '');
+  const suitPlanning = $derived(suit ? planningSentence(suit, { far: R.floorAreaRatio, units: Q.numberOfUnits || undefined }) : '');
   const suitRent = $derived(marketBars(suitData?.market, 'rent'));
   const suitVacancy = $derived(marketBars(suitData?.market, 'vacancy', false));
   /** Angebotsmiete (INKAR, Kreis) gegen den Bund – eine Zeile unter dem Mietvergleich */
@@ -470,9 +539,6 @@
   /** Kriterientabelle in zwei Spalten: Lage + Umwelt | Risiken + Planungsrecht */
   const suitCols = $derived(suit ? [suit.subAreas.filter((a) => a.id === 'location' || a.id === 'environment'), suit.subAreas.filter((a) => a.id === 'risks' || a.id === 'planning')] : []);
   const suitAnnexSources = $derived(annexSources(suitCrits.map((c) => c.source), suitData?.market?.sources ?? [], suitMapSources));
-  const suitMkGrid = $derived(suitData?.market ? marketGrid(suitData.market.figures) : []);
-  const suitMkDistrictRows = $derived(suitData?.market ? marketDistrict(suitData.market.figures) : []);
-  const suitMkArea = $derived(suitMkGrid.some((f) => f.compare.some((c) => c.level === 'district')) ? 'district' : 'region');
   const suitPct = (v: number) => `${formatNumber(v * 100, 0)}\u202F%`; // schmales Leerzeichen: in Geist Mono Variable wirkte das normale wie ein doppeltes
   const suitBar = (a: SuitabilitySubArea) => `${Math.max(0, Math.min(100, a.score ?? 0))}%`;
   const suitPts = (c: SuitabilityCriterion) => (c.points !== null && c.maxPoints !== null ? `${pointsText(c.points)} / ${pointsText(c.maxPoints)}` : '–');
@@ -488,9 +554,7 @@
       suitability: t('Suitability – overview'),
       'suit-location': t('Location and environment'),
       'suit-risks': t('Risks, planning law, market'),
-      'suit-annex': t('Suitability – annex'),
-      'suit-annex-market': t('Suitability – annex'),
-      'suit-annex-sources': t('Suitability – annex')
+      'suit-annex': t('Suitability – annex')
     }[k];
     return suit ? `${name} · ${profileLabel(suit.id)}` : name;
   }
@@ -500,9 +564,7 @@
       suitability: suitHead1,
       'suit-location': suitHead2,
       'suit-risks': suitHead3,
-      'suit-annex': t('All criteria with value, weight and points'),
-      'suit-annex-market': t('Site checklist, weights and market figures'),
-      'suit-annex-sources': t('Sources and licences')
+      'suit-annex': t('All criteria, checklist and sources')
     }[k];
   }
   // Dichte und Freiraum (Vorlage Städtebau, Dok. 61 §5.4): Kennwerte wie die Projektübersicht, Umfeld aus der Eignung (alle Profile)
@@ -532,7 +594,6 @@
   const bpHead = $derived(bplanHeadline(bplan.activeZone ? 'plan' : 'surroundings', bpRows, bplan.activeZone?.name));
   // Blätter „Nachbarschaft“ und „Belange“: Umgebung auch dann, wenn ein Baugebiet gilt
   const bpNeighbours = $derived(siteMap.projectId === ws.projectId && siteMap.map ? surroundingsOf(siteMap.map.base) : null);
-  const bpNbHead = $derived(neighbourHeadline(bpNeighbours?.levels ?? [], bpDesign.storeysMax, roman));
   const densBand = $derived(densityBand(dens.unitsPerHa));
   const densFit = $derived(fitsBaugebiet(dens.grz, dens.gfz));
   /** Umfeldwert fehlt: noch in Arbeit oder keine Daten */
@@ -543,6 +604,43 @@
     for (const b of BAUNVO_17) m.set(b[field], [...(m.get(b[field]) ?? []), b.id]);
     return [...m].map(([v, ids]) => ({ v, label: `${ids.join(' · ')} ${formatNumber(v, 1)}` }));
   }
+  // ---- Solar (Dok. 129 S3) ---------------------------------------------------------------------------------------------------
+  const solarSet = $derived(solarSettingsOf($solarSettingsStore, ws.evaluationId));
+  const solarFaces = $derived(open ? solarFor(ws.objects, solarSet, solarLand()).result.faces : []);
+  // Erträge und Verschattung wie im Reiter (geteilter Zustand; nur neue Ausrichtungen fragen PVGIS)
+  $effect(() => {
+    if (open && solarFaces.length) void solarState.ensureYields(ws.projectId, solarFaces, solarSet.racking);
+  });
+  $effect(() => {
+    if (!open || !solarFaces.length) return;
+    const objs = ws.objects;
+    const ctx = ws.showContext ? contextBuildings : null;
+    const [lon, la] = ws.referencePoint;
+    solarState.scheduleShade([objs, ctx, solarFaces.length], solarFaces, () => [
+      ...scenarioPrisms(objs),
+      ...(ctx ?? []).map((b) => ({ polygon: b.polygon, height: b.height, scenario: false }))
+    ], la, lon);
+  });
+  const solarCalc = $derived(open ? solarFor(ws.objects, solarSet, solarLand(), solarState.kwhOf(solarSet.racking, ws.referencePoint[1])) : null);
+  const solarEcon = $derived(solarCalc ? solarEconomics(solarCalc.result, { mode: solarUseOf(ws.objects, solarSet), costPerKwp: solarSet.costPerKwp, fmt: formatNumber }) : null);
+  const solarMonthly = $derived(solarCalc ? monthlyYield(solarCalc.result, solarState.yields, solarSet.racking) : null);
+  const solarShadeLoss = $derived.by(() => {
+    const sh = solarState.shade;
+    const r = solarCalc?.result;
+    if (!sh || !r?.kwp) return null;
+    return r.used.reduce((s, u) => s + u.kwp * BEAM_SHARE * (1 - (sh.get(u.face.id) ?? 1)), 0) / r.kwp;
+  });
+  const solarHead = $derived.by(() => {
+    const r = solarCalc?.result;
+    if (!r?.kwp) return '';
+    const mwh = r.kwhYear === null ? '' : t(', {n} MWh per year', { n: formatNumber(r.kwhYear / 1000, r.kwhYear < 100_000 ? 1 : 0) });
+    const pay = solarEcon?.payback ? t(', pays back in about {n} years', { n: formatNumber(solarEcon.payback, 0) }) : '';
+    return `${formatNumber(Math.round(r.kwp), 0)} kWp${mwh}${pay}`;
+  });
+  const solarLabel = (id: string) => {
+    const b = ws.objects.find((o) => o.id === id);
+    return b ? objectLabel(b as BuildingObject) : '';
+  };
   const SHEETS = $derived<SheetDef[]>([
     { key: 'cover', icon: 'file', title: t('Cover page'), available: true },
     { key: 'site', icon: 'potential', title: t('Site potential'), available: true },
@@ -553,8 +651,6 @@
     { key: 'suit-location', icon: 'chart', title: t('Location and environment'), available: !!suit, parent: 'suitability' },
     { key: 'suit-risks', icon: 'chart', title: t('Risks, planning law, market'), available: !!suit, parent: 'suitability' },
     { key: 'suit-annex', icon: 'table', title: t('Suitability – annex'), available: !!suit },
-    { key: 'suit-annex-market', icon: 'table', title: t('Annex: checklist, weights, market'), available: !!suit, parent: 'suit-annex' },
-    { key: 'suit-annex-sources', icon: 'table', title: t('Annex: sources and licences'), available: !!suit, parent: 'suit-annex' },
     { key: 'areas', icon: 'area', title: t('Areas and apartments'), available: Q.numberOfBuildings > 0 },
     { key: 'setbacks', icon: 'ruler', title: t('Setback areas'), available: Q.numberOfBuildings > 0 },
     { key: 'view', icon: 'cube', title: t('Visualisation'), available: true },
@@ -562,17 +658,17 @@
     { key: 'sun', icon: 'sun', title: t('Sun study'), available: Q.numberOfBuildings > 0 },
     // zwei Blätter (Nutzer 03.12.2026): Schattenstände groß auf Blatt 1, Sonnenstunden, VSC und Bewertung auf dem Folgeblatt
     { key: 'sun-maps', icon: 'sun', title: t('Sunlight hours and sky component'), available: Q.numberOfBuildings > 0, parent: 'sun' },
-    { key: 'plans', icon: 'step-plans', title: t('Floor plan'), available: !!fp },
+    // Solar (Dok. 129 S3): Leistung, Ertrag je Monat, Pflicht, Wirtschaftlichkeit und Förderung
+    { key: 'solar', icon: 'solar', title: t('Solar'), available: (solarCalc?.result.kwp ?? 0) > 0 },
+    { key: 'plans', icon: 'step-plans', title: t('Floor plans'), available: planEntries.length > 0 || !!fp },
+    ...planPages.slice(1).map((_, i): SheetDef => ({ key: planKey(i + 1), icon: 'step-plans', title: t('Floor plans'), available: true, parent: 'plans' })),
     // Fassade (Dok. 76 §12): ein Schalter für die Ansichten aller Gebäude und das Blatt „Fenster und Belichtung“
     ...facadeList.map((fr, i): SheetDef => ({ key: facadeKey(fr, i), icon: 'building', title: i ? `${t('Facade elevations')} · ${objectLabel(fr.building)}` : t('Facade elevations'), available: true, ...(i ? { parent: 'facade' as SheetKey } : {}) })),
     ...(facadeList.length ? [] : [{ key: 'facade', icon: 'building', title: t('Facade elevations'), available: false } as SheetDef]),
-    { key: 'highrise', icon: 'building', title: t('High-rise'), available: highRiseList.length > 0 },
     { key: 'env', icon: 'globe', title: t('Environment'), available: !!envBuilding },
     { key: 'density', icon: 'view-network', title: t('Density and open space'), available: A.siteArea !== undefined },
     // Entscheidungsvorlage, Blatt 1 (Dok. 75 §4.4): Festsetzungen bzw. Rahmen der Umgebung gegen den Entwurf
-    { key: 'bplan', icon: 'ruler', title: t('Project and deviations'), available: bpRows.length > 0 },
-    { key: 'bplan-neighbours', icon: 'building', title: t('Neighbourhood'), available: bpRows.length > 0, parent: 'bplan' },
-    { key: 'bplan-concerns', icon: 'chart', title: t('Public concerns'), available: bpRows.length > 0, parent: 'bplan' }
+    { key: 'bplan', icon: 'ruler', title: t('Project and deviations'), available: bpRows.length > 0 }
   ]);
   const siteMapReady = $derived(!!siteMap.map && siteMap.projectId === ws.projectId);
 
@@ -610,7 +706,7 @@
     const r = mapPlans[key];
     if (!m || !r) return '';
     const no = pageNo(key);
-    return buildViewSheet(m, s.view, { project: ws.project?.name ?? '', variant: variantName(ws.evaluation?.name), number: String(no).padStart(2, '0'), page: `${no} / ${pages.length}`, date: today }, s, r);
+    return buildViewSheet(m, s.view, { project: headTitle, variant: headSub, number: String(no).padStart(2, '0'), page: `${no} / ${pages.length}`, date: today }, s, r);
   }
   /** nächstes Ziel zu Fuß entlang des Wegenetzes je Kategorie aus dem Analyseplan (Steckbrief), falls berechnet –
    *  Name und Entfernung stammen dann vom selben Ziel (nicht der Name des luftliniennächsten Ziels) */
@@ -643,11 +739,14 @@
   );
   const bpCnHead = $derived(concernHeadline(bpConcerns));
   /** Zeile „Ziel“ / „Entfernung“: Netzroute, sonst Luftlinie der Standortanalyse */
-  function nearestRow(tp: { category: PoiCategory; nearest?: { name?: string; distance: number } }): { name?: string; value: string } {
+  /** `minutes`: Gehzeit entlang des Wegenetzes, sonst aus der Luftlinie geschätzt (für den Minutenbalken) */
+  function nearestRow(tp: { category: PoiCategory; nearest?: { name?: string; distance: number } }): { name?: string; value: string; minutes: number | null } {
     const w = walkByCategory.get(tp.category);
-    if (w) return { name: w.poi?.name, value: `${Math.max(1, Math.round(w.route.minutes))} min · ${formatDistance(w.route.length, formatNumber)}` };
-    return { name: tp.nearest?.name, value: tp.nearest ? formatDistance(tp.nearest.distance, formatNumber) : '–' };
+    if (w) return { name: w.poi?.name, value: `${Math.max(1, Math.round(w.route.minutes))} min · ${formatDistance(w.route.length, formatNumber)}`, minutes: w.route.minutes };
+    return { name: tp.nearest?.name, value: tp.nearest ? formatDistance(tp.nearest.distance, formatNumber) : '–', minutes: tp.nearest ? tp.nearest.distance / ((SPEED_KMH.walk * 1000) / 60) : null };
   }
+  /** Skala des Minutenbalkens im Standortsteckbrief (Marken bei 5, 10, 15 min) */
+  const LOC_MIN_MAX = 20;
   const nearestStopWalk = $derived.by(() => {
     const s = siteMapReady ? siteMap.map?.structure.facts.nearestStop : undefined;
     return s ? { ...s, min: Math.max(1, Math.round(s.net / ((SPEED_KMH.walk * 1000) / 60))) } : null;
@@ -675,8 +774,6 @@
   /** Vorgabe der Vorlage für einen Schalter */
   function templateDefault(k: SheetKey): boolean {
     if (isMapKey(k)) return templateMapReport(tpl).some((s) => mapEntryKey(s) === k);
-    // Hochhaus: nur verfügbar, wenn ein Gebäude über der Grenze liegt – dann gehört das Blatt in jeden Bericht
-    if (k === 'highrise') return true;
     return templateIncludes(tpl, k);
   }
   /** Auswahl weicht von der Vorlage ab (nur verfügbare Schalter zählen) */
@@ -712,7 +809,6 @@
       const local = saved?.suitability;
       return !suitCanEdit && local !== undefined ? local : suitability.inReport;
     }
-    if (k === 'highrise' && typeof saved?.highrise !== 'boolean') return true;
     // Deckblatt: in jedem Bericht vorne, bis es abgewählt wird
     if (k === 'cover' && typeof saved?.cover !== 'boolean') return true;
     return chosenWithTemplate(saved, k, tpl);
@@ -766,6 +862,108 @@
     if (open) capture();
   });
 
+  // ---- Visualisierungen (Nutzer 17.12.2026): die Renderings der Variante statt der 3D-Ansicht; die Aufnahme bleibt Rückfall -----
+  let renderList = $state.raw<Render[]>([]);
+  $effect(() => {
+    if (!open) return;
+    const id = ws.evaluationId;
+    if (!id || ws.shareToken) {
+      renderList = [];
+      return;
+    }
+    let live = true;
+    renderApi
+      .list(id)
+      .then((r) => live && (renderList = r))
+      .catch(() => live && (renderList = []));
+    return () => {
+      live = false;
+    };
+  });
+  /** bis zu drei Außenansichten, neueste zuerst; von einer Serie (Tageszeiten) nur das neueste Bild, Innenansichten nur als Auffüllung */
+  const viewRenders = $derived.by(() => {
+    const sorted = [...renderList].filter((r) => r.imageUrl && !r.uploaded).sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
+    const seen = new Set<string>();
+    const pick = (list: Render[]) =>
+      list.filter((r) => {
+        if (!r.series) return true;
+        if (seen.has(r.series)) return false;
+        seen.add(r.series);
+        return true;
+      });
+    const outside = pick(sorted.filter((r) => !r.interior));
+    const inside = pick(sorted.filter((r) => r.interior));
+    return [...outside, ...inside].slice(0, 3);
+  });
+
+  // Auswahl der Bilder (Bericht 17.12.2026): bis zu drei aus Renderings, aktueller 3D-Ansicht und einfachem Modell (weiß, von Südosten);
+  // je Variante auf diesem Gerät. Ohne Wahl: die neuesten Renderings, sonst die 3D-Ansicht.
+  type ViewItem = { key: string; label: string; src: string; thumb: string };
+  const viewPickKey = (id: string) => `reportViewPicks:${id}`;
+  let viewPicks = $state<string[] | null>(null);
+  $effect(() => {
+    const id = ws.evaluationId;
+    viewPicks = id ? storage.get<string[] | null>(viewPickKey(id), null) : null;
+  });
+  let modelShot = $state('');
+  const viewOptions = $derived<ViewItem[]>([
+    ...[...renderList]
+      .filter((r) => r.imageUrl)
+      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0))
+      .map((r, i) => ({ key: r._id, label: r.interior ? t('Interior view') : t('Rendering {n}', { n: i + 1 }), src: r.imageUrl, thumb: r.thumbnailUrl ?? r.imageUrl })),
+    ...(shot ? [{ key: '3d', label: t('3D view'), src: shot, thumb: shot }] : []),
+    { key: 'model', label: t('Simple model'), src: modelShot, thumb: modelShot }
+  ]);
+  const viewItems = $derived.by<ViewItem[]>(() => {
+    const byKey = new Map(viewOptions.map((o) => [o.key, o]));
+    const picked = (viewPicks ?? []).map((k) => byKey.get(k)).filter((o): o is ViewItem => !!o);
+    if (picked.length) return picked.slice(0, 3);
+    const auto = viewRenders.map((r) => byKey.get(r._id)).filter((o): o is ViewItem => !!o);
+    return auto.length ? auto : byKey.get('3d') ? [byKey.get('3d')!] : [];
+  });
+  function toggleViewPick(k: string) {
+    const cur = viewItems.map((x) => x.key);
+    const next = cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k].slice(-3);
+    viewPicks = next;
+    if (ws.evaluationId) storage.set(viewPickKey(ws.evaluationId), next);
+  }
+  // Ausschnitt je Bild auf der Berichtsseite (Nutzer 18.12.2026), je Variante auf diesem Gerät
+  const viewCropKey = (id: string) => `reportViewCrops:${id}`;
+  let viewCrops = $state<Record<string, Crop>>({});
+  $effect(() => {
+    const id = ws.evaluationId;
+    viewCrops = id ? storage.get<Record<string, Crop>>(viewCropKey(id), {}) : {};
+  });
+  function setViewCrop(k: string, c: Crop) {
+    viewCrops = { ...viewCrops, [k]: c };
+    if (ws.evaluationId) storage.set(viewCropKey(ws.evaluationId), viewCrops);
+  }
+  // Besonnung: ein Ausschnitt, an einem Bild gewählt, gilt für alle Bilder der Studie (Nutzer 18.12.2026)
+  const sunCropKey = (id: string) => `reportSunCrop:${id}`;
+  let sunCrop = $state<Crop>(FULL_CROP);
+  $effect(() => {
+    const id = ws.evaluationId;
+    sunCrop = id ? storage.get<Crop>(sunCropKey(id), FULL_CROP) : FULL_CROP;
+  });
+  function setSunCrop(c: Crop) {
+    sunCrop = c;
+    if (ws.evaluationId) storage.set(sunCropKey(ws.evaluationId), c);
+  }
+  /** einfaches Modell: weiße Baukörper auf heller Karte (wie die Projektübersicht), erst wenn gewählt */
+  $effect(() => {
+    if (!open || modelShot || !(viewPicks ?? []).includes('model')) return;
+    untrack(() => {
+      try {
+        modelShot = ws.view?.captureIso(2560, 1360) ?? '';
+      } catch {
+        modelShot = '';
+      }
+    });
+  });
+  $effect(() => {
+    if (!open) untrack(() => (modelShot = ''));
+  });
+
   // ---- Besonnungsstudie: beim Öffnen aus der aktuellen Ansicht, neu bei geänderten Einstellungen -----------------
   const studySettings = persisted<StudySettings>('sunStudySettings', DEFAULT_STUDY);
   let study = $state.raw<SunStudy | null>(null);
@@ -806,7 +1004,8 @@
       .map((z) => transformPoints(footprintPolygon(z.footprint), z.transformation));
     try {
       if (cut !== null) view.setSectionCut!(null);
-      const res = await createSunStudy(view, {
+      // immer in der Standard-Kartenansicht (Nutzer 17.12.2026), gleich welche Modellart oder Grundkarte gerade gewählt ist
+      const res = await view.withStandardMap(() => createSunStudy(view, {
         prisms,
         sites,
         area: visibleArea(view.renderer.domElement),
@@ -815,7 +1014,7 @@
         settings: $studySettings,
         onProgress: (p) => run === studyRun && (studyProgress = p),
         cancelled: () => run !== studyRun || !open
-      });
+      }));
       if (run !== studyRun) return;
       if (res) study = res;
       else if (open) studyFailed = true;
@@ -889,7 +1088,7 @@
     document.body.appendChild(root);
     document.documentElement.classList.add('hk-printing');
     const title = document.title;
-    document.title = `${ws.project?.name ?? 'PLOTRA'} – ${tpl.name()} – ${variantName(ws.evaluation?.name)}`.trim();
+    document.title = `${headTitle || 'PLOTRA'} – ${coverText('kicker') || tpl.name()} – ${headSub}`.trim();
     let done = false;
     const cleanup = () => {
       if (done) return;
@@ -926,13 +1125,14 @@
       [
         ['site', t('Site boundary')],
         ['zone', t('Building zone')],
-        ['building', t('Buildings · floors')],
+        ['building', planHasParts ? t('House sections · floors · height') : t('Buildings · floors')],
+        ['staffel', t('S = setback storey')],
         ['parking', t('Parking')],
         ['road', report.norm === 'din' ? t('Traffic') : t('Roads')],
         ['park', report.norm === 'din' ? t('Green') : t('Parks')],
         ['context', t('Surroundings')]
       ] as const
-    ).filter(([k]) => planLayers.has(k))
+    ).filter(([k]) => (k === 'staffel' ? planHasStaffel : planLayers.has(k)))
   );
 </script>
 
@@ -943,8 +1143,8 @@
     <span class="p-no">{String(pageNo(key)).padStart(2, '0')}</span>
     <h2>{title}</h2>
     <span class="p-proj">
-      <strong>{ws.project?.name ?? ''}</strong>
-      <span>{variantName(ws.evaluation?.name)}</span>
+      <strong>{headTitle}</strong>
+      <span>{headSub}</span>
     </span>
   </header>
 {/snippet}
@@ -965,8 +1165,8 @@
       <p class="s-aussage" data-testid="report-suitability-headline">{suitHeadline(key)}</p>
     </div>
     <span class="p-proj">
-      <strong>{ws.project?.name ?? ''}</strong>
-      <span>{variantName(ws.evaluation?.name)}</span>
+      <strong>{headTitle}</strong>
+      <span>{headSub}</span>
     </span>
   </header>
 {/snippet}
@@ -978,8 +1178,8 @@
       <p class="s-aussage" data-testid="report-statement-headline">{headline}</p>
     </div>
     <span class="p-proj">
-      <strong>{ws.project?.name ?? ''}</strong>
-      <span>{variantName(ws.evaluation?.name)}</span>
+      <strong>{headTitle}</strong>
+      <span>{headSub}</span>
     </span>
   </header>
 {/snippet}
@@ -1025,6 +1225,47 @@
     <span class="p-date">{today}</span>
     <span class="p-page">{pageNo(key)} / {pages.length}</span>
   </footer>
+{/snippet}
+{#snippet planLegendRow(legend: { label: string; fill: string }[], column = false)}
+  <ul class="pl-legend" class:column>
+    {#each legend as l (l.label)}<li><i style:background={l.fill}></i>{t(l.label)}</li>{/each}
+    <li><i class="core"></i>{t('Stairs and lift')}</li>
+  </ul>
+{/snippet}
+{#snippet planControls()}
+  <!-- Einstellungen der Grundrissblätter, nur am Bildschirm: Layout für alle, Detaillierung und Farben je Grundriss -->
+  <div class="pl-ctl no-print" data-testid="report-plan-settings">
+    <div class="pl-row">
+      <span class="pl-l">{t('Per sheet')}</span>
+      <SegmentedControl
+        label={t('Floor plans per sheet')}
+        value={String(planCfg.perSheet)}
+        onchange={(v) => setPlanCfg({ perSheet: Number(v) as PlansPerSheet })}
+        options={PER_SHEET.map((n) => ({ value: String(n), label: String(n) }))}
+      />
+    </div>
+    <ul class="pl-list" aria-label={t('Floor plans')}>
+      {#each planEntries as e (e.key)}
+        {@const on = planChosen.some((x) => x.key === e.key)}
+        {@const lk = lookOf(e)}
+        <li class:on>
+          <label class="pl-pick"><input type="checkbox" checked={on} onchange={() => togglePlanPick(e.key)} />{e.label}</label>
+          {#if on}
+            <select aria-label={t('Detail')} value={lk.detail} onchange={(ev) => setLook(e, { detail: (ev.currentTarget as HTMLSelectElement).value as PlanDetail })}>
+              <option value="schematic">{t('Schematic')}</option>
+              <option value="detailed">{t('Detailed')}</option>
+              <option value="furnished">{t('Furnished')}</option>
+            </select>
+            <select aria-label={t('Colours')} value={lk.colors} onchange={(ev) => setLook(e, { colors: (ev.currentTarget as HTMLSelectElement).value as PlanColors })}>
+              <option value="none">{t('No colours')}</option>
+              <option value="units">{t('Apartment size')}</option>
+              <option value="rooms">{t('Room type')}</option>
+            </select>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+  </div>
 {/snippet}
 {#snippet figure(icon: string, label: string, value: string, unit?: string)}
   <div class="fig">
@@ -1093,7 +1334,7 @@
                     {#if cover[which]}
                       <img src={cover[which]} alt={coverText(field) || ph} />
                     {:else}
-                      <div class="cv-edit cv-{field}-t" contenteditable="plaintext-only" role="textbox" tabindex="0" aria-label={ph} data-ph={ph} onblur={(e) => editCover(field, e)}>{coverText(field)}</div>
+                      <div class="cv-edit cv-{field}-t" contenteditable="plaintext-only" role="textbox" tabindex="0" aria-label={ph} data-ph={ph} onblur={(e) => editCover(field, e)} use:coverField={coverText(field)}></div>
                     {/if}
                     <span class="cv-tools no-print">
                       <label class="cv-btn"><Icon name="upload" size={14} /><span>{t('Logo')}</span><input type="file" accept="image/png,image/svg+xml,image/jpeg,image/webp" onchange={(e) => loadLogo(which, e)} /></label>
@@ -1102,12 +1343,21 @@
                   </div>
                 {/snippet}
                 {@render logo('clientLogo', 'client', t('Client'))}
-                <div class="cv-text">
-                  <div class="cv-edit cv-kicker" contenteditable="plaintext-only" role="textbox" tabindex="0" aria-label={t('Kicker')} data-ph={t('Kicker')} onblur={(e) => editCover('kicker', e)}>{coverText('kicker')}</div>
-                  <div class="cv-edit cv-title" contenteditable="plaintext-only" role="textbox" tabindex="0" aria-label={t('Title')} data-ph={t('Title')} onblur={(e) => editCover('title', e)}>{coverText('title')}</div>
-                  <div class="cv-edit cv-sub" contenteditable="plaintext-only" role="textbox" tabindex="0" aria-label={t('Subtitle')} data-ph={t('Subtitle')} onblur={(e) => editCover('subtitle', e)}>{coverText('subtitle')}</div>
-                  <div class="cv-edit cv-sub" contenteditable="plaintext-only" role="textbox" tabindex="0" aria-label={t('Place')} data-ph={t('Place')} onblur={(e) => editCover('place', e)}>{coverText('place')}</div>
-                  <div class="cv-edit cv-date" contenteditable="plaintext-only" role="textbox" tabindex="0" aria-label={t('Date')} data-ph={t('Date')} onblur={(e) => editCover('date', e)}>{coverText('date')}</div>
+                <!-- Schein in Hintergrundfarbe nur um die Buchstaben (Nutzer 18.12.2026): weichgezeichnete Kopie des Titelblocks unter
+                     der Schrift; Weichzeichnen per Filter bleibt farbgleich mit dem Grund (gestapelte Textschatten dunkelten nach) -->
+                <div class="cv-text cv-halo" aria-hidden="true">
+                  <div class="cv-kicker">{coverText('kicker')}</div>
+                  <div class="cv-title">{coverText('title')}</div>
+                  <div class="cv-sub">{coverText('subtitle')}</div>
+                  <div class="cv-sub">{coverText('place')}</div>
+                  <div class="cv-date">{coverText('date')}</div>
+                </div>
+                <div class="cv-text" bind:clientWidth={cvTextW}>
+                  <div class="cv-edit cv-kicker" contenteditable="plaintext-only" role="textbox" tabindex="0" aria-label={t('Kicker')} data-ph={t('Kicker')} onblur={(e) => editCover('kicker', e)} use:coverField={coverText('kicker')}></div>
+                  <div class="cv-edit cv-title" contenteditable="plaintext-only" role="textbox" tabindex="0" aria-label={t('Title')} data-ph={t('Title')} onblur={(e) => editCover('title', e)} use:coverField={coverText('title')}></div>
+                  <div class="cv-edit cv-sub" contenteditable="plaintext-only" role="textbox" tabindex="0" aria-label={t('Subtitle')} data-ph={t('Subtitle')} onblur={(e) => editCover('subtitle', e)} use:coverField={coverText('subtitle')}></div>
+                  <div class="cv-edit cv-sub" contenteditable="plaintext-only" role="textbox" tabindex="0" aria-label={t('Place')} data-ph={t('Place')} onblur={(e) => editCover('place', e)} use:coverField={coverText('place')}></div>
+                  <div class="cv-edit cv-date" contenteditable="plaintext-only" role="textbox" tabindex="0" aria-label={t('Date')} data-ph={t('Date')} onblur={(e) => editCover('date', e)} use:coverField={coverText('date')}></div>
                 </div>
                 {@render logo('authorLogo', 'author', t('Author'))}
                 <span class="cv-brand">PLOTRA</span>
@@ -1122,7 +1372,7 @@
             {:else}
             <!-- Blätter sind Papier: auch im dunklen Modus hell, ebenso im Druck (data-theme wandert mit der Kopie) -->
             <article class="page" data-theme="light" aria-label={pg.title}>
-              {#if isSuit(pg.key)}{@render suitHead(pg.key)}{:else if pg.key === 'density'}{@render statementHead(pg.key, t('Density and open space'), densHead)}{:else if pg.key === 'bplan'}{@render statementHead(pg.key, t('Decision paper'), bpHead)}{:else if pg.key === 'bplan-neighbours'}{@render statementHead(pg.key, t('Decision paper · neighbourhood'), bpNbHead)}{:else if pg.key === 'bplan-concerns'}{@render statementHead(pg.key, t('Decision paper · public concerns'), bpCnHead)}{:else if pg.key === 'setbacks'}{@render statementHead(pg.key, t('Setback areas'), sbHead)}{:else if pg.key === 'highrise'}{@render statementHead(pg.key, t('High-rise'), highRiseHead)}{:else if pg.key === 'sun'}{@render statementHead(pg.key, t('Sun study'), studyHeadline(study?.rating ?? null, study?.figures ?? null))}{:else if pg.key === 'sun-maps'}{@render pageHead(pg.key, `${t('Sun study')} · ${t('Sunlight hours and sky component')}`)}{:else if facadeOf(pg.key)}{@render pageHead(pg.key, `${t('Facade elevations')} · ${objectLabel(facadeOf(pg.key)!.building)}`)}{:else}{@render pageHead(pg.key, pg.title)}{/if}
+              {#if isSuit(pg.key)}{@render suitHead(pg.key)}{:else if pg.key === 'density'}{@render statementHead(pg.key, t('Density and open space'), densHead)}{:else if pg.key === 'bplan'}{@render statementHead(pg.key, t('Decision paper'), bpHead)}{:else if pg.key === 'setbacks'}{@render statementHead(pg.key, t('Setback areas'), sbHead)}{:else if pg.key === 'sun'}{@render statementHead(pg.key, t('Sun study'), studyHeadline(study?.rating ?? null, study?.figures ?? null))}{:else if pg.key === 'solar'}{@render statementHead(pg.key, t('Solar'), solarHead)}{:else if pg.key === 'sun-maps'}{@render pageHead(pg.key, `${t('Sun study')} · ${t('Sunlight hours and sky component')}`)}{:else if facadeOf(pg.key)}{@render pageHead(pg.key, `${t('Facade elevations')} · ${objectLabel(facadeOf(pg.key)!.building)}`)}{:else if planOf(pg.key)?.length === 1}{@render pageHead(pg.key, `${t('Floor plan')} · ${planOf(pg.key)![0]!.label}`)}{:else if pg.key === 'plans'}{@render pageHead(pg.key, t('Floor plans'))}{:else}{@render pageHead(pg.key, pg.title)}{/if}
 
               {#if pg.key === 'site'}
                 <div class="p-body site">
@@ -1136,8 +1386,10 @@
                           <svg width="26" height="16" viewBox="0 0 26 16" aria-hidden="true">
                             {#if k === 'site'}<rect x="1.5" y="1.5" width="23" height="13" fill="none" stroke={PLAN_COLORS.site} stroke-width="2" stroke-dasharray="8 3 2 3" />
                             {:else if k === 'zone'}<rect x="1.5" y="1.5" width="23" height="13" fill={PLAN_COLORS.zone} fill-opacity="0.07" stroke={PLAN_COLORS.zone} stroke-width="1.4" stroke-dasharray="4 3" />
-                            {:else if k === 'building'}<rect x="1" y="1" width="24" height="14" fill={PLAN_COLORS.building} stroke={PLAN_COLORS.buildingLine} stroke-width="1.4" /><text x="13" y="12" font-size="10" font-weight="600" fill={PAL.white} text-anchor="middle" font-family="Geist Variable, Geist, sans-serif">IV</text>
+                            {:else if k === 'building'}<rect x="1" y="1" width="24" height="14" fill={PLAN_COLORS.building} stroke={PLAN_COLORS.buildingLine} stroke-width="1.4" /><text x="13" y="11.5" font-size="9" font-weight="600" fill={PLAN_COLORS.ink} text-anchor="middle" font-family="Geist Variable, Geist, sans-serif">IV</text>
+                            {:else if k === 'staffel'}<rect x="1" y="1" width="24" height="14" fill={PLAN_COLORS.building} stroke={PLAN_COLORS.buildingLine} stroke-width="1.4" /><rect x="5" y="4" width="16" height="8" fill="none" stroke={PLAN_COLORS.buildingLine} stroke-width="0.8" stroke-dasharray="2 1.5" />
                             {:else if k === 'parking'}<rect x="1" y="1" width="24" height="14" fill={PLAN_COLORS.parking} stroke={PLAN_COLORS.parkingLine} stroke-width="1" />
+                            {:else if k === 'context'}<rect x="1" y="1" width="24" height="14" fill={PLAN_COLORS.context} stroke={PLAN_COLORS.contextLine} stroke-width="1" />
                             {:else}<rect x="0" y="0" width="26" height="16" fill={PLAN_COLORS[k]} />{/if}
                           </svg>{l}
                         </li>
@@ -1160,6 +1412,7 @@
                       <section class="blk">
                         <h3>{t('Use of the plot')}</h3>
                         <SegmentBar segments={report.site.segments} label={t('Use of the plot')} height={26} />
+                        {#if A.undergroundParkingArea}<p class="hint small">{t('Underground garage {a} m²: the area above stays open space (measured above ground) and counts towards GRZ II (§ 19 (4) BauNVO).', { a: n0(A.undergroundParkingArea) })}</p>{/if}
                       </section>
                     {/if}
                     <section class="blk figs">
@@ -1204,19 +1457,7 @@
                           {#if houses.more}<p class="hint small">{t('+ {n} smaller buildings', { n: houses.more })}</p>{/if}
                         </section>
                       {/if}
-                      <section class="blk">
-                        <h3><Icon name="chart" size={18} />{t('Key ratios')}</h3>
-                        <table class="tbl">
-                          <tbody>
-                            {#each ratioRows as [icon, label, value, unit] (label)}
-                              <tr>
-                                <td><span class="ty"><Icon name={icon} size={18} />{label}</span></td>
-                                <td class="r strong">{value}{#if unit}<small>{unit}</small>{/if}</td>
-                              </tr>
-                            {/each}
-                          </tbody>
-                        </table>
-                      </section>
+                      <!-- Kennwerte gestrichen (Bericht 17.12.2026): GFZ/GRZ auf dem Grundstücksblatt, die übrigen in den Kacheln oben -->
                     </div>
                     <div class="col">
                       <section class="blk">
@@ -1264,55 +1505,102 @@
                 </div>
               {:else if pg.key === 'view'}
                 <div class="p-body view">
-                  <div class="shot">
-                    {#if shot}<img src={shot} alt={t('View of the 3D model')} />{:else}<p class="hint">{t('The view of the 3D model could not be captured.')}</p>{/if}
-                  </div>
-                  <div class="strip">
-                    {#if A.siteArea !== undefined}{@render figure('zone-site', t('Site area'), n0(A.siteArea), 'm²')}{/if}
-                    {@render figure('area', T.gfa, n0(A.grossFloorArea), 'm²')}
-                    {#if R.floorAreaRatio !== undefined}{@render figure('floors', T.far, formatNumber(R.floorAreaRatio, 2))}{/if}
-                    {#if R.siteCoverageRatio !== undefined}{@render figure('potential', T.scr, formatNumber(R.siteCoverageRatio, 2))}{/if}
-                    {@render figure('units', t('Apartments'), n0(Q.numberOfUnits))}
-                    {@render figure('car', t('Parking spots'), n0(Q.numberOfParkingSpots))}
-                  </div>
-                </div>
-              {:else if pg.key === 'plans' && fpBuilding && fp}
-                <div class="p-body plans">
-                  <div class="fp-frame">
-                    {#if fpDetailed.length}
-                      <DetailedPlanFigure building={fpBuilding} items={fpDetailed} ring={fp.outline[0]} {order} title={`${objectLabel(fpBuilding)}, ${floorLabel(fpFloor)}`} />
-                    {:else}
-                      <FloorPlanFigure building={fpBuilding} floor={fpFloor} {order} title={`${objectLabel(fpBuilding)}, ${floorLabel(fpFloor)}`} />
-                    {/if}
-                  </div>
-                  <div class="side">
-                    <div class="hero">
-                      <span class="hero-l"><Icon name="building" size={20} />{objectLabel(fpBuilding)}</span>
-                      <span class="hero-v sm">{floorLabel(fpFloor)}</span>
+                  {#if viewItems.length}
+                    <div class="renders n{viewItems.length}">
+                      {#each viewItems as v, i (v.key)}
+                        <figure class="shot r{i}">{#if v.src}<CropImage class="shot-crop" src={v.src} alt={v.label} crop={viewCrops[v.key] ?? FULL_CROP} onchange={(c) => setViewCrop(v.key, c)} />{:else}<p class="hint">{t('Drawing the plan…')}</p>{/if}</figure>
+                      {/each}
                     </div>
-                    <section class="blk">
-                      <h3>{t('Apartments on this floor')}</h3>
-                      <table class="tbl">
-                        <thead>
-                          <tr><th>{t('Type')}</th><th class="r">{t('Number')}</th><th class="r">{t('avg. m²')}</th><th class="r">{t('Total m²')}</th></tr>
-                        </thead>
-                        <tbody>
-                          {#each fpTypes as r (r.type)}
-                            <tr>
-                              <td><span class="ty"><span class="u-sw" style:background={unitTypeColor(r.type, order)} aria-hidden="true"></span>{t(r.type)}</span></td>
-                              <td class="r">{r.n}</td>
-                              <td class="r">{formatNumber(r.avg, 1)}</td>
-                              <td class="r">{n0(r.sum)}</td>
-                            </tr>
-                          {/each}
-                        </tbody>
-                        <tfoot>
-                          <tr><td>{t('Total')}</td><td class="r">{fp.units.length}</td><td class="r"></td><td class="r">{n0(fp.units.reduce((s, u) => s + u.nia, 0))}</td></tr>
-                        </tfoot>
-                      </table>
-                    </section>
+                  {:else}
+                    <div class="shot"><p class="hint">{t('The view of the 3D model could not be captured.')}</p></div>
+                  {/if}
+                  <!-- Bildauswahl nur am Bildschirm (no-print), höchstens drei -->
+                  <div class="vp no-print" role="group" aria-label={t('Choose images (up to three)')}>
+                    <span class="vp-l">{t('Choose images (up to three)')}</span>
+                    {#each viewOptions as o (o.key)}
+                      {@const on = viewItems.some((x) => x.key === o.key)}
+                      <button type="button" class="vp-o" class:on aria-pressed={on} title={o.label} onclick={() => toggleViewPick(o.key)}>
+                        {#if o.thumb}<img src={o.thumb} alt="" />{:else}<Icon name="cube" size={18} />{/if}
+                        <span>{o.label}</span>
+                      </button>
+                    {/each}
                   </div>
                 </div>
+              {:else if planOf(pg.key)}
+                {@const list = planOf(pg.key)!}
+                {@const legend = sheetLegend(list.map((e) => ({ items: e.items, colors: lookOf(e).colors })), planUnitColor, order)}
+                {#if list.length > 1}
+                  <!-- mehrere Grundrisse je Blatt (Layout), jeder in seiner Detaillierung und seinen Farben -->
+                  <div class="p-body plans-schema" data-testid="report-plans-grid">
+                    <div class="ps-grid" style:--cols={sheetCols(list.length)}>
+                      {#each list as e (e.key)}
+                        {@const lk = lookOf(e)}
+                        <figure class="ps-cell">
+                          <div class="ps-fig">
+                            {#if e.items.length}
+                              <DetailedPlanFigure building={e.b} items={e.items} {order} title={e.label} colors={lk.colors} furniture={lk.detail === 'furnished'} labels={labelsOf(lk)} schematic={lk.detail === 'schematic'} compact />
+                            {:else if e.floors[0]! >= 0}
+                              <FloorPlanFigure building={e.b} floor={e.floors[0]!} {order} rooms={lk.detail !== 'schematic'} title={e.label} />
+                            {/if}
+                          </div>
+                          <figcaption>{e.label}</figcaption>
+                        </figure>
+                      {/each}
+                    </div>
+                    {@render planLegendRow(legend)}
+                    {#if pg.key === 'plans'}{@render planControls()}{/if}
+                  </div>
+                {:else}
+                  {@const e = list[0]!}
+                  {@const lk = lookOf(e)}
+                  {@const units = unitSummary(e.items, order)}
+                  <div class="p-body plans">
+                    <div class="fp-frame">
+                      {#if e.items.length}
+                        <DetailedPlanFigure building={e.b} items={e.items} {order} title={`${objectLabel(e.b)}, ${e.label}`} colors={lk.colors} furniture={lk.detail === 'furnished'} labels={labelsOf(lk)} schematic={lk.detail === 'schematic'} compact={lk.detail === 'schematic'} />
+                      {:else if e.floors[0]! >= 0}
+                        <FloorPlanFigure building={e.b} floor={e.floors[0]!} {order} rooms={lk.detail !== 'schematic'} title={`${objectLabel(e.b)}, ${e.label}`} />
+                      {/if}
+                    </div>
+                    <div class="side">
+                      <div class="hero">
+                        <span class="hero-l"><Icon name="building" size={20} />{objectLabel(e.b)}</span>
+                        <span class="hero-v sm">{e.label.split(' · ').slice(-1)[0]}</span>
+                        {#if e.floors.length > 1}<span class="hero-l">{t('{n} storeys with this plan', { n: e.floors.length })}</span>{/if}
+                      </div>
+                      {#if units.length}
+                        <section class="blk">
+                          <h3>{e.floors.length > 1 ? t('Apartments per storey') : t('Apartments on this floor')}</h3>
+                          <table class="tbl">
+                            <thead>
+                              <tr><th>{t('Type')}</th><th class="r">{t('Number')}</th><th class="r">{t('avg. m²')}</th><th class="r">{t('Total m²')}</th></tr>
+                            </thead>
+                            <tbody>
+                              {#each units as r (r.type)}
+                                <tr>
+                                  <td><span class="ty">{#if lk.colors === 'units'}<span class="u-sw" style:background={planUnitColor(r.type)} aria-hidden="true"></span>{/if}{t(r.type)}</span></td>
+                                  <td class="r">{r.n}</td>
+                                  <td class="r">{formatNumber(r.sum / r.n, 1)}</td>
+                                  <td class="r">{n0(r.sum)}</td>
+                                </tr>
+                              {/each}
+                            </tbody>
+                            <tfoot>
+                              <tr><td>{t('Total')}</td><td class="r">{units.reduce((x, r) => x + r.n, 0)}</td><td class="r"></td><td class="r">{n0(units.reduce((x, r) => x + r.sum, 0))}</td></tr>
+                            </tfoot>
+                          </table>
+                        </section>
+                      {/if}
+                      {#if lk.colors === 'rooms' && legend.length}
+                        <section class="blk">
+                          <h3>{t('Room types')}</h3>
+                          {@render planLegendRow(legend, true)}
+                        </section>
+                      {/if}
+                      {#if pg.key === 'plans'}{@render planControls()}{/if}
+                    </div>
+                  </div>
+                {/if}
               {:else if pg.key === 'location' && site}
                 <div class="p-body loc loc-compact" data-testid="report-location">
                   <!-- Kennzahlen auf einen Blick; die Pläne der Ansichten folgen als eigene Blätter -->
@@ -1331,7 +1619,7 @@
                       <div class="loc-tbls">
                         {#each [POI_GROUPS.slice(0, 2), POI_GROUPS.slice(2)] as half, hi (hi)}
                           <table class="tbl loc-tbl">
-                            <thead><tr><th>{t('Destination')}</th><th class="r">{t('Distance')}</th><th class="r">{t('500 m / 1 km')}</th></tr></thead>
+                            <thead><tr><th>{t('Destination')}</th><th class="r">{t('Distance')}</th><th class="mb-h">{t('5 · 10 · 15 min')}</th></tr></thead>
                             <tbody>
                               {#each half as g (g)}
                                 <tr class="grp-row"><td colspan="3"><i style:background={MAP_GROUP_COLOR[g]}></i>{groupLabel(g)}</td></tr>
@@ -1340,7 +1628,9 @@
                                   <tr>
                                     <td>{categoryLabel(tp.category)}{#if row.name}<span class="nm">{row.name}</span>{/if}</td>
                                     <td class="r">{row.value}</td>
-                                    <td class="r">{tp.within500} / {tp.within1000}</td>
+                                    <td class="mb">
+                                      {#if row.minutes !== null}<span class="mbar" class:far={row.minutes > 15} style:--w="{Math.min(1, row.minutes / LOC_MIN_MAX) * 100}%" style:--c={MAP_GROUP_COLOR[g]}></span>{/if}
+                                    </td>
                                   </tr>
                                 {/each}
                               {/each}
@@ -1357,7 +1647,8 @@
                     <section class="blk">
                       <h3>{t('Land value')}</h3>
                       {#if site.landValues?.current}
-                        <p class="hint small">{[site.landValues.current.use, site.landValues.current.development, site.landValues.current.wgfz ? `WGFZ ${site.landValues.current.wgfz}` : '', t('Reference date {date}', { date: site.landValues.current.stand })].filter(Boolean).join(' · ')}</p>
+                        <p class="hint small">{[site.landValues.current.use, site.landValues.current.development, site.landValues.current.wgfz ? `WGFZ ${site.landValues.current.wgfz}` : '', site.landValues.current.stand ? t('Reference date {date}', { date: site.landValues.current.stand }) : ''].filter(Boolean).join(' · ')}</p>
+                        {#if site.landValues.manual}<p class="hint small">{[t('Own entry'), site.landValues.manual.source].filter(Boolean).join(': ')}</p>{/if}
                         {#if siteSpark}
                           <svg viewBox="0 0 {siteSpark.W} {siteSpark.H}" width="100%" height={siteSpark.H} role="img" aria-label={t('Land value history')}>
                             <path d={siteSpark.path} fill="none" stroke="var(--v-500)" stroke-width="2" />
@@ -1495,7 +1786,7 @@
                   <section class="s3-risks">
                     <h3>{subAreaLabel('risks')}</h3>
                     <ul class="s3-list">
-                      {#each suitRisks as r (r.c.id)}
+                      {#each suitRisks.filter((r) => r.status !== 'ok') as r (r.c.id)}
                         <li class="s3-row {r.status}" class:excl={r.exclusion && r.status === 'found'}>
                           <span class="s3-name">{criterionLabel(r.c.id)}</span>
                           <span class="s3-st">{riskStatusLabel(r.status, !!r.c.exclusion)}</span>
@@ -1503,6 +1794,13 @@
                         </li>
                       {/each}
                     </ul>
+                    <!-- ohne Befund in einer Zeile statt je einer Zeile „kein Treffer“ (Bericht 17.12.2026: weniger Text) -->
+                    {#if suitRisks.some((r) => r.status === 'ok')}
+                      <p class="s3-clear">
+                        <strong>{riskStatusLabel('ok')}</strong>
+                        {suitRisks.filter((r) => r.status === 'ok').map((r) => criterionLabel(r.c.id)).join(' · ')}
+                      </p>
+                    {/if}
                     <p class="s3-check">
                       <strong>{t('Site checklist')}</strong>
                       {t('{n} checked, {m} open', { n: suitCounts.checked, m: suitCounts.open })}{#if suitCounts.problem} · <span class="s3-problem">{t('{n} with a problem', { n: suitCounts.problem })}</span>{/if}
@@ -1541,107 +1839,48 @@
                   </section>
                 </div>
               {:else if pg.key === 'suit-annex' && suit}
-                <!-- Anhang 1: vollständige Kriterientabelle -->
-                <div class="p-body sa" data-testid="report-suitability-annex">
-                  {#each suitCols as col, ci (ci)}
-                    <table class="tbl sa-tbl">
-                      <thead><tr><th>{t('Criterion')}</th><th class="r">{t('Weight')}</th><th class="r">{t('Value')}</th><th class="r">{t('Points')}</th></tr></thead>
-                      <tbody>
+                <!-- Anhang auf einem Blatt (Bericht 17.12.2026): Kriterien als Punktebalken je Teilbereich, darunter Prüfliste,
+                     Ausschlussgründe und Quellen. Markt und Gewichte stehen schon auf den Eignungsblättern und im Steckbrief. -->
+                <div class="p-body sa1" data-testid="report-suitability-annex">
+                  <div class="sa1-crit">
+                    {#each suitCols as col, ci (ci)}
+                      <div class="sa1-col">
                         {#each col as a (a.id)}
-                          <tr class="grp-row"><td colspan="4">{subAreaLabel(a.id)}<span class="sa-w">{t('weight {n}', { n: a.weight })} · {t('Data {pct}', { pct: suitPct(a.dataBasis) })}</span></td></tr>
-                          {#each a.criteria as c (c.id)}
-                            <tr class:none={c.score === null}>
-                              <td>{criterionLabel(c.id)}</td>
-                              <td class="r">{c.weight}</td>
-                              <td class="r v" class:excl={c.exclusion?.kind === 'found' && !c.exclusion.checked}>{criterionValue(c)}</td>
-                              <td class="r">{suitPts(c)}</td>
-                            </tr>
-                          {/each}
+                          <section class="sa1-grp">
+                            <h3>{subAreaLabel(a.id)}<span class="aside">{a.score === null ? '–' : formatNumber(a.score, 0)}<small> / 100</small> · {t('weight {n}', { n: a.weight })}</span></h3>
+                            <ul>
+                              {#each a.criteria as c (c.id)}
+                                <li class:none={c.score === null} class:excl={c.exclusion?.kind === 'found' && !c.exclusion.checked}>
+                                  <span class="sa1-n">{criterionLabel(c.id)}</span>
+                                  <span class="sa1-v">{criterionValue(c)}</span>
+                                  <span class="sa1-b" title={suitPts(c)}><i style:width={c.points !== null && c.maxPoints ? `${Math.max(0, Math.min(1, c.points / c.maxPoints)) * 100}%` : '0%'}></i></span>
+                                </li>
+                              {/each}
+                            </ul>
+                          </section>
                         {/each}
-                      </tbody>
-                    </table>
-                  {/each}
-                </div>
-              {:else if pg.key === 'suit-annex-market' && suit && suitData}
-                <!-- Anhang 2: Prüfliste, Gewichte und Prüfvermerke, Markt-Kennzahlen -->
-                <div class="p-body sa">
-                  <section class="sa-col">
-                    <h3>{t('Site checklist')}<span class="aside">{t('{n} checked, {m} open', { n: suitCounts.checked, m: suitCounts.open })}</span></h3>
-                    <table class="tbl sa-tbl">
-                      <tbody>
-                        {#each suitList as i (i.id)}
-                          <tr>
-                            <td>{checklistLabel(i.id)}{#if i.note}<small class="sa-note">{i.note}</small>{/if}</td>
-                            <td class="r st" class:excl={i.status === 'problem'}>{checklistStatusLabel(i.status)}</td>
-                          </tr>
-                        {/each}
-                      </tbody>
-                    </table>
-                    <h3 class="sa-h">{t('Weights')}{#if suit.customWeights}<span class="s-pill">{t('adjusted weighting')}</span>{/if}</h3>
-                    <table class="tbl sa-tbl">
-                      <tbody>
-                        {#each suit.subAreas as a (a.id)}
-                          <tr><td>{subAreaLabel(a.id)}</td><td class="r">{a.weight}{#if a.weight !== a.defaultWeight}<small class="sa-note">{t('standard {n}', { n: a.defaultWeight })}</small>{/if}</td></tr>
-                        {/each}
-                      </tbody>
-                    </table>
-                    {#if suitFound.length}
-                      <h3 class="sa-h">{t('Exclusion reasons')}</h3>
-                      <ul class="sa-list">
-                        {#each suitFound as c (c.id)}<li class:excl={!c.exclusion?.checked}><strong>{criterionLabel(c.id)}</strong> · {exclusionText(c)} – {suitChecked(c)}</li>{/each}
+                      </div>
+                    {/each}
+                  </div>
+                  <div class="sa1-foot">
+                    <section>
+                      <h3>{t('Site checklist')}<span class="aside">{t('{n} checked, {m} open', { n: suitCounts.checked, m: suitCounts.open })}</span></h3>
+                      <ul class="sa1-chips">
+                        {#each suitList as i (i.id)}<li class={i.status}>{checklistLabel(i.id)}</li>{/each}
                       </ul>
-                    {/if}
-                  </section>
-                  <section class="sa-col">
-                    <h3>{t('Market')}<span class="aside">{t('figures without score')}</span></h3>
-                    {#if suitMkGrid.length}
-                      <table class="tbl sa-tbl">
-                        <thead><tr><th></th><th class="r">{t('Plot')}</th><th class="r">1 km</th><th class="r">{suitMkArea === 'district' ? (suitData.market?.area?.cityDistrict ? t('City') : t('County')) : '10 km'}</th><th class="r">{t('Germany')}</th></tr></thead>
-                        <tbody>
-                          {#each suitMkGrid as f (f.id)}
-                            <tr class:none={!!f.missing}>
-                              <td>{marketLabel(f.id)}<small class="sa-unit">{marketUnit(f)}</small></td>
-                              {#if f.missing}
-                                <td class="r miss" colspan="4">{marketValue(f)}</td>
-                              {:else}
-                                <td class="r">{marketPlain(f, f.value)}</td>
-                                <td class="r">{f.id === 'land_value' ? '' : marketPlain(f, f.km)}</td>
-                                <td class="r">{f.id === 'land_value' ? '' : marketPlain(f, marketCompare(f, suitMkArea))}</td>
-                                <td class="r">{f.id === 'land_value' ? '' : marketPlain(f, marketCompare(f, 'germany'))}</td>
-                              {/if}
-                            </tr>
-                          {/each}
-                        </tbody>
-                      </table>
-                    {/if}
-                    {#if suitMkDistrictRows.length}
-                      <h3 class="sa-h">{suitData.market?.area?.district ? t('County {name} (INKAR)', { name: suitData.market.area.district.name }) : t('County (INKAR)')}</h3>
-                      <table class="tbl sa-tbl">
-                        <thead><tr><th></th><th class="r">{suitData.market?.area?.cityDistrict ? t('City') : t('County')}</th><th class="r">{t('Germany')}</th><th class="r">{t('Year')}</th></tr></thead>
-                        <tbody>
-                          {#each suitMkDistrictRows as f (f.id)}
-                            <tr class:none={!!f.missing}>
-                              <td>{marketLabel(f.id)}<small class="sa-unit">{marketUnit(f)}</small></td>
-                              {#if f.missing}
-                                <td class="r miss" colspan="3">{marketValue(f)}</td>
-                              {:else}
-                                <td class="r">{marketPlain(f, f.value)}</td>
-                                <td class="r">{marketPlain(f, marketCompare(f, 'germany'))}</td>
-                                <td class="r">{marketVintage(f)}</td>
-                              {/if}
-                            </tr>
-                          {/each}
-                        </tbody>
-                      </table>
-                    {/if}
-                  </section>
-                </div>
-              {:else if pg.key === 'suit-annex-sources' && suit}
-                <!-- Anhang 3: alle Quellen mit Stand, Urhebervermerk und Lizenz -->
-                <div class="p-body sa">
-                  <ol class="sa-src">
-                    {#each suitAnnexSources as s (s.name)}<li><strong>{s.name}</strong>{#if s.detail}<span>{s.detail}</span>{/if}</li>{/each}
-                  </ol>
+                      {#if suitFound.length}
+                        <p class="sa1-excl">
+                          {#each suitFound as c, k (c.id)}{k ? ' · ' : ''}<strong>{criterionLabel(c.id)}</strong> {exclusionText(c)} – {suitChecked(c)}{/each}
+                        </p>
+                      {/if}
+                    </section>
+                    <section>
+                      <h3>{t('Sources and licences')}</h3>
+                      <ol class="sa1-src">
+                        {#each suitAnnexSources as s (s.name)}<li><strong>{s.name}</strong>{#if s.detail} {s.detail.replace(/\s*·?\s*https?:\/\/\S+/g, '')}{/if}</li>{/each}
+                      </ol>
+                    </section>
+                  </div>
                 </div>
               {:else if pg.key === 'setbacks'}
                 <!-- Abstandsflächen: Lageplan mit den Flächen und Verstößen, kurze Tabelle mit Regel und Zahlen -->
@@ -1694,9 +1933,7 @@
                   <section class="dn-figs">
                     {@render densFig(t('Units per hectare'), dens.unitsPerHa === null ? null : formatNumber(dens.unitsPerHa, 0), t('units/ha'), dens.ha === null ? t('needs a site boundary') : t('{n} units on {ha} ha', { n: formatNumber(dens.units, 0), ha: formatNumber(dens.ha, 2) }))}
                     {@render densFig(t('Residents per hectare'), dens.residentsPerHa === null ? null : formatNumber(dens.residentsPerHa, 0), t('res./ha'), t('estimated, ≈ {n} residents', { n: formatNumber(dens.residents, 0) }))}
-                    {@render densFig(T.far, dens.gfz === null ? null : formatNumber(dens.gfz, 2), '', t('gross floor area / site area'))}
-                    {@render densFig(T.scr, dens.grz === null ? null : formatNumber(dens.grz, 2), '', t('built-up area / site area'))}
-                    {@render densFig(t('Open space'), dens.openShare === null ? null : pct(dens.openShare), '%', t('unbuilt share of the plot, without traffic and parking'))}
+                    {@render densFig(t('Open space'), dens.openShare === null ? null : pct(dens.openShare), '%', A.undergroundParkingArea ? t('unbuilt share above ground; underground garage {a} m² below counts towards GRZ II', { a: n0(A.undergroundParkingArea) }) : t('unbuilt share of the plot, without traffic and parking'))}
                     {@render densFig(t('Green share within 500 m'), dens.greenShare === null ? null : pct(dens.greenShare), '%', dens.greenShare === null ? densMissing : t('surroundings, from the suitability'))}
                     {@render densFig(t('Public transport'), dens.transitPerHour === null ? null : formatNumber(dens.transitPerHour, 0), t('dep./h'), dens.transitPerHour === null ? densMissing : t('departures in the 10-minute area, 7–9 am'))}
                     {@render densFig(t('Noise'), dens.noiseLden === null ? null : `${dens.noiseBelow ? '< ' : ''}${formatNumber(dens.noiseLden, 0)}`, 'dB', dens.noiseLden === null ? densMissing : t('Lden on the loud side'))}
@@ -1721,38 +1958,61 @@
                   </section>
                 </div>
               {:else if pg.key === 'bplan'}
-                <div class="p-body"><BplanReportBody rows={bpRows} around={bpAround} /></div>
-              {:else if pg.key === 'bplan-neighbours'}
-                <div class="p-body"><BplanReportExtra kind="neighbours" around={bpNeighbours} designStoreys={bpDesign.storeysMax} designHeight={bpDesign.heightMax} setbackLine={sbHead} /></div>
-              {:else if pg.key === 'bplan-concerns'}
-                <div class="p-body"><BplanReportExtra kind="concerns" list={bpConcerns} /></div>
+                <!-- Entscheidungsvorlage auf einem Blatt (Bericht 17.12.2026): links Abweichungen und Geschosse der Umgebung, rechts
+                     Grundlage und Belange; Entwurf/Umgebung/Abstandsflächen als Kennzahl entfallen (stehen in Tabelle und eigenem Blatt) -->
+                <div class="p-body dec" data-testid="report-decision">
+                  <div class="dec-main">
+                    <BplanReportBody rows={bpRows} around={bpAround} part="main" />
+                    <section class="dec-nb">
+                      <BplanReportExtra kind="neighbours" around={bpNeighbours} designStoreys={bpDesign.storeysMax} designHeight={bpDesign.heightMax} compact />
+                    </section>
+                  </div>
+                  <div class="dec-side">
+                    <BplanReportBody rows={bpRows} around={bpAround} part="side" />
+                    <section class="dec-cn">
+                      <h3>{t('Public concerns')}<span class="aside">{bpCnHead}</span></h3>
+                      <BplanReportExtra kind="concerns" list={bpConcerns} compact />
+                    </section>
+                    <p class="dec-ref">{t('PLOTRA shows deviations, not whether they are permissible. Building regulations of the state (setback areas, parking, fire safety) apply unchanged.')} {t('Storey counts from OpenStreetMap. Guide values for a closer look, not limits.')}</p>
+                  </div>
+                </div>
               {:else if facadeOf(pg.key)}
                 <FacadeElevationBody fr={facadeOf(pg.key)!} format={$format} idPrefix={pg.key} law={facadeLaw} />
               {:else if pg.key === 'sun' || pg.key === 'sun-maps'}
-                <SunStudyBody part={pg.key === 'sun' ? 'shadows' : 'maps'} {study} progress={studyProgress} failed={studyFailed} settings={$studySettings} onsettings={(s) => studySettings.set(s)} onrerun={() => void makeStudy()} />
-              {:else if pg.key === 'highrise'}
-                <HighRiseBody list={highRiseList} law={highRiseLaw} plan={highRisePlan} />
+                <SunStudyBody part={pg.key === 'sun' ? 'shadows' : 'maps'} {study} crop={sunCrop} oncrop={setSunCrop} progress={studyProgress} failed={studyFailed} settings={$studySettings} onsettings={(s) => studySettings.set(s)} onrerun={() => void makeStudy()} />
+              {:else if pg.key === 'solar' && solarCalc}
+                <SolarReportBody result={solarCalc.result} law={solarCalc.law} econ={solarEcon} monthly={solarMonthly} approx={solarState.approx} shadeLoss={solarShadeLoss} labelOf={solarLabel} land={solarLand()} />
               {:else if pg.key === 'env' && envBuilding}
+                <!-- Umwelt (Nutzer 17.12.2026: zu kompliziert): zwei Pläne mit Farbsaum statt Tabelle, Kennzahlen, Gefahren knapp -->
                 <div class="p-body env" data-testid="report-environment">
-                  <section class="env-main">
-                    <h3><Icon name="building" size={18} />{objectLabel(envBuilding)}<span class="aside">{t('Noise and sunlight per facade')}</span></h3>
-                    <table class="tbl env-tbl">
-                      <thead>
-                        <tr><th>{t('Section')}</th><th>{t('Facade')}</th><th>{t('Noise')}</th><th>{t('Sun')}</th></tr>
-                      </thead>
-                      <tbody>
-                        {#each envRows.slice(0, ENV_ROWS_MAX) as r (`${r.blockIndex}-${r.side}`)}
-                          <tr>
-                            <td>{r.blockIndex + 1}</td>
-                            <td>{r.label}</td>
-                            <td><span class="ev">{#if r.noiseColor}<i style:background={r.noiseColor}></i>{/if}{r.noise}<small class="eo">{originLabel(r.noiseOrigin, 'noise')}</small></span></td>
-                            <td><span class="ev">{#if r.sunColor}<i style:background={r.sunColor}></i>{/if}{r.sun}<small class="eo">{originLabel(r.sunOrigin, 'sun')}</small></span></td>
-                          </tr>
-                        {/each}
-                      </tbody>
-                    </table>
-                  </section>
+                  <div class="env-figs">
+                    {#each [{ mode: 'noise' as const, svg: envNoiseSvg, title: t('Noise at the facade') }, { mode: 'sun' as const, svg: envSunSvg, title: t('Sunlight hours on 21 March') }] as f (f.mode)}
+                      <figure class="env-fig">
+                        <figcaption>{f.title}</figcaption>
+                        <div class="env-svg">
+                          {#if f.svg}{@html f.svg}{:else}<p class="env-none">{t('No values for this building.')}</p>{/if}
+                        </div>
+                        <ul class="env-leg">
+                          {#if f.mode === 'noise'}
+                            {#each NOISE_CLASSES as c (c)}<li class:off={!envSum.noise[c]}><i style:background={NOISE_COLORS[c]}></i>{noiseClassLabel(c)} <small>{NOISE_CLASS_RANGE[c]}</small></li>{/each}
+                          {:else}
+                            {#each SUN_BANDS as c (c)}<li class:off={!envSum.sun[c]}><i style:background={SUN_COLORS[c]}></i>{sunBandText(c)}</li>{/each}
+                          {/if}
+                        </ul>
+                      </figure>
+                    {/each}
+                  </div>
                   <div class="side">
+                    <div class="hero">
+                      <span class="hero-l"><Icon name="building" size={20} />{objectLabel(envBuilding)}</span>
+                      <span class="hero-v sm">{t('{n} facades', { n: envSum.facades })}</span>
+                    </div>
+                    <dl class="env-kv">
+                      {#if envSum.loudestDb !== null}<div><dt>{t('Loudest facade')}</dt><dd>{formatNumber(envSum.loudestDb, 0)} dB(A)</dd></div>{/if}
+                      <div><dt>{t('Quiet facades')}</dt><dd>{envSum.noise.quiet ?? 0} / {envSum.facades}</dd></div>
+                      {#if envSum.sunMin !== null}<div><dt>{t('Sun on 21 March')}</dt><dd>{formatNumber(envSum.sunMin, 1)}–{formatNumber(envSum.sunMax ?? 0, 1)} h</dd></div>{/if}
+                      <div><dt>{t('Facades under 1.5 h')}</dt><dd>{envSum.sun.none ?? 0} / {envSum.facades}</dd></div>
+                    </dl>
                     <section class="blk">
                       <h3>{t('Site hazards')}</h3>
                       <ul class="env-list">
@@ -1761,16 +2021,8 @@
                         {#if !envData}<li class="st unchecked">{t('Not checked: environmental data not loaded.')}</li>{/if}
                       </ul>
                     </section>
-                    {#if envData}
-                      <section class="blk">
-                        <h3>{t('Sources')}</h3>
-                        <ul class="env-list src">
-                          {#each envData.sources as s (s.id)}
-                            <li class:bad={!s.ok}>{s.attribution || s.name_de}{!s.ok ? ` – ${t('not available')}` : ''}</li>
-                          {/each}
-                          {#if !envData.sources.length}<li class="st unchecked">{t('No map service answered for this site.')}</li>{/if}
-                        </ul>
-                      </section>
+                    {#if envData?.sources.length}
+                      <p class="env-src">{t('Sources')}: {envData.sources.filter((x) => x.ok).map((x) => x.attribution || x.name_de).join(' · ')}</p>
                     {/if}
                   </div>
                 </div>
@@ -1976,7 +2228,10 @@
     width: 100%;
     height: 100%;
   }
-  /* Farbfläche in Hintergrundfarbe hinter den Texten (Nutzer 27.11.2026): der Lageplan läuft nicht durch die Schrift */
+  /*
+   * Hintergrundfarbe nur hinter den Buchstaben, mit weichen Rändern (Nutzer 18.12.2026: keine Farbfläche hinter dem Text): siehe
+   * .cv-halo – eine Kopie des Blocks in Grundfarbe, breit konturiert und weichgezeichnet, deckt den Lageplan unter der Schrift ab
+   */
   .cv-text {
     position: absolute;
     left: 44px;
@@ -1986,7 +2241,16 @@
     flex-direction: column;
     gap: 12px;
     padding: 24px;
-    background: var(--cv-bg, var(--petrol-100));
+  }
+  .cv-halo {
+    color: var(--cv-bg, var(--petrol-100));
+    -webkit-text-stroke: 22px var(--cv-bg, var(--petrol-100));
+    filter: blur(9px);
+    pointer-events: none;
+    user-select: none;
+  }
+  .cv-halo > div {
+    min-height: 1em;
   }
   .cv-edit {
     outline: none;
@@ -2052,15 +2316,20 @@
     object-position: left bottom;
     filter: brightness(0) invert(1);
   }
+  .cv-author img {
+    max-width: 220px;
+    max-height: 64px;
+  }
   .cv-client-t {
     font-size: var(--p-schrift-20);
     font-weight: var(--p-gewicht-betont);
     line-height: var(--p-zeile-eng);
     max-width: 360px;
   }
+  /* Verfasser kleiner (Nutzer 18.12.2026): nicht größer als der Untertitel */
   .cv-author-t {
     font-family: var(--font-family-display);
-    font-size: var(--p-schrift-48);
+    font-size: var(--p-schrift-24);
     font-weight: var(--p-gewicht-betont);
     line-height: 1;
     letter-spacing: -0.02em;
@@ -2446,6 +2715,197 @@
     object-fit: cover;
     display: block;
   }
+  .shot :global(.shot-crop) {
+    width: 100%;
+    height: 100%;
+  }
+  /* Grundrisse: Schema-Blatt, Legende, Einstellungen (Nutzer 17.12.2026) */
+  .p-body.plans-schema {
+    flex-direction: column;
+    gap: 16px;
+  }
+  .ps-grid {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+    grid-auto-rows: minmax(0, 1fr);
+    gap: 20px 32px;
+  }
+  .ps-cell {
+    margin: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .ps-fig {
+    flex: 1;
+    min-height: 0;
+  }
+  .ps-cell figcaption {
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
+    text-align: center;
+  }
+  .pl-legend {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 20px;
+    font-size: var(--p-schrift-12);
+    color: var(--ui-text-2);
+  }
+  .pl-legend.column {
+    flex-direction: column;
+  }
+  .pl-legend li {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .pl-legend i {
+    width: 14px;
+    height: 10px;
+    border-radius: 2px;
+    border: 1px solid var(--ui-line-strong);
+  }
+  .pl-legend i.core {
+    background: repeating-linear-gradient(45deg, var(--ui-line-strong) 0 1px, transparent 1px 4px);
+  }
+  .pl-ctl {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: auto;
+    padding: 10px 12px;
+    border: 1px dashed var(--ui-line-strong);
+    border-radius: 8px;
+    font-size: var(--p-schrift-12);
+  }
+  .plans-schema .pl-ctl {
+    margin-top: 0;
+  }
+  .pl-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .pl-l {
+    width: 64px;
+    color: var(--ui-text-2);
+  }
+  .pl-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 220px;
+    overflow: auto;
+  }
+  .pl-list li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--ui-text-2);
+  }
+  .pl-list li.on {
+    color: var(--ui-text);
+  }
+  .pl-pick {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .pl-list select {
+    font: inherit;
+    font-size: var(--p-schrift-11);
+    padding: 2px 4px;
+    border: 1px solid var(--ui-line-strong);
+    border-radius: 8px;
+    background: var(--ui-surface, #fff);
+    color: inherit;
+  }
+  /* Bildauswahl am Visualisierungsblatt (nur Bildschirm) */
+  .vp {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border: 1px dashed var(--ui-line-strong);
+    border-radius: 8px;
+    flex-shrink: 0;
+  }
+  .vp-l {
+    font-size: var(--p-schrift-12);
+    color: var(--ui-text-2);
+    margin-right: 4px;
+  }
+  .vp-o {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    width: 84px;
+    padding: 3px;
+    border: 2px solid transparent;
+    border-radius: 8px;
+    background: none;
+    cursor: pointer;
+    font: inherit;
+    font-size: 10px;
+    color: var(--ui-text-2);
+  }
+  .vp-o img,
+  .vp-o :global(svg) {
+    width: 76px;
+    height: 44px;
+    object-fit: cover;
+    border-radius: 4px;
+    background: var(--ui-sunken);
+  }
+  .vp-o span {
+    max-width: 76px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .vp-o.on {
+    border-color: var(--tinte);
+    color: var(--tinte);
+  }
+  /* Renderings: eins groß; zwei nebeneinander; drei = eins groß links, zwei rechts übereinander */
+  .renders {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    gap: 12px;
+  }
+  .renders .shot {
+    margin: 0;
+    min-height: 0;
+  }
+  .renders.n2 {
+    grid-template-columns: 1fr 1fr;
+  }
+  .renders.n3 {
+    grid-template-columns: 2fr 1fr;
+    grid-template-rows: 1fr 1fr;
+  }
+  .renders.n3 .r0 {
+    grid-row: 1 / 3;
+  }
   .strip {
     display: flex;
     gap: 0;
@@ -2511,6 +2971,29 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--ui-text-2);
+  }
+  /* Minutenbalken (Bericht 17.12.2026: Zahl der Ziele im Umkreis ersetzt) – Marken bei 5, 10 und 15 min auf 20 min */
+  .loc-tbl .mb,
+  .loc-tbl .mb-h {
+    width: 112px;
+    vertical-align: middle !important;
+  }
+  .loc-tbl .mb-h {
+    font-weight: var(--p-gewicht-normal, 400);
+    font-size: var(--p-schrift-11);
+    color: var(--ui-text-3);
+  }
+  .mbar {
+    display: block;
+    position: relative;
+    height: 8px;
+    border-radius: var(--r-balken);
+    background:
+      linear-gradient(to right, transparent calc(25% - 0.5px), var(--ui-surface, #fff) calc(25% - 0.5px), var(--ui-surface, #fff) calc(25% + 0.5px), transparent calc(25% + 0.5px), transparent calc(50% - 0.5px), var(--ui-surface, #fff) calc(50% - 0.5px), var(--ui-surface, #fff) calc(50% + 0.5px), transparent calc(50% + 0.5px), transparent calc(75% - 0.5px), var(--ui-surface, #fff) calc(75% - 0.5px), var(--ui-surface, #fff) calc(75% + 0.5px), transparent calc(75% + 0.5px)),
+      linear-gradient(to right, var(--c) var(--w), var(--ui-line) var(--w));
+  }
+  .mbar.far {
+    opacity: 0.55;
   }
   .loc-tbl .grp-row td {
     padding-top: 8px;
@@ -3081,7 +3564,64 @@
     overflow: hidden;
   }
 
+  /* Entscheidungsvorlage auf einem Blatt */
+  .p-body.dec {
+    gap: 56px;
+  }
+  .dec-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+  }
+  .dec-nb {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+  }
+  .dec-side {
+    width: 500px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+  }
+  .dec-cn h3 {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    margin: 0 0 14px;
+    font-size: var(--p-schrift-15);
+    font-weight: var(--p-gewicht-betont);
+  }
+  .dec-cn h3 .aside {
+    margin-left: auto;
+    font-weight: var(--p-gewicht-normal);
+    font-size: var(--p-schrift-13);
+    color: var(--ui-text-2);
+    text-align: right;
+  }
+  .dec-ref {
+    margin: auto 0 0;
+    font-size: var(--p-schrift-12);
+    line-height: var(--p-zeile-klein);
+    color: var(--ui-text-2);
+  }
+
   /* Blatt 3: Risiken, Recht, Markt */
+  .s3-clear {
+    margin: 16px 0 0;
+    font-size: var(--p-schrift-13);
+    line-height: 1.6;
+    color: var(--ui-text-2);
+  }
+  .s3-clear strong {
+    display: block;
+    color: var(--ui-text);
+    font-weight: var(--p-gewicht-betont);
+    margin-bottom: 2px;
+  }
   .p-body.s3 {
     padding-top: 32px;
     gap: 64px;
@@ -3222,116 +3762,139 @@
   }
 
   /* Anhang: Kriterien, Prüfliste/Gewichte/Markt, Quellen */
-  .p-body.sa {
-    gap: 48px;
-    padding-top: 24px;
+  /* Anhang auf einem Blatt: Kriterien als Punktebalken, Prüfliste als Marken, Quellen klein in drei Spalten */
+  .p-body.sa1 {
+    flex-direction: column;
+    gap: 28px;
   }
-  .sa-col {
-    flex: 1;
-    min-width: 0;
+  .sa1-crit {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 56px;
+  }
+  .sa1-col {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 22px;
   }
-  .sa-h {
-    margin-top: 12px;
+  .sa1-grp h3 {
+    display: flex;
+    align-items: baseline;
+    margin: 0 0 6px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--ui-line-strong);
+    font-size: var(--p-schrift-15);
+    font-weight: var(--p-gewicht-betont);
   }
-  .sa-tbl {
-    flex: 1;
-    width: 100%;
+  .sa1-grp h3 .aside,
+  .sa1-foot h3 .aside {
+    margin-left: auto;
     font-size: var(--p-schrift-13);
-    align-self: flex-start;
+    color: var(--ui-text-2);
+    font-family: var(--font-family-num);
   }
-  .sa-col .sa-tbl {
-    flex: none;
+  .sa1-grp ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
   }
-  .tbl.sa-tbl td,
-  .tbl.sa-tbl th {
-    padding: 2px 10px 2px 0;
+  .sa1-grp li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 96px;
+    align-items: center;
+    gap: 14px;
+    padding: 3px 0;
+    font-size: var(--p-schrift-13);
   }
-  .tbl.sa-tbl .r {
-    text-align: right;
-    font-family: var(--font-family-mono);
+  .sa1-v {
+    color: var(--ui-text-2);
     font-size: var(--p-schrift-12);
+    font-family: var(--font-family-num);
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
+    max-width: 260px;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
-  .tbl.sa-tbl td.v {
-    white-space: normal;
-    max-width: 230px;
-  }
-  .tbl.sa-tbl td.r:last-child,
-  .tbl.sa-tbl th.r:last-child {
-    padding-right: 0;
-  }
-  .tbl.sa-tbl td.st {
-    font-family: inherit;
-    font-size: var(--p-schrift-13);
-  }
-  .tbl.sa-tbl td:first-child {
-    text-align: left;
-  }
-  .tbl.sa-tbl td.miss {
-    font-family: inherit;
-    white-space: normal;
-    color: var(--ui-text-3);
-  }
-  .sa-tbl .grp-row td {
-    padding-top: 12px;
-    font-weight: var(--p-gewicht-betont);
-    color: var(--tinte);
-  }
-  .sa-w {
-    margin-left: 10px;
-    font: var(--p-gewicht-normal) var(--p-schrift-12)/1 var(--font-family-mono);
-    color: var(--ui-text-3);
-  }
-  .sa-tbl tr.none td {
-    color: var(--ui-text-3);
-  }
-  .sa-tbl .excl,
-  .sa-list .excl {
-    color: var(--ui-danger);
-  }
-  .sa-note {
+  .sa1-b {
     display: block;
-    font-size: var(--p-schrift-12);
+    height: 8px;
+    border-radius: var(--r-balken);
+    background: var(--ui-line);
+    overflow: hidden;
+  }
+  .sa1-b i {
+    display: block;
+    height: 100%;
+    background: var(--tinte);
+  }
+  .sa1-grp li.none {
     color: var(--ui-text-3);
   }
-  .sa-unit {
-    margin-left: 6px;
-    font: var(--p-gewicht-normal) var(--p-schrift-11)/1 var(--font-family-mono);
-    color: var(--ui-text-3);
+  .sa1-grp li.excl .sa1-v,
+  .sa1-excl strong {
+    color: var(--ui-danger, var(--graphite-100));
   }
-  .sa-list {
-    margin: 0;
-    padding-left: 16px;
+  .sa1-foot {
+    margin-top: auto;
+    display: grid;
+    grid-template-columns: 1fr 1.4fr;
+    gap: 56px;
+    padding-top: 16px;
+    border-top: 1px solid var(--ui-line);
+  }
+  .sa1-foot h3 {
+    display: flex;
+    align-items: baseline;
+    margin: 0 0 10px;
     font-size: var(--p-schrift-13);
-    color: var(--tinte-2);
-  }
-  .sa-src {
-    margin: 0;
-    padding-left: 20px;
-    columns: 2;
-    column-gap: 48px;
-    font-size: 9.5px;
-    line-height: var(--p-zeile-klein);
-    color: var(--tinte-2);
-  }
-  .sa-src li {
-    break-inside: avoid;
-    margin-bottom: 4px;
-  }
-  .sa-src strong {
-    display: inline;
-    color: var(--tinte);
     font-weight: var(--p-gewicht-betont);
   }
-  .sa-src span {
-    display: inline;
-    word-break: break-word;
+  .sa1-chips {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
   }
-  .sa-src span::before {
-    content: ' · ';
+  .sa1-chips li {
+    padding: 2px 8px;
+    border-radius: var(--r-balken);
+    border: 1px solid var(--ui-line-strong);
+    font-size: var(--p-schrift-11);
+    color: var(--ui-text-2);
+  }
+  .sa1-chips li.checked {
+    background: var(--tinte);
+    border-color: var(--tinte);
+    color: var(--ui-surface, #fff);
+  }
+  .sa1-chips li.problem {
+    border-color: var(--ui-danger, var(--graphite-100));
+    color: var(--ui-danger, var(--graphite-100));
+  }
+  .sa1-excl {
+    margin: 10px 0 0;
+    font-size: var(--p-schrift-12);
+    color: var(--ui-text-2);
+  }
+  .sa1-src {
+    margin: 0;
+    padding-left: 18px;
+    columns: 2;
+    column-gap: 28px;
+    font-size: 9.5px;
+    line-height: 1.35;
+    color: var(--ui-text-2);
+  }
+  .sa1-src li {
+    break-inside: avoid;
+    margin-bottom: 2px;
+  }
+  .sa1-src strong {
+    color: var(--ui-text);
+    font-weight: var(--p-gewicht-betont);
   }
   .env-list.src {
     font-size: 9.5px;
@@ -3340,35 +3903,90 @@
   }
 
   /* Blatt Umwelt */
-  .env-main {
+  .env-figs {
     flex: 1;
     min-width: 0;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+  }
+  .env-fig {
+    margin: 0;
+    min-height: 0;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
   }
-  .env-tbl {
+  .env-fig figcaption {
     font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
   }
-  .tbl.env-tbl td {
-    padding: 4px 10px 4px 0;
-    vertical-align: top;
+  .env-svg {
+    flex: 1;
+    min-height: 0;
+    display: flex;
   }
-  .ev {
+  .env-svg :global(svg) {
+    width: 100%;
+    height: 100%;
+  }
+  .env-none {
+    margin: auto;
+    color: var(--ui-text-2);
+    font-size: var(--p-schrift-12);
+  }
+  .env-leg {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    font-size: var(--p-schrift-12);
+  }
+  .env-leg li {
     display: inline-flex;
     align-items: center;
     gap: 6px;
   }
-  .ev i {
-    display: inline-block;
-    width: 10px;
-    height: 10px;
-    border-radius: var(--r-balken);
-    flex-shrink: 0;
+  .env-leg li.off {
+    opacity: 0.4;
   }
-  .tbl .eo {
-    margin-left: 2px;
+  .env-leg small {
+    color: var(--ui-text-2);
+  }
+  .env-leg i {
+    width: 14px;
+    height: 8px;
+    border-radius: 2px;
+  }
+  .env-kv {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: var(--p-schrift-13);
+  }
+  .env-kv > div {
+    display: flex;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--ui-line);
+    padding-bottom: 4px;
+  }
+  .env-kv dt {
+    color: var(--ui-text-2);
+  }
+  .env-kv dd {
+    margin: 0;
+    font-weight: var(--p-gewicht-betont);
+    font-variant-numeric: tabular-nums;
+  }
+  .env-src {
+    margin: auto 0 0;
     font-size: var(--p-schrift-11);
+    line-height: var(--p-zeile-klein);
+    color: var(--ui-text-2);
   }
   .env-list {
     list-style: none;

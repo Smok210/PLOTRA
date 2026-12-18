@@ -233,8 +233,6 @@
           {#if sel.detail}<p class="muted">{sel.detail}</p>{/if}
           {#if selRoute && siteMap.view !== 'routes'}
             <Button variant="secondary" size="small" icon="view-routes" onclick={showRoute}>{t('Show route')}</Button>
-          {:else if !selRoute && selNet?.[mode] !== undefined}
-            <p class="muted">{t('Routes are drawn to destinations within the largest reach.')}</p>
           {/if}
         </section>
       {/if}
@@ -299,9 +297,6 @@
             </li>
           {/each}
         </ul>
-        {#if map?.structure.transit.routeData === false}
-          <p class="hint">{t('Bus routes and line numbers are not in the data basis; only stops are shown.')}</p>
-        {/if}
       {:else if siteMap.view === 'layers'}
         <header class="h"><h3>{t('At the site')}</h3></header>
         <ul class="rows static">

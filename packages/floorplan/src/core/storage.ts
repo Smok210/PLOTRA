@@ -10,7 +10,7 @@
  * Geräte = Stellfläche der Geräte im HWR (storage.hwr.appliances × appliance, Standard 2 × 0,60 × 0,60 = 0,72 m²):
  * Fixer round 2 (D1, „kann auch als HWR bezeichnet werden“) – an HWR counts as storage with everything but the
  * appliance footprint; the former factor 0,5 made an HWR-only unit fail EV-STORAGE on a room the generator had sized.
- * The target is the project option `storage.targetM2` (Bürostandard 5,0 m², kein Rechtswert).
+ * The target is the project option `storage.targetM2` (Bürostandard 3,0 m² seit 17.12.2026, vorher 5,0 m²; kein Rechtswert).
  */
 import type { M2, StorageOptions, StorageRules } from '@/model';
 

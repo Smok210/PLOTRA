@@ -404,11 +404,78 @@ export function reliefDTO<T>(dto: T, c0: V, c1: V, width: number, relief: readon
   const h = width / 2;
   // Treppe, Aufzug und Treppensymbol bleiben beim ausgerückten Kern stehen (nur Wand und Fenster wandern)
   const noCore = relief.some((r) => r.kind === 'core') ? walker(f, h, relief.filter((r) => r.kind !== 'core'), null) : null;
-  return walker(f, h, relief, noCore)(dto, '', false) as T;
+  return walker(f, h, relief, noCore, rigidParts(dto, f, h, relief))(dto, '', false) as T;
+}
+
+/**
+ * Starre Teile der Zeichnung (Nutzer 17.12.2026: „Flächen und Möbel sollten korrekt mitwandern ohne Verzerrung oder Löcher“):
+ * - Möbel wandern als Ganzes (mit ihren Stühlen, gleicher Verweis `e`): liegt ein Punkt im Fassadenband einer Sprungseite und die Mitte
+ *   der Gruppe in der Spanne, um d nach außen, sonst gar nicht. Punktweise verschoben wurden sie verzerrt (Küchenzeile gestreckt).
+ * - Beim ausgerückten Kern bleiben Schächte (und Kästen mit Kreuz: Aufzug) stehen; die Lücke vor ihnen bis zur neuen Innenflucht
+ *   füllt Kernwand (`fills` je Zeichnung), die Treppenhausfläche (Flächen `core`) reicht bis an die neue Außenwand.
+ */
+interface Rigid {
+  furniture: Map<object, P2>;
+  keep: Set<object>;
+  fills: Map<object, Record<string, unknown>[]>;
+}
+function rigidParts(dto: unknown, f: Frame, h: number, relief: readonly Relief[]): Rigid {
+  const out: Rigid = { furniture: new Map(), keep: new Set(), fills: new Map() };
+  const inBand = (v: number, side: number) => v * side >= h - RELIEF_FACADE_BAND;
+  const visit = (x: unknown): void => {
+    if (Array.isArray(x)) {
+      if (x.length && x.every((d) => d && typeof d === 'object' && typeof (d as { s?: unknown }).s === 'string' && Array.isArray((d as { p?: unknown }).p))) drawing(x as Draw[]);
+      for (const y of x) visit(y);
+    } else if (x && typeof x === 'object') for (const [k, y] of Object.entries(x)) if (k !== 'model' && k !== 'frame') visit(y);
+  };
+  type Draw = { s: string; k?: string; e?: string; p: P2[] };
+  const drawing = (ds: Draw[]): void => {
+    // Möbel: Gruppen nach Verweis
+    const groups = new Map<string | Draw, Draw[]>();
+    for (const d of ds) if (d.s === 'furniture' && d.p.every(isPt)) { const k = d.e ?? d; groups.set(k, [...(groups.get(k) ?? []), d]); }
+    for (const g of groups.values()) {
+      const pts = g.flatMap((d) => d.p.map((p) => local(f, p)));
+      const cu = pts.reduce((s, p) => s + p.u, 0) / pts.length;
+      let off: P2 = { x: 0, y: 0 };
+      for (const r of relief) {
+        if (cu <= r.u0 + 1e-3 || cu >= r.u1 - 1e-3 || !pts.some((p) => inBand(p.v, r.side))) continue;
+        off = mul(f.n, r.side * r.d);
+        break;
+      }
+      for (const d of g) out.furniture.set(d, off);
+    }
+    // Kern: Schächte und Kästen mit Kreuz bleiben stehen
+    const cores = relief.filter((r) => r.kind === 'core');
+    if (!cores.length) return;
+    const diag = ds.filter((d) => (d.s === 'core' || d.s === 'shaft') && d.k === 'line' && d.p.length === 2 && Math.abs(d.p[0]!.x - d.p[1]!.x) > 0.1 && Math.abs(d.p[0]!.y - d.p[1]!.y) > 0.1);
+    const fills: Record<string, unknown>[] = [];
+    for (const d of ds) {
+      if (d.k !== 'poly' || (d.s !== 'shaft' && d.s !== 'core')) continue;
+      const ls = d.p.map((p) => local(f, p));
+      const near = (q: P2) => d.p.some((p) => Math.hypot(p.x - q.x, p.y - q.y) < 0.02);
+      const box = d.s === 'shaft' || diag.some((l) => near(l.p[0]!) && near(l.p[1]!));
+      if (!box) continue;
+      const u0 = Math.min(...ls.map((p) => p.u)), u1 = Math.max(...ls.map((p) => p.u));
+      const cu = (u0 + u1) / 2;
+      for (const r of cores) {
+        if (cu <= r.u0 + 1e-3 || cu >= r.u1 - 1e-3) continue;
+        const vo = Math.max(...ls.map((p) => p.v * r.side));
+        if (!inBand(vo, r.side)) continue;
+        out.keep.add(d);
+        for (const l of diag) if (near(l.p[0]!) && near(l.p[1]!)) out.keep.add(l);
+        const P = (u: number, v: number): P2 => add(f.c0, add(mul(f.d, u), mul(f.n, r.side * v)));
+        if (r.d > 0) fills.push({ s: 'wallCore', k: 'poly', p: [P(u0, vo), P(u1, vo), P(u1, vo + r.d), P(u0, vo + r.d)] });
+        break;
+      }
+    }
+    if (fills.length) out.fills.set(ds, fills);
+  };
+  visit(dto);
+  return out;
 }
 
 type Walk = (v: unknown, key: string, parentPoly: boolean) => unknown;
-function walker(f: Frame, h: number, relief: readonly Relief[], noCore: Walk | null): Walk {
+function walker(f: Frame, h: number, relief: readonly Relief[], noCore: Walk | null, rigid?: Rigid): Walk {
   const inBand = (v: number, side: number) => v * side >= h - RELIEF_FACADE_BAND;
   const shift = (p: P2): P2 => {
     const q = reliefShift(f, h, relief, p);
@@ -459,6 +526,8 @@ function walker(f: Frame, h: number, relief: readonly Relief[], noCore: Walk | n
   const walk = (v: unknown, key: string, parentPoly: boolean): unknown => {
     if (Array.isArray(v)) {
       if (v.length >= 2 && v.every(isPt)) return path(v as P2[], parentPoly || CLOSED_KEYS.has(key));
+      const extra = rigid?.fills.get(v);
+      if (extra) return [...v.map((x) => walk(x, key, false)), ...extra];
       // Liste von Wänden: an Sprungstellen teilen, Stufenwand ergänzen
       if (key === 'walls' && v.every((w) => w && typeof w === 'object' && isPt((w as { a?: unknown }).a) && isPt((w as { b?: unknown }).b) && typeof (w as { thicknessM?: unknown }).thicknessM === 'number')) {
         const out: unknown[] = [];
@@ -483,9 +552,13 @@ function walker(f: Frame, h: number, relief: readonly Relief[], noCore: Walk | n
     if (isPt(v)) return shift(v);
     if (v && typeof v === 'object') {
       const o = v as Record<string, unknown>;
+      if (rigid?.keep.has(o)) return o;
+      const off = rigid?.furniture.get(o);
+      if (off) return off.x === 0 && off.y === 0 ? o : { ...o, p: (o.p as P2[]).map((q) => ({ ...q, x: q.x + off.x, y: q.y + off.y })) };
       const out: Record<string, unknown> = {};
       const poly = o.k === 'poly';
-      const sub = noCore && o.s === 'core' ? noCore : walk;
+      // Flächen des Kerns (Treppenhaus) reichen bis an die neue Außenwand; Lauflinien, Symbole bleiben stehen
+      const sub = noCore && o.s === 'core' && !poly ? noCore : walk;
       for (const [k, x] of Object.entries(o)) {
         out[k] = k === 'model' || k === 'frame' ? x : noCore && (k === 'stair' || k === 'lift') ? noCore(x, k, false) : sub(x, k, k === 'p' && poly);
       }
