@@ -256,7 +256,14 @@ export function lodgingModule(f: Frame, type: LodgingRoomType, mirror: boolean, 
   const roomName = type === 'hotel-suite' ? 'Suite' : type === 'student-double' ? 'Zweier-Apartment' : type === 'hotel-bf' ? 'Hotelzimmer barrierefrei' : type === 'student-bf' ? 'Apartment barrierefrei' : undefined;
   rooms.push({ ring: main, kind: student ? 'student' : 'guest', unit, workplaces: 0, area: r4(areaOf(main)), window: facade, ...(roomName ? { name: roomName } : {}) });
   // Zimmertür in der Mitte des Vorraums, Badtür in der Badwand zum Vorraum
-  const ue = flat ? bw + 0.75 : (bw + W) / 2;
+  // Wohnheim mit Pantry (Nutzer 18.12.2026: „Küche kollidiert mit Tür. Tür verschieben und Küche bis an die Wand“): Tür an die
+  // Badwand, die Küchenzeile gegenüber läuft von der Flurwand bis zum Zimmer
+  const pantryHere = student && !noPantry && !flat && W - T2 - bw - 0.05 - 0.6 >= (bf ? 1.5 : 0.9);
+  const dw = bf ? DOOR_BF : DOOR;
+  // Platz für die Küchenzeile neben der Tür (Tiefe 0,55–0,60 m; schmale Achse 3,23 m: 0,545 m)
+  const pantryD = pantryHere ? Math.min(0.6, W - T2 - (bw + 0.05 + dw)) : 0;
+  const pantryAtWall = pantryHere && pantryD >= 0.5;
+  const ue = flat ? bw + 0.75 : pantryAtWall ? bw + 0.05 + dw / 2 : (bw + W) / 2;
   doors.push({ at: P(ue, 0), dir: f.ex, width: bf ? DOOR_BF : DOOR, into: P(ue, 1), kind: 'innen' });
   const vdb = Math.min(bd - 0.55, Math.max(0.65, bd - 1.1));
   doors.push({ at: P(bw, vdb), dir: f.n, width: bf ? DOOR_BF : 0.76, into: P(bw / 2, bd / 2), kind: 'innen' });
@@ -276,8 +283,14 @@ export function lodgingModule(f: Frame, type: LodgingRoomType, mirror: boolean, 
     const sw = Math.min(1.2, bd - 0.6);
     put('kleiderschrank', W - T2, bd - 0.05 - sw / 2, outU, sw, 0.6);
   } else if (student && !noPantry && entryW - 0.6 >= (bf ? 1.5 : 0.9)) {
-    const kw = Math.min(1.5, bd - 0.3);
-    put('kuechenzeile', W - T2, bd - 0.05 - kw / 2, outU, kw, 0.6);
+    if (pantryAtWall) {
+      const kw = Math.min(2.1, bd - T2 - 0.05);
+      put('kuechenzeile', W - T2, T2 + kw / 2, outU, kw, pantryD);
+    } else {
+      // zu schmal für Tür und Küche nebeneinander: Küche hinter dem Türschlag
+      const kw = Math.min(1.5, bd - 0.3);
+      put('kuechenzeile', W - T2, bd - 0.05 - kw / 2, outU, kw, 0.6);
+    }
   } else if (!student && !bf && entryW - 0.6 >= 0.9) {
     const sw = Math.min(1.2, bd - 0.6);
     put('kleiderschrank', W - T2, bd - 0.05 - sw / 2, outU, sw, 0.6);

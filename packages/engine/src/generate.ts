@@ -1636,7 +1636,10 @@ function useSegmentation(r: ZoneResult, inputs: GenerateOnParcelInputs, global: 
     const fns = bl.flatMap((x) => x.floorFunctionIds);
     const officeOnly = fns.every((f) => f === 'commercial' || !!officeSpec(f)) && fns.some((f) => !!officeSpec(f));
     if (officeOnly) return bl.some((x) => x.typologyId !== GENERIC_ID);
-    return bl.some((x) => x.typologyId === GENERIC_ID && x.floorFunctionIds.some((f) => isResidentialUse(f) && !lodgingSpec(f)));
+    const res = (x: { floorFunctionIds: string[] }) => x.floorFunctionIds.some((f) => isResidentialUse(f) && !lodgingSpec(f));
+    // Wohnhaus tiefer als 14 m (Zeilen-Vorgabe 16,5 m): Spänner zu tief, Grundriss ohne Wohnungen oder mit 9,8 m tiefen Räumen
+    if (b.footprint.width > RES_DEPTH_MAX + 0.01 && bl.every(res)) return true;
+    return bl.some((x) => x.typologyId === GENERIC_ID && res(x));
   };
   if (!r.objects.some((o) => o.type === 'building' && wrong(o as Building))) return r;
   return {
@@ -1650,13 +1653,15 @@ function useSegmentation(r: ZoneResult, inputs: GenerateOnParcelInputs, global: 
         const nb = out.plotraObjects?.find((x) => x.type === 'building' && x.id === o.id) as Building | undefined;
         // Wohnungen in Bürotiefe (16,2/18,9 m) finden keine Spänner-Familie: dann in der Wohntiefe (Vorgabe im Band 10–16,5 m, sonst
         // 13 m) – schmaler auf derselben Mittellinie, die Abstandsflächen bleiben eingehalten
-        if (nb && ((nb.detailing as Det).blocks ?? []).some((x) => x.typologyId === GENERIC_ID) && nb.footprint.type === 'polyline') {
-          const d = inputs.slabDepth >= 10 && inputs.slabDepth <= 16.5 && inputs.slabDepth < nb.footprint.width ? inputs.slabDepth : 13;
+        const deepRes = (z: Building) => z.footprint.type === 'polyline' && z.footprint.width > RES_DEPTH_MAX + 0.01 && ((z.detailing as Det).blocks ?? []).some((x) => x.floorFunctionIds.some((f) => isResidentialUse(f) && !lodgingSpec(f)));
+        if (nb && (((nb.detailing as Det).blocks ?? []).some((x) => x.typologyId === GENERIC_ID) || deepRes(nb)) && nb.footprint.type === 'polyline') {
+          const d = deepRes(nb) ? RES_DEPTH : inputs.slabDepth >= 10 && inputs.slabDepth <= RES_DEPTH_MAX && inputs.slabDepth < nb.footprint.width ? inputs.slabDepth : 13;
           if (d < nb.footprint.width - 0.1) {
             const fp = { ...nb.footprint, width: d, widths: undefined };
             const r2 = regenerateBuilding({ building: { ...structuredClone(nb), footprint: fp }, userProjectDefaults: global, options: { changedParameter: 'width', editedFootprint: fp, keepLength: true } });
             const nb2 = r2.plotraObjects?.find((x) => x.type === 'building' && x.id === o.id) as Building | undefined;
             if (nb2 && !((nb2.detailing as Det).blocks ?? []).some((x) => x.typologyId === GENERIC_ID)) return nb2;
+            if (deepRes(nb)) return o;
           }
         }
         return nb ?? o;
@@ -1734,6 +1739,9 @@ export function groundFloorFunctionFor(
 /** Bürotiefen, die der Generator gegeneinander erprobt (Dok. 121 §2.3; Nutzer 14.12.2026: „ganz andere Gebäudeabmessungen erproben“):
  *  Zweibund 13,5 m, Kombi 16,2 m (2 × 8,10-m-Feld), Dreibund / Open Space 18,9 m */
 const OFFICE_DEPTHS = [13.5, 16.2, 18.9];
+/** Wohnen: größte Spännertiefe ohne Mittelzone (Grundrissgenerator Regel A-14) und die Tiefe, die dagegen antritt */
+const RES_DEPTH_MAX = 14;
+const RES_DEPTH = 13.5;
 
 /**
  * Programm verfehlt (eine Nutzung fehlt oder weicht um mehr als 10 Punkte ab; Nutzer 18.12.2026: „alle Einstellungen sollen zu den
@@ -1788,7 +1796,14 @@ function mixRescue(res: ZoneResult, args: Parameters<typeof generateZoneBase>): 
 }
 
 /** Zone erzeugen; mit Nutzungsmix ein Hinweis, wenn eine Nutzung ihren Anteil um mehr als 10 Punkte verfehlt (Dok. 125 Stufe 4) */
-function generateZone(...args: Parameters<typeof generateZoneBase>): ZoneResult {
+function generateZone(...args0: Parameters<typeof generateZoneBase>): ZoneResult {
+  // Ensemble mit Wohnen (Nutzer 18.12.2026): Wohnhäuser von Anfang an in Spännertiefe (≤ 14 m) suchen – nachträglich verschmälert
+  // verloren sie Fläche (Zeile Büro/Wohnen 8.915 → 8.198 m²); Büro- und Hotelhäuser behalten ihre eigenen Tiefen
+  const in0 = args0[1];
+  const mx0 = activeMix(in0);
+  const args = (mx0 && useLayoutOf(in0) === 'ensemble' && in0.slabDepth > RES_DEPTH_MAX && mx0.some((m) => isResidentialUse(m.use) && !lodgingSpec(m.use) && !officeSpec(m.use))
+    ? Object.assign([...args0], { 1: { ...in0, slabDepth: RES_DEPTH, lDepth: Math.min(in0.lDepth || RES_DEPTH, RES_DEPTH), uDepth: Math.min(in0.uDepth || RES_DEPTH, RES_DEPTH), oDepth: Math.min(in0.oDepth || RES_DEPTH, RES_DEPTH) } })
+    : args0) as Parameters<typeof generateZoneBase>;
   const r = useSegmentation(mixRescue(generateZoneBase(...args), args), args[1], args[2]);
   const mix = activeMix(args[1]);
   if (!mix) return r;
@@ -2012,6 +2027,13 @@ function generateZoneDepths(
   trees: SolitaireTree[],
   site: SiteContext,
 ): ZoneResult {
+  // Wohnen tiefer als 14 m (Nutzer 18.12.2026: „Tiefe Wohnung an den Seiten ändern und Flurflächen reduzieren“; Vorgabe 16,5 m aus dem
+  // Volumenvorschlag teilte den Spänner in 9,8 + 6,7 m, zwei von vier Abschnitten ohne Grundriss; Regel A-14 des Grundrissgenerators):
+  // die eingestellte Tiefe gilt, ein Hinweis nennt die Spännertiefe (Neustadt Wohnen: 16,5 m 8.323 m², 13,5 m 9.508 m²)
+  if (!officeSpec(inputs.use) && !lodgingSpec(inputs.use) && isResidentialUse(inputs.use || 'apartments') && !inputs.solitaireBuildings && !activeMix(inputs) && inputs.slabDepth > RES_DEPTH_MAX) {
+    const r = generateZoneSited(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees, site);
+    return { ...r, messages: [...r.messages, { message: 'Residential depth over 14 m: units get deep rooms and long halls, some sections find no floor plan. 12–14 m suits apartments.' }] };
+  }
   if (!officeSpec(inputs.use) || inputs.solitaireBuildings) return generateZoneSited(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees, site);
   // Büro: dieselbe Zone in mehreren Bürotiefen planen; gewählt wird nach Abstandsflächen, dann Flächenziel (BGF) – gleichwertige
   // Tiefen (≤ 3 % schlechter) wechseln beim Durchklicken der Varianten
