@@ -251,6 +251,43 @@ export function countByUnitType(list: CatalogPattern[]): Record<string, number> 
 }
 
 /** Raumgruppe für die Farbe der Vorschau */
+/**
+ * Umriss eines Raums aus mehreren Rechtecken (L-Raum, Wohnküche mit Nische): nur die Außenkanten der Vereinigung, keine Linie
+ * zwischen zwei Rechtecken desselben Raums (sonst sieht ein L-Raum aus wie zwei Räume). SVG-Pfad mit y nach oben (wie rectPath).
+ */
+export function roomOutlinePath(rects: CatalogRect[]): string {
+  const q = (n: number) => Math.round(n * 1000) / 1000;
+  const rs = rects.map(([a, b, c, d]) => [q(Math.min(a, c)), q(Math.min(b, d)), q(Math.max(a, c)), q(Math.max(b, d))] as const);
+  const xs = [...new Set(rs.flatMap(([a, , c]) => [a, c]))].sort((m, n) => m - n);
+  const ys = [...new Set(rs.flatMap(([, b, , d]) => [b, d]))].sort((m, n) => m - n);
+  const inside = (x: number, y: number) => rs.some(([a, b, c, d]) => x > a && x < c && y > b && y < d);
+  const segs: string[] = [];
+  // senkrechte Kanten: je Gitterlinie x die Abschnitte, an denen innen/außen wechselt, zusammengefasst
+  for (let i = 0; i < xs.length; i++) {
+    let start: number | null = null;
+    for (let j = 0; j < ys.length - 1; j++) {
+      const cy = (ys[j]! + ys[j + 1]!) / 2;
+      const l = i > 0 && inside((xs[i - 1]! + xs[i]!) / 2, cy);
+      const r = i < xs.length - 1 && inside((xs[i]! + xs[i + 1]!) / 2, cy);
+      if (l !== r) start ??= ys[j]!;
+      else if (start !== null) (segs.push(`M${xs[i]} ${-start}V${-ys[j]!}`), (start = null));
+    }
+    if (start !== null) segs.push(`M${xs[i]} ${-start}V${-ys[ys.length - 1]!}`);
+  }
+  for (let j = 0; j < ys.length; j++) {
+    let start: number | null = null;
+    for (let i = 0; i < xs.length - 1; i++) {
+      const cx = (xs[i]! + xs[i + 1]!) / 2;
+      const b = j > 0 && inside(cx, (ys[j - 1]! + ys[j]!) / 2);
+      const t = j < ys.length - 1 && inside(cx, (ys[j]! + ys[j + 1]!) / 2);
+      if (b !== t) start ??= xs[i]!;
+      else if (start !== null) (segs.push(`M${start} ${-ys[j]!}H${xs[i]!}`), (start = null));
+    }
+    if (start !== null) segs.push(`M${start} ${-ys[j]!}H${xs[xs.length - 1]!}`);
+  }
+  return segs.join('');
+}
+
 /** Raumfarben der Beispielgrundrisse = Raumfarben im Grundriss (`roomColors.ts`), je Gruppe für Legende und unbekannte Raumarten. */
 export const ROOM_GROUP_FILL: Record<ReturnType<typeof roomGroup>, string> = {
   live: PAL.roomLiving,

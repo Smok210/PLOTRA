@@ -1,6 +1,6 @@
 // Muster aus Plänen (Dok. 131 Stufe 3): Anfrage aus der Grundriss-Fassung kürzen, Skizze (mm) als Vorschau (m)
 import { describe, expect, it } from 'vitest';
-import { byUsage, filterPatterns, type CatalogPattern, isPlanPatternId, sizeFits, sketchAsPreview, trimVariantForPattern } from './patternLibrary';
+import { byUsage, filterPatterns, roomOutlinePath, type CatalogPattern, isPlanPatternId, sizeFits, sketchAsPreview, trimVariantForPattern } from './patternLibrary';
 
 describe('Muster aus Plänen im Web', () => {
   it('trimVariantForPattern: nur Wohnungen, Wände, Türen, Schächte; Koordinaten auf mm gerundet; Freisitze nur gezählt', () => {
@@ -53,5 +53,22 @@ describe('Dok. 131 §18: Feldmaße und Nutzung', () => {
     const u = (units: number, kept = 0, edited = 0) => ({ sections: 1, projects: 1, units, kept, minor: 0, edited });
     const list = [{ id: 'a' }, { id: 'b', usage: u(3) }, { id: 'c', usage: u(3, 2) }, { id: 'd' }, { id: 'e', usage: u(1, 0, 2) }];
     expect(byUsage(list).map((x) => x.id)).toEqual(['c', 'b', 'e', 'a', 'd']);
+  });
+});
+
+describe('Umriss eines Raums aus mehreren Rechtecken', () => {
+  it('L-Raum aus zwei Rechtecken: nur Außenkanten, keine Linie dazwischen', () => {
+    // unten 4 × 2, darauf 3 × 1 (rechts bündig): die gemeinsame Kante y = 2 von x 1…4 ist keine Wand
+    const d = roomOutlinePath([[0, 0, 4, 2], [1, 2, 4, 3]]);
+    expect(d).not.toMatch(/M1 -2H4/);
+    expect(d).toContain('M0 -2H1');
+    expect(d).toContain('M1 -3H4');
+    expect(d).toContain('M0 0H4');
+    // Umfang = 4 + 2 + 1 + 1 + 3 + 3 = 14
+    const len = [...d.matchAll(/M(-?[\d.]+) (-?[\d.]+)([HV])(-?[\d.]+)/g)].reduce((s, m) => s + Math.abs(Number(m[4]) - Number(m[3] === 'H' ? m[1] : m[2])), 0);
+    expect(len).toBeCloseTo(14, 6);
+  });
+  it('ein Rechteck: vier Kanten', () => {
+    expect(roomOutlinePath([[0, 0, 2, 3]]).match(/M/g)).toHaveLength(4);
   });
 });

@@ -16,7 +16,7 @@
   import Button from '../../components/ui/Button.svelte';
   import Checkbox from '../../components/ui/Checkbox.svelte';
   import { commonFrame, frameViewBox, scaleBarMetres } from '../../lib/workspace/planThumbs';
-  import { byUsage, countByUnitType, filterPatterns, isPlanPatternId, type PatternOrigin, officeAsCatalog, usageText, previewBounds, roomArea, roomGroup, previewRoomFill, ROOM_GROUP_FILL, type CatalogPattern, type OfficePattern, type PatternCatalog, type PlanPattern } from '../../lib/workspace/patternLibrary';
+  import { byUsage, countByUnitType, filterPatterns, isPlanPatternId, type PatternOrigin, officeAsCatalog, usageText, previewBounds, roomArea, roomGroup, previewRoomFill, roomOutlinePath, ROOM_GROUP_FILL, type CatalogPattern, type OfficePattern, type PatternCatalog, type PlanPattern } from '../../lib/workspace/patternLibrary';
   import { formatNumber, normalizeNumberInput } from '../../lib/util/math';
   import { t } from '../../lib/i18n/index.svelte';
   import { ApiError } from '../../lib/api/http';
@@ -235,7 +235,7 @@
       <path d={rectPath([s])} fill={PAL.graphite100} opacity="0.8" />
     {/each}
     {#each pv.rooms as r, i (i)}
-      <path d={rectPath(r.rects)} fill="none" stroke={PAL.graphite100} stroke-width="0.11" stroke-linejoin="miter" />
+      <path d={roomOutlinePath(r.rects)} fill="none" stroke={PAL.graphite100} stroke-width="0.11" stroke-linecap="square" />
     {/each}
     <rect x="0" y={-pv.field.d} width={pv.field.w} height={pv.field.d} fill="none" stroke={PAL.graphite100} stroke-width="0.3" />
     <g transform="translate({vb.x + vb.w * 0.04} {vb.y + vb.h * 0.95})">

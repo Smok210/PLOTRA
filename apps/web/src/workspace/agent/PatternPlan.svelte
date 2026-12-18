@@ -3,7 +3,7 @@
   // Maßstabsleiste. Dieselbe Darstellung wie in der Grundrissbibliothek.
   import { PAL } from '../../lib/palette.gen';
   import { frameViewBox, scaleBarMetres } from '../../lib/workspace/planThumbs';
-  import { previewBounds, previewRoomFill, type PatternPreview } from '../../lib/workspace/patternLibrary';
+  import { previewBounds, previewRoomFill, roomOutlinePath, type PatternPreview } from '../../lib/workspace/patternLibrary';
   import { t } from '../../lib/i18n/index.svelte';
 
   let { preview, frame, label = '' }: { preview: PatternPreview; frame?: { w: number; h: number }; label?: string } = $props();
@@ -33,7 +33,7 @@
     <path d={rectPath([s])} fill={PAL.graphite100} opacity="0.8" />
   {/each}
   {#each preview.rooms as r, i (i)}
-    <path d={rectPath(r.rects)} fill="none" stroke={PAL.graphite100} stroke-width="0.11" stroke-linejoin="miter" />
+    <path d={roomOutlinePath(r.rects)} fill="none" stroke={PAL.graphite100} stroke-width="0.11" stroke-linecap="square" />
   {/each}
   <rect x="0" y={-preview.field.d} width={preview.field.w} height={preview.field.d} fill="none" stroke={PAL.graphite100} stroke-width="0.3" />
   <g transform="translate({vb.x + vb.w * 0.04} {vb.y + vb.h * 0.95})">
