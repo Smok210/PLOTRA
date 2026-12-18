@@ -102,6 +102,10 @@ const KITCHEN_FALLBACK_SHARE = 0.5;
  */
 const VARIANT_SEARCH_SHARE = 0.5;
 const VARIANT_DERIVATIONS_MAX = 3;
+/** Vorlagenvarianten mit der Wohnküche als Verteiler (Zimmer oder Nachtflur von der Wohnküche) gegen lange Dielen */
+const WK_VERTEILER_VARIANTS: ReadonlySet<string> = new Set(['wohnflur', 'arbeitszimmer']);
+/** ab dieser longDiele-Kostenstufe (3 je Meter über der freien Länge: 1,5 m) sucht die Zonen-Suche die Varianten mit */
+const WK_VERTEILER_LONG_FROM = 4.5;
 /** schiefe Ecke: Budget-Anteil der Zonen-Suche, wenn alle Grundrisse eines Gelenk-Felds eine Kette aus Nebenräumen haben */
 const SKEW_SEARCH_SHARE = 1;
 
@@ -489,6 +493,31 @@ function deriveUncached(ctx: SlotContext, lib: readonly UnitPattern[], cert: Lib
       if (!v) continue;
       const dev = v.status === 'sonderloesung' && v.deviations_de.length ? ` – Sonderlösung, Abweichungen: ${v.deviations_de.join('; ')}` : '';
       d.trace.unshift(trace('fallback', 'TEMPLATE_VARIANT', `Kein Grundriss aus den Standardvorlagen – Vorlagenvariante „${v.label_de}“${dev}`, ['RFC 013', 'Regelwerk C4'], { variant: v.id, status: v.status }));
+    }
+  }
+  // Nutzer 18.12.2026 („lange, schmale, innenliegende Flure vermeiden“ → „Wohnküche als Verteiler, probier es aus“): haben alle
+  // Grundrisse der Zonen-Suche eine lange Diele (Dreispänner-L-Endwohnung: Diele vom Kern bis an den Giebel), sucht die
+  // Zonen-Suche auch über die Vorlagenvarianten, in denen die Wohnküche ein Zimmer oder den Nachtflur erschließt; ihre
+  // Grundrisse mit kürzerer Diele kommen vor die übrigen (die bisherigen bleiben, kein Planverlust)
+  const longOf = (d: UnitDerivation) => d.costTerms['longDiele'] ?? 0;
+  const wkVariants = variantInst.filter((i) => WK_VERTEILER_VARIANTS.has(i.variant!.id));
+  if (wkVariants.length && derivations.length && derivations.every((d) => d.synthesizer === 'search' && longOf(d) > WK_VERTEILER_LONG_FROM)) {
+    const worst = Math.min(...derivations.map(longOf));
+    const groups = new Map<string, CertifiedInstance[]>();
+    for (const i of wkVariants) groups.set(i.variant!.id, [...(groups.get(i.variant!.id) ?? []), i]);
+    const better: UnitDerivation[] = [];
+    for (const [vid, xs] of groups) {
+      const vCert: LibraryCertification = { ...cert, instancesByType: { ...cert.instancesByType, [ctx.unitType]: xs } };
+      const vz = zoneDerive(ctx, vCert, P, budget, undefined, opts, undefined, VARIANT_SEARCH_SHARE / groups.size);
+      env.rejections.push(...vz.rejections);
+      for (const d of vz.derivations.filter((x) => longOf(x) < worst - 0.5).slice(0, 2)) {
+        d.trace.unshift(trace('derive', 'WK_VERTEILER', `Lange Diele vermieden: Wohnküche als Verteiler (Vorlagenvariante „${vid}“)`, ['Nutzer 18.12.2026', 'RFC 014 §4.2', 'C-H3'], { variant: vid }));
+        better.push(d);
+      }
+    }
+    if (better.length) {
+      better.sort((a, b) => longOf(a) - longOf(b) || a.cost - b.cost);
+      derivations = [...better, ...derivations].slice(0, Math.max(derivations.length, budget.derivationsPerContext) + better.length);
     }
   }
   // schiefe Ecke (gen/unit/skewJoint.ts, Koordinator 17.11.2026): haben alle Grundrisse des Felds eine Kette aus Bad, WC oder

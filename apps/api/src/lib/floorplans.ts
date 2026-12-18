@@ -146,6 +146,11 @@ export function noiseKeyOf(g: FloorplanBlockGeometry | undefined): NoiseKey | nu
  * Erschließungsanteil, der Schenkel (rund 50 m²) blieb im Blatt leer (Winkelbau, 13.12.2026).
  */
 export const STAGE_AREA_TOL = 0.05;
+/**
+ * Erschließungsanteil, um den eine spätere Stufe (Ersatzteilung) besser sein muss (Nutzer 18.12.2026, Dreispänner: die Ersatzteilung
+ * mit zwei Wohnungen, Diele 7,6 m, gewann mit 16,0 % gegen 16,2 % der eigentlichen Teilung mit drei Wohnungen)
+ */
+export const STAGE_SHARE_TOL = 0.01;
 type StageKey = { conform: boolean; share: number; noise: NoiseKey | null; area?: number; sameCores?: boolean };
 export function betterStage(cur: StageKey, best: StageKey | undefined): boolean {
   if (!best) return true;
@@ -162,7 +167,7 @@ export function betterStage(cur: StageKey, best: StageKey | undefined): boolean 
     if (cur.noise[0] !== best.noise[0]) return cur.noise[0] < best.noise[0];
     if (cur.noise[1] !== best.noise[1]) return cur.noise[1] < best.noise[1];
   }
-  return cur.share < best.share - 1e-9;
+  return cur.share < best.share - STAGE_SHARE_TOL;
 }
 
 /** Treppe und Aufzug eines Kerns (gebäudelokal, m) – Kernlage des Regelgeschosses für das Staffelgeschoss */

@@ -850,6 +850,9 @@ function prepInstance(inst: CertifiedInstance, params: UnitParams, zimmer: numbe
       dayAdj.set(e.b, [...(dayAdj.get(e.b) ?? []), e.a]);
       continue;
     }
+    // Vorlagenvariante 'arbeitszimmer' (Nutzer 18.12.2026 „Wohnküche als Verteiler“): ein Zimmer mit Tür zum Wohnraum – die
+    // gemeinsame Wand prüft die Kantenprüfung wie jede andere Vertragskante
+    if (e.kind === 'door' && ((A.living && B.type === 'ZIMMER') || (B.living && A.type === 'ZIMMER'))) continue;
     return null;
   }
   // day chain: path through the open edges, living room at one end (preferably last)
