@@ -615,6 +615,14 @@ function endFaceEntry<E extends { seg: Segment; len: Mm; circ: CirculationSpace;
   return null;
 }
 
+/** Eingang eines Slots aus einer Podestkante (wie in partitionFromFields): Seite, Intervall im Slotrahmen, Podest, Strecke */
+function entrySpecOf(r: Rect, e: { seg: Segment; circ: CirculationSpace }, bbox: Rect): Slot['entry'] {
+  const side = sideOfSegment(r, e.seg);
+  const iv = segInterval(e.seg);
+  const off = side === 'S' || side === 'N' ? bbox.x0 : bbox.y0;
+  return { side, interval: { lo: iv.lo - off, hi: iv.hi - off }, from: e.circ.id, local: { a: { ...e.seg.a }, b: { ...e.seg.b } } };
+}
+
 /** RFC 022: the entrance segment cut to `max`, kept at the end nearer the core centre. */
 function clipEntry(seg: Segment, max: Mm, core: Rect): Segment {
   const horiz = seg.a.y === seg.b.y;
@@ -940,7 +948,7 @@ export function partitionFromFields(sk: Skeleton, plate: PlateContext, P: Profil
     return fi;
   };
 
-  interface Built { rects: Rect[]; bbox: Rect; type: UnitTypeKey; fi: number; fallbackType?: UnitTypeKey }
+  interface Built { rects: Rect[]; bbox: Rect; type: UnitTypeKey; fi: number; fallbackType?: UnitTypeKey; patternIds?: string[] }
   const built: Built[] = [];
   for (let i = 0; i < division.fields.length; i++) {
     const field = division.fields[i] as AnchoredDivision['fields'][number];
@@ -968,7 +976,7 @@ export function partitionFromFields(sk: Skeleton, plate: PlateContext, P: Profil
     if (rects.length > 2) return fail(`Feld ${i + 1} zerfällt in ${rects.length} Rechtecke`);
     const sorted = sortRects(rects);
     const bbox = bboxOf(sorted);
-    built.push({ rects: sorted, bbox, type: field.unitType, fi: frameOf(bbox), ...(field.fallbackType ? { fallbackType: field.fallbackType } : {}) });
+    built.push({ rects: sorted, bbox, type: field.unitType, fi: frameOf(bbox), ...(field.fallbackType ? { fallbackType: field.fallbackType } : {}), ...(field.patternIds?.length ? { patternIds: [...field.patternIds] } : {}) });
   }
   // Schiefe Abschnitte (Messung 12.11.2026, schief g1 b2): die Engine schneidet die Felder an schrägen Kanten – ihre
   // Bounding-Boxen überlappen sich dann um einen dünnen Streifen (≤ 0,25 m). Ein Streifen bis FIELD_OVERLAP_TOL_MM geht
@@ -1036,7 +1044,31 @@ export function partitionFromFields(sk: Skeleton, plate: PlateContext, P: Profil
     const thin = (r: Rect) => Math.min(r.x1 - r.x0, r.y1 - r.y0) <= CORE_STRIP_MAX_MM;
     const deepIdx = b.rects.length === 2 && thin(b.rects[0]!) !== thin(b.rects[1]!) ? (thin(b.rects[0]!) ? 1 : 0) : -1;
     const deep = deepIdx >= 0 ? entryContact([b.rects[deepIdx]!], layout.circulation, pref) : null;
-    const e = deep && deep.len >= layout.entryMin && deep.circ.kind === pref.kind ? { ...deep, rectIndex: deepIdx } : entryContact(b.rects, layout.circulation, pref);
+    let e = deep && deep.len >= layout.entryMin && deep.circ.kind === pref.kind ? { ...deep, rectIndex: deepIdx } : entryContact(b.rects, layout.circulation, pref);
+    let eAlt: typeof e = null;
+    // Nutzer 18.12.2026 (Neustadt Abschnitt 5 oben, 3-Zi-Ecke um den Kern: „Eingangstür an die rechte Wand“; „Die Wohnungstür sitzt
+    // dort am Kern, wo die Diele am kürzesten wird“): eine L-Wohnung um die Kernecke betritt man an der Innenecke des L – von dort
+    // erreicht die Diele beide Schenkel auf kürzestem Weg. Unter den Podestkanten beider Schenkel gilt die, die an der Innenecke
+    // beginnt (die längste Kante lag 1,95 m davon entfernt, die Diele lief 23,8 m² am Kern entlang bis zur Fassade)
+    if (deepIdx < 0 && b.rects.length === 2 && e && e.circ.kind === pref.kind) {
+      const [r0, r1] = b.rects as [Rect, Rect];
+      const cornersOf = (r: Rect) => [{ x: r.x0, y: r.y0 }, { x: r.x1, y: r.y0 }, { x: r.x0, y: r.y1 }, { x: r.x1, y: r.y1 }];
+      // Innenecke: eine Ecke des einen Rechtecks, die mitten auf einer Kante des anderen liegt
+      const onEdge = (p: { x: number; y: number }, r: Rect) => ((p.y === r.y0 || p.y === r.y1) && p.x > r.x0 && p.x < r.x1) || ((p.x === r.x0 || p.x === r.x1) && p.y > r.y0 && p.y < r.y1);
+      const inner = [...cornersOf(r1).filter((p) => onEdge(p, r0)), ...cornersOf(r0).filter((p) => onEdge(p, r1))][0] ?? null;
+      const ends = (sg: Segment) => [sg.a, sg.b];
+      const cands = [0, 1].map((k) => { const c = entryContact([b.rects[k]!], layout.circulation, pref); return c ? { ...c, rectIndex: k } : null; })
+        .filter((c): c is NonNullable<typeof c> => !!c && c.len >= layout.entryMin && c.circ.kind === pref.kind);
+      if (inner) {
+        const dist = (s: Segment) => Math.min(...ends(s).map((q) => Math.abs(q.x - inner.x) + Math.abs(q.y - inner.y)));
+        const best = [...cands].sort((p, q) => dist(p.seg) - dist(q.seg) || q.len - p.len)[0]!;
+        if (dist(best.seg) < dist(e.seg)) {
+          // die bisherige Podestkante bleibt Rückfall (Slot.entryAlt): Muster wie EK-4Zi-L-a sind auf sie ausgelegt
+          eAlt = e;
+          e = best;
+        }
+      }
+    }
     if (!e || e.len < layout.entryMin) return fail(`Feld ${i + 1} (${b.type}) ohne Eingang am ${gallerySkeleton ? 'Laubengang' : mittelgang ? 'Flur' : 'Podest'}`);
     const side = sideOfSegment(b.rects[e.rectIndex] as Rect, e.seg);
     const iv = segInterval(e.seg);
@@ -1051,10 +1083,12 @@ export function partitionFromFields(sk: Skeleton, plate: PlateContext, P: Profil
       armId: frame.id,
       unitType: b.type,
       ...(b.fallbackType ? { fallbackType: b.fallbackType } : {}),
+      ...(b.patternIds ? { patternIds: b.patternIds } : {}),
       kind,
       rects: b.rects,
       bbox: b.bbox,
       entry: { side, interval: { lo: iv.lo - off, hi: iv.hi - off }, from: e.circ.id, local: { a: { ...e.seg.a }, b: { ...e.seg.b } } },
+      ...(eAlt ? { entryAlt: entrySpecOf(b.rects[eAlt.rectIndex] as Rect, eAlt, b.bbox) } : {}),
       facadeIds,
       partyNeighbourSlotIds: [],
       typology: fieldTypology,

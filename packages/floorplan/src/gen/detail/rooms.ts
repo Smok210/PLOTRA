@@ -246,6 +246,7 @@ export function netRooms(placed: RoomRect[], walls: readonly Wall[], P: ProfileV
       facadeLength,
       facadeIds: [...facadeIds].sort(),
       label_de: roomLabel(rr.type, mergedTags),
+      ...(rr.minAreaM2 !== undefined ? { minAreaM2: rr.minAreaM2 } : {}),
     };
     return room;
   });

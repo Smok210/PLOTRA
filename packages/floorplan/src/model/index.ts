@@ -895,6 +895,11 @@ export interface AnchoredField {
    */
   fallbackType?: UnitTypeKey;
   /**
+   * Staffelgeschoss (Nutzer 17.12.2026: „Also der unten“ – der Grundriss des Staffelgeschosses entsteht aus dem Geschoss darunter): Muster
+   * der Wohnung darunter. Der Generator plant das Feld zuerst nur mit diesen Mustern, erst ohne Ergebnis frei
+   */
+  patternIds?: string[];
+  /**
    * Feldgrenzen vom Nutzer gesetzt (Grundriss-Editor, Dok. 52 E5: verschobene Wohnungstrennwand): die Kanten rasten nicht auf
    * Kernlinien (Fangweite der Engine-Felder), nur auf das Raster und die Fassaden – sonst spränge die Grenze zurück
    */
@@ -1516,11 +1521,18 @@ export interface Slot {
   unitType: UnitTypeKey;
   /** angehobenes Feld der Teilung (AnchoredField.fallbackType): nur Grundrisse aus eigenen Mustern, sonst dieser Typ */
   fallbackType?: UnitTypeKey;
+  /** Muster der Wohnung darunter (AnchoredField.patternIds, Staffelgeschoss): zuerst nur mit ihnen planen */
+  patternIds?: string[];
   kind: SlotKind;
   /** LOCAL rects whose union is the unit area (wall-axis); first = main rect, second = annex (behind core) */
   rects: Rect[];
   bbox: Rect;
   entry: EntrySpec & { local: Segment };
+  /**
+   * zweite Podestkante (Nutzer 18.12.2026): der Eingang eines L-Felds liegt an der Innenecke; findet das Feld dort keinen Grundriss im
+   * verlangten Typ, plant der Generator mit dieser Kante (der bisherigen längsten Kontaktkante), bevor er den Typ verkleinert
+   */
+  entryAlt?: EntrySpec & { local: Segment };
   facadeIds: Id[];
   partyNeighbourSlotIds: Id[];
   mirrorOfSlotId?: Id;
@@ -1915,6 +1927,8 @@ export interface RoomRect {
   type: RoomType;
   rects: Rect[];                      // 1 rect, or 2 for L-rooms (union); axis (wall-centre) coordinates, slot-local
   mergedTags?: string[];              // e.g. ['k','e','w'] for open-plan merge
+  /** Mindestfläche (m²), wenn der Grundriss sie für diesen Raum senkt (flache Staffelwohnung, Nutzer 18.12.2026) */
+  minAreaM2?: number;
 }
 
 /** Guillotine tree of a derivation (every grammar derivation is guillotine). */
@@ -2049,6 +2063,8 @@ export interface Room {
    * Wohnküche 'k+e+w'. LOCAL, wall-centre rects ⊆ axisRects. Used for the separability check EV-KUECHE-ZONE.
    */
   bays?: { tag: string; type: RoomType; rect: Rect }[];
+  /** Mindestfläche (m²), wenn der Grundriss sie für diesen Raum senkt (RoomRect.minAreaM2) */
+  minAreaM2?: number;
 }
 
 export type WallKind = 'outer' | 'party' | 'core' | 'inner' | 'shaft' | 'gallery'

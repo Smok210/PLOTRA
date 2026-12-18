@@ -13,7 +13,7 @@ import { EK_3ZI_MITTE_A, EK_3ZI_MITTE_B, EK_3ZI_SPALTE_A, PH_3ZI_BAND_A, PH_3ZI_
 import { PHASE_D_PATTERNS } from './vierzimmer';
 import { TIEFE_FELDER_PATTERNS } from './tiefeFelder';
 import { DREIZIMMER_TIEF_PATTERNS } from './dreizimmerTief';
-import { EK_3ZI_L_SPANGE_A } from './eckL';
+import { EK_3ZI_L_INNEN_A, EK_3ZI_L_SPANGE_A, EK_3ZI_L_STAFFEL_A } from './eckL';
 import { EK_4ZI_L_A } from './eckL4';
 import { STAFFEL_ECKE_PATTERNS, STAFFEL_ECKE_WOHNFLUR_PATTERNS } from './staffelEcke';
 import {
@@ -107,6 +107,10 @@ const BASE: readonly UnitPattern[] = [
   ...DREIZIMMER_TIEF_PATTERNS,
   // Nutzer 13.11.2026: Spange hinter den Aufenthaltsräumen auch im Eck-L-Feld (flacherer Kern, Band 6,8 m tief; library/eckL.ts)
   EK_3ZI_L_SPANGE_A,
+  // Nutzer 18.12.2026: L um die Kernecke mit Eingang an der Innenecke, Wohnküche über die ganze Tiefe (library/eckL.ts)
+  EK_3ZI_L_INNEN_A,
+  // Staffelgeschoss über der 3-Zi-Ecke (Nutzer 18.12.2026: „3 Zimmer, nicht 2“)
+  EK_3ZI_L_STAFFEL_A,
   EK_4ZI_L_A,
   // Nutzerskizze 17.12.2026: Staffelecke – Zimmer im Streifen vor dem Kern, Bad in der Mitte, kein HWR (library/staffelEcke.ts)
   ...STAFFEL_ECKE_PATTERNS,

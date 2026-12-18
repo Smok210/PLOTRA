@@ -205,6 +205,117 @@ export function onlySameCores<V extends FloorplanVariantDTO>(variants: V[], ref:
 }
 
 type XY = { x: number; y: number };
+/** Wohnungstyp des Generators → Engine-Typ der Teilung */
+const ZI_TO_ENGINE: Record<string, string> = { '1Zi': 'Studio', '2Zi': '1-bed', '3Zi': '2-bed', '4Zi': '3-bed', '5Zi': '4-bed' };
+/** Koordinaten näher als dies (m) liegen auf derselben Linie (schiefwinklige Lagepläne, Rundung) */
+const BELOW_SNAP_M = 0.3;
+/** Kachel schmaler als dies (m) fällt beim Beschneiden weg */
+const BELOW_TILE_MIN_M = 1.0;
+/** Wohnung darunter, die im Staffelgeschoss weniger als diesen Anteil behält, wird nicht übernommen */
+const BELOW_KEEP_SHARE = 0.35;
+/** achsparallele Zerlegung eines rechtwinkligen Rings (lokale u/v-Koordinaten) in Streifen-Rechtecke [u0, u1, v0, v1] */
+function slabRects(ring: readonly { u: number; v: number }[]): [number, number, number, number][] {
+  const us = [...new Set(ring.map((p) => Math.round(p.u * 100) / 100))].sort((a, b) => a - b);
+  const out: [number, number, number, number][] = [];
+  for (let k = 0; k + 1 < us.length; k++) {
+    const u0 = us[k]!, u1 = us[k + 1]!, um = (u0 + u1) / 2;
+    const vs: number[] = [];
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i]!, b = ring[(i + 1) % ring.length]!;
+      if ((a.u > um) !== (b.u > um)) vs.push(a.v + ((um - a.u) / (b.u - a.u)) * (b.v - a.v));
+    }
+    vs.sort((a, b) => a - b);
+    for (let q = 0; q + 1 < vs.length; q += 2) {
+      const prev = out.find((r) => Math.abs(r[1] - u0) < 1e-6 && Math.abs(r[2] - vs[q]!) < 0.02 && Math.abs(r[3] - vs[q + 1]!) < 0.02);
+      if (prev) prev[1] = u1;
+      else out.push([u0, u1, vs[q]!, vs[q + 1]!]);
+    }
+  }
+  return out;
+}
+/**
+ * Staffelgeschoss aus dem Geschoss darunter (Nutzer 17.12.2026: „Also der unten“ – frei geplant entstanden Dreibünder mit langen
+ * Fluren, Bädern an der Fassade und offenen Dielen): Die Teilung des Staffelgeschosses sind die Wohnungen der Variante darunter, auf
+ * den zurückgesprungenen Umriss beschnitten – gleiche Wohnungsgrenzen, gleicher Typ, mit Kern und Schächten von unten liegen Bad,
+ * Küche und Diele wie darunter, die Räume an der zurückspringenden Fassade werden kürzer. Muster der Bibliothek gehen als
+ * patternIds mit (Zonenpläne nicht). Die bisherige Teilung bleibt als Rückfall (`alt`). Nur gerade Abschnitte (Rechteck-Staffel).
+ */
+export function withBelowUnits(geom: FloorplanBlockGeometry, below: FloorplanVariantDTO | undefined): FloorplanBlockGeometry {
+  const units = ((below?.units ?? []) as { unitType: string; polygon: XY[]; patternId?: string }[]).filter((u) => u.polygon.length >= 4 && ZI_TO_ENGINE[u.unitType]);
+  const t = geom['teilung'] as { fields?: { coreId: string; rects: XY[][] }[] } | undefined;
+  // Achsen aus der längsten Kante des Umrisses (Staffel-Vieleck bzw. Rechteck um eine gerade Mittellinie); jede Kante muss
+  // rechtwinklig dazu liegen, sonst bleibt die Engine-Teilung
+  const cl = geom.centerline as XY[] | undefined;
+  if (!units.length || !t?.fields?.length || !cl?.length) return geom;
+  const w = Number(geom['width']);
+  const so = (geom['staffel'] as { outline?: XY[] } | undefined)?.outline;
+  let outline: XY[];
+  if (so?.length) outline = so;
+  else if (cl.length === 2 && w > 0) {
+    const l = Math.hypot(cl[1]!.x - cl[0]!.x, cl[1]!.y - cl[0]!.y), n = { x: -(cl[1]!.y - cl[0]!.y) / l * (w / 2), y: (cl[1]!.x - cl[0]!.x) / l * (w / 2) };
+    outline = [{ x: cl[0]!.x - n.x, y: cl[0]!.y - n.y }, { x: cl[1]!.x - n.x, y: cl[1]!.y - n.y }, { x: cl[1]!.x + n.x, y: cl[1]!.y + n.y }, { x: cl[0]!.x + n.x, y: cl[0]!.y + n.y }];
+  } else return geom;
+  let k = 0, best = 0;
+  for (let i = 0; i < outline.length; i++) {
+    const a = outline[i]!, b = outline[(i + 1) % outline.length]!, l = Math.hypot(b.x - a.x, b.y - a.y);
+    if (l > best) { best = l; k = i; }
+  }
+  if (best < 1e-6) return geom;
+  const o = outline[k]!, q = outline[(k + 1) % outline.length]!;
+  const ex = { x: (q.x - o.x) / best, y: (q.y - o.y) / best };
+  const ey = { x: -ex.y, y: ex.x };
+  const raw = (p: XY) => ({ u: (p.x - o.x) * ex.x + (p.y - o.y) * ex.y, v: (p.x - o.x) * ey.x + (p.y - o.y) * ey.y });
+  const glob = (u: number, v: number): XY => ({ x: o.x + ex.x * u + ey.x * v, y: o.y + ex.y * u + ey.y * v });
+  // fast rechtwinklige Gebäude (Lageplan bis ≈ 2°): Koordinaten auf gemeinsame Linien rücken (BELOW_SNAP_M)
+  const all = [...outline, ...units.flatMap((u) => u.polygon)].map(raw);
+  const lines = (vals: number[]) => {
+    const out: number[][] = [];
+    for (const x of [...vals].sort((a, b) => a - b)) {
+      const last = out[out.length - 1];
+      if (last && x - last[last.length - 1]! <= BELOW_SNAP_M) last.push(x);
+      else out.push([x]);
+    }
+    return out.map((g) => ({ lo: g[0]!, hi: g[g.length - 1]!, m: g.reduce((a, b) => a + b, 0) / g.length }));
+  };
+  const uL = lines(all.map((p) => p.u)), vL = lines(all.map((p) => p.v));
+  const snap = (L: { lo: number; hi: number; m: number }[], x: number) => L.find((g) => x >= g.lo - 1e-9 && x <= g.hi + 1e-9)?.m ?? x;
+  const loc = (p: XY) => { const r = raw(p); return { u: snap(uL, r.u), v: snap(vL, r.v) }; };
+  const ol = outline.map(loc);
+  for (let i = 0; i < ol.length; i++) {
+    const a = ol[i]!, b = ol[(i + 1) % ol.length]!;
+    if (Math.abs(a.u - b.u) > 0.03 && Math.abs(a.v - b.v) > 0.03) return geom;
+  }
+  // Umriss als Rechtecke (L, U …): Kacheln der Wohnungen werden damit beschnitten
+  const olRects = slabRects(ol);
+  const coreOf = (rs: [number, number, number, number][]): string => {
+    // Kern des Engine-Felds, das am meisten überlappt
+    let best = t.fields![0]!.coreId, bestA = -1;
+    for (const f of t.fields!) {
+      const fr = f.rects.map((r) => r.map(loc));
+      let a = 0;
+      for (const [u0, u1, v0, v1] of rs) for (const q of fr) {
+        const qu = q.map((p) => p.u), qv = q.map((p) => p.v);
+        a += Math.max(0, Math.min(u1, Math.max(...qu)) - Math.max(u0, Math.min(...qu))) * Math.max(0, Math.min(v1, Math.max(...qv)) - Math.max(v0, Math.min(...qv)));
+      }
+      if (a > bestA) { bestA = a; best = f.coreId; }
+    }
+    return best;
+  };
+  const fields: Record<string, unknown>[] = [];
+  for (const [i, u] of units.entries()) {
+    const full = slabRects(u.polygon.map(loc));
+    const fullA = full.reduce((a, r) => a + (r[1] - r[0]) * (r[3] - r[2]), 0);
+    const cut = full
+      .flatMap(([u0, u1, v0, v1]) => olRects.map(([a0, a1, b0, b1]) => [Math.max(u0, a0), Math.min(u1, a1), Math.max(v0, b0), Math.min(v1, b1)] as [number, number, number, number]))
+      .filter(([u0, u1, v0, v1]) => u1 - u0 >= BELOW_TILE_MIN_M && v1 - v0 >= BELOW_TILE_MIN_M);
+    const a = cut.reduce((s, r) => s + (r[1] - r[0]) * (r[3] - r[2]), 0);
+    if (!cut.length || a < BELOW_KEEP_SHARE * fullA) continue;
+    const pid = u.patternId && !u.patternId.startsWith('GENERIC') && !u.patternId.startsWith('ZONES') ? { patternIds: [u.patternId] } : {};
+    fields.push({ id: `unten${i + 1}`, coreId: coreOf(cut), unitType: ZI_TO_ENGINE[u.unitType], rects: cut.map(([u0, u1, v0, v1]) => [glob(u0, v0), glob(u1, v0), glob(u1, v1), glob(u0, v1)]), nominalAreaM2: Math.round(a * 10) / 10, ...pid });
+  }
+  if (fields.length < 1) return geom;
+  return { ...geom, teilung: { ...t, fields, alt: t } } as FloorplanBlockGeometry;
+}
 /** Kern weiter als PIN_MAX_M von der Lage darunter: ein anderes Treppenhaus, nicht zurechtrücken */
 const PIN_MAX_M = 0.15;
 /** Verschiebungsfeld: voll bis PIN_NEAR_M um den Kern (Kernwände), dann weich auslaufend bis PIN_FAR_M */
@@ -425,6 +536,8 @@ export interface BlockJob {
   shaftHint?: boolean;
   /** Staffelgeschoss: Treppe und Aufzug der Kerne im Regelgeschoss darunter (sameCoresAsBelow) */
   coreRef?: CoreLayoutRef[];
+  /** Staffelgeschoss: Teilung aus den Wohnungen darunter (withBelowUnits) – Nutzer 18.12.2026: „Wohnungsteilung im Staffelgeschoss genau wie im Regelgeschoss“ */
+  belowTeilung?: boolean;
   /** Anzahl der schon versuchten Ersatzteilungen (Teilung.alt, dessen alt …; höchstens MAX_ALT; Laubengang: andere Wohnungsfolge,
    * dann dieselbe Galerie ohne Kerne und Felder für die freie Suche) */
   altTried?: number;
@@ -885,7 +998,10 @@ export class FloorplanService {
     // Staffelgeschoss mit den Kernen von unten: die Ersatzstufen („nur Kerne“, freie Suche) ändern den Kern – nur noch, wenn kein
     // regelkonformer Plan vorliegt
     const keepCores = b.best?.sameCores === true && b.best.conform;
-    if ((!b.best || !b.best.conform || (b.best.share > CIRCULATION_LIMIT && !keepCores)) && alt && (b.altTried ?? 0) < MAX_ALT) {
+    // … und die Teilung aus dem Regelgeschoss (Nutzer 18.12.2026, Neustadt Abschnitt 5: die RG-Teilung lag mit 15,8 % Erschließung knapp
+    // über CIRCULATION_LIMIT, die Ersatzstufe mit freier Teilung gewann – Bäder nicht mehr über den Bädern): regelkonform bleibt sie
+    const keepBelow = b.belowTeilung === true && b.best?.conform === true;
+    if ((!b.best || !b.best.conform || (b.best.share > CIRCULATION_LIMIT && !keepCores && !keepBelow)) && alt && (b.altTried ?? 0) < MAX_ALT) {
       b.altTried = (b.altTried ?? 0) + 1;
       b.quietTried = false;
       if (restart({ ...b.geom!, teilung: alt }, settings)) return true;
@@ -1044,7 +1160,9 @@ export class FloorplanService {
           .map((c) => ({ stair: c.stair!, ...(c.lift && c.lift.length >= 3 ? { lift: c.lift } : {}) }));
         if (cl.length) b.coreRef = cl;
         if ((sh?.length || cl.length) && b.status === 'pending') {
-          const g0 = b.geom;
+          // Wohnungen darunter als Teilung (withBelowUnits): das Staffelgeschoss entsteht aus dem Regelgeschoss
+          const g0 = withBelowUnits(b.geom, v0);
+          if (g0 !== b.geom) b.belowTeilung = true;
           b.geom = { ...g0, ...(sh?.length ? { fixedShafts: sh } : {}), ...(cl.length ? { fixedCoreLayouts: cl } : {}) } as FloorplanBlockGeometry;
           b.shaftHint = !!sh?.length;
           if (!this.plan(mod, b, b.settings ?? {})) {

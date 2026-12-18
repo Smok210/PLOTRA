@@ -446,6 +446,21 @@ export function buildSlotContexts(part: SlotPartition, sk: Skeleton, sp: ShaftPl
         labels.push({ id: makeId('lbl', 'SHAFT', n++), kind: 'SHAFT', side: null, interval: { lo: li.x0, hi: li.x1 }, rect: { ...li } });
       }
     }
+    // Nutzer 18.12.2026 (Neustadt Abschnitt 2, HWR am Flurende: „Aber die Nachbarwohnung hat doch genau an der Stelle ein Bad mit
+    // Schacht“): a shaft of a neighbouring unit right behind a party wall of the slot – a SHAFT label on that side without a rect
+    // (no shaft of the slot; the HWR counts as at a shaft there, gen/unit/zones evaluate)
+    for (const sh of sp.shafts) {
+      if (slot.rects.some((r) => intersection(sh.rect, r))) continue;
+      for (const p of boundaryPieces(slot.rects)) {
+        const horiz = p.side === 'S' || p.side === 'N';
+        const gap = p.side === 'S' ? p.line - sh.rect.y1 : p.side === 'N' ? sh.rect.y0 - p.line : p.side === 'W' ? p.line - sh.rect.x1 : sh.rect.x0 - p.line;
+        if (gap < -1 || gap > 2 * half + 50) continue;
+        const lo = Math.max(p.lo, horiz ? sh.rect.x0 : sh.rect.y0);
+        const hi = Math.min(p.hi, horiz ? sh.rect.x1 : sh.rect.y1);
+        if (hi - lo < 100) continue;
+        labels.push({ id: makeId('lbl', 'SHAFT', n++), kind: 'SHAFT', side: p.side, interval: toLocalIv(p, lo, hi) });
+      }
+    }
     // best facade (argmax weight · sunHours, A-10 tie-break W before E, then length), never the gallery side. Laubengang
     // (Prüfung 15.11.2026, Blockrand 80 × 60 m bei 11,5 m): auch nie eine Brandwand (Tag noWindows) – am Nordflügel hat der Garten
     // 0 Sonnenstunden, die fensterlose Stirnwand am Stoß zum Nachbarabschnitt wurde Tagseite der Endwohnung, der Rahmen drehte, die

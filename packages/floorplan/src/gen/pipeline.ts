@@ -27,7 +27,7 @@ import {
   addOwnWetShafts, analysePlate, buildSlotContexts, calibrateKNet, canonicalizeContext, enumerateSkeletons, partitionFromFields, partitionSkeleton, planShafts, planShaftsAtWet, slotBanKey,
   precheck, projectAnchor,
 } from '@/gen/floor';
-import { activeLibrary, customPatternsKey, alignCost, deriveUnit, mapHints, OWN_SHAFT, SKEW_CHAIN_COST, SKEW_CHAIN_TERM, streifenMemoTag, withAlignHints, withStreifenMild, type AlignHint } from '@/gen/unit';
+import { activeLibrary, customPatternsKey, alignCost, deriveUnit, FX2, mapHints, OWN_SHAFT, SKEW_CHAIN_COST, SKEW_CHAIN_TERM, streifenMemoTag, withAlignHints, withStreifenMild, type AlignHint } from '@/gen/unit';
 import { deriveReference, referenceMemoTag, withReferences } from '@/gen/reference';
 
 /** test hook: truly cold runs also need the module-level deriveUnit memo dropped (gen/unit) */
@@ -92,6 +92,12 @@ export class BoundedMap<K, V> extends Map<K, V> {
 
 /** Ausweichtyp je Wohnungstyp, wenn ein Feld der vorgegebenen Teilung keinen Grundriss findet (Nutzer 28.11.2026) */
 const TYPE_FALLBACK: Partial<Record<string, UnitTypeKey>> = { '5Zi': '4Zi', '4Zi': '3Zi' };
+/**
+ * Staffelgeschoss mit der Teilung des Regelgeschosses (Slot.patternIds, Nutzer 18.12.2026, Neustadt Abschnitt 5: 3-Zi-Ecke im RG, das
+ * zurückgesetzte Feld darüber 6,65 statt 8,15 m tief): dieselben Grenzen mit einem Zimmer weniger, bevor das Staffelgeschoss auf eine
+ * freie Teilung ausweicht (Bäder nicht mehr über den Bädern)
+ */
+const STAFFEL_TYPE_FALLBACK: Partial<Record<string, UnitTypeKey>> = { '3Zi': '2Zi', '2Zi': '1Zi' };
 
 export function newCaches(): PipelineCaches {
   return { derive: new BoundedMap<string, DeriveResult>(DERIVE_MEMO_MAX), library: new BoundedMap<string, LibraryCertification>(8) };
@@ -459,7 +465,9 @@ export function solveSkeleton(
           if (failed && stopOnFail) break;
           stats.unitContexts++;
           // RFC 014 U4: the key carries the reference library version when the reference mode is on
-          const memoKey = deriveMemoKey(c.cacheKey, budget, c.seed, options) + referenceMemoTag(options) + streifenMemoTag();
+          // Staffelgeschoss (Nutzer 17.12.2026: „Also der unten“): das Feld plant zuerst nur mit den Mustern der Wohnung darunter
+          const hint = part.slots.find((x) => x.id === c.slotId)?.patternIds;
+          const memoKey = deriveMemoKey(c.cacheKey, budget, c.seed, options) + referenceMemoTag(options) + streifenMemoTag() + (hint?.length ? `|unten:${hint.join(',')}` : '');
           const hit = caches.derive.get(memoKey);
           let result: DeriveResult;
           if (hit) {
@@ -468,7 +476,9 @@ export function solveSkeleton(
           } else {
             const cc = canonicalizeContext(c);
             const m = forCtx(cc);
-            result = timer.time('S7.derive', () => deriveUnit(cc, activeLibrary(options), m.lib, m.P, budget, options));
+            const below = hint?.length ? activeLibrary(options).filter((p) => hint.includes(p.id)) : [];
+            const rBelow = below.length ? timer.time('S7.derive', () => deriveUnit(cc, below, m.lib, m.P, budget, options)) : null;
+            result = rBelow?.derivations.length ? rBelow : timer.time('S7.derive', () => deriveUnit(cc, activeLibrary(options), m.lib, m.P, budget, options));
             // RFC 014 U4 (Referenzmodus, interner Testgenerator): adapted Swiss reference units compete with the
             // pattern/zone layouts of the slot (no library loaded or option off ⇒ result unchanged)
             if (options.referenceMode) result = withReferences(result, deriveReference(cc, lib, P, budget, options, init.rules.referenceMode));
@@ -486,7 +496,22 @@ export function solveSkeleton(
             return s0?.fallbackType && s0.unitType !== s0.fallbackType ? r : { ...r, derivations: r.derivations.filter((d) => !upgradeOnly.has(d.patternId)) };
           };
           result = notRaised(result);
-          const down = TYPE_FALLBACK[c.unitType];
+          // zweite Podestkante (Nutzer 18.12.2026, Slot.entryAlt): der Eingang an der Innenecke eines L-Felds hat keinen Grundriss im
+          // verlangten Typ – erst mit der bisherigen Kante planen, dann den Typ verkleinern
+          const slE = part.slots.find((x) => x.id === c.slotId);
+          if (!result.derivations.length && slE?.entryAlt && slE.unitType === c.unitType) {
+            const e0 = slE.entry;
+            slE.entry = slE.entryAlt;
+            const cx = buildSlotContexts(part, sk, sp, plate, P.track('slotContext'), input.seed).find((x) => x.slotId === c.slotId);
+            const rx = cx ? notRaised(timer.time('S7.derive', () => deriveUnit(canonicalizeContext(cx), activeLibrary(options), forCtx(cx).lib, forCtx(cx).P, budget, options))) : null;
+            if (cx && rx?.derivations.length) {
+              rejections.push(...result.rejections);
+              result = rx;
+              c = cx;
+              delete slE.entryAlt;
+            } else slE.entry = e0;
+          }
+          const down = TYPE_FALLBACK[c.unitType] ?? (hint?.length ? STAFFEL_TYPE_FALLBACK[c.unitType] : undefined);
           if (!result.derivations.length && down && input.anchoredDivision) {
             const sl = part.slots.find((x) => x.id === c.slotId);
             if (sl && sl.unitType === c.unitType) {
@@ -621,6 +646,33 @@ export function solveSkeleton(
               .sort((a, b) => a.miss - b.miss || a.x.cost - b.x.cost || (a.x.id < b.x.id ? -1 : a.x.id > b.x.id ? 1 : 0))[0];
             if (!best || best.miss >= fluchtNearMisses(now.roomsLocal.flatMap((r) => r.rects), lines, box)) continue;
             follow(spX, lead0.placed.map((q) => (q.slotId === id ? { ...q, derivation: best.x, roomsLocal: best.rooms } : q)), info ? info.depth + 1 : 1);
+          }
+        }
+        // Schacht aus dem Bad (Nutzer 18.12.2026: „Sie sollte eigentlich immer einfach aus der Position des Bades entstehen.
+        // Das Regelgeschoss legt die Position fest.“): a unit whose Bad is cut out of the corner of a Schlafraum only
+        // because its shaft sits there (badKerbe) is derived again without the shafts serving it alone; the wet-led plan
+        // then puts the shaft into the free bath. The Staffel and the other floors take the shafts from this floor.
+        const leadK = asmsA[0];
+        if (leadK && (!info || info.depth < WET_ROUNDS)) {
+          for (const now of leadK.placed) {
+            if (now.derivation.costTerms[`${FX2}badKerbe`] === undefined || freed >= ALIGN_FREE_MAX) continue;
+            const id = now.slotId;
+            // shafts of this unit, a pair shaft too (the wet-led plan gives the neighbour's bath its shaft back)
+            const pinned = sp.shafts.filter((sh) => sh.servesSlotIds.includes(id) && sh.kind !== 'fixed');
+            if (!pinned.length) continue;
+            freed++;
+            const spX: ShaftPlan = { ...sp, id: makeId(sp.id, 'badfrei', id), shafts: sp.shafts.filter((sh) => !pinned.includes(sh)) };
+            const cX = timer.time('S6.contexts', () => buildSlotContexts(part, sk, spX, plate, P.track('slotContext'), input.seed)).find((c) => c.slotId === id);
+            if (!cX) continue;
+            const cc = canonicalizeContext(cX);
+            const res = timer.time('S7.derive', () => deriveUnit(cc, activeLibrary(options), forCtx(cc).lib, forCtx(cc).P, budget, options));
+            const best = res.derivations
+              .filter((x) => x.costTerms[`${FX2}badKerbe`] === undefined && x.rooms.some((r) => r.type === 'BAD'))
+              .sort((a, b) => a.cost - b.cost || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))[0];
+            if (!best) continue;
+            // only this unit gets a new shaft (in its bath); every other unit keeps the shafts of the default plan
+            const othersK = new Set(leadK.placed.filter((q) => q.slotId !== id).map((q) => q.slotId));
+            follow(sp, leadK.placed.map((q) => (q.slotId === id ? { ...q, derivation: best, roomsLocal: toFloorFrame(best, cX) } : q)), info ? info.depth + 1 : 1, othersK);
           }
         }
         if (asms.length === 0) {

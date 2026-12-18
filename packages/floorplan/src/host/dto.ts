@@ -45,6 +45,8 @@ export interface FloorPlanUnitDTO {
   persons: number;
   polygon: PtM[];
   rooms: FloorPlanRoomDTO[];
+  /** Muster der Wohnung (Bibliothek, 'GENERIC:…' für die Zonenplanung): das Staffelgeschoss plant mit dem Muster der Wohnung darunter */
+  patternId?: string;
   freisitze: { kind: 'loggia' | 'balcony'; polygon: PtM[]; areaM2: number; /** von Hand schräg gestellte Loggia (Editor, planBalcony skew): Winkel gewollt, keine Prüfung auf rechte Winkel */ slanted?: true }[];
   /**
    * Herkunft (Dok. 131 Stufe 4): Kennung des Bibliotheksmusters, aus dem die Wohnung entstand – nur eigene und allgemeine Muster
@@ -505,6 +507,7 @@ export function variantToDTO(v0: Variant, frame: BlockFrame, hh?: GenResult['pre
       persons: u.persons,
       polygon: poly(u.polygon),
       rooms: mergeCirculation(u.rooms.filter((r) => r.type !== 'SCHACHT')).map((r) => ({ type: r.type, label: roomLabel(r).split('\n')[0]!, areaM2: r2(r.areaNet), polygon: poly(r.polygonNet) })),
+      ...(u.patternId ? { patternId: u.patternId } : {}),
       freisitze: u.freisitz.map((f) => ({ kind: f.kind, polygon: rectPts(f.rect).map(tf), areaM2: r2(f.areaWoFlV) })),
       ...(visiblePatternId(u.patternId) ? { pattern: u.patternId } : {}),
     })),

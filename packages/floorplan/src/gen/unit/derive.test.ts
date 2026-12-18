@@ -275,6 +275,10 @@ describe('Musterbibliothek – Ableitbarkeit', () => {
     // EK-3Zi-L_SPANGE-a (13.11.2026): L-Feld der Eckteilung mit Kerbe am Kernpodest – kein Referenzkontext hat diese Form; abgeleitet
     // auf echten Eckabschnitten (scripts/corner-matrix.mjs, Fall a-O-90-55x55)
     for (const k of ['', '-kg', '-kn']) phaseD.add('EK-3Zi-L_SPANGE-a' + k);
+    // EK-3Zi-L_INNEN-a (Nutzer 18.12.2026): L um die Kernecke mit Eingang an der Innenecke – kein Referenzkontext hat diese Form;
+    // abgeleitet im mitgeschnittenen Feld Neustadt Abschnitt 5 (library/eckLInnen.test.ts)
+    phaseD.add('EK-3Zi-L_INNEN-a');
+    phaseD.add('EK-3Zi-L_STAFFEL-a');
     // Z2-3Zi-TIEF-a / Z2-3Zi-TIEF_LL-a (13.11.2026): Felder 6,5–7,6 × 12,5–13,6 m der geraden 14-m-Abschnitte – kein Referenzkontext
     // so tief; abgeleitet auf echten Abschnitten (Matrix d-O-90-70x70-t14, test/integration/tmpDiag)
     for (const id of ['Z2-3Zi-TIEF-a', 'Z2-3Zi-TIEF_LL-a']) for (const k of ['', '-kg', '-kn']) phaseD.add(id + k);

@@ -505,7 +505,7 @@ export function evaluate(topo: Topo, vals: readonly number[], f: FCtx, params: U
       const w = Math.max(1, bx1 - bx0);
       const h = Math.max(1, by1 - by0);
       return {
-        tag: r.tag, type: r.type, area: r.area, aspect: Math.max(w, h) / Math.min(w, h),
+        tag: r.tag, type: r.type, area: r.area, aspect: Math.max(w, h) / Math.min(w, h), rects: r.rects,
         dayFacade: r.rects.reduce((a, q) => a + dayLines.reduce((b, l) => b + contactLen(q, l), 0), 0),
       };
     }), params, zimmer));
