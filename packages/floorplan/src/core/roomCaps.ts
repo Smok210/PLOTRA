@@ -15,6 +15,9 @@ import { hwrApplianceM2 } from './storage';
 
 /** Phase C Fixer 2: HWR cap as a multiple of the storage target of the project (D1, review: ≤ 1,4 × 5 m² = 7 m²). */
 export const HWR_CAP_TARGET_FACTOR = 1.4;
+/** Untergrenze der HWR-Obergrenze: 1,4 × 5 m² wie vor der Senkung des Stauraumziels auf 3 m² (17.12.2026) – das HWR
+ *  braucht Platz für Waschmaschine und Trockner, unabhängig vom Stauraumziel */
+export const HWR_CAP_MIN_M2 = 7;
 /**
  * NUTZER 05.11.2026 („Range der Raumgrößen + max. 15 %, alles andere nicht zulässig“ – erst 25 %, dann 15 %, weil
  * 42 m² schon das obere Ende der Spanne einer 3-Zi-Wohnküche ist): an Aufenthaltsraum never exceeds its plausibility
@@ -223,17 +226,28 @@ export function roomSizeM2(P: ProfileView, type: RoomType, zimmer: number, o: Ro
       const t = hwrTargetM2(sr, P.mode);
       // Fixer round 2 (D1): an HWR alone carries the whole storage target – counted area = area − appliances
       // (core.storageBalance), so it is sized to target / f_HWR + appliances, never above the cap
-      const rest = o.unitHasAbstell ? 0 : Math.max(0, st.targetM2 - st.cellarM2 * sr.countFactors.cellar - expectedNicheM2(sr, o.options, zimmer)) / Math.max(0.1, sr.countFactors.HWR) + appl;
+      // 17.12.2026: wie beim Abstellraum hängt die Größe eines HWR ohne Abstellraum nicht am (kleineren) Stauraumziel,
+      // sondern an der Zielgröße eines Abstellraums (roomTargetM2) plus Geräteplatz
+      const needM2 = Math.max(0, st.targetM2 - st.cellarM2 * sr.countFactors.cellar - expectedNicheM2(sr, o.options, zimmer));
+      const roomT = sr.roomTargetM2 !== undefined ? sr.roomTargetM2 - expectedNicheM2(sr, o.options, zimmer) : 0;
+      const rest = o.unitHasAbstell ? 0 : Math.max(needM2, roomT) / Math.max(0.1, sr.countFactors.HWR) + appl;
       // Phase C Fixer 2: the HWR is capped at HWR_CAP_TARGET_FACTOR × the storage target (D1 5 m² ⇒ 7 m²; HWR of
       // 8,7–10,5 m² in G2/G5) and at rules.json storage.hwr.capM2
-      const cap = Math.min(sr.hwr.capM2, Math.max(t, HWR_CAP_TARGET_FACTOR * st.targetM2));
+      const cap = Math.min(sr.hwr.capM2, Math.max(t, HWR_CAP_MIN_M2, HWR_CAP_TARGET_FACTOR * st.targetM2));
       targetM2 = Math.min(cap, Math.max(t, rest));
       capM2 = cap;
     } else {
       const hwrShare = o.unitHasHwr ? sr.countFactors.HWR * Math.max(0, hwrTargetM2(sr, P.mode) - appl) : 0;
       const need = st.targetM2 - st.cellarM2 * sr.countFactors.cellar - expectedNicheM2(sr, o.options, zimmer) - hwrShare;
       const inUnitMin = st.cellarM2 > 0 ? sr.minInUnitM2 : 0;
-      targetM2 = Math.min(sr.roomCapM2, Math.max(minM2, inUnitMin, need / Math.max(0.1, sr.countFactors.ABSTELL)));
+      // Nutzer 17.12.2026: ein Abstellraum, wenn es ihn gibt, ist 2,5–5 m² groß (Empfehlung) – auch wenn Keller und Nischen
+      // den Rest des Stauraums schon decken; ob es ihn gibt, entscheidet die Geometrie (zones: Rückfall ohne Abstellraum)
+      // Die Zielgröße des Raums hängt nicht am Stauraumziel der Wohnung (das entscheidet nur, ob der Stauraum reicht):
+      // ein kleineres Ziel machte den Raum schmal und die Diele größer. Mit HWR daneben wird er kleiner, nie unter 2,5 m².
+      const roomMin = sr.roomTargetMinM2 ?? 0;
+      // ab 4 Zi liegt an Diele/Flur meist eine Nische (expectedNicheM2): der Raum wird um sie kleiner (wie bisher)
+      const roomT = sr.roomTargetM2 !== undefined ? sr.roomTargetM2 - hwrShare - expectedNicheM2(sr, o.options, zimmer) : 0;
+      targetM2 = Math.min(sr.roomCapM2, Math.max(minM2, inUnitMin, roomMin, roomT, need / Math.max(0.1, sr.countFactors.ABSTELL)));
       capM2 = sr.roomCapM2;
     }
     source = 'storage';

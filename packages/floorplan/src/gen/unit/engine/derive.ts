@@ -30,7 +30,7 @@ import { compileGuard } from './guards';
 import { evalIntents, OWN_SHAFT, ownShaftBath, shaftContactOf, shaftGapOf, shaftRule } from './intents';
 import { Memo } from './memo';
 import { passageMessage, passFrameOf, unitPassage } from './passage';
-import type { UnitParams } from './params';
+import { unitParams, type UnitParams } from './params';
 import { repairFast, type CutInfo } from './repair';
 import { freisitzEval, hasCorridorDiele, netDims, roomEval, roomLabel } from './roomCost';
 import { NIGHT_TYPES, hasKitchen, isLiving } from './tags';
@@ -818,15 +818,41 @@ function polishRun(
   return { vals, cost: cur, terms: curTerms, sweeps };
 }
 
-export function polishCand(c: Cand, env: Pick<RunEnv, 'f' | 'params'>, maxSweeps: number): { vals: number[]; cost: number; terms: CostTerms; sweeps: number } {
+export function polishCand(c: Cand, env: Pick<RunEnv, 'f' | 'params' | 'P'>, maxSweeps: number): { vals: number[]; cost: number; terms: CostTerms; sweeps: number } {
   const p = c.spec.pattern;
-  const r = polishVals(c.topo, c.vals, c.fast, env.f, env.params, p.contract.intents, c.cp.nonRoomTags, maxSweeps, c.cp.p.id);
+  const r = polishVals(c.topo, c.vals, c.fast, env.f, paramsForPattern(p, env), p.contract.intents, c.cp.nonRoomTags, maxSweeps, c.cp.p.id);
   if (!r) return { vals: [...c.vals], cost: c.cost, terms: c.terms, sweeps: 0 };
   const structural = c.terms['structure'] ?? 0;
   return { vals: r.vals, cost: roundScore(r.cost + p.prior + structural), terms: { ...r.terms, prior: roundScore(p.prior), structure: structural }, sweeps: r.sweeps };
 }
 
 /** Expands one pattern and finalises its best parts. */
+/** Kennung der Muster aus bearbeiteten Plänen (Dok. 131; host/planPatterns) */
+export const PLAN_PATTERN_PREFIX = 'MU-';
+/** Kennung der allgemeinen Muster aus Plänen (vom Admin freigegebene Kopie, Dok. 131 §5) */
+export const GENERAL_PATTERN_PREFIX = 'PLOTRA-';
+/** Muster aus einem bearbeiteten Plan (Büro MU- oder allgemein PLOTRA-) */
+export function isPlanPatternId(id: string): boolean {
+  return id.startsWith(PLAN_PATTERN_PREFIX) || id.startsWith(GENERAL_PATTERN_PREFIX);
+}
+const planParamsCache = new WeakMap<UnitParams, UnitParams>();
+
+/**
+ * Parameter für ein Muster: Muster aus Plänen gelten wie gezeichnet – die Stauraum-Vorgabe des Büros vergrößert ihren
+ * Abstellraum nicht (Nutzer 17.12.2026: „Muster gilt“; Stauraum darf gestückelt sein, Keller zählt mit, die Bürofläche
+ * ist eine Empfehlung, meist reichen 3 m²). Die Stauraumbilanz der Wohnung wird weiter berechnet und angezeigt.
+ */
+export function paramsForPattern(p: UnitPattern, env: Pick<RunEnv, 'params' | 'P'>): UnitParams {
+  const o = env.params.options;
+  if (!isPlanPatternId(p.id) || !o.storage.enabled) return env.params;
+  let q = planParamsCache.get(env.params);
+  if (!q) {
+    q = unitParams(env.P, { ...o, storage: { ...o.storage, enabled: false } });
+    planParamsCache.set(env.params, q);
+  }
+  return q;
+}
+
 export function runPattern(spec: RunSpec, env: RunEnv): Cand[] {
   const p = spec.pattern;
   let cp: CPattern;
@@ -838,7 +864,7 @@ export function runPattern(spec: RunSpec, env: RunEnv): Cand[] {
   }
   const x: XCtx = {
     f: env.f,
-    params: env.params,
+    params: paramsForPattern(p, env),
     P: env.P,
     cp,
     intents: p.contract.intents,
@@ -848,6 +874,7 @@ export function runPattern(spec: RunSpec, env: RunEnv): Cand[] {
     zimmer: env.f.rooms,
     exhausted: false,
     fails: new Map(),
+    planRanges: isPlanPatternId(p.id),
   };
   if (p.requires && !compileGuard(p.requires)(slotGuardEnv(x))) return [];
   env.stats.patternsTried++;
@@ -908,6 +935,7 @@ export function toDerivation(c: Cand, vals: readonly number[], cost: number, ter
     tree,
     cuts,
     intents: p.contract.intents.map((i) => ({ ...i })),
+    ...(p.furniture?.length ? { furniture: p.furniture.map((x) => ({ ...x })) } : {}),
     cost,
     costTerms: terms,
     repair: c.repair.movedL1 > 0 || c.repair.nodes > 0 ? { movedL1: c.repair.movedL1, nodes: c.repair.nodes } : null,
@@ -944,7 +972,9 @@ export function selectAndPolish(cands: Cand[], n: number, env: RunEnv, ctx: Slot
     if (want) chosen[chosen.length - 1] = want;
   }
   const out = chosen.map((c) => {
-    const pol = polishCand(c, env, env.budget.maxPolishSweeps);
+    // Muster aus einem Plan (Dok. 131): kein Polish – seine Maße sind die gezeichneten; Polish schob die Räume nur auf ihre
+    // Mindestmaße zurück (Riegel Whg. 2: Schlafen 4,25 → 3,75 m)
+    const pol = polishCand(c, env, isPlanPatternId(c.spec.pattern.id) ? 0 : env.budget.maxPolishSweeps);
     const extra: TraceStep[] = [];
     if (pol.sweeps > 0 && pol.cost < c.cost) extra.push(trace('polish', 'POLISH', `Polish: ${pol.sweeps} Durchläufe, Kosten ${fmtNum(c.cost, 3)} → ${fmtNum(pol.cost, 3)}`, ['B-05', 'B-06', 'B-07'], { sweeps: pol.sweeps }));
     return { c, pol, extra };

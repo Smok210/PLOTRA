@@ -20,6 +20,7 @@ import type { NoiseMapStatus } from './environment/types.js';
 import type { JobWind, WindSource } from './environment/wind.js';
 import type { PlanCheckModule } from './planCheck.js';
 import type { LearnedInfo, LearnedPrefs } from './learning.js';
+import { recordJobPatternUsage } from './patternLearning.js';
 
 /* ---------------- Schnittstelle zu @plotra/floorplan (dynamisch geladen, wie die Engine) ---------------- */
 
@@ -69,6 +70,13 @@ export interface FloorplanModule {
   benchCustomPattern?(pattern: unknown, state?: string): Record<string, unknown> & { bound: boolean; passes: boolean; derived: number; applicable: number };
   customPatternGuide?(unitType?: string): unknown;
   validCustomPatterns?(list: unknown): { id: string }[];
+  /** Muster aus Plan (Dok. 131 Stufe 2); optional (ältere Pakete) */
+  planPatternFromRequest?(raw: unknown): { ok: boolean; errors: string[]; pattern: (Record<string, unknown> & { id: string; label_de: string; unitTypes: string[] }) | null; reproduced: boolean; maxDevMm: number | null; devByTag: unknown[]; probes: unknown[]; changes: unknown[]; notes_de?: string[] };
+  /** Stufe 3: Wohnung aus einer Grundriss-Fassung (Editor) – wie planPatternFromRequest, dazu die Skizzen und das Feld */
+  planPatternFromPlan?(raw: unknown): { ok: boolean; errors: string[]; pattern: (Record<string, unknown> & { id: string; label_de: string; unitTypes: string[] }) | null; reproduced: boolean; maxDevMm: number | null; devByTag: unknown[]; probes: unknown[]; changes: unknown[]; notes_de?: string[]; sketchAfter: unknown; sketchBefore: unknown; field: unknown };
+  releasePlanPattern?(p: unknown): Record<string, unknown> & { id: string; label_de: string; unitTypes: string[] };
+  /** Dok. 131 §18: fast gleiche Muster zusammenführen; optional (ältere Pakete) */
+  mergePlanPatterns?(sources: { pattern: unknown; request?: unknown }[], opts?: { label_de?: string; state?: string }): { ok: boolean; errors: string[]; pattern: (Record<string, unknown> & { id: string; label_de: string; unitTypes: string[] }) | null; checks: { id: string; derived: boolean | null; reason_de: string | null }[]; spans: unknown[] };
 }
 
 /**
@@ -1125,6 +1133,8 @@ export class FloorplanService {
     if (!anyOk) job.error = job.blocks.map((b) => b.reason).filter(Boolean).join(' · ') || 'Kein Grundriss gefunden';
     job.finishedAt = nowIso();
     job.progress = null;
+    // Dok. 131 Stufe 5: Nutzung der Bibliotheksmuster je Abschnitt (bester Grundriss) – nie blockierend
+    recordJobPatternUsage(this.ctx, job.userId, job.projectId, job.buildingId, job.blocks.filter((b) => b.status === 'done' || b.status === 'cached').map((b) => ({ blockIndex: b.blockIndex, plan: b.plan })));
     this.emit(job, 'floorPlanReady');
   }
 

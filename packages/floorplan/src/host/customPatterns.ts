@@ -99,12 +99,19 @@ export function customPatternFromSpec(input: unknown, author = 'PLOTRA-Assistent
 }
 
 /** Gespeichertes Muster vor der Verwendung prüfen (Server-Datenbank → Generator): nur fehlerfreie Muster mit eigener Kennung */
+/** Kennungen eigener Muster: Assistent, Muster aus Plan (Büro), allgemein (Admin) */
+const CUSTOM_ID_PREFIXES = [CUSTOM_PATTERN_PREFIX, 'MU-', 'PLOTRA-'] as const;
+/** Höchstzahl eigener Muster je Lauf (60 Büro + allgemeine) */
+export const MAX_CUSTOM_PATTERNS_PER_RUN = 160;
+
 export function validCustomPatterns(list: unknown): UnitPattern[] {
   if (!Array.isArray(list)) return [];
   const out: UnitPattern[] = [];
-  for (const raw of list.slice(0, 50)) {
+  // Dok. 131 §5: bis 60 Muster des Büros und die allgemeinen Muster je Lauf
+  for (const raw of list.slice(0, MAX_CUSTOM_PATTERNS_PER_RUN)) {
     const p = unitPatternSchema.safeParse(raw);
-    if (!p.success || !p.data.id.startsWith(CUSTOM_PATTERN_PREFIX)) continue;
+    // eigene Muster: vom Assistenten (KI-), aus bearbeiteten Plänen (MU-) und allgemeine (PLOTRA-, Dok. 131)
+    if (!p.success || !CUSTOM_ID_PREFIXES.some((x) => p.data.id.startsWith(x))) continue;
     const pat = p.data as UnitPattern;
     if (patternErrors(pat).length) continue;
     try {

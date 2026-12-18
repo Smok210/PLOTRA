@@ -21,6 +21,9 @@ import { parseBase, runAgentPlan } from '../planReplay.js';
 import { buildingsOf, nameOf, plannable } from './floorPlanTools.js';
 import { renderPlanPng } from './planImage.js';
 import { currentEvaluation, de, ToolError, type ToolCtx, type ToolSpec } from './tools.js';
+import { loadFloorplan } from '../floorplans.js';
+import { officeOf } from '../learning.js';
+import { planPatternView, savePlanPattern } from '../unitPatterns.js';
 
 type Obj = Record<string, any>;
 
@@ -383,4 +386,77 @@ const revertTool: ToolSpec<typeof revertInput> = {
   },
 };
 
-export const PLAN_EDIT_TOOLS = [getDetail, editTool, revertTool] as unknown as ToolSpec[];
+/* ---------------- save_unit_as_pattern (Dok. 131 §7) ---------------- */
+
+const patternInput = z
+  .object({
+    ...targetSchema,
+    unit: z.string().regex(/^W?\d{1,3}$/i),
+    label: z.string().trim().min(10).max(120),
+    onlyOffice: z.boolean().optional(),
+    tolerance: z.enum(['eng', 'normal', 'weit']).optional(),
+    dryRun: z.boolean().optional(),
+  })
+  .strict();
+
+const unitNo = (u: string) => Number(u.replace(/^W/i, ''));
+
+const savePatternTool: ToolSpec<typeof patternInput> = {
+  name: 'save_unit_as_pattern',
+  kind: 'write',
+  readOnlyCall: (i) => !!i.dryRun,
+  description:
+    'Save one apartment of a (possibly edited) floor plan section as a pattern of the office floor plan library, exactly like "Save apartment as pattern" in the plan sheet: PLOTRA reads the layout (room order, zones, sizes; the edits compared with the computed plan become the core of the pattern), recreates it in its own field and in other field sizes, and only saves it when the recreation works. Saved patterns are drafts of the office (switch on with set_unit_pattern_status) and go to PLOTRA for review for every office unless onlyOffice is true. tolerance: eng / normal (default) / weit = how far other fields may differ. dryRun = only check (recreation, deviations, changes) without saving. Only when the user asks for it.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      ...targetProps,
+      unit: { type: 'string', description: 'Apartment, e.g. "W3" (as in get_floor_plan_detail).' },
+      label: { type: 'string', description: 'Name of the pattern, at least 10 characters, e.g. "3 Zi, Abstellraum am Flurende".' },
+      onlyOffice: { type: 'boolean', description: 'true = no review by PLOTRA, the pattern stays with the office.' },
+      tolerance: { type: 'string', enum: ['eng', 'normal', 'weit'] },
+      dryRun: { type: 'boolean' },
+    },
+    required: ['unit', 'label'],
+    additionalProperties: false,
+  },
+  schema: patternInput,
+  describe: (i, t) =>
+    de(t)
+      ? `Wohnung ${i.unit.toUpperCase().startsWith('W') ? i.unit.toUpperCase() : `W${i.unit}`} als Muster „${i.label}“ in der Grundrissbibliothek speichern${i.onlyOffice ? ' (nur für das Büro)' : ''}`
+      : `Save apartment ${i.unit} as the pattern "${i.label}" in the floor plan library${i.onlyOffice ? ' (office only)' : ''}`,
+  async run(i, t) {
+    const tg = resolveTarget(t, i.building, i.section, i.variantKey);
+    const index = unitNo(i.unit);
+    if (!tg.base.units.some((u) => u.index === index)) throw new ToolError(`Apartment W${index} not found; apartments: ${tg.base.units.map((u) => `W${u.index}`).join(', ')}.`);
+    const fp = await loadFloorplan();
+    if (!fp?.planPatternFromPlan) throw new ToolError('The floor plan generator cannot build patterns from plans on this server.');
+    // Fassung wie im Plan-Blatt aus dem Bauteilmodell nachrechnen (Rechenprozess): mit den Bearbeitungen, sonst die berechnete
+    const out = await runAgentPlan({ base: tg.base, ops: tg.ops, rotationDeg: tg.rotationDeg, state: tg.state, variant: true });
+    if (!out.ok || !out.variant) throw new ToolError(out.reason ?? 'The floor plan could not be recalculated.');
+    const after: FpVariant = out.variant;
+    const author = officeOf(t.user).label ?? 'PLOTRA';
+    const plan = { after, before: tg.ops.length ? tg.base : null, unitIndex: index, label_de: i.label, ...(i.tolerance ? { tolerance: i.tolerance } : {}), ...(tg.state ? { state: tg.state } : {}) };
+    const o = fp.planPatternFromPlan({ ...plan, author });
+    const check = { reproduced: o.reproduced, maxDevCm: o.maxDevMm === null ? null : Math.round(o.maxDevMm / 10), probes: (o.probes as { label_de: string; derived: boolean; reason_de: string | null }[]).map((p) => ({ field: p.label_de, derived: p.derived, ...(p.reason_de ? { reason: p.reason_de } : {}) })), changes: (o.changes as { text_de: string; strength: string }[]).map((c) => ({ text: c.text_de, strength: c.strength })), ...(o.notes_de?.length ? { notes: o.notes_de } : {}) };
+    if (!o.ok || !o.pattern) return { ok: false, saved: false, ...headOf(tg), unit: `W${index}`, errors: o.errors, check };
+    if (i.dryRun) return { ok: true, saved: false, ...headOf(tg), unit: `W${index}`, pattern: { id: o.pattern.id, label: o.pattern.label_de }, check };
+    const req0 = { after: o.sketchAfter, before: o.sketchBefore, field: o.field, label_de: i.label, ...(i.tolerance ? { tolerance: i.tolerance } : {}), ...(tg.state ? { state: tg.state } : {}) };
+    const src = { request: req0, outcome: { reproduced: o.reproduced, maxDevMm: o.maxDevMm, devByTag: o.devByTag, probes: o.probes, changes: o.changes, ...(o.notes_de?.length ? { notes_de: o.notes_de } : {}) } };
+    const row = savePlanPattern(t.ctx, t.user, o.pattern, src, { onlyOffice: !!i.onlyOffice, projectId: t.access.project.id });
+    const v = planPatternView(row);
+    return {
+      ok: true,
+      saved: true,
+      ...headOf(tg),
+      unit: `W${index}`,
+      pattern: { id: v.id, label: v.label, status: v.status, review: v.review },
+      check,
+      note: i.onlyOffice
+        ? 'Saved as a draft of the office. Switch it on (set_unit_pattern_status active) to use it.'
+        : 'Saved as a draft of the office and proposed to PLOTRA for every office. The office can use it right away once switched on (set_unit_pattern_status active).',
+    };
+  },
+};
+
+export const PLAN_EDIT_TOOLS = [getDetail, editTool, revertTool, savePatternTool] as unknown as ToolSpec[];

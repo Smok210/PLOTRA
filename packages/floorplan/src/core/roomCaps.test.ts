@@ -52,39 +52,48 @@ describe('roomSizeM2 (AP-5, RFC 011)', () => {
     expect(roomSizeM2(Pp, 'WOHNEN', 3, { merged: true }).source).toBe('builtin');
   });
 
-  it('Abstellraum (D1): Ziel aus der Option abzüglich Keller und erwarteter Nische (gemessen von der storageNiche-Probe), Deckel storage.roomCapM2', () => {
+  it('Abstellraum (D1, Nutzer 17.12.2026): Größe unabhängig vom Stauraumziel – Ziel storage.roomTargetM2 (5 m²), mindestens roomTargetMinM2 (2,5 m²), Deckel roomCapM2 (6 m²)', () => {
     const on = resolveProjectOptions(undefined);
+    const sr = P.get('design.storage');
+    expect(on.storage.targetM2).toBe(3);
+    expect(sr.roomTargetM2).toBe(5);
+    expect(sr.roomTargetMinM2).toBe(2.5);
     const a = roomSizeM2(P, 'ABSTELL', 3, { options: on });
     expect(a.source).toBe('storage');
-    // 3 Zi: no expected niche (measured by the storageNiche probe) – the room carries the full target; from 4 Zi the
-    // estimate of one Diele/Flur-end cupboard is deducted
-    expect(a.targetM2).toBeCloseTo(5 - expectedNicheM2(P.get('design.storage'), on, 3), 6);
-    expect(expectedNicheM2(P.get('design.storage'), on, 3)).toBe(0);
-    expect(roomSizeM2(P, 'ABSTELL', 4, { options: on }).targetM2).toBeCloseTo(5 - expectedNicheM2(P.get('design.storage'), on, 4), 6);
-    expect(expectedNicheM2(P.get('design.storage'), on, 4)).toBeGreaterThan(0);
+    // gibt die Geometrie einen Abstellraum her, nimmt er bis 5 m² auf – auch wenn Nische (ab 4 Zi) oder Keller das Ziel decken
+    expect(a.targetM2).toBe(5);
+    expect(expectedNicheM2(sr, on, 4)).toBeGreaterThan(0);
+    // ab 4 Zi um die erwartete Nische an Diele/Flur kleiner
+    expect(roomSizeM2(P, 'ABSTELL', 4, { options: on }).targetM2).toBeCloseTo(5 - expectedNicheM2(sr, on, 4), 6);
+    expect(roomSizeM2(P, 'ABSTELL', 3, { options: resolveProjectOptions({ storage: { cellarM2: 6 } }) }).targetM2).toBe(5);
     expect(a.capM2).toBe(6);
     expect(a.hardMaxM2).toBeNull();
-    const cellar = roomSizeM2(P, 'ABSTELL', 3, { options: resolveProjectOptions({ storage: { cellarM2: 6 } }) });
-    expect(cellar.targetM2).toBe(1); // ≥ 1 m² in der WE (DD RL III g / WFB BY)
+    // ein größeres Büroziel hebt den Raum bis zum Deckel
+    expect(roomSizeM2(P, 'ABSTELL', 3, { options: resolveProjectOptions({ storage: { targetM2: 8 } }) }).targetM2).toBe(6);
+    // mit HWR daneben kleiner, nie unter 2,5 m²
+    const withHwr = roomSizeM2(P, 'ABSTELL', 3, { options: on, unitHasHwr: true }).targetM2;
+    expect(withHwr).toBeLessThan(5);
+    expect(withHwr).toBeGreaterThanOrEqual(2.5);
     const off = roomSizeM2(P, 'ABSTELL', 3, { options: resolveProjectOptions({ storage: { enabled: false } }) });
     expect(off.source).toBe('builtin');
     expect(off.targetM2).toBe(1.5);
   });
 
-  it('HWR (D1): Geräteplatz + Bewegungstiefe, mindestens 2,5 m², Deckel min(8 m², 1,4 × Ziel = 7 m²); mit eigenem Abstellraum nur der Geräteplatz', () => {
+  it('HWR (D1): Geräteplatz + Bewegungstiefe, mindestens 2,5 m², Deckel min(8 m², max(7 m², 1,4 × Ziel)); mit eigenem Abstellraum nur der Geräteplatz', () => {
     const on = resolveProjectOptions(undefined);
     const sr = P.get('design.storage');
     const t = hwrTargetM2(sr, 'standard');
     expect(t).toBeGreaterThanOrEqual(2.5);
     const h = roomSizeM2(P, 'ABSTELL', 3, { options: on, hwr: true, unitHasAbstell: true });
     expect(h.targetM2).toBeCloseTo(t, 6);
-    expect(h.capM2).toBeCloseTo(Math.min(8, 1.4 * on.storage.targetM2), 9); // Fixer 2: 7 m² bei Ziel 5 m²
+    expect(h.capM2).toBeCloseTo(Math.min(8, Math.max(7, 1.4 * on.storage.targetM2)), 9); // 7 m² auch bei Ziel 3 m² (17.12.2026)
     const alone = roomSizeM2(P, 'ABSTELL', 3, { options: on, hwr: true });
     expect(alone.targetM2).toBeGreaterThan(t);
     expect(alone.targetM2).toBeLessThanOrEqual(7 + 1e-9);
     // Fixer round 2: an HWR alone carries the whole target – counted area = area − appliances (2 × 0,6 × 0,6 m)
     const appl = sr.hwr.appliances * sr.hwr.appliance[0] * sr.hwr.appliance[1];
-    expect(alone.targetM2).toBeCloseTo((5 - expectedNicheM2(sr, on, 3)) / sr.countFactors.HWR + appl, 6);
+    // 17.12.2026: ein HWR ohne Abstellraum nimmt die Größe eines Abstellraums (roomTargetM2) plus Geräteplatz
+    expect(alone.targetM2).toBeCloseTo(Math.min(h.capM2, Math.max(t, (sr.roomTargetM2! - expectedNicheM2(sr, on, 3)) / sr.countFactors.HWR + appl)), 6);
     // the ABSTELL room of a unit with an HWR is smaller by the HWR's counted share
     const withHwr = roomSizeM2(P, 'ABSTELL', 3, { options: on, unitHasHwr: true });
     expect(withHwr.targetM2).toBeLessThan(roomSizeM2(P, 'ABSTELL', 3, { options: on }).targetM2);

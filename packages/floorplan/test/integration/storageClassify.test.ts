@@ -96,17 +96,17 @@ describe('gen/detail classifyStorage (D1)', () => {
     };
     // auto, target 5 m² (threshold 4 m²): Fixer round 2 – an HWR counts with its area minus the appliances
     // (4,80 − 0,72 = 4,08 m² ≥ 4,00 m²) ⇒ HWR; a 4,5-m² room (3,78 m²) stays an Abstellraum
-    const auto = setup();
+    const auto = setup({ storage: { targetM2: 5 } });
     const sh = big(auto);
     classifyStorage(auto.u, [sh], auto.P, auto.options);
     expect(auto.a.variant).toBe('HWR');
-    const small = setup();
+    const small = setup({ storage: { targetM2: 5 } });
     const shS = big(small);
     small.a.areaNet = 4.5;
     classifyStorage(small.u, [shS], small.P, small.options);
     expect(small.a.variant).toBeUndefined();
     // auto with a counted cellar: target met anyway ⇒ HWR
-    const cel = setup({ storage: { cellarM2: 4 } });
+    const cel = setup({ storage: { targetM2: 5, cellarM2: 4 } });
     const sh2 = big(cel);
     classifyStorage(cel.u, [sh2], cel.P, cel.options);
     expect(cel.a.variant).toBe('HWR');

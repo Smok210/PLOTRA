@@ -7,6 +7,7 @@
   import Modal from '../../components/ui/Modal.svelte';
   import SearchInput from '../../components/ui/SearchInput.svelte';
   import Spinner from '../../components/ui/Spinner.svelte';
+  import Toggle from '../../components/ui/Toggle.svelte';
   import { accessVariantApi, floorPlanApi, unitPatternApi } from '../../lib/api/endpoints';
   import AccessVariantCard from '../agent/AccessVariantCard.svelte';
   import { officeAccessVariants } from '../../lib/workspace/accessVariants.svelte';
@@ -15,9 +16,11 @@
   import Button from '../../components/ui/Button.svelte';
   import Checkbox from '../../components/ui/Checkbox.svelte';
   import { commonFrame, frameViewBox, scaleBarMetres } from '../../lib/workspace/planThumbs';
-  import { countByUnitType, filterPatterns, officeAsCatalog, previewBounds, roomArea, roomGroup, type CatalogPattern, type OfficePattern, type PatternCatalog } from '../../lib/workspace/patternLibrary';
-  import { formatNumber } from '../../lib/util/math';
+  import { byUsage, countByUnitType, filterPatterns, isPlanPatternId, type PatternOrigin, officeAsCatalog, usageText, previewBounds, roomArea, roomGroup, type CatalogPattern, type OfficePattern, type PatternCatalog, type PlanPattern } from '../../lib/workspace/patternLibrary';
+  import { formatNumber, normalizeNumberInput } from '../../lib/util/math';
   import { t } from '../../lib/i18n/index.svelte';
+  import { ApiError } from '../../lib/api/http';
+  import { tooltip } from '../../lib/actions/tooltip';
 
   let { open = $bindable(false) }: { open: boolean } = $props();
 
@@ -34,18 +37,84 @@
   let unitType = $state<string | null>(null);
   let slotKind = $state<string | null>(null);
   let onlyPreview = $state(false);
+  /** Dok. 131 §18: Feldmaße (m), Herkunft, meistgenutzte zuerst */
+  let width = $state<number | null>(null);
+  let depth = $state<number | null>(null);
+  let origin = $state<PatternOrigin | null>(null);
+  let byUse = $state(false);
+  const readSize = (e: Event): number | null => {
+    const v = (e.currentTarget as HTMLInputElement).value.trim();
+    if (!v) return null;
+    const n = Number(normalizeNumberInput(v));
+    return Number.isFinite(n) && n > 0 ? n : null;
+  };
+  const filt = $derived({ query, unitType, slotKind, width, depth });
   let openId = $state<string | null>(null);
 
   /** eigene Muster des Büros (vom Assistenten entworfen), jedes Öffnen neu geladen */
-  let office = $state<OfficePattern[]>([]);
+  let office = $state<(OfficePattern & Partial<PlanPattern>)[]>([]);
+  /** allgemeine Muster von PLOTRA (aus geprüften Plänen der Büros); abwählbar je Büro */
+  let general = $state<PlanPattern[]>([]);
   let officeBusy = $state<string | null>(null);
   $effect(() => {
     if (!open) return;
     unitPatternApi
       .list()
-      .then((r) => (office = r.patterns))
-      .catch(() => (office = []));
+      .then((r) => {
+        office = r.patterns;
+        general = r.general ?? [];
+      })
+      .catch(() => {
+        office = [];
+        general = [];
+      });
   });
+  async function propose(p: OfficePattern, on: boolean) {
+    officeBusy = p.id;
+    try {
+      const n = await unitPatternApi.propose(p.id, on);
+      office = office.map((x) => (x.id === p.id ? n : x));
+    } catch (e) {
+      officeMsg = { err: true, text: e instanceof Error ? t(e.message) : String(e) };
+    } finally {
+      officeBusy = null;
+    }
+  }
+  /** Dok. 131 §7: Muster aus einem Plan mit anderer Feldtoleranz neu erzeugen – neues Muster, das bisherige bleibt */
+  const TOLERANCES = ['eng', 'normal', 'weit'] as const;
+  const tolLabel = (v: (typeof TOLERANCES)[number]) => (v === 'eng' ? t('Tight') : v === 'weit' ? t('Wide') : t('Normal'));
+  /** Rückmeldung zu Aktionen an Büro-/allgemeinen Mustern (über der Liste; ersetzt nicht die Bibliothek) */
+  let officeMsg = $state<{ err: boolean; text: string } | null>(null);
+  async function retolerance(p: OfficePattern & Partial<PlanPattern>, v: (typeof TOLERANCES)[number]) {
+    if (p.tolerance === v) return;
+    officeBusy = p.id;
+    officeMsg = null;
+    try {
+      const r = await unitPatternApi.retolerance(p.id, v);
+      office = [r.pattern, ...office.filter((x) => x.id !== r.pattern.id)];
+      officeMsg = { err: false, text: t('Recreated with tolerance "{name}" as a new pattern; the previous one stays until you delete it.', { name: tolLabel(v) }) };
+    } catch (e) {
+      const b = e instanceof ApiError ? (e.body as { errors?: string[] }) : {};
+      officeMsg = { err: true, text: b.errors?.length ? `${t('PLOTRA cannot yet recreate this apartment from the pattern, so it cannot be saved.')} ${b.errors.slice(0, 2).join(' ')}` : e instanceof Error ? t(e.message) : String(e) };
+    } finally {
+      officeBusy = null;
+    }
+  }
+  async function optOut(p: PlanPattern, off: boolean) {
+    officeBusy = p.id;
+    try {
+      await unitPatternApi.optOut(p.id, off);
+      general = general.map((x) => (x.id === p.id ? { ...x, optedOut: off } : x));
+    } catch (e) {
+      officeMsg = { err: true, text: e instanceof Error ? t(e.message) : String(e) };
+    } finally {
+      officeBusy = null;
+    }
+  }
+  /** Muster aus einem Plan: Rücktest statt Prüfstand */
+  const usable = (o: OfficePattern & Partial<PlanPattern>) => o.bench.passes || (isPlanPatternId(o.id) && !!o.check?.reproduced);
+  const reviewText = (o: Partial<PlanPattern>): string =>
+    o.review === 'pending' ? t('Waiting for review by PLOTRA') : o.review === 'released' ? t('Released by PLOTRA for every office') : o.review === 'rejected' ? (o.reviewNote ? t('Not released: {note}', { note: o.reviewNote }) : t('Not released by PLOTRA')) : o.review === 'returned' ? t('Returned by PLOTRA for revision: {note}', { note: o.reviewNote ?? '' }) : t('Only for your office');
   async function setOffice(p: OfficePattern, s: 'active' | 'off' | 'delete') {
     officeBusy = p.id;
     try {
@@ -57,7 +126,7 @@
         office = office.map((x) => (x.id === p.id ? n : x));
       }
     } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
+      officeMsg = { err: true, text: e instanceof Error ? t(e.message) : String(e) };
     } finally {
       officeBusy = null;
     }
@@ -80,7 +149,10 @@
       error = e instanceof Error ? e.message : String(e);
     }
   }
-  const officeList = $derived(filterPatterns(office.map(officeAsCatalog), { query, unitType, slotKind }).map((c) => office.find((o) => o.id === c.id)!));
+  const officeAll = $derived(origin && origin !== 'office' ? [] : filterPatterns(office.map(officeAsCatalog), filt).map((c) => office.find((o) => o.id === c.id)!));
+  const officeList = $derived(byUse ? byUsage(officeAll) : officeAll);
+  const generalAll = $derived(origin && origin !== 'plotra' ? [] : filterPatterns(general.map(officeAsCatalog), filt).map((c) => general.find((o) => o.id === c.id)!));
+  const generalList = $derived(byUse ? byUsage(generalAll) : generalAll);
 
   $effect(() => {
     if (!open || catalog || loading) return;
@@ -109,7 +181,7 @@
   const counts = $derived(countByUnitType(all));
   // Muster mit Beispielgrundriss zuerst (sonst Reihenfolge der Bibliothek, nach Kennung)
   const list = $derived(
-    filterPatterns(all, { query, unitType, slotKind })
+    (origin && origin !== 'builtin' ? [] : filterPatterns(all, filt))
       .filter((p) => !onlyPreview || p.preview)
       .sort((a, b) => Number(!!b.preview) - Number(!!a.preview))
   );
@@ -137,6 +209,18 @@
   ];
   const rectPath = (rs: [number, number, number, number][]) => rs.map(([x0, y0, x1, y1]) => `M${x0} ${-y0}H${x1}V${-y1}H${x0}Z`).join('');
 </script>
+
+{#snippet rework(o: Partial<PlanPattern>)}
+  {#if o.rework?.length}
+    <div class="rework" data-testid="pattern-rework">
+      <p class="muted"><strong>{t('Recurring rework')}</strong></p>
+      <ul>
+        {#each o.rework as r (r.kind)}<li>{r.text_de}</li>{/each}
+      </ul>
+      <p class="muted">{t('Save one of these edited apartments as a pattern – PLOTRA then uses the revised version.')}</p>
+    </div>
+  {/if}
+{/snippet}
 
 {#snippet plan(p: CatalogPattern)}
   {@const pv = p.preview!}
@@ -185,6 +269,22 @@
       {/each}
       <span class="only"><Checkbox bind:checked={onlyPreview} label={`${t('only with example plan')} (${withPreview})`} /></span>
     </div>
+    <div class="chips size">
+      <label class="muted" for="pl-w">{t('Field')}</label>
+      <input id="pl-w" class="num" inputmode="decimal" placeholder={t('width')} aria-label={t('Field width in m')} value={width === null ? '' : formatNumber(width, 2)} onchange={(e) => (width = readSize(e))} />
+      <span class="muted">×</span>
+      <input class="num" inputmode="decimal" placeholder={t('depth')} aria-label={t('Field depth in m')} value={depth === null ? '' : formatNumber(depth, 2)} onchange={(e) => (depth = readSize(e))} />
+      <span class="muted">m</span>
+      {#if width !== null || depth !== null}<button type="button" onclick={() => ((width = null), (depth = null))}>{t('Any size')}</button>{/if}
+      <span class="sep"></span>
+      <span role="radiogroup" aria-label={t('Origin')} class="chips inline">
+        <button role="radio" aria-checked={origin === null} class:on={origin === null} onclick={() => (origin = null)}>{t('All origins')}</button>
+        <button role="radio" aria-checked={origin === 'office'} class:on={origin === 'office'} onclick={() => (origin = origin === 'office' ? null : 'office')}>{t('Your office')} <span class="n">{office.length}</span></button>
+        <button role="radio" aria-checked={origin === 'plotra'} class:on={origin === 'plotra'} onclick={() => (origin = origin === 'plotra' ? null : 'plotra')}>{t('From PLOTRA')} <span class="n">{general.length}</span></button>
+        <button role="radio" aria-checked={origin === 'builtin'} class:on={origin === 'builtin'} onclick={() => (origin = origin === 'builtin' ? null : 'builtin')}>{t('Built-in')} <span class="n">{all.length}</span></button>
+      </span>
+      <span class="only"><Checkbox bind:checked={byUse} label={t('most used first')} /></span>
+    </div>
     <div class="legend" aria-hidden="true">
       {#each LEGEND as [g, l] (g)}<span><i style:background={COLORS[g]}></i>{t(l)}</span>{/each}
     </div>
@@ -192,6 +292,9 @@
       <p class="warn">{t('Example plans outdated · regenerate previews')}</p>
     {/if}
 
+    {#if officeMsg}
+      <p class={officeMsg.err ? 'err' : 'ok'} role="status">{officeMsg.text}</p>
+    {/if}
     {#if access.length}
       <h3 class="sec">{t('Access variants of your office')}</h3>
       <ul class="grid">
@@ -221,12 +324,32 @@
                 </span>
               </div>
               <p class="label">{o.label}</p>
-              <p class="muted">{o.bench.passes ? t('Test bench: works in {n} of {m} test fields', { n: o.bench.derived, m: o.bench.applicable }) : t('Test bench: works in no test field yet')}</p>
+              {#if isPlanPatternId(o.id)}
+                <p class="muted">{t('From an edited floor plan')} · {reviewText(o)}</p>
+                {#if usageText(o.usage, t)}<p class="muted">{usageText(o.usage, t)}</p>{/if}
+                {@render rework(o)}
+                {#if o.recheck}<p class="warn" use:tooltip={o.recheck.note_de ?? ''}>{o.recheck.switchedOff ? t('After an update of the floor plan generator this pattern can no longer be recreated – switched off.') : t('After an update of the floor plan generator this pattern can no longer be recreated.')}</p>{/if}
+                {#if o.tolerance}
+                  <div class="chips tol" role="radiogroup" aria-label={t('Field tolerance')} use:tooltip={t('How far other fields may differ from the original apartment. Another tolerance creates a new pattern.')}>
+                    <span class="muted">{t('Field tolerance')}</span>
+                    {#each TOLERANCES as v (v)}
+                      <button role="radio" aria-checked={o.tolerance === v} class:on={o.tolerance === v} disabled={officeBusy === o.id} onclick={() => retolerance(o, v)}>{tolLabel(v)}</button>
+                    {/each}
+                  </div>
+                {/if}
+              {:else}
+                <p class="muted">{o.bench.passes ? t('Test bench: works in {n} of {m} test fields', { n: o.bench.derived, m: o.bench.applicable }) : t('Test bench: works in no test field yet')}</p>
+              {/if}
               <div class="oact">
                 {#if o.status === 'active'}
                   <Button size="small" disabled={officeBusy === o.id} onclick={() => setOffice(o, 'off')}>{t('Switch off')}</Button>
-                {:else if o.bench.passes}
+                {:else if usable(o)}
                   <Button size="small" variant="primary" disabled={officeBusy === o.id} onclick={() => setOffice(o, 'active')}>{t('Activate for the office')}</Button>
+                {/if}
+                {#if isPlanPatternId(o.id) && (o.review === null || o.review === undefined || o.review === 'rejected' || o.review === 'returned')}
+                  <Button size="small" variant="secondary" disabled={officeBusy === o.id} onclick={() => propose(o, true)}>{t('Propose for every office')}</Button>
+                {:else if o.review === 'pending'}
+                  <Button size="small" variant="ghost" disabled={officeBusy === o.id} onclick={() => propose(o, false)}>{t('Withdraw proposal')}</Button>
                 {/if}
                 <Button size="small" variant="ghost" disabled={officeBusy === o.id} onclick={() => setOffice(o, 'delete')}>{t('Delete')}</Button>
               </div>
@@ -234,6 +357,36 @@
           </li>
         {/each}
       </ul>
+    {/if}
+    {#if generalList.length}
+      <h3 class="sec">{t('Patterns from PLOTRA')}</h3>
+      <p class="muted">{t('Learned from floor plans that offices edited and PLOTRA reviewed. They are used in every calculation unless your office switches them off.')}</p>
+      <ul class="grid">
+        {#each generalList as g (g.id)}
+          {@const p = officeAsCatalog(g)}
+          <li class="card">
+            <div class="fig" class:none={!p.preview}>
+              {#if p.preview}{@render plan(p)}{:else}<div class="nofig">{t('No example plan')}</div>{/if}
+            </div>
+            <div class="body">
+              <div class="head">
+                <span class="tags">
+                  {#if g.optedOut}<Badge tone="grey">{t('switched off for the office')}</Badge>{:else}<Badge tone="green">{t('in use')}</Badge>{/if}
+                  <span class="tag">{zi(g.unitType)}</span>
+                </span>
+              </div>
+              <p class="label">{g.label}</p>
+              {#if usageText(g.usage, t)}<p class="muted">{usageText(g.usage, t)}</p>{/if}
+              {@render rework(g)}
+              <div class="oact">
+                <Toggle checked={!g.optedOut} label={t('Use in my office')} disabled={officeBusy === g.id} onchange={(v) => optOut(g, !v)} />
+              </div>
+            </div>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    {#if officeList.length || generalList.length}
       <h3 class="sec">{t('Built-in patterns')}</h3>
     {/if}
     <p class="count">{t('{n} of {m} patterns', { n: list.length, m: all.length })} · <span class="mono">{catalog.handLibraryVersion}</span></p>
@@ -294,8 +447,49 @@
     gap: 4px;
     align-items: flex-start;
   }
+  .ok {
+    color: var(--tinte);
+    font-size: var(--p-schrift-12);
+  }
+  .rework {
+    margin-top: 4px;
+    padding: 6px 8px;
+    border-left: 2px solid var(--ui-warn-text);
+    font-size: var(--p-schrift-12);
+  }
+  .rework ul {
+    margin: 2px 0;
+    padding-left: 16px;
+  }
+  .chips.size {
+    align-items: center;
+  }
+  .chips.inline {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: inherit;
+    margin-bottom: 0;
+  }
+  .num {
+    width: 5.5em;
+    font: inherit;
+    font-size: var(--p-schrift-12);
+    padding: 2px 6px;
+    border: 1px solid var(--linie-knopf);
+    border-radius: var(--p-radius-bedien);
+    height: var(--h-mini);
+    background: transparent;
+    color: inherit;
+  }
+  .sep {
+    width: 8px;
+  }
+  .chips.tol {
+    margin: 4px 0 0;
+  }
   .oact {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     margin-top: 8px;
   }

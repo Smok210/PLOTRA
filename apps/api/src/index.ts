@@ -6,6 +6,7 @@ import { refreshDatasetYears } from './lib/datasetYears.js';
 import { scheduleGtfsRefresh } from './lib/site/gtfs.js';
 import { scheduleOsmRefresh } from './lib/site/osmBuild.js';
 import { closeReplayPool, warmReplayPool } from './lib/planReplay.js';
+import { scheduleRecheck } from './lib/patternRecheck.js';
 
 const ctx = createContext();
 const app = createApp(ctx);
@@ -41,6 +42,8 @@ server.listen(ctx.cfg.port, async () => {
   scheduleOsmRefresh(ctx.cfg);
   // Fahrplandatei für den ÖPNV-Takt (Dok. 60 Stufe 3): fehlt sie, gleich aufbauen, sonst wöchentlich nachts (GTFS_AUTO)
   scheduleGtfsRefresh(ctx.cfg);
+  // Muster aus Plänen nach Generator-Updates nachprüfen (Dok. 131 §9)
+  scheduleRecheck(ctx);
 });
 
 const shutdown = () => {

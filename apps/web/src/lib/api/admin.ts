@@ -1,5 +1,6 @@
 // Verwaltung (apps/api routes/admin.ts): nur für Verwalter (ADMIN_EMAILS auf dem Server).
 import { http } from './http';
+type PlanPatternT = import('../workspace/patternLibrary').PlanPattern;
 
 export interface ListParams {
   q?: string;
@@ -371,7 +372,18 @@ export const adminApi = {
   notifications: () => http.get<{ notifications: AdminNotification[] }>('/admin/notifications'),
   createNotification: (n: NotificationInput) => http.post<{ notifications: AdminNotification[] }>('/admin/notifications', n),
   updateNotification: (id: string, n: Partial<NotificationInput>) => http.patch<{ notifications: AdminNotification[] }>(`/admin/notifications/${id}`, n),
-  deleteNotification: (id: string) => http.del<{ notifications: AdminNotification[] }>(`/admin/notifications/${id}`)
+  deleteNotification: (id: string) => http.del<{ notifications: AdminNotification[] }>(`/admin/notifications/${id}`),
+  /** Muster aus Plänen (Dok. 131): Prüfliste der Büros, Freigabe als allgemeines Muster, Ablehnung, allgemeine Muster */
+  patternQueue: () => http.get<{ patterns: PlanPatternT[] }>('/admin/unit-patterns/queue'),
+  releasePattern: (office: string, id: string, label?: string) => http.post<{ pattern: PlanPatternT }>(`/admin/unit-patterns/queue/${encodeURIComponent(office)}/${encodeURIComponent(id)}/release`, label ? { label } : {}),
+  rejectPattern: (office: string, id: string, note?: string) => http.post<{ ok: boolean }>(`/admin/unit-patterns/queue/${encodeURIComponent(office)}/${encodeURIComponent(id)}/reject`, note ? { note } : {}),
+  /** Dok. 131 §7: „Zurück ans Büro“ mit Notiz (Pflicht) – das Büro überarbeitet und schlägt erneut vor */
+  returnPattern: (office: string, id: string, note: string) => http.post<{ ok: boolean }>(`/admin/unit-patterns/queue/${encodeURIComponent(office)}/${encodeURIComponent(id)}/return`, { note }),
+  mergePatterns: (items: { office: string; id: string }[], label?: string) => http.post<{ merged: boolean; pattern?: PlanPatternT; errors?: string[] }>('/admin/unit-patterns/merge', label ? { items, label } : { items }),
+  patternImpact: (office: string, id: string) => http.post<{ started: boolean }>(`/admin/unit-patterns/impact/${encodeURIComponent(office)}/${encodeURIComponent(id)}`, {}),
+  generalPatterns: () => http.get<{ patterns: PlanPatternT[] }>('/admin/unit-patterns/general'),
+  setGeneralPattern: (id: string, status: 'active' | 'off') => http.patch<{ pattern: PlanPatternT }>(`/admin/unit-patterns/general/${encodeURIComponent(id)}`, { status }),
+  deleteGeneralPattern: (id: string) => http.del<{ ok: boolean }>(`/admin/unit-patterns/general/${encodeURIComponent(id)}`)
 };
 
 /** Ist der angemeldete Nutzer Verwalter? Einmal je Anmeldung gefragt (Profilmenü, Einstellungen) */

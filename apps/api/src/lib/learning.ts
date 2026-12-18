@@ -39,6 +39,10 @@ import { nowIso } from './ids.js';
 import { sendMail } from './mail.js';
 import type { PlanOp } from './planEdits.js';
 import { diffPlanRooms, type PlanRoomDiff, type PlanState, type RoomRef } from '@plotra/planedit';
+import { patternSignals } from './patternLearning.js';
+
+/** Stände für das Lernen aus Mustern: Ausgangsfassung, vorige (null beim ersten Speichern) und neue Fassung */
+export interface PatternStates { base: PlanState; prev: PlanState | null; next: PlanState }
 
 /* ---------------- Einstellungen, Büro ---------------- */
 
@@ -377,7 +381,9 @@ export interface FeedbackSignal {
   signal: 'room.area' | 'room.retype' | 'room.rename' | 'furniture.remove' | 'furniture.move' | 'door.flip' | 'door.move' | 'wall.move'
     | 'room.merge' | 'room.split' | 'door.add' | 'door.remove' | 'furniture.add' | 'furniture.swap'
     | 'window.move' | 'window.resize' | 'window.add' | 'window.remove' | 'window.set' | 'door.set' | 'door.rehost'
-    | 'node.move' | 'wall.split' | 'wall.trim' | 'unit.retype';
+    | 'node.move' | 'wall.split' | 'wall.trim' | 'unit.retype'
+    // Dok. 131 Stufe 5: Wohnung aus einem Bibliotheksmuster (otherType = Kennung) unverändert behalten, stark bearbeitet bzw. leicht
+    | 'pattern.kept' | 'pattern.edited' | 'pattern.minor';
   elementId: string;
   roomType: string | null;
   otherType: string | null;
@@ -801,7 +807,7 @@ export interface PlanEditKeyLike {
  * Protokolliert die Signale einer gespeicherten Bearbeitung (nach dem Speichern, nie blockierend: Fehler werden nur geloggt).
  * Liefert die Zahl der Signale. Ohne Einwilligung (learning = 'off') nichts.
  */
-export function recordPlanFeedback(ctx: Ctx, user: UserRow, key: PlanEditKeyLike, prevOpsJson: string, nextOpsJson: string, clientContext?: unknown, plans?: { prev: PlanState; next: PlanState }): number {
+export function recordPlanFeedback(ctx: Ctx, user: UserRow, key: PlanEditKeyLike, prevOpsJson: string, nextOpsJson: string, clientContext?: unknown, plans?: { prev: PlanState; next: PlanState }, patterns?: PatternStates): number {
   try {
     const mode = learningModeOf(user);
     if (mode === 'off') return 0;
@@ -810,6 +816,12 @@ export function recordPlanFeedback(ctx: Ctx, user: UserRow, key: PlanEditKeyLike
       .get(key.projectId, key.scenarioId, key.buildingId, key.blockIndex) as { base: string; generator_version: string | null } | undefined;
     if (!row) return 0;
     const signals = deriveSignals(fromJson(row.base, {}), fromJson<PlanOp[]>(prevOpsJson, []), fromJson<PlanOp[]>(nextOpsJson, []), parseLearningContext(clientContext), plans);
+    // Dok. 131 Stufe 5: Urteil je Wohnung aus einem Bibliotheksmuster (behalten / leicht / stark bearbeitet)
+    if (patterns) {
+      for (const x of patternSignals(patterns.base.variant.units, patterns.base, patterns.prev, patterns.next)) {
+        signals.push({ op: 'pattern', signal: x.signal, elementId: `u${x.unitIndex}`, roomType: x.unitType, otherType: x.pattern, value: x.value, valueM: null, dir: x.value, label_de: x.label_de, detail: { share: x.share, ...(x.changes.length ? { changes: x.changes } : {}) }, context: {} });
+      }
+    }
     if (!signals.length) return 0;
     const office = officeOf(user);
     const now = nowIso();
@@ -850,9 +862,11 @@ export const LEARNING_RULES = {
 export interface LearnedPrefs {
   roomScale?: Record<string, number>;
   weightScale?: Record<string, number>;
+  /** Dok. 131 Stufe 5: Gewicht je Bibliotheksmuster (> 1 bevorzugt, < 1 zurückgestellt); wirkt auf `prior` (lib/unitPatterns.ts) */
+  patternScale?: Record<string, number>;
 }
 
-interface SignalRow {
+export interface SignalRow {
   id: number;
   office_key: string;
   project_id: string | null;
@@ -864,6 +878,10 @@ interface SignalRow {
   value: number | null;
   dir: number;
 }
+
+const PATTERN_SIGNALS: ReadonlySet<string> = new Set(['pattern.kept', 'pattern.edited', 'pattern.minor']);
+/** Muster, die global gelernt werden: nur allgemeine (PLOTRA-); Büromuster gelten nur im Büro */
+const GLOBAL_PATTERN = /^pattern:PLOTRA-/;
 
 /** Signal → Beiträge zu Präferenzen (Schlüssel, Wert mit Vorzeichen: Flächenanteil bzw. ±1) */
 function contributions(s: SignalRow): [string, number][] {
@@ -878,6 +896,8 @@ function contributions(s: SignalRow): [string, number][] {
     if (s.room_type === 'ABSTELL') out.push(['weight:s_storage', -1]);
     if (s.other_type === 'ABSTELL') out.push(['weight:s_storage', 1]);
   }
+  // Dok. 131 Stufe 5: Stimme des Projekts für das Muster (+1 behalten, −1 stark bearbeitet, 0 leicht bearbeitet)
+  if (PATTERN_SIGNALS.has(s.signal) && s.other_type && typeof s.value === 'number') out.push([`pattern:${s.other_type}`, s.value]);
   return out;
 }
 
@@ -910,8 +930,11 @@ export function aggregate(rows: SignalRow[], scope: 'global' | 'office'): Map<st
     const project = scope === 'global' ? s.project_hash : (s.project_id ?? s.project_hash);
     const office = scope === 'global' ? s.office_hash : s.office_key;
     for (const [k, v] of contributions(s)) {
+      if (scope === 'global' && k.startsWith('pattern:') && !GLOBAL_PATTERN.test(k)) continue;
       const m = by.get(k) ?? new Map();
       const p = m.get(project) ?? { office, values: [] };
+      // Muster: es zählt der letzte Stand des Projekts (behalten → später stark bearbeitet = bearbeitet), nicht das Mittel
+      if (k.startsWith('pattern:')) p.values.length = 0;
       p.values.push(v);
       m.set(project, p);
       by.set(k, m);
@@ -948,8 +971,8 @@ export function aggregate(rows: SignalRow[], scope: 'global' | 'office'): Map<st
 
 /** Faktor aus der Präferenz (1 = Standard) */
 const factorOf = (p: LearnedPrefs, k: string): number => {
-  const [kind, name] = k.split(':') as ['room' | 'weight', string];
-  const v = kind === 'room' ? p.roomScale?.[name] : p.weightScale?.[name];
+  const [kind, name] = k.split(':') as ['room' | 'weight' | 'pattern', string];
+  const v = kind === 'room' ? p.roomScale?.[name] : kind === 'pattern' ? p.patternScale?.[name] : p.weightScale?.[name];
   return typeof v === 'number' && Number.isFinite(v) ? v : 1;
 };
 
@@ -958,16 +981,21 @@ function prefsFrom(factors: Map<string, number>): LearnedPrefs {
   for (const k of [...factors.keys()].sort()) {
     const f = factors.get(k)!;
     if (Math.abs(f - 1) < 1e-9) continue;
-    const [kind, name] = k.split(':') as ['room' | 'weight', string];
+    const [kind, name] = k.split(':') as ['room' | 'weight' | 'pattern', string];
     if (kind === 'room') (p.roomScale ??= {})[name] = f;
+    else if (kind === 'pattern') (p.patternScale ??= {})[name] = f;
     else (p.weightScale ??= {})[name] = f;
   }
   return p;
 }
 
-const prefKeys = (p: LearnedPrefs) => [...Object.keys(p.roomScale ?? {}).map((k) => `room:${k}`), ...Object.keys(p.weightScale ?? {}).map((k) => `weight:${k}`)];
+const prefKeys = (p: LearnedPrefs) => [
+  ...Object.keys(p.roomScale ?? {}).map((k) => `room:${k}`),
+  ...Object.keys(p.weightScale ?? {}).map((k) => `weight:${k}`),
+  ...Object.keys(p.patternScale ?? {}).map((k) => `pattern:${k}`),
+];
 
-const ROOM_DE: Record<string, string> = {
+export const ROOM_DE: Record<string, string> = {
   BAD: 'Bad', WC: 'WC', WOHNEN: 'Wohnen', WOHNKUECHE: 'Wohnküche', ESSEN: 'Essen', KUECHE: 'Küche', SCHLAFEN: 'Schlafen', ZIMMER: 'Zimmer',
   DIELE: 'Diele', FLUR: 'Flur', ABSTELL: 'Abstellraum', HWR: 'HWR',
 };
@@ -975,7 +1003,7 @@ const WEIGHT_DE: Record<string, string> = { s_circ: 'Gewicht kompakte Erschließ
 
 export function prefLabelDe(k: string): string {
   const [kind, name] = k.split(':') as [string, string];
-  return kind === 'room' ? ROOM_DE[name] ?? name : WEIGHT_DE[name] ?? name;
+  return kind === 'room' ? ROOM_DE[name] ?? name : kind === 'pattern' ? `Muster ${name}` : WEIGHT_DE[name] ?? name;
 }
 
 /** „Bad +10 %, Diele −10 %“ (leer: „Standard“) */

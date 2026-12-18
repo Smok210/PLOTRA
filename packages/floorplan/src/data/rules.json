@@ -58,13 +58,16 @@
   "storage": {
     "status": "inference",
     "ref": "Büroentscheidung D1 (30.10.2026); DD RL Dresden 24.06.2023 Nr. III f, g; WFB 2023 BY (Abstellfläche ≥ 1 m² in der WE, Soll); § 48 Abs. 2 SächsBO / Art. 46 Abs. 2 BayBO (Abstellraum je WE in GK 3–5, ohne m²-Angabe)",
-    "note_de": "Das Ziel (Standard 5,0 m²) ist eine Projektoption (GenInput.options.storage), kein Rechtswert. Gesetzlich ist nur ein ausreichend großer Abstellraum je WE in GK 3–5 verlangt, innerhalb oder außerhalb der WE (state-profiles storageRequirements).",
+    "note_de": "Das Ziel (Standard 3,0 m², Nutzer 17.12.2026: „3 qm reichen meist“) ist eine Projektoption (GenInput.options.storage), kein Rechtswert. Gesetzlich ist nur ein ausreichend großer Abstellraum je WE in GK 3–5 verlangt, innerhalb oder außerhalb der WE (state-profiles storageRequirements).",
     "minInUnitM2": 1.0,
     "countFactors": {"ABSTELL": 1.0, "HWR": 1.0, "niche": 1.0, "cellar": 1.0},
     "countFactors_note_de": "HWR zählt mit seiner Fläche abzüglich der Gerätestellfläche (hwr.appliances × hwr.appliance, Standard 2 × 0,60 × 0,60 = 0,72 m²) – Fixer-Runde 2 Phase B: das Büro lässt den Abstellraum „auch als HWR bezeichnen“ (D1); der frühere Faktor 0,5 (ohne Quelle) ließ jede Wohnung mit nur einem HWR das Abstellziel verfehlen. Nischen/Einbauschränke an Dielen-/Flurenden misst gen/detail (storageNiche-Probe).",
     "niche": {"minDepth": 0.6, "minWidth": 0.6, "maxDepth": 1.0, "where": ["DIELE", "FLUR"], "keepPathWidth": 0.9},
     "hwr": {"minArea": 2.5, "minWidth": 1.25, "capM2": 8.0, "appliance": [0.6, 0.6], "appliances": 2, "clearDepth": {"standard": 0.9, "BF": 1.2, "R": 1.5}, "shaftMaxDist": 6.0, "note_de": "Waschmaschine + Trockner nebeneinander (je 0,60 × 0,60 m) mit Bewegungstiefe davor; standard 0,90 m wie furnitureClearance (Praxiswert, DIN 18011/18022 zurückgezogen), BF 1,20 m / R 1,50 m nach DIN 18040-2. Wasser/Abwasser: HWR am eigenen Schacht bevorzugt (≤ shaftMaxDist)"},
     "roomCapM2": 6.0,
+    "roomTargetMinM2": 2.5,
+    "roomTargetM2": 5.0,
+    "room_note_de": "Nutzer 17.12.2026: Stauraum ist flexibel – Kellerabteil, Dielennischen und Einbauschränke zählen mit; ein Abstellraum ist keine Pflicht und entsteht nur, wo die Geometrie der Wohnung ihn hergibt. Empfehlung für einen Abstellraum 2,5–5 m² (roomTargetMinM2 bis roomTargetM2; roomCapM2 6 m² bleibt Plausibilitätsgrenze, 5 m² als Grenze verlor Grundrisse). Seine Zielgröße roomTargetM2 liegt am oberen Ende – wo die Geometrie Platz lässt, nimmt ihn der Abstellraum auf, nicht die Diele – und hängt nicht am Stauraumziel der Wohnung: das Ziel (Standard 3 m²) entscheidet, ob der Stauraum reicht (Keller, Nischen, HWR zählen mit), nicht wie groß ein vorhandener Abstellraum wird – sonst wird er schmal und die Diele wächst (gemessen 17.12.2026: Abstell 1,125 m breit, Diele + Flur > 12 m²).",
     "warnBelowShare": 0.8
   },
 

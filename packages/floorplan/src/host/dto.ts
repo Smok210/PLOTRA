@@ -2,8 +2,8 @@
  * Öffentliches Ergebnisformat für den Browser (FloorPlanDTO). Enthält nur, was die Oberfläche zeichnet und anzeigt:
  * Geometrie (gebäudelokale Meter, wie meshDatas), Raumtypen, Flächen, Kennzahlen und Prüfbefunde.
  *
- * Bewusst NICHT enthalten (Schutz des Verfahrens): trace, decisionPath, Score-Terme und Gewichte, Muster- und
- * Instanz-IDs, Ableitungs-IDs, Graphen, Kandidaten, Prüf-Provenienz und interne Regel-IDs.
+ * Bewusst NICHT enthalten (Schutz des Verfahrens): trace, decisionPath, Score-Terme und Gewichte, Muster- (außer eigenen und
+ * allgemeinen Bibliotheksmustern, FloorPlanUnitDTO.pattern) und Instanz-IDs, Ableitungs-IDs, Graphen, Kandidaten, Prüf-Provenienz und interne Regel-IDs.
  */
 import type { Finding, GenResult, Polygon, Rect, RoomType, UnitTypeKey, Variant, Vec2, Wall, WallKind } from '@/model';
 import { buildDrawModel, roomLabel, withNormDoors } from '@/export';
@@ -46,6 +46,17 @@ export interface FloorPlanUnitDTO {
   polygon: PtM[];
   rooms: FloorPlanRoomDTO[];
   freisitze: { kind: 'loggia' | 'balcony'; polygon: PtM[]; areaM2: number; /** von Hand schräg gestellte Loggia (Editor, planBalcony skew): Winkel gewollt, keine Prüfung auf rechte Winkel */ slanted?: true }[];
+  /**
+   * Herkunft (Dok. 131 Stufe 4): Kennung des Bibliotheksmusters, aus dem die Wohnung entstand – nur eigene und allgemeine Muster
+   * (MU-, PLOTRA-, KI-), die der Nutzer ohnehin kennt; eingebaute Muster bleiben verborgen (Schutz des Verfahrens). Ab DTO 72.
+   */
+  pattern?: string;
+}
+/** Kennungen, die als Herkunft ins DTO dürfen (Bibliotheksmuster des Nutzers bzw. allgemeine Muster) */
+const VISIBLE_PATTERN = /^(MU-|PLOTRA-|KI-)/;
+/** Herkunft einer Wohnung für das DTO (undefined: eingebautes Muster oder Rückfall) */
+export function visiblePatternId(id: string | undefined): string | undefined {
+  return id && VISIBLE_PATTERN.test(id) ? id : undefined;
 }
 export interface FloorPlanOpeningDTO { a: PtM; b: PtM }
 export interface FloorPlanDoorDTO extends FloorPlanOpeningDTO { kind: 'entrance' | 'interior' | 'freisitz'; swing: 'in' | 'out' | 'sliding'; hinge: 'a' | 'b' }
@@ -495,6 +506,7 @@ export function variantToDTO(v0: Variant, frame: BlockFrame, hh?: GenResult['pre
       polygon: poly(u.polygon),
       rooms: mergeCirculation(u.rooms.filter((r) => r.type !== 'SCHACHT')).map((r) => ({ type: r.type, label: roomLabel(r).split('\n')[0]!, areaM2: r2(r.areaNet), polygon: poly(r.polygonNet) })),
       freisitze: u.freisitz.map((f) => ({ kind: f.kind, polygon: rectPts(f.rect).map(tf), areaM2: r2(f.areaWoFlV) })),
+      ...(visiblePatternId(u.patternId) ? { pattern: u.patternId } : {}),
     })),
     walls: [...walls.values()].map((w) => ({ a: tf(w.a), b: tf(w.b), thicknessM: w.thickness / 1000, kind: w.kind })),
     doors,
