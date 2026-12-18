@@ -136,7 +136,7 @@ export function kitchenVariant(p: UnitPattern, kind: Kind): UnitPattern | null {
 // EK-3Zi-L_INNEN-a (Nutzer 18.12.2026: „Wohnküche immer so groß wie möglich“, „Küche und Wohnen zusammenlegen“): eine Wohnküche über die
 // ganze Tiefe, keine eigene Küche
 // EK-3Zi-SPALTE-a: the Wohnküche is the distributor of the Wohnflur variant (RFC 018 §4.6) – a kitchen of its own would cut it
-const NO_VARIANT: ReadonlySet<string> = new Set(['LG-3Zi-a', 'PH-3Zi-ECK-a', 'PH-4Zi-ECK-b', 'EK-3Zi-SPALTE-a', 'EK-3Zi-MITTE-a', 'EK-2Zi-SUED-a', 'EK-3Zi-STREIFEN-a', 'EK-3Zi-MITTE-b', 'Z2-3Zi-KERBE-a', 'Z2-3Zi-KERBE-b', 'Z2-3Zi-KERBE-c', 'Z2-3Zi-KERBE-d', 'Z3-4Zi-ENDE-a-LO', 'Z2-5Zi-ENDE-c-LO', 'Z2-3Zi-DURCH-a-LO', 'Z3-2Zi-MITTE-a-LO', 'LG-2Zi-TIEF-a', 'LG-2Zi-TIEF-a-LO', 'LG-4Zi-TIEF-ENDE-a', 'Z2-2Zi-STREIFEN_TIEF-a', 'Z3-3Zi-FLACH-e', 'EK-3Zi-L_INNEN-a']);
+const NO_VARIANT: ReadonlySet<string> = new Set(['LG-3Zi-a', 'PH-3Zi-ECK-a', 'PH-4Zi-ECK-b', 'EK-3Zi-SPALTE-a', 'EK-3Zi-MITTE-a', 'EK-2Zi-SUED-a', 'EK-3Zi-STREIFEN-a', 'EK-3Zi-MITTE-b', 'Z2-3Zi-KERBE-a', 'Z2-3Zi-KERBE-b', 'Z2-3Zi-KERBE-c', 'Z2-3Zi-KERBE-d', 'Z3-4Zi-ENDE-a-LO', 'Z2-5Zi-ENDE-c-LO', 'Z2-3Zi-DURCH-a-LO', 'Z3-2Zi-MITTE-a-LO', 'LG-2Zi-TIEF-a', 'LG-2Zi-TIEF-a-LO', 'LG-4Zi-TIEF-ENDE-a', 'Z2-2Zi-STREIFEN_TIEF-a', 'Z3-3Zi-FLACH-e', 'EK-3Zi-L_INNEN-a', 'EK-3Zi-L_STAFFEL-a']);
 
 /** Both kitchen variants of every pattern that has one. */
 export function kitchenVariants(lib: readonly UnitPattern[]): UnitPattern[] {

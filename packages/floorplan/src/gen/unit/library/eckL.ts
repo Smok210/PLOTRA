@@ -96,3 +96,43 @@ export const EK_3ZI_L_INNEN_A: UnitPattern = {
   refs: ['C-H1', 'C-H8', 'C-S9', 'D-05', 'B-09'],
   source_de: 'Nutzer 18.12.2026 (Neustadt Abschnitt 5, 3-Zi-L um die Kernecke 12,5 × 8,2 m: Eingang an der Innenecke, Wohnküche über die ganze Tiefe, Flur endet innen)',
 };
+
+/**
+ * Staffelgeschoss über EK-3Zi-L_INNEN-a (Nutzer 18.12.2026, Neustadt Abschnitt 5: „3 Zimmer, nicht 2“): das Feld ist um die
+ * Staffelung 1,5 m flacher (6,65 statt 8,15 m), die Schlafräume passen nicht mehr nebeneinander an die Tagfassade. Wohnküche wie
+ * darunter vor dem Kern über die ganze Tiefe; Zimmer an der Tagfassade neben der kurzen Diele, Schlafen in der Ecke über die
+ * Breite bis zum Bad; das Bad an der Wand zum Nachbarn am Schacht des Bads darunter (Schacht folgt dem Bad im Regelgeschoss);
+ * ein kleiner Abstellraum neben dem Dielenarm. Die Diele endet innen vor Schlafen und Bad.
+ */
+export const EK_3ZI_L_STAFFEL_A: UnitPattern = {
+  id: 'EK-3Zi-L_STAFFEL-a',
+  label_de: '3 Zi im flachen L um die Kernecke (Staffelgeschoss): Wohnküche vor dem Kern, Zimmer an der Fassade, Schlafen in der Ecke, Bad am Schacht',
+  family: 'DIELE_MITTELZONE',
+  unitTypes: ['3Zi'],
+  typologies: [],
+  slotKinds: ['L'],
+  modes: ['standard', 'BF', 'R'],
+  requires: "ctx.kind == 'L' && ctx.voids == 1 && ctx.width >= 10.5 && ctx.width <= 14.5 && ctx.depth >= 6.0 && ctx.depth <= 7.5",
+  axiom: 'U',
+  rules: [
+    split('U', 'along', 'mirrorable', [['LC', { min: 3.6, pref: 5.0, max: 6.6 }], ['RC', S.rest(5.75)]], 'Wohnküche vor dem Kern | Zimmer, Diele, Schlafen und Bad', ['C-S9', 'C-H1']),
+    split('LC', 'across', 'fixed', [['WK', S.rest(3.5)], ['VN', { min: 1.2, pref: 2.25, max: 3.6 }]], 'Wohnküche von der Fassade bis an den Kern | Kerbe', ['C-S9']),
+    split('RC', 'along', 'fixed', [['M', { min: 3.0, pref: 3.25, max: 3.6 }], ['T', S.rest(2.75)]], 'Zimmer und Diele neben der Wohnküche | Schlafen und Bad dahinter', ['C-H1', 'D-05']),
+    split('M', 'across', 'fixed', [['Z1', { min: 2.875, pref: 3.25, max: 3.5 }], ['MD', S.rest(2.9)]], 'Zimmer an der Tagfassade | Diele', ['D-05']),
+    split('MD', 'along', 'fixed', [['DB', { min: 1.25, pref: 1.5, max: 1.75 }], ['MU', S.rest(1.25)]], 'Diele am Eingang | Dielenarm mit Abstellraum', ['C-H1']),
+    split('MU', 'across', 'fixed', [['DA', S.rest(1.4)], ['AB', { min: 0.75, pref: 0.9, max: 1.0 }]], 'Dielenarm vor Schlafen und Bad | Abstellraum (B-09)', ['C-H1', 'B-09']),
+    split('T', 'across', 'fixed', [['SL', S.rest(3.6)], ['BA', { min: 1.9, pref: 2.0, max: 2.4 }]], 'Schlafen in der Ecke | Bad am Schacht (C-H8)', ['D-05', 'C-H8']),
+    voidRule('VN'),
+    room('DB', 'DIELE', 'd', 'Diele am Eingang an der Innenecke', ['C-H1']),
+    room('DA', 'DIELE', 'd', 'Dielenarm bis vor Schlafen und Bad (endet innen)', ['C-H1']),
+    room('WK', 'WOHNKUECHE', 'k+e+w', 'Wohnküche über die ganze Tiefe', ['C-S9']),
+    room('Z1', 'ZIMMER', 'z1', 'Zimmer an der Tagfassade'),
+    room('SL', 'SCHLAFEN', 's', 'Schlafen in der Ecke', ['D-05']),
+    room('BA', 'BAD', 'b', 'Bad am Schacht des Bads darunter (C-H8)', ['C-H8']),
+    room('AB', 'ABSTELL', 'a', 'Abstellraum neben dem Dielenarm (B-09)', ['B-09']),
+  ],
+  contract: C3_WK,
+  prior: 0.02,
+  refs: ['C-H1', 'C-H8', 'C-S9', 'D-05', 'B-09'],
+  source_de: 'Nutzer 18.12.2026 (Neustadt Abschnitt 5, Staffelgeschoss über der 3-Zi-Ecke: „3 Zimmer, nicht 2“)',
+};

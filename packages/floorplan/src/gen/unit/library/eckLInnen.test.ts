@@ -6,7 +6,7 @@ import type { SlotContext } from '@/model';
 import { makeProfileView } from '../../../../test/fixtures/builders';
 import { derivationProblems, makeCertFromLibrary } from '../__tests__/helpers';
 import { deriveUnit } from '../index';
-import { EK_3ZI_L_INNEN_A } from './eckL';
+import { EK_3ZI_L_INNEN_A, EK_3ZI_L_STAFFEL_A } from './eckL';
 
 /**
  * EK-3Zi-L_INNEN-a im L-Feld um die Kernecke (Neustadt Abschnitt 5 oben, Regelgeschoss, 8,15 × 12,475 m mit Kerbe 2,25 × 5,95 m;
@@ -45,6 +45,31 @@ describe('EK-3Zi-L_INNEN-a: Eingang an der Innenecke, Wohnküche über die ganze
       const living = d.rooms.filter((q) => q.type === 'WOHNKUECHE' || q.type === 'WOHNEN' || q.type === 'KUECHE').flatMap((q) => q.rects);
       expect(living.some(onFacade)).toBe(true);
       expect(living.some((q) => touches(q, v)), JSON.stringify(living)).toBe(true);
+    }
+  });
+});
+
+/** Staffelgeschoss darüber (Nutzer 18.12.2026: „3 Zimmer, nicht 2“): Feld 6,65 × 12,475 m, Bad am Schacht des Bads darunter */
+describe('EK-3Zi-L_STAFFEL-a: 3 Zi im flachen Staffelfeld über der Ecke', () => {
+  it('3 Zimmer, Bad am Schacht, kurze Diele ohne Fassade, Wohnküche bis an den Kern', () => {
+    const cs = JSON.parse(readFileSync(fileURLToPath(new URL('../__tests__/fixtures/neustadt-a5-3zi-eckL-staffel.ctx.json', import.meta.url)), 'utf8')) as SlotContext;
+    const lib = [EK_3ZI_L_STAFFEL_A];
+    const r = deriveUnit(cs, lib, makeCertFromLibrary(lib), P, BUDGETS.normal);
+    expect(r.derivations.length).toBeGreaterThan(0);
+    const box = cs.box;
+    const v = cs.voids[0]!;
+    const shaft = (cs.labels as unknown as { kind: string; rect?: R }[]).find((l) => l.kind === 'SHAFT' && l.rect && l.rect.x1 === box.x1 && l.rect.y0 > v.y1)!.rect!;
+    const onFacade = (q: R) => q.x0 === box.x0 || q.y1 === box.y1;
+    for (const d of r.derivations) {
+      expect(derivationProblems(d, cs)).toEqual([]);
+      expect(d.rooms.filter((q) => q.type === 'SCHLAFEN' || q.type === 'ZIMMER')).toHaveLength(2);
+      const diele = d.rooms.filter((q) => q.type === 'DIELE').flatMap((q) => q.rects);
+      expect(diele.reduce((t, q) => t + area({ rects: [q] }), 0)).toBeLessThanOrEqual(10);
+      for (const q of diele) expect(onFacade(q), JSON.stringify(q)).toBe(false);
+      const bad = d.rooms.find((q) => q.type === 'BAD')!.rects;
+      expect(bad.some((q) => q.x1 === box.x1 && q.y0 < shaft.y1 && q.y1 > shaft.y0), JSON.stringify(bad)).toBe(true);
+      const wk = d.rooms.find((q) => q.type === 'WOHNKUECHE')!.rects;
+      expect(wk.some((q) => q.x0 === box.x0 && touches(q, v))).toBe(true);
     }
   });
 });
