@@ -1735,9 +1735,61 @@ export function groundFloorFunctionFor(
  *  Zweibund 13,5 m, Kombi 16,2 m (2 × 8,10-m-Feld), Dreibund / Open Space 18,9 m */
 const OFFICE_DEPTHS = [13.5, 16.2, 18.9];
 
+/**
+ * Programm verfehlt (eine Nutzung fehlt oder weicht um mehr als 10 Punkte ab; Nutzer 18.12.2026: „alle Einstellungen sollen zu den
+ * gewünschten Ergebnissen führen“): die andere Anordnung als Rückfall, mit Hinweis – getrennte Gebäude für „gemischt“ (ein Punkthaus
+ * lässt sich nicht teilen), Hausabschnitte mit eigenem Kern für „Ensemble“ (U/Hof füllt das Grundstück). Für jedes Ergebnis der Zone,
+ * auch eine übernommene Komposition (L-Form Büro 60/Wohnen 40: Ensemble mit 27 % Wohnen, Abschnitte mit 44 % und mehr BGF)
+ */
+function mixRescue(res: ZoneResult, args: Parameters<typeof generateZoneBase>): ZoneResult {
+  const inputs = args[1];
+  const progEnsemble = useLayoutOf(inputs) === 'ensemble' && !!activeMix(inputs) && !inputs.solitaireBuildings && !inputs.targetNia && !inputs.targetGfa && !inputs.keepFloors && allowedShapes(inputs).noneSelected;
+  const lay = useLayoutOf(inputs);
+  if (activeMix(inputs) && !mixFallback && !inputs.solitaireBuildings && !inputs.targetNia && !inputs.targetGfa && !inputs.keepFloors && lay !== 'podium') {
+    const miss = mixMiss(res, inputs);
+    if (miss > 0.1) {
+      const gfaOf = (z: ZoneResult) => z.objects.reduce((t, o) => t + (o.type === 'building' ? (buildingTotals(o as Building).gfa ?? 0) : 0), 0);
+      const bad = (z: ZoneResult) => z.messages.some((m) => /still violate the setback rules/.test(m.message)) || !z.objects.some((o) => o.type === 'building');
+      const again = (inp: GenerateOnParcelInputs, forced: boolean): ZoneResult => {
+        mixFallback = true;
+        ensembleForced = forced;
+        try {
+          return generateZoneBase(...(Object.assign([...args], { 1: inp }) as Parameters<typeof generateZoneBase>));
+        } finally {
+          mixFallback = false;
+          ensembleForced = false;
+        }
+      };
+      const variant = Math.max(1, Math.floor(inputs.ensembleVariant ?? 0));
+      // besser: trifft das Programm (≤ 10 Punkte) und ist um 5 Punkte näher, oder um mehr als 10 Punkte näher (L-Form Büro 60/Wohnen 40:
+      // Ensemble 27 % Wohnen bei 8.517 m², Abschnitte 44 % bei 10.545 m² – vorher verworfen, 9 Punkte < 10)
+      const better = (z: ZoneResult) => { const m = mixMiss(z, inputs); return m < miss - 0.1 || (m <= 0.1 && m < miss - 0.05); };
+      // beide Anordnungen erproben, die bessere gilt (L-Form Büro 60/Wohnen 40: getrennte Häuser 27 % Wohnen bei 8.517 m², Abschnitte
+      // 44 % bei 10.545 m² – vorher kehrte der erste Rückfall zurück, ohne die Abschnitte zu prüfen)
+      const cands: { z: ZoneResult; note: string | null }[] = [];
+      // 1. getrennte Gebäude (Ensemble-Suche, mit gewählter Bauform nur mit ihr)
+      if (!progEnsemble) {
+        const alt = again({ ...inputs, useLayout: 'ensemble', ensembleVariant: variant }, true);
+        if (!bad(alt) && better(alt) && gfaOf(alt) >= 0.75 * gfaOf(res)) cands.push({ z: alt, note: lay === 'ensemble' ? null : 'Use mix: the buildings could not be split by section – the uses were given separate buildings.' });
+      }
+      // 2. Hausabschnitte mit eigenem Kern
+      // (nur mit gewählter Bauform: das freie Ensemble bleibt bei getrennten Häusern und meldet die Abweichung, Dok. 132 §6)
+      if (lay === 'ensemble' && !progEnsemble && !cands.some((c) => mixMiss(c.z, inputs) <= 0.05)) {
+        const sec = again({ ...inputs, useLayout: 'mixed' }, false);
+        if (!bad(sec) && better(sec) && gfaOf(sec) >= 0.8 * gfaOf(res)) cands.push({ z: sec, note: 'Use programme: separate buildings do not fit with the selected typology – the uses were split by building section (own core each).' });
+      }
+      // die bessere: im Programm (≤ 10 Punkte) vor außerhalb, dann mehr BGF
+      const score = (z: ZoneResult) => (mixMiss(z, inputs) <= 0.1 ? 1e9 : -mixMiss(z, inputs) * 1e9) + gfaOf(z);
+      const pick = cands.sort((a, b) => score(b.z) - score(a.z))[0];
+      if (pick) return pick.note ? { ...pick.z, messages: [{ message: pick.note }, ...pick.z.messages.filter((m) => !/^Use (mix|programme):/.test(m.message))] } : pick.z;
+    }
+  }
+  return res;
+}
+
 /** Zone erzeugen; mit Nutzungsmix ein Hinweis, wenn eine Nutzung ihren Anteil um mehr als 10 Punkte verfehlt (Dok. 125 Stufe 4) */
 function generateZone(...args: Parameters<typeof generateZoneBase>): ZoneResult {
-  const r = useSegmentation(generateZoneBase(...args), args[1], args[2]);
+  const r = useSegmentation(mixRescue(generateZoneBase(...args), args), args[1], args[2]);
   const mix = activeMix(args[1]);
   if (!mix) return r;
   const w = new Map<string, number>();
@@ -1903,37 +1955,6 @@ function generateZoneBase(
   // Programm verfehlt (eine Nutzung fehlt oder weicht um mehr als 10 Punkte ab; Nutzer 18.12.2026: „alle Einstellungen sollen zu den
   // gewünschten Ergebnissen führen“): die andere Anordnung als Rückfall, mit Hinweis – getrennte Gebäude für „gemischt“ (ein Punkthaus
   // lässt sich nicht teilen), Hausabschnitte mit eigenem Kern für „Ensemble“ (U/Hof füllt das Grundstück)
-  const lay = useLayoutOf(inputs);
-  if (activeMix(inputs) && !mixFallback && !inputs.solitaireBuildings && !inputs.targetNia && !inputs.targetGfa && !inputs.keepFloors && lay !== 'podium') {
-    const miss = mixMiss(res, inputs);
-    if (miss > 0.1) {
-      const gfaOf = (z: ZoneResult) => z.objects.reduce((t, o) => t + (o.type === 'building' ? (buildingTotals(o as Building).gfa ?? 0) : 0), 0);
-      const bad = (z: ZoneResult) => z.messages.some((m) => /still violate the setback rules/.test(m.message)) || !z.objects.some((o) => o.type === 'building');
-      const again = (inp: GenerateOnParcelInputs, forced: boolean): ZoneResult => {
-        mixFallback = true;
-        ensembleForced = forced;
-        try {
-          return generateZoneBase(polyLocal, inp, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees, farMaxHeight);
-        } finally {
-          mixFallback = false;
-          ensembleForced = false;
-        }
-      };
-      const variant = Math.max(1, Math.floor(inputs.ensembleVariant ?? 0));
-      // 1. getrennte Gebäude (Ensemble-Suche, mit gewählter Bauform nur mit ihr)
-      if (!progEnsemble) {
-        const alt = again({ ...inputs, useLayout: 'ensemble', ensembleVariant: variant }, true);
-        if (!bad(alt) && mixMiss(alt, inputs) < miss - 0.1 && gfaOf(alt) >= 0.75 * gfaOf(res))
-          return lay === 'ensemble' ? alt : { ...alt, messages: [{ message: 'Use mix: the buildings could not be split by section – the uses were given separate buildings.' }, ...alt.messages.filter((m) => !/^Use (mix|programme):/.test(m.message))] };
-      }
-      // 2. Hausabschnitte mit eigenem Kern
-      if (lay === 'ensemble') {
-        const sec = again({ ...inputs, useLayout: 'mixed' }, false);
-        if (!bad(sec) && mixMiss(sec, inputs) < miss - 0.1 && gfaOf(sec) >= 0.8 * gfaOf(res))
-          return { ...sec, messages: [{ message: 'Use programme: separate buildings do not fit with the selected typology – the uses were split by building section (own core each).' }, ...sec.messages.filter((m) => !/^Use (mix|programme):/.test(m.message))] };
-      }
-    }
-  }
   // im Ensemble-Platz ohne übernehmbare Komposition: die bisherige Suche, so benannt
   return noted(res, offerNote && (variantNo > 0 ? MONO_NOTE(offerNote) : offerNote));
 }
