@@ -1,6 +1,8 @@
 // Grundrissbibliothek: Musterverzeichnis unseres Grundrissgenerators (GET /api/floor-plan-library, nur Lesen) –
 // Suche, Filter nach Wohnungstyp und Feldart, Raumfarben und gemeinsamer Maßstab der Beispielgrundrisse.
 import type { Bounds } from './planThumbs';
+import { PAL } from '../palette.gen';
+import { ROOM_FILL } from './roomColors';
 
 export type CatalogRect = [number, number, number, number];
 export interface PatternPreview {
@@ -249,6 +251,19 @@ export function countByUnitType(list: CatalogPattern[]): Record<string, number> 
 }
 
 /** Raumgruppe für die Farbe der Vorschau */
+/** Raumfarben der Beispielgrundrisse = Raumfarben im Grundriss (`roomColors.ts`), je Gruppe für Legende und unbekannte Raumarten. */
+export const ROOM_GROUP_FILL: Record<ReturnType<typeof roomGroup>, string> = {
+  live: PAL.roomLiving,
+  kitchen: PAL.roomKitchen,
+  sleep: PAL.roomSleeping,
+  wet: PAL.roomBath,
+  circ: PAL.roomHall,
+  store: PAL.roomStorage
+};
+export function previewRoomFill(type: string): string {
+  return ROOM_FILL[type] ?? ROOM_GROUP_FILL[roomGroup(type)];
+}
+
 export function roomGroup(type: string): 'live' | 'sleep' | 'wet' | 'circ' | 'store' | 'kitchen' {
   switch (type) {
     case 'WOHNEN':
