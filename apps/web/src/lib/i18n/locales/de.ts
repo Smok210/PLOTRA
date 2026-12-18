@@ -6374,5 +6374,7 @@ const dict: Record<string, string> = {
   "Use programme: one use reaches {a} % instead of {b} % – the programme does not fit into separate buildings. Choose podium or mixed.": "Nutzungsprogramm: Eine Nutzung erreicht {a} % statt {b} % – das Programm passt nicht in getrennte Gebäude. Wählen Sie Sockel oder gemischt.",
   "{use}: no floor plans yet. The floors show the usable-area schema (core, circulation, usable area).": "{use}: noch keine Grundrisse. Die Geschosse zeigen das Nutzflächenschema (Kern, Erschließung, Nutzfläche).",
   "{use}: floor plans are still being refined (corners, ground floor, top floor).": "{use}: Grundrisse werden noch verfeinert (Ecken, Erdgeschoss, Staffelgeschoss).",
+  "Use programme: separate buildings do not fit with the selected typology – the uses were split by building section (own core each).": "Nutzungsprogramm: Getrennte Gebäude passen mit der gewählten Bauform nicht – die Nutzungen wurden nach Hausabschnitten (je eigener Kern) aufgeteilt.",
+  "Use mix: the buildings could not be split by section – the uses were given separate buildings.": "Nutzungsmix: Die Gebäude ließen sich nicht in Abschnitte teilen – die Nutzungen haben eigene Gebäude bekommen.",
 };
 export default dict;

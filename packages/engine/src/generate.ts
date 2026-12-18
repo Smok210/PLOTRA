@@ -1744,7 +1744,10 @@ function generateZoneBase(
   // Ensemble 1, Einzeltypologie (bisherige Suche), Ensemble 2, Ensemble 3, dann von vorn. Mit gewählter Typologie, Solitär oder
   // Raumprogramm (NUF-/BGF-Ziel, Geschosse halten) die bisherige Suche: Die Wahl des Nutzers gilt.
   // Nutzungsprogramm als Ensemble (Dok. 132 §6.2): jede Nutzung braucht eigene Häuser – nur Ensemble-Plätze, kein Einzelbaukörper
-  const progEnsemble = useLayoutOf(inputs) === 'ensemble' && !!activeMix(inputs) && !inputs.solitaireBuildings && !inputs.targetNia && !inputs.targetGfa && !inputs.keepFloors && allowedShapes(inputs).noneSelected;
+  // mit gewählter Bauform (Nutzer 18.12.2026: L-Form, Büro 60 / Wohnen 40 → ein L-Bürohaus, Wohnen fehlte) ebenso, sobald die eigene Suche
+  // das Programm nicht auf getrennte Gebäude verteilt: dann rechnet die Zone ein zweites Mal mit `ensembleForced` (unten)
+  const wantEnsemble = useLayoutOf(inputs) === 'ensemble' && !!activeMix(inputs) && !inputs.solitaireBuildings && !inputs.targetNia && !inputs.targetGfa && !inputs.keepFloors;
+  const progEnsemble = wantEnsemble && (allowedShapes(inputs).noneSelected || ensembleForced);
   const offerNo = progEnsemble ? Math.max(1, Math.floor(inputs.ensembleVariant ?? 0)) : ensembleOffer(inputs);
   let variantNo = 0;
   let offerNote: string | null = null;
@@ -1785,7 +1788,10 @@ function generateZoneBase(
     const shown = Math.max(1, Math.min(ENSEMBLE_SHOWN, usable.length));
     const first = (variantNo - 1) % shown;
     const order = [first, ...usable.map((_, i) => i).filter((i) => i >= shown), ...Array.from({ length: shown - 1 }, (_, k) => (first + 1 + k) % shown)];
-    const T = inputs.targetFloorAreaRatio * polygonArea(polyLocal);
+    // Maß der Übernahme: das Ziel, höchstens aber die größte BGF, die eine Komposition dieser Suche verspricht – liegt das Ziel über
+    // dem Erreichbaren (Nutzer 18.12.2026: GFZ 3,9, erreichbar ~2,7), verfehlte sonst jede Komposition die 5 % und jeder Klick fiel
+    // auf dieselbe Rückfalllösung
+    const T = Math.min(inputs.targetFloorAreaRatio * polygonArea(polyLocal), Math.max(0, ...usable.map((e) => e.gfa)));
     const gfaOf = (z: ZoneResult) => z.objects.reduce((s, o) => s + (o.type === 'building' ? (buildingTotals(o as Building).gfa ?? 0) : 0), 0);
     let fallback: ZoneResult | null = null;
     let fallbackPick: Ensemble | null = null;
@@ -1815,7 +1821,10 @@ function generateZoneBase(
       // übernommen, wenn rechtmäßig und höchstens 5 % unter dem Ziel (der Generator senkt nach der eigenen Teilung manchmal
       // zwei Geschosse, die die übrigen Häuser nicht auffangen: trapez-tief V3 1,40); sonst das nächste, am Ende das beste
       // Büro, Hotel, Wohnheim (Dok. 125 Stufe 2): auch jedes Haus mit Grundriss der Nutzung und ohne Befund zu Rettungsweg/Treppe
-      const gap = violates(out) || unplanned(out) ? Infinity : T > 0 ? Math.max(0, 1 - gfaOf(out) / T) : 0;
+      // Ziel unerreichbar: die Komposition gilt, wenn sie ihre eigene BGF zu 90 % hält und höchstens 15 % unter der besten verspricht
+      const unreachable = T < inputs.targetFloorAreaRatio * polygonArea(polyLocal) - 1;
+      const own = unreachable && pick.gfa >= 0.85 * T ? Math.min(T, (pick.gfa / 0.95) * 0.9) : T;
+      const gap = violates(out) || unplanned(out) ? Infinity : own > 0 ? Math.max(0, 1 - gfaOf(out) / own) : 0;
       if (gap <= 0.05) return noted(withTrace(out, pick), offerNote);
       failed.add(pick);
       if (!fallback || gap < fbGap) { fallback = out; fbGap = gap; fallbackPick = pick; }
@@ -1838,8 +1847,61 @@ function generateZoneBase(
   const res = sited(() => generateZoneDepths(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees, site));
   // Prüflauf: die Wahl der bisherigen Suche mit derselben Bewertung wie die Ensembles (Eichung, Dok. 121 §11.15)
   if (ensembleSink && ens) ensembleSink(polyLocal, ens, sited(() => scoreZoneResult(res, frame, inputs, inputs.targetFloorAreaRatio * polygonArea(cleanPolygon(ensureCCW(polyLocal))))));
+  // Programm als Ensemble mit gewählter Bauform: verteilt die eigene Suche das Programm nicht (eine Nutzung fehlt oder verfehlt ihren
+  // Anteil um mehr als 10 Punkte), die Ensemble-Suche mit denselben Bauformen; sie gilt, wenn sie das Programm um mindestens 10 Punkte
+  // besser trifft und höchstens 25 % weniger BGF hat (ein Haus einer Nutzung statt zweier getrennter kostet Fläche: Abstandsflächen)
+  // Programm verfehlt (eine Nutzung fehlt oder weicht um mehr als 10 Punkte ab; Nutzer 18.12.2026: „alle Einstellungen sollen zu den
+  // gewünschten Ergebnissen führen“): die andere Anordnung als Rückfall, mit Hinweis – getrennte Gebäude für „gemischt“ (ein Punkthaus
+  // lässt sich nicht teilen), Hausabschnitte mit eigenem Kern für „Ensemble“ (U/Hof füllt das Grundstück)
+  const lay = useLayoutOf(inputs);
+  if (activeMix(inputs) && !mixFallback && !inputs.solitaireBuildings && !inputs.targetNia && !inputs.targetGfa && !inputs.keepFloors && lay !== 'podium') {
+    const miss = mixMiss(res, inputs);
+    if (miss > 0.1) {
+      const gfaOf = (z: ZoneResult) => z.objects.reduce((t, o) => t + (o.type === 'building' ? (buildingTotals(o as Building).gfa ?? 0) : 0), 0);
+      const bad = (z: ZoneResult) => z.messages.some((m) => /still violate the setback rules/.test(m.message)) || !z.objects.some((o) => o.type === 'building');
+      const again = (inp: GenerateOnParcelInputs, forced: boolean): ZoneResult => {
+        mixFallback = true;
+        ensembleForced = forced;
+        try {
+          return generateZoneBase(polyLocal, inp, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees, farMaxHeight);
+        } finally {
+          mixFallback = false;
+          ensembleForced = false;
+        }
+      };
+      const variant = Math.max(1, Math.floor(inputs.ensembleVariant ?? 0));
+      // 1. getrennte Gebäude (Ensemble-Suche, mit gewählter Bauform nur mit ihr)
+      if (!progEnsemble) {
+        const alt = again({ ...inputs, useLayout: 'ensemble', ensembleVariant: variant }, true);
+        if (!bad(alt) && mixMiss(alt, inputs) < miss - 0.1 && gfaOf(alt) >= 0.75 * gfaOf(res))
+          return lay === 'ensemble' ? alt : { ...alt, messages: [{ message: 'Use mix: the buildings could not be split by section – the uses were given separate buildings.' }, ...alt.messages.filter((m) => !/^Use (mix|programme):/.test(m.message))] };
+      }
+      // 2. Hausabschnitte mit eigenem Kern
+      if (lay === 'ensemble') {
+        const sec = again({ ...inputs, useLayout: 'mixed' }, false);
+        if (!bad(sec) && mixMiss(sec, inputs) < miss - 0.1 && gfaOf(sec) >= 0.9 * gfaOf(res))
+          return { ...sec, messages: [{ message: 'Use programme: separate buildings do not fit with the selected typology – the uses were split by building section (own core each).' }, ...sec.messages.filter((m) => !/^Use (mix|programme):/.test(m.message))] };
+      }
+    }
+  }
   // im Ensemble-Platz ohne übernehmbare Komposition: die bisherige Suche, so benannt
   return noted(res, offerNote && (variantNo > 0 ? MONO_NOTE(offerNote) : offerNote));
+}
+
+/** zweiter Lauf einer Zone als Ensemble trotz gewählter Bauform (generateZoneBase) */
+let ensembleForced = false;
+/** Rückfalllauf des Nutzungsprogramms (generateZoneBase): kein weiterer Rückfall darin */
+let mixFallback = false;
+
+/** größte Abweichung einer Nutzung des Mix von ihrem Anteil (0…1) in einem Ergebnis; ohne Mix 0 */
+function mixMiss(r: ZoneResult, inputs: GenerateOnParcelInputs): number {
+  const mix = activeMix(inputs);
+  if (!mix) return 0;
+  const w = new Map<string, number>();
+  for (const o of r.objects) if (o.type === 'building') for (const u of floorUsesOf(o as never)) if (u.floor > 0) w.set(u.use, (w.get(u.use) ?? 0) + u.weight);
+  const tot = [...w.values()].reduce((a, x) => a + x, 0);
+  if (!tot) return 1;
+  return Math.max(...mix.map((m) => Math.abs((w.get(m.use) ?? 0) / tot - m.share)));
 }
 
 /** Meldung des Angebots vor die Meldungen der Zone */
@@ -2267,6 +2329,10 @@ function ensembleSearchFor(polyLocal: V[], inputs: GenerateOnParcelInputs, site:
   const zone = cleanPolygon(ensureCCW(polyLocal));
   const rules = resolveSetbackRules(inputs.setbackRules);
   const { lo, hi } = floorBounds(inputs);
+  // Ziel der Suche höchstens, was die Höchstgeschosse bei einer Grundflächenzahl von 0,55 tragen (Nutzer 18.12.2026: GFZ 3,9 auf
+  // 3.566 m² mit 4–7 Geschossen – jede Geschosszahl hätte über 60 % überbaut, die Suche verwarf alle und lieferte kein Ensemble;
+  // jeder Klick zeigte dann dieselbe Einzeltypologie). Die Häuser wachsen so bis an die Abstandsflächen.
+  const ensTarget = Math.min(inputs.targetFloorAreaRatio * polygonArea(zone), Math.min(0.55, (inputs.coverage ?? 0) > 0 ? inputs.coverage! : 0.55) * hi * polygonArea(zone));
   const fwEdges = rules.boundaryEdges ?? [];
   const near = (a: V, b: V, e: { a: V; b: V }) => Math.min(dist(a, e.a) + dist(b, e.b), dist(a, e.b) + dist(b, e.a)) < 2;
   // Tiefe nach Nutzung (Dok. 125 §4.4): Wohnen wie bisher (± 1 m nach Ausrichtung); Beherbergung Mittelflur 16,5 / 15,5 m (Vorgabe
@@ -2317,7 +2383,7 @@ function ensembleSearchFor(polyLocal: V[], inputs: GenerateOnParcelInputs, site:
         })();
     if (!extra.length) return [];
     const depthOf = (use: string): number => (officeSpec(use)?.workplaces ? 14 * officeSpec(use)!.grid : (useHouseDepth(use) ?? (isResidentialUse(use) ? 12.5 : 15)));
-    const T = inputs.targetFloorAreaRatio * polygonArea(zone);
+    const T = ensTarget;
     const streets = (rules.streets ?? []).filter((x) => x.half > 0);
     const maxHalf = Math.max(1, ...streets.map((x) => x.half));
     // Kanten der Zone mit Straße (Lärm: halbe Straßenbreite), sonst die längste Kante
@@ -2393,7 +2459,7 @@ function ensembleSearchFor(polyLocal: V[], inputs: GenerateOnParcelInputs, site:
     site,
     depth,
     ...(depthSpread !== undefined ? { depthSpread } : {}),
-    target: inputs.targetFloorAreaRatio * polygonArea(zone),
+    target: ensTarget,
     lo,
     hi,
     fh: { first: inputs.firstFloorHeight, floor: inputs.floorHeight },

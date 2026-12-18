@@ -122,7 +122,7 @@
   let scenarioStep = $state<PlanStance | null>(null);
   async function scenarioVariants() {
     if (!planZone || scenarioStep || ws.readOnly || ws.computing) return;
-    const own = $state.snapshot(inputs) as GenerateOnParcelInputs;
+    const { targetNia: _nia, targetGfa: _gfa, keepFloors: _keep, ...own } = $state.snapshot(inputs) as GenerateOnParcelInputs & { targetNia?: number; targetGfa?: number; keepFloors?: boolean };
     // erst die Straßenkanten der Zone bestimmen (das ändert die Zone), dann den Stand festhalten, auf den zurückgesetzt wird
     const z = own.setbackRules?.enabled ? await ws.ensureStreetEdges(zone) : zone;
     const before = $state.snapshot(ws.objects) as typeof ws.objects;
@@ -330,7 +330,11 @@
     // Abstandsflächen may reach the street middle: classify the zone edges from the cadastral parcels first
     const z = inputs.setbackRules?.enabled ? await ws.ensureStreetEdges(zone) : zone;
     // the parking mode shown decides (saved inputs from before planned parking have no flag)
-    const snap = resolveTypology({ ...($state.snapshot(inputs) as GenerateOnParcelInputs), plannedParking: parkingMode !== 'courtyard', ...officeDepths(), ...useInput() });
+    // Raumprogramm-Ziele (NUF/BGF, Geschosse halten) stammen aus „Volumen vorschlagen“ im Programm-Schritt und bleiben in den
+    // gespeicherten Zielen der Zone stehen; hier gelten GFZ und Bauformen des Panels (Nutzer 18.12.2026: GFZ 3,9 eingestellt,
+    // 3.300 m² BGF erhalten – das alte NUF-Ziel von 2.448 m² regelte die GFZ herunter)
+    const { targetNia: _nia, targetGfa: _gfa, keepFloors: _keep, ...own } = $state.snapshot(inputs) as GenerateOnParcelInputs & { targetNia?: number; targetGfa?: number; keepFloors?: boolean };
+    const snap = resolveTypology({ ...(own as GenerateOnParcelInputs), plannedParking: parkingMode !== 'courtyard', ...officeDepths(), ...useInput() });
     await ws.generateOnParcel(z, snap, presetTag);
   }
   // ---------------- Hauptnutzung der Variante (Dok. 121 §5) ----------------
