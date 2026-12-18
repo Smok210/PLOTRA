@@ -1,5 +1,5 @@
 import type { SizeSpec, UnitPattern } from '@/model';
-import { C3_WK_GIEBELFLUR } from './contracts';
+import { C3_WK_GIEBELFLUR, C4_WK_AZ } from './contracts';
 import { S, room, split, voidRule } from './dsl';
 
 /**
@@ -27,22 +27,76 @@ const FL_D: SizeSpec = { min: 1.25, pref: 1.375, max: 1.625 };
 
 export const Z3_3ZI_ENDE_WK: UnitPattern = {
   id: 'Z3-3Zi-ENDE-WK',
-  label_de: '3 Zi Dreispänner-L-Endwohnung: kurze Diele am Podest mit Bad, Wohnküche als Verteiler, kurzer Querflur zu Zimmer und Schlafen am Giebel',
+  label_de:
+    '3 Zi Dreispänner-L-Endwohnung: kurze Diele am Podest mit Bad, Wohnküche als Verteiler, kurzer Querflur zu Zimmer und Schlafen am Giebel',
   family: 'KOPF',
   unitTypes: ['3Zi'],
   // Zweispänner: Staffelgeschoss über dem Dreispänner (zwei Wohnungen am selben Kern)
   typologies: ['Dreispaenner', 'Vierspaenner', 'Zweispaenner'],
   slotKinds: ['L'],
   modes: ['standard', 'R'],
-  requires: "ctx.kind == 'L' && ctx.voids == 1 && ctx.entrySide == 'W' && ctx.width >= 8.5 && ctx.width <= 11.0 && ctx.depth >= 10.0 && ctx.depth <= 12.75",
+  requires:
+    "ctx.kind == 'L' && ctx.voids == 1 && ctx.entrySide == 'W' && ctx.width >= 8.5 && ctx.width <= 11.0 && ctx.depth >= 10.0 && ctx.depth <= 12.75",
   axiom: 'U',
   rules: [
-    split('U', 'along', 'fixed', [['LEFT', LEFT_W], ['GAB', S.rest(3.25)]], 'Spalte neben der Kerbe | Giebelspalte über die ganze Tiefe', ['C-H1']),
-    split('LEFT', 'across', 'fixed', [['VN', S.rest(3.0)], ['LF', BAND]], 'Kerbe (Mittelwohnung) an der Tagseite, dahinter das Band an der Rückfassade', ['C-S9']),
+    split(
+      'U',
+      'along',
+      'fixed',
+      [
+        ['LEFT', LEFT_W],
+        ['GAB', S.rest(3.25)],
+      ],
+      'Spalte neben der Kerbe | Giebelspalte über die ganze Tiefe',
+      ['C-H1'],
+    ),
+    split(
+      'LEFT',
+      'across',
+      'fixed',
+      [
+        ['VN', S.rest(3.0)],
+        ['LF', BAND],
+      ],
+      'Kerbe (Mittelwohnung) an der Tagseite, dahinter das Band an der Rückfassade',
+      ['C-S9'],
+    ),
     voidRule('VN'),
-    split('LF', 'across', 'fixed', [['RB', REAR], ['WK', S.rest(3.25)]], 'Diele, Bad und Küchennische an der Kerbe, Wohnküche an der Rückfassade', ['C-S9', 'C-H1']),
-    split('RB', 'along', 'fixed', [['D', DIELE_W], ['BA', BAD_W], ['WKR', S.rest(1.5)]], 'kurze Diele am Podest, Bad an der Diele, Küchennische der Wohnküche bis an die Giebelspalte (Schacht gemeinsam)', ['C-H1', 'C-H8']),
-    split('GAB', 'across', 'fixed', [['SL', S.rest(3.0)], ['FL', FL_D], ['Z1', Z1_D]], 'Schlafen an der Tagseite, kurzer Querflur an der Küchennische, Zimmer an der Rückfassade (D-05)', ['D-05', 'C-H3']),
+    split(
+      'LF',
+      'across',
+      'fixed',
+      [
+        ['RB', REAR],
+        ['WK', S.rest(3.25)],
+      ],
+      'Diele, Bad und Küchennische an der Kerbe, Wohnküche an der Rückfassade',
+      ['C-S9', 'C-H1'],
+    ),
+    split(
+      'RB',
+      'along',
+      'fixed',
+      [
+        ['D', DIELE_W],
+        ['BA', BAD_W],
+        ['WKR', S.rest(1.5)],
+      ],
+      'kurze Diele am Podest, Bad an der Diele, Küchennische der Wohnküche bis an die Giebelspalte (Schacht gemeinsam)',
+      ['C-H1', 'C-H8'],
+    ),
+    split(
+      'GAB',
+      'across',
+      'fixed',
+      [
+        ['SL', S.rest(3.0)],
+        ['FL', FL_D],
+        ['Z1', Z1_D],
+      ],
+      'Schlafen an der Tagseite, kurzer Querflur an der Küchennische, Zimmer an der Rückfassade (D-05)',
+      ['D-05', 'C-H3'],
+    ),
     room('D', 'DIELE', 'd', 'kurze Diele am Podest zu Wohnküche und Bad', ['C-H1']),
     room('WK', 'WOHNKUECHE', 'k+e+w', 'Wohnküche an der Rückfassade (Verteiler)', ['C-S9']),
     room('WKR', 'WOHNKUECHE', 'k+e+w', 'Küchennische der Wohnküche hinter dem Essplatz', ['C-S9']),
@@ -54,7 +108,55 @@ export const Z3_3ZI_ENDE_WK: UnitPattern = {
   contract: C3_WK_GIEBELFLUR,
   prior: 0.02,
   refs: ['C-H1', 'C-H3', 'C-H8', 'C-S9', 'D-05'],
-  source_de: 'Nutzer 18.12.2026 (Dreispänner 12,5 m, L-Endwohnung: Wohnküche als Verteiler statt Diele bis an den Giebel)',
+  source_de:
+    'Nutzer 18.12.2026 (Dreispänner 12,5 m, L-Endwohnung: Wohnküche als Verteiler statt Diele bis an den Giebel)',
 };
 
-export const L_ENDE_WK_PATTERNS: readonly UnitPattern[] = [Z3_3ZI_ENDE_WK];
+/**
+ * 4 Zi Staffelwohnung um den Kern (Nutzer 18.12.2026: „Ja Muster“ – Staffel über dem 12,5-m-Dreispänner, 121 m², die Diele lief
+ * 7,5 m vom Podest bis an das Bad am Giebel). Musterrahmen (gemessen): S = Tagseite über die ganze Länge (≈ 18,8 m), das Südband
+ * ist nur ≈ 4,3 m tief, darüber links die Kerbe (Kern und Nachbarwohnung, ≈ 11 m), rechts ein Block bis an die Nordfassade;
+ * Eingang an der Wand W dieses Blocks direkt über dem Südband.
+ *  - Südband: Zimmer im Westen an der Wohnküche (Arbeitszimmer), Wohnküche, Schlafen an der Giebelecke;
+ *  - neben der Kerbe: Diele vom Eingang bis an das WC an der Nordfassade (keine Flurwand entlang des Kerns);
+ *  - über dem Band: kurzer Flur bis an den Abstellraum am Giebel, Bad und Zimmer im Norden am Flur.
+ */
+const SB_D: SizeSpec = { min: 3.5, pref: 4.3, max: 5.0 };
+const TL_D: SizeSpec = { min: 1.25, pref: 1.5, max: 2.0 };
+
+export const Z2_4ZI_STAFFEL_WK: UnitPattern = {
+  id: 'Z2-4Zi-STAFFEL-WK',
+  label_de: '4 Zi Staffelwohnung um den Kern: Südband mit Arbeitszimmer, Wohnküche und Schlafen, Diele mit WC neben dem Kern, kurzer Flur zu Bad, Zimmer und Abstellraum',
+  family: 'KOPF',
+  unitTypes: ['4Zi'],
+  typologies: ['Zweispaenner', 'Dreispaenner'],
+  slotKinds: ['L'],
+  modes: ['standard', 'R'],
+  requires: "ctx.kind == 'L' && ctx.voids == 1 && ctx.entrySide == 'W' && ctx.width >= 16.0 && ctx.width <= 21.0 && ctx.depth >= 9.0 && ctx.depth <= 12.0",
+  axiom: 'U',
+  rules: [
+    split('U', 'across', 'fixed', [['SB', SB_D], ['TOP', S.rest(4.0)]], 'Südband über die ganze Länge, dahinter Kerbe und Nordblock', ['C-S9']),
+    split('SB', 'along', 'fixed', [['Z2', { min: 3.25, pref: 4.0, max: 4.5 }], ['WK', S.rest(5.0)], ['SL', { min: 4.0, pref: 4.5, max: 5.0 }]], 'Arbeitszimmer | Wohnküche | Schlafen an der Giebelecke', ['C-S9', 'D-05']),
+    split('TOP', 'along', 'fixed', [['VA', S.rest(6.0)], ['LC', { min: 2.0, pref: 2.25, max: 2.25 }], ['RC', { min: 4.5, pref: 5.4, max: 6.5 }]], 'Kerbe | Spalte mit Diele und WC am Eingang | Flur, Bad, Abstellraum und Zimmer', ['C-H1']),
+    split('LC', 'across', 'fixed', [['D', S.rest(3.5)], ['WC', { min: 1.5, pref: 1.6, max: 1.68 }]], 'Diele vom Eingang bis an das WC an der Nordfassade', ['C-H1', 'C-H9']),
+    split('RC', 'across', 'fixed', [['TL', TL_D], ['TN', S.rest(3.0)]], 'kurzer Flur über dem Südband, Bad und Zimmer dahinter', ['C-H3']),
+    split('TL', 'along', 'fixed', [['FL', S.rest(2.0)], ['AB', { min: 1.25, pref: 1.5, max: 2.0 }]], 'kurzer Flur | Abstellraum am Giebel', ['C-H3', 'B-09']),
+    split('TN', 'along', 'fixed', [['BA', { min: 2.0, pref: 2.25, max: 2.75 }], ['Z1', S.rest(3.0)]], 'Bad und Zimmer am Flur', ['C-H8', 'D-05']),
+    voidRule('VA'),
+    room('D', 'DIELE', 'd', 'kurze Diele am Eingang', ['C-H1']),
+    room('FL', 'FLUR', 'fl', 'kurzer Flur, offen zur Diele', ['C-H3']),
+    room('WK', 'WOHNKUECHE', 'k+e+w', 'Wohnküche im Südband', ['C-S9']),
+    room('Z2', 'ZIMMER', 'z2', 'Arbeitszimmer an der Wohnküche am Westende des Südbands'),
+    room('SL', 'SCHLAFEN', 's', 'Schlafen an der Giebelecke', ['D-05']),
+    room('Z1', 'ZIMMER', 'z1', 'Zimmer an der Nordfassade am Flur'),
+    room('BA', 'BAD', 'b', 'Bad am Flur (C-H8)', ['C-H8']),
+    room('WC', 'WC', 'wc', 'WC an der Diele mit Fenster nach Norden (C-H9)', ['C-H9']),
+    room('AB', 'ABSTELL', 'a', 'Abstellraum am Flurende (B-09)', ['B-09']),
+  ],
+  contract: C4_WK_AZ,
+  prior: 0.02,
+  refs: ['C-H1', 'C-H3', 'C-H8', 'C-H9', 'C-S9', 'D-05', 'B-09'],
+  source_de: 'Nutzer 18.12.2026 (Staffel über dem Dreispänner 12,5 m: kurze Diele statt 7,5 m bis an den Giebel)',
+};
+
+export const L_ENDE_WK_PATTERNS: readonly UnitPattern[] = [Z3_3ZI_ENDE_WK, Z2_4ZI_STAFFEL_WK];

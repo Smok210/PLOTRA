@@ -113,6 +113,22 @@ export const C3_WK_WOHNFLUR: UnitPattern['contract'] = {
 };
 
 /**
+ * 4 Zi Staffelwohnung um den Kern (Nutzer 18.12.2026, lEndeWk.ts): wie C4_WK, aber das Zimmer z2 am Ende des Südbands geht von
+ * der Wohnküche ab (Vorlagenvariante 'arbeitszimmer'); Diele und Flur bleiben kurz.
+ */
+export const C4_WK_AZ: UnitPattern['contract'] = {
+  template: '4Zi',
+  tags: [
+    t('d', 'DIELE'), t('fl', 'FLUR'), t('k+e+w', 'WOHNKUECHE'), t('s', 'SCHLAFEN'), t('z1', 'ZIMMER'), t('z2', 'ZIMMER'),
+    t('b', 'BAD'), t('wc', 'WC'), t('a', 'ABSTELL'), t('f', 'FREISITZ'),
+  ] as Tags,
+  intents: [
+    entrance('d'), door('d', 'k+e+w'), open('d', 'fl'), door('d', 'wc'), door('fl', 's'), door('fl', 'z1'), door('k+e+w', 'z2'), door('fl', 'b'),
+    door('fl', 'a'), door('k+e+w', 'f'), shaft('b'), shaft('wc'), shaft('k+e+w'),
+  ],
+};
+
+/**
  * Dreispänner-L-Endwohnung (Nutzer 18.12.2026, lEndeWk.ts): Diele nur zur Wohnküche, ein kurzer Flur von der Wohnküche zu
  * Zimmer und Schlafen am Giebel, das Bad an der Diele (Vorlagenvariante 'wohnflur'), ohne Abstellraum.
  */
