@@ -1,6 +1,6 @@
 // Muster aus Plänen (Dok. 131 Stufe 3): Anfrage aus der Grundriss-Fassung kürzen, Skizze (mm) als Vorschau (m)
 import { describe, expect, it } from 'vitest';
-import { byUsage, filterPatterns, isPlanPatternId, sizeFits, sketchAsPreview, trimVariantForPattern } from './patternLibrary';
+import { byUsage, filterPatterns, type CatalogPattern, isPlanPatternId, sizeFits, sketchAsPreview, trimVariantForPattern } from './patternLibrary';
 
 describe('Muster aus Plänen im Web', () => {
   it('trimVariantForPattern: nur Wohnungen, Wände, Türen, Schächte; Koordinaten auf mm gerundet; Freisitze nur gezählt', () => {
@@ -35,8 +35,8 @@ describe('Muster aus Plänen im Web', () => {
 });
 
 describe('Dok. 131 §18: Feldmaße und Nutzung', () => {
-  const base = { id: 'X', label_de: 'x', family: 'G', unitTypes: ['3Zi'], slotKinds: [], typologies: [], modes: [], requires: '', source_de: null, freisitz: null, kitchenVariants: [] } as const;
-  const preview = (w: number, d: number) => ({ field: { w, d, variant: 'dual', label_de: '' }, rooms: [], voids: [], shafts: [] });
+  const base = { id: 'X', label_de: 'x', family: 'G', unitTypes: ['3Zi'], slotKinds: [], typologies: [], modes: [], requires: '', source_de: null, freisitz: null, kitchenVariants: [] } as unknown as CatalogPattern;
+  const preview = (w: number, d: number) => ({ field: { w, d, variant: 'dual', label_de: '' }, rooms: [], voids: [], shafts: [] }) as unknown as CatalogPattern['preview'];
   it('sizeFits: Spanne aus dem Prüfstand ± 0,25 m, sonst Beispielfeld ± 1 m, ohne beides nur ohne Filter', () => {
     const ranged = { ...base, preview: null, widths: [6, 7] as [number, number], depths: null };
     expect(sizeFits(ranged, 7.2, null)).toBe(true);
