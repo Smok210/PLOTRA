@@ -1673,6 +1673,10 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
       const ty = it.rooms.find((q) => q.tag === x)?.type;
       // (a Kochnische is a kitchen run open to its room, ~0,60 m deep – not an Aufenthaltsraum of its own)
       if (ty && ty !== 'KOCHNISCHE' && (DAY_TYPES.has(ty) || NIGHT_TYPES.has(ty))) s = Math.min(s, sharedBackedInto(rect(x), rect(y), DOOR_DEPTH));
+      // Nutzer 18.12.2026 (Neustadt Abschnitt 5 oben, „Durchgangsbreite prüfen“): auch die Diele/der Flur ist an der Tür bzw. Öffnung
+      // begehbar tief (Gang ≥ 0,90 m licht) – die Wohnküche hing über einen 0,65-m-Dielenstreifen neben der Kernkerbe an der Diele,
+      // erreichbar nur durch einen 0,78-m-Spalt zwischen Badecke und Kernwand
+      if (ty && CIRC_TYPES.has(ty)) s = Math.min(s, sharedBackedInto(rect(x), rect(y), PATH_W + 2 * HALF_INNER));
     }
     if (s < need + 100) return { ruleId: i.kind === 'open' ? 'D-07' : 'C-H3', message_de: `${i.kind === 'open' ? 'Öffnung' : 'Tür'} nicht erfüllbar (${i.a}–${i.b}): ${fmtM(s)}` };
   }
