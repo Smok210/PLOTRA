@@ -528,6 +528,8 @@ export interface BlockJob {
   shaftHint?: boolean;
   /** Staffelgeschoss: Treppe und Aufzug der Kerne im Regelgeschoss darunter (sameCoresAsBelow) */
   coreRef?: CoreLayoutRef[];
+  /** Staffelgeschoss: Teilung aus den Wohnungen darunter (withBelowUnits) – Nutzer 18.12.2026: „Wohnungsteilung im Staffelgeschoss genau wie im Regelgeschoss“ */
+  belowTeilung?: boolean;
   /** Anzahl der schon versuchten Ersatzteilungen (Teilung.alt, dessen alt …; höchstens MAX_ALT; Laubengang: andere Wohnungsfolge,
    * dann dieselbe Galerie ohne Kerne und Felder für die freie Suche) */
   altTried?: number;
@@ -988,7 +990,10 @@ export class FloorplanService {
     // Staffelgeschoss mit den Kernen von unten: die Ersatzstufen („nur Kerne“, freie Suche) ändern den Kern – nur noch, wenn kein
     // regelkonformer Plan vorliegt
     const keepCores = b.best?.sameCores === true && b.best.conform;
-    if ((!b.best || !b.best.conform || (b.best.share > CIRCULATION_LIMIT && !keepCores)) && alt && (b.altTried ?? 0) < MAX_ALT) {
+    // … und die Teilung aus dem Regelgeschoss (Nutzer 18.12.2026, Neustadt Abschnitt 5: die RG-Teilung lag mit 15,8 % Erschließung knapp
+    // über CIRCULATION_LIMIT, die Ersatzstufe mit freier Teilung gewann – Bäder nicht mehr über den Bädern): regelkonform bleibt sie
+    const keepBelow = b.belowTeilung === true && b.best?.conform === true;
+    if ((!b.best || !b.best.conform || (b.best.share > CIRCULATION_LIMIT && !keepCores && !keepBelow)) && alt && (b.altTried ?? 0) < MAX_ALT) {
       b.altTried = (b.altTried ?? 0) + 1;
       b.quietTried = false;
       if (restart({ ...b.geom!, teilung: alt }, settings)) return true;
@@ -1149,6 +1154,7 @@ export class FloorplanService {
         if ((sh?.length || cl.length) && b.status === 'pending') {
           // Wohnungen darunter als Teilung (withBelowUnits): das Staffelgeschoss entsteht aus dem Regelgeschoss
           const g0 = withBelowUnits(b.geom, v0);
+          if (g0 !== b.geom) b.belowTeilung = true;
           b.geom = { ...g0, ...(sh?.length ? { fixedShafts: sh } : {}), ...(cl.length ? { fixedCoreLayouts: cl } : {}) } as FloorplanBlockGeometry;
           b.shaftHint = !!sh?.length;
           if (!this.plan(mod, b, b.settings ?? {})) {

@@ -1523,6 +1523,11 @@ export interface Slot {
   rects: Rect[];
   bbox: Rect;
   entry: EntrySpec & { local: Segment };
+  /**
+   * zweite Podestkante (Nutzer 18.12.2026): der Eingang eines L-Felds liegt an der Innenecke; findet das Feld dort keinen Grundriss im
+   * verlangten Typ, plant der Generator mit dieser Kante (der bisherigen längsten Kontaktkante), bevor er den Typ verkleinert
+   */
+  entryAlt?: EntrySpec & { local: Segment };
   facadeIds: Id[];
   partyNeighbourSlotIds: Id[];
   mirrorOfSlotId?: Id;

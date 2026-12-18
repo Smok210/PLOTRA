@@ -375,6 +375,24 @@ function deriveUncached(ctx: SlotContext, lib: readonly UnitPattern[], cert: Lib
     const lean = derivations.filter((d) => circNetM2(d.rooms, fc, params) <= DIELE_MAX_M2);
     if (lean.length && lean.length < derivations.length) derivations = lean;
   }
+  // Nutzer 18.12.2026 (Neustadt Abschnitt 5 oben, 3-Zi-Ecke mit 23,8 m² Diele bis zur Fassade: „Verkehrsfläche immer so gering
+  // wie möglich, Wohnküche immer so groß wie möglich. Flure nie bis zur Fassade führen“): haben ALLE Muster-Grundrisse zu viel
+  // Verkehrsfläche (über DIELE_MAX_M2 netto oder über CIRC_UNIT_MAX_AXIS der Wohnfläche), sucht die Zonen-Suche (halbes Budget)
+  // und ersetzt sie durch ihre Grundrisse mit weniger Verkehrsfläche
+  if (derivations.length) {
+    const fc = frameOf(ctx, 'canon');
+    const circOf = (d: UnitDerivation) => circNetM2(d.rooms, fc, params);
+    if (derivations.every((d) => circOverUnit(d) || circOf(d) > DIELE_MAX_M2)) {
+      const z = zoneDerive(ctx, baseCert, P, budget, undefined, opts, undefined, DESIGN_FALLBACK_SHARE);
+      const best = Math.min(...derivations.map(circOf));
+      // nur Ersatz, der die Grenzen einhält (kein Raumstreifen, Diele unter DIELE_MAX_M2 und CIRC_UNIT_MAX_AXIS)
+      const lean = z.derivations.filter((d) => circOf(d) < best && circOf(d) <= DIELE_MAX_M2 && !circOverUnit(d) && !hasZoneStrip(d));
+      if (lean.length) {
+        derivations = lean;
+        for (const d of derivations) d.trace.unshift(trace('fallback', 'CIRC_FALLBACK', `Muster nur mit zu viel Verkehrsfläche (${best.toFixed(1)} m²) – Zonen-Suche mit kleinerer Diele (${pats.length} Muster geprüft)`, ['Nutzer 18.12.2026', 'EV-CIRC']));
+      }
+    }
+  }
   // B2-ASPECT (Prüfstand 12.11.2026, Riegel/schiefer Block): maxAspectHard is only a cost in the pattern engine
   // (term 'aspectHard'), the report rejects a rectangular room above ASPECT_SEVERE × maxAspectHard as design-hard (G = 0,
   // e.g. the 4,8 × 1,15 m Abstellraum of Z2-3Zi-KERN-a in a 7-m field). When EVERY layout of the slot has such a room,
