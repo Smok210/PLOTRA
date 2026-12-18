@@ -13,7 +13,7 @@ import {
   type Zone,
 } from '@/model';
 import { fmtM2 } from '@/core';
-import { ringSmokeDoors, smokeDoorAt } from '@/gen/floor/hochhausCore';
+import { ringSmokeDoors, smokeDoorAt, smokeDoorsBesideCore } from '@/gen/floor/hochhausCore';
 import { areaMm2, bboxOf, expandRect, intersection, mergeIntervals, normDeg, polygonBBox, rectToPolygon, toPlanPoint } from '@/geom';
 import { furnishPrims, withNormDoors } from './furnish';
 import { wallContours, type WallQuad } from './wallOutline';
@@ -573,11 +573,15 @@ function rauchschutzPrims(c: Ctx, floor: FloorPlan): void {
   for (const sp of floor.circulation.filter((x) => x.kind === 'CORRIDOR')) {
     const len = Math.max(sp.rect.x1 - sp.rect.x0, sp.rect.y1 - sp.rect.y0);
     const m = len > RAUCHABSCHNITT_MM ? smokeDoorAt(sp, floor.cores) : null;
-    if (m === null) continue;
     const r = sp.rect;
     const horiz = r.x1 - r.x0 >= r.y1 - r.y0;
     const a = horiz ? r.y0 : r.x0;
     const b = horiz ? r.y1 : r.x1;
+    // Mittelflur mit einem Treppenkern über 30 m: je eine Rauchschutztür beiderseits des Kerns (law.ts notwFlur)
+    if (m === null) {
+      if (len > RAUCHABSCHNITT_MM) smokeDoorsBesideCore(sp, floor.cores).forEach((q, i) => smokeDoorPrims(c, `${sp.id}:rs${i}`, horiz, q, a, b));
+      continue;
+    }
     smokeDoorPrims(c, `${sp.id}:rs`, horiz, m, a, b);
   }
   // Dok. 81 §21: Flurring mit zwei Treppenräumen (Punkthaus Weg C) – zwei Rauchschutztüren, je Rauchabschnitt ein Treppenraum

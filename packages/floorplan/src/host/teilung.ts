@@ -200,8 +200,10 @@ export function teilungToAnchored(teilung: Teilung, frame: BlockFrame): { fixedC
     fields.push({ rect: boundingPolygon(rectsPlan), rects: rectsPlan.filter((r) => r.length >= 3).map((r) => ({ outer: r })), unitType, ...user, ...(upType ? { upType } : {}) });
   }
   // Dok. 78 G3: Punkthaus-Hochhaus – Flurstreifen neben dem Hochhauskern
+  // Mittelgang (Nutzer 18.12.2026): die Flurfläche reicht dem Gerüst die Flurenden (bis zum Giebel oder bis zur Endwohnung)
   const flur = teilung.access === 'flur' && teilung.corridors?.length
-    ? { access: 'Flur' as const, corridors: teilung.corridors.map((c) => toPlanPoly(c.rect)) } : {};
+    ? { access: 'Flur' as const, corridors: teilung.corridors.map((c) => toPlanPoly(c.rect)) }
+    : teilung.access === 'mittelgang' && teilung.corridors?.length ? { corridors: teilung.corridors.map((c) => toPlanPoly(c.rect)) } : {};
   return { fixedCores, anchoredDivision: { fields, tolMm: AXIS_GRID_MM, ...flur } };
 }
 

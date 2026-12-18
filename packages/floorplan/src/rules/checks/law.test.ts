@@ -172,10 +172,15 @@ describe.each(STATES)('Bauordnung checks (%s)', (state) => {
     const ri = makeRuleInput(state);
     expect(allPass(run('LBO-NOTW-FLUR', ri))).toBe(true);
     ri.floor.circulation.push({ id: 'circ:corr:0', kind: 'CORRIDOR', rect: { x0: 0, y0: 7650, x1: 35000, y1: 9150 }, coreId: 'core:0' });
-    const f = fails(run('LBO-NOTW-FLUR', ri))[0];
-    // ordinary notwendiger Treppenraum: no 15 m limit (only towards a Sicherheitstreppenraum)
-    expect(f?.message_de).not.toMatch(/Stichflur/);
-    expect(f?.message_de).toMatch(/Rauchabschnitt 35,00 m > 30,00 m/);
+    // ordinary notwendiger Treppenraum: no 15 m limit (only towards a Sicherheitstreppenraum); a 35-m corridor at one stair
+    // core is split by smoke doors beside the core (Nutzer 18.12.2026, Mittelflur bis an die Giebel)
+    expect(fails(run('LBO-NOTW-FLUR', ri))).toHaveLength(0);
+    expect(run('LBO-NOTW-FLUR', ri).some((x) => /Rauchschutztüren beiderseits des Treppenkerns/.test(x.message_de ?? ''))).toBe(true);
+    // without a core at the corridor the whole length is one smoke compartment
+    const far = ri.floor.circulation.find((x) => x.id === 'circ:corr:0')!;
+    far.rect = { ...far.rect, y0: 40000, y1: 41500 };
+    expect(fails(run('LBO-NOTW-FLUR', ri))[0]?.message_de).toMatch(/Rauchabschnitt 35,00 m > 30,00 m/);
+    far.rect = { ...far.rect, y0: 7650, y1: 9150 };
     (core0(ri).placement.baustein as { kind: string }).kind = 'sicherheitstreppenraum';
     expect(fails(run('LBO-NOTW-FLUR', ri))[0]?.message_de).toMatch(/Stichflur zum Sicherheitstreppenraum 21,15 m > 15,00 m/);
   });

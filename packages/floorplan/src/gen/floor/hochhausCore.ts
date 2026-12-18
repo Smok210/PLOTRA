@@ -533,6 +533,35 @@ export function smokeDoorAt(space: CirculationSpace, cores: readonly CoreLayout[
   return Math.round((iv[0]![1] + iv[1]![0]) / 2);
 }
 
+/**
+ * Mittelflur mit einem Treppenkern (Nutzer 18.12.2026, Flur bis an beide Giebel): ist der Flur länger als ein Rauchabschnitt, sitzt je
+ * eine Rauchschutztür (rauchdicht, selbstschließend) beiderseits des Kerns an seinen Kanten – jeder Abschnitt führt zum Treppenraum
+ * (SächsBO § 36 Abs. 3). Lagen längs des Flurs (mm), innerhalb des Flurs; leer ohne angrenzenden Kern oder mit Hochhauskern-Paar.
+ */
+export function smokeDoorsBesideCore(space: CirculationSpace, cores: readonly CoreLayout[]): number[] {
+  const gap = (a: Rect, b: Rect): number => Math.hypot(Math.max(0, a.x0 - b.x1, b.x0 - a.x1), Math.max(0, a.y0 - b.y1, b.y0 - a.y1));
+  const r = space.rect;
+  const horiz = r.x1 - r.x0 >= r.y1 - r.y0;
+  const lo = horiz ? r.x0 : r.y0;
+  const hi = horiz ? r.x1 : r.y1;
+  const at = cores.filter((c) => !c.hochhaus && gap(c.placement.rect, r) <= 400);
+  if (at.length !== 1) return [];
+  const c = at[0]!.placement.rect;
+  const a = horiz ? c.x0 : c.y0;
+  const b = horiz ? c.x1 : c.y1;
+  return [a, b].filter((m) => m > lo + 1000 && m < hi - 1000);
+}
+
+/** längster Rauchabschnitt eines Flurs, geteilt an den Türen `doors` (mm) */
+export function longestSection(space: CirculationSpace, doors: readonly number[]): number {
+  const r = space.rect;
+  const horiz = r.x1 - r.x0 >= r.y1 - r.y0;
+  const cuts = [horiz ? r.x0 : r.y0, ...[...doors].sort((x, y) => x - y), horiz ? r.x1 : r.y1];
+  let m = 0;
+  for (let i = 1; i < cuts.length; i++) m = Math.max(m, cuts[i]! - cuts[i - 1]!);
+  return m;
+}
+
 /** Rauchschutztür quer in einem Flurstück: Stück, Lage des Stücks (waagrecht = Lauf in x) und Stelle `m` entlang des Laufs */
 export interface RingSmokeDoor {
   rect: Rect;

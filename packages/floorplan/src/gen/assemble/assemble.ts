@@ -33,8 +33,30 @@ function slotOrder(a: Slot, b: Slot): number {
   return cmpStr(a.armId ?? '', b.armId ?? '') || a.index - b.index || cmpStr(a.id, b.id);
 }
 
+const hasLoggia = (d: UnitDerivation): boolean => d.rooms.some((r) => r.type === 'FREISITZ');
+
+/**
+ * Freisitz einheitlich je Geschoss (Nutzer 18.12.2026: „Nicht einzelne Wohnungen mit Loggia, andere nicht“): a floor whose
+ * units mix loggia layouts and layouts without loggia loses this much beam score – more than any derivation cost difference
+ * the loggia decides (LOGGIA_OPTION_PENALTY 0,5), so a mixed floor is chosen only when no slot offers the other kind.
+ */
+export const FREISITZ_MIX_PENALTY = 1.5;
+
 function topDerivations(r: DeriveResult): UnitDerivation[] {
-  return [...r.derivations].sort((a, b) => roundScore(a.cost) - roundScore(b.cost) || cmpStr(a.id, b.id)).slice(0, TOP_PER_SLOT);
+  const all = [...r.derivations].sort((a, b) => roundScore(a.cost) - roundScore(b.cost) || cmpStr(a.id, b.id));
+  const top = all.slice(0, TOP_PER_SLOT);
+  // the beam needs both kinds per slot to find a floor of one kind: add the best layout of the kind missing in the top 3
+  for (const want of [true, false]) {
+    if (top.some((d) => hasLoggia(d) === want)) continue;
+    const alt = all.find((d) => hasLoggia(d) === want);
+    if (alt) top.push(alt);
+  }
+  return top;
+}
+
+function freisitzMix(placed: readonly Placed[]): number {
+  const n = placed.filter((p) => hasLoggia(p.derivation)).length;
+  return n > 0 && n < placed.length ? FREISITZ_MIX_PENALTY : 0;
 }
 
 /**
@@ -76,7 +98,7 @@ export function assembleFloor(
         const placed = [...st.placed, p];
         const cost = st.cost + der.cost;
         const pt = pairTerms(placed, sp, sk, ctxs);
-        next.push({ placed, cost, score: roundScore(-cost + pairTermValue(pt)), key: st.key ? `${st.key}|${der.id}` : der.id });
+        next.push({ placed, cost, score: roundScore(-cost + pairTermValue(pt) - freisitzMix(placed)), key: st.key ? `${st.key}|${der.id}` : der.id });
       }
     }
     next.sort((a, b) => b.score - a.score || cmpStr(a.key, b.key));
@@ -85,7 +107,7 @@ export function assembleFloor(
 
   return beam.map((st, i) => {
     const pt = pairTerms(st.placed, sp, sk, ctxs);
-    const params: Record<string, number | string | boolean> = { beamScore: st.score, cost: roundScore(st.cost), rank: i + 1 };
+    const params: Record<string, number | string | boolean> = { beamScore: st.score, cost: roundScore(st.cost), rank: i + 1, freisitzMix: freisitzMix(st.placed) };
     for (const k of Object.keys(pt).sort()) params[`pair_${k}`] = pt[k as keyof typeof pt] ?? 0;
     const asm: FloorAssembly = {
       plate,

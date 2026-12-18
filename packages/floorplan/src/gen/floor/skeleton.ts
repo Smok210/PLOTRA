@@ -463,19 +463,28 @@ function armOptions(env: ArmEnv, arm: Arm, armProd: FloorProduction): ArmOption[
           // beyond as a full rectangle; two corner widths compete (an equal share of the south band and 1 m more)
           const a0 = starts[0] as Mm;
           const e0 = ends[ends.length - 1] as Mm;
-          const gEnds = t !== 'Mittelgang' ? [-1] : (mgAnchor ? mgAnchor.gEnds : [0, 1000].map((dx) => Math.floor((L / (nMid + 2) + dx) / GRID_MM) * GRID_MM)).filter((g) =>
-            g >= minW && (nMid === 0 || (L - 2 * g) / nMid >= minW) && L - 2 * g >= MG_ENTRY_MAX_MM && a0 - f.u0 - g >= MG_ENTRY_MAX_MM && f.u1 - g - e0 >= MG_ENTRY_MAX_MM);
-          for (const gEnd of gEnds)
+          // Nutzer 18.12.2026 („Lange Flure bei den Giebelwohnungen vermeiden. Wohnküche über gesamte Breite ziehen oder andere
+          // Lösung finden“): mit der Teilung der Engine läuft der Mittelflur bis an jeden Giebel (Abstand 0, belichtetes Flurende,
+          // Dok. 133 §3) – die Giebelwohnung wird vom Flur aus erschlossen wie alle anderen, statt das Flurband mit einer 7–10 m langen
+          // Diele zu umschließen; je Ende eigener Abstand (an einer Haustrennwand endet er an der durchgesteckten Endwohnung). Die
+          // freie Suche ohne Teilung behält die alten Eckbreiten (bis zum Giebel liefen ihre Worker aus dem Speicher, Messung 18.12.)
+          const gEnds: [Mm, Mm][] = t !== 'Mittelgang' ? [[-1, -1]] : !mgAnchor
+            ? [0, 1000].map((dx) => Math.floor((L / (nMid + 2) + dx) / GRID_MM) * GRID_MM).filter((g) =>
+              g >= minW && (nMid === 0 || (L - 2 * g) / nMid >= minW) && L - 2 * g >= MG_ENTRY_MAX_MM && a0 - f.u0 - g >= MG_ENTRY_MAX_MM && f.u1 - g - e0 >= MG_ENTRY_MAX_MM).map((g) => [g, g] as [Mm, Mm])
+            : mgAnchor.gEnds.filter(([gl, gh]) =>
+            (gl === 0 || gl >= minW) && (gh === 0 || gh >= minW) && (nMid === 0 || (L - gl - gh) / nMid >= minW) && L - gl - gh >= MG_ENTRY_MAX_MM
+            && a0 - f.u0 - gl >= MG_ENTRY_MAX_MM && f.u1 - gh - e0 >= MG_ENTRY_MAX_MM);
+          for (const [gEnd, gEndHi] of gEnds)
           for (const behind of behinds) {
             const s = score + (behind === 'splitBoth' || behind === 'middleUnit' ? 0.01 : 0);
             const cores: CoreDraft[] = starts.map((a, i) => ({ baustein: cbAt(i), side, a, position, fixed: fixedHere.length > 0 }));
             const tok = posToken(position, boxSide);
-            const keyPart = `${t}|${Array(n).fill(tok).join(',')}|${starts.map((_, i) => cbAt(i).kind).join(',')}|${Array(n).fill(behind).join(',')}${t === 'Mittelgang' ? `|s${nMid}e${gEnd}${nNorth ? `n${nNorth}` : ''}` : ''}`;
+            const keyPart = `${t}|${Array(n).fill(tok).join(',')}|${starts.map((_, i) => cbAt(i).kind).join(',')}|${Array(n).fill(behind).join(',')}${t === 'Mittelgang' ? `|s${nMid}e${gEnd}${gEndHi !== gEnd ? `_${gEndHi}` : ''}${nNorth ? `n${nNorth}` : ''}` : ''}`;
             let corridor: [Mm, Mm, Mm, Mm][] | undefined;
             if (t === 'Mittelgang') {
               const dN = Math.max(cbN, MG_NORTH_MIN_MM);
               const v0 = side === 'hi' ? f.v1 - dN - MG_CORRIDOR_MM : f.v0 + dN;
-              corridor = [[f.u0 + gEnd, f.u1 - gEnd, v0, v0 + MG_CORRIDOR_MM]];
+              corridor = [[f.u0 + gEnd, f.u1 - gEndHi, v0, v0 + MG_CORRIDOR_MM]];
               // connector between a shallower core and the corridor (part of the notwendiger Flur)
               if (dN > cbN) for (const [i, a] of starts.entries()) corridor.push(side === 'hi' ? [a, a + cbAt(i).w, f.v1 - dN, f.v1 - cbN] : [a, a + cbAt(i).w, f.v0 + cbN, f.v0 + dN]);
             }
@@ -1873,7 +1882,7 @@ function enumerateSkeletonsAll(plate: PlateContext, pre: PrecheckResult, P: Prof
  * Kern, zwei an den Enden) und die Flurenden an den Trennwänden der beiden Endwohnungen (Feldgrenzen entlang des Arms, nächste zu
  * jedem Ende). Der Flur des Gerüsts endet so dort, wo die Teilung ihn enden lässt (sonst trügen die Felder das Gerüst nicht).
  */
-function anchoredGiebel(div: NonNullable<GenInput['anchoredDivision']>, plate: PlateContext, f: ArmFrame): { m: number; north: number; gEnds: Mm[] } | null {
+function anchoredGiebel(div: NonNullable<GenInput['anchoredDivision']>, plate: PlateContext, f: ArmFrame): { m: number; north: number; gEnds: [Mm, Mm][] } | null {
   // Felder neben dem Kern und an den Enden: je Ende zwei (Nord- und Endwohnung) oder eine durchgesteckte Eckwohnung aus zwei Kacheln
   const merged = div.fields.filter((fd) => (fd.rects?.length ?? 1) === 2).length;
   const m = div.fields.length + merged - 4;
@@ -1895,5 +1904,23 @@ function anchoredGiebel(div: NonNullable<GenInput['anchoredDivision']>, plate: P
     north = div.fields.filter((fd) => !(fd.rects?.length && fd.rects.length > 1)).map((fd) => rectInArm(f, polygonBBox(toLocal(fd.rects?.[0] ?? fd.rect, plate.frameRotationDeg, plate.frameOrigin))))
       .filter((b) => b.v0 < c1.v1 - 1000 && b.v1 > c1.v0 + 1000 && b.u0 >= c1.u1 - 500 && b.u1 <= c2.u0 + 500).length;
   }
-  return { m: m - north, north, gEnds: [...new Set([g, g2])].filter((x) => x > 0 && x < L / 2) };
+  // Flurenden aus den Flurflächen der Teilung (Nutzer 18.12.2026: an einem Giebel läuft der Flur bis zur Fassade, Abstand 0)
+  const cs = (div.corridors ?? []).map((p) => rectInArm(f, polygonBBox(toLocal(p, plate.frameRotationDeg, plate.frameOrigin))))
+    .filter((c) => c.u1 - c.u0 > 2 * MIN_PIECE_MM);
+  if (cs.length) {
+    const snap = (d: number) => (d < MIN_PIECE_MM ? 0 : Math.round(d / GRID_MM) * GRID_MM);
+    const gl = snap(Math.min(...cs.map((c) => c.u0)) - f.u0);
+    const gh = snap(f.u1 - Math.max(...cs.map((c) => c.u1)));
+    // Flurwohnungen: Felder jenseits des Flurs (Seite ohne Kern) ohne die beiden an den Enden – das Nordband kann mehrere Felder je
+    // Seite haben (Giebelwohnung und Wohnung am Kern), die Zahl der Felder sagt dann nichts über die Flurwohnungen
+    const cv = (Math.min(...cs.map((c) => c.v0)) + Math.max(...cs.map((c) => c.v1))) / 2;
+    const coreV = fc.length ? (fc[0]!.v0 + fc[0]!.v1) / 2 : null;
+    const south = coreV === null ? -1 : div.fields.filter((fd) => (fd.rects?.length ? fd.rects : [fd.rect]).some((p) => {
+      const b = rectInArm(f, polygonBBox(toLocal(p, plate.frameRotationDeg, plate.frameOrigin)));
+      return Math.sign((b.v0 + b.v1) / 2 - cv) === -Math.sign(coreV - cv);
+    })).length;
+    const mS = south >= 3 ? south - 2 : m - north;
+    if (gl < L / 2 && gh < L / 2) return { m: mS, north, gEnds: [[gl, gh]] };
+  }
+  return { m: m - north, north, gEnds: [...new Set([g, g2])].filter((x) => x > 0 && x < L / 2).map((x) => [x, x] as [Mm, Mm]) };
 }

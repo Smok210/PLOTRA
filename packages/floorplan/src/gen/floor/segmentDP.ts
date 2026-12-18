@@ -757,6 +757,8 @@ const FIELD_SNAP_MM = 650;
  * Kernlinie) rastet wie bei Engine-Feldern – sonst trägt kein Grundgerüst die Teilung („Kern oder Felder passen nicht zum Umriss“).
  */
 const USER_CORE_SNAP_MM = 350;
+/** größter freier Streifen zwischen Feld und Kern des Generators, den das Feld übernimmt (mm) */
+const CORE_GAP_CLOSE_MM = 1250;
 /** größte Überlappung zweier Feldkacheln (Bounding-Boxen schräg geschnittener Felder), die zugeschnitten statt abgelehnt wird */
 // 500 statt 300 (Prüfung 17.12.2026, Dresden Leipziger Straße): eine im Editor geteilte Eckwohnung rastete am Kern auf 10,50 m, das
 // Nachbarstück blieb auf 10,875 m – 375 mm Überlappung, „Felder überlappen sich“. Unter einem Achsraster (625 mm) ist das ein
@@ -996,6 +998,29 @@ export function partitionFromFields(sk: Skeleton, plate: PlateContext, P: Profil
         bj.bbox = bboxOf(bj.rects);
       }
     }
+  }
+  // Lücke neben dem Kern (Nutzer 18.12.2026: „Meine Löcher im Grundriss! (Neben dem Kern)“): die Engine reserviert den Kern mit
+  // ihrer Kernbreite (Mittelgang 5,12 m), der Generator setzt Treppe und Aufzug schmaler (4,38 m) bündig an eine Seite – das Feld
+  // daneben endete an der Engine-Kante und ließ einen 0,9 m breiten Streifen ohne Nutzung. Ein Feld, das bis CORE_GAP_CLOSE_MM vor
+  // einer Kernkante endet, reicht bis an den Kern, sofern der Streifen frei ist (kein anderes Feld, kein Flur)
+  const free = (q: Rect, self: Rect): boolean => ![...built.flatMap((b) => b.rects), ...galleryRects, ...coreRects]
+    .some((o) => o !== self && Math.min(o.x1, q.x1) - Math.max(o.x0, q.x0) > 1 && Math.min(o.y1, q.y1) - Math.max(o.y0, q.y0) > 1);
+  for (const b of built) {
+    let grown = false;
+    for (const r of b.rects) {
+      for (const c of coreRects) {
+        const oy = Math.min(r.y1, c.y1) - Math.max(r.y0, c.y0);
+        const ox = Math.min(r.x1, c.x1) - Math.max(r.x0, c.x0);
+        if (oy >= (r.y1 - r.y0) * 0.5) {
+          if (r.x0 > c.x1 && r.x0 - c.x1 <= CORE_GAP_CLOSE_MM && free({ x0: c.x1, x1: r.x0, y0: r.y0, y1: r.y1 }, r)) { r.x0 = c.x1; grown = true; }
+          else if (c.x0 > r.x1 && c.x0 - r.x1 <= CORE_GAP_CLOSE_MM && free({ x0: r.x1, x1: c.x0, y0: r.y0, y1: r.y1 }, r)) { r.x1 = c.x0; grown = true; }
+        } else if (ox >= (r.x1 - r.x0) * 0.5) {
+          if (r.y0 > c.y1 && r.y0 - c.y1 <= CORE_GAP_CLOSE_MM && free({ x0: r.x0, x1: r.x1, y0: c.y1, y1: r.y0 }, r)) { r.y0 = c.y1; grown = true; }
+          else if (c.y0 > r.y1 && c.y0 - r.y1 <= CORE_GAP_CLOSE_MM && free({ x0: r.x0, x1: r.x1, y0: r.y1, y1: c.y0 }, r)) { r.y1 = c.y0; grown = true; }
+        }
+      }
+    }
+    if (grown) b.bbox = bboxOf(b.rects);
   }
   const all = built.flatMap((b) => b.rects);
   if (overlapsAny(all)) return fail('Felder überlappen sich');

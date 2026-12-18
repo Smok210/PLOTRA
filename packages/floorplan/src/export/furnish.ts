@@ -675,8 +675,9 @@ function furnishKitchen(c: Ctx, rc: RoomCtx, u: Unit, shafts: readonly Rect[]): 
     // 1-Zi mit Wohnen/Küche „k+w“ ohne Küchenzeile).
     const lens = [2400, 2100, 1800, 1500, 1200];
     const f0 = placeAlongWall(rc, lens, KITCHEN_DEPTH, [KITCHEN_FRONT], true) ?? placeAlongWall(rc, lens, KITCHEN_DEPTH, [KITCHEN_FRONT], false);
-    const f = f0 ? clearOfReveals(rc, f0) : null;
-    if (!f) return;
+    const f1 = f0 ? clearOfReveals(rc, f0) : null;
+    if (!f1) return;
+    const f = spanRun(rc, f1);
     drawKitchen(c, f, `${rc.room.id}:kitchen0`, true, true, shDistOf(shafts, fp(f, 0, 0)) <= shDistOf(shafts, fp(f, f.len, 0)));
     obj(c, `${rc.room.id}:kitchen0`, `${rc.room.id}:kitchen0`, 'kuechenzeile', rc.room.id, f.r, f.side);
     rc.solids.push(f.r);
@@ -694,17 +695,38 @@ function furnishKitchen(c: Ctx, rc: RoomCtx, u: Unit, shafts: readonly Rect[]): 
     if (!f0 && !rc.solids.some((q) => overlaps(q, r))) f0 = backFrame(rc, r, true);
     if (!f0 || rc.solids.some((q) => overlaps(q, f0!.r))) continue;
     // Abstand zur Türleibung ≥ 0,10 m (DIN 18022 3.5): die Zeile wird am betroffenen Ende gekürzt
-    const f = clearOfReveals(rc, f0);
+    let f = clearOfReveals(rc, f0);
     if (!f) continue;
     const k = i++;
-    const sinkAtStart = shDist(fp(f, 0, 0)) <= shDist(fp(f, f.len, 0));
     const single = runs.length === 1;
+    if (single) f = spanRun(rc, f);
+    const sinkAtStart = shDist(fp(f, 0, 0)) <= shDist(fp(f, f.len, 0));
     drawKitchen(c, f, `${rc.room.id}:kitchen${k}`, single || k === 0, single || k === 1, sinkAtStart);
     obj(c, `${rc.room.id}:kitchen${k}`, `${rc.room.id}:kitchen${k}`, 'kuechenzeile', rc.room.id, f.r, f.side);
     rc.solids.push(f.r);
     // Bewegungsfläche vor der Zeile (1,20 m) bleibt frei von anderen Stellflächen (Bewegungsflächen dürfen hinein)
     rc.doorZones.push(fr(f, 0, f.depth, f.len, f.depth + KITCHEN_FRONT));
   }
+}
+
+/** widest wall a straight kitchen run spans from corner to corner (mm); wider walls keep the run of the probe */
+const SPAN_MAX = 5000;
+
+/**
+ * Küchenzeile über die ganze Raumbreite (Nutzer 18.12.2026: „Kochnischen mit Küchen über die gesamte Breite ziehen“): a single
+ * straight run grows along its wall in 50-mm steps at both ends while the piece stays in the room, at the wall, clear of objects,
+ * door zones, door reveals and windows – up to the corners of a wall of at most SPAN_MAX.
+ */
+function spanRun(rc: RoomCtx, f: Frame): Frame {
+  const n = rc.ns.find((q) => f.r.x0 >= q.x0 && f.r.y0 >= q.y0 && f.r.x1 <= q.x1 && f.r.y1 <= q.y1);
+  if (!n || wallLen(n, f.side) > SPAN_MAX) return f;
+  const free = (q: Rect): boolean => inRoom(rc, q) && wallSides(rc, q).includes(f.side)
+    && ![...rc.solids, ...rc.doorZones, ...rc.revealZones, ...rc.windowZones].some((z) => overlaps(z, q));
+  let u0 = 0;
+  let u1 = f.len;
+  while (u1 - u0 < SPAN_MAX && free(fr(f, u0 - 50, 0, u0, f.depth))) u0 -= 50;
+  while (u1 - u0 < SPAN_MAX && free(fr(f, u1, 0, u1 + 50, f.depth))) u1 += 50;
+  return u0 === 0 && u1 === f.len ? f : frameOf(fr(f, u0, 0, u1, f.depth), f.side);
 }
 
 /** Zeile ohne Überschneidung mit den Leibungszonen der Türen: kleinste Kürzung an den Enden (Schritte 50 mm, höchstens 0,60 m) */

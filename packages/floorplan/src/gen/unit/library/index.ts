@@ -5,7 +5,7 @@ import { bundledDataPatterns, type DataPatternSet } from './data';
 import { EK_2ZI_SUED_A, EK_3ZI_STREIFEN_A, LG_1ZI_A, LG_2ZI_A, LG_2ZI_DS_A, LG_3ZI_A, LG_3ZI_DS_A, VS_2ZI_KOMPAKT_A, Z3_2ZI_EINSEITIG_A, Z3_2ZI_MITTE_A, Z3_2ZI_MITTE_A_LO } from './einseitig';
 import { LG_2ZI_DS_B } from './laubengangDS';
 import { Z3_3ZI_FLACH_B, Z3_3ZI_FLACH_D, Z3_3ZI_FLACH_E, Z3_3ZI_FLACH_E_KG, Z3_3ZI_FLACH_E_KN } from './einseitigFlach';
-import { MG_2ZI_SUED_A, MG_3ZI_NORD_A, MG_3ZI_NORD_C, MG_3ZI_SUED_A } from './giebel';
+import { MF_2ZI_GIEBEL_A, MG_2ZI_SUED_A, MG_3ZI_NORD_A, MG_3ZI_NORD_C, MG_3ZI_SUED_A } from './giebel';
 import { Z2_4ZI_MITTELZONE_A } from './vierzimmerMittelzone';
 import { Z2_4ZI_TIEF_SCHMAL_A } from './vierzimmerTiefSchmal';
 import { LG_TIEF_PATTERNS, LG_TIEF_WOHNFLUR_PATTERNS } from './laubengangTief';
@@ -84,6 +84,7 @@ const BASE: readonly UnitPattern[] = [
   // MG-3Zi-NORD-a (Wohnküche als Verteiler) bindet an die Vorlagenvariante 'wohnflur' → WOHNFLUR_LIBRARY
   MG_3ZI_SUED_A,
   MG_2ZI_SUED_A,
+  MF_2ZI_GIEBEL_A,
   // RFC 017 § 11: Loggia als Raumtrenner in der Dreispänner-Mitte (Nutzerskizze 04.11.2026)
   Z3_2ZI_MITTE_A_LO,
   // Phase D (4-Zi-Handmuster: End-, L-Feld- und Eckwohnungen) – in die Standardbibliothek übernommen bei der Integration

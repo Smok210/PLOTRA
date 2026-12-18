@@ -302,6 +302,10 @@ describe('Musterbibliothek – Ableitbarkeit', () => {
     // Staffelecke (Dok. 130, 17.12.2026): L-Felder um die Kernkerbe des Staffelgeschosses an der schiefen Ecke – kein Referenzkontext
     // dieser Form; abgeleitet in test/integration/staffelEcke.test.ts (Neustadt A0/A1)
     for (const p of LIBRARY) if (p.family === 'STAFFEL_ECKE') phaseD.add(p.id);
+    // Dok. 133 (18.12.2026): IK-1Zi-SPALTE-a (Kleinwohnung vor dem Innenkern) und MF-2Zi-GIEBEL-a (Giebelwohnung am bis zur Fassade
+    // durchlaufenden Mittelflur, nur Südband 7,5 × 8,3 m mit Eingang vom Flur) – kein Referenzkontext dieser Form; abgeleitet auf der
+    // 16,5-m-Zeile Neustadt (Mittelflur MG12, beide Giebel)
+    for (const id of ['IK-1Zi-SPALTE-a', 'MF-2Zi-GIEBEL-a']) for (const k of ['', '-kg', '-kn']) phaseD.add(id + k);
     for (const p of LIBRARY.filter((x) => !phaseD.has(x.id))) {
       let ok = 0;
       for (const ctx of ctxs) {

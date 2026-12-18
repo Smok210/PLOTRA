@@ -1125,6 +1125,15 @@ function zoneTerms(rooms: readonly RoomInfo[], pieces: ReadonlyMap<string, Rect[
   return out;
 }
 
+/** Wohnraum-Hülle: Anteil der Platzierungen an ihrem Rechteck, unter dem eine Einbuchtung kostet (Nutzer 18.12.2026) */
+const LIVING_FILL_MIN = 0.92;
+const LIVING_NOTCH_COST = 4;
+/** längste Diele ohne Kosten (mm) und Kosten je Meter darüber (Nutzer 18.12.2026, lange Flure der Giebelwohnungen) */
+const DIELE_LONG_MM = 4000;
+const LONG_DIELE_COST = 3.0;
+/** Überlänge (m), ab der eine Diele in der Vorauswahl gegen kürzere verliert */
+const LONG_DIELE_PRUNE_M = 1.0;
+
 function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParams, zimmer: number, tier: Tier, stripSoft = false): Eval | Fail {
   const strict = tier === 0;
   const firm = tier <= 1;
@@ -1263,6 +1272,27 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
       if (axisArea < 0.97 * (bx1 - bx0) * (by1 - by0)) {
         if (wetHard) return { ruleId: 'B2-FORM', message_de: `${r.tag}: kein Rechteck (L-Form um eine Ecke)` };
         add('serviceShape', 1.0);
+      }
+    }
+    // Nutzer 18.12.2026 („Wohnküche über gesamte Breite ziehen oder andere Lösung finden“): der Wohnraum ist ein Rechteck über die
+    // ganze Breite – keine Einbuchtung durch HWR oder Bad (eine Loggia im Wohnraum zählt zum Rechteck). Kosten je fehlendem Anteil
+    // der Hülle (Platzierungen, nicht die um Schächte geschnittenen Teile)
+    if (r.living) {
+      const own = placed.filter((p) => p.tag === r.tag || p.tag === LOGGIA_TAG).map((p) => p.rect);
+      if (own.length > 1) {
+        const hx = (Math.max(...own.map((q) => q.x1)) - Math.min(...own.map((q) => q.x0))) * (Math.max(...own.map((q) => q.y1)) - Math.min(...own.map((q) => q.y0)));
+        const fill = own.reduce((t, q) => t + (q.x1 - q.x0) * (q.y1 - q.y0), 0) / Math.max(1, hx);
+        if (fill < LIVING_FILL_MIN) add('livingNotch', LIVING_NOTCH_COST * (1 - fill));
+      }
+    }
+    // Nutzer 18.12.2026 („Lange Flure bei den Giebelwohnungen vermeiden“): eine Diele länger als DIELE_LONG_MM (bei 4 Zimmern
+    // 1,5 m je Zimmer) kostet je Meter
+    if (r.type === 'DIELE' || r.type === 'FLUR') {
+      const own = placed.filter((p) => p.tag === r.tag).map((p) => p.rect);
+      if (own.length) {
+        const len = Math.max(Math.max(...own.map((q) => q.x1)) - Math.min(...own.map((q) => q.x0)), Math.max(...own.map((q) => q.y1)) - Math.min(...own.map((q) => q.y0)));
+        const max = r.type === 'FLUR' ? DIELE_LONG_MM : Math.max(DIELE_LONG_MM, 1200 * zimmer);
+        if (len > max) add('longDiele', LONG_DIELE_COST * ((len - max) / 1000));
       }
     }
     // HARD upper area (RoomSpec.maxArea: WC 3,8 m², D3) – every tier
@@ -4040,7 +4070,12 @@ function zoneDeriveOver(ctx: SlotContext, cert: LibraryCertification, P: Profile
     if (clean.length) out = clean;
     // … danach die eigene Küche in der Zone (R6: Küche an der Kernseite des Wohnraums, nie in der Polygonecke)
     const kClean = out.filter((c) => c.ev.terms[ZONE_KITCHEN_TERM] === undefined);
-    return kClean.length ? kClean : out;
+    if (kClean.length) out = kClean;
+    // Nutzer 18.12.2026 („lange, schmale, innenliegende Flure vermeiden (bei allen Wohnungen)“): ein Grundriss mit langer Diele
+    // oder langem Flur (über LONG_DIELE_PRUNE_M über der freien Länge) fällt weg, wenn einer ohne bleibt – als Kosten allein
+    // verlor die kurze Diele gegen die lexikografischen Stufen davor (Dreispänner-Endwohnung 3 Zi: 7,1 m lange Diele)
+    const short = out.filter((c) => (c.ev.terms['longDiele'] ?? 0) <= LONG_DIELE_COST * LONG_DIELE_PRUNE_M);
+    return short.length ? short : out;
   };
   const pruned = lo ? [...prune(all.filter(hasBand)), ...prune(all.filter((c) => !hasBand(c)))] : prune(all);
   all.length = 0;

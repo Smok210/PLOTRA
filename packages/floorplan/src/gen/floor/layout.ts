@@ -521,7 +521,7 @@ function giebelSteps(sk: Skeleton, f: ArmFrame, armCores: CoreInfo[], minW: Mm, 
   if (!c || !cEnd || armCores.length > 2 || !g) return [];
   const NB: [Mm, Mm] = c.side === 'hi' ? [g.v1, f.v1] : [f.v0, g.v0];
   const SB: [Mm, Mm] = c.side === 'hi' ? [f.v0, g.v0] : [g.v1, f.v1];
-  const km = /\|s(\d+)e\d+(?:n(\d+))?$/.exec(sk.key);
+  const km = /\|s(\d+)e\d+(?:_\d+)?(?:n(\d+))?$/.exec(sk.key);
   const m = Math.max(0, Number(km?.[1] ?? 0));
   const kN = cs.length === 2 ? Math.max(1, Number(km?.[2] ?? 1)) : 0;
   const base = { armId: f.id, coreId: c.placement.id, typology: 'Mittelgang' as Typology, axisWall: true, entryFrom: 'CORRIDOR' as const, entryMax: MG_ENTRY_MAX_MM };
@@ -566,13 +566,19 @@ function giebelSteps(sk: Skeleton, f: ArmFrame, armCores: CoreInfo[], minW: Mm, 
     const mids = gridRange(c.b + minW, cEnd.a - minW);
     for (let k = 0; k < kN; k++) steps.push({ type: 'one', spec: northMid, walls: k === kN - 1 ? [cEnd.a] : mids, ...(k === 0 ? { start: c.b } : {}) });
   }
-  steps.push(
-    { type: 'one', spec: north(false), walls: [2], ...(cs.length === 2 ? { start: 1 } : {}) },
-    { type: 'one', spec: southSpec('MGS', 'corner', true), walls: [g.u0], start: f.u0 },
-  );
+  steps.push({ type: 'one', spec: north(false), walls: [2], ...(cs.length === 2 ? { start: 1 } : {}) });
+  // Flur bis an den Giebel (Nutzer 18.12.2026: „Lange Flure bei den Giebelwohnungen vermeiden“): die Südwohnung an diesem Ende ist
+  // eine Flurwohnung mit zweiter Fassade – Eingang vom Flur wie die mittleren, kein Umschließen des Flurbands; sonst die Eckwohnung
+  // über Süd- und Flurband mit dem Eingang an der Stirnseite des Flurs (RFC 022)
+  const thruLo = g.u0 <= f.u0 + 1;
+  const thruHi = g.u1 >= f.u1 - 1;
+  const inner = walls.filter((w) => w > f.u0 && w < f.u1 && (thruLo || w > g.u0) && (thruHi || w < g.u1));
+  steps.push(thruLo
+    ? { type: 'one', spec: southSpec('MGM', 'corner', true), walls: inner, start: f.u0 }
+    : { type: 'one', spec: southSpec('MGS', 'corner', true), walls: [g.u0], start: f.u0 });
   // the party walls of the corner units stand at the corridor ends; the last single-aspect unit closes at the far end
-  for (let k = 0; k < m; k++) steps.push({ type: 'one', spec: southSpec('MGM', 'single', true), walls: k === m - 1 ? [g.u1] : walls.filter((w) => w > g.u0 && w < g.u1) });
-  steps.push({ type: 'one', spec: southSpec('MGS', 'corner', false), walls: [f.u1] });
+  for (let k = 0; k < m; k++) steps.push({ type: 'one', spec: southSpec('MGM', 'single', true), walls: k === m - 1 && !thruHi ? [g.u1] : inner });
+  steps.push({ type: 'one', spec: southSpec(thruHi ? 'MGM' : 'MGS', 'corner', false), walls: [f.u1] });
   return steps;
 }
 

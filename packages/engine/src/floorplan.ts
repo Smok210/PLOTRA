@@ -793,8 +793,11 @@ const MG_NORTH_MAX_L = 11;
 /** Breiten der Mittelgang-Ersatzteilungen relativ zur ersten Teilung (Kette Teilung.alt, höchstens drei versucht der Server) */
 const MG_ALT_END_SCALES = [1.15, 0.88, 1.3];
 
-function layoutMittelgang(st: Strip, y0: number, y1: number, coreW: number, coreD: number, startGable: boolean, endGable: boolean, scale = 1, minNorthGable = 0, coreShift = 0): (BlockLayout & { corridor: Piece; types: UnitType[] }) | null {
+function layoutMittelgang(st: Strip, y0: number, y1: number, coreW: number, coreD: number, startGable: boolean, endGable: boolean, scale = 1, minNorthGable = 0, coreShift = 0, thru = true): (BlockLayout & { corridor: Piece; types: UnitType[] }) | null {
   const mg = sharedMittelgang();
+  // Flur bis an den Giebel (Nutzer 18.12.2026); im Hochhaus nicht – der Stichflur bis zum Giebel überschritte bei Weg A die 15 m
+  const tS = startGable && thru;
+  const tE = endGable && thru;
   const xa = st.startFace;
   const xb = st.len - st.endFace;
   const L = xb - xa;
@@ -808,8 +811,10 @@ function layoutMittelgang(st: Strip, y0: number, y1: number, coreW: number, core
   // Kern. Breiten: 1 Zi nach seiner Nennfläche, Giebelwohnung nach der 3-Zi-Fläche; `scale` für die Ersatzteilungen (Teilung.alt)
   const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
   const wS = clamp((UNIT_SIZES.Studio.nominal / SB) * scale, MG_END_MIN_W, 6.5);
-  let gs = startGable ? clamp((UNIT_SIZES['1-bed'].nominal / ED) * scale, 6, 8) : clamp((UNIT_SIZES.Studio.nominal / ED) * scale, MG_END_MIN_W, 6);
-  let ge = endGable ? clamp((UNIT_SIZES['1-bed'].nominal / ED) * scale, 6, 8) : clamp((UNIT_SIZES.Studio.nominal / ED) * scale, MG_END_MIN_W, 6);
+  // Nutzer 18.12.2026 („Lange Flure bei den Giebelwohnungen vermeiden“): an einem Giebel läuft der Flur bis zur Fassade, die
+  // Giebelwohnung liegt nur im Südband (Eingang vom Flur) – Breite nach ihrer Tiefe SB statt über Süd- und Flurband
+  let gs = startGable ? clamp((UNIT_SIZES['1-bed'].nominal / (tS ? SB : ED)) * scale, 6, 8) : clamp((UNIT_SIZES.Studio.nominal / ED) * scale, MG_END_MIN_W, 6);
+  let ge = endGable ? clamp((UNIT_SIZES['1-bed'].nominal / (tE ? SB : ED)) * scale, 6, 8) : clamp((UNIT_SIZES.Studio.nominal / ED) * scale, MG_END_MIN_W, 6);
   // der Flur braucht Platz für den Kern, je 2 m Flur neben ihm und mindestens eine Flurwohnung: sonst die Endwohnungen schmaler
   const need = Math.max(coreW + 2 * mg.entryBeyondCore, wS) + 0.05;
   if (L - gs - ge < need) {
@@ -849,9 +854,13 @@ function layoutMittelgang(st: Strip, y0: number, y1: number, coreW: number, core
   // – eine reine Nordwohnung plant der Generator nicht (Regel D-04, Messreihe 20.11.2026: 2 Zi 7,4 × 6,0 m ohne Grundriss)
   const tiles: Piece[][] = [];
   const types: UnitType[] = [];
+  // Nordband am Giebel länger als MG_NORTH_MAX_L (Flur bis zum Giebel, Kern mittig): zwei Wohnungen – Giebelwohnung über Eck und
+  // Wohnung am Kern, beide vom Flur aus; eine 15–18 m lange Nordwohnung bekam eine Diele von über 20 m² (Messung 18.12.2026)
+  const northSplit = (a: number, b: number): [number, number][] => (thru && b - a > MG_NORTH_MAX_L ? [[a, a + (b - a) / 2], [a + (b - a) / 2, b]] : [[a, b]]);
   if (startGable) {
-    tiles.push([piece(xa, cxA, y0, nE)], [piece(xa, xa + gs, nE, y1)]);
-    types.push('1-bed', '1-bed');
+    const ns = northSplit(xa, cxA);
+    tiles.push(...ns.map(([a, b]) => [piece(a, b, y0, nE)]), [piece(xa, xa + gs, tS ? cE : nE, y1)]);
+    types.push(...ns.map(() => '1-bed' as UnitType), '1-bed');
   } else {
     tiles.push([piece(xa, cxA, y0, nE), piece(xa, xa + gs, nE, y1)]);
     types.push('2-bed');
@@ -861,13 +870,14 @@ function layoutMittelgang(st: Strip, y0: number, y1: number, coreW: number, core
     types.push('Studio');
   }
   if (endGable) {
-    tiles.push([piece(xb - ge, xb, nE, y1)], [piece(cx1, xb, y0, nE)]);
-    types.push('1-bed', '1-bed');
+    const ns = northSplit(cx1, xb);
+    tiles.push([piece(xb - ge, xb, tE ? cE : nE, y1)], ...ns.map(([a, b]) => [piece(a, b, y0, nE)]));
+    types.push('1-bed', ...ns.map(() => '1-bed' as UnitType));
   } else {
     tiles.push([piece(cx1, xb, y0, nE), piece(xb - ge, xb, nE, y1)]);
     types.push('2-bed');
   }
-  return { cores: [{ strip: st, x0: cxA, x1: cx1, y0, y1: y0 + coreD }], tiles, corridor: piece(xa + gs, xb - ge, nE, cE), types };
+  return { cores: [{ strip: st, x0: cxA, x1: cx1, y0, y1: y0 + coreD }], tiles, corridor: piece(tS ? xa : xa + gs, tE ? xb : xb - ge, nE, cE), types };
 }
 
 /**
@@ -3259,7 +3269,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
       const off = hhMg.passageOff ?? 0;
       l = null;
       for (const sh of off > 0 ? [-off, off, 0] : [0]) {
-        const t = layoutMittelgang(s0!, y0, y1, hhMg.w, hhMg.d - AXIS_TO_INNER_M, !!input.startGable, !!input.endGable, scale, HH_MG_NORTH_GABLE_MIN_M, sh);
+        const t = layoutMittelgang(s0!, y0, y1, hhMg.w, hhMg.d - AXIS_TO_INNER_M, !!input.startGable, !!input.endGable, scale, HH_MG_NORTH_GABLE_MIN_M, sh, false);
         if (t && hhMgStich(t, hhMg) <= HH_MG_STICH_MAX_M) { l = t; break; }
       }
       route = 'A';
@@ -3270,7 +3280,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
         route = 'C';
       }
       if (!l) {
-        l = layoutMittelgang(s0!, y0, y1, hhCore.w, hhCore.d - hhCore.flur - AXIS_TO_INNER_M, !!input.startGable, !!input.endGable, scale, HH_MG_NORTH_GABLE_MIN_M);
+        l = layoutMittelgang(s0!, y0, y1, hhCore.w, hhCore.d - hhCore.flur - AXIS_TO_INNER_M, !!input.startGable, !!input.endGable, scale, HH_MG_NORTH_GABLE_MIN_M, 0, false);
         route = 'B';
       }
     } else l = layoutMittelgang(s0!, y0, y1, coreW, coreD, !!input.startGable, !!input.endGable, scale);

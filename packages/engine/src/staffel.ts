@@ -163,6 +163,30 @@ function cornerNetType(f: TeilungField): TeilungField['unitType'] {
   return t0;
 }
 
+/** flaches Band: bis zu dieser Tiefe (m) gilt ein Feld als einseitiger Streifen am Flur (Nordband am Mittelflur 6,0 m, Südband
+ *  8,3 m – die zusammengelegte 4-Zi-Wohnung 12,8 × 8,3 m bekam Diele + Flur von 22 m², drei Zimmer passen nicht an ihre Fassade) */
+const FLAT_DEPTH_MAX_M = 9;
+/** längster flacher Streifen einer Wohnung (m): länger braucht sie eine lange innenliegende Diele (Nutzer 18.12.2026) */
+const FLAT_LEN_MAX_M = 12;
+/** Tiefe eines Felds aus Rechteckkacheln (m): kürzeste Seite über alle Kacheln (ein schon zusammengelegtes Feld eines Bands hat
+ *  mehrere Kacheln gleicher Tiefe); null bei Vielecken */
+function shortSide(f: TeilungField): number | null {
+  if (!f.rects.length || f.rects.some((q) => q.length !== 4)) return null;
+  return Math.min(...f.rects.map((q) => Math.max(...[0, 1].map((i) => Math.min(dist(q[i]!, q[i + 1]!), dist(q[i + 1]!, q[(i + 2) % 4]!))))));
+}
+/**
+ * Nutzer 18.12.2026 („lange, schmale, innenliegende Flure vermeiden … besonders bei dem Riegel die flache Nordwohnung“): zwei
+ * Felder eines flachen Bands (Nordband am Mittelflur) nicht zu einer Wohnung über 12 m Länge zusammenlegen – die 18 × 6 m lange
+ * Nordwohnung des Staffelgeschosses bekam eine Diele von 22 m²
+ */
+function flatMerge(a: TeilungField, b: TeilungField): boolean {
+  const da = shortSide(a);
+  const db = shortSide(b);
+  if (da === null || db === null) return false;
+  const d = Math.min(da, db);
+  return d <= FLAT_DEPTH_MAX_M && Math.abs(da - db) < 0.5 && (fieldArea(a) + fieldArea(b)) / d > FLAT_LEN_MAX_M;
+}
+
 /** weniger, größere Wohnungen: kleinstes Feld mit seinem kleinsten Nachbarn am selben Kern zusammenlegen */
 function mergeSmall(t: Teilung, n0: number, minFields = 2): Teilung {
   let cur = t;
@@ -181,6 +205,7 @@ function mergeSmall(t: Teilung, n0: number, minFields = 2): Teilung {
         // nicht größer als die größte Wohnung (5 Zi). Bis 12.12.2026 lag die Grenze bei 4 Zi: die 4,35 m tiefe Mittelwohnung hinter dem
         // Kern blieb dann stehen und Stufe A scheiterte (Dreispänner 22 m: jetzt zwei 3-Zi-Wohnungen in 6 s statt Stufe B in 29 s)
         if (fieldArea(a) + fieldArea(b) > MERGE_MAX_M2) continue;
+        if (flatMerge(a, b)) continue;
         const r = mergeTeilungFields(cur, a.id, b.id);
         if ('teilung' in r) {
           merged = r.teilung;

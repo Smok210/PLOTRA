@@ -168,3 +168,39 @@ export const MG_3ZI_NORD_C: UnitPattern = {
   refs: ['C-H1', 'C-S9', 'RFC-022'],
   source_de: 'BKG-H Entwurfsmuster nach Skizze des Nutzers (Giebelspänner, Wohnküche über Eck, 05.11.2026)',
 };
+
+/**
+ * Giebelwohnung am Mittelflur, Eingang an der Längsseite (Nutzer 18.12.2026 zu den Mittelflur-Zeilen: „Lange Flure bei den
+ * Giebelwohnungen vermeiden. Wohnküche über gesamte Breite ziehen oder andere Lösung finden“). Die Zonen-Suche legte die
+ * Wohnküche als L um den HWR oder schob das Bad hinein, die Diele lief 7 m quer durch die Wohnung. Hier: Wohnküche als
+ * Rechteck über die volle Tiefe (am Giebel: zweiseitig belichtet), daneben Schlafen an der Fassade und am Flur eine kurze
+ * Diele mit Bad und Abstellraum gestapelt; die Diele grenzt an Wohnküche, Schlafen, Bad und Abstell.
+ *
+ * Musterrahmen wie die einseitigen Muster: along = Wohnungsbreite, across von der Fassade (0) zum Flur (Eingang N).
+ */
+export const MF_2ZI_GIEBEL_A: UnitPattern = {
+  id: 'MF-2Zi-GIEBEL-a',
+  label_de: '2 Zi Giebelwohnung am Mittelflur: Wohnküche über die volle Tiefe, Schlafen an der Fassade, kurze Diele mit Bad und Abstell am Flur',
+  family: 'EINSEITIG',
+  unitTypes: ['2Zi'],
+  typologies: ['Mittelgang'],
+  slotKinds: [],
+  modes: ['standard', 'BF', 'R'],
+  requires: "ctx.entrySide == 'N'",
+  axiom: 'U',
+  rules: [
+    split('U', 'along', 'mirrorable', [['WK', { min: 3.25, pref: 4.25, max: 5.5 }], ['R', S.rest(3.25)]], 'Wohnküche über die volle Tiefe an einem Ende (am Giebel zweiseitig belichtet)', ['C-S9']),
+    split('R', 'across', 'fixed', [['SL', { min: 3.375, pref: 3.75, max: 4.5 }], ['BACK', S.rest(2.75)]], 'Schlafen an der Fassade, Diele und Nassräume am Flur', ['C-H6', 'C-H1']),
+    split('BACK', 'along', 'mirrorable', [['D', { min: 1.375, pref: 1.5, max: 2.25 }], ['ST', S.rest(1.75)]], 'Kurze Diele am Eingang, Bad und Abstell daneben gestapelt (C-H1, C-H8)', ['C-H1', 'C-H8']),
+    split('ST', 'across', 'fixed', [['BA', { min: 1.75, pref: 2.0, max: 2.5 }], ['AB', S.rest(0.75)]], 'Bad zum Schlafen, Abstellraum am Flur', ['C-H8', 'B-09']),
+    room('D', 'DIELE', 'd', 'Kurze Diele am Eingang (C-H1)', ['C-H1']),
+    room('WK', 'WOHNKUECHE', 'k+e+w', 'Wohnküche als Rechteck über die volle Tiefe', ['C-S9']),
+    room('SL', 'SCHLAFEN', 's', 'Schlafen an der Fassade (C-H6)', ['C-H6']),
+    room('BA', 'BAD', 'b', 'Bad an der Diele (C-H8)', ['C-H8']),
+    room('AB', 'ABSTELL', 'a', 'Abstellraum am Flur (B-09)', ['B-09']),
+  ],
+  contract: C2_WK,
+  prior: 0,
+  refs: ['C-H1', 'C-S9'],
+  source_de: 'PLOTRA Dok. 133 (Mittelflur-Giebelwohnung, Nutzer 18.12.2026)',
+};
