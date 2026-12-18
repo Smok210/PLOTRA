@@ -14,6 +14,8 @@ import { hashPassword, type UserRow } from '../src/lib/auth.js';
 import { setFloorplanOverride, type FloorplanModule } from '../src/lib/floorplans.js';
 import { nowIso, objectId } from '../src/lib/ids.js';
 import { activeUnitPatterns } from '../src/lib/unitPatterns.js';
+import { recheckPlanPatterns } from '../src/lib/patternRecheck.js';
+import { officeOf } from '../src/lib/learning.js';
 import { DEMO_EMAIL } from '../src/seed.js';
 
 type Obj = Record<string, any>;
@@ -176,5 +178,64 @@ describe.skipIf(!fs.existsSync(DIST))('Muster aus Plänen: aus dem Editor (Stufe
     const bad = await request(app).post('/api/unit-patterns/from-plan').set(H.b!).send({ plan: { after: WINKEL, unitIndex: 42 } }).expect(422);
     expect(bad.body.errors[0]).toMatch(/nicht im Plan/);
     await request(app).post('/api/unit-patterns/from-plan').set(H.b!).send({}).expect(400);
+  });
+});
+
+describe.skipIf(!fs.existsSync(DIST))('Muster aus Plänen: andere Toleranz, Nachprüfung (Dok. 131 §7, §9)', () => {
+  let id = '';
+  const rowOf = (i: string) => ctx.db.prepare('SELECT * FROM unit_patterns WHERE office_key = ? AND id = ?').get(officeOf(userOf('ben@buero-zwei.de')).key, i) as Obj;
+
+  it('mit anderer Toleranz neu erzeugen: neues Muster des Büros, das bisherige bleibt; gleiche Toleranz 409', async () => {
+    const saved = await request(app).post('/api/unit-patterns/from-plan').set(H.b!).send({ request: { ...BEISPIEL, label_de: 'Toleranz Beispiel 3 Zi' }, onlyOffice: true }).expect(201);
+    id = saved.body.pattern.id;
+    expect(saved.body.pattern.tolerance).toBe('normal');
+    await request(app).post(`/api/unit-patterns/${id}/tolerance`).set(H.b!).send({ tolerance: 'normal' }).expect(409);
+    await request(app).post(`/api/unit-patterns/${id}/tolerance`).set(H.b!).send({ tolerance: 'riesig' }).expect(400);
+    await request(app).post('/api/unit-patterns/MU-3Zi-00000000/tolerance').set(H.b!).send({ tolerance: 'weit' }).expect(404);
+    const res = await request(app).post(`/api/unit-patterns/${id}/tolerance`).set(H.b!).send({ tolerance: 'weit' }).expect(201);
+    expect(res.body.previous).toBe(id);
+    expect(res.body.pattern.id).not.toBe(id);
+    expect(res.body.pattern).toMatchObject({ tolerance: 'weit', review: null, label: 'Toleranz Beispiel 3 Zi' });
+    const ids = ((await request(app).get('/api/unit-patterns').set(H.b!).expect(200)).body.patterns as Obj[]).map((p) => p.id);
+    expect(ids).toEqual(expect.arrayContaining([id, res.body.pattern.id]));
+    // weitere Spanne der Felder als vorher
+    const span = (p: Obj) => { const m = /ctx\.width >= ([\d.]+) && ctx\.width <= ([\d.]+)/.exec(JSON.parse(p.pattern).requires as string)!; return Number(m[2]) - Number(m[1]); };
+    expect(span(rowOf(res.body.pattern.id))).toBeGreaterThan(span(rowOf(id)));
+  });
+
+  it('Nachprüfung: gleicher Generator = übersprungen; neuer Generator: nachgebaut bleibt (Kennung, Name, Gewicht), sonst aus mit Hinweis', async () => {
+    await request(app).patch(`/api/unit-patterns/${id}`).set(H.b!).send({ status: 'active' }).expect(200);
+    const office = officeOf(userOf('ben@buero-zwei.de')).key;
+    ctx.db.prepare("UPDATE unit_patterns SET bench = json_set(bench, '$.gen', 'alt') WHERE id LIKE 'MU-%' OR id LIKE 'PLOTRA-%'").run();
+    const pat0 = JSON.parse(rowOf(id).pattern) as Obj;
+    ctx.db.prepare('UPDATE unit_patterns SET pattern = ? WHERE id = ?').run(JSON.stringify({ ...pat0, prior: 0.2 }), id);
+    const s1 = await recheckPlanPatterns(ctx);
+    expect(s1.checked).toBeGreaterThan(0);
+    expect(s1.failed).toBe(0);
+    const r1 = rowOf(id);
+    expect(r1.status).toBe('active');
+    expect(JSON.parse(r1.bench)).toMatchObject({ gen: s1.gen, recheck: { ok: true }, passes: true });
+    expect(JSON.parse(r1.pattern)).toMatchObject({ id, label_de: pat0.label_de, prior: 0.2 });
+    const s2 = await recheckPlanPatterns(ctx);
+    expect(s2.checked).toBe(0);
+    // gespeicherte Skizze, die der Generator nicht mehr nachbauen kann (Feld zu schmal für die Räume)
+    const src = JSON.parse(r1.source) as Obj;
+    const field = { ...src.request.field, spec: { ...src.request.field.spec, W: 2000 } };
+    ctx.db.prepare('UPDATE unit_patterns SET source = ? WHERE office_key = ? AND id = ?').run(JSON.stringify({ ...src, request: { ...src.request, field, after: { ...src.request.after, W: 2000 } } }), office, id);
+    const s3 = await recheckPlanPatterns(ctx, { force: true });
+    expect(s3.switchedOff).toBeGreaterThanOrEqual(1);
+    const r3 = rowOf(id);
+    expect(r3.status).toBe('off');
+    const v = ((await request(app).get('/api/unit-patterns').set(H.b!).expect(200)).body.patterns as Obj[]).find((p) => p.id === id)!;
+    expect(v.recheck).toMatchObject({ ok: false, switchedOff: true });
+    expect(v.recheck.note_de).toMatch(/Update des Grundriss-Generators/);
+    expect(v.check.reproduced).toBe(false);
+  });
+
+  it('Admin stößt die Nachprüfung an; nur Verwalter', async () => {
+    await request(app).post('/api/admin/unit-patterns/recheck').set(H.b!).send({}).expect(403);
+    const res = await request(app).post('/api/admin/unit-patterns/recheck').set(H.admin!).send({}).expect(200);
+    expect(res.body).toMatchObject({ checked: 0 });
+    expect(typeof res.body.gen).toBe('string');
   });
 });

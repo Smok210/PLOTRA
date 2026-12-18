@@ -858,7 +858,20 @@ function migrate(db: DB) {
       pattern_id TEXT NOT NULL,
       created_at TEXT NOT NULL,
       PRIMARY KEY (office_key, pattern_id)
-    );`);
+    );
+    -- Dok. 131 Stufe 5: wie oft ein Bibliotheksmuster im besten Grundriss eines Abschnitts gewählt wurde (je Büro, Projekt und Abschnitt
+    -- eine Zeile – Neuberechnungen zählen nicht doppelt)
+    CREATE TABLE IF NOT EXISTS unit_pattern_usage (
+      office_key TEXT NOT NULL,
+      pattern_id TEXT NOT NULL,
+      project_id TEXT NOT NULL,
+      building_id TEXT NOT NULL,
+      block_index INTEGER NOT NULL,
+      units INTEGER NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (office_key, pattern_id, project_id, building_id, block_index)
+    );
+    CREATE INDEX IF NOT EXISTS unit_pattern_usage_pattern ON unit_pattern_usage (pattern_id);`);
   // Lernen: Benchmark-Gate (Autonomlauf 17.11.2026)
   const lp = cols('learned_preferences');
   if (!lp.has('gate')) db.exec("ALTER TABLE learned_preferences ADD COLUMN gate TEXT NOT NULL DEFAULT 'none'");

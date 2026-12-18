@@ -16,9 +16,11 @@
   import Button from '../../components/ui/Button.svelte';
   import Checkbox from '../../components/ui/Checkbox.svelte';
   import { commonFrame, frameViewBox, scaleBarMetres } from '../../lib/workspace/planThumbs';
-  import { countByUnitType, filterPatterns, isPlanPatternId, officeAsCatalog, previewBounds, roomArea, roomGroup, type CatalogPattern, type OfficePattern, type PatternCatalog, type PlanPattern } from '../../lib/workspace/patternLibrary';
+  import { countByUnitType, filterPatterns, isPlanPatternId, officeAsCatalog, usageText, previewBounds, roomArea, roomGroup, type CatalogPattern, type OfficePattern, type PatternCatalog, type PlanPattern } from '../../lib/workspace/patternLibrary';
   import { formatNumber } from '../../lib/util/math';
   import { t } from '../../lib/i18n/index.svelte';
+  import { ApiError } from '../../lib/api/http';
+  import { tooltip } from '../../lib/actions/tooltip';
 
   let { open = $bindable(false) }: { open: boolean } = $props();
 
@@ -61,7 +63,27 @@
       const n = await unitPatternApi.propose(p.id, on);
       office = office.map((x) => (x.id === p.id ? n : x));
     } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
+      officeMsg = { err: true, text: e instanceof Error ? t(e.message) : String(e) };
+    } finally {
+      officeBusy = null;
+    }
+  }
+  /** Dok. 131 §7: Muster aus einem Plan mit anderer Feldtoleranz neu erzeugen – neues Muster, das bisherige bleibt */
+  const TOLERANCES = ['eng', 'normal', 'weit'] as const;
+  const tolLabel = (v: (typeof TOLERANCES)[number]) => (v === 'eng' ? t('Tight') : v === 'weit' ? t('Wide') : t('Normal'));
+  /** Rückmeldung zu Aktionen an Büro-/allgemeinen Mustern (über der Liste; ersetzt nicht die Bibliothek) */
+  let officeMsg = $state<{ err: boolean; text: string } | null>(null);
+  async function retolerance(p: OfficePattern & Partial<PlanPattern>, v: (typeof TOLERANCES)[number]) {
+    if (p.tolerance === v) return;
+    officeBusy = p.id;
+    officeMsg = null;
+    try {
+      const r = await unitPatternApi.retolerance(p.id, v);
+      office = [r.pattern, ...office.filter((x) => x.id !== r.pattern.id)];
+      officeMsg = { err: false, text: t('Recreated with tolerance "{name}" as a new pattern; the previous one stays until you delete it.', { name: tolLabel(v) }) };
+    } catch (e) {
+      const b = e instanceof ApiError ? (e.body as { errors?: string[] }) : {};
+      officeMsg = { err: true, text: b.errors?.length ? `${t('PLOTRA cannot yet recreate this apartment from the pattern, so it cannot be saved.')} ${b.errors.slice(0, 2).join(' ')}` : e instanceof Error ? t(e.message) : String(e) };
     } finally {
       officeBusy = null;
     }
@@ -72,7 +94,7 @@
       await unitPatternApi.optOut(p.id, off);
       general = general.map((x) => (x.id === p.id ? { ...x, optedOut: off } : x));
     } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
+      officeMsg = { err: true, text: e instanceof Error ? t(e.message) : String(e) };
     } finally {
       officeBusy = null;
     }
@@ -80,7 +102,7 @@
   /** Muster aus einem Plan: Rücktest statt Prüfstand */
   const usable = (o: OfficePattern & Partial<PlanPattern>) => o.bench.passes || (isPlanPatternId(o.id) && !!o.check?.reproduced);
   const reviewText = (o: Partial<PlanPattern>): string =>
-    o.review === 'pending' ? t('Waiting for review by PLOTRA') : o.review === 'released' ? t('Released by PLOTRA for every office') : o.review === 'rejected' ? (o.reviewNote ? t('Not released: {note}', { note: o.reviewNote }) : t('Not released by PLOTRA')) : t('Only for your office');
+    o.review === 'pending' ? t('Waiting for review by PLOTRA') : o.review === 'released' ? t('Released by PLOTRA for every office') : o.review === 'rejected' ? (o.reviewNote ? t('Not released: {note}', { note: o.reviewNote }) : t('Not released by PLOTRA')) : o.review === 'returned' ? t('Returned by PLOTRA for revision: {note}', { note: o.reviewNote ?? '' }) : t('Only for your office');
   async function setOffice(p: OfficePattern, s: 'active' | 'off' | 'delete') {
     officeBusy = p.id;
     try {
@@ -92,7 +114,7 @@
         office = office.map((x) => (x.id === p.id ? n : x));
       }
     } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
+      officeMsg = { err: true, text: e instanceof Error ? t(e.message) : String(e) };
     } finally {
       officeBusy = null;
     }
@@ -228,6 +250,9 @@
       <p class="warn">{t('Example plans are from library version {a}, the library is at {b} – regenerate the previews.', { a: catalog.previewsVersion ?? '–', b: catalog.handLibraryVersion })}</p>
     {/if}
 
+    {#if officeMsg}
+      <p class={officeMsg.err ? 'err' : 'ok'} role="status">{officeMsg.text}</p>
+    {/if}
     {#if access.length}
       <h3 class="sec">{t('Access variants of your office')}</h3>
       <p class="muted">{t('Designed with the assistant: own numbers of units per section, unit types, depths and lengths on the access types of the generator. Active variants are used by every generation of your office where they fit.')}</p>
@@ -261,6 +286,16 @@
               <p class="label">{o.label}</p>
               {#if isPlanPatternId(o.id)}
                 <p class="muted">{t('From an edited floor plan')} · {reviewText(o)}</p>
+                {#if usageText(o.usage, t)}<p class="muted">{usageText(o.usage, t)}</p>{/if}
+                {#if o.recheck}<p class="warn" use:tooltip={o.recheck.note_de ?? ''}>{o.recheck.switchedOff ? t('After an update of the floor plan generator this pattern can no longer be recreated – switched off.') : t('After an update of the floor plan generator this pattern can no longer be recreated.')}</p>{/if}
+                {#if o.tolerance}
+                  <div class="chips tol" role="radiogroup" aria-label={t('Field tolerance')} use:tooltip={t('How far other fields may differ from the original apartment. Another tolerance creates a new pattern.')}>
+                    <span class="muted">{t('Field tolerance')}</span>
+                    {#each TOLERANCES as v (v)}
+                      <button role="radio" aria-checked={o.tolerance === v} class:on={o.tolerance === v} disabled={officeBusy === o.id} onclick={() => retolerance(o, v)}>{tolLabel(v)}</button>
+                    {/each}
+                  </div>
+                {/if}
               {:else}
                 <p class="muted">{o.bench.passes ? t('Test bench: works in {n} of {m} test fields', { n: o.bench.derived, m: o.bench.applicable }) : t('Test bench: works in no test field yet')}</p>
               {/if}
@@ -270,7 +305,7 @@
                 {:else if usable(o)}
                   <Button size="small" variant="primary" disabled={officeBusy === o.id} onclick={() => setOffice(o, 'active')}>{t('Activate for the office')}</Button>
                 {/if}
-                {#if isPlanPatternId(o.id) && (o.review === null || o.review === undefined || o.review === 'rejected')}
+                {#if isPlanPatternId(o.id) && (o.review === null || o.review === undefined || o.review === 'rejected' || o.review === 'returned')}
                   <Button size="small" variant="secondary" disabled={officeBusy === o.id} onclick={() => propose(o, true)}>{t('Propose for every office')}</Button>
                 {:else if o.review === 'pending'}
                   <Button size="small" variant="ghost" disabled={officeBusy === o.id} onclick={() => propose(o, false)}>{t('Withdraw proposal')}</Button>
@@ -300,6 +335,7 @@
                 </span>
               </div>
               <p class="label">{g.label}</p>
+              {#if usageText(g.usage, t)}<p class="muted">{usageText(g.usage, t)}</p>{/if}
               <div class="oact">
                 <Toggle checked={!g.optedOut} label={t('Use in my office')} disabled={officeBusy === g.id} onchange={(v) => optOut(g, !v)} />
               </div>
@@ -369,8 +405,16 @@
     gap: 4px;
     align-items: flex-start;
   }
+  .ok {
+    color: var(--tinte);
+    font-size: var(--p-schrift-12);
+  }
+  .chips.tol {
+    margin: 4px 0 0;
+  }
   .oact {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     margin-top: 8px;
   }

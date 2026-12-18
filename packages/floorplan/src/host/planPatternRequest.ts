@@ -88,6 +88,8 @@ export interface PlanPatternOutcome {
   devByTag: { tag: string; devMm: number }[];
   probes: { dW: number; dD: number; label_de: string; derived: boolean; reason_de: string | null }[];
   changes: PlanChange[];
+  /** Hinweise: Räume des Plans unter einem Maß des Regelwerks, die das Muster einhält (Dok. 131 §9) */
+  notes_de?: string[];
 }
 
 /**
@@ -191,6 +193,7 @@ export function planPatternFromRequest(raw: unknown): PlanPatternOutcome {
     devByTag: chk.replay?.devByTag ?? [],
     probes: chk.probes,
     changes: chk.changes,
+    ...(chk.notes_de.length ? { notes_de: chk.notes_de } : {}),
   };
 }
 

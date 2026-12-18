@@ -154,6 +154,14 @@
             </ul>
           </section>
         {/if}
+        {#if check.notes_de?.length}
+          <section>
+            <h4>{t('Kept to the rules')}</h4>
+            <ul class="list">
+              {#each check.notes_de as n, i (i)}<li>{n}</li>{/each}
+            </ul>
+          </section>
+        {/if}
         {#if check.changes.length}
           <section>
             <h4>{t('Changes compared with the computed plan')}</h4>

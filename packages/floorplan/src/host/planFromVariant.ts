@@ -410,14 +410,23 @@ export function planUnitSketches(
       ),
       before: null,
     };
-  let quarter = 0;
-  let bestNight = -1;
-  for (let q = 0; q < 4; q++) {
+  // Tagseite S wie der Musterrahmen der Engine: die Fassade (bzw. eine von zweien) liegt unten – eine Wohnung mit nur einer
+  // langen Fassade (Eck-, einseitige Wohnung) hatte sie sonst oben, die Engine dreht sie im echten Feld nach S und das Muster
+  // legte die Schlafräume innen ohne Fenster an (Winkel Whg. 1: „Schlafen: kein Fassadenkontakt“, Dok. 131 Stufe 4).
+  // Unter den Lagen mit einer Fassade unten (≥ 60 % der längsten) gewinnt die mit den meisten Schlafraum-Fassaden oben (zweiseitig).
+  const lay = [0, 1, 2, 3].map((q) => {
     const f = frameOf(ua.polygon, theta, q);
-    const night = nightContact(after, ua, f);
-    if (night > bestNight + 1) {
-      bestNight = night;
-      quarter = q;
+    return { q, south: facadeLen(after, f, 'S'), night: nightContact(after, ua, f) };
+  });
+  const maxSouth = Math.max(...lay.map((l) => l.south));
+  const cands = lay.filter((l) => maxSouth <= 0 || l.south >= 0.6 * maxSouth);
+  let quarter = cands[0]!.q;
+  let bestKey = -1;
+  for (const l of cands) {
+    const key = l.night * 1e3 + l.south / 1e3;
+    if (key > bestKey + 1) {
+      bestKey = key;
+      quarter = l.q;
     }
   }
   // gespiegelt wie der Musterrahmen der Engine (gen/unit/engine/frame.ts patternTransform): Tagseite S, Eingang bevorzugt
@@ -455,6 +464,20 @@ export function planUnitSketches(
 
 function fail(msg: string): PlanUnitSketch {
   return { ok: false, errors: [msg], sketch: null, field: null };
+}
+
+/** Länge der Außenwände (ohne Laubengang) auf einer Kante des Rahmens (mm) */
+function facadeLen(v: FloorPlanVariantDTO, f: Frame, side: Side): number {
+  let len = 0;
+  for (const w of v.walls) {
+    if (w.kind !== 'outer') continue;
+    const wa = f.pt(w.a);
+    const wb = f.pt(w.b);
+    if (sideOfSeg(wa, wb, f.W, f.D, 400) !== side) continue;
+    const o = overlap(along(side, wa, wb), [0, side === 'S' || side === 'N' ? f.W : f.D]);
+    if (o) len += o[1] - o[0];
+  }
+  return len;
 }
 
 /** Länge der Fassadenkanten von Schlafräumen an der Nordkante (mm) in diesem Rahmen */

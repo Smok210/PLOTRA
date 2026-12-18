@@ -463,11 +463,13 @@ export function patternFromSketch(s: PlanSketch, opts: { tolerance?: PatternTole
   const body = { rules, contract, requires, unitType: s.unitType, kind: s.slotKind, typology: s.typology, furniture };
   const pattern: UnitPattern = {
     id: `${PLAN_PATTERN_PREFIX}${s.unitType}-${hashHex(body).slice(0, 8)}`,
-    label_de: label_de.length >= 10 ? label_de : `${label_de} (Plan)`,
+    label_de: label_de.length >= 10 ? label_de : `${label_de} – Muster aus Plan`,
     family: s.family ?? 'GENERIC',
     unitTypes: [s.unitType],
-    typologies: [s.typology],
-    slotKinds: [s.slotKind],
+    // Feldart und Erschließung, wie der Generator sie für dieselbe Feldform vergibt (Dok. 131 Stufe 4: eine Wohnung mit Kerbe am
+    // Kern liest die Umwandlung als L-Feld, der Generator nennt dasselbe Feld 'dual' – mit nur [L] griff das Muster nie)
+    typologies: [...typologiesFor(s.typology)],
+    slotKinds: [...slotKindsFor(s.slotKind)],
     modes: ['standard', 'BF', 'R'],
     requires,
     axiom: 'U',
@@ -485,6 +487,28 @@ export function patternFromSketch(s: PlanSketch, opts: { tolerance?: PatternTole
     errors.push(`Bedingung: ${e instanceof Error ? e.message : String(e)}`);
   }
   return { ok: errors.length === 0, pattern, errors };
+}
+
+/**
+ * Erschließungen, deren Felder dieselbe Form haben wie die Erschließung des Musters (wie der Prüfstand, derivability
+ * TYPOLOGIES_OF): ein Zweispännerfeld kommt auch im Drei- und Vierspänner vor. Ob das Muster dort passt, entscheiden Feldmaße
+ * (requires), Eingang, Seiten und die Ableitung.
+ */
+const TYPOLOGY_FAMILY: Readonly<Partial<Record<Typology, readonly Typology[]>>> = {
+  Zweispaenner: ['Zweispaenner', 'Dreispaenner', 'Vierspaenner', 'Einspaenner'],
+  Einspaenner: ['Einspaenner', 'Zweispaenner'],
+  Mittelgang: ['Mittelgang', 'Dreispaenner', 'Vierspaenner', 'Laubengang'],
+  Punkthaus: ['Punkthaus', 'Dreispaenner', 'Vierspaenner', 'Zweispaenner'],
+  Vierspaenner: ['Vierspaenner', 'Dreispaenner'],
+  Dreispaenner: ['Dreispaenner', 'Vierspaenner', 'Zweispaenner'],
+  Laubengang: ['Laubengang'],
+};
+export function typologiesFor(t: Typology): readonly Typology[] {
+  return TYPOLOGY_FAMILY[t] ?? [t];
+}
+/** Feldarten des Generators für die Feldart der Umwandlung: ein L-Feld (Wohnung mit Kerbe) ist im Generator meist ein Feld mit Kern-Aussparung */
+export function slotKindsFor(k: SlotKind): readonly SlotKind[] {
+  return k === 'L' ? ['L', 'dual', 'head', 'corner', 'single'] : [k];
 }
 
 /* ---------------- Rücktest (Dok. 131 §3 Schritt 6) ---------------- */
@@ -698,6 +722,8 @@ export function planChanges(before: PlanSketch, after: PlanSketch, opts: { targe
 
 /** größte zulässige Abweichung einer Raumkante beim Rücktest (mm): zwei Rasterschritte, wie der Feinschliff des Generators */
 export const REPLAY_TOL_MM = 250;
+/** höchstens so viel zusätzliche Abweichung, wenn der Plan ein Maß des Regelwerks unterschreitet (mm) */
+export const MAX_RULE_FIX_MM = 500;
 /** Probefelder der Prüfansicht: schmaler, breiter, flacher, tiefer (mm) */
 export const PROBE_FIELDS: readonly { dW: Mm; dD: Mm; label_de: string }[] = [
   { dW: -500, dD: 0, label_de: '0,5 m schmaler' },
@@ -715,6 +741,38 @@ export interface PlanPatternCheck extends PlanPatternResult {
   probes: { dW: Mm; dD: Mm; label_de: string; derived: boolean; reason_de: string | null }[];
   /** Änderungen gegenüber der Ausgangsfassung (leer ohne Vorher) */
   changes: PlanChange[];
+  /**
+   * Hinweise beim Speichern (Dok. 131 §9): Räume des Plans unter einem harten Maß des Regelwerks (Mindestbreite, Seitenverhältnis)
+   * – das Muster hält das Maß ein, der Generator weicht dort (und am Nachbarraum) entsprechend vom Plan ab
+   */
+  notes_de: string[];
+}
+
+/**
+ * Räume des Plans, die ein Maß des Regelwerks unterschreiten (kürzere Seite < Mindestbreite, Seitenverhältnis > zulässig); je
+ * Raum der Hinweis. Gemessen am größten Rechteck des Raums.
+ */
+function belowRules(after: PlanSketch, P: ProfileView): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const r of after.rooms) {
+    const big = [...r.rects].sort((a, b) => (b.x1 - b.x0) * (b.y1 - b.y0) - (a.x1 - a.x0) * (a.y1 - a.y0))[0];
+    if (!big) continue;
+    let spec: { effMinWidth?: number; maxAspect?: number } | null = null;
+    try {
+      spec = P.room(r.type) as { effMinWidth?: number; maxAspect?: number };
+    } catch {
+      spec = null;
+    }
+    if (!spec) continue;
+    const a = big.x1 - big.x0;
+    const b = big.y1 - big.y0;
+    const short = Math.min(a, b);
+    const aspect = short > 0 ? Math.max(a, b) / short : 0;
+    const name = nameOf({ tag: r.tag, type: r.type });
+    if (spec.effMinWidth && short < spec.effMinWidth * 1000 - 5) out.set(r.tag, `${name}: ${mStr(short)} m schmaler als die Mindestbreite ${mStr(spec.effMinWidth * 1000)} m – das Muster hält sie ein.`);
+    else if (spec.maxAspect && aspect > spec.maxAspect + 0.01) out.set(r.tag, `${name}: Seitenverhältnis ${aspect.toFixed(2).replace('.', ',')} über ${spec.maxAspect.toFixed(1).replace('.', ',')} – der Generator macht den Raum breiter.`);
+  }
+  return out;
 }
 
 /**
@@ -732,15 +790,21 @@ export function checkPlanPattern(
 ): PlanPatternCheck {
   const res = patternFromSketch(after, opts);
   const changes = before ? planChanges(before, after, opts) : [];
-  if (!res.ok || !res.pattern) return { ...res, replay: null, reproduced: false, probes: [], changes };
+  if (!res.ok || !res.pattern) return { ...res, replay: null, reproduced: false, probes: [], changes, notes_de: [] };
   const pattern = res.pattern;
   const cert = certify(pattern);
   const b = cert.bindings.find((x) => x.patternId === pattern.id);
-  if (!b?.ok) return { ok: false, pattern, errors: [`Der Zugang der Wohnung passt zu keiner geprüften Wohnungsvorlage: ${b?.mismatch_de ?? 'nicht zertifiziert'}`], replay: null, reproduced: false, probes: [], changes };
+  if (!b?.ok) return { ok: false, pattern, errors: [`Der Zugang der Wohnung passt zu keiner geprüften Wohnungsvorlage: ${b?.mismatch_de ?? 'nicht zertifiziert'}`], replay: null, reproduced: false, probes: [], changes, notes_de: [] };
   const options = { ...(opts.options ?? defaultProjectOptions()), customPatterns: [pattern] };
   const home = fieldOf(0, 0);
   const replay = home ? replayPlanPattern(pattern, home, cert, P, after, options) : null;
-  const reproduced = !!replay?.derived && replay.maxDevMm !== null && replay.maxDevMm <= REPLAY_TOL_MM;
+  // Räume unter einem Maß des Regelwerks: dort (und am Nachbarraum, der den Unterschied aufnimmt) darf der Nachbau um diese
+  // Korrektur weiter abweichen – Mindestmaße gelten hart, auch wenn der Plan sie unterschritt (Dok. 131 §9, Hinweis beim Speichern)
+  const below = belowRules(after, P);
+  const fix = replay?.derived ? Math.max(0, ...replay.devByTag.filter((x) => below.has(x.tag)).map((x) => x.devMm)) : 0;
+  const tol = REPLAY_TOL_MM + (fix > REPLAY_TOL_MM ? fix - REPLAY_TOL_MM : 0);
+  const reproduced = !!replay?.derived && replay.maxDevMm !== null && replay.maxDevMm <= Math.min(tol, REPLAY_TOL_MM + MAX_RULE_FIX_MM);
+  const notes_de = replay?.derived && fix > REPLAY_TOL_MM ? replay.devByTag.filter((x) => below.has(x.tag) && x.devMm > REPLAY_TOL_MM).map((x) => below.get(x.tag)!) : [];
   const probes = PROBE_FIELDS.map((f) => {
     const ctx = fieldOf(f.dW, f.dD);
     if (!ctx) return { ...f, derived: false, reason_de: 'Feld so nicht baubar' };
@@ -751,8 +815,8 @@ export function checkPlanPattern(
   if (!replay) errors.push('Kein Feld für den Rücktest.');
   else if (!replay.derived) errors.push(`Der Generator kann die Wohnung aus dem Muster nicht wieder erzeugen: ${replay.reasons_de[0] ?? 'ohne Grund'}`);
   else if (!reproduced) {
-    const worst = replay.devByTag.filter((x) => x.devMm > REPLAY_TOL_MM).map((x) => `${nameOf({ tag: x.tag, type: after.rooms.find((r) => r.tag === x.tag)?.type ?? ('DIELE' as RoomType) })} ${mStr(x.devMm)} m`);
+    const worst = replay.devByTag.filter((x) => x.devMm > tol).map((x) => `${nameOf({ tag: x.tag, type: after.rooms.find((r) => r.tag === x.tag)?.type ?? ('DIELE' as RoomType) })} ${mStr(x.devMm)} m`);
     errors.push(`Der Generator weicht beim Wiedererzeugen um mehr als ${mStr(REPLAY_TOL_MM)} m vom Plan ab (${worst.join(', ')}) – meist eine Vorgabe des Büros oder ein Mindestmaß.`);
   }
-  return { ok: errors.length === 0, pattern, errors, replay, reproduced, probes, changes };
+  return { ok: errors.length === 0, pattern, errors, replay, reproduced, probes, changes, notes_de };
 }

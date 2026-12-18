@@ -86,6 +86,8 @@ export interface PlanSketchView {
 /** Prüfansicht: Rücktest im eigenen Feld, Probefelder, Änderungen gegenüber der Ausgangsfassung */
 export interface PlanPatternCheck {
   reproduced: boolean;
+  /** Räume des Plans unter einem Maß des Regelwerks, die das Muster einhält (deutsch, Dok. 131 §9) */
+  notes_de?: string[];
   maxDevMm: number | null;
   devByTag: { tag: string; devMm: number }[];
   probes: PlanProbe[];
@@ -94,11 +96,30 @@ export interface PlanPatternCheck {
   sketchBefore?: PlanSketchView | null;
   field?: { variant: string; spec: { shafts: { x0: number; y0: number; x1: number; y1: number }[] }; targetM2: number } | null;
 }
+/** Nutzung eines Musters: Abschnitte mit dem Muster im besten Grundriss, Urteile der Bearbeitungen (letztes je Wohnung) */
+export interface PatternUsage { sections: number; projects: number; units: number; kept: number; minor: number; edited: number }
+/** „In 4 Abschnitten gewählt · 3 behalten · 1 stark bearbeitet“ (leer ohne Nutzung) */
+export function usageText(u: PatternUsage | undefined, t: (k: string, v?: Record<string, string | number>) => string): string {
+  if (!u || (!u.sections && !u.kept && !u.minor && !u.edited)) return '';
+  const parts = [t('Chosen in {n} sections', { n: u.sections })];
+  if (u.kept) parts.push(t('{n} kept unchanged', { n: u.kept }));
+  if (u.minor) parts.push(t('{n} lightly edited', { n: u.minor }));
+  if (u.edited) parts.push(t('{n} heavily edited', { n: u.edited }));
+  return parts.join(' · ');
+}
 /** Muster aus einem Plan (Büro MU-…, allgemein PLOTRA-…) */
 export interface PlanPattern extends OfficePattern {
   scope: 'office' | 'general';
-  review: 'pending' | 'released' | 'rejected' | null;
+  review: 'pending' | 'released' | 'rejected' | 'returned' | null;
   reviewNote: string | null;
+  /** Nachprüfung nach einem Generator-Update fehlgeschlagen (Dok. 131 §9); `note_de` mit dem Grund */
+  recheck?: { ok: false; at: string; note_de?: string; switchedOff?: boolean };
+  /** Muster aus einem Plan: Feldtoleranz, mit der es gelesen wurde (Dok. 131 §7) */
+  tolerance?: 'eng' | 'normal' | 'weit';
+  /** Dok. 131 Stufe 5: Nutzung (Büro: eigene Zahlen; Verwaltung: alle Büros) */
+  usage?: PatternUsage;
+  /** Verwaltung: ähnliche Vorschläge in der Prüfliste (Anzahl weiterer, Büros insgesamt) */
+  similar?: { count: number; offices: number; ids?: string[] };
   releasedId: string | null;
   check: PlanPatternCheck | null;
   optedOut?: boolean;

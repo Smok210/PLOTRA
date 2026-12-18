@@ -16,7 +16,7 @@ import { z } from 'zod';
 /** Feldraster: Feldmaß und Fensterbreiten in mm (Dok. 94 §7 Schritt 1) */
 const gridSpecSchema = z.object({ fieldMm: z.number().min(1875).max(6000), widthsMm: z.array(z.number().min(760).max(3010)).min(1).max(3) }).strict();
 import type { Ctx } from '../context.js';
-import { PERMISSIONS } from '../db.js';
+import { fromJson, PERMISSIONS } from '../db.js';
 import { authOf, requireAuth } from '../lib/auth.js';
 import { getCredits, outOfCreditsMessage } from '../lib/credits.js';
 import { HttpError } from '../lib/errors.js';
@@ -28,7 +28,7 @@ import { loadEngine } from '../engine.js';
 import { floorplanLoadError, LEGAL_STATES, loadFloorplan, type FloorplanJob, type FloorplanModule } from '../lib/floorplans.js';
 import { effectiveLearned } from '../lib/learning.js';
 import { accessVariantView, deleteAccessVariant, getAccessVariant, listAccessVariants, setAccessVariantStatus } from '../lib/accessVariants.js';
-import { activeUnitPatterns, deleteUnitPattern, getGeneralPattern, getUnitPattern, listGeneralPatterns, listUnitPatterns, optedOut, planPatternView, proposeUnitPattern, saveGeneralPattern, savePlanPattern, setGeneralOptOut, setUnitPatternStatus } from '../lib/unitPatterns.js';
+import { activeUnitPatterns, officeKeyOf, statsFor, deleteUnitPattern, getGeneralPattern, getUnitPattern, listGeneralPatterns, listUnitPatterns, optedOut, planPatternView, proposeUnitPattern, saveGeneralPattern, savePlanPattern, setGeneralOptOut, setUnitPatternStatus, toleranceOf } from '../lib/unitPatterns.js';
 import { audit, isAdmin } from '../lib/admin.js';
 import { officeOf } from '../lib/learning.js';
 import { requireProject, type ProjectRow } from '../lib/permissions.js';
@@ -184,6 +184,8 @@ export function floorplanRouter(ctx: Ctx): Router {
     // mitgelieferten Tabelle, keine Abfrage nach außen)
     const wind = resolveWind(body.windFromDeg, windForSite(projectReferencePoint(ctx, access.project)));
     const streetNoise = mapState === 'map' ? undefined : body.streetNoise;
+    // Lernen aus Korrekturen (Dok. 52 §3): wirksame Präferenzen des Nutzers (global + Büro, Büro gewinnt; aus bei learning = 'off')
+    const learned = effectiveLearned(ctx, user);
     const job = await svc.create({
       userId: user.id,
       projectId: body.projectId,
@@ -197,10 +199,10 @@ export function floorplanRouter(ctx: Ctx): Router {
       windSource: wind.windSource,
       ...(wind.wind ? { wind: wind.wind } : {}),
       noiseSource: mapState === 'map' ? 'map' : mapState === 'partial' ? 'partial' : streetNoise ? 'manual' : 'default',
-      // Lernen aus Korrekturen (Dok. 52 §3): wirksame Präferenzen des Nutzers (global + Büro, Büro gewinnt; aus bei learning = 'off')
-      learned: effectiveLearned(ctx, user),
-      // eigene Wohnungsmuster des Büros (Nutzer 29.11.2026): freigegebene gehen in die Bibliothek dieser Berechnung
-      customPatterns: await activeUnitPatterns(ctx, user),
+      learned,
+      // eigene Wohnungsmuster des Büros (Nutzer 29.11.2026): freigegebene gehen in die Bibliothek dieser Berechnung, mit gelerntem
+      // Gewicht je Muster (Dok. 131 Stufe 5)
+      customPatterns: await activeUnitPatterns(ctx, user, learned?.settings.patternScale),
       ...((noise ? noise.env : env)?.noise ? { noiseMap: (noise ? noise.env : env)!.noise! } : {}),
     });
     if (!job.blocks.length) throw new HttpError(400, 'The building has no detailed blocks.');
@@ -226,9 +228,13 @@ export function floorplanRouter(ctx: Ctx): Router {
   r.get('/unit-patterns', requireAuth(ctx), (req, res) => {
     const user = authOf(req).user;
     const off = optedOut(ctx, user);
+    const own = listUnitPatterns(ctx, user);
+    const general = listGeneralPatterns(ctx, 'active');
+    // Nutzung im eigenen Büro (Dok. 131 Stufe 5): Abschnitte mit dem Muster im besten Grundriss, Urteile der Bearbeitungen
+    const stats = statsFor(ctx, [...own, ...general], officeKeyOf(user));
     res.json({
-      patterns: listUnitPatterns(ctx, user).map((p) => planPatternView(p)),
-      general: listGeneralPatterns(ctx, 'active').map((p) => planPatternView(p, { optedOut: off.has(p.id) })),
+      patterns: own.map((p) => planPatternView(p, { stats: stats.get(p.id) })),
+      general: general.map((p) => planPatternView(p, { optedOut: off.has(p.id), stats: stats.get(p.id) })),
     });
   });
   // Muster aus Plan (Dok. 131): `request` = Skizze + Feld (Stufe 2) oder `plan` = Wohnung einer Grundriss-Fassung aus dem Editor
@@ -266,7 +272,7 @@ export function floorplanRouter(ctx: Ctx): Router {
       req0 = (body.request && typeof body.request === 'object' ? body.request : {}) as Record<string, unknown>;
       out = fp.planPatternFromRequest({ ...req0, author });
     }
-    const check = { reproduced: out.reproduced, maxDevMm: out.maxDevMm, devByTag: out.devByTag, probes: out.probes, changes: out.changes, ...(shown ?? {}) };
+    const check = { reproduced: out.reproduced, maxDevMm: out.maxDevMm, devByTag: out.devByTag, probes: out.probes, changes: out.changes, ...(out.notes_de?.length ? { notes_de: out.notes_de } : {}), ...(shown ?? {}) };
     if (!out.ok || !out.pattern) {
       res.status(422).json({ saved: false, errors: out.errors, check });
       return;
@@ -275,7 +281,7 @@ export function floorplanRouter(ctx: Ctx): Router {
       res.json({ saved: false, errors: out.errors, check, pattern: { id: out.pattern.id, label_de: out.pattern.label_de, unitTypes: out.pattern.unitTypes } });
       return;
     }
-    const src = { request: { ...req0, author: undefined }, outcome: { reproduced: out.reproduced, maxDevMm: out.maxDevMm, devByTag: out.devByTag, probes: out.probes, changes: out.changes } };
+    const src = { request: { ...req0, author: undefined }, outcome: { reproduced: out.reproduced, maxDevMm: out.maxDevMm, devByTag: out.devByTag, probes: out.probes, changes: out.changes, ...(out.notes_de?.length ? { notes_de: out.notes_de } : {}) } };
     if (body.general) {
       if (!fp?.releasePlanPattern) throw new HttpError(503, 'The floor plan generator cannot release patterns on this server.');
       const g = fp.releasePlanPattern(out.pattern);
@@ -286,6 +292,28 @@ export function floorplanRouter(ctx: Ctx): Router {
     }
     const row = savePlanPattern(ctx, user, out.pattern, src, { onlyOffice: !!body.onlyOffice, projectId: body.projectId ?? null });
     res.status(201).json({ saved: true, pattern: planPatternView(row), check });
+  });
+  // Muster aus einem Plan mit anderer Feldtoleranz neu erzeugen (Dok. 131 §7): aus der gespeicherten Skizze, als neues Muster des
+  // Büros (gleiche Prüfung wie beim Speichern); das bisherige bleibt, bis das Büro es löscht
+  r.post('/unit-patterns/:id/tolerance', requireAuth(ctx), async (req, res) => {
+    const { tolerance } = parse(z.object({ tolerance: z.enum(['eng', 'normal', 'weit']) }), req.body);
+    const user = authOf(req).user;
+    const row = getUnitPattern(ctx, user, String(req.params.id));
+    if (!row) throw new HttpError(404, 'Pattern not found');
+    const src = fromJson<{ request?: Record<string, unknown> }>(row.source ?? '{}', {});
+    if (!src.request || typeof src.request !== 'object') throw new HttpError(409, 'Only patterns saved from a floor plan can be recreated with another tolerance.');
+    if (toleranceOf(src.request) === tolerance) throw new HttpError(409, 'The pattern already uses this tolerance.');
+    const fp = await loadFloorplan();
+    if (!fp?.planPatternFromRequest) throw new HttpError(503, 'The floor plan generator cannot build patterns from plans on this server.');
+    const req0 = { ...src.request, tolerance };
+    const out = fp.planPatternFromRequest({ ...req0, author: officeOf(user).label ?? 'PLOTRA' });
+    const check = { reproduced: out.reproduced, maxDevMm: out.maxDevMm, devByTag: out.devByTag, probes: out.probes, changes: out.changes, ...(out.notes_de?.length ? { notes_de: out.notes_de } : {}) };
+    if (!out.ok || !out.pattern) {
+      res.status(422).json({ saved: false, errors: out.errors, check });
+      return;
+    }
+    const saved = savePlanPattern(ctx, user, out.pattern, { request: req0, outcome: check }, { onlyOffice: row.review === null, projectId: row.project_id ?? null });
+    res.status(201).json({ saved: true, pattern: planPatternView(saved), check, previous: row.id });
   });
   r.patch('/unit-patterns/:id', requireAuth(ctx), (req, res) => {
     const { status, propose } = parse(z.object({ status: z.enum(['draft', 'active', 'off']).optional(), propose: z.boolean().optional() }), req.body);

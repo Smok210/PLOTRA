@@ -25,7 +25,7 @@ import { authOf, requireAuth } from '../lib/auth.js';
 import { PLANS } from '../lib/catalog.js';
 import { HttpError } from '../lib/errors.js';
 import { loadFloorplan } from '../lib/floorplans.js';
-import { deleteGeneralPattern, getGeneralPattern, getOfficePattern, listGeneralPatterns, markReviewed, planPatternView, reviewQueue, saveGeneralPattern, setGeneralStatus, type PlanPatternSource } from '../lib/unitPatterns.js';
+import { deleteGeneralPattern, getGeneralPattern, getOfficePattern, listGeneralPatterns, markReviewed, planPatternView, reviewQueue, similarInQueue, statsFor, saveGeneralPattern, setGeneralStatus, type PlanPatternSource } from '../lib/unitPatterns.js';
 import { fromJson } from '../db.js';
 import {
   adjustCredits,
@@ -65,6 +65,7 @@ import { adminUnsubscribe, listNewsletter, newsletterCsv } from '../lib/newslett
 import { adminRemoveWaitlist, listWaitlist, waitlistCsv } from '../lib/warteliste.js';
 import { listContactRequests, REQUEST_STATUS, updateContactRequest } from '../lib/contactRequests.js';
 import { parse } from '../lib/validate.js';
+import { recheckPlanPatterns } from '../lib/patternRecheck.js';
 
 const listQuery = (req: Request, filters: string[]): ListQuery => {
   const s = (k: string) => (typeof req.query[k] === 'string' ? (req.query[k] as string) : undefined);
@@ -194,7 +195,13 @@ export function adminRouter(ctx: Ctx): Router {
 
   // Musterbibliothek (Dok. 131 Stufe 2): Warteschlange der Büromuster, Freigabe für alle (Kopie PLOTRA-…), Ablehnung mit Grund,
   // allgemeine Bibliothek an/aus/löschen; jede Aktion im Protokoll
-  r.get('/admin/unit-patterns/queue', (_req, res) => res.json({ patterns: reviewQueue(ctx).map((p) => planPatternView(p, { admin: true })) }));
+  // Dok. 131 §6.3: ähnliche Vorschläge mehrerer Büros gebündelt (gleicher Typ, gleiche Räume, gleiche Baumstruktur)
+  r.get('/admin/unit-patterns/queue', (_req, res) => {
+    const rows = reviewQueue(ctx);
+    const sim = similarInQueue(rows);
+    const stats = statsFor(ctx, rows, null);
+    res.json({ patterns: rows.map((p) => planPatternView(p, { admin: true, stats: stats.get(p.id), similar: sim.get(`${p.office_key}|${p.id}`) })) });
+  });
   r.post('/admin/unit-patterns/queue/:office/:id/release', async (req, res) => {
     const office = String(req.params.office);
     const id = String(req.params.id);
@@ -221,7 +228,29 @@ export function adminRouter(ctx: Ctx): Router {
     audit(ctx, authOf(req).user.id, 'unit-pattern.reject', 'unit_pattern', id, { office, note: note ?? null });
     res.json({ ok: true });
   });
-  r.get('/admin/unit-patterns/general', (_req, res) => res.json({ patterns: listGeneralPatterns(ctx).map((p) => planPatternView(p, { admin: true })) }));
+  // Dok. 131 §9: Muster aus Plänen mit dem aktuellen Generator nachprüfen (force = auch schon geprüfte)
+  r.post('/admin/unit-patterns/recheck', async (req, res) => {
+    const { force } = parse(z.object({ force: z.boolean().optional() }), req.body ?? {});
+    const sum = await recheckPlanPatterns(ctx, { force: !!force });
+    audit(ctx, authOf(req).user.id, 'unit-pattern.recheck', 'unit_pattern', '*', { ...sum });
+    res.json(sum);
+  });
+  // Dok. 131 §7: „Zurück ans Büro“ mit Notiz – das Büro überarbeitet das Muster und schlägt es erneut vor
+  r.post('/admin/unit-patterns/queue/:office/:id/return', (req, res) => {
+    const office = String(req.params.office);
+    const id = String(req.params.id);
+    const row = getOfficePattern(ctx, office, id);
+    if (!row || row.review !== 'pending') throw new HttpError(404, 'No pending pattern with this id.');
+    const { note } = parse(z.object({ note: z.string().trim().min(1).max(500) }), req.body ?? {});
+    markReviewed(ctx, office, id, 'returned', note, null);
+    audit(ctx, authOf(req).user.id, 'unit-pattern.return', 'unit_pattern', id, { office, note });
+    res.json({ ok: true });
+  });
+  r.get('/admin/unit-patterns/general', (_req, res) => {
+    const rows = listGeneralPatterns(ctx);
+    const stats = statsFor(ctx, rows, null);
+    res.json({ patterns: rows.map((p) => planPatternView(p, { admin: true, stats: stats.get(p.id) })) });
+  });
   r.patch('/admin/unit-patterns/general/:id', (req, res) => {
     const { status } = parse(z.object({ status: z.enum(['active', 'off']) }), req.body);
     const id = String(req.params.id);

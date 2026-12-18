@@ -10,10 +10,12 @@ import type { UserRow } from './auth.js';
 import { loadFloorplan } from './floorplans.js';
 import { officeOf } from './learning.js';
 import { nowIso } from './ids.js';
+import { createHash } from 'node:crypto';
+import { patternStats, type PatternStats } from './patternLearning.js';
 
 export type UnitPatternStatus = 'draft' | 'active' | 'off';
 /** Prüfung durch den Admin (Dok. 131 §10.1/§10.2): jedes Muster aus Plan geht in die Warteschlange, außer „nur für mein Büro“ */
-export type UnitPatternReview = 'pending' | 'released' | 'rejected' | null;
+export type UnitPatternReview = 'pending' | 'released' | 'rejected' | 'returned' | null;
 /** Büroschlüssel der allgemeinen Bibliothek (vom Admin freigegebene Muster für alle) */
 export const GENERAL_OFFICE_KEY = '*';
 
@@ -89,7 +91,17 @@ export function deleteUnitPattern(ctx: Ctx, user: UserRow, id: string): boolean 
  * ungültige fallen weg).
  * null = keine.
  */
-export async function activeUnitPatterns(ctx: Ctx, user: UserRow): Promise<{ patterns: unknown[]; labels: string[] } | null> {
+/**
+ * Wirkung des gelernten Gewichts (Dok. 131 Stufe 5) auf den Zuschlag `prior` (kleiner = bevorzugt): Faktor 1,3 (drei Stufen
+ * „behalten“) senkt ihn um 0,075, Faktor 0,7 hebt ihn um 0,075 (Muster aus Plänen starten mit 0,05).
+ */
+export const PRIOR_SPAN = 0.25;
+export function learnedPrior(prior: number, factor: number | undefined): number {
+  if (typeof factor !== 'number' || !Number.isFinite(factor) || factor === 1) return prior;
+  return Math.round(Math.max(0, Math.min(1, prior + (1 - factor) * PRIOR_SPAN)) * 1000) / 1000;
+}
+
+export async function activeUnitPatterns(ctx: Ctx, user: UserRow, patternScale?: Record<string, number>): Promise<{ patterns: unknown[]; labels: string[] } | null> {
   const own = ctx.db.prepare("SELECT id, label_de, pattern FROM unit_patterns WHERE office_key = ? AND status = 'active' ORDER BY id").all(officeKeyOf(user)) as Pick<UnitPatternRow, 'id' | 'label_de' | 'pattern'>[];
   // Dok. 131 §5: die allgemeinen Muster laufen in jeden Auftrag, außer das Büro hat sie für sich ausgeschaltet
   const off = optedOut(ctx, user);
@@ -97,7 +109,11 @@ export async function activeUnitPatterns(ctx: Ctx, user: UserRow): Promise<{ pat
   const rows = [...own, ...general];
   if (!rows.length) return null;
   const fp = await loadFloorplan();
-  const raw = rows.map((r) => fromJson<unknown>(r.pattern, null));
+  const raw = rows.map((r) => {
+    const p = fromJson<Record<string, unknown> | null>(r.pattern, null);
+    const f = patternScale?.[r.id];
+    return p && typeof p.prior === 'number' && f !== undefined ? { ...p, prior: learnedPrior(p.prior, f) } : p;
+  });
   const valid = fp?.validCustomPatterns ? fp.validCustomPatterns(raw) : [];
   if (!valid.length) return null;
   const ids = new Set(valid.map((p) => p.id));
@@ -220,7 +236,7 @@ export function getOfficePattern(ctx: Ctx, officeKey: string, id: string): UnitP
   return ctx.db.prepare('SELECT * FROM unit_patterns WHERE office_key = ? AND id = ?').get(officeKey, id) as UnitPatternRow | undefined;
 }
 
-export function markReviewed(ctx: Ctx, officeKey: string, id: string, review: 'released' | 'rejected', note: string | null, releasedId: string | null): void {
+export function markReviewed(ctx: Ctx, officeKey: string, id: string, review: 'released' | 'rejected' | 'returned', note: string | null, releasedId: string | null): void {
   ctx.db.prepare('UPDATE unit_patterns SET review = ?, review_note = ?, released_id = ?, updated_at = ? WHERE office_key = ? AND id = ?').run(review, note, releasedId, nowIso(), officeKey, id);
 }
 
@@ -240,7 +256,61 @@ function sketchPreview(req: unknown) {
   };
 }
 
-export function planPatternView(r: UnitPatternRow, opts: { admin?: boolean; optedOut?: boolean } = {}) {
+/**
+ * Schlüssel ähnlicher Muster (Dok. 131 §6.3): gleicher Wohnungstyp, gleiche Raumknoten und gleiche Baumstruktur (Teilungen ohne
+ * Maße). Muster mehrerer Büros mit gleichem Schlüssel erscheinen in der Prüfliste gebündelt.
+ */
+export function similarKey(patternJson: string): string {
+  const p = fromJson<{ unitTypes?: string[]; contract?: { tags?: { tag: string; type: string }[] }; rules?: unknown[] }>(patternJson, {});
+  const strip = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(strip);
+    if (v && typeof v === 'object') {
+      const o: Record<string, unknown> = {};
+      for (const k of Object.keys(v as Record<string, unknown>).sort()) {
+        const x = (v as Record<string, unknown>)[k];
+        if (typeof x === 'number') continue;
+        // Maße, Spannen und Gewichte zählen nicht
+        if (['size', 'sizes', 'min', 'max', 'pref', 'range', 'grow', 'shrink', 'at', 'w', 'h', 'prior'].includes(k)) continue;
+        o[k] = strip(x);
+      }
+      return o;
+    }
+    return v;
+  };
+  const body = { t: [...(p.unitTypes ?? [])].sort(), tags: (p.contract?.tags ?? []).map((t) => t.type).sort(), rules: strip(p.rules ?? []) };
+  return createHash('sha256').update(JSON.stringify(body)).digest('hex').slice(0, 16);
+}
+
+/** Prüfliste mit Bündeln: je Eintrag die übrigen Vorschläge mit gleichem Schlüssel (Anzahl, Büros) */
+export function similarInQueue(rows: readonly UnitPatternRow[]): Map<string, { count: number; offices: number; ids: string[] }> {
+  const keyOf = new Map(rows.map((r) => [`${r.office_key}|${r.id}`, similarKey(r.pattern)] as const));
+  const out = new Map<string, { count: number; offices: number; ids: string[] }>();
+  for (const r of rows) {
+    const k = keyOf.get(`${r.office_key}|${r.id}`)!;
+    const others = rows.filter((x) => x !== r && keyOf.get(`${x.office_key}|${x.id}`) === k);
+    out.set(`${r.office_key}|${r.id}`, { count: others.length, offices: new Set([r.office_key, ...others.map((x) => x.office_key)]).size, ids: others.map((x) => x.id) });
+  }
+  return out;
+}
+
+/** Nutzungszahlen der Muster einer Liste (Büro: eigene Zahlen; Admin: über alle Büros) */
+export function statsFor(ctx: Ctx, rows: readonly UnitPatternRow[], officeKey: string | null): Map<string, PatternStats> {
+  return patternStats(ctx, rows.map((r) => r.id), officeKey);
+}
+
+const recheckOf = (r: UnitPatternRow): { ok: boolean; at: string; note_de?: string; switchedOff?: boolean } | null => {
+  const b = fromJson<{ recheck?: { ok: boolean; at: string; note_de?: string; switchedOff?: boolean } }>(r.bench, {});
+  return b.recheck && !b.recheck.ok ? { ok: false, at: b.recheck.at, ...(b.recheck.note_de ? { note_de: b.recheck.note_de } : {}), ...(b.recheck.switchedOff ? { switchedOff: true } : {}) } : null;
+};
+
+const TOLERANCES = ['eng', 'normal', 'weit'] as const;
+export type PlanPatternTolerance = (typeof TOLERANCES)[number];
+export const toleranceOf = (req: unknown): PlanPatternTolerance => {
+  const t = (req as { tolerance?: unknown } | null)?.tolerance;
+  return TOLERANCES.includes(t as PlanPatternTolerance) ? (t as PlanPatternTolerance) : 'normal';
+};
+
+export function planPatternView(r: UnitPatternRow, opts: { admin?: boolean; optedOut?: boolean; stats?: PatternStats; similar?: { count: number; offices: number } } = {}) {
   const src = fromJson<Partial<PlanPatternSource>>(r.source ?? '{}', {});
   const base = patternView(r);
   return {
@@ -251,7 +321,13 @@ export function planPatternView(r: UnitPatternRow, opts: { admin?: boolean; opte
     reviewNote: r.review_note ?? null,
     releasedId: r.released_id ?? null,
     check: src.outcome ?? null,
+    // Nachprüfung nach einem Generator-Update (Dok. 131 §9): Hinweis, wenn der Nachbau nicht mehr gelingt
+    ...(recheckOf(r) ? { recheck: recheckOf(r) } : {}),
+    // Muster aus einem Plan: mit welcher Feldtoleranz gelesen (Dok. 131 §7 „mit anderer Toleranz neu erzeugen“)
+    ...(src.request && typeof src.request === 'object' ? { tolerance: toleranceOf(src.request) } : {}),
     ...(opts.optedOut !== undefined ? { optedOut: opts.optedOut } : {}),
+    ...(opts.stats ? { usage: opts.stats } : {}),
+    ...(opts.similar ? { similar: opts.similar } : {}),
     ...(opts.admin ? { officeKey: r.office_key === GENERAL_OFFICE_KEY ? null : r.office_key, originOffice: r.origin_office ?? null, request: src.request ?? null } : {}),
   };
 }

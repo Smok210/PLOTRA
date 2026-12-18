@@ -143,6 +143,9 @@
   :global(.modal-flaeche.padded) > .modal-kopf {
     margin: -24px -24px 4px;
     padding: 24px 24px 12px;
+    /* klebt am Rand der Fläche, nicht an ihrem Innenabstand – sonst rutscht der Kopf 24 px in den Inhalt und verdeckt dessen
+       erste Zeile */
+    top: -24px;
   }
   :global(.modal-flaeche.lightbox) > .modal-kopf {
     background: transparent;

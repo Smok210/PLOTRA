@@ -1,7 +1,9 @@
 <script lang="ts">
   // Verwaltung · Wohnungsmuster aus Plänen (Dok. 131): Büros schlagen Muster vor, die sie aus bearbeiteten Grundrissen gespeichert
   // haben. Freigeben legt eine anonyme Kopie (PLOTRA-…) in die allgemeine Bibliothek – sie gilt dann für alle Büros, die sie nicht
-  // abwählen; Ablehnen (mit Grund) lässt das Muster beim Büro. Allgemeine Muster lassen sich aus- und einschalten oder löschen.
+  // abwählen; Ablehnen (mit Grund) lässt das Muster beim Büro; „Zurück ans Büro“ (mit Notiz) bittet um Überarbeitung. Ähnliche
+  // Vorschläge mehrerer Büros stehen gebündelt (Dok. 131 §6.3), die Nutzung je Muster daneben (Stufe 5). Allgemeine Muster lassen
+  // sich aus- und einschalten oder löschen.
   import Button from '../../components/ui/Button.svelte';
   import Badge from '../../components/ui/Badge.svelte';
   import Toggle from '../../components/ui/Toggle.svelte';
@@ -10,13 +12,14 @@
   import PatternPlan from '../../workspace/agent/PatternPlan.svelte';
   import { adminApi } from '../../lib/api/admin';
   import { notify } from '../../lib/stores/ui';
-  import type { PlanPattern } from '../../lib/workspace/patternLibrary';
+  import { usageText, type PlanPattern } from '../../lib/workspace/patternLibrary';
+  import { t } from '../../lib/i18n/index.svelte';
 
   let queue = $state<PlanPattern[] | null>(null);
   let general = $state<PlanPattern[] | null>(null);
   let busy = $state<string | null>(null);
   /** Freigabe bzw. Ablehnung im Dialog: Name bzw. Grund */
-  let dlg = $state<{ kind: 'release' | 'reject'; p: PlanPattern; text: string } | null>(null);
+  let dlg = $state<{ kind: 'release' | 'reject' | 'return'; p: PlanPattern; text: string } | null>(null);
   let dlgOpen = $state(false);
   let confirmDelete = $state<PlanPattern | null>(null);
 
@@ -37,7 +40,7 @@
   const STRENGTH: Record<string, { label: string; tone: 'dark' | 'blue' | 'grey' }> = { kern: { label: 'Kern', tone: 'dark' }, ziel: { label: 'Ziel', tone: 'blue' }, ausweg: { label: 'Ausweg', tone: 'grey' } };
   const date = (s: string) => new Date(s).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
-  function open(kind: 'release' | 'reject', p: PlanPattern) {
+  function open(kind: 'release' | 'reject' | 'return', p: PlanPattern) {
     dlg = { kind, p, text: kind === 'release' ? p.label : '' };
     dlgOpen = true;
   }
@@ -50,6 +53,9 @@
       if (kind === 'release') {
         const r = await adminApi.releasePattern(office, p.id, text.trim() && text.trim() !== p.label ? text.trim() : undefined);
         notify.success(`Freigegeben als ${r.pattern.id} – gilt jetzt für alle Büros`);
+      } else if (kind === 'return') {
+        await adminApi.returnPattern(office, p.id, text.trim());
+        notify.success('Zurück ans Büro – es kann das Muster überarbeiten und erneut vorschlagen');
       } else {
         await adminApi.rejectPattern(office, p.id, text.trim() || undefined);
         notify.success('Abgelehnt – das Muster bleibt beim Büro');
@@ -101,6 +107,8 @@
         {#if p.scope === 'general'}<Badge tone={p.status === 'active' ? 'green' : 'grey'}>{p.status === 'active' ? 'aktiv' : 'aus'}</Badge>{/if}
       </div>
       <p class="meta"><code>{p.id}</code> · {p.originOffice ?? p.officeKey ?? 'PLOTRA'} · {date(p.createdAt)}</p>
+      {#if p.similar?.count}<p class="meta similar">Ähnlich: {p.similar.count} weitere{p.similar.count === 1 ? 'r' : ''} Vorschlag{p.similar.count === 1 ? '' : 'e'} · {p.similar.offices} Büros mit diesem Muster</p>{/if}
+      {#if usageText(p.usage, t)}<p class="meta">{usageText(p.usage, t)}</p>{/if}
       {#if p.check}
         <p class="meta">
           {p.check.reproduced ? `Rücktest bestanden (≤ ${Math.round((p.check.maxDevMm ?? 0) / 10)} cm)` : 'Rücktest nicht bestanden'} · Probefelder
@@ -128,7 +136,8 @@
       {#each queue as p (p.officeKey + p.id)}
         {#snippet qa()}
           <Button size="small" variant="primary" loading={busy === p.id} onclick={() => open('release', p)}>Für alle freigeben</Button>
-          <Button size="small" variant="secondary" disabled={busy === p.id} onclick={() => open('reject', p)}>Ablehnen</Button>
+          <Button size="small" variant="secondary" disabled={busy === p.id} onclick={() => open('return', p)}>Zurück ans Büro</Button>
+          <Button size="small" variant="ghost" disabled={busy === p.id} onclick={() => open('reject', p)}>Ablehnen</Button>
         {/snippet}
         {@render card(p, qa)}
       {/each}
@@ -155,17 +164,26 @@
 </section>
 
 {#if dlg}
-  <Modal bind:open={dlgOpen} title={dlg.kind === 'release' ? 'Für alle freigeben' : 'Muster ablehnen'} width="30rem">
+  <Modal
+    bind:open={dlgOpen}
+    title={dlg.kind === 'release' ? 'Für alle freigeben' : dlg.kind === 'return' ? 'Zurück ans Büro' : 'Muster ablehnen'}
+    description={dlg.kind === 'release'
+      ? 'Eine anonyme Kopie geht in die allgemeine Bibliothek und gilt sofort für alle Büros. Das Büro sieht, dass sein Vorschlag freigegeben wurde.'
+      : dlg.kind === 'return'
+        ? 'Das Büro sieht die Notiz an seinem Muster, kann es überarbeiten und erneut vorschlagen. Es gilt dort weiter, wenn es eingeschaltet ist.'
+        : 'Das Muster bleibt beim Büro und gilt dort weiter, wenn es eingeschaltet ist.'}
+    width="30rem"
+  >
     {#if dlg.kind === 'release'}
-      <p>Eine anonyme Kopie geht in die allgemeine Bibliothek und gilt sofort für alle Büros. Das Büro sieht, dass sein Vorschlag freigegeben wurde.</p>
       <TextInput bind:value={dlg.text} label="Name in der Bibliothek" hint="10 bis 120 Zeichen; ohne Hinweis auf das Büro" />
+    {:else if dlg.kind === 'return'}
+      <TextInput bind:value={dlg.text} label="Notiz für das Büro" hint="Was soll das Büro ändern?" />
     {:else}
-      <p>Das Muster bleibt beim Büro und gilt dort weiter, wenn es eingeschaltet ist.</p>
       <TextInput bind:value={dlg.text} label="Grund (für das Büro, freiwillig)" />
     {/if}
     {#snippet footer()}
       <Button onclick={() => (dlgOpen = false)}>Abbrechen</Button>
-      <Button variant={dlg?.kind === 'release' ? 'primary' : 'danger'} loading={!!busy} disabled={dlg?.kind === 'release' && (dlg.text.trim().length < 10 || dlg.text.trim().length > 120)} onclick={confirm}>{dlg?.kind === 'release' ? 'Freigeben' : 'Ablehnen'}</Button>
+      <Button variant={dlg?.kind === 'release' || dlg?.kind === 'return' ? 'primary' : 'danger'} loading={!!busy} disabled={(dlg?.kind === 'release' && (dlg.text.trim().length < 10 || dlg.text.trim().length > 120)) || (dlg?.kind === 'return' && !dlg.text.trim())} onclick={confirm}>{dlg?.kind === 'release' ? 'Freigeben' : dlg?.kind === 'return' ? 'Zurückgeben' : 'Ablehnen'}</Button>
     {/snippet}
   </Modal>
 {/if}

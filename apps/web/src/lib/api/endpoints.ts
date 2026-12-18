@@ -245,6 +245,8 @@ export const unitPatternApi = {
   /** prüfen (dryRun) bzw. speichern; 422 mit `errors` und `check` im Fehlerkörper */
   fromPlan: (body: PatternFromPlanBody) => http.post<{ saved: boolean; errors: string[]; check: PlanPatternCheckT; pattern: PlanPatternT | { id: string; label_de: string; unitTypes: string[] } }>('/unit-patterns/from-plan', body),
   propose: (id: string, propose: boolean) => http.patch<PlanPatternT>(`/unit-patterns/${encodeURIComponent(id)}`, { propose }),
+  /** mit anderer Feldtoleranz neu erzeugen: neues Muster des Büros; 422 mit `errors`, wenn der Nachbau nicht gelingt */
+  retolerance: (id: string, tolerance: 'eng' | 'normal' | 'weit') => http.post<{ saved: true; pattern: import('../workspace/patternLibrary').OfficePattern & Partial<PlanPatternT>; previous: string }>(`/unit-patterns/${encodeURIComponent(id)}/tolerance`, { tolerance }),
   optOut: (id: string, off: boolean) => http.post<{ id: string; optedOut: boolean }>(`/unit-patterns/general/${encodeURIComponent(id)}/opt-out`, { off }),
   setStatus: (id: string, status: 'draft' | 'active' | 'off') => http.patch<import('../workspace/patternLibrary').OfficePattern>(`/unit-patterns/${encodeURIComponent(id)}`, { status }),
   remove: (id: string) => http.del(`/unit-patterns/${encodeURIComponent(id)}`)
