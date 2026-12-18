@@ -11,7 +11,9 @@ import { loadFloorplan } from './floorplans.js';
 import { officeOf } from './learning.js';
 import { nowIso } from './ids.js';
 import { createHash } from 'node:crypto';
-import { patternStats, type PatternStats } from './patternLearning.js';
+import { patternStats, reworkSuggestions, type PatternStats, type ReworkSuggestion } from './patternLearning.js';
+import { ROOM_DE } from './learning.js';
+import { impactOf, startImpact } from './patternImpact.js';
 
 export type UnitPatternStatus = 'draft' | 'active' | 'off';
 /** Prüfung durch den Admin (Dok. 131 §10.1/§10.2): jedes Muster aus Plan geht in die Warteschlange, außer „nur für mein Büro“ */
@@ -167,6 +169,8 @@ export function savePlanPattern(ctx: Ctx, user: UserRow, pattern: { id: string; 
   const row = saveUnitPatternDraft(ctx, user, pattern, { passes: true, derived: src.outcome.probes.length, applicable: src.outcome.probes.length }, opts.projectId);
   const review: UnitPatternReview = opts.onlyOffice ? null : row.review === 'released' ? 'released' : 'pending';
   ctx.db.prepare('UPDATE unit_patterns SET source = ?, review = ?, review_note = NULL, updated_at = ? WHERE office_key = ? AND id = ?').run(sourceJson(src), review, nowIso(), row.office_key, row.id);
+  // Dok. 131 §18: Wirkung an den Prüfgebäuden für die Prüfansicht des Admins (im Hintergrund)
+  if (review === 'pending' && !impactOf(getUnitPattern(ctx, user, pattern.id)!)) startImpact(ctx, row.office_key, row.id);
   return getUnitPattern(ctx, user, pattern.id)!;
 }
 
@@ -176,6 +180,7 @@ export function proposeUnitPattern(ctx: Ctx, user: UserRow, id: string, propose:
   if (!row) return undefined;
   if (row.review === 'released') return row;
   ctx.db.prepare('UPDATE unit_patterns SET review = ?, updated_at = ? WHERE office_key = ? AND id = ?').run(propose ? 'pending' : null, nowIso(), row.office_key, id);
+  if (propose && !impactOf(row)) startImpact(ctx, row.office_key, id);
   return getUnitPattern(ctx, user, id);
 }
 
@@ -281,14 +286,14 @@ export function similarKey(patternJson: string): string {
   return createHash('sha256').update(JSON.stringify(body)).digest('hex').slice(0, 16);
 }
 
-/** Prüfliste mit Bündeln: je Eintrag die übrigen Vorschläge mit gleichem Schlüssel (Anzahl, Büros) */
-export function similarInQueue(rows: readonly UnitPatternRow[]): Map<string, { count: number; offices: number; ids: string[] }> {
+/** Prüfliste mit Bündeln: je Eintrag die übrigen Muster mit gleichem Schlüssel (Anzahl, Büros, Kennungen samt Büro; allgemeine Muster mit Büro '*') */
+export function similarInQueue(rows: readonly UnitPatternRow[]): Map<string, { count: number; offices: number; ids: string[]; items: { office: string; id: string }[] }> {
   const keyOf = new Map(rows.map((r) => [`${r.office_key}|${r.id}`, similarKey(r.pattern)] as const));
-  const out = new Map<string, { count: number; offices: number; ids: string[] }>();
+  const out = new Map<string, { count: number; offices: number; ids: string[]; items: { office: string; id: string }[] }>();
   for (const r of rows) {
     const k = keyOf.get(`${r.office_key}|${r.id}`)!;
     const others = rows.filter((x) => x !== r && keyOf.get(`${x.office_key}|${x.id}`) === k);
-    out.set(`${r.office_key}|${r.id}`, { count: others.length, offices: new Set([r.office_key, ...others.map((x) => x.office_key)]).size, ids: others.map((x) => x.id) });
+    out.set(`${r.office_key}|${r.id}`, { count: others.length, offices: new Set([r.office_key, ...others.map((x) => x.office_key)].filter((o) => o !== GENERAL_OFFICE_KEY)).size, ids: others.map((x) => x.id), items: others.map((x) => ({ office: x.office_key, id: x.id })) });
   }
   return out;
 }
@@ -296,6 +301,11 @@ export function similarInQueue(rows: readonly UnitPatternRow[]): Map<string, { c
 /** Nutzungszahlen der Muster einer Liste (Büro: eigene Zahlen; Admin: über alle Büros) */
 export function statsFor(ctx: Ctx, rows: readonly UnitPatternRow[], officeKey: string | null): Map<string, PatternStats> {
   return patternStats(ctx, rows.map((r) => r.id), officeKey);
+}
+
+/** Dok. 131 §18 Vorschlag 5: wiederkehrende Nacharbeit je Muster (Büro: eigene Projekte mit Bezug; Admin: alle Büros) */
+export function reworkFor(ctx: Ctx, rows: readonly UnitPatternRow[], officeKey: string | null): Map<string, ReworkSuggestion[]> {
+  return reworkSuggestions(ctx, rows.map((r) => r.id), officeKey, (t) => ROOM_DE[t] ?? t);
 }
 
 const recheckOf = (r: UnitPatternRow): { ok: boolean; at: string; note_de?: string; switchedOff?: boolean } | null => {
@@ -310,7 +320,7 @@ export const toleranceOf = (req: unknown): PlanPatternTolerance => {
   return TOLERANCES.includes(t as PlanPatternTolerance) ? (t as PlanPatternTolerance) : 'normal';
 };
 
-export function planPatternView(r: UnitPatternRow, opts: { admin?: boolean; optedOut?: boolean; stats?: PatternStats; similar?: { count: number; offices: number } } = {}) {
+export function planPatternView(r: UnitPatternRow, opts: { admin?: boolean; optedOut?: boolean; stats?: PatternStats; similar?: { count: number; offices: number; ids?: string[]; items?: { office: string; id: string }[] }; rework?: ReworkSuggestion[] } = {}) {
   const src = fromJson<Partial<PlanPatternSource>>(r.source ?? '{}', {});
   const base = patternView(r);
   return {
@@ -328,6 +338,9 @@ export function planPatternView(r: UnitPatternRow, opts: { admin?: boolean; opte
     ...(opts.optedOut !== undefined ? { optedOut: opts.optedOut } : {}),
     ...(opts.stats ? { usage: opts.stats } : {}),
     ...(opts.similar ? { similar: opts.similar } : {}),
+    ...(opts.rework?.length ? { rework: opts.rework } : {}),
+    // Dok. 131 §18: Wirkung an den Prüfgebäuden (läuft / Ergebnis / Fehler)
+    ...(impactOf(r) ? { impact: impactOf(r) } : {}),
     ...(opts.admin ? { officeKey: r.office_key === GENERAL_OFFICE_KEY ? null : r.office_key, originOffice: r.origin_office ?? null, request: src.request ?? null } : {}),
   };
 }

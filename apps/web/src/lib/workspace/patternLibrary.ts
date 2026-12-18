@@ -22,6 +22,9 @@ export interface CatalogPattern {
   freisitz: 'loggia' | null;
   kitchenVariants: string[];
   preview: PatternPreview | null;
+  /** Dok. 131 §18: Feldbreiten/-tiefen (m), in denen das Muster abgeleitet wurde (Prüfstand bzw. Feld des Plans), wo bekannt */
+  widths?: [number, number] | null;
+  depths?: [number, number] | null;
 }
 export interface PatternCatalog {
   schema: string;
@@ -107,6 +110,18 @@ export function usageText(u: PatternUsage | undefined, t: (k: string, v?: Record
   if (u.edited) parts.push(t('{n} heavily edited', { n: u.edited }));
   return parts.join(' · ');
 }
+/** Wirkung eines Musters an den Prüfgebäuden (Dok. 131 §18), berechnet im Hintergrund */
+export interface PatternImpactState {
+  status: 'running' | 'done' | 'failed';
+  at: string;
+  result?: {
+    summary_de?: string;
+    buildingsUsed?: number;
+    buildingsWorse?: number;
+    buildings?: { label_de: string; units: number; sBefore: number | null; sAfter: number | null; worse: boolean }[];
+  };
+  error?: string;
+}
 /** Muster aus einem Plan (Büro MU-…, allgemein PLOTRA-…) */
 export interface PlanPattern extends OfficePattern {
   scope: 'office' | 'general';
@@ -119,9 +134,13 @@ export interface PlanPattern extends OfficePattern {
   /** Dok. 131 Stufe 5: Nutzung (Büro: eigene Zahlen; Verwaltung: alle Büros) */
   usage?: PatternUsage;
   /** Verwaltung: ähnliche Vorschläge in der Prüfliste (Anzahl weiterer, Büros insgesamt) */
-  similar?: { count: number; offices: number; ids?: string[] };
+  similar?: { count: number; offices: number; ids?: string[]; items?: { office: string; id: string }[] };
   releasedId: string | null;
   check: PlanPatternCheck | null;
+  /** Dok. 131 §18: wiederkehrende Nacharbeit (Text deutsch vom Server; im Büro mit zuletzt bearbeitetem Projekt) */
+  rework?: { kind: string; projects: number; of: number; meanDA: number | null; text_de: string; last?: { projectId: string; unitIndex: number } }[];
+  /** Dok. 131 §18: Wirkung an den Prüfgebäuden (Verwaltung) */
+  impact?: PatternImpactState;
   optedOut?: boolean;
   /** nur in der Verwaltung */
   officeKey?: string | null;
@@ -159,7 +178,7 @@ export function trimVariantForPattern(v: {
 
 /** Eigenes Muster als Eintrag des Verzeichnisses (gleiche Darstellung wie die Muster des Generators) */
 export function officeAsCatalog(p: OfficePattern): CatalogPattern {
-  return { id: p.id, label_de: p.label, family: p.family ?? 'GENERIC', unitTypes: [p.unitType], slotKinds: p.slotKinds, typologies: p.typologies, modes: [], requires: '', source_de: null, freisitz: null, kitchenVariants: [], preview: p.preview };
+  return { id: p.id, label_de: p.label, family: p.family ?? 'GENERIC', unitTypes: [p.unitType], slotKinds: p.slotKinds, typologies: p.typologies, modes: [], requires: '', source_de: null, freisitz: null, kitchenVariants: [], preview: p.preview, widths: p.bench.widths, depths: p.bench.depths };
 }
 
 export interface PatternFilter {
@@ -168,6 +187,36 @@ export interface PatternFilter {
   unitType: string | null;
   /** Feldart ('dual', 'single', 'L', …) oder null = alle */
   slotKind: string | null;
+  /** Dok. 131 §18: Feldbreite bzw. -tiefe (m) des eigenen Felds; null/undefined = egal */
+  width?: number | null;
+  depth?: number | null;
+}
+
+/** Spielraum des Größenfilters: um eine bekannte Spanne (Prüfstand) bzw. um das Feld des Beispielgrundrisses (m) */
+export const SIZE_SLACK_RANGE = 0.25;
+export const SIZE_SLACK_EXAMPLE = 1.0;
+
+/**
+ * Passt das Muster zu einem Feld dieser Breite/Tiefe? Mit Spanne aus dem Prüfstand: innerhalb ± SIZE_SLACK_RANGE; sonst nach dem
+ * Feld des Beispielgrundrisses ± SIZE_SLACK_EXAMPLE; ohne beides unbekannt (fällt beim Größenfilter heraus).
+ */
+export function sizeFits(p: Pick<CatalogPattern, 'widths' | 'depths' | 'preview'>, w: number | null | undefined, d: number | null | undefined): boolean {
+  const one = (v: number | null | undefined, range: [number, number] | null | undefined, ex: number | undefined) => {
+    if (v === null || v === undefined || !Number.isFinite(v)) return true;
+    if (range) return v >= range[0] - SIZE_SLACK_RANGE && v <= range[1] + SIZE_SLACK_RANGE;
+    if (ex !== undefined) return Math.abs(v - ex) <= SIZE_SLACK_EXAMPLE;
+    return false;
+  };
+  return one(w, p.widths, p.preview?.field.w) && one(d, p.depths, p.preview?.field.d);
+}
+
+/** Herkunft eines Musters in der Bibliothek */
+export type PatternOrigin = 'office' | 'plotra' | 'builtin';
+
+/** Sortierung nach Nutzung: mehr Wohnungen im besten Grundriss zuerst, dann mehr behalten als bearbeitet; sonst stabile Reihenfolge */
+export function byUsage<T extends { usage?: PatternUsage }>(list: readonly T[]): T[] {
+  const score = (u: PatternUsage | undefined) => (u ? u.units * 10 + u.kept - u.edited : 0);
+  return list.map((x, i) => [x, i] as const).sort((a, b) => score(b[0].usage) - score(a[0].usage) || a[1] - b[1]).map(([x]) => x);
 }
 
 /** Normalisierung für die Suche: klein, ohne Akzente, ß → ss */
@@ -185,6 +234,7 @@ export function filterPatterns(list: CatalogPattern[], f: PatternFilter): Catalo
     if (f.unitType && !p.unitTypes.includes(f.unitType)) return false;
     // Muster ohne Feldart gelten für alle Feldarten
     if (f.slotKind && p.slotKinds.length && !p.slotKinds.includes(f.slotKind)) return false;
+    if (!sizeFits(p, f.width, f.depth)) return false;
     if (!words.length) return true;
     const hay = norm(`${p.id} ${p.label_de} ${p.source_de ?? ''} ${p.family} ${p.typologies.join(' ')}`);
     return words.every((w) => hay.includes(w));

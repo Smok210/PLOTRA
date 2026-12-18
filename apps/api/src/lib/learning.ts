@@ -819,7 +819,7 @@ export function recordPlanFeedback(ctx: Ctx, user: UserRow, key: PlanEditKeyLike
     // Dok. 131 Stufe 5: Urteil je Wohnung aus einem Bibliotheksmuster (behalten / leicht / stark bearbeitet)
     if (patterns) {
       for (const x of patternSignals(patterns.base.variant.units, patterns.base, patterns.prev, patterns.next)) {
-        signals.push({ op: 'pattern', signal: x.signal, elementId: `u${x.unitIndex}`, roomType: x.unitType, otherType: x.pattern, value: x.value, valueM: null, dir: x.value, label_de: x.label_de, detail: { share: x.share }, context: {} });
+        signals.push({ op: 'pattern', signal: x.signal, elementId: `u${x.unitIndex}`, roomType: x.unitType, otherType: x.pattern, value: x.value, valueM: null, dir: x.value, label_de: x.label_de, detail: { share: x.share, ...(x.changes.length ? { changes: x.changes } : {}) }, context: {} });
       }
     }
     if (!signals.length) return 0;
@@ -995,7 +995,7 @@ const prefKeys = (p: LearnedPrefs) => [
   ...Object.keys(p.patternScale ?? {}).map((k) => `pattern:${k}`),
 ];
 
-const ROOM_DE: Record<string, string> = {
+export const ROOM_DE: Record<string, string> = {
   BAD: 'Bad', WC: 'WC', WOHNEN: 'Wohnen', WOHNKUECHE: 'Wohnküche', ESSEN: 'Essen', KUECHE: 'Küche', SCHLAFEN: 'Schlafen', ZIMMER: 'Zimmer',
   DIELE: 'Diele', FLUR: 'Flur', ABSTELL: 'Abstellraum', HWR: 'HWR',
 };

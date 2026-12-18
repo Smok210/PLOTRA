@@ -19,7 +19,9 @@
   let general = $state<PlanPattern[] | null>(null);
   let busy = $state<string | null>(null);
   /** Freigabe bzw. Ablehnung im Dialog: Name bzw. Grund */
-  let dlg = $state<{ kind: 'release' | 'reject' | 'return'; p: PlanPattern; text: string } | null>(null);
+  let dlg = $state<{ kind: 'release' | 'reject' | 'return' | 'merge'; p: PlanPattern; text: string } | null>(null);
+  /** Fehler der letzten Zusammenführung (Gründe aus der Nachprüfung) */
+  let mergeErrors = $state<string[]>([]);
   let dlgOpen = $state(false);
   let confirmDelete = $state<PlanPattern | null>(null);
 
@@ -36,12 +38,33 @@
   $effect(() => {
     void load();
   });
+  // Dok. 131 §18: solange eine Wirkung berechnet wird, alle 20 s neu laden
+  const anyRunning = $derived([...(queue ?? []), ...(general ?? [])].some((p) => p.impact?.status === 'running'));
+  $effect(() => {
+    if (!anyRunning) return;
+    const h = setInterval(() => void load(), 20_000);
+    return () => clearInterval(h);
+  });
+  async function impact(p: PlanPattern) {
+    busy = p.id;
+    try {
+      const r = await adminApi.patternImpact(p.scope === 'general' ? '*' : (p.officeKey ?? ''), p.id);
+      if (r.started) notify.success('Wirkung wird berechnet – drei Prüfgebäude mit und ohne das Muster, einige Minuten');
+      await load();
+    } catch (e) {
+      err(e);
+    } finally {
+      busy = null;
+    }
+  }
+  const fmtS = (x: number | null) => (x === null ? '–' : x.toFixed(3).replace('.', ','));
 
   const STRENGTH: Record<string, { label: string; tone: 'dark' | 'blue' | 'grey' }> = { kern: { label: 'Kern', tone: 'dark' }, ziel: { label: 'Ziel', tone: 'blue' }, ausweg: { label: 'Ausweg', tone: 'grey' } };
   const date = (s: string) => new Date(s).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
-  function open(kind: 'release' | 'reject' | 'return', p: PlanPattern) {
-    dlg = { kind, p, text: kind === 'release' ? p.label : '' };
+  function open(kind: 'release' | 'reject' | 'return' | 'merge', p: PlanPattern) {
+    mergeErrors = [];
+    dlg = { kind, p, text: kind === 'release' || kind === 'merge' ? p.label : '' };
     dlgOpen = true;
   }
   async function confirm() {
@@ -50,7 +73,20 @@
     const office = p.officeKey ?? '';
     busy = p.id;
     try {
-      if (kind === 'release') {
+      if (kind === 'merge') {
+        const items = [{ office: p.scope === 'general' ? '*' : (p.officeKey ?? ''), id: p.id }, ...(p.similar?.items ?? [])];
+        try {
+          const r = await adminApi.mergePatterns(items, text.trim() && text.trim() !== p.label ? text.trim() : undefined);
+          notify.success(`Zusammengeführt als ${r.pattern?.id} – gilt jetzt für alle Büros`);
+        } catch (e) {
+          const b = (e as { body?: { errors?: string[] } }).body;
+          if (b?.errors?.length) {
+            mergeErrors = b.errors;
+            return;
+          }
+          throw e;
+        }
+      } else if (kind === 'release') {
         const r = await adminApi.releasePattern(office, p.id, text.trim() && text.trim() !== p.label ? text.trim() : undefined);
         notify.success(`Freigegeben als ${r.pattern.id} – gilt jetzt für alle Büros`);
       } else if (kind === 'return') {
@@ -109,6 +145,32 @@
       <p class="meta"><code>{p.id}</code> · {p.originOffice ?? p.officeKey ?? 'PLOTRA'} · {date(p.createdAt)}</p>
       {#if p.similar?.count}<p class="meta similar">Ähnlich: {p.similar.count} weitere{p.similar.count === 1 ? 'r' : ''} Vorschlag{p.similar.count === 1 ? '' : 'e'} · {p.similar.offices} Büros mit diesem Muster</p>{/if}
       {#if usageText(p.usage, t)}<p class="meta">{usageText(p.usage, t)}</p>{/if}
+      {#if p.rework?.length}
+        <p class="meta warn">Wiederkehrende Nacharbeit: {p.rework.map((r) => r.text_de).join(' · ')}</p>
+      {/if}
+      <div class="impact" data-testid="pattern-impact">
+        {#if p.impact?.status === 'running'}
+          <p class="meta">Wirkung an den Prüfgebäuden wird berechnet …</p>
+        {:else if p.impact?.status === 'done' && p.impact.result}
+          {@const r = p.impact.result}
+          <p class="meta" class:warn={(r.buildingsWorse ?? 0) > 0}>
+            <strong class="lbl">Wirkung:</strong>
+            {#if (r.buildingsWorse ?? 0) > 0}{r.buildingsWorse} von {r.buildings?.length ?? 0} Prüfgebäuden schlechter{:else}steht in {r.buildingsUsed ?? 0} von {r.buildings?.length ?? 0} Prüfgebäuden im besten Grundriss, keines schlechter{/if}
+          </p>
+          {#if r.buildings?.length}
+            <ul class="bld">
+              {#each r.buildings as b (b.label_de)}
+                <li class:warn={b.worse}>{b.label_de}: {b.units} Wohnung{b.units === 1 ? '' : 'en'} aus dem Muster · Bewertung {fmtS(b.sBefore)} → {fmtS(b.sAfter)}</li>
+              {/each}
+            </ul>
+          {/if}
+        {:else if p.impact?.status === 'failed'}
+          <p class="meta warn">Wirkung nicht berechnet: {p.impact.error}</p>
+        {/if}
+        {#if p.impact?.status !== 'running'}
+          <Button size="small" variant="ghost" disabled={busy === p.id} onclick={() => impact(p)}>{p.impact ? 'Wirkung neu berechnen' : 'Wirkung berechnen'}</Button>
+        {/if}
+      </div>
       {#if p.check}
         <p class="meta">
           {p.check.reproduced ? `Rücktest bestanden (≤ ${Math.round((p.check.maxDevMm ?? 0) / 10)} cm)` : 'Rücktest nicht bestanden'} · Probefelder
@@ -137,6 +199,7 @@
         {#snippet qa()}
           <Button size="small" variant="primary" loading={busy === p.id} onclick={() => open('release', p)}>Für alle freigeben</Button>
           <Button size="small" variant="secondary" disabled={busy === p.id} onclick={() => open('return', p)}>Zurück ans Büro</Button>
+          {#if p.similar?.items?.length}<Button size="small" variant="secondary" disabled={busy === p.id} onclick={() => open('merge', p)}>Mit {p.similar.items.length} ähnlichen zusammenführen</Button>{/if}
           <Button size="small" variant="ghost" disabled={busy === p.id} onclick={() => open('reject', p)}>Ablehnen</Button>
         {/snippet}
         {@render card(p, qa)}
@@ -155,6 +218,7 @@
       {#each general as p (p.id)}
         {#snippet ga()}
           <Toggle checked={p.status === 'active'} label="Aktiv" disabled={busy === p.id} onchange={(v) => setActive(p, v)} />
+          {#if p.similar?.items?.length}<Button size="small" variant="secondary" disabled={busy === p.id} onclick={() => open('merge', p)}>Mit {p.similar.items.length} ähnlichen zusammenführen</Button>{/if}
           <Button size="small" variant="ghost" icon="trash" disabled={busy === p.id} onclick={() => (confirmDelete = p)}>Löschen</Button>
         {/snippet}
         {@render card(p, ga)}
@@ -166,16 +230,19 @@
 {#if dlg}
   <Modal
     bind:open={dlgOpen}
-    title={dlg.kind === 'release' ? 'Für alle freigeben' : dlg.kind === 'return' ? 'Zurück ans Büro' : 'Muster ablehnen'}
-    description={dlg.kind === 'release'
+    title={dlg.kind === 'release' ? 'Für alle freigeben' : dlg.kind === 'merge' ? 'Ähnliche Muster zusammenführen' : dlg.kind === 'return' ? 'Zurück ans Büro' : 'Muster ablehnen'}
+    description={dlg.kind === 'merge'
+      ? 'Die Muster haben denselben Aufbau, nur die Maße weichen ab. Das neue allgemeine Muster übernimmt Türen und Raumfolge von diesem Muster und umfasst die Spannen aller; es muss im Feld jeder Vorlage wieder entstehen. Vorschläge gelten danach als freigegeben, allgemeine Vorlagen werden ausgeschaltet.'
+      : dlg.kind === 'release'
       ? 'Eine anonyme Kopie geht in die allgemeine Bibliothek und gilt sofort für alle Büros. Das Büro sieht, dass sein Vorschlag freigegeben wurde.'
       : dlg.kind === 'return'
         ? 'Das Büro sieht die Notiz an seinem Muster, kann es überarbeiten und erneut vorschlagen. Es gilt dort weiter, wenn es eingeschaltet ist.'
         : 'Das Muster bleibt beim Büro und gilt dort weiter, wenn es eingeschaltet ist.'}
     width="30rem"
   >
-    {#if dlg.kind === 'release'}
+    {#if dlg.kind === 'release' || dlg.kind === 'merge'}
       <TextInput bind:value={dlg.text} label="Name in der Bibliothek" hint="10 bis 120 Zeichen; ohne Hinweis auf das Büro" />
+      {#if mergeErrors.length}<ul class="changes warn">{#each mergeErrors as m (m)}<li>{m}</li>{/each}</ul>{/if}
     {:else if dlg.kind === 'return'}
       <TextInput bind:value={dlg.text} label="Notiz für das Büro" hint="Was soll das Büro ändern?" />
     {:else}
@@ -183,7 +250,7 @@
     {/if}
     {#snippet footer()}
       <Button onclick={() => (dlgOpen = false)}>Abbrechen</Button>
-      <Button variant={dlg?.kind === 'release' || dlg?.kind === 'return' ? 'primary' : 'danger'} loading={!!busy} disabled={(dlg?.kind === 'release' && (dlg.text.trim().length < 10 || dlg.text.trim().length > 120)) || (dlg?.kind === 'return' && !dlg.text.trim())} onclick={confirm}>{dlg?.kind === 'release' ? 'Freigeben' : dlg?.kind === 'return' ? 'Zurückgeben' : 'Ablehnen'}</Button>
+      <Button variant={dlg?.kind === 'release' || dlg?.kind === 'return' || dlg?.kind === 'merge' ? 'primary' : 'danger'} loading={!!busy} disabled={((dlg?.kind === 'release' || dlg?.kind === 'merge') && (dlg.text.trim().length < 10 || dlg.text.trim().length > 120)) || (dlg?.kind === 'return' && !dlg.text.trim())} onclick={confirm}>{dlg?.kind === 'release' ? 'Freigeben' : dlg?.kind === 'merge' ? 'Zusammenführen' : dlg?.kind === 'return' ? 'Zurückgeben' : 'Ablehnen'}</Button>
     {/snippet}
   </Modal>
 {/if}
@@ -273,5 +340,23 @@
   }
   .muted {
     color: var(--tinte-2);
+  }
+  .impact {
+    display: grid;
+    gap: 3px;
+    justify-items: start;
+  }
+  .lbl {
+    font-size: inherit;
+  }
+  .bld {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    font-size: var(--p-schrift-12);
+    color: var(--tinte-2);
+  }
+  .warn {
+    color: var(--ui-warn-text);
   }
 </style>

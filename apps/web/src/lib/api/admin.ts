@@ -379,6 +379,8 @@ export const adminApi = {
   rejectPattern: (office: string, id: string, note?: string) => http.post<{ ok: boolean }>(`/admin/unit-patterns/queue/${encodeURIComponent(office)}/${encodeURIComponent(id)}/reject`, note ? { note } : {}),
   /** Dok. 131 §7: „Zurück ans Büro“ mit Notiz (Pflicht) – das Büro überarbeitet und schlägt erneut vor */
   returnPattern: (office: string, id: string, note: string) => http.post<{ ok: boolean }>(`/admin/unit-patterns/queue/${encodeURIComponent(office)}/${encodeURIComponent(id)}/return`, { note }),
+  mergePatterns: (items: { office: string; id: string }[], label?: string) => http.post<{ merged: boolean; pattern?: PlanPatternT; errors?: string[] }>('/admin/unit-patterns/merge', label ? { items, label } : { items }),
+  patternImpact: (office: string, id: string) => http.post<{ started: boolean }>(`/admin/unit-patterns/impact/${encodeURIComponent(office)}/${encodeURIComponent(id)}`, {}),
   generalPatterns: () => http.get<{ patterns: PlanPatternT[] }>('/admin/unit-patterns/general'),
   setGeneralPattern: (id: string, status: 'active' | 'off') => http.patch<{ pattern: PlanPatternT }>(`/admin/unit-patterns/general/${encodeURIComponent(id)}`, { status }),
   deleteGeneralPattern: (id: string) => http.del<{ ok: boolean }>(`/admin/unit-patterns/general/${encodeURIComponent(id)}`)

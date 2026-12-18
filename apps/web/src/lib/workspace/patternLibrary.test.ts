@@ -1,6 +1,6 @@
 // Muster aus Plänen (Dok. 131 Stufe 3): Anfrage aus der Grundriss-Fassung kürzen, Skizze (mm) als Vorschau (m)
 import { describe, expect, it } from 'vitest';
-import { isPlanPatternId, sketchAsPreview, trimVariantForPattern } from './patternLibrary';
+import { byUsage, filterPatterns, isPlanPatternId, sizeFits, sketchAsPreview, trimVariantForPattern } from './patternLibrary';
 
 describe('Muster aus Plänen im Web', () => {
   it('trimVariantForPattern: nur Wohnungen, Wände, Türen, Schächte; Koordinaten auf mm gerundet; Freisitze nur gezählt', () => {
@@ -31,5 +31,27 @@ describe('Muster aus Plänen im Web', () => {
     expect(isPlanPatternId('MU-3Zi-abcd1234')).toBe(true);
     expect(isPlanPatternId('PLOTRA-3Zi-abcd1234')).toBe(true);
     expect(isPlanPatternId('KI-3Zi-x')).toBe(false);
+  });
+});
+
+describe('Dok. 131 §18: Feldmaße und Nutzung', () => {
+  const base = { id: 'X', label_de: 'x', family: 'G', unitTypes: ['3Zi'], slotKinds: [], typologies: [], modes: [], requires: '', source_de: null, freisitz: null, kitchenVariants: [] } as const;
+  const preview = (w: number, d: number) => ({ field: { w, d, variant: 'dual', label_de: '' }, rooms: [], voids: [], shafts: [] });
+  it('sizeFits: Spanne aus dem Prüfstand ± 0,25 m, sonst Beispielfeld ± 1 m, ohne beides nur ohne Filter', () => {
+    const ranged = { ...base, preview: null, widths: [6, 7] as [number, number], depths: null };
+    expect(sizeFits(ranged, 7.2, null)).toBe(true);
+    expect(sizeFits(ranged, 7.3, null)).toBe(false);
+    const ex = { ...base, preview: preview(8, 12) };
+    expect(sizeFits(ex, 8.9, 11.1)).toBe(true);
+    expect(sizeFits(ex, 9.1, 12)).toBe(false);
+    const none = { ...base, preview: null };
+    expect(sizeFits(none, null, null)).toBe(true);
+    expect(sizeFits(none, 8, null)).toBe(false);
+    expect(filterPatterns([ex, { ...ex, id: 'Y', preview: preview(12, 12) }], { query: '', unitType: null, slotKind: null, width: 8 }).map((p) => p.id)).toEqual(['X']);
+  });
+  it('byUsage: mehr Wohnungen zuerst, dann behalten vor bearbeitet, sonst stabil', () => {
+    const u = (units: number, kept = 0, edited = 0) => ({ sections: 1, projects: 1, units, kept, minor: 0, edited });
+    const list = [{ id: 'a' }, { id: 'b', usage: u(3) }, { id: 'c', usage: u(3, 2) }, { id: 'd' }, { id: 'e', usage: u(1, 0, 2) }];
+    expect(byUsage(list).map((x) => x.id)).toEqual(['c', 'b', 'e', 'a', 'd']);
   });
 });

@@ -16,8 +16,8 @@
   import Button from '../../components/ui/Button.svelte';
   import Checkbox from '../../components/ui/Checkbox.svelte';
   import { commonFrame, frameViewBox, scaleBarMetres } from '../../lib/workspace/planThumbs';
-  import { countByUnitType, filterPatterns, isPlanPatternId, officeAsCatalog, usageText, previewBounds, roomArea, roomGroup, type CatalogPattern, type OfficePattern, type PatternCatalog, type PlanPattern } from '../../lib/workspace/patternLibrary';
-  import { formatNumber } from '../../lib/util/math';
+  import { byUsage, countByUnitType, filterPatterns, isPlanPatternId, type PatternOrigin, officeAsCatalog, usageText, previewBounds, roomArea, roomGroup, type CatalogPattern, type OfficePattern, type PatternCatalog, type PlanPattern } from '../../lib/workspace/patternLibrary';
+  import { formatNumber, normalizeNumberInput } from '../../lib/util/math';
   import { t } from '../../lib/i18n/index.svelte';
   import { ApiError } from '../../lib/api/http';
   import { tooltip } from '../../lib/actions/tooltip';
@@ -37,6 +37,18 @@
   let unitType = $state<string | null>(null);
   let slotKind = $state<string | null>(null);
   let onlyPreview = $state(false);
+  /** Dok. 131 §18: Feldmaße (m), Herkunft, meistgenutzte zuerst */
+  let width = $state<number | null>(null);
+  let depth = $state<number | null>(null);
+  let origin = $state<PatternOrigin | null>(null);
+  let byUse = $state(false);
+  const readSize = (e: Event): number | null => {
+    const v = (e.currentTarget as HTMLInputElement).value.trim();
+    if (!v) return null;
+    const n = Number(normalizeNumberInput(v));
+    return Number.isFinite(n) && n > 0 ? n : null;
+  };
+  const filt = $derived({ query, unitType, slotKind, width, depth });
   let openId = $state<string | null>(null);
 
   /** eigene Muster des Büros (vom Assistenten entworfen), jedes Öffnen neu geladen */
@@ -137,7 +149,10 @@
       error = e instanceof Error ? e.message : String(e);
     }
   }
-  const officeList = $derived(filterPatterns(office.map(officeAsCatalog), { query, unitType, slotKind }).map((c) => office.find((o) => o.id === c.id)!));
+  const officeAll = $derived(origin && origin !== 'office' ? [] : filterPatterns(office.map(officeAsCatalog), filt).map((c) => office.find((o) => o.id === c.id)!));
+  const officeList = $derived(byUse ? byUsage(officeAll) : officeAll);
+  const generalAll = $derived(origin && origin !== 'plotra' ? [] : filterPatterns(general.map(officeAsCatalog), filt).map((c) => general.find((o) => o.id === c.id)!));
+  const generalList = $derived(byUse ? byUsage(generalAll) : generalAll);
 
   $effect(() => {
     if (!open || catalog || loading) return;
@@ -166,7 +181,7 @@
   const counts = $derived(countByUnitType(all));
   // Muster mit Beispielgrundriss zuerst (sonst Reihenfolge der Bibliothek, nach Kennung)
   const list = $derived(
-    filterPatterns(all, { query, unitType, slotKind })
+    (origin && origin !== 'builtin' ? [] : filterPatterns(all, filt))
       .filter((p) => !onlyPreview || p.preview)
       .sort((a, b) => Number(!!b.preview) - Number(!!a.preview))
   );
@@ -194,6 +209,18 @@
   ];
   const rectPath = (rs: [number, number, number, number][]) => rs.map(([x0, y0, x1, y1]) => `M${x0} ${-y0}H${x1}V${-y1}H${x0}Z`).join('');
 </script>
+
+{#snippet rework(o: Partial<PlanPattern>)}
+  {#if o.rework?.length}
+    <div class="rework" data-testid="pattern-rework">
+      <p class="muted"><strong>{t('Recurring rework')}</strong></p>
+      <ul>
+        {#each o.rework as r (r.kind)}<li>{r.text_de}</li>{/each}
+      </ul>
+      <p class="muted">{t('Save one of these edited apartments as a pattern – PLOTRA then uses the revised version.')}</p>
+    </div>
+  {/if}
+{/snippet}
 
 {#snippet plan(p: CatalogPattern)}
   {@const pv = p.preview!}
@@ -242,6 +269,22 @@
       {/each}
       <span class="only"><Checkbox bind:checked={onlyPreview} label={`${t('only with example plan')} (${withPreview})`} /></span>
     </div>
+    <div class="chips size">
+      <label class="muted" for="pl-w">{t('Field')}</label>
+      <input id="pl-w" class="num" inputmode="decimal" placeholder={t('width')} aria-label={t('Field width in m')} value={width === null ? '' : formatNumber(width, 2)} onchange={(e) => (width = readSize(e))} />
+      <span class="muted">×</span>
+      <input class="num" inputmode="decimal" placeholder={t('depth')} aria-label={t('Field depth in m')} value={depth === null ? '' : formatNumber(depth, 2)} onchange={(e) => (depth = readSize(e))} />
+      <span class="muted">m</span>
+      {#if width !== null || depth !== null}<button type="button" onclick={() => ((width = null), (depth = null))}>{t('Any size')}</button>{/if}
+      <span class="sep"></span>
+      <span role="radiogroup" aria-label={t('Origin')} class="chips inline">
+        <button role="radio" aria-checked={origin === null} class:on={origin === null} onclick={() => (origin = null)}>{t('All origins')}</button>
+        <button role="radio" aria-checked={origin === 'office'} class:on={origin === 'office'} onclick={() => (origin = origin === 'office' ? null : 'office')}>{t('Your office')} <span class="n">{office.length}</span></button>
+        <button role="radio" aria-checked={origin === 'plotra'} class:on={origin === 'plotra'} onclick={() => (origin = origin === 'plotra' ? null : 'plotra')}>{t('From PLOTRA')} <span class="n">{general.length}</span></button>
+        <button role="radio" aria-checked={origin === 'builtin'} class:on={origin === 'builtin'} onclick={() => (origin = origin === 'builtin' ? null : 'builtin')}>{t('Built-in')} <span class="n">{all.length}</span></button>
+      </span>
+      <span class="only"><Checkbox bind:checked={byUse} label={t('most used first')} /></span>
+    </div>
     <div class="legend" aria-hidden="true">
       {#each LEGEND as [g, l] (g)}<span><i style:background={COLORS[g]}></i>{t(l)}</span>{/each}
       <span class="muted">{t('All example plans in the same scale, rooms on wall axes.')}</span>
@@ -287,6 +330,7 @@
               {#if isPlanPatternId(o.id)}
                 <p class="muted">{t('From an edited floor plan')} · {reviewText(o)}</p>
                 {#if usageText(o.usage, t)}<p class="muted">{usageText(o.usage, t)}</p>{/if}
+                {@render rework(o)}
                 {#if o.recheck}<p class="warn" use:tooltip={o.recheck.note_de ?? ''}>{o.recheck.switchedOff ? t('After an update of the floor plan generator this pattern can no longer be recreated – switched off.') : t('After an update of the floor plan generator this pattern can no longer be recreated.')}</p>{/if}
                 {#if o.tolerance}
                   <div class="chips tol" role="radiogroup" aria-label={t('Field tolerance')} use:tooltip={t('How far other fields may differ from the original apartment. Another tolerance creates a new pattern.')}>
@@ -317,11 +361,11 @@
         {/each}
       </ul>
     {/if}
-    {#if general.length}
+    {#if generalList.length}
       <h3 class="sec">{t('Patterns from PLOTRA')}</h3>
       <p class="muted">{t('Learned from floor plans that offices edited and PLOTRA reviewed. They are used in every calculation unless your office switches them off.')}</p>
       <ul class="grid">
-        {#each general as g (g.id)}
+        {#each generalList as g (g.id)}
           {@const p = officeAsCatalog(g)}
           <li class="card">
             <div class="fig" class:none={!p.preview}>
@@ -336,6 +380,7 @@
               </div>
               <p class="label">{g.label}</p>
               {#if usageText(g.usage, t)}<p class="muted">{usageText(g.usage, t)}</p>{/if}
+              {@render rework(g)}
               <div class="oact">
                 <Toggle checked={!g.optedOut} label={t('Use in my office')} disabled={officeBusy === g.id} onchange={(v) => optOut(g, !v)} />
               </div>
@@ -344,7 +389,7 @@
         {/each}
       </ul>
     {/if}
-    {#if officeList.length || general.length}
+    {#if officeList.length || generalList.length}
       <h3 class="sec">{t('Built-in patterns')}</h3>
     {/if}
     <p class="count">{t('{n} of {m} patterns', { n: list.length, m: all.length })} · <span class="mono">{catalog.handLibraryVersion}</span></p>
@@ -408,6 +453,39 @@
   .ok {
     color: var(--tinte);
     font-size: var(--p-schrift-12);
+  }
+  .rework {
+    margin-top: 4px;
+    padding: 6px 8px;
+    border-left: 2px solid var(--ui-warn-text);
+    font-size: var(--p-schrift-12);
+  }
+  .rework ul {
+    margin: 2px 0;
+    padding-left: 16px;
+  }
+  .chips.size {
+    align-items: center;
+  }
+  .chips.inline {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: inherit;
+    margin-bottom: 0;
+  }
+  .num {
+    width: 5.5em;
+    font: inherit;
+    font-size: var(--p-schrift-12);
+    padding: 2px 6px;
+    border: 1px solid var(--linie-knopf);
+    border-radius: var(--p-radius-bedien);
+    height: var(--h-mini);
+    background: transparent;
+    color: inherit;
+  }
+  .sep {
+    width: 8px;
   }
   .chips.tol {
     margin: 4px 0 0;

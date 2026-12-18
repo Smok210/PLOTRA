@@ -75,6 +75,8 @@ export interface FloorplanModule {
   /** Stufe 3: Wohnung aus einer Grundriss-Fassung (Editor) – wie planPatternFromRequest, dazu die Skizzen und das Feld */
   planPatternFromPlan?(raw: unknown): { ok: boolean; errors: string[]; pattern: (Record<string, unknown> & { id: string; label_de: string; unitTypes: string[] }) | null; reproduced: boolean; maxDevMm: number | null; devByTag: unknown[]; probes: unknown[]; changes: unknown[]; notes_de?: string[]; sketchAfter: unknown; sketchBefore: unknown; field: unknown };
   releasePlanPattern?(p: unknown): Record<string, unknown> & { id: string; label_de: string; unitTypes: string[] };
+  /** Dok. 131 §18: fast gleiche Muster zusammenführen; optional (ältere Pakete) */
+  mergePlanPatterns?(sources: { pattern: unknown; request?: unknown }[], opts?: { label_de?: string; state?: string }): { ok: boolean; errors: string[]; pattern: (Record<string, unknown> & { id: string; label_de: string; unitTypes: string[] }) | null; checks: { id: string; derived: boolean | null; reason_de: string | null }[]; spans: unknown[] };
 }
 
 /**

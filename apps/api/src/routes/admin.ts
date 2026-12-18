@@ -25,7 +25,7 @@ import { authOf, requireAuth } from '../lib/auth.js';
 import { PLANS } from '../lib/catalog.js';
 import { HttpError } from '../lib/errors.js';
 import { loadFloorplan } from '../lib/floorplans.js';
-import { deleteGeneralPattern, getGeneralPattern, getOfficePattern, listGeneralPatterns, markReviewed, planPatternView, reviewQueue, similarInQueue, statsFor, saveGeneralPattern, setGeneralStatus, type PlanPatternSource } from '../lib/unitPatterns.js';
+import { deleteGeneralPattern, getGeneralPattern, getOfficePattern, listGeneralPatterns, markReviewed, planPatternView, reviewQueue, similarInQueue, statsFor, reworkFor, saveGeneralPattern, setGeneralStatus, type PlanPatternSource } from '../lib/unitPatterns.js';
 import { fromJson } from '../db.js';
 import {
   adjustCredits,
@@ -66,6 +66,7 @@ import { adminRemoveWaitlist, listWaitlist, waitlistCsv } from '../lib/wartelist
 import { listContactRequests, REQUEST_STATUS, updateContactRequest } from '../lib/contactRequests.js';
 import { parse } from '../lib/validate.js';
 import { recheckPlanPatterns } from '../lib/patternRecheck.js';
+import { startImpact } from '../lib/patternImpact.js';
 
 const listQuery = (req: Request, filters: string[]): ListQuery => {
   const s = (k: string) => (typeof req.query[k] === 'string' ? (req.query[k] as string) : undefined);
@@ -198,9 +199,11 @@ export function adminRouter(ctx: Ctx): Router {
   // Dok. 131 §6.3: ähnliche Vorschläge mehrerer Büros gebündelt (gleicher Typ, gleiche Räume, gleiche Baumstruktur)
   r.get('/admin/unit-patterns/queue', (_req, res) => {
     const rows = reviewQueue(ctx);
-    const sim = similarInQueue(rows);
+    // Dok. 131 §18: ähnlich auch zu allgemeinen Mustern (zusammenführen statt doppelt freigeben)
+    const sim = similarInQueue([...rows, ...listGeneralPatterns(ctx)]);
     const stats = statsFor(ctx, rows, null);
-    res.json({ patterns: rows.map((p) => planPatternView(p, { admin: true, stats: stats.get(p.id), similar: sim.get(`${p.office_key}|${p.id}`) })) });
+    const rework = reworkFor(ctx, rows, null);
+    res.json({ patterns: rows.map((p) => planPatternView(p, { admin: true, stats: stats.get(p.id), rework: rework.get(p.id), similar: sim.get(`${p.office_key}|${p.id}`) })) });
   });
   r.post('/admin/unit-patterns/queue/:office/:id/release', async (req, res) => {
     const office = String(req.params.office);
@@ -217,6 +220,47 @@ export function adminRouter(ctx: Ctx): Router {
     markReviewed(ctx, office, id, 'released', null, g.id);
     audit(ctx, admin.id, 'unit-pattern.release', 'unit_pattern', g.id, { from: id, office });
     res.json({ pattern: planPatternView(gen, { admin: true }) });
+  });
+  // Dok. 131 §18 Vorschlag 6: fast gleiche Muster (Prüfliste und/oder allgemeine, Büro '*') zu einem allgemeinen Muster zusammenführen.
+  // Das erste Muster führt (Türen, Absichten); die Spannen umfassen alle. Vorschläge gelten danach als freigegeben (mit Verweis),
+  // allgemeine Vorlagen werden ausgeschaltet (nicht gelöscht).
+  r.post('/admin/unit-patterns/merge', async (req, res) => {
+    const { items, label } = parse(
+      z.object({ items: z.array(z.object({ office: z.string().min(1).max(200), id: z.string().min(1).max(80) })).min(2).max(12), label: z.string().trim().min(10).max(120).optional() }),
+      req.body ?? {},
+    );
+    const rows = items.map((it) => {
+      const row = getOfficePattern(ctx, it.office, it.id);
+      if (!row) throw new HttpError(404, `Pattern ${it.id} not found`);
+      if (it.office !== '*' && row.review !== 'pending') throw new HttpError(409, `Pattern ${it.id} is not waiting for review.`);
+      return row;
+    });
+    const fp = await loadFloorplan();
+    if (!fp?.mergePlanPatterns) throw new HttpError(503, 'The floor plan generator cannot merge patterns on this server.');
+    const sources = rows.map((r) => ({ pattern: fromJson<Record<string, unknown>>(r.pattern, {}), request: fromJson<Partial<PlanPatternSource>>(r.source ?? '{}', {}).request }));
+    const out = fp.mergePlanPatterns(sources, label ? { label_de: label } : {});
+    if (!out.ok || !out.pattern) {
+      res.status(422).json({ merged: false, errors: out.errors, checks: out.checks });
+      return;
+    }
+    const admin = authOf(req).user;
+    const lead = rows[0]!;
+    const gen = saveGeneralPattern(ctx, admin, out.pattern, fromJson<PlanPatternSource | null>(lead.source ?? '{}', null), lead.office_key === '*' ? lead.origin_office ?? null : lead.office_key);
+    for (const r of rows) {
+      if (r.office_key === '*') {
+        if (r.id !== gen.id) setGeneralStatus(ctx, r.id, 'off');
+      } else markReviewed(ctx, r.office_key, r.id, 'released', 'Mit ähnlichen Mustern zu einem allgemeinen Muster zusammengeführt', gen.id);
+    }
+    audit(ctx, admin.id, 'unit-pattern.merge', 'unit_pattern', gen.id, { from: items });
+    res.json({ merged: true, pattern: planPatternView(gen, { admin: true }), checks: out.checks });
+  });
+  // Dok. 131 §18: Wirkung an den Prüfgebäuden (neu) berechnen – Büromuster der Prüfliste oder allgemeines Muster (office '*')
+  r.post('/admin/unit-patterns/impact/:office/:id', (req, res) => {
+    const office = String(req.params.office);
+    const id = String(req.params.id);
+    if (!getOfficePattern(ctx, office, id)) throw new HttpError(404, 'Pattern not found');
+    const started = startImpact(ctx, office, id);
+    res.status(started ? 202 : 200).json({ started });
   });
   r.post('/admin/unit-patterns/queue/:office/:id/reject', (req, res) => {
     const office = String(req.params.office);
@@ -249,7 +293,9 @@ export function adminRouter(ctx: Ctx): Router {
   r.get('/admin/unit-patterns/general', (_req, res) => {
     const rows = listGeneralPatterns(ctx);
     const stats = statsFor(ctx, rows, null);
-    res.json({ patterns: rows.map((p) => planPatternView(p, { admin: true, stats: stats.get(p.id) })) });
+    const rework = reworkFor(ctx, rows, null);
+    const sim = similarInQueue(rows);
+    res.json({ patterns: rows.map((p) => planPatternView(p, { admin: true, stats: stats.get(p.id), rework: rework.get(p.id), similar: sim.get(`${p.office_key}|${p.id}`) })) });
   });
   r.patch('/admin/unit-patterns/general/:id', (req, res) => {
     const { status } = parse(z.object({ status: z.enum(['active', 'off']) }), req.body);

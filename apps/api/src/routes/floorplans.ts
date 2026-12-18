@@ -28,7 +28,7 @@ import { loadEngine } from '../engine.js';
 import { floorplanLoadError, LEGAL_STATES, loadFloorplan, type FloorplanJob, type FloorplanModule } from '../lib/floorplans.js';
 import { effectiveLearned } from '../lib/learning.js';
 import { accessVariantView, deleteAccessVariant, getAccessVariant, listAccessVariants, setAccessVariantStatus } from '../lib/accessVariants.js';
-import { activeUnitPatterns, officeKeyOf, statsFor, deleteUnitPattern, getGeneralPattern, getUnitPattern, listGeneralPatterns, listUnitPatterns, optedOut, planPatternView, proposeUnitPattern, saveGeneralPattern, savePlanPattern, setGeneralOptOut, setUnitPatternStatus, toleranceOf } from '../lib/unitPatterns.js';
+import { activeUnitPatterns, officeKeyOf, statsFor, reworkFor, deleteUnitPattern, getGeneralPattern, getUnitPattern, listGeneralPatterns, listUnitPatterns, optedOut, planPatternView, proposeUnitPattern, saveGeneralPattern, savePlanPattern, setGeneralOptOut, setUnitPatternStatus, toleranceOf } from '../lib/unitPatterns.js';
 import { audit, isAdmin } from '../lib/admin.js';
 import { officeOf } from '../lib/learning.js';
 import { requireProject, type ProjectRow } from '../lib/permissions.js';
@@ -232,9 +232,10 @@ export function floorplanRouter(ctx: Ctx): Router {
     const general = listGeneralPatterns(ctx, 'active');
     // Nutzung im eigenen Büro (Dok. 131 Stufe 5): Abschnitte mit dem Muster im besten Grundriss, Urteile der Bearbeitungen
     const stats = statsFor(ctx, [...own, ...general], officeKeyOf(user));
+    const rework = reworkFor(ctx, [...own, ...general], officeKeyOf(user));
     res.json({
-      patterns: own.map((p) => planPatternView(p, { stats: stats.get(p.id) })),
-      general: general.map((p) => planPatternView(p, { optedOut: off.has(p.id), stats: stats.get(p.id) })),
+      patterns: own.map((p) => planPatternView(p, { stats: stats.get(p.id), rework: rework.get(p.id) })),
+      general: general.map((p) => planPatternView(p, { optedOut: off.has(p.id), stats: stats.get(p.id), rework: rework.get(p.id) })),
     });
   });
   // Muster aus Plan (Dok. 131): `request` = Skizze + Feld (Stufe 2) oder `plan` = Wohnung einer Grundriss-Fassung aus dem Editor
