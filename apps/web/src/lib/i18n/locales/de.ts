@@ -6376,5 +6376,6 @@ const dict: Record<string, string> = {
   "{use}: floor plans are still being refined (corners, ground floor, top floor).": "{use}: Grundrisse werden noch verfeinert (Ecken, Erdgeschoss, Staffelgeschoss).",
   "Use programme: separate buildings do not fit with the selected typology – the uses were split by building section (own core each).": "Nutzungsprogramm: Getrennte Gebäude passen mit der gewählten Bauform nicht – die Nutzungen wurden nach Hausabschnitten (je eigener Kern) aufgeteilt.",
   "Use mix: the buildings could not be split by section – the uses were given separate buildings.": "Nutzungsmix: Die Gebäude ließen sich nicht in Abschnitte teilen – die Nutzungen haben eigene Gebäude bekommen.",
+  "Estimated from the target GFA with typical values of the use; the floor plans give the exact numbers.": "Geschätzt aus der Ziel-BGF mit typischen Werten der Nutzung; die Grundrisse liefern die genauen Zahlen.",
 };
 export default dict;

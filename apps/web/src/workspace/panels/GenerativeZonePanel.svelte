@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { groupedUseOptions } from '../../lib/workspace/useOptions';
+  import { groupedUseOptions, maturityOf } from '../../lib/workspace/useOptions';
   // Generative Zone: Subdivide, Typologien, GFA⇄FAR (gekoppelt), Floors/SCR, Avg. floors (3–15), Priorities,
   // Unit distribution (Σ 100), Parking, Warnung, Generate → POST /compute/generate-on-parcel/:evaluationId.
   import Select from '../../components/ui/Select.svelte';
@@ -690,7 +690,11 @@
       {#each leadLines as l (l.label)}
         <div class="metric"><span class="metric-lbl">{l.label}</span><span class="ro-note">≈ {l.value}</span></div>
       {/each}
+      {#if scenarioUse && maturityOf(scenarioUse) === 'massing'}
       <p class="hint">{t('Estimated from the target GFA with typical values of the use. Floor plans for this use follow in a later stage; the buildings are planned as volumes.')}</p>
+      {:else}
+      <p class="hint">{t('Estimated from the target GFA with typical values of the use; the floor plans give the exact numbers.')}</p>
+      {/if}
     </Disclosure>
     {:else}
     <Disclosure defaultOpen id="gz-units" icon="units" title={t('Unit mix')} summary={mixSummary} tone={unitError ? 'warn' : 'default'}>

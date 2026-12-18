@@ -1645,6 +1645,7 @@ function useSegmentation(r: ZoneResult, inputs: GenerateOnParcelInputs, global: 
       if (o.type !== 'building' || !wrong(o as Building)) return o;
       try {
         const b = structuredClone(o as Building);
+        if (b.footprint.type !== 'polyline') return o;
         const out = regenerateBuilding({ building: b, userProjectDefaults: global, options: { changedParameter: 'reference_line', editedFootprint: b.footprint, keepLength: true } });
         const nb = out.plotraObjects?.find((x) => x.type === 'building' && x.id === o.id) as Building | undefined;
         // Wohnungen in Bürotiefe (16,2/18,9 m) finden keine Spänner-Familie: dann in der Wohntiefe (Vorgabe im Band 10–16,5 m, sonst
