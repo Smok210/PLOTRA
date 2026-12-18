@@ -16,7 +16,7 @@
   import Button from '../../components/ui/Button.svelte';
   import Checkbox from '../../components/ui/Checkbox.svelte';
   import { commonFrame, frameViewBox, scaleBarMetres } from '../../lib/workspace/planThumbs';
-  import { byUsage, countByUnitType, filterPatterns, isPlanPatternId, type PatternOrigin, officeAsCatalog, usageText, previewBounds, roomArea, roomGroup, type CatalogPattern, type OfficePattern, type PatternCatalog, type PlanPattern } from '../../lib/workspace/patternLibrary';
+  import { byUsage, countByUnitType, filterPatterns, isPlanPatternId, type PatternOrigin, officeAsCatalog, usageText, previewBounds, roomArea, roomGroup, previewRoomFill, ROOM_GROUP_FILL, type CatalogPattern, type OfficePattern, type PatternCatalog, type PlanPattern } from '../../lib/workspace/patternLibrary';
   import { formatNumber, normalizeNumberInput } from '../../lib/util/math';
   import { t } from '../../lib/i18n/index.svelte';
   import { ApiError } from '../../lib/api/http';
@@ -191,14 +191,6 @@
   const stale = $derived(!!catalog && !!catalog.previewsVersion && catalog.previewsVersion !== catalog.handLibraryVersion);
   const barM = $derived(scaleBarMetres(frame.w));
 
-  const COLORS: Record<ReturnType<typeof roomGroup>, string> = {
-    live: PAL.frost50,
-    kitchen: PAL.frost25,
-    sleep: PAL.fog10,
-    wet: PAL.frost50,
-    circ: PAL.fog50,
-    store: PAL.fog75
-  };
   const LEGEND: [ReturnType<typeof roomGroup>, string][] = [
     ['live', 'Living rooms'],
     ['kitchen', 'Kitchen'],
@@ -226,11 +218,18 @@
   {@const pv = p.preview!}
   {@const vb = frameViewBox(previewBounds(pv), frame)}
   <svg class="plan" viewBox="{vb.x} {vb.y} {vb.w} {vb.h}" role="img" aria-label={`${t('Example floor plan')} ${p.id}`}>
+    <defs>
+      <!-- Aussparung (Kern, Nachbarfläche) wie der Kern im Grundriss: hell mit Schraffur, nicht im Grau des Abstellraums -->
+      <pattern id="pattern-void-hatch" width="0.6" height="0.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <rect width="0.6" height="0.6" fill={PAL.fog25} />
+        <line x1="0" y1="0" x2="0" y2="0.6" stroke={PAL.graphite25} stroke-width="0.12" />
+      </pattern>
+    </defs>
     {#each pv.rooms as r, i (i)}
-      <path d={rectPath(r.rects)} fill={COLORS[roomGroup(r.type)]} />
+      <path d={rectPath(r.rects)} fill={previewRoomFill(r.type)} />
     {/each}
     {#each pv.voids as v, i (i)}
-      <path d={rectPath([v])} fill={PAL.fog50} />
+      <path d={rectPath([v])} fill="url(#pattern-void-hatch)" />
     {/each}
     {#each pv.shafts as s, i (i)}
       <path d={rectPath([s])} fill={PAL.graphite100} opacity="0.8" />
@@ -286,7 +285,7 @@
       <span class="only"><Checkbox bind:checked={byUse} label={t('most used first')} /></span>
     </div>
     <div class="legend" aria-hidden="true">
-      {#each LEGEND as [g, l] (g)}<span><i style:background={COLORS[g]}></i>{t(l)}</span>{/each}
+      {#each LEGEND as [g, l] (g)}<span><i style:background={ROOM_GROUP_FILL[g]}></i>{t(l)}</span>{/each}
       <span class="muted">{t('All example plans in the same scale, rooms on wall axes.')}</span>
     </div>
     {#if stale}
