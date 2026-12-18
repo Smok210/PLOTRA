@@ -3,6 +3,7 @@ import { aggregateRejections, byKey, DIELE_MAX_M2, hashHex, mulberry32, rejectio
 import { newRunEnv, runPattern, selectAndPolish, STRIP_TERM, type Cand } from './engine/derive';
 import { circNetM2 } from './engine/strips';
 import { dropFlagged, flagsOf, type Fx2Rule } from './engine/design';
+export { FX2 } from './engine/design';
 import { alignHintsOf, alignKey } from './engine/align';
 import { frameOf } from './engine/frame';
 import { OWN_SHAFT } from './engine/intents';
@@ -88,6 +89,8 @@ const LOGGIA_CUT_FROM_MM = 13000;
 const MITTE_ID = 'Z3-2Zi-MITTE-a';
 const DESIGN_FLAG_DE: Record<Fx2Rule, string> = {
   wetDay: 'Bad/WC/HWR an der Tagfassade',
+  badKerbe: 'Bad aus der Ecke des Schlafraums geschnitten',
+  hwrKerbe: 'HWR aus der Ecke des Schlafraums geschnitten',
   dieleOverLiving: 'Diele mindestens so groß wie Wohnen',
   diele: 'Diele zu groß gegenüber Wohnen',
   hier: 'Zimmer größer als Schlafen oder Schlafraum über 1,35 × Richtwert',

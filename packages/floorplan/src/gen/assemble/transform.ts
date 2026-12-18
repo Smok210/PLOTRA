@@ -22,6 +22,7 @@ export function toFloorFrame(d: UnitDerivation, ctx: SlotContext): RoomRect[] {
     const rects = rr.rects.map((r) => applyD4Rect(t, r)).sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0 || a.y1 - b.y1 || a.x1 - b.x1);
     const out: RoomRect = { tag: rr.tag, type: rr.type, rects };
     if (rr.mergedTags) out.mergedTags = [...rr.mergedTags];
+    if (rr.minAreaM2 !== undefined) out.minAreaM2 = rr.minAreaM2;
     return out;
   });
 }

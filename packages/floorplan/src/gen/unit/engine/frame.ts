@@ -57,6 +57,8 @@ export interface FCtx {
   facades: FLabel[];
   entry: FLabel | null;
   shafts: Rect[];
+  /** shafts of neighbouring units right behind a party wall (thin strips on the box side; Nutzer 18.12.2026) */
+  nearShafts: Rect[];
   acoustic: FLabel[];
   daySide: BoxSide;
   nightSide: BoxSide;
@@ -221,6 +223,8 @@ function build(ctx: SlotContext, kindOfFrame: 'canon' | 'pattern'): FCtx {
   for (const a of raw.axis) for (const p of a.pos) (a.side === 'S' || a.side === 'N' ? xs : ys).add(p);
   const facades = raw.labels.filter((l) => l.kind === 'FACADE' && l.side !== null);
   const shafts = raw.labels.filter((l) => l.kind === 'SHAFT' && l.rect).map((l) => l.rect as Rect);
+  const nearShafts = raw.labels.filter((l) => l.kind === 'SHAFT' && !l.rect && l.side !== null)
+    .map((l): Rect => (l.side === 'S' || l.side === 'N' ? { x0: l.lo, y0: l.c, x1: l.hi, y1: l.c } : { x0: l.c, y0: l.lo, x1: l.c, y1: l.hi }));
   const acoustic = raw.labels.filter((l) => l.acoustic > 0 && l.side !== null);
   return {
     src: ctx,
@@ -234,6 +238,7 @@ function build(ctx: SlotContext, kindOfFrame: 'canon' | 'pattern'): FCtx {
     facades,
     entry: raw.entry,
     shafts,
+    nearShafts,
     acoustic,
     daySide: raw.daySide,
     nightSide: raw.nightSide,

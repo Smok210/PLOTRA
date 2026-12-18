@@ -12,7 +12,9 @@ const CASES: [string, BlockGeometry][] = [
   ['Punkthaus 22 × 22', { centerline: [{ x: 0, y: 11 }, { x: 22, y: 11 }], width: 22, numberOfFloors: 6, firstFloorHeight: 3, floorHeight: 3 }],
 ];
 
-const FORBIDDEN = ['"trace"', '"decisionPath"', '"patternId"', '"instanceId"', '"derivationId"', '"provenance"', '"weights"', '"terms"', '"graphs"', '"ruleId"'];
+// "patternId" ist seit 18.12.2026 erlaubt: die Wohnung trägt ihr Bibliotheksmuster, damit das Staffelgeschoss mit dem Muster der
+// Wohnung darunter plant (apps/api withBelowUnits); Trace, Kosten und Regelkennungen bleiben draußen
+const FORBIDDEN = ['"trace"', '"decisionPath"', '"instanceId"', '"derivationId"', '"provenance"', '"weights"', '"terms"', '"graphs"', '"ruleId"'];
 
 function bbox(pts: PtM[]) {
   return { x0: Math.min(...pts.map((p) => p.x)), y0: Math.min(...pts.map((p) => p.y)), x1: Math.max(...pts.map((p) => p.x)), y1: Math.max(...pts.map((p) => p.y)) };

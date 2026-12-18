@@ -36,7 +36,7 @@ import type {
 import { GRID_MM, HWR_TAG } from '@/model';
 import { DIELE_MAX_M2, FLUR_STREIFEN_MIN_MM, fmtM, fmtM2, makeId, netStripArea, rejection, STREIFEN_MIN_AREA_M2, STREIFEN_MIN_MM, STREIFEN_SERVICE_TYPES, ABSTELL_NISCHE_MAX_M2, STREIFEN_TYPES, type StripInset, HARD_CAP_TYPES, ROOM_OVER_HARD_FACTOR, roomHardCap, roomHardPctDe, hardCapApplies, roundScore, shaftSeated, STORAGE_NICHE_MAX_AREA_M2, STORAGE_NICHE_MAX_DEPTH_MM, trace } from '@/core';
 import { applyD4Point, applyD4Rect, applyD4Side, d4ToOrigin, intersection, invertT, sharedLength } from '@/geom';
-import { addDesignFlags, designFlags, dropFlagged, SHAFT_FAR_COST, WET_OFF_COST } from './engine/design';
+import { addDesignFlags, designFlags, dropFlagged, FX2, SHAFT_FAR_COST, WET_OFF_COST } from './engine/design';
 import { frameOf } from './engine/frame';
 import { passageMessage, unitPassage, type PassFrame } from './engine/passage';
 import { unitParams, type RoomP, type UnitParams } from './engine/params';
@@ -365,6 +365,8 @@ interface WF {
   D: number;
   voids: Rect[];
   shafts: Rect[];
+  /** neighbours' shafts behind a party wall (HWR reach only) */
+  nearShafts: Rect[];
   fac: Line[];
   entry: Line;
   day: BoxSide;
@@ -451,6 +453,7 @@ function workFrames(ctx: SlotContext): WF[] {
       d4, t, inv: invertT(t), W: box.x1 - box.x0, D: box.y1 - box.y0,
       voids: f.voids.map((v) => applyD4Rect(t, v)),
       shafts: f.shafts.map((v) => applyD4Rect(t, v)),
+      nearShafts: f.nearShafts.map((v) => applyD4Rect(t, v)),
       fac, entry: { ...e, gallery: false, noisy: false, noise: null, north: false, noWin: false }, day: applyD4Side(d4, f.daySide),
       px: mod(o.x, G), py: mod(o.y, G),
       ...(f.skew ? { skew: mapSkew(t, f.skew) } : {}),
@@ -1228,7 +1231,11 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
     const area = wf.cornerNight && wf.realOutline ? setArea(n.net, wf) : n.net.reduce((s, q) => s + (q.x1 - q.x0) * (q.y1 - q.y0), 0);
     const wid = inscribed(n.net);
     if (wid + 10 < rp.minW) return { ruleId: 'B2-MINWIDTH', message_de: `${r.tag}: lichte Breite ${fmtM(wid)} < ${fmtM(rp.minW)}` };
-    if (area < rp.minA) return { ruleId: 'B2-MINAREA', message_de: `${r.tag}: Fläche zu klein` };
+    if (area < rp.minA)
+      return {
+        ruleId: 'B2-MINAREA',
+        message_de: `${r.tag}: Fläche zu klein`,
+      };
     // slivers (e.g. a 50-mm Diele strip beside a core notch): no floor, no door backing
     const thin = ps.filter((q) => Math.min(q.x1 - q.x0, q.y1 - q.y0) < SLIVER).length;
     if (thin) {
@@ -1547,7 +1554,7 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
   // Fixer 2 (Phase C): design rules as flags (engine/design.ts: Diele vs Wohnen, room hierarchy, wet rooms on the day
   // facade, HWR size/proportion) – dropped below whenever the slot has a layout without them
   addDesignFlags(terms, designFlags(it.rooms.map((r) => ({
-    tag: r.tag, type: r.type, area: areaOf.get(r.tag) ?? 0, dayFacade: dayOf.get(r.tag) ?? 0, aspect: bboxAspect(pieces.get(r.tag) ?? []),
+    tag: r.tag, type: r.type, area: areaOf.get(r.tag) ?? 0, dayFacade: dayOf.get(r.tag) ?? 0, aspect: bboxAspect(pieces.get(r.tag) ?? []), rects: pieces.get(r.tag) ?? [],
   })), params, zimmer));
   // Fixer round 1 (Phase C, A-10 / rules.json orientation): a unit with a facade outside the north sector does not put
   // its living room (and with it the Freisitz) only to the north while a bedroom or the Bad takes the sunny side
@@ -1609,7 +1616,10 @@ function evaluate(placed: readonly Placed[], it: Inst, wf: WF, params: UnitParam
   const hwr = it.rooms.find((r) => r.tag === HWR_TAG);
   if (hwr && wf.shafts.length) {
     let dist = Number.POSITIVE_INFINITY;
-    for (const q of pieces.get(hwr.tag) ?? []) for (const sh of wf.shafts) dist = Math.min(dist, rectDist(q, sh));
+    // Nutzer 18.12.2026 (Neustadt Abschnitt 2: „Aber die Nachbarwohnung hat doch genau an der Stelle ein Bad mit Schacht“): the
+    // shaft of the neighbour behind the party wall serves the HWR too
+    for (const q of pieces.get(hwr.tag) ?? [])
+      for (const sh of [...wf.shafts, ...wf.nearShafts]) dist = Math.min(dist, rectDist(q, sh));
     if (dist > params.hwrShaftMax) {
       if (wetHard) return { ruleId: 'EV-HWR', message_de: `HWR: Schachtabstand ${fmtM(dist)} > ${fmtM(params.hwrShaftMax)}` };
       add('hwrShaft', 0.5);
@@ -1879,7 +1889,13 @@ function sizeEl(tag: string, type: RoomType, h: number, params: UnitParams, zimm
 /** Band element of a layout; `sub` = part of the column [x] × sub.y given to another room (wet-room stack, AP-5);
  *  with `sub.x` (RFC 017 Loggiaband) only [sub.x] × sub.y, the rest of the column stays with the element. */
 interface LayEl { tag: string; x: [number, number]; sub?: { tag: string; y: [number, number]; x?: [number, number] }; stack?: { tag: string; y: [number, number] }[] }
-interface Layout { placed: Placed[]; key: string; bands: { y: [number, number]; els: LayEl[] }[] }
+interface Layout {
+  placed: Placed[];
+  key: string;
+  bands: { y: [number, number]; els: LayEl[] }[];
+  /** Raumparameter nur für diesen Grundriss (flache Staffelwohnung, Nutzer 18.12.2026) */
+  rp?: Map<string, RoomP>;
+}
 
 /** k-element subsets of xs in list order (lexicographic by index) */
 function* combinations<T>(xs: readonly T[], k: number, from = 0): Generator<T[]> {
@@ -1929,6 +1945,106 @@ function planSet(svc: readonly string[], raw: Record<string, string>): PlanSet {
   return { raw, F1: at('F1'), B0: at('B0'), B1: at('B1'), CL: at('CL'), CR: at('CR'), FS: at('FS'), BS: at('BS') };
 }
 
+/** HWR ans Flurende (Nutzer 18.12.2026): a layout with a HWR stacked into a night-room column, moved to the end of the
+ *  Diele at the same slot end – the night room gets its whole column back ('|hf'), or keeps its width and moves into the
+ *  column while the room beside it grows by the freed width ('|hs'). */
+function hwrToCorridorEnd(l: Layout, typeOf: ReadonlyMap<string, RoomType>): Layout[] {
+  const night = (t: string) => typeOf.get(t) === 'SCHLAFEN' || typeOf.get(t) === 'ZIMMER';
+  const xMin = Math.min(...l.bands.flatMap((b) => b.els.map((e) => e.x[0])));
+  const xMax = Math.max(...l.bands.flatMap((b) => b.els.map((e) => e.x[1])));
+  const plain = (q: LayEl | undefined): q is LayEl => !!q && !q.sub && !q.stack;
+  const out: Layout[] = [];
+  for (const [bi, b] of l.bands.entries()) {
+    for (const [ei, e] of b.els.entries()) {
+      if (e.tag !== HWR_TAG || !e.sub || e.sub.x || !night(e.sub.tag)) continue;
+      const right = e.x[1] >= xMax;
+      if (!right && e.x[0] > xMin) continue;
+      const host = e.sub.tag;
+      const hi = right ? ei - 1 : ei + 1;
+      const h = b.els[hi];
+      if (!plain(h) || h.tag !== host) continue;
+      const db = l.bands.find(
+        (o, oi) =>
+          oi !== bi &&
+          o.els.some(
+            (d) =>
+              d.tag === 'd' &&
+              plain(d) &&
+              (right ? d.x[1] >= e.x[1] && d.x[0] < e.x[0] - 1500 : d.x[0] <= e.x[0] && d.x[1] > e.x[1] + 1500),
+          ),
+      );
+      if (!db) continue;
+      const d = db.els.find((q) => q.tag === 'd' && plain(q) && (right ? q.x[1] >= e.x[1] : q.x[0] <= e.x[0])) as LayEl;
+      const cut = right ? e.x[0] : e.x[1];
+      const w = e.x[1] - e.x[0];
+      const cell = (x0: number, x1: number): Rect => ({ x0, y0: b.y[0], x1, y1: b.y[1] });
+      const inBand = (r: Rect) => r.y0 >= b.y[0] && r.y1 <= b.y[1];
+      const dRect = l.placed.find(
+        (p) => p.tag === 'd' && p.rect.y0 >= db.y[0] && p.rect.y1 <= db.y[1] && p.rect.x0 < cut && p.rect.x1 > cut,
+      );
+      const hRect = l.placed.find(
+        (p) => p.tag === host && inBand(p.rect) && p.rect.x0 === h.x[0] && p.rect.x1 === h.x[1],
+      );
+      if (!dRect || !hRect) continue;
+      const inCol = (r: Rect) => r.x0 >= e.x[0] && r.x1 <= e.x[1] && inBand(r);
+      const dEls: LayEl[] = db.els.flatMap((q): LayEl[] =>
+        q !== d
+          ? [q]
+          : right
+            ? [
+                { tag: 'd', x: [d.x[0], cut] },
+                { tag: HWR_TAG, x: [cut, d.x[1]] },
+              ]
+            : [
+                { tag: HWR_TAG, x: [d.x[0], cut] },
+                { tag: 'd', x: [cut, d.x[1]] },
+              ],
+      );
+      const dPl: Placed[] = [
+        { tag: 'd', rect: right ? { ...dRect.rect, x1: cut } : { ...dRect.rect, x0: cut } },
+        { tag: HWR_TAG, rect: right ? { ...dRect.rect, x0: cut } : { ...dRect.rect, x1: cut } },
+      ];
+      const rest = l.placed.filter(
+        (p) => p !== dRect && p !== hRect && !((p.tag === HWR_TAG || p.tag === host) && inCol(p.rect)),
+      );
+      const span: [number, number] = right ? [h.x[0], e.x[1]] : [e.x[0], h.x[1]];
+      const withD = (els: LayEl[]) =>
+        l.bands.map((o, oi) => (oi === bi ? { ...o, els } : o === db ? { ...o, els: dEls } : o));
+      // (a) the whole column to the night room
+      out.push({
+        key: `${l.key}|hf`,
+        placed: [...rest, { tag: host, rect: cell(span[0], span[1]) }, ...dPl],
+        bands: withD(b.els.flatMap((q, qi): LayEl[] => (qi === ei ? [] : qi === hi ? [{ tag: host, x: span }] : [q]))),
+      });
+      // (b) the night room keeps its width, the room on its other side takes the freed width
+      const ni = right ? hi - 1 : hi + 1;
+      const n = b.els[ni];
+      const nRect = plain(n)
+        ? l.placed.find((p) => p.tag === n.tag && inBand(p.rect) && p.rect.x0 === n.x[0] && p.rect.x1 === n.x[1])
+        : undefined;
+      if (plain(n) && n.tag && !night(n.tag) && nRect) {
+        const nx: [number, number] = right ? [n.x[0], n.x[1] + w] : [n.x[0] - w, n.x[1]];
+        const hx: [number, number] = right ? [h.x[0] + w, e.x[1]] : [e.x[0], h.x[1] - w];
+        out.push({
+          key: `${l.key}|hs`,
+          placed: [
+            ...rest.filter((p) => p !== nRect),
+            { tag: n.tag, rect: cell(nx[0], nx[1]) },
+            { tag: host, rect: cell(hx[0], hx[1]) },
+            ...dPl,
+          ],
+          bands: withD(
+            b.els.flatMap((q, qi): LayEl[] =>
+              qi === ei ? [] : qi === hi ? [{ tag: host, x: hx }] : qi === ni ? [{ ...n, x: nx }] : [q],
+            ),
+          ),
+        });
+      }
+    }
+  }
+  return out;
+}
+
 /** Main search; returns candidate layouts (work frame + evaluation), best first. */
 /** Service room placements (tag → 'CL' | 'CR' | 'B0' | 'B1' | 'F1'), most promising first. */
 function servicePlans(svc: readonly string[], hasBack: boolean, level: number, split = false): Record<string, string>[] {
@@ -1943,6 +2059,20 @@ function servicePlans(svc: readonly string[], hasBack: boolean, level: number, s
   }
   add((t) => (wet(t) ? 'FS' : 'CL'));
   add((t) => (wet(t) ? 'FS' : 'CR'));
+  // Bad am Schacht, HWR am Flurende (Nutzer 18.12.2026, Neustadt Abschnitt 2: „HWR am rechten Flurende statt im Schlafen“)
+  if (svc.includes(HWR_TAG) && svc.some((t) => t !== HWR_TAG && wet(t))) {
+    for (const band of hasBack ? ['BS', 'FS'] : ['FS']) {
+      add((t) => (t === HWR_TAG ? 'CR' : wet(t) ? band : 'CL'));
+      add((t) => (t === HWR_TAG ? 'CL' : wet(t) ? band : 'CR'));
+    }
+    // … the corridor in the back band (no corridor band): the HWR at the far end of the back band
+    if (hasBack) {
+      add((t) => (t === HWR_TAG ? 'B1' : wet(t) ? 'BS' : 'CL'));
+      add((t) => (t === HWR_TAG ? 'B0' : wet(t) ? 'BS' : 'CR'));
+      add((t) => (t === HWR_TAG ? 'B1' : wet(t) ? 'B0' : 'CL'));
+      add((t) => (t === HWR_TAG ? 'B0' : wet(t) ? 'B1' : 'CR'));
+    }
+  }
   add(() => 'CL');
   add(() => 'CR');
   if (svc.length > 1) {
@@ -2399,6 +2529,105 @@ function schenkelLayouts(wf: WF, it: Inst, params: UnitParams): Layout[] {
   return out;
 }
 
+/**
+ * Flache Staffelwohnung (Nutzer 18.12.2026, Abschnitt 2: „Passe jetzt die schmale Wohnung an und mach sie kürzer (gleiche Teilung
+ * wie im RG)“): das Staffelgeschoss behält die Wohnungsgrenzen des Regelgeschosses, die Wohnung wird um den Rücksprung flacher
+ * (≈ 5 m). Für Vorderband (Wohnküche, Schlafen) und Rückband mit Bad ist sie zu flach: das Bad steht als Spalte über dem Bad
+ * darunter (Schacht am Rand der Rückseite) und greift in das Vorderband, die Diele läuft als Streifen an der Rückseite vom
+ * Eingang am Kern bis zum Bad, davor Wohnküche (um die Badecke) und Schlafen an der Fassade.
+ */
+const FLT_BATH_W = [2000, 2250, 2500, 2750, 3000, 3250] as const;
+const FLT_BATH_D = [1625, 1750, 1875, 2000, 2250, 2500] as const;
+const FLT_CORR_D = [1625, 1750, 1875] as const;
+const FLT_NIGHT_W = [3375, 3625, 3875, 4125, 4375, 4625, 4875, 5125] as const;
+const FLT_AB_W = [1375, 1625, 1875, 2125, 2375, 2625] as const;
+/** Schlafen ab 12 m² – nur in der flachen Staffelwohnung (Nutzer 18.12.2026); die Diele behält ihre Mindestbreite */
+const FLT_NIGHT_MIN_A = 12e6;
+
+function flatLayouts(wf: WF, it: Inst, params: UnitParams): Layout[] {
+  const { W, D } = wf;
+  if (D > 5600 || wf.entry.side !== 'N' || wf.voids.length) return [];
+  const dTag = it.rooms.find((r) => r.type === 'DIELE')?.tag;
+  if (!dTag || it.hasFl || it.night.length !== 1 || it.dayChain.length !== 1) return [];
+  const living = it.dayChain[0] as string;
+  if (!it.rooms.find((r) => r.tag === living)?.living) return [];
+  const typeOf = (t: string) => it.rooms.find((r) => r.tag === t)?.type;
+  const bTag = it.service.find((t) => typeOf(t) === 'BAD');
+  const abTag = it.service.find((t) => typeOf(t) === 'ABSTELL');
+  if (!bTag || it.service.some((t) => t !== bTag && t !== abTag)) return [];
+  // Schacht von unten an der Rückseite links (die Spiegelung deckt rechts ab)
+  const sh = wf.shafts.find((s) => s.x0 <= 650 && s.y1 >= D - 50);
+  if (!sh) return [];
+  const nTag = it.night[0] as string;
+  // Nutzer 18.12.2026 (auf die Frage, wie die flache Wohnung Platz bekommt: „Ja so umsetzen“ – Schlafen ab 12 m², Diele ab
+  // 1,20 m lichter Breite, nur in dieser Wohnung). Die Diele bleibt bei ihrer Mindestbreite: mit 12 m² Schlafen reicht die
+  // Fläche, und die Planprüfung kennt keine Ausnahme je Wohnung
+  const rp = new Map(it.rp);
+  const nRp = it.rp.get(nTag) ?? params.room('SCHLAFEN', 2);
+  rp.set(nTag, { ...nRp, minA: Math.min(nRp.minA, FLT_NIGHT_MIN_A) });
+  const sx = (v: number) => snapTo(v, wf.px);
+  const sy = (v: number) => snapTo(v, wf.py);
+  const out: Layout[] = [];
+  const seen = new Set<string>();
+  for (const bw0 of FLT_BATH_W)
+    for (const bd of FLT_BATH_D)
+      for (const cd of FLT_CORR_D)
+        for (const nw of FLT_NIGHT_W)
+          for (const aw of abTag ? FLT_AB_W : [0]) {
+            const bw = sx(bw0);
+            const yB = sy(D - bd);
+            const yC = sy(D - cd);
+            const xs = sx(W - nw);
+            const xe = abTag ? sx(W - aw) : W;
+            if (bw < sh.x1 || yB > sh.y0 || yB > yC || yC < 3250 || yB < 3000 || xs - bw < 1000 || xe - bw < 1500)
+              continue;
+            // Bad nur im Rückband (yB = yC) oder als Spalte, die in die Wohnküche greift
+            const placed: Placed[] =
+              yB === yC
+                ? [{ tag: living, rect: { x0: 0, y0: 0, x1: xs, y1: yC } }]
+                : [
+                    { tag: living, rect: { x0: 0, y0: 0, x1: bw, y1: yB } },
+                    { tag: living, rect: { x0: bw, y0: 0, x1: xs, y1: yC } },
+                  ];
+            placed.push(
+              { tag: nTag, rect: { x0: xs, y0: 0, x1: W, y1: yC } },
+              { tag: bTag, rect: { x0: 0, y0: yB, x1: bw, y1: D } },
+              { tag: dTag, rect: { x0: bw, y0: yC, x1: xe, y1: D } },
+            );
+            if (abTag) placed.push({ tag: abTag, rect: { x0: xe, y0: yC, x1: W, y1: D } });
+            if (!eckEntryOk(placed, wf, dTag, params.doorEnt)) continue;
+            const key = `${wf.d4}|FLT|${placed.map((p) => `${p.tag}@${p.rect.x0},${p.rect.y0},${p.rect.x1},${p.rect.y1}`).join('/')}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            const back: LayEl[] = [
+              { tag: bTag, x: [0, bw] },
+              { tag: dTag, x: [bw, xe] },
+            ];
+            if (abTag) back.push({ tag: abTag, x: [xe, W] });
+            const bands: Layout['bands'] = [
+              {
+                y: [0, yB],
+                els: [
+                  { tag: living, x: [0, xs] },
+                  { tag: nTag, x: [xs, W] },
+                ],
+              },
+            ];
+            if (yB < yC)
+              bands.push({
+                y: [yB, yC],
+                els: [
+                  { tag: bTag, x: [0, bw] },
+                  { tag: living, x: [bw, xs] },
+                  { tag: nTag, x: [xs, W] },
+                ],
+              });
+            bands.push({ y: [yC, D], els: back });
+            out.push({ placed, key, bands, rp });
+          }
+  return out;
+}
+
 function search(ctx: SlotContext, it: Inst, params: UnitParams, budget: GenBudget, fails: Map<string, number>, level: number, state: { evals: number; builds: number; cap: number; share?: number; deferred?: Deferred[] }, tier: Tier = 2, round: 0 | 1 | 2 = 2, hint?: ZoneSearchHint, lo?: LoggiaSituation, loggiaOnly = false): { wf: WF; lay: Layout; ev: Eval }[] {
   const zimmer = ctx.rooms;
   // RFC 017 § 11 Loggiaband: a pass of its own (`loggiaOnly`, zoneDeriveOver) builds only layouts with the loggia band
@@ -2484,17 +2713,22 @@ function search(ctx: SlotContext, it: Inst, params: UnitParams, budget: GenBudge
     }
     // Kerbe an der Rückfassade (durchgesteckte Wohnung als L um einen Längskern): eigene Struktur vor den Bandstrukturen
     if (!loggia) {
-      for (const l of [...kerbLayouts(wf, it, params), ...schenkelLayouts(wf, it, params)]) {
+      for (const l of [
+        ...kerbLayouts(wf, it, params),
+        ...schenkelLayouts(wf, it, params),
+        ...(ctx.staffel ? flatLayouts(wf, it, params) : []),
+      ]) {
         state.builds++;
         state.evals++;
-        const ev = evaluate(l.placed, it, wf, params, zimmer, tier);
+        const iu = l.rp ? { ...it, rp: l.rp } : it;
+        const ev = evaluate(l.placed, iu, wf, params, zimmer, tier);
         if ('ruleId' in ev) {
           const k = `${ev.ruleId}|${ev.message_de.replace(/[\d,.]+ m/g, '…')}`;
           fails.set(k, (fails.get(k) ?? 0) + 1);
           continue;
         }
         applyPriors(ev, wf, lo);
-        if (tier === 3) ev.wetTier = !('ruleId' in evaluate(l.placed, it, wf, params, zimmer, 2, true));
+        if (tier === 3) ev.wetTier = !('ruleId' in evaluate(l.placed, iu, wf, params, zimmer, 2, true));
         if (hint && !hint.accept(toDerivation(ctx, it, wf, l, ev, 0))) continue;
         found.push({ wf, lay: l, ev });
       }
@@ -2799,6 +3033,44 @@ function search(ctx: SlotContext, it: Inst, params: UnitParams, budget: GenBudge
                   ...(lay0 && wf.shafts.length && it.service.some((t) => t === 'b' || t === 'wc' || t === 'b2' || t === HWR_TAG) ? buildLayout(wf, params, zimmer, it, typeOf, info, bArgs, memo, tier, true) ?? [] : []),
                   ...layLo,
                 ];
+                // Bad und HWR tauschen (Nutzer 18.12.2026, Abschnitt 2 Mitte: „Sie sollte das Bad nicht im Schlafzimmer haben
+                // sondern an der Stelle des HWR“): without a shaft (the unit is planned again so that the shaft follows the
+                // bath, gen/pipeline 'badfrei') every allocation is also tried with the Bad on the HWR place and the HWR on
+                // the Bad place (with a shaft: only where the HWR sits at it and the Bad does not); the design flag badKerbe then decides between them
+                if (it.service.includes('b') && it.service.includes(HWR_TAG)) {
+                  const swapT = (t: string): string => (t === 'b' ? HWR_TAG : t === HWR_TAG ? 'b' : t);
+                  const atShaft = (tag: string, l0: Layout) =>
+                    l0.placed.some(
+                      (q) => q.tag === tag && wf.shafts.some((sh) => rectDist(q.rect, sh) <= SHAFT_TOUCH),
+                    );
+                  // with a shaft only where the HWR touches it and the Bad does not (the shaft placed into the free bath)
+                  for (const l0 of [...lay].filter(
+                    (x) => !wf.shafts.length || (atShaft(HWR_TAG, x) && !atShaft('b', x)),
+                  )) {
+                    lay.push({
+                      ...l0,
+                      key: `${l0.key}|bh`,
+                      placed: l0.placed.map((q) => ({ ...q, tag: swapT(q.tag) })),
+                      bands: l0.bands.map((b) => ({
+                        ...b,
+                        els: b.els.map((e) => ({
+                          ...e,
+                          tag: swapT(e.tag),
+                          ...(e.sub ? { sub: { ...e.sub, tag: swapT(e.sub.tag) } } : {}),
+                          ...(e.stack ? { stack: e.stack.map((x) => ({ ...x, tag: swapT(x.tag) })) } : {}),
+                        })),
+                      })),
+                    });
+                  }
+                }
+                // HWR ans Flurende (Nutzer 18.12.2026, Neustadt Abschnitt 2: „HWR am rechten Flurende statt im Schlafen“): a HWR
+                // stacked into the column of a night room gives the column back to the room and takes the end of the Diele
+                // (corridor or back band) at the same slot end instead
+                if (it.service.includes(HWR_TAG)) {
+                  for (const l0 of [...lay]) {
+                    lay.push(...hwrToCorridorEnd(l0, typeOf));
+                  }
+                }
                 for (const l of lay) {
                   if (skewStrictOn && wf.skew && strictChainOf(l.placed, typeOf, wf)) {
                     skip('SKIP|Kette am Gelenk');
@@ -3477,6 +3749,10 @@ function toDerivation(ctx: SlotContext, it: Inst, wf: WF, lay: Layout, ev: Eval,
     const ps = (ev.pieces.get(r.tag) ?? []).map((q) => applyD4Rect(wf.inv, q)).sort((a, b) => a.x0 - b.x0 || a.y0 - b.y0);
     const rr: RoomRect = { tag: r.tag, type: r.type, rects: ps };
     if (r.tag.includes('+')) rr.mergedTags = r.tag.split('+');
+    // flache Staffelwohnung (Nutzer 18.12.2026): die gesenkte Mindestfläche geht mit in die Planprüfung (B2-MINAREA)
+    const own = lay.rp?.get(r.tag);
+    const base = it.rp.get(r.tag);
+    if (own && own.minA < (base?.minA ?? Number.POSITIVE_INFINITY)) rr.minAreaM2 = own.minA / 1e6;
     rooms.push(rr);
   }
   // RFC 017 Loggiaband: the loggia leaf of the layout (gen/detail builds the loggia from the FREISITZ room rect)
@@ -3972,6 +4248,13 @@ function zoneDeriveOver(ctx: SlotContext, cert: LibraryCertification, P: Profile
   // 19 band layouts, none left); the floor ranking weighs its flaws (costs, Bad am Schacht in finalCmp, deviations)
   const prune = (xs: readonly (typeof all)[number][]): (typeof all)[number][] => {
     let out = [...xs];
+    // Nutzer 17.12.2026 (Neustadt: „Sie sollte das Bad nicht im Schlafzimmer haben sondern an der Stelle des HWR“): ein Bad aus der
+    // Ecke eines Schlafraums fällt vor allen Kappen weg, sobald der Slot einen Grundriss ohne hat (engine/design.ts badKerbe)
+    const noKerbe = out.filter((c) => c.ev.terms[`${FX2}badKerbe`] === undefined);
+    if (noKerbe.length && noKerbe.length < out.length) out = noKerbe;
+    // … ebenso ein HWR aus der Ecke eines Schlafraums: er gehört ans Flurende (Nutzer 18.12.2026, Neustadt Abschnitt 2)
+    const noHwrK = out.filter((c) => c.ev.terms[`${FX2}hwrKerbe`] === undefined);
+    if (noHwrK.length && noHwrK.length < out.length) out = noHwrK;
     // Nutzer 28.11.2026 (Leipziger 1, B1U1: „Die Dielennische sollte keine Dielennische mehr sein, sondern ein
     // Hauswirtschaftsraum“): eine offene Dielennische (Abstellraum ohne Tür über den Nischengrenzen) fällt weg, wenn der
     // Slot einen Grundriss ohne sie hat – vor capOver, denn dort teilt sie sich die Stufe mit Diele-/Zimmerkappen und

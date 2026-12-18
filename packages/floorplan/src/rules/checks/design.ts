@@ -20,7 +20,8 @@ const minArea: CheckFn = (ri, P) => {
   for (const u of sortedUnits(ri)) for (const room of sortedRooms(u)) {
     if (SKIP_SIZE.has(room.type)) continue;
     const spec = P.room(room.type);
-    const min = spec.effMinArea;
+    // ein Grundriss kann die Mindestfläche eines Raums senken (flache Staffelwohnung, Nutzer 18.12.2026: Schlafen ab 12 m²)
+    const min = room.minAreaM2 !== undefined ? Math.min(spec.effMinArea, room.minAreaM2) : spec.effMinArea;
     if (!(min > 0)) continue;
     const tol = P.mode === 'standard' && spec.toleranceArea !== undefined ? spec.toleranceArea : min;
     const a = room.areaNet;
