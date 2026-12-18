@@ -143,7 +143,7 @@
         {#if p.scope === 'general'}<Badge tone={p.status === 'active' ? 'green' : 'grey'}>{p.status === 'active' ? 'aktiv' : 'aus'}</Badge>{/if}
       </div>
       <p class="meta"><code>{p.id}</code> · {p.originOffice ?? p.officeKey ?? 'PLOTRA'} · {date(p.createdAt)}</p>
-      {#if p.similar?.count}<p class="meta similar">Ähnlich: {p.similar.count} weitere{p.similar.count === 1 ? 'r' : ''} Vorschlag{p.similar.count === 1 ? '' : 'e'} · {p.similar.offices} Büros mit diesem Muster</p>{/if}
+      {#if p.similar?.count}<p class="meta similar">Ähnlich: {p.similar.count} weitere{p.similar.count === 1 ? 'r' : ''} Vorschlag{p.similar.count === 1 ? '' : 'e'} · {p.similar.offices === 1 ? '1 Büro' : `${p.similar.offices} Büros`} mit diesem Muster</p>{/if}
       {#if usageText(p.usage, t)}<p class="meta">{usageText(p.usage, t)}</p>{/if}
       {#if p.rework?.length}
         <p class="meta warn">Wiederkehrende Nacharbeit: {p.rework.map((r) => r.text_de).join(' · ')}</p>
