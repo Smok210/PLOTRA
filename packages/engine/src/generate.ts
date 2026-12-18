@@ -2027,13 +2027,6 @@ function generateZoneDepths(
   trees: SolitaireTree[],
   site: SiteContext,
 ): ZoneResult {
-  // Wohnen tiefer als 14 m (Nutzer 18.12.2026: „Tiefe Wohnung an den Seiten ändern und Flurflächen reduzieren“; Vorgabe 16,5 m aus dem
-  // Volumenvorschlag teilte den Spänner in 9,8 + 6,7 m, zwei von vier Abschnitten ohne Grundriss; Regel A-14 des Grundrissgenerators):
-  // die eingestellte Tiefe gilt, ein Hinweis nennt die Spännertiefe (Neustadt Wohnen: 16,5 m 8.323 m², 13,5 m 9.508 m²)
-  if (!officeSpec(inputs.use) && !lodgingSpec(inputs.use) && isResidentialUse(inputs.use || 'apartments') && !inputs.solitaireBuildings && !activeMix(inputs) && inputs.slabDepth > RES_DEPTH_MAX) {
-    const r = generateZoneSited(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees, site);
-    return { ...r, messages: [...r.messages, { message: 'Residential depth over 14 m: units get deep rooms and long halls, some sections find no floor plan. 12–14 m suits apartments.' }] };
-  }
   if (!officeSpec(inputs.use) || inputs.solitaireBuildings) return generateZoneSited(polyLocal, inputs, global, frame, rng, existing, alignPolys, heightRefs, variation, gradRng, trees, site);
   // Büro: dieselbe Zone in mehreren Bürotiefen planen; gewählt wird nach Abstandsflächen, dann Flächenziel (BGF) – gleichwertige
   // Tiefen (≤ 3 % schlechter) wechseln beim Durchklicken der Varianten
@@ -4503,9 +4496,44 @@ function generateToGfa(req: GenerateOnParcelRequest, target: number, measure: 'g
   return best?.r ?? generateOnParcelOne({ ...req, inputs: base });
 }
 
-function generateOnParcelOne(req: GenerateOnParcelRequest): ComputeResult {
+function generateOnParcelOne(req0: GenerateOnParcelRequest): ComputeResult {
+  // feste Regel (Nutzer 18.12.2026: „16,5 m Tiefe Wohnzeilen sollten eigentlich immer mit innenliegendem Treppenkern oder Mittelflur
+  // organisiert sein, da sonst keine guten Grundrisse bei rauskommen“; Dok. 133): Wohnen tiefer als 14 m nie als Spänner mit Kern an
+  // der Fassade – gerade Zeilen bekommen den Mittelflur, Winkel/Höfe und Zeilen ohne passende Mittelflurlänge die Spännertiefe 13,5 m
+  const inp = req0.inputs;
+  const deep = !!inp && deepResidentialInputs(inp);
+  const cap = (d: number | undefined) => (d !== undefined && d > RES_DEPTH_MAX ? RES_DEPTH : d);
+  const req = deep && inp
+    ? { ...req0, inputs: { ...inp, mittelgang: inp.mittelgang === false ? false : (inp.slabDepth ?? 0) > RES_DEPTH_MAX ? true : inp.mittelgang, lDepth: cap(inp.lDepth)!, uDepth: cap(inp.uDepth)!, oDepth: cap(inp.oDepth)! } }
+    : req0;
   const r = generateOnParcelOuter(req);
-  return req.inputs?.mittelgang === true ? withMittelgang(r) : r;
+  const r2 = req.inputs?.mittelgang === true ? withMittelgang(r) : r;
+  if (!deep) return r2;
+  const r3 = narrowDeepResidential(r2);
+  return { ...r3, messages: [...r3.messages, { message: 'Residential deeper than 14 m: straight rows get a central corridor, corners and short rows are planned 13.5 m deep (no stair core at the facade).' }] };
+}
+
+/** Wohnen (ohne Beherbergung, Büro und Nutzungsmix) mit einer Typologietiefe über 14 m – die feste Regel aus generateOnParcelOne gilt */
+function deepResidentialInputs(inp: Partial<GenerateOnParcelInputs>): boolean {
+  if (officeSpec(inp.use) || lodgingSpec(inp.use) || !(isResidentialUse(inp.use || 'apartments') || inp.use === 'commercial') || activeMix(inp as GenerateOnParcelInputs) || inp.laubengang === true) return false;
+  return [inp.slabDepth, inp.lDepth, inp.uDepth, inp.oDepth].some((d) => d !== undefined && d > RES_DEPTH_MAX + 1e-6);
+}
+
+/** Wohngebäude, die nach dem Mittelflur noch tiefer als 14 m sind (kein Mittelgang-Abschnitt), auf die Spännertiefe setzen */
+function narrowDeepResidential(r: ComputeResult): ComputeResult {
+  type Det = { blocks?: { typologyId: string; floorFunctionIds: string[] }[] };
+  const objs = r.plotraObjects.map((o) => {
+    const b = o as Building;
+    const fp = b.type === 'building' ? (b.footprint as PolylineFootprint | undefined) : undefined;
+    if (!fp || fp.type !== 'polyline' || !(fp.width > RES_DEPTH_MAX + 1e-6) || b.detailing.type !== 'detailed') return o;
+    const bl = (b.detailing as Det).blocks ?? [];
+    // Punkthaus (ein Abschnitt, frei stehend, höchstens 1,8 × so lang wie tief): Windmühle um den innenliegenden Kern – erfüllt die Regel
+    if (bl.length === 1 && fp.points.length === 2 && isPointBlock(1, dist(fp.points[0] as V, fp.points[1] as V), fp.width, true, true)) return o;
+    if (!bl.length || bl.some((x) => isMittelgangId(x.typologyId)) || !bl.some((x) => x.floorFunctionIds.some((f) => isResidentialUse(f) && !lodgingSpec(f) && !officeSpec(f)))) return o;
+    const re = regenerateBuilding({ building: { ...b, footprint: { ...fp, width: RES_DEPTH, mittelgang: undefined } }, blockPlanGenerationParamsList: [], options: { changedParameter: 'width', keepLength: true } } as RegenerateBuildingRequest);
+    return re.success && re.plotraObjects[0] ? re.plotraObjects[0] : o;
+  });
+  return { ...r, plotraObjects: objs };
 }
 
 /** Mittelflur (Nutzer 27.11.2026): gerade Riegel des Ergebnisses mit passender Tiefe bekommen den Mittelgang, wie je Gebäude gewählt */
@@ -4518,7 +4546,7 @@ function withMittelgang(r: ComputeResult): ComputeResult {
     // nächste passende Länge gekürzt, kürzere bleiben Spänner
     const [a, c] = fp.points as [V, V];
     const L = dist(a, c);
-    const band = L >= MG_LONG[0] ? { len: Math.min(L, MG_LONG[1]), width: Math.min(fp.width, MG_LONG_MAX_DEPTH) } : L >= MG_SHORT[0] ? { len: Math.min(L, MG_SHORT[1]), width: fp.width } : null;
+    const band = L >= MG_LONG[0] ? { len: Math.min(L, MG_LONG[1]), width: Math.min(fp.width, MG_LONG_MAX_DEPTH) } : L >= MG_SHORT[0] ? { len: Math.min(L, MG_ONE_MAX_L), width: fp.width } : null;
     if (!band || band.width < MG_W[0]) return o;
     const m = { x: (a.x + c.x) / 2, y: (a.y + c.y) / 2 }, ux = (c.x - a.x) / L, uy = (c.y - a.y) / L, h = band.len / 2;
     const points = [{ ...a, x: m.x - ux * h, y: m.y - uy * h }, { ...c, x: m.x + ux * h, y: m.y + uy * h }];
@@ -4917,6 +4945,8 @@ export const MG_HH_A_MAX = 27;
 export const MG_TWO_MAX_W = 16;
 /** ein einzelner Mittelgang-Abschnitt erst ab dieser Länge (23 m: Nordwohnung 8,65 × 6,0 m ohne Grundriss) */
 export const MG_ONE_MIN_L = 24;
+/** längster Mittelgang-Abschnitt mit einem Kern (Nutzer 18.12.2026: tiefe Wohnzeilen immer mit Mittelflur; gemessen 18.12.2026 bei 16,5 m: 28–42 m planen alle, 44 und 46 m nicht) */
+export const MG_ONE_MAX_L = 42;
 
 /** Gerade Linie in gleich lange Mittelgang-Abschnitte teilen; null, wenn kein Abschnitt in MG_BLOCK passt */
 function segmentMittelgang(pts: V[], width: number, cfg: GlobalInputs['blockPlanConfig'], gables: { start: boolean; end: boolean }, hochhaus = false, wegC = false): SegBlock[] | null {
@@ -4966,7 +4996,9 @@ function segmentMittelgangBy(pts: V[], width: number, cfg: GlobalInputs['blockPl
     if (cnt === undefined || Math.abs(L / c - B.preferred) < Math.abs(L / cnt - B.preferred)) cnt = c;
   // höchstens zwei Abschnitte: jeder hat dann einen Giebel; Mittelstücke ohne Giebel trägt der Giebelspänner des Generators nicht
   // verlässlich (Messreihe 20.11.2026) – längere Gebäude teilen wie ohne Mittelgang (resegment)
-  if (!cnt || cnt > 2 || (cnt === 2 && width > MG_TWO_MAX_W + 1e-6 && !hochhaus) || (cnt === 1 && L < (hochhaus ? B.min : MG_ONE_MIN_L) - 1e-6)) return null;
+  // ein langer Abschnitt mit einem Kern (Rettungsweg vom Flurende zum Treppenraum ≤ 35 m), wo zwei Abschnitte nicht gehen
+  if (!hochhaus && L > B.max + 1e-6 && L <= MG_ONE_MAX_L + 1e-6 && (!cnt || cnt > 2 || (cnt === 2 && width > MG_TWO_MAX_W + 1e-6))) cnt = 1;
+  else if (!cnt || cnt > 2 || (cnt === 2 && width > MG_TWO_MAX_W + 1e-6 && !hochhaus) || (cnt === 1 && L < (hochhaus ? B.min : MG_ONE_MIN_L) - 1e-6)) return null;
   const out: SegBlock[] = [];
   for (let i = 0; i < cnt; i++) {
     const p0 = add(a, mul(sub(b, a), i / cnt));

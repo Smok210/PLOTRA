@@ -1,3 +1,4 @@
+import { IK_1ZI_SPALTE_A } from './innenkern';
 import type { ProjectOptions, UnitPattern } from '@/model';
 import { hashHex } from '@/core';
 import { bundledDataPatterns, type DataPatternSet } from './data';
@@ -41,6 +42,8 @@ export const HAND_LIBRARY_VERSION = 'lib-2026-11-16.2';
 /** Authored base patterns (kitchen as authored: 'k+e' beside Wohnen or Wohnküche 'k+e+w'). */
 const BASE: readonly UnitPattern[] = [
   LG_1ZI_A,
+  // Innenkern in der tiefen Wohnzeile (Dok. 133, 18.12.2026)
+  IK_1ZI_SPALTE_A,
   LG_2ZI_A,
   LG_3ZI_A,
   LG_2ZI_DS_A,

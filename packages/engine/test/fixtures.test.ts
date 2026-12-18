@@ -340,12 +340,16 @@ describe('H – depth', () => {
     const off = run(R8060, { slabDepth: 10, slabBuildings: true, laubengang: false });
     for (const bl of blocksOf(off)) expect(bl.typologyId).toBe('Generic_straight');
   });
-  it('H2 depth 16 → width 16 with AO/AF deep families', () => {
+  it('H2 depth 16 → Wohnen nur mit Mittelflur (16 m) oder als Spänner in 13,5 m (Nutzer 18.12.2026, kein Kern an der Fassade)', () => {
     const r = run(R8060, { slabDepth: 16, lDepth: 16, uDepth: 16, oDepth: 16, slabBuildings: true });
     commonChecks(r);
-    const allowed = /^(AF2_a|AO2_a|BO2_a|AF3_c|AO3_[abcd]|AO4_(a|c|EL2_a)|AO5_E2_b|AO5_EL5_a|AO6_EL5_a|AO8_EL5R5_a|BO4_E2_a)$/;
-    for (const b of r.buildings) expect((b.footprint as PolylineFootprint).width).toBe(16);
-    for (const bl of blocksOf(r)) expect(bl.typologyId).toMatch(allowed);
+    for (const b of r.buildings) {
+      const w = (b.footprint as PolylineFootprint).width;
+      const ids = ((b.detailing as { blocks?: { typologyId: string }[] }).blocks ?? []).map((x) => x.typologyId);
+      if (w > 14) expect(ids.every((id) => /^MG\d+_a$/.test(id) || id === 'AO4_a')).toBe(true);
+      else expect(w).toBe(13.5);
+    }
+    expect(r.buildings.some((b) => ((b.detailing as { blocks?: { typologyId: string }[] }).blocks ?? []).some((x) => /^MG/.test(x.typologyId)))).toBe(true);
   });
   it('footprint width equals the depth input for every shape', () => {
     const r = run(R8060, { oShapedBuildings: true, oDepth: 14 });

@@ -6377,6 +6377,6 @@ const dict: Record<string, string> = {
   "Use programme: separate buildings do not fit with the selected typology – the uses were split by building section (own core each).": "Nutzungsprogramm: Getrennte Gebäude passen mit der gewählten Bauform nicht – die Nutzungen wurden nach Hausabschnitten (je eigener Kern) aufgeteilt.",
   "Use mix: the buildings could not be split by section – the uses were given separate buildings.": "Nutzungsmix: Die Gebäude ließen sich nicht in Abschnitte teilen – die Nutzungen haben eigene Gebäude bekommen.",
   "Estimated from the target GFA with typical values of the use; the floor plans give the exact numbers.": "Geschätzt aus der Ziel-BGF mit typischen Werten der Nutzung; die Grundrisse liefern die genauen Zahlen.",
-  "Residential depth over 14 m: units get deep rooms and long halls, some sections find no floor plan. 12–14 m suits apartments.": "Wohnen tiefer als 14 m: Die Wohnungen bekommen tiefe Räume und lange Dielen, manche Abschnitte finden keinen Grundriss. Für Wohnungen passen 12–14 m.",
+  "Residential deeper than 14 m: straight rows get a central corridor, corners and short rows are planned 13.5 m deep (no stair core at the facade).": "Wohnen tiefer als 14 m: Gerade Zeilen bekommen einen Mittelflur, Winkel und kurze Zeilen werden 13,5 m tief geplant (kein Treppenhaus an der Fassade).",
 };
 export default dict;

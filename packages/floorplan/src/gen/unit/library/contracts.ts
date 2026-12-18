@@ -19,6 +19,13 @@ export const C1_WK: UnitPattern['contract'] = {
   intents: [entrance('d'), door('d', 'k+w'), door('d', 'b'), door('d', 'a'), door('k+w', 'f'), shaft('b'), shaft('k+w')],
 };
 
+/** 1Zi ohne Abstellraum (Kleinwohnung vor dem Innenkern, Dok. 133; Abstell im Keller): Diele, Wohn-Schlafraum mit Kochnische, Bad. */
+export const C1_WK_NOA: UnitPattern['contract'] = {
+  template: '1Zi',
+  tags: [t('d', 'DIELE'), t('k+w', 'WOHNEN'), t('b', 'BAD'), t('f', 'FREISITZ')] as Tags,
+  intents: [entrance('d'), door('d', 'k+w'), door('d', 'b'), door('k+w', 'f'), shaft('b'), shaft('k+w')],
+};
+
 /** 2Zi, Kochen+Essen offen zum Wohnen (k+e|w), Diele als Verteiler. */
 export const C2_KE_W: UnitPattern['contract'] = {
   template: '2Zi',
