@@ -858,6 +858,9 @@ function migrate(db: DB) {
   if (!up.has('released_id')) db.exec('ALTER TABLE unit_patterns ADD COLUMN released_id TEXT');
   if (!up.has('source')) db.exec("ALTER TABLE unit_patterns ADD COLUMN source TEXT NOT NULL DEFAULT '{}'");
   if (!up.has('origin_office')) db.exec('ALTER TABLE unit_patterns ADD COLUMN origin_office TEXT');
+  // Dok. 121 §18 / Dok. 131 §18.3: Nutzung und Art (Wohnungsmuster | Zimmer-/Büromodul); bestehende Muster = Wohnen, Wohnung
+  if (!up.has('use_id')) db.exec("ALTER TABLE unit_patterns ADD COLUMN use_id TEXT NOT NULL DEFAULT 'apartments'");
+  if (!up.has('kind')) db.exec("ALTER TABLE unit_patterns ADD COLUMN kind TEXT NOT NULL DEFAULT 'unit'");
   db.exec(`CREATE INDEX IF NOT EXISTS unit_patterns_review ON unit_patterns (review);
     CREATE TABLE IF NOT EXISTS unit_pattern_opt_out (
       office_key TEXT NOT NULL,

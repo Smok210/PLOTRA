@@ -6104,5 +6104,11 @@ const dict: Record<string, string> = {
   "most used first": "meistgenutzte zuerst",
   "Recurring rework": "Wiederkehrende Nacharbeit",
   "Save one of these edited apartments as a pattern – PLOTRA then uses the revised version.": "Speichern Sie eine so bearbeitete Wohnung als Muster – PLOTRA nutzt dann die überarbeitete Fassung.",
+  "Use": "Nutzung",
+  "All uses": "Alle Nutzungen",
+  "Housing": "Wohnen",
+  "Hotel": "Hotel",
+  "Student housing": "Wohnheim",
+  "Office": "Büro",
 };
 export default dict;
