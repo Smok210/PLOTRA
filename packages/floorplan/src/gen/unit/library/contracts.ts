@@ -113,6 +113,16 @@ export const C3_WK_WOHNFLUR: UnitPattern['contract'] = {
 };
 
 /**
+ * Dreispänner-L-Endwohnung (Nutzer 18.12.2026, lEndeWk.ts): Diele nur zur Wohnküche, ein kurzer Flur von der Wohnküche zu
+ * Zimmer und Schlafen am Giebel, das Bad an der Diele (Vorlagenvariante 'wohnflur'), ohne Abstellraum.
+ */
+export const C3_WK_GIEBELFLUR: UnitPattern['contract'] = {
+  template: '3Zi',
+  tags: [t('d', 'DIELE'), t('fl', 'FLUR'), t('k+e+w', 'WOHNKUECHE'), t('s', 'SCHLAFEN'), t('z1', 'ZIMMER'), t('b', 'BAD'), t('f', 'FREISITZ')] as Tags,
+  intents: [entrance('d'), door('d', 'k+e+w'), door('k+e+w', 'fl'), door('fl', 's'), door('fl', 'z1'), door('d', 'b'), door('k+e+w', 'f'), shaft('b'), shaft('k+e+w')],
+};
+
+/**
  * RFC 022 Giebelspänner (Nutzerskizze 05.11.2026: „Wohnküchen der Nordwohnungen nicht nur nach Norden“; Raumfolge
  * „Eingang → Diele → Bad und Schlafen (Nachtband) → Wohnküche → Zimmer, das Zimmer kann ein Arbeitszimmer sein und
  * braucht keinen eigenen Flur“): 3Zi, Schlafen, Bad und Abstellraum an der Diele, das Zimmer an der Wohnküche

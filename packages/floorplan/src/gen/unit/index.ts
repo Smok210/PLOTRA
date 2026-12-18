@@ -103,7 +103,7 @@ const KITCHEN_FALLBACK_SHARE = 0.5;
 const VARIANT_SEARCH_SHARE = 0.5;
 const VARIANT_DERIVATIONS_MAX = 3;
 /** Vorlagenvarianten mit der Wohnküche als Verteiler (Zimmer oder Nachtflur von der Wohnküche) gegen lange Dielen */
-const WK_VERTEILER_VARIANTS: ReadonlySet<string> = new Set(['wohnflur', 'arbeitszimmer']);
+const WK_VERTEILER_VARIANTS: ReadonlySet<string> = new Set(['wohnflur', 'arbeitszimmer', 'laubengang-3zi']);
 /** ab dieser longDiele-Kostenstufe (3 je Meter über der freien Länge: 1,5 m) sucht die Zonen-Suche die Varianten mit */
 const WK_VERTEILER_LONG_FROM = 4.5;
 /** schiefe Ecke: Budget-Anteil der Zonen-Suche, wenn alle Grundrisse eines Gelenk-Felds eine Kette aus Nebenräumen haben */
