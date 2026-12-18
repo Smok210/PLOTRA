@@ -87,9 +87,17 @@ export function seedTieBreak(v: Pick<V, 'id' | 'seed'>): number {
 /** Half-width of the MMR near-tie band reshuffled by the seed (score units). */
 export const NEAR_TIE_EPS = 0.01;
 
+/** Kennungen gespeicherter Muster (Büro, allgemein, Assistent – Dok. 131; host/dto visiblePatternId) */
+const OWN_PATTERN_ID = /^(MU|PLOTRA|KI)-/;
+/** Wohnungen eines Plans aus gespeicherten Mustern */
+function ownUnits(v: V): number {
+  return v.floor.units.filter((u) => OWN_PATTERN_ID.test(u.patternId)).length;
+}
+
 function rankCmp(a: V, b: V): number {
+  // gleich gut: der Plan mit mehr Wohnungen aus gespeicherten Mustern zuerst (Dok. 131 §17 – ohne eigene Muster unverändert)
   return roundScore(b.score.S) - roundScore(a.score.S) || roundScore(b.score.S_geo) - roundScore(a.score.S_geo)
-    || seedTieBreak(a) - seedTieBreak(b) || cmpStr(a.id, b.id);
+    || ownUnits(b) - ownUnits(a) || seedTieBreak(a) - seedTieBreak(b) || cmpStr(a.id, b.id);
 }
 
 /** Typology of a variant (floor graph, else first segment of the skeleton key). */
@@ -234,14 +242,20 @@ export function selectVariants(cands: readonly Candidate[], o: SelectOptions): V
   // RFC 014: options of the run (explicit, else carried by the candidates' metrics)
   const strict = o.mixStrict ?? sorted.some((c) => isMixStrict(c.variant.metrics));
   const allowSonder = o.allowSonderloesung ?? !sorted.some((c) => !allowsSonderloesung(c.variant.metrics));
-  const seen = new Set<string>();
+  const seen = new Map<string, number>();
   let pool: Candidate[] = [];
   for (const c of sorted) {
     // identical geometry = identical plan (review round 2); the decision-path key alone also merged different room
     // arrangements of one partition, the geometry key alone kept twins from different skeletons
     const g = geometryKey(c.variant);
-    if (seen.has(g)) continue;
-    seen.add(g);
+    const at = seen.get(g);
+    if (at !== undefined) {
+      // Dok. 131 §17: ein Zwilling mit Wohnungen aus eigenen Mustern ersetzt den gleichen Plan ohne – ein Muster, das eine
+      // Wohnung genau nachbildet, zeigt sonst nie „Aus Muster“ (Winkel Whg. 2: beide S = 0,654, der erste gewann)
+      if (ownUnits(c.variant) > ownUnits((pool[at] as Candidate).variant)) pool[at] = c;
+      continue;
+    }
+    seen.set(g, pool.length);
     pool.push(c);
   }
   const req = new Set(o.requestedTypes ?? []);
