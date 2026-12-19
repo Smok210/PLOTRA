@@ -761,7 +761,7 @@
           onCompare={openCompare}
         />
       {/if}
-      <main class="viewport" use:freeArea class:blatt-offen={ws.step === 'location' || (ws.step === 'plans' && !!plan.sheet) || (ws.facadeEditorOpen && ws.step !== 'location')} class:presenting={!!ws.presenting} class:present-instant={presentInstant} class:panel-open={ws.panelOpen} class:insp-open={width >= 768 && ws.step !== 'location' && (!!ws.selected || !!contextSelection)} aria-label={t('Scenario viewport')}>
+      <main class="viewport" use:freeArea class:blatt-offen={ws.step === 'location' || planSheetOpen || ws.facadeEditorOpen} class:presenting={!!ws.presenting} class:present-instant={presentInstant} class:panel-open={ws.panelOpen} class:insp-open={width >= 768 && ws.step !== 'location' && (!!ws.selected || !!contextSelection)} aria-label={t('Scenario viewport')}>
         <Viewport bind:this={viewport} onContextLoaded={(b) => (contextBuildings = b)} onContextSelect={(c) => (contextSelection = c)} />
 
         {#if ws.panelOpen}
