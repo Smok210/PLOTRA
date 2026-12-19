@@ -37,6 +37,8 @@ import { modelToBuilding, type FloorPlanModelDTO, type ModelWallKind } from './m
 import type { FloorPlanDrawDTO, FloorPlanVariantDTO } from './dto';
 
 type Lage = 'A' | 'B';
+/** Kern in allen Geschossen starr (nur Drehung seiner Lage): Probe, abschaltbar mit SKEW_CORE_FREE=1 */
+const CORE_RIGID_ALL = typeof process === 'undefined' || process.env?.['SKEW_CORE_FREE'] !== '1';
 const DEBUG = typeof process !== 'undefined' && process.env?.['SKEW_MODEL_DEBUG'] === '1';
 type V2 = PtM;
 
@@ -1316,7 +1318,7 @@ function solve(
   // lag der Kern nach dem Rückdrehen bis 15 cm neben dem Kern darunter, und das Nachführen auf den Kern darunter (pinCoresToBelow im
   // Dienst) verzog die Wände um ihn um bis zu 2,4°
   const coreRigid = new Set<number>();
-  if (F.coreExact) {
+  if (F.coreExact || CORE_RIGID_ALL) {
     for (const l of lines) if (!l.facade && !l.pseudo && l.rank === KIND_RANK.kern) coreRigid.add(l.id);
     for (const pr of polys)
       if (pr.kind === 'stair' || pr.kind === 'lift' || pr.kind === 'landing') for (const e of pr.edges) if (e) coreRigid.add(e.line);
@@ -1340,7 +1342,7 @@ function solve(
     const anchor = centroidOf(pr.pts);
     const ls = pr.edges.filter((e): e is { line: number; off: number } => !!e);
     const lage = ls.length ? lageOfLine[ls[0]!.line]! : F.legB(anchor) ? 'B' : 'A';
-    if (F.coreExact && (pr.kind === 'stair' || pr.kind === 'lift')) return { lage, anchor, tau: sub(F.T(lage, anchor), anchor), w: 0 };
+    if ((F.coreExact || CORE_RIGID_ALL) && (pr.kind === 'stair' || pr.kind === 'lift')) return { lage, anchor, tau: sub(F.T(lage, anchor), anchor), w: 0 };
     return { lage, anchor, tau: F.disp(anchor, sA, sB), w: 1 };
   });
   // Bedingungen: starres Polygon ↔ seine Linien (gleiche Achse); kollineare Linien gleicher Lage bleiben auf einer Achse
@@ -2147,11 +2149,11 @@ function build(
     return rp(add(add(wn.a, mul(wn.dirNew, sn)), mul(wn.nNew, o)));
   };
   // starre Körper für Zeichenelemente ohne Bauteilverweis (Treppe, Aufzugswände, Kernsymbole)
-  const rigidDraw: { poly: V2[]; body: Body }[] = [];
+  const rigidDraw: { poly: V2[]; body: Body; core?: true }[] = [];
   g.polys.forEach((pr, k) => {
     const b = g.polyBody[k];
     if (b && (pr.kind === 'stair' || pr.kind === 'lift' || pr.kind === 'shaft'))
-      rigidDraw.push({ poly: pr.pts, body: b });
+      rigidDraw.push({ poly: pr.pts, body: b, ...(pr.kind === 'shaft' ? {} : { core: true as const }) });
   });
   const flexByPts = new Map<string, number>();
   const keyOf = (pts: readonly V2[]) => pts.map((p) => `${Math.round(p.x * 100)},${Math.round(p.y * 100)}`).join(';');
@@ -2178,7 +2180,11 @@ function build(
         continue;
       }
       // Aufzugswände u. a.: starr mit dem umgebenden Kernteil
-      const host = rigidDraw.find((r) => d.p.every((q) => pip(q, r.poly) || distToPoly(q, r.poly) < 0.05));
+      // Kernwandstücke ohne eigene Wand (z. B. zwischen Aufzug und Kernwand) gehen mit dem starren Kern, nicht mit dem Feld (sonst um
+      // bis zu 2,3° schief, Staffel Neustadt Abschnitt 1, 19.12.2026)
+      const host =
+        rigidDraw.find((r) => d.p.every((q) => pip(q, r.poly) || distToPoly(q, r.poly) < 0.05)) ??
+        (d.s === 'wallCore' && (F.coreExact || CORE_RIGID_ALL) ? rigidDraw.find((r) => r.core && d.p.some((q) => distToPoly(q, r.poly) < 0.05) && d.p.every((q) => pip(q, r.poly) || distToPoly(q, r.poly) < 1.2)) : undefined);
       const p = host
         ? d.p.map((q) => rp(applyBody(F, host.body, q)))
         : d.p.map((q) => rp(add(q, F.disp(q, g.sA, g.sB))));
@@ -2356,12 +2362,41 @@ function build(
         for (const sg of sl ? [1, -1] : [1]) tries.push(add(mul(slideDir, sl * sg), mul(inw, o * sIn)));
     return tries.sort((a, b) => len(a) - len(b));
   };
+  // Türaufschläge sind frei zu halten: ein Möbel, das erst durch die Abbildung in den Aufschlag einer Tür rückt, gleitet weg
+  // (Nutzer 19.12.2026, Staffel Neustadt: Garderobe in der Wohnungstür)
+  const sectorOf = (ds: FloorPlanDrawDTO[]): V2[] | null => {
+    const leaf = ds.find((x) => x.s === 'door' && x.k === 'line' && x.p.length === 2);
+    const arc = ds.find((x) => x.s === 'doorSwing' && x.p.length >= 2);
+    if (!leaf || !arc) return null;
+    const a0 = arc.p[0]!;
+    const hinge = len(sub(leaf.p[0]!, a0)) < len(sub(leaf.p[1]!, a0)) ? leaf.p[1]! : leaf.p[0]!;
+    return [hinge, ...arc.p];
+  };
+  const groupDoors = (ds: readonly FloorPlanDrawDTO[]): Map<string, FloorPlanDrawDTO[]> => {
+    const m = new Map<string, FloorPlanDrawDTO[]>();
+    for (const x of ds) if ((x.s === 'door' || x.s === 'doorSwing') && x.e) m.set(x.e, [...(m.get(x.e) ?? []), x]);
+    return m;
+  };
+  const swOld = groupDoors(vIn.drawing);
+  const swNew = groupDoors(drawing);
+  const swings: { now: V2[]; old: V2[] | null }[] = [];
+  for (const [e, ds] of swNew) {
+    const now = sectorOf(ds);
+    if (now) swings.push({ now, old: sectorOf(swOld.get(e) ?? []) });
+  }
+  const inSwing = (job: FurnJob, shift: V2): boolean => {
+    const now = footprint(job, shift);
+    const old = footprintOld(job);
+    return swings.some((sw) =>
+      now.some((a, x) => overlapM2(a, sw.now) > (sw.old ? overlapM2(old[x] ?? a, sw.old) : 0) + FURN_OVERLAP_M2),
+    );
+  };
   const freeShift = (job: FurnJob): V2 | null =>
-    triesOf(job).find((t) => roomFits(job, t) && !hits(job, t).length) ?? null;
+    triesOf(job).find((t) => roomFits(job, t) && !hits(job, t).length && !inSwing(job, t)) ?? null;
   const ZERO: V2 = { x: 0, y: 0 };
   const sliding: FurnJob[] = [];
   for (const job of jobs) {
-    if (roomFits(job, ZERO) && !hits(job, ZERO).length) decided.set(job, ZERO);
+    if (roomFits(job, ZERO) && !hits(job, ZERO).length && !inSwing(job, ZERO)) decided.set(job, ZERO);
     else sliding.push(job);
   }
   for (const job of sliding) {
@@ -2374,7 +2409,7 @@ function build(
     // die getroffenen Möbel gleiten ihrerseits zur Seite; gelingt das nicht, bleibt alles wie zuvor
     let done = false;
     for (const t of triesOf(job)) {
-      if (len(t) > 1.0 || !roomFits(job, t)) continue;
+      if (len(t) > 1.0 || !roomFits(job, t) || inSwing(job, t)) continue;
       const blockers = hits(job, t);
       if (!blockers.length || blockers.some((b) => !b.slideDir)) continue;
       const before = blockers.map((b) => [b, decided.get(b)!] as const);
