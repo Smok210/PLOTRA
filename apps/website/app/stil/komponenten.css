@@ -123,9 +123,9 @@
 .ui-ziel-balken u { position: absolute; top: calc(var(--p-px) * -4); bottom: calc(var(--p-px) * -4); width: 1px; background: var(--p-balken-marke); }
 
 /* Reiter: unterstrichene Registerkarten */
-.ui-reiter { display: flex; gap: calc(var(--p-px) * 2); padding: calc(var(--p-px) * 3); border-radius: calc(var(--p-radius-bedien) + 2px); background: var(--p-reiter-spur); color: var(--p-farbe-text-2); }
-.ui-reiter > * { flex: 1 1 0; text-align: center; padding: calc(var(--p-px) * 6) calc(var(--p-px) * 12); border-radius: var(--p-radius-bedien); }
-.ui-reiter > .ist-an { color: var(--p-farbe-text); background: var(--p-reiter-an); box-shadow: var(--p-segment-schatten-an); } /* Reiter wie Segmente, ohne Unterstreichung (19.12.2026) */
+.ui-reiter { display: flex; gap: calc(var(--p-px) * 18); color: var(--p-farbe-text-3); font-size: calc(var(--p-px) * 15); }
+.ui-reiter > * { padding: calc(var(--p-px) * 6) 0; }
+.ui-reiter > .ist-an { color: var(--p-farbe-text); font-weight: var(--p-gewicht-betont); } /* Textreiter über den Segmenten (19.12.2026) */
 
 /* Marke: kleines Etikett auf Bildern und Flächen */
 .ui-marke { display: inline-block; padding: calc(var(--p-marke-polster-y) * var(--p-px)) calc(var(--p-marke-polster-x) * var(--p-px)); border-radius: var(--p-marke-radius); background: var(--p-marke-grund); box-shadow: 0 0 0 1px var(--p-marke-rand); font-size: calc(var(--p-marke-schrift) * var(--p-px)); line-height: var(--p-zeile-ui); white-space: nowrap; }

@@ -133,7 +133,7 @@ Regeln: Ein Stapel hat mehr Abstand als jeder Stapel in ihm (sonst eine Stufe h�
 | Gewählt heißt angehoben (19.12.2026) | Segment, Reiter, Kachel, Karte, Chip: weiße Fläche mit `--p-schatten-erhoben` auf einer Salbei-Spur (`--wahl-kante` ist jetzt dieser Schatten). Schalter, Regler, Schritt: Tinte gefüllt. Listenzeile, Menüpunkt, Navigation: Salbei-Fläche ohne Kante (`--wahl-zeile`). Kein dicker Strich, kein 2-px-Rahmen |
 | Regler | 2 px Spur, Füllung Tinte, weißer Griff 14 px mit `--p-schatten-erhoben`; App: `ReglerSpur.svelte` (Bits UI Slider). Schalter 30 × 18, Spur Tinte |
 | Schwebende Flächen | Menü, Popover, Auswahlliste: eine Hülle (`.p-schwebe`, Flächenradius, Overlay-Schatten), öffnet in 160 ms aus dem Auslöser (`--bits-floating-transform-origin`), schließt in 120 ms; Zeilen `.p-punkt` 32 hoch |
-| Reiter | wie Segmente (19.12.2026): Spur Salbei, gewählt angehoben, keine Unterstreichung (`Reiter.svelte`, Bits UI Tabs) |
+| Reiter | schalten die ganze Seitenleiste um, stehen also über den Segmenten (Nutzer 19.12.2026): Textreiter 15 px ohne Spur und Linie, gewählt Tinte 500, sonst Text 3 (`Reiter.svelte`, Bits UI Tabs). Auswahl innerhalb eines Reiters ist ein Segment |
 | Tooltips | eigene Action (`lib/actions/tooltip.ts`): kippt bei Platzmangel, blendet in 125 ms ein, der nächste innerhalb von 400 ms erscheint sofort ohne Animation |
 
 Bits UI (headless, Svelte 5) liefert in der App Verhalten und ARIA, das Aussehen kommt aus den Tokens: Slider (`ReglerSpur`), DropdownMenu (`Menue`, `MenuePunkt`), Popover (`Schwebe`), Select (`Select`), Tabs (`Reiter`), Dialog (`Modal`). Die Website nutzt dafür base-ui. Kippschalter und Häkchen bleiben native Eingaben (`Toggle`, `Checkbox`), sie sind schon zugänglich.
@@ -187,7 +187,7 @@ Anlass: Im Solar-Panel liefen Werte über den Rand, weil das linke Panel keine G
 - Zeichen neben der Wortmarke = 1,3 × Versalhöhe, Abstand 0,55 × Versalhöhe (App `Wordmark.svelte`, Website `.logo`, `public/brand/plotra_logo*.svg`).
 - Neutrale auf Salbei 50–900, Weiß, Nacht, Tinte zusammengelegt; eine Blau-Rampe 50–900, Indigo entfällt (alte Namen bleiben als Verweise in `marke.json`).
 - Vier Verläufe `verlauf.morgen|licht|feld|nacht` (system.json), immer mit Korn, nur große Flächen.
-- Schwebende Panels über der Szene mit Glasrand `--p-panel-schatten-glas`; Kopfzeilen ohne Linie; Listen ohne Zeilenlinien.
+- Schwebende Panels mit Glasrand `--p-panel-schatten-glas` nur frei über der Szene; liegt ein Blatt daneben (`.viewport.blatt-offen`), angedockt; Kopfzeilen ohne Linie; Listen ohne Zeilenlinien.
 - Diagramme einfarbig: geplant voll (Blau 800), möglich schraffiert, Ziel gestrichelt (`KennzahlSegmente.svelte`, `Meter.svelte`).
 - Effekte nur Kornlicht: kein Neigen, Glühen, keine Unschärfe-Übergänge. Punktraster nur auf Titelbändern.
 
