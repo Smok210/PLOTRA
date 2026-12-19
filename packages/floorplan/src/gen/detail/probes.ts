@@ -77,6 +77,14 @@ function wallPositions(n: Rect, a: Mm, b: Mm, front: Mm): WallObj[] {
   return out;
 }
 
+/** the side of a wall-standing object that faces the wall (its free zone lies on the opposite side) */
+function backSide(p: WallObj): 'S' | 'N' | 'W' | 'E' {
+  if (p.zone.y1 > p.obj.y1) return 'S';
+  if (p.zone.y0 < p.obj.y0) return 'N';
+  if (p.zone.x1 > p.obj.x1) return 'W';
+  return 'E';
+}
+
 /** Free axis rect a × b (either orientation) inside one of the net rects, scanned on the 125 grid. */
 function freeRects(ns: readonly Rect[], a: Mm, b: Mm, blocked: readonly Rect[], max = 4, accept: (r: Rect) => boolean = () => true): Rect[] {
   const out: Rect[] = [];
@@ -329,6 +337,11 @@ export function runDetailProbes(u: DetailedUnit, P: ProfileView, shafts: readonl
       // the run stands on the wall nearest to the shaft (sink reach, C-H8)
       const shaftDist = (o: WallObj) => (ownShafts.length ? Math.min(...ownShafts.map((s) => gap(o.obj, s))) : 0);
       let pos = place(len, runDepth, strip, shaftDist);
+      // Nutzer 19.12.2026 („darauf achten, dass die Küche nicht länger ist als die Wand“): in einem Raum aus mehreren Rechtecken
+      // (Wohnküche mit Küchennische) stand die Zeile an der offenen Kante zum Nachbarrechteck und lief über das Wandende hinaus –
+      // die Zeile steht nur dort, wo hinter ihr auf ganzer Länge Wand ist (sonst wie bisher)
+      const walled = pos.filter((p) => sideIsWall(room, p.obj, backSide(p)));
+      if (walled.length) pos = walled;
       // Wohnküche als Verteiler (Nutzer 19.12.2026, „Beides als Muster anlegen“): the run nearest to the shaft may close the
       // door to the Flur (EV-PASSAGE counts the run of a walkable room) – then the next position that keeps the passage
       if (pos.length > 1) {

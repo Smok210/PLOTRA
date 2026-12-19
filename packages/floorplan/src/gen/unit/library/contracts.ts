@@ -55,6 +55,16 @@ export const C3_WK: UnitPattern['contract'] = {
 };
 
 /**
+ * 3Zi, kurze Diele (Nutzer 19.12.2026: lange Dielen vermeiden): Diele erschließt Wohnküche, Schlafen und Bad; das Zimmer geht
+ * von der Wohnküche ab, ohne Abstellraum (Keller) – Z2-3Zi-WK-b.
+ */
+export const C3_WK_ZWK: UnitPattern['contract'] = {
+  template: '3Zi',
+  tags: [t('d', 'DIELE'), t('k+e+w', 'WOHNKUECHE'), t('s', 'SCHLAFEN'), t('z1', 'ZIMMER'), t('b', 'BAD'), t('f', 'FREISITZ')] as Tags,
+  intents: [entrance('d'), door('d', 'k+e+w'), door('d', 's'), door('d', 'b'), door('k+e+w', 'z1'), door('k+e+w', 'f'), shaft('b'), shaft('k+e+w')],
+};
+
+/**
  * 3Zi, Diele-Hub, Küchenzeile als abtrennbare Nische in der Mittelzone (k offen zu e+w, D4), Wohnen/Essen an der Fassade,
  * ohne Abstellraum (Keller/Nische, D1) – Zweispänner am Treppenhaus in der Ecke (Z2-3Zi-KERBE-b, 04.11.2026).
  */

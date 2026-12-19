@@ -100,7 +100,22 @@ export const Z3_3ZI_ENDE_WK: UnitPattern = {
     room('D', 'DIELE', 'd', 'kurze Diele am Podest zu Wohnküche und Bad', ['C-H1']),
     room('WK', 'WOHNKUECHE', 'k+e+w', 'Wohnküche an der Rückfassade (Verteiler)', ['C-S9']),
     room('WKR', 'WOHNKUECHE', 'k+e+w', 'Küchennische der Wohnküche hinter dem Essplatz', ['C-S9']),
-    room('FL', 'FLUR', 'fl', 'kurzer Querflur von der Wohnküche zu Zimmer und Schlafen', ['C-H3']),
+    // Nutzer 19.12.2026: der Querflur lief bis an den Giebel – Flure in Wohnungen nie bis zur Fassade; das Flurende wird
+    // Ankleide des Schlafzimmers, nur wo Schlafen damit unter der Höchstfläche bleibt (sonst die Variante mit Abstellraum:
+    // Z3-3Zi-ENDE-WK-A)
+    split(
+      'FL',
+      'along',
+      'mirrorable',
+      [
+        ['FLK', { min: 1.5, pref: 2.0, max: 2.5 }],
+        ['ANK', S.rest(1.25)],
+      ],
+      'kurzer Querflur an der Küchennische, Flurende als Ankleide des Schlafzimmers',
+      ['C-H3'],
+    ),
+    room('FLK', 'FLUR', 'fl', 'kurzer Querflur von der Wohnküche zu Zimmer und Schlafen', ['C-H3']),
+    room('ANK', 'SCHLAFEN', 's', 'Ankleide des Schlafzimmers am Flurende (Giebel)', ['D-05']),
     room('Z1', 'ZIMMER', 'z1', 'Zimmer an der Rückfassade am Giebel'),
     room('BA', 'BAD', 'b', 'Bad an der Diele, Schacht mit der Küchennische (C-H8)', ['C-H8']),
     room('SL', 'SCHLAFEN', 's', 'Schlafen an der Tagseite am Giebel', ['D-05']),
@@ -123,7 +138,9 @@ export const Z3_3ZI_ENDE_WK_A: UnitPattern = {
   label_de:
     '3 Zi Dreispänner-L-Endwohnung (groß): kurze Diele am Podest mit Bad, Wohnküche als Verteiler, kurzer Vorraum mit Abstellraum zu Zimmer und Schlafen am Giebel',
   rules: [
-    ...Z3_3ZI_ENDE_WK.rules.filter((r) => !(r.rhs.kind === 'split' && r.lhs === 'GAB')),
+    // ohne den Querflur der großen Variante (dort Flurende als Ankleide): hier Vorraum + Abstellraum
+    ...Z3_3ZI_ENDE_WK.rules.filter((r) => !(r.rhs.kind === 'split' && (r.lhs === 'GAB' || r.lhs === 'FL')) && r.lhs !== 'FLK' && r.lhs !== 'ANK'),
+    room('FL', 'FLUR', 'fl', 'kurzer Vorraum von der Wohnküche zu Zimmer, Schlafen und Abstellraum', ['C-H3']),
     split(
       'GAB',
       'across',

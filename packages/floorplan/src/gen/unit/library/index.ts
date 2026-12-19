@@ -29,6 +29,7 @@ import {
   Z2_3ZI_KERN_A,
   Z2_3ZI_SCHALT_A,
   Z2_3ZI_WK_A,
+  Z2_3ZI_WK_B,
   Z2_4ZI_NACHTFLUR_A,
   Z2_4ZI_TAGZIMMER_A,
   Z2_5ZI_NACHTFLUR_A,
@@ -169,7 +170,8 @@ export const LIBRARY_VERSION = `${HAND_LIBRARY_VERSION}+acc:${DATA_PATTERNS.acce
 // RFC 023: the Laubengang-tief end unit binds to the variant 'arbeitszimmer' (Zimmer an der Wohnküche)
 // Nutzer 17.12.2026: Staffelecke – Streifenzimmer an der Wohnküche (Variante 'arbeitszimmer'), ohne Küchenvarianten
 // Nutzer 18.12.2026: Dreispänner-L-Endwohnung mit der Wohnküche als Verteiler (lEndeWk.ts)
-const WOHNFLUR_BASE: readonly UnitPattern[] = [MG_3ZI_NORD_A, MG_3ZI_NORD_C, ...LG_TIEF_WOHNFLUR_PATTERNS, ...STAFFEL_ECKE_WOHNFLUR_PATTERNS, ...L_ENDE_WK_PATTERNS];
+// Nutzer 19.12.2026: Durchwohnung mit Bad innen und kurzer Diele, Zimmer an der Wohnküche (Z2-3Zi-WK-b)
+const WOHNFLUR_BASE: readonly UnitPattern[] = [MG_3ZI_NORD_A, MG_3ZI_NORD_C, ...LG_TIEF_WOHNFLUR_PATTERNS, ...STAFFEL_ECKE_WOHNFLUR_PATTERNS, ...L_ENDE_WK_PATTERNS, Z2_3ZI_WK_B];
 // MG-3Zi-NORD-c: Wohnküche aus drei Teilen (L) – keine Küchenvarianten (k / e+w getrennt passt nicht in das L)
 export const WOHNFLUR_LIBRARY: readonly UnitPattern[] = Object.freeze([...WOHNFLUR_BASE, ...kitchenVariants(WOHNFLUR_BASE.filter((p) => p !== MG_3ZI_NORD_C && !LG_TIEF_WOHNFLUR_PATTERNS.includes(p) && !STAFFEL_ECKE_WOHNFLUR_PATTERNS.includes(p)))].sort(byId));
 const LIBRARY_WF: readonly UnitPattern[] = Object.freeze([...LIBRARY, ...WOHNFLUR_LIBRARY].sort(byId));

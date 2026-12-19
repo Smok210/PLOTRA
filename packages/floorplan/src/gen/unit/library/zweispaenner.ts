@@ -1,5 +1,5 @@
 import type { GRule, SymbolId, UnitPattern } from '@/model';
-import { C2_KE_W, C3_HUB, C3_KN_HUB, C3_WK, C3_WK_ANKLEIDE, C3_WK_ENSUITE, C4_FLUR, C5_FLUR } from './contracts';
+import { C2_KE_W, C3_HUB, C3_KN_HUB, C3_WK, C3_WK_ZWK, C3_WK_ANKLEIDE, C3_WK_ENSUITE, C4_FLUR, C5_FLUR } from './contracts';
 import { LOGGIA_DEPTH_FIXED, S, STACK, anchor, circZone, room, split, voidRule } from './dsl';
 
 /**
@@ -316,6 +316,34 @@ export const Z2_3ZI_WK_A: UnitPattern = {
   prior: 0.1,
   refs: ['C-S9', 'C-H1'],
   source_de: 'BKG-H Entwurfsmuster (eigene Ableitung aus dem Regelwerk)',
+};
+
+// Nutzer 19.12.2026 (lange, schmale Flure vermeiden): Z2-3Zi-WK-a läuft mit der Diele durch die ganze Mittelzone (5–5,5 m bis
+// zum fernen Schlafen). Hier bleibt die Diele am Eingang kurz: Schlafen und Bad an der Diele, das Zimmer geht von der Wohnküche ab,
+// deren Kochnische den Rest der Mittelzone einnimmt (kein Abstellraum: keine zertifizierte Instanz mit Abstell an der Wohnküche).
+export const Z2_3ZI_WK_B: UnitPattern = {
+  id: 'Z2-3Zi-WK-b',
+  label_de: '3 Zi, kurze Diele am Eingang, Zimmer von der Wohnküche, Kochnische in der Mittelzone',
+  family: 'DIELE_MITTELZONE',
+  unitTypes: ['3Zi'],
+  typologies: TYPO,
+  slotKinds: KINDS,
+  modes: MODES,
+  requires: `${SIDE_ENTRY} && ctx.width <= 9.5`,
+  axiom: 'U',
+  rules: [
+    ...midBandAxiom('MID', 'DAY', 'NIGHT'),
+    split('DAY', 'along', 'fixed', [['WK', S.rest(3.125)]], 'Wohnküche über die Tagfassade (C-S9)', ['C-S9']),
+    split('NIGHT', 'along', 'mirrorable', [['SL', S.schlafen()], ['Z1', S.zimmer()]], 'Schlafen an der Diele, Zimmer an der Kochnische', ['D-05']),
+    anchor('MID', 'entry', 'D', { min: 1.5, pref: 2.0, max: 2.5 }, S.rest(0), ['MX'], 'kurze Diele am Eingang (Nutzer 19.12.2026)', ['C-H1']),
+    split('MX', 'along', 'mirrorable', [['BA', S.bad()], ['WKR', S.rest(1.75)]], 'Bad an der Diele, Kochnische der Wohnküche dahinter', ['C-H8', 'C-S9']),
+    room('WKR', 'WOHNKUECHE', 'k+e+w', 'Kochnische der Wohnküche in der Mittelzone', ['C-S9']),
+    leaves.d, leaves.wk, leaves.s, leaves.z1, leaves.b,
+  ],
+  contract: C3_WK_ZWK,
+  prior: 0.1,
+  refs: ['C-S9', 'C-H1'],
+  source_de: 'eigene Ableitung (Nutzer 19.12.2026: kurze Diele, Wohnküche als Verteiler)',
 };
 
 export const Z2_3ZI_SCHALT_A: UnitPattern = {
