@@ -70,7 +70,7 @@
       "hinweis-flaeche": { "$value": "{marke.sunrise10}" },
       "fehler": { "$value": "{marke.fehler}" },
       "fokus": { "$value": "{marke.blue500}", "$description": "Fokusring Blau 500 (19.12.2026)" },
-      "balken": { "$value": "{marke.graphite75}", "$description": "Ist-Wert in Messbalken (Graphit 75: ≥ 3:1 gegen die Spur, 02.12.2026)" }
+      "balken": { "$value": "{marke.blue800}", "$description": "Ist-Wert in Balken: Blau 800, eine Diagrammfarbe (Nutzer 19.12.2026: Salbei-Grau gefiel nicht)" }
     },
     "text": {
       "$description": "Schriftrollen. App-Bedienung lebt in mini/klein/ui, Website-Text in meta/fliess/lead; Überschriften nur auf der Website groß.",

@@ -124,7 +124,7 @@
 
 /* Reiter: unterstrichene Registerkarten */
 .ui-reiter { display: flex; gap: calc(var(--p-px) * 2); padding: calc(var(--p-px) * 3); border-radius: calc(var(--p-radius-bedien) + 2px); background: var(--p-reiter-spur); color: var(--p-farbe-text-2); }
-.ui-reiter > * { padding: calc(var(--p-px) * 6) calc(var(--p-px) * 12); border-radius: var(--p-radius-bedien); }
+.ui-reiter > * { flex: 1 1 0; text-align: center; padding: calc(var(--p-px) * 6) calc(var(--p-px) * 12); border-radius: var(--p-radius-bedien); }
 .ui-reiter > .ist-an { color: var(--p-farbe-text); background: var(--p-reiter-an); box-shadow: var(--p-segment-schatten-an); } /* Reiter wie Segmente, ohne Unterstreichung (19.12.2026) */
 
 /* Marke: kleines Etikett auf Bildern und Flächen */

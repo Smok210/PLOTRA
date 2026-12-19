@@ -94,7 +94,7 @@
   --p-farbe-hinweis-flaeche: var(--sunrise-10);
   --p-farbe-fehler: var(--fehler);
   --p-farbe-fokus: var(--blue-500); /* Fokusring Blau 500 (19.12.2026) */
-  --p-farbe-balken: var(--graphite-75); /* Ist-Wert in Messbalken (Graphit 75: ≥ 3:1 gegen die Spur, 02.12.2026) */
+  --p-farbe-balken: var(--blue-800); /* Ist-Wert in Balken: Blau 800, eine Diagrammfarbe (Nutzer 19.12.2026: Salbei-Grau gefiel nicht) */
 
   /* bedeutung.text */
   --p-text-mini: var(--p-schrift-11); /* Gruppentitel, Achsen, Kürzel */
