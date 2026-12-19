@@ -404,13 +404,45 @@ function crosses(ax: WallAxis, p: FpModelPt, q: FpModelPt): boolean {
 }
 
 /** Möbel um seine Mitte um `deltaDeg` drehen (Vielfache von 90°), danach wie beim Verschieben fangen */
-export function rotateFurniture(part: FpModel, f: FpModelFurniture, deltaDeg: number): FurniturePlacement | null {
+export function rotateFurniture(part: FpModel, f: FpModelFurniture, deltaDeg: number, rooms?: readonly (readonly PtM[])[]): FurniturePlacement | null {
   const back = furnitureBack(part, f);
   if (!back) return null;
   const r0 = (f.rotation * Math.PI) / 180, r1 = ((f.rotation + deltaDeg) * Math.PI) / 180;
   const c: FpModelPt = [back[0] - Math.sin(r0) * (f.d / 2), back[1] + Math.cos(r0) * (f.d / 2)];
   const nb: FpModelPt = [c[0] + Math.sin(r1) * (f.d / 2), c[1] - Math.cos(r1) * (f.d / 2)];
-  return placeFurniture(part, f, nb, f.rotation + deltaDeg);
+  return fitRotatedInRoom(part, f, placeFurniture(part, f, nb, f.rotation + deltaDeg), rooms);
+}
+
+/**
+ * Gedrehtes Möbel ganz im Raum (Nutzer 19.12.2026: „Möbel drehen ebenso überprüfen“ – ein langer Einbauschrank bzw. eine Küchenzeile
+ * ragte um die Mitte gedreht durch die Wand aus dem Raum): stand es vorher ganz in einem Raum und tut es gedreht nicht mehr, rückt es
+ * mit derselben Drehung zum nächsten Platz, an dem es ganz im Raum steht (längs, quer und schräg, ohne durch eine Wand); null, wenn es
+ * in dieser Drehung nirgends in der Nähe Platz hat. Ohne Raumpolygone bzw. außerhalb schon vorher: die Lage unverändert.
+ */
+export function fitRotatedInRoom(part: FpModel, f: FpModelFurniture, pl: FurniturePlacement, rooms?: readonly (readonly PtM[])[]): FurniturePlacement | null {
+  if (!rooms?.length || !insideRoom(part, f, rooms)) return pl;
+  const g = { ...f, ...pl };
+  if (insideRoom(part, g, rooms)) return pl;
+  const c = furnitureCenter(part, g);
+  if (!c) return null;
+  const r = (pl.rotation * Math.PI) / 180;
+  const u: FpModelPt = [Math.cos(r), Math.sin(r)], n: FpModelPt = [-Math.sin(r), Math.cos(r)];
+  const dirs: FpModelPt[] = [u, [-u[0], -u[1]], n, [-n[0], -n[1]]];
+  for (const a of [1, -1]) for (const b of [1, -1]) { const x = a * u[0] + b * n[0], y = a * u[1] + b * n[1], l = Math.hypot(x, y); dirs.push([x / l, y / l]); }
+  const maxS = Math.max(f.w, f.d) / 2 + 0.1;
+  for (let s = 0.05; s <= maxS + 1e-9; s += 0.05) {
+    for (const d of dirs) {
+      const c1: FpModelPt = [c[0] + d[0] * s, c[1] + d[1] * s];
+      if (wallBetween(part, c, c1)) continue;
+      const q = placeAt(part, f, [c1[0] + Math.sin(r) * (f.d / 2), c1[1] - Math.cos(r) * (f.d / 2)], pl.rotation, false, true);
+      if (Math.abs(((q.rotation - pl.rotation + 540) % 360) - 180) > 0.5) continue;
+      // der Fang an einer Wandfläche bzw. das Wandband darf es nicht weiter tragen als bis kurz hinter den Versuchspunkt
+      const cq = furnitureCenter(part, { ...f, ...q });
+      if (!cq || Math.hypot(cq[0] - c1[0], cq[1] - c1[1]) > 0.2 || wallBetween(part, c, cq)) continue;
+      if (insideRoom(part, { ...f, ...q }, rooms)) return q;
+    }
+  }
+  return null;
 }
 
 /** zulässige Lage einer Tür auf ihrer Wand, möglichst nah an `t`: innerhalb der Wand, mit Pfeiler zu den anderen Öffnungen */
@@ -610,6 +642,8 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
   // tiefe Kopie: Operationen ändern Wände, Türen, Räume, Freisitze an Ort und Stelle – die Ausgangsfassung (oft reaktiver Zustand) darf
   // dabei nie mitverändert werden (sonst Svelte state_unsafe_mutation und eine verfälschte eingefrorene Fassung)
   const parts: FpModel[] = JSON.parse(ck ? ck.parts : JSON.stringify(parsed)) as FpModel[];
+  /** Wände der Ausgangsfassung (ein wall.remove mit clean auf eine davon, die schon mitgenommen ist, ist erledigt; unbekannte Kennungen bleiben Fehler) */
+  const wasWall = new Set(parsed.flatMap((p) => p.walls.map((w) => w.id)));
   // Räume mit gemeinsamem Polygon der Variante (Diele und Flur) im Modell zu einem zusammenführen (planSharedRooms.ts)
   const roomAlias = ck ? new Map(ck.roomAlias) : mergeSharedRooms(parts, base.units);
   if (ck) for (const id of ck.light) markLightRoom(parts, id);
@@ -883,7 +917,15 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
       noteBased(r);
     } else if (op.op === 'wall.remove') {
       const part = parts.find((p) => p.walls.some((w) => w.id === op.id));
+      // Gruppe „Raum löschen“/„Räume zusammenlegen“ (clean): grenzen zwei Räume über mehrere Wandstücke aneinander (L-Grenze, gestrichelte
+      // offene Grenze und Wand in einer Flucht), nimmt das Löschen des ersten Stücks die übrigen mit – das Ziel ist erreicht, kein Fehler
+      // (Nutzer 19.12.2026: „Räume zusammenlegen prüfen. Bei gestrichelter Trennung nicht möglich.“)
+      if (!part && op.clean === true && wasWall.has(op.id)) return;
       const r = part ? wallRemoveAny(part, units, op.id, useGraph(part)) : null;
+      // ebenso, wenn das Stück jetzt beiderseits am selben Raum liegt (Wandrest; ohne Tür nimmt ihn das Aufräumen am Ende des Abschnitts
+      // mit, mit Tür bleibt er stehen)
+      const wr = part?.walls.find((w) => w.id === op.id);
+      if (!r && op.clean === true && wr?.roomLeft && wr.roomLeft === wr.roomRight) return;
       if (!r) { skipped++; return; }
       units = r.units;
       if (r.removedRoom) newRooms.delete(r.removedRoom);

@@ -634,8 +634,9 @@
   }
   function rotateSel() {
     if (sel?.kind !== 'furniture') return;
-    const r = rotateFurniture(sel.part, sel.f, 90);
-    if (r) pushOp(sel.blockIndex, { op: 'furniture.move', id: sel.f.id, t: r.t, offset: r.offset, rotation: r.rotation, refWallId: r.refWallId });
+    const r = rotateFurniture(sel.part, sel.f, 90, roomPolys(sel.blockIndex));
+    if (!r) { noteRoom(t('No room to rotate the furniture here.')); return; }
+    pushOp(sel.blockIndex, { op: 'furniture.move', id: sel.f.id, t: r.t, offset: r.offset, rotation: r.rotation, refWallId: r.refWallId });
   }
   // ---- Drehmodus (Klick – Bewegen – Klick, Winkelfang parallel zur Umgebung): planRotateMode.svelte.ts ----
   const rotMode = new RotateMode();
@@ -647,7 +648,7 @@
   function startRotate(pickPivot: boolean, start: FpModelPt | null = null): boolean {
     if (sel?.kind === 'wall') return startWallRotate();
     if (sel?.kind !== 'furniture' || !sel.f.refWallId) return false;
-    const subject = furnitureSubject(sel.part, sel.f);
+    const subject = furnitureSubject(sel.part, sel.f, roomPolys(sel.blockIndex));
     if (!subject) return false;
     dim = null;
     snapFb = null;
