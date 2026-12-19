@@ -34,6 +34,17 @@ export interface DrawPiece { a: PtM; b: PtM; thickness: number; reason: DrawReas
 export interface DrawCommit { blockIndex: number; ops: PlanOp[]; kind: GroupKind }
 
 const GUIDE_HALF_M = 60;
+/** Punkt liegt auf einer vorhandenen Wand des Teilstücks (im Wandband, 2 cm Spiel) */
+function onWall(part: FpModel, p: DPt): boolean {
+  return part.walls.some((w) => {
+    if (!(w.thickness > 0)) return false;
+    const ex = w.b[0] - w.a[0], ey = w.b[1] - w.a[1], L = Math.hypot(ex, ey);
+    if (!(L > 1e-6)) return false;
+    const t = ((p[0] - w.a[0]) * ex + (p[1] - w.a[1]) * ey) / L;
+    const off = Math.abs((-(p[0] - w.a[0]) * ey + (p[1] - w.a[1]) * ex) / L);
+    return t >= -w.thickness / 2 - 0.02 && t <= L + w.thickness / 2 + 0.02 && off <= w.thickness / 2 + 0.02;
+  });
+}
 const r3 = (n: number): number => Math.round(n * 1000) / 1000;
 const norm360 = (d: number): number => { const r = roundDeg(((d % 360) + 360) % 360); return r >= 360 ? 0 : r; };
 
@@ -78,6 +89,15 @@ export class DrawMode {
     this.state = t ? drawStart(t) : null;
     if (t !== 'measure') this.measure = null;
   }
+  /**
+   * Zug beenden wie in CAD (Esc, Werkzeugwechsel, Fertig): gesetzte Abschnitte einer Polylinie bleiben, nur der Abschnitt zum Zeiger
+   * entfällt (Nutzer 18.12.2026: „neue Wände lassen sich nicht zuverlässig zeichnen“ – Esc verwarf bisher die ganze gezeichnete Wand)
+   */
+  keep(): DrawCommit | null {
+    if (this.tool === 'wall' && this.#ops.length) return this.#finish('open');
+    this.cancel();
+    return null;
+  }
   /** laufenden Zug verwerfen (Werkzeug bleibt) */
   cancel(): void {
     this.state = this.tool ? drawStart(this.tool) : null;
@@ -102,7 +122,22 @@ export class DrawMode {
     const s = this.state!;
     const pts = s.pts;
     const rectEdge = s.tool === 'rect' && pts.length >= 2 ? ([pts[0]!, pts[1]!] as const) : null;
-    return snapDrawPoint({ geom: env.geom, guides: this.guideSegments(env.blockIndex, env.part), pts, base: pts[pts.length - 1] ?? null, rectEdge }, q, o);
+    const ctx = { geom: env.geom, guides: this.guideSegments(env.blockIndex, env.part), pts, base: pts[pts.length - 1] ?? null, rectEdge };
+    const r = snapDrawPoint(ctx, q, o);
+    // Fang ergäbe eine Wand, die nicht geht (z. B. zur Ecke einer Nachbarwand, schräg): rechtwinklig einrasten, wenn das geht
+    // (Nutzer 18.12.2026: „neue Wände … rasten nicht immer ein“)
+    if ((s.tool === 'wall' || s.tool === 'polygon') && ctx.base && r.kind && r.kind !== 'grid' && !o.free && !o.objectOff && this.#reasonAt(env, r.point)) {
+      const alt = snapDrawPoint(ctx, q, { ...o, objectOff: true });
+      if (!this.#reasonAt(env, alt.point)) return alt;
+    }
+    return r;
+  }
+  /** Grund, warum der Abschnitt vom letzten Punkt zu `p` nicht geht (null: geht) – ohne den Zustand zu ändern */
+  #reasonAt(env: DrawEnv, p: DPt): DrawReason | null {
+    const segs = drawPreview(drawMove(this.state!, p)).rubber;
+    const rubber = this.#opsFor(env, segs, false);
+    if (!rubber.length) return null;
+    return checkOps(env.base, [...env.ops, ...this.#ops], rubber, env.part, this.#skipped0(env)).find((x) => x !== null) ?? null;
   }
 
   #skipped0(env: DrawEnv): number {
@@ -190,6 +225,8 @@ export class DrawMode {
       this.#placed.push(...this.#rubber.map((op) => this.#piece(e, op, null, true)).filter((x): x is DrawPiece => !!x));
       this.#rubber = [];
       this.pieces = [...this.#placed];
+      // Wand endet auf einer vorhandenen Wand: fertig, der Raum ist geteilt (sonst lief die Polylinie weiter, bis Enter/Doppelklick)
+      if (s0.tool === 'wall' && this.#ops.length && onWall(e.part, p)) return this.#finish('open');
     }
     return null;
   }

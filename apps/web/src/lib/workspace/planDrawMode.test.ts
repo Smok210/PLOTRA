@@ -38,14 +38,31 @@ describe('DrawMode', () => {
     expect(d.click(env, [7, 3], free)).toBeNull();
     expect(d.state!.pts).toHaveLength(1);
     d.click(env, [3, 3.2], free);
-    d.click(env, [6.25, 3.2], free);
+    d.click(env, [5, 3.2], free);
     expect(d.state!.pts).toHaveLength(3);
     d.back();
     expect(d.state!.pts).toHaveLength(2);
-    d.click(env, [6.25, 3.2], free);
-    const c = d.enter();
+    // endet auf der Trennwand: der Zug ist fertig (Nutzer 18.12.2026), ohne Enter
+    const c = d.click(env, [6.25, 3.2], free);
     expect(c!.ops).toHaveLength(2);
+    expect(d.busy).toBe(false);
     expect(applyPlanOps(neustadt, c!.ops).variant.units.find((u) => u.index === 1)!.unitType).toBe('2Zi');
+  });
+  it('Polylinie frei im Raum: läuft weiter; Esc (keep) behält die gesetzten Abschnitte, ohne den Abschnitt zum Zeiger', () => {
+    const d = new DrawMode();
+    d.setTool('wall');
+    d.door = false;
+    d.click(env, [3, 0.175], free);
+    expect(d.click(env, [3, 2.4], free)).toBeNull();
+    d.pointer(env, [4.5, 2.4], free);
+    const c = d.keep();
+    expect(c!.ops).toHaveLength(1);
+    expect(applyPlanOps(neustadt, c!.ops).skipped).toBe(0);
+    expect(d.busy).toBe(false);
+    expect(d.tool).toBe('wall');
+    // ohne gesetzten Abschnitt verwirft keep() nur
+    d.click(env, [3, 0.175], free);
+    expect(d.keep()).toBeNull();
   });
   it('Hilfslinie und Messen speichern nichts', () => {
     const d = new DrawMode();
