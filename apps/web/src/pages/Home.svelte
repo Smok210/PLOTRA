@@ -2,6 +2,7 @@
   import { createQuery, createMutation, useQueryClient } from '@tanstack/svelte-query';
   import ProfileMenu from '../components/layout/ProfileMenu.svelte';
   import Wordmark from '../components/ui/Wordmark.svelte';
+  import Wortmarke from '../components/ui/Wortmarke.svelte';
   import CreditMeter from '../components/ui/CreditMeter.svelte';
   import PlotPlan from '../components/ui/PlotPlan.svelte';
   import LegalFooter from '../components/layout/LegalFooter.svelte';
@@ -440,7 +441,7 @@
           </div>
         {/if}
       {/if}
-      <footer class="page-footer"><span>PLOTRA</span><LegalFooter /></footer>
+      <footer class="page-footer"><Wortmarke hoehe={11} /><LegalFooter /></footer>
     </div>
   </main>
 </div>

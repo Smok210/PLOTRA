@@ -1,8 +1,9 @@
 <script lang="ts">
   import { t } from '../../lib/i18n/index.svelte';
   import Mark from './Mark.svelte';
-  // PLOTRA (Marke „Farbfeld“, 01.12.2026, wie der Website-Kopf): Zeichen (vier Baufeld-Ecken als Achskreuz) und Schriftzug
-  // „PLOTRA“ in Funnel Display 500. Beides in currentColor: hell/dunkel folgt der Textfarbe.
+  import Wortmarke from './Wortmarke.svelte';
+  // Plotra (Marke „Farbfeld“, wie der Website-Kopf): Zeichen (vier Baufeld-Ecken als Achskreuz) und Wortmarke „Plotra.“
+  // als feste Kontur aus packages/marke (19.12.2026). Beides in currentColor: hell/dunkel folgt der Textfarbe.
   // hell = weiße Fassung für dunklen Grund. zeichen = nur das Zeichen, 28-px-Fläche mit Hover in Frost.
   interface Props {
     href?: string;
@@ -14,14 +15,14 @@
   let { href = '/', size = 'md', pro = false, hell = false, zeichen = false }: Props = $props();
 </script>
 
-{#snippet inhalt()}<Mark size="1.2em" /><b class="wort">PLOTRA</b>{#if pro}<span class="pro">Pro</span>{/if}{/snippet}
+{#snippet inhalt()}<Mark size="1.2em" /><Wortmarke class="wort" hoehe="0.64em" />{#if pro}<span class="pro">Pro</span>{/if}{/snippet}
 
 {#if zeichen}
   <a href={href || '/'} class="marke" aria-label={t('PLOTRA – home')}><Mark size={20} /></a>
 {:else if href}
   <a {href} class="wordmark {size}" class:hell aria-label={t('PLOTRA – home')}>{@render inhalt()}</a>
 {:else}
-  <span class="wordmark {size}" class:hell role="img" aria-label="PLOTRA">{@render inhalt()}</span>
+  <span class="wordmark {size}" class:hell role="img" aria-label="Plotra">{@render inhalt()}</span>
 {/if}
 
 <style>
@@ -44,18 +45,13 @@
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
-  /* Schriftzug wie der Website-Kopf (Funnel Display 500, leicht gesperrt); Zeichen 1,2 em, Abstand 0,55 em */
-  .wort {
-    font-family: var(--font-family-display);
-    font-weight: var(--p-gewicht-betont);
-    letter-spacing: 0.03em;
-  }
+  /* Zeichen 1,2 em, Wortmarke 0,64 em hoch (Versalhöhe ≈ Zeichen / 1,9), Abstand 0,45 em */
   .wordmark {
     color: var(--ink, var(--graphite-100));
     text-decoration: none;
     display: inline-flex;
     align-items: center;
-    gap: 0.55em;
+    gap: 0.45em;
     white-space: nowrap;
     line-height: 1;
   }

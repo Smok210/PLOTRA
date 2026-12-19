@@ -1,5 +1,6 @@
 <script lang="ts">
   import { PAL } from '../lib/palette.gen';
+  import Wortmarke from '../components/ui/Wortmarke.svelte';
   import { fetchMapboxRoads, normalizeContextTrees, type RoadLine } from '../lib/scene/contextData';
   import { isTrafficParcel } from '../lib/workspace/parcels.svelte';
   // Layout-Blätter für die Präsentation (Lauf 2, 2026-11-10): fertige Seiten im Querformat aus dem aktuellen Szenario –
@@ -1150,7 +1151,7 @@
 {/snippet}
 {#snippet pageFoot(key: SheetKey)}
   <footer class="p-foot">
-    <span class="p-brand">PLOTRA</span>
+    <span class="p-brand" role="img" aria-label="Plotra"><Wortmarke hoehe="0.72em" /></span>
     <span class="p-note"></span>
     <span class="p-date">{today}</span>
     <span class="p-page">{pageNo(key)} / {pages.length}</span>
@@ -1220,7 +1221,7 @@
 {/snippet}
 {#snippet suitFoot(key: SuitKey)}
   <footer class="p-foot s-foot">
-    <span class="p-brand">PLOTRA</span>
+    <span class="p-brand" role="img" aria-label="Plotra"><Wortmarke hoehe="0.72em" /></span>
     <span class="p-note s-credits"></span>
     <span class="p-date">{today}</span>
     <span class="p-page">{pageNo(key)} / {pages.length}</span>
@@ -1360,7 +1361,7 @@
                   <div class="cv-edit cv-date" contenteditable="plaintext-only" role="textbox" tabindex="0" aria-label={t('Date')} data-ph={t('Date')} onblur={(e) => editCover('date', e)} use:coverField={coverText('date')}></div>
                 </div>
                 {@render logo('authorLogo', 'author', t('Author'))}
-                <span class="cv-brand">PLOTRA</span>
+                <span class="cv-brand" role="img" aria-label="Plotra"><Wortmarke hoehe={12} /></span>
                 <p class="cv-hint no-print">{t('Click a text to edit it.')}</p>
               </article>
             {:else if pg.map && isMapKey(pg.key)}
@@ -2373,8 +2374,6 @@
     position: absolute;
     right: 48px;
     bottom: 34px;
-    font: var(--p-gewicht-betont) var(--p-schrift-13) var(--font-family-mono);
-    letter-spacing: 0.08em;
     opacity: 0.7;
   }
   .cv-hint {
@@ -2442,8 +2441,6 @@
     flex-shrink: 0;
   }
   .p-brand {
-    font-weight: var(--p-gewicht-betont);
-    letter-spacing: -0.03em;
     font-size: var(--p-schrift-15);
     color: var(--ui-text);
   }
