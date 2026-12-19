@@ -1,4 +1,4 @@
-/* PLOTRA – Redesign 25.11.2026 (Lovable „plotraredesign“, farblos): Weiß, Grau, Graphit; Geist und Geist Mono.
+/* Plotra – Redesign 25.11.2026 (Lovable „plotraredesign“, farblos): Weiß, Grau, Graphit; Geist und Geist Mono.
    Graphit = Hauptknopf, Link, Fokus, Auswahl. App-Ausnahme: Gelborange nur für Verstöße, Rot nur für Fehler.
    Die Paletten stehen in tokens.json (→ tokens.css), Palette und Rollen in ui.css.
    Diese Datei setzt Fokus, Schrift und Griffe. Lädt nach tokens.css und ui.css. */

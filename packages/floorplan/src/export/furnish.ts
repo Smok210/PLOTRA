@@ -76,7 +76,7 @@ const BED_FREE_SIDE = M(CLEARANCES['bett-doppel']!.bedSides!.standard.min[0]);
 /** Küchenzeile: Bewegungsfläche davor (DIN 18022 Tab. 1) */
 const KITCHEN_FRONT = M(std('kuechenzeile').min);
 const KITCHEN_DEPTH = M(STELLMASSE.kueche.tiefe);
-/** Sofa: Bewegungsfläche davor (Mindestmaß), Couchtisch 0,40 m davor (PLOTRA, Server-Prüfung) */
+/** Sofa: Bewegungsfläche davor (Mindestmaß), Couchtisch 0,40 m davor (Plotra, Server-Prüfung) */
 const SOFA_FRONT = M(std('sofa').min);
 const SOFA_DEPTH = 850;
 const COFFEE_GAP = 400;

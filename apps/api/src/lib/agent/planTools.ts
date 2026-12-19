@@ -406,14 +406,14 @@ const savePatternTool: ToolSpec<typeof patternInput> = {
   kind: 'write',
   readOnlyCall: (i) => !!i.dryRun,
   description:
-    'Save one apartment of a (possibly edited) floor plan section as a pattern of the office floor plan library, exactly like "Save apartment as pattern" in the plan sheet: PLOTRA reads the layout (room order, zones, sizes; the edits compared with the computed plan become the core of the pattern), recreates it in its own field and in other field sizes, and only saves it when the recreation works. Saved patterns are drafts of the office (switch on with set_unit_pattern_status) and go to PLOTRA for review for every office unless onlyOffice is true. tolerance: eng / normal (default) / weit = how far other fields may differ. dryRun = only check (recreation, deviations, changes) without saving. Only when the user asks for it.',
+    'Save one apartment of a (possibly edited) floor plan section as a pattern of the office floor plan library, exactly like "Save apartment as pattern" in the plan sheet: Plotra reads the layout (room order, zones, sizes; the edits compared with the computed plan become the core of the pattern), recreates it in its own field and in other field sizes, and only saves it when the recreation works. Saved patterns are drafts of the office (switch on with set_unit_pattern_status) and go to Plotra for review for every office unless onlyOffice is true. tolerance: eng / normal (default) / weit = how far other fields may differ. dryRun = only check (recreation, deviations, changes) without saving. Only when the user asks for it.',
   input_schema: {
     type: 'object',
     properties: {
       ...targetProps,
       unit: { type: 'string', description: 'Apartment, e.g. "W3" (as in get_floor_plan_detail).' },
       label: { type: 'string', description: 'Name of the pattern, at least 10 characters, e.g. "3 Zi, Abstellraum am Flurende".' },
-      onlyOffice: { type: 'boolean', description: 'true = no review by PLOTRA, the pattern stays with the office.' },
+      onlyOffice: { type: 'boolean', description: 'true = no review by Plotra, the pattern stays with the office.' },
       tolerance: { type: 'string', enum: ['eng', 'normal', 'weit'] },
       dryRun: { type: 'boolean' },
     },
@@ -435,7 +435,7 @@ const savePatternTool: ToolSpec<typeof patternInput> = {
     const out = await runAgentPlan({ base: tg.base, ops: tg.ops, rotationDeg: tg.rotationDeg, state: tg.state, variant: true });
     if (!out.ok || !out.variant) throw new ToolError(out.reason ?? 'The floor plan could not be recalculated.');
     const after: FpVariant = out.variant;
-    const author = officeOf(t.user).label ?? 'PLOTRA';
+    const author = officeOf(t.user).label ?? 'Plotra';
     const plan = { after, before: tg.ops.length ? tg.base : null, unitIndex: index, label_de: i.label, ...(i.tolerance ? { tolerance: i.tolerance } : {}), ...(tg.state ? { state: tg.state } : {}) };
     const o = fp.planPatternFromPlan({ ...plan, author });
     const check = { reproduced: o.reproduced, maxDevCm: o.maxDevMm === null ? null : Math.round(o.maxDevMm / 10), probes: (o.probes as { label_de: string; derived: boolean; reason_de: string | null }[]).map((p) => ({ field: p.label_de, derived: p.derived, ...(p.reason_de ? { reason: p.reason_de } : {}) })), changes: (o.changes as { text_de: string; strength: string }[]).map((c) => ({ text: c.text_de, strength: c.strength })), ...(o.notes_de?.length ? { notes: o.notes_de } : {}) };
@@ -454,7 +454,7 @@ const savePatternTool: ToolSpec<typeof patternInput> = {
       check,
       note: i.onlyOffice
         ? 'Saved as a draft of the office. Switch it on (set_unit_pattern_status active) to use it.'
-        : 'Saved as a draft of the office and proposed to PLOTRA for every office. The office can use it right away once switched on (set_unit_pattern_status active).',
+        : 'Saved as a draft of the office and proposed to Plotra for every office. The office can use it right away once switched on (set_unit_pattern_status active).',
     };
   },
 };

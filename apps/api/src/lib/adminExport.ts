@@ -62,7 +62,7 @@ export function exportUserData(ctx: Ctx, admin: UserRow, id: string) {
   return {
     erstellt: nowIso(),
     hinweis:
-      'Auskunft nach Art. 15 DSGVO: alle dem Konto zugeordneten Daten aus der PLOTRA-App. Zugangsgeheimnisse (Passwort-Hashes, Tokens, Schlüssel) sind nicht enthalten; sehr lange technische Felder sind gekürzt.',
+      'Auskunft nach Art. 15 DSGVO: alle dem Konto zugeordneten Daten aus der Plotra-App. Zugangsgeheimnisse (Passwort-Hashes, Tokens, Schlüssel) sind nicht enthalten; sehr lange technische Felder sind gekürzt.',
     konto: sauber(user),
     daten,
   };

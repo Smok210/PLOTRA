@@ -245,7 +245,7 @@
   });
 
   $effect(() => {
-    if (ws.evaluation) document.title = `${variantName(ws.evaluation.name)} · ${ws.project?.name ?? ''} · PLOTRA`;
+    if (ws.evaluation) document.title = `${variantName(ws.evaluation.name)} · ${ws.project?.name ?? ''} · Plotra`;
   });
 
   $effect(() => {
@@ -733,7 +733,7 @@
 <div class="scene-page">
   <WorkspaceTopbar onShare={() => (shareOpen = true)} onInfo={() => (infoOpen = true)} onShortcuts={() => (shortcutsOpen = true)} onCompare={(ids) => { compareIds = ids; compareOpen = true; }} onAssistant={toggleAgent} assistantOpen={$chatLayout.open || phoneAgent} />
   {#if narrow && !phone}
-    <div class="desktop-hint" role="status">{t('Use PLOTRA on desktop to generate more scenarios')}</div>
+    <div class="desktop-hint" role="status">{t('Use Plotra on desktop to generate more scenarios')}</div>
   {/if}
 
   {#if ws.loading && projectLoad.open}

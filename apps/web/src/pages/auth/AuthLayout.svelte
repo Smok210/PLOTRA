@@ -28,7 +28,7 @@
     title: string;
     subtitle?: string;
     step?: { index: number; total: number };
-    /** ruhiger Hinweis auf schmalen Bildschirmen: PLOTRA ist für den Rechner gebaut */
+    /** ruhiger Hinweis auf schmalen Bildschirmen: Plotra ist für den Rechner gebaut */
     handyHinweis?: boolean;
     children: Snippet;
     footer?: Snippet;
@@ -61,7 +61,7 @@
       <h2>{title}</h2>
       {#if subtitle}<p class="sub">{subtitle}</p>{/if}
       {#if handyHinweis}
-        <p class="handy-hinweis">{t('PLOTRA is built for the computer. On your phone you can sign up and view projects; to plan, open PLOTRA on a computer.')}</p>
+        <p class="handy-hinweis">{t('Plotra is built for the computer. On your phone you can sign up and view projects; to plan, open Plotra on a computer.')}</p>
       {/if}
       <div class="body">{@render children()}</div>
     </div>

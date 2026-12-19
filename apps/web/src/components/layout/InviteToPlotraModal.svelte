@@ -32,7 +32,7 @@
   }
 </script>
 
-<Modal bind:open title={t('Invite to PLOTRA')} description={t('Send a PLOTRA invitation mail and signup link to a friend.')} width="28rem">
+<Modal bind:open title={t('Invite to Plotra')} description={t('Send a Plotra invitation mail and signup link to a friend.')} width="28rem">
   <form onsubmit={send} novalidate class="row-form">
     <TextInput bind:value={email} type="email" placeholder="contact@email.com" aria-label={t('Email')} {error} class="grow" />
     <Button type="submit" variant="primary" {loading}>{t('Send invite')}</Button>

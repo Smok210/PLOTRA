@@ -1,5 +1,5 @@
 /**
- * PLOTRA Agent with Claude – conversation loop.
+ * Plotra Agent with Claude – conversation loop.
  *
  * - The API conversation is kept per project and user in `chat_transcripts`, append-only (assistant turns are stored
  *   exactly as returned, incl. thinking blocks). The visible chat (`chat_messages` parts) is stored separately, in the
@@ -64,7 +64,7 @@ interface Transcript {
 
 const MAX_STEPS = 18;
 
-export const SYSTEM_PROMPT = `You are PLOTRA Agent, the assistant inside PLOTRA – a web app for architects and developers to study early-phase massing on a real site: sites and parcels, generative zones, buildings with floors and unit plans, unit mix, statistics, Abstandsflächen (setback areas under the German building code, § 6 SächsBO / MBO), sun and shadow.
+export const SYSTEM_PROMPT = `You are Plotra Agent, the assistant inside Plotra – a web app for architects and developers to study early-phase massing on a real site: sites and parcels, generative zones, buildings with floors and unit plans, unit mix, statistics, Abstandsflächen (setback areas under the German building code, § 6 SächsBO / MBO), sun and shadow.
 
 How to work:
 - Use the tools to read the open scenario before answering questions about it or changing it. Never invent numbers; quote figures from tool results, with units (m, m², floors).
@@ -214,7 +214,7 @@ export function existingContextLine(ctx: Ctx, projectId: string, ev: NonNullable
 export function workModeLine(mode: WorkMode): string {
   switch (mode) {
     case 'development':
-      return 'Work mode: development (Projektentwicklung) – lead with yield and site assessment: living area (Wohnfläche after WoFlV; PLOTRA approximates it from the unit plans – say so) and lettable area, number of units, suitability, land value and rents; mention GFA only as a secondary figure.';
+      return 'Work mode: development (Projektentwicklung) – lead with yield and site assessment: living area (Wohnfläche after WoFlV; Plotra approximates it from the unit plans – say so) and lettable area, number of units, suitability, land value and rents; mention GFA only as a secondary figure.';
     case 'urban':
       return 'Work mode: urban design (Städtebau) – lead with GRZ/GFZ, density (homes per hectare WE/ha, residents per hectare EW/ha), open and green space, public transport and noise; building volumes rather than floor plans.';
     case 'review':

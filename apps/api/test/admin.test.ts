@@ -356,7 +356,7 @@ describe('Verwaltung', () => {
     ctx.mailer = { send: async (m: { to: string; subject: string }) => void gesendet.push(m) } as typeof ctx.mailer;
     const mit = (await request(app).post('/api/admin/mail-test').set(admin).expect(200)).body;
     expect(mit).toMatchObject({ ok: true, configured: true });
-    expect(gesendet[0]).toMatchObject({ to: DEMO_EMAIL, subject: 'PLOTRA: Testmail aus der Verwaltung' });
+    expect(gesendet[0]).toMatchObject({ to: DEMO_EMAIL, subject: 'Plotra: Testmail aus der Verwaltung' });
     ctx.mailer = { send: async () => Promise.reject(new Error('535 Authentication failed')) } as unknown as typeof ctx.mailer;
     const kaputt = (await request(app).post('/api/admin/mail-test').set(admin).expect(200)).body;
     expect(kaputt).toMatchObject({ ok: false, configured: true, error: '535 Authentication failed' });

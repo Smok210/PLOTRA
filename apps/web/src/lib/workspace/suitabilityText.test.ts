@@ -7,8 +7,8 @@ describe('Quellen-Kurzname (Berichtsblatt)', () => {
     expect(shortSourceName('OpenStreetMap, eigene Wegeberechnung')).toBe('OpenStreetMap');
     expect(shortSourceName('gtfs.de, Deutschland-Feed (Daten: DELFI e.V.), CC BY 4.0')).toBe('gtfs.de, Deutschland-Feed (Daten: DELFI e.V.), CC BY 4.0');
     expect(shortSourceName('UBA Lärmkartierung 2022 (Runde 4), lauteste Stelle und ruhige Seite am Grundstücksrand')).toBe('UBA Lärmkartierung 2022 (Runde 4)');
-    expect(shortSourceName('Besonnungsrechnung PLOTRA (21.3./21.12., Umgebungsgebäude des Projekts, DIN 5034-1: Sonne ≥ 6°)')).toBe('Besonnungsrechnung PLOTRA');
-    expect(shortSourceName('Altlastenkataster des Landes (in PLOTRA nicht angebunden)')).toBe('Altlastenkataster des Landes (in PLOTRA nicht angebunden)');
+    expect(shortSourceName('Besonnungsrechnung Plotra (21.3./21.12., Umgebungsgebäude des Projekts, DIN 5034-1: Sonne ≥ 6°)')).toBe('Besonnungsrechnung Plotra');
+    expect(shortSourceName('Altlastenkataster des Landes (in Plotra nicht angebunden)')).toBe('Altlastenkataster des Landes (in Plotra nicht angebunden)');
     expect(shortSourceName('BfS Radonpotenzial und Radonvorsorgegebiete (Stand 22.06.2021)')).toBe('BfS Radonpotenzial und Radonvorsorgegebiete (Stand 22.06.2021)');
     expect(shortSourceName('Zensus 2022 (Zensusatlas, Gitterzellen 100 m / 1 km / 10 km)')).toBe('Zensus 2022');
   });

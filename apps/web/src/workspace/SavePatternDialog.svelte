@@ -1,7 +1,7 @@
 <script lang="ts">
   // „Als Muster speichern“ (Dok. 131 Stufe 3): Wohnung der bearbeiteten Fassung → Muster des Büros. Erst prüft der Server
   // (dryRun): Skizze, Rücktest im eigenen Feld, Probefelder, Änderungen gegenüber der Ausgangsfassung. Gespeichert wird als
-  // Entwurf beim Büro; ohne „nur für mein Büro“ geht das Muster in die Prüfung durch PLOTRA (Admin), erst danach gilt es für alle.
+  // Entwurf beim Büro; ohne „nur für mein Büro“ geht das Muster in die Prüfung durch Plotra (Admin), erst danach gilt es für alle.
   import { t } from '../lib/i18n/index.svelte';
   import Button from '../components/ui/Button.svelte';
   import Modal from '../components/ui/Modal.svelte';
@@ -84,7 +84,7 @@
       toast(
         'success',
         t('Pattern saved'),
-        general ? t('It now applies to every office.') : onlyOffice ? t('Switch it on in the floor plan library to use it.') : t('PLOTRA reviews it before it applies to every office. Your office can use it right away once you switch it on.')
+        general ? t('It now applies to every office.') : onlyOffice ? t('Switch it on in the floor plan library to use it.') : t('Plotra reviews it before it applies to every office. Your office can use it right away once you switch it on.')
       );
       close();
     } catch (e) {
@@ -114,7 +114,7 @@
 <Modal bind:open title={t('Save apartment as pattern')} description={unitLabel} width="44rem" onclose={close}>
   <div class="body" data-testid="save-pattern">
     {#if loading}
-      <div class="loading"><Spinner size={18} /> {t('PLOTRA reads the apartment and tries to recreate it …')}</div>
+      <div class="loading"><Spinner size={18} /> {t('Plotra reads the apartment and tries to recreate it …')}</div>
     {:else}
       {#if errors.length}
         <Callout level="error">
@@ -139,9 +139,9 @@
         <section>
           <h4>{t('Recreated in its own field')}</h4>
           {#if check.reproduced}
-            <p class="ok">{t('PLOTRA recreates the apartment from the pattern; largest deviation of a room edge {cm} cm.', { cm: Math.round((check.maxDevMm ?? 0) / 10) })}</p>
+            <p class="ok">{t('Plotra recreates the apartment from the pattern; largest deviation of a room edge {cm} cm.', { cm: Math.round((check.maxDevMm ?? 0) / 10) })}</p>
           {:else}
-            <p class="bad">{t('PLOTRA cannot yet recreate this apartment from the pattern, so it cannot be saved.')}</p>
+            <p class="bad">{t('Plotra cannot yet recreate this apartment from the pattern, so it cannot be saved.')}</p>
           {/if}
         </section>
         {#if check.probes.length}
@@ -179,7 +179,7 @@
         {/if}
         <section class="form">
           <TextInput bind:value={label} label={t('Name of the pattern')} hint={t('At least 10 characters, e.g. "3 rooms, storeroom at the end of the hall"')} />
-          <Checkbox checked={onlyOffice} disabled={general} label={t('Only for my office')} description={t('No review by PLOTRA; the pattern stays with your office.')} onchange={(v) => (onlyOffice = v)} />
+          <Checkbox checked={onlyOffice} disabled={general} label={t('Only for my office')} description={t('No review by Plotra; the pattern stays with your office.')} onchange={(v) => (onlyOffice = v)} />
           {#if admin}
             <Checkbox checked={general} label={t('Save straight to the general library')} description={t('Administrators only: applies to every office at once.')} onchange={(v) => (general = v)} />
           {/if}

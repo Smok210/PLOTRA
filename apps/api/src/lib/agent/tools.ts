@@ -1,5 +1,5 @@
 /**
- * PLOTRA Agent – tools. Read tools run immediately; write tools respect the chat mode
+ * Plotra Agent – tools. Read tools run immediately; write tools respect the chat mode
  * (read-only: refused, ask-for-approval: approval card, accept-edits: run) and save the scenario on the server
  * like an autosave (statistics, checksum, `evaluationUpdated` with `source: 'agent'`).
  */

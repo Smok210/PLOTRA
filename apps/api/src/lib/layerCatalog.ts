@@ -448,7 +448,7 @@ for (const h of HE_SERVICES) {
 }
 
 /*
- * Vektordienste (WFS, wfsLayer.ts): der Server zeichnet die Objekte selbst in PLOTRA-Farben. Je Thema eine Farbe:
+ * Vektordienste (WFS, wfsLayer.ts): der Server zeichnet die Objekte selbst in Plotra-Farben. Je Thema eine Farbe:
  * Planung Violett 500 (Linie), Denkmäler Rot (Fläche), Überschwemmungsgebiete Blau (Schraffur).
  */
 const WFS_STYLE = {
@@ -485,7 +485,7 @@ for (const e of WFS_EXTRA) {
     wfs: { ...w, style },
     legend: w.raster
       ? { from: 'catalog', classes: [{ color: '#1c1c8c', label: 'Geltungsbereich', shape: 'line' }], note: 'Kartenbild des Dienstes: von weitem die Umringe, aus der Nähe die Planzeichnungen; die Zeichenerklärung steht auf dem jeweiligen Plan.' }
-      : { from: 'catalog', classes: [{ color: style.fill, label, shape: 'hatch' in style && style.hatch ? 'hatch' : 'fill' }, { color: style.line, label: 'Umriss', shape: 'line' }], note: 'Vom Dienst als Vektordaten geholt und in PLOTRA-Farben gezeichnet.' },
+      : { from: 'catalog', classes: [{ color: style.fill, label, shape: 'hatch' in style && style.hatch ? 'hatch' : 'fill' }, { color: style.line, label: 'Umriss', shape: 'line' }], note: 'Vom Dienst als Vektordaten geholt und in Plotra-Farben gezeichnet.' },
     mapOnly: true,
   });
 }
@@ -598,7 +598,7 @@ export function fillServiceUrl(serviceUrl: string, bbox: number[], width: number
     .replace(/([?&])size=\d+,\d+/i, `$1size=${width},${height}`);
 }
 
-/** PLOTRA-Proxy-URLs für serverseitige Abrufe auf den Upstream umschreiben. */
+/** Plotra-Proxy-URLs für serverseitige Abrufe auf den Upstream umschreiben. */
 export function resolveUpstream(url: string, cfg: AppConfig): string {
   const base = cfg.publicBaseUrl.replace(/\/$/, '');
   const m = url.startsWith(`${base}/proxy/mapbox-layer/`) ? url.slice(`${base}/proxy/mapbox-layer/`.length) : null;

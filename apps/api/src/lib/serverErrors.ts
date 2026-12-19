@@ -61,7 +61,7 @@ function melden(ctx: Ctx, f: { message: string; method: string; pfad: string; ze
   for (const to of ctx.cfg.adminEmails) {
     sendMail(ctx, {
       to,
-      subject: `PLOTRA: neuer Serverfehler – ${f.message.slice(0, 80)}`,
+      subject: `Plotra: neuer Serverfehler – ${f.message.slice(0, 80)}`,
       paragraphs: [
         `${f.method} ${f.pfad}`,
         `Meldung: ${f.message}`,

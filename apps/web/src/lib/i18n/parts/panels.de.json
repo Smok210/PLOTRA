@@ -329,7 +329,7 @@
   "Select": "Auswählen",
   "Select an object on the map to view its properties or generation inputs.": "Wählen Sie ein Objekt auf der Karte, um seine Eigenschaften oder Generierungsparameter zu sehen.",
   "Select building section": "Gebäudeabschnitt wählen",
-  "Select the building shapes to use. None selected lets PLOTRA mix shapes.": "Zu verwendende Gebäudeformen wählen. Ohne Auswahl mischt PLOTRA die Formen.",
+  "Select the building shapes to use. None selected lets Plotra mix shapes.": "Zu verwendende Gebäudeformen wählen. Ohne Auswahl mischt Plotra die Formen.",
   "Select {name}": "{name} auswählen",
   "Selected": "Ausgewählt",
   "September": "September",

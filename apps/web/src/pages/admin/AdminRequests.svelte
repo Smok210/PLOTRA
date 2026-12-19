@@ -66,7 +66,7 @@
           <dl>
             <dt>E-Mail</dt>
             <dd>
-              <a href="mailto:{r.email}?subject={encodeURIComponent(r.kind === 'demo' ? 'Ihre Demo-Anfrage bei PLOTRA' : 'Ihre Anfrage zum Business-Tarif')}">{r.email}</a>
+              <a href="mailto:{r.email}?subject={encodeURIComponent(r.kind === 'demo' ? 'Ihre Demo-Anfrage bei Plotra' : 'Ihre Anfrage zum Business-Tarif')}">{r.email}</a>
               {#if r.userId}· <a href="/admin/users?u={r.userId}">Konto</a>{/if}
               {#if r.plan}<span class="muted">· {PLAN_LABEL[r.plan] ?? r.plan}</span>{/if}
             </dd>

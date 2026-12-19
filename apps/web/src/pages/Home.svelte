@@ -217,11 +217,11 @@
     <div class="rail-bottom">
       {#if $planType === 'FREE'}
         <div class="upgrade">
-          <p>{t('Ready to go beyond PLOTRA Free?')}</p>
+          <p>{t('Ready to go beyond Plotra Free?')}</p>
           <Button size="small" href="/plans">{t('Upgrade')}</Button>
         </div>
       {/if}
-      <button class="rail-small" onclick={() => (inviteOpen = true)}><Icon name="user-plus" size={15} />{t('Invite to PLOTRA')}</button>
+      <button class="rail-small" onclick={() => (inviteOpen = true)}><Icon name="user-plus" size={15} />{t('Invite to Plotra')}</button>
       <a class="rail-small" href="https://plotra.ai" target="_blank" rel="noopener"><Icon name="arrow-up-right" size={15} />{t('To website')}</a>
       <div class="rail-profile">
         <ProfileMenu oben />

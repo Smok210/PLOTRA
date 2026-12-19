@@ -4,7 +4,7 @@
   import LearningSetting from '../../components/learning/LearningSetting.svelte';
   const LINKS = [
     ['/privacy-policy', 'Privacy Policy', 'How we collect and process your data'],
-    ['/terms-and-conditions', 'Terms & Conditions', 'The terms of using PLOTRA'],
+    ['/terms-and-conditions', 'Terms & Conditions', 'The terms of using Plotra'],
     ['/cookies', 'Cookie Declaration', 'Which cookies we use and why']
   ];
 </script>

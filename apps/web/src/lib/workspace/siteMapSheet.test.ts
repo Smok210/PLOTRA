@@ -240,9 +240,9 @@ describe('Planblatt A3 quer', () => {
     expect(s).toContain(`data-legend="${legend.length}"`);
     expect(s).toContain('Weg &amp; Steg &lt;Netz&gt;');
     expect(s).toContain('Wohnen am Elbufer');
-    // Marke nur im Fuß („PLOTRA“ + „Standort-Tool“), im Kopf ohne Untertitel „Standortanalyse“
-    expect(s).not.toContain('Standort-Tool · PLOTRA');
-    expect(s.match(/PLOTRA/g)).toHaveLength(1);
+    // Marke nur im Fuß (Wortmarke „Plotra.“ als Kontur + „Standort-Tool“), im Kopf ohne Untertitel „Standortanalyse“
+    expect(s).not.toContain('Standort-Tool · Plotra');
+    expect(s.match(/data-marke="Plotra"/g)).toHaveLength(1);
     expect(s.match(/Standort-Tool/g)).toHaveLength(1);
     expect(s.match(/>Standortanalyse</g)).toHaveLength(1);
     expect(s).toContain('18.11.2026');

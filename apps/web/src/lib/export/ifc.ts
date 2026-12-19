@@ -191,9 +191,9 @@ export function scenarioToIfc(objects: readonly PlotraObject[], opts: IfcExportO
 
   // Kopfdaten des Projekts
   const person = e(`IFCPERSON($,$,'',$,$,$,$,$)`);
-  const org = e(`IFCORGANIZATION($,'PLOTRA',$,$,$)`);
+  const org = e(`IFCORGANIZATION($,'Plotra',$,$,$)`);
   const po = e(`IFCPERSONANDORGANIZATION(${person},${org},$)`);
-  const app = e(`IFCAPPLICATION(${org},'1.0','PLOTRA','PLOTRA')`);
+  const app = e(`IFCAPPLICATION(${org},'1.0','Plotra','Plotra')`);
   const owner = e(`IFCOWNERHISTORY(${po},${app},$,.ADDED.,${stamp},$,$,${stamp})`);
   const origin = e(`IFCCARTESIANPOINT((0.,0.,0.))`);
   const zAxis = e(`IFCDIRECTION((0.,0.,1.))`);
@@ -314,7 +314,7 @@ export function scenarioToIfc(objects: readonly PlotraObject[], opts: IfcExportO
     'ISO-10303-21;',
     'HEADER;',
     `FILE_DESCRIPTION(('ViewDefinition [ReferenceView_V1.2]'),'2;1');`,
-    `FILE_NAME(${ifcString(opts.projectName + '.ifc')},'${now.slice(0, 19)}',(''),('PLOTRA'),'PLOTRA','PLOTRA','');`,
+    `FILE_NAME(${ifcString(opts.projectName + '.ifc')},'${now.slice(0, 19)}',(''),('Plotra'),'Plotra','Plotra','');`,
     `FILE_SCHEMA(('IFC4'));`,
     'ENDSEC;',
     'DATA;'

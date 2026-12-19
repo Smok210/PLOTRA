@@ -4,7 +4,7 @@
  *
  * - `users.settings.mode`: Modus des Nutzers (fehlt = noch nicht gewählt → einmalige Auswahl beim nächsten Start)
  * - `projects.mode`: optional; NULL = Modus des Erstellers (neue Projekte erben so den Modus des Nutzers)
- * - Organisationen gibt es in PLOTRA noch nicht (kein orgs-Tabelle) → kein Organisations-Standard (Dok. 61 §7, später)
+ * - Organisationen gibt es in Plotra noch nicht (kein orgs-Tabelle) → kein Organisations-Standard (Dok. 61 §7, später)
  *
  * Die Voreinstellungen je Modus (Spalten der Projektübersicht, Startansicht, Namen) liegen in der App
  * (apps/web/src/lib/modes/presets.ts); die API kennt nur die Kennungen und den Standard aus der Rolle.

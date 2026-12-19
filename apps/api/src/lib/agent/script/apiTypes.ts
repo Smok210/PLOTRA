@@ -43,14 +43,14 @@ export function schemaToTs(s: J, indent = ''): string {
   }
 }
 
-const OVERVIEW = `// PLOTRA script API – overview
+const OVERVIEW = `// Plotra script API – overview
 // A script is plain JavaScript (ES2020, no imports, no async/await needed: every call returns its result directly).
 // It runs against a COPY of the open scenario; only when the whole script succeeds is the result saved, once.
 // Errors thrown by a call (e.g. a building leaves the zone) stop the script unless you catch them – then nothing is saved.
 // Coordinates everywhere: metres, x = east, y = north, origin = centre of the site (same as positions in get_scenario).
 // Globals: scene (read), geom (geometry helpers), build (create/change/remove buildings), zone (generator), log(...).
 // Deterministic: Math.random has a fixed seed, Date is fixed.
-// Limits: 20 000 characters, 2 s computing time (time inside PLOTRA calls is not counted), 200 changes, 2 000 calls.
+// Limits: 20 000 characters, 2 s computing time (time inside Plotra calls is not counted), 200 changes, 2 000 calls.
 // The value of a final \`return\` is passed back to you. Use log() for short notes (≤ 4 KB in total).
 // Modules for read_api_types: scene, geom, build, zone, examples.`;
 
@@ -165,7 +165,7 @@ type UpdateBuildingPatch = Omit<${ts('update_building')}, 'buildingId'>;
 type FacadePatch = Omit<${ts('set_facade_design')}, 'buildingId' | 'allBuildings'>;`;
     case 'zone':
       return `declare const zone: {
-  /** Run PLOTRA's generator on a zone (blocks, slabs, point houses with unit plans and parking), replacing the unlocked buildings on it. zoneId defaults to the only generative zone. Needs the density and parking from the user/brief. */
+  /** Run Plotra's generator on a zone (blocks, slabs, point houses with unit plans and parking), replacing the unlocked buildings on it. zoneId defaults to the only generative zone. Needs the density and parking from the user/brief. */
   generate(input: GenerateInput): { ok: true; buildings: object[]; messages: string[]; result: { GFA: number; FAR: number; units: number; siteCoverage: number; parkingSpots: number; requiredSpots: number } };
 };
 type GenerateInput = Omit<${ts('generate_zone')}, 'zoneId'> & { zoneId?: string };`;

@@ -122,7 +122,7 @@ export function exportOBJ(view: SceneView, includeContext: boolean): string {
  */
 export async function exportGLB(view: SceneView, includeContext: boolean): Promise<ArrayBuffer> {
   const root = collectMeshes(view, includeContext, true);
-  root.name = 'PLOTRA';
+  root.name = 'Plotra';
   try {
     const out = await new GLTFExporter().parseAsync(root, { binary: true, onlyVisible: false });
     return out as ArrayBuffer;

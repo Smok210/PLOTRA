@@ -211,7 +211,7 @@
    * wartet/rechnet noch.
    */
   /**
-   * Abschnitte über der Hochhausgrenze (Dok. 81 Phase B): vor der Berechnung ein Hinweis, dass PLOTRA sie mit Hochhauskern plant; ohne
+   * Abschnitte über der Hochhausgrenze (Dok. 81 Phase B): vor der Berechnung ein Hinweis, dass Plotra sie mit Hochhauskern plant; ohne
    * Grundriss der Grund des Generators, ergänzt um die Formen, die ein Hochhaus trägt
    */
   const highRise = $derived(highRiseBlocks(building));
@@ -221,7 +221,7 @@
     return highRiseTier(h.level, highRiseLawOf(ov === 'SN' || ov === 'BY' ? ov : ov === 'MBO' ? null : (detailedPlans.law?.land ?? null))) === 'twoStairs';
   };
   const highRiseShort = (h: HighRiseBlock) => t('High-rise ({floors} storeys, {h} m): planned with high-rise core', { floors: h.floors, h: formatNumber(h.level, 1) });
-  const highRiseText = (h: HighRiseBlock) => t('High-rise ({floors} storeys, top floor level {h} m, limit {limit} m): PLOTRA plans it with a high-rise core – without sprinkler at a gallery access and in central corridor sections up to about 28 m, otherwise with sprinkler. With up to {n} storeys the section stays below the limit.', { floors: h.floors, h: formatNumber(h.level, 1), limit: HIGH_RISE_LIMIT, n: h.maxFloors }) + (wegCFor(h) ? ` ${t('Up to 30 m, central corridors from 34 m long get two stairwells without sprinkler instead, gallery accesses from 40 m two stairwells with only one lift core, point houses a scissor stair with two stairwells in the core (state high-rise guideline).')}` : '');
+  const highRiseText = (h: HighRiseBlock) => t('High-rise ({floors} storeys, top floor level {h} m, limit {limit} m): Plotra plans it with a high-rise core – without sprinkler at a gallery access and in central corridor sections up to about 28 m, otherwise with sprinkler. With up to {n} storeys the section stays below the limit.', { floors: h.floors, h: formatNumber(h.level, 1), limit: HIGH_RISE_LIMIT, n: h.maxFloors }) + (wegCFor(h) ? ` ${t('Up to 30 m, central corridors from 34 m long get two stairwells without sprinkler instead, gallery accesses from 40 m two stairwells with only one lift core, point houses a scissor stair with two stairwells in the core (state high-rise guideline).')}` : '');
   const highRiseMiss = (h: HighRiseBlock, reason: string | null) => reason?.startsWith('Hochhaus:') ? reason : `${t('High-rise ({floors} storeys, {h} m): no high-rise core fits', { floors: h.floors, h: formatNumber(h.level, 1) })}${reason ? ` ${reason}` : ''}`;
   /** Formen, die ein Hochhaus trägt – als Tooltip an der Warnung eines Abschnitts ohne Grundriss */
   const highRiseMissHint = (b: JobBlock): string | undefined => {

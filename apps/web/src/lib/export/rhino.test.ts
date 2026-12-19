@@ -28,9 +28,9 @@ describe('Rhino-Export (.3dm)', () => {
     ];
     const bytes = partsTo3dm(rh, parts, { lonLat: [13.736, 51.064], labelOf: (id) => (id === 'b1' ? 'Haus A' : id === 'b2' ? 'Haus B' : null) });
     const doc = rh.File3dm.fromByteArray(bytes);
-    // Ebenen: PLOTRA, Haus A, Haus B, Context
+    // Ebenen: Plotra, Haus A, Haus B, Context
     const names = Array.from({ length: doc.layers().count }, (_, i) => doc.layers().findIndex(i).name);
-    expect(names).toEqual(['PLOTRA', 'Haus A', 'Haus B', 'Context']);
+    expect(names).toEqual(['Plotra', 'Haus A', 'Haus B', 'Context']);
     const root = doc.layers().findIndex(0).id;
     for (let i = 1; i < names.length; i++) expect(doc.layers().findIndex(i).parentLayerId).toBe(root);
     expect(doc.objects().count).toBe(4);

@@ -6,7 +6,7 @@ import { MAPBOX_TERRAIN_STYLE, MAPBOX_TOKEN } from '../config';
 import { MAP_PALETTE, mapPaletteFor, type MapPalette, type ModelStyle } from '../mapPalette';
 
 /**
- * PLOTRA palette of the base map: one source for the 3D base map, the Mapbox Studio template
+ * Plotra palette of the base map: one source for the 3D base map, the Mapbox Studio template
  * (mapbox/plotra-terrain.style.json, repo root – a test keeps it in sync) and the 2D plan of the Standort tool.
  */
 export const BASEMAP_COLORS = MAP_PALETTE;

@@ -135,7 +135,7 @@ export interface HighRiseBuilding {
 }
 
 /**
- * Stoß eines Hochhausabschnitts an einen niedrigen Abschnitt desselben Gebäudes. PLOTRA trennt hier durch eine Brandwand (Entscheidung
+ * Stoß eines Hochhausabschnitts an einen niedrigen Abschnitt desselben Gebäudes. Plotra trennt hier durch eine Brandwand (Entscheidung
  * 25.11.2026): der niedrige Teil bleibt ein eigenes Gebäude unter der Hochhausgrenze. Die Wand ist feuerbeständig (HHR Nr. 3.2.4) und
  * reicht bis unter das Dach des niedrigen Teils; darüber ist sie Außenwand des Hochhauses.
  */
@@ -206,7 +206,7 @@ export function fireWallJoints(b: BuildingObject): FireWallJoint[] {
 
 /**
  * Einstufung eines detaillierten Gebäudes nach seinem höchsten Abschnitt. Die Hochhausgrenze gilt für das Gebäude: ein niedriger
- * Abschnitt, der ohne Brandwand an einem hohen hängt, gehört mit dazu (Dok. 77 §3.2). PLOTRA trennt am Stoß durch eine Brandwand
+ * Abschnitt, der ohne Brandwand an einem hohen hängt, gehört mit dazu (Dok. 77 §3.2). Plotra trennt am Stoß durch eine Brandwand
  * (`fireWalls`, Dok. 81 Phase F); `sectionsAbove` < `sections` zeigt den Fall.
  */
 export function highRiseBuilding(b: BuildingObject, law: HighRiseLaw): HighRiseBuilding | null {

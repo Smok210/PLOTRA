@@ -869,7 +869,7 @@ function transitRaw(inp: SuitabilityInputs): Raw {
 
 function sunRaw(id: 'sun_march' | 'sun_winter', inp: SuitabilityInputs): Raw {
   const s = inp.sun;
-  const source = inp.sunSource ?? { id: 'plot-sun', name: 'Besonnungsrechnung PLOTRA (21.3./21.12., Nachbargebäude) – orientierend, ersetzt kein Gutachten' };
+  const source = inp.sunSource ?? { id: 'plot-sun', name: 'Besonnungsrechnung Plotra (21.3./21.12., Nachbargebäude) – orientierend, ersetzt kein Gutachten' };
   if (!s) return missingRaw('share', inp.sunMissing ?? 'pending', source);
   const d = id === 'sun_march' ? s.march : s.winter;
   return { unit: 'share', value: d.share, source, note: { meanHours: d.meanHours, minHours: d.minHours, freeHours: d.freeHours, points: s.points, spacing: s.spacing, buildings: s.buildings, basis: s.basis, ...(s.fromPlan ? { fromPlan: s.fromPlan } : {}) } };
@@ -1181,7 +1181,7 @@ function riskRaw(id: CriterionId, inp: SuitabilityInputs): Raw {
     case 'mining':
       return miningRaw(inp);
     case 'contamination':
-      return missingRaw('class', 'not-available', { id: 'contamination', name: 'Altlastenkataster des Landes (in PLOTRA nicht angebunden)' });
+      return missingRaw('class', 'not-available', { id: 'contamination', name: 'Altlastenkataster des Landes (in Plotra nicht angebunden)' });
     default:
       return missingRaw('class', 'not-available');
   }

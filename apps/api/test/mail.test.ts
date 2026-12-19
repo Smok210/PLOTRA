@@ -45,7 +45,7 @@ describe('Mailversand', () => {
     expect(m.text).not.toContain('Scheinhardt');
     expect(m.html).not.toContain('Scheinhardt');
     expect(m.html).toContain('Herzliche Grüße');
-    expect(m.html).toContain('Willkommen bei PLOTRA.');
+    expect(m.html).toContain('Willkommen bei Plotra.');
     expect(m.html).toContain('https://plotra.ai/impressum/');
     expect(m.html).toContain('cid:plotra-zeichen');
     expect(m.attachments?.[0]).toMatchObject({ cid: 'plotra-zeichen', contentType: 'image/png' });

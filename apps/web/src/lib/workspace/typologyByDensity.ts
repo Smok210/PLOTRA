@@ -1,4 +1,4 @@
-// Typologie nach Dichte (Vorbild Planimetric „Auto typology FAR“): Im Automatikmodus der generativen Zone wählt PLOTRA die
+// Typologie nach Dichte (Vorbild Planimetric „Auto typology FAR“): Im Automatikmodus der generativen Zone wählt Plotra die
 // Bauformen aus der Ziel-GFZ. Eine eigene Auswahl der Bauformen schaltet die Automatik ab (manuell hat Vorrang).
 import type { GenerateOnParcelInputs } from '../types';
 import { formatNumber } from '../util/math';

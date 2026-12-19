@@ -174,7 +174,7 @@ export function missingLabel(r: MissingReason): string {
     'service-failed': t('service not reachable'),
     'not-in-state': t('no service for this federal state'),
     'no-answer': t('no information for the location'),
-    'not-available': t('no source in PLOTRA yet'),
+    'not-available': t('no source in Plotra yet'),
     'no-massing': t('no massing yet'),
     'no-plot': t('no site boundary'),
     'no-crossing-data': t('crossing data missing (plan file not yet rebuilt)'),

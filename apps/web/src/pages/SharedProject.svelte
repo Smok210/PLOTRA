@@ -68,7 +68,7 @@
     <Wordmark />
     <h1>{t('This link is no longer available')}</h1>
     <p class="muted">{t('The link may have expired or been revoked. Ask the person who shared it with you for a new one.')}</p>
-    <Button variant="primary" href="/login">{t('Go to PLOTRA')}</Button>
+    <Button variant="primary" href="/login">{t('Go to Plotra')}</Button>
   </main>
 {:else}
   <ReadOnlyScene {ws}>
@@ -89,7 +89,7 @@
         {/if}
         <span class="view-only">{t('View only')}</span>
         <span class="spacer"></span>
-        <Button size="small" variant="primary" href="/signup">{t('Try PLOTRA')}</Button>
+        <Button size="small" variant="primary" href="/signup">{t('Try Plotra')}</Button>
       </header>
     {/snippet}
   </ReadOnlyScene>

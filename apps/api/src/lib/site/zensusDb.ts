@@ -25,7 +25,7 @@
 // das Log einmal „[zensus-db] ok, Tabelle … geladen“ bzw. „[zensus-db] Fehler …“; GET /api/health zeigt den Zustand (zensusDb).
 //
 // Speicher: SQLite-Tabelle zensus_db_cache je (Tabelle, Ebene, Schlüssel), gültig 30 Tage (Zensus-Werte ändern sich praktisch nie;
-// so fragt PLOTRA je Gemeinde höchstens einmal im Monat).
+// so fragt Plotra je Gemeinde höchstens einmal im Monat).
 import zlib from 'node:zlib';
 import type { Ctx } from '../../context.js';
 import { fromJson, toJson } from '../../db.js';

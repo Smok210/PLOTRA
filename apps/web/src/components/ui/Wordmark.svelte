@@ -18,9 +18,9 @@
 {#snippet inhalt()}<Mark size="1.2em" /><Wortmarke class="wort" hoehe="0.64em" />{#if pro}<span class="pro">Pro</span>{/if}{/snippet}
 
 {#if zeichen}
-  <a href={href || '/'} class="marke" aria-label={t('PLOTRA – home')}><Mark size={20} /></a>
+  <a href={href || '/'} class="marke" aria-label={t('Plotra – home')}><Mark size={20} /></a>
 {:else if href}
-  <a {href} class="wordmark {size}" class:hell aria-label={t('PLOTRA – home')}>{@render inhalt()}</a>
+  <a {href} class="wordmark {size}" class:hell aria-label={t('Plotra – home')}>{@render inhalt()}</a>
 {:else}
   <span class="wordmark {size}" class:hell role="img" aria-label="Plotra">{@render inhalt()}</span>
 {/if}

@@ -61,7 +61,7 @@
       navigate(safeRedirect(new URLSearchParams(location.search).get('redirect')), { replace: true });
       return;
     }
-    if (m.route.title) document.title = `${t(m.route.title)} · PLOTRA`;
+    if (m.route.title) document.title = `${t(m.route.title)} · Plotra`;
     const key = m.route.path;
     if (loaded?.key === key) loadingFor = key;
     else if (loadingFor !== key) {

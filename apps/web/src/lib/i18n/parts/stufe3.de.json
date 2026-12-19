@@ -10,7 +10,7 @@
  "Arrangement, angle and spot sizes: on the parking area after generating.": "Aufstellung, Winkel und Stellplatzmaße: an der Parkfläche nach dem Generieren.",
  "Keep": "Einhalten",
  "Height profile": "Höhenbild",
- "PLOTRA varies high points and gradients from click to click.": "PLOTRA wechselt Hochpunkte und Höhenverläufe von Klick zu Klick.",
+ "Plotra varies high points and gradients from click to click.": "Plotra wechselt Hochpunkte und Höhenverläufe von Klick zu Klick.",
  "One section at a corner or street rises towards the max. storeys, the others are lowered to keep the floor area.": "Ein Abschnitt an einer Ecke oder Straße steigt bis zur max. Geschosszahl, die übrigen werden abgesenkt, damit die Fläche bleibt.",
  "Storeys rise across the zone; neighbouring sections differ by at most one storey.": "Die Geschosse steigen über die Zone an; benachbarte Abschnitte unterscheiden sich um höchstens ein Geschoss.",
  "Optimise for": "Optimieren auf",

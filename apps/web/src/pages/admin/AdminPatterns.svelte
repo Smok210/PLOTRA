@@ -148,7 +148,7 @@
         {#if p.kind === 'module'}<Badge tone="grey">{USE_DE[p.use ?? 'hotel']} · {MODULE_DE[p.unitType] ?? p.unitType}</Badge>{:else}<Badge tone="grey">{p.unitType.replace('Zi', ' Zi')}</Badge>{/if}
         {#if p.scope === 'general'}<Badge tone={p.status === 'active' ? 'green' : 'grey'}>{p.status === 'active' ? 'aktiv' : 'aus'}</Badge>{/if}
       </div>
-      <p class="meta"><code>{p.id}</code> · {p.originOffice ?? p.officeKey ?? 'PLOTRA'} · {date(p.createdAt)}</p>
+      <p class="meta"><code>{p.id}</code> · {p.originOffice ?? p.officeKey ?? 'Plotra'} · {date(p.createdAt)}</p>
       {#if p.similar?.count}<p class="meta similar">Ähnlich: {p.similar.count} weitere{p.similar.count === 1 ? 'r' : ''} Vorschlag{p.similar.count === 1 ? '' : 'e'} · {p.similar.offices === 1 ? '1 Büro' : `${p.similar.offices} Büros`} mit diesem Muster</p>{/if}
       {#if usageText(p.usage, t)}<p class="meta">{usageText(p.usage, t)}</p>{/if}
       {#if p.rework?.length}

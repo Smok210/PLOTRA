@@ -115,17 +115,17 @@ export function moveUserNewsletter(ctx: Ctx, userId: string, oldEmail: string, n
 
 const TEXTE = {
   de: {
-    betreff: 'Bitte bestätigen Sie Ihre Anmeldung zum PLOTRA-Newsletter',
+    betreff: 'Bitte bestätigen Sie Ihre Anmeldung zum Plotra-Newsletter',
     absatz: [
-      'Sie haben sich auf plotra.ai für den Newsletter angemeldet: Neuigkeiten zu PLOTRA, neue Funktionen und Fachartikel zu Machbarkeitsstudien, höchstens etwa einmal im Monat.',
+      'Sie haben sich auf plotra.ai für den Newsletter angemeldet: Neuigkeiten zu Plotra, neue Funktionen und Fachartikel zu Machbarkeitsstudien, höchstens etwa einmal im Monat.',
       'Bitte bestätigen Sie die Anmeldung über den Knopf. Wenn Sie sich nicht angemeldet haben, ignorieren Sie diese E-Mail einfach – ohne Bestätigung erhalten Sie nichts, und die Adresse wird nach 30 Tagen gelöscht.',
     ],
     knopf: 'Anmeldung bestätigen',
   },
   en: {
-    betreff: 'Please confirm your subscription to the PLOTRA newsletter',
+    betreff: 'Please confirm your subscription to the Plotra newsletter',
     absatz: [
-      'You signed up for the newsletter on plotra.ai: PLOTRA news, new features and articles on feasibility studies, at most about once a month.',
+      'You signed up for the newsletter on plotra.ai: Plotra news, new features and articles on feasibility studies, at most about once a month.',
       "Please confirm with the button. If you didn't sign up, simply ignore this email – without confirmation you won't receive anything, and the address is deleted after 30 days.",
     ],
     knopf: 'Confirm subscription',
@@ -257,29 +257,29 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 
 export function seite(lang: Lang, titel: string, text: string, form?: { action: string; knopf: string }) {
   return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>${esc(titel)} · PLOTRA</title>
+<title>${esc(titel)} · Plotra</title>
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f4f6f5;font:16px/1.55 Helvetica,Arial,sans-serif;color:#16332D}
 main{max-width:460px;margin:24px;padding:28px 32px;background:#fff;border:1px solid #dfe5e2;border-radius:12px}
 b{display:block;letter-spacing:.06em;margin-bottom:16px}h1{font-size:22px;margin:0 0 10px}p{margin:0 0 18px}
 button{font:inherit;font-weight:600;padding:10px 18px;border:0;border-radius:8px;background:#16332D;color:#fff;cursor:pointer}
-a{color:#16332D}</style></head><body><main><b>PLOTRA</b><h1>${esc(titel)}</h1><p>${esc(text)}</p>
+a{color:#16332D}</style></head><body><main><b>Plotra</b><h1>${esc(titel)}</h1><p>${esc(text)}</p>
 ${form ? `<form method="post" action="${esc(form.action)}"><button type="submit">${esc(form.knopf)}</button></form>` : `<p><a href="https://plotra.ai/">plotra.ai</a></p>`}
 </main></body></html>`;
 }
 
 export const SEITEN = {
   de: {
-    bestaetigen: ['Anmeldung bestätigen', 'Bitte bestätigen Sie, dass Sie den PLOTRA-Newsletter erhalten möchten.', 'Jetzt bestätigen'],
-    bestaetigt: ['Danke, Sie sind angemeldet', 'Sie erhalten künftig den PLOTRA-Newsletter. Abmelden können Sie sich jederzeit über den Link in jeder Ausgabe.'],
-    abmelden: ['Vom Newsletter abmelden', 'Möchten Sie den PLOTRA-Newsletter nicht mehr erhalten?', 'Abmelden'],
-    abgemeldet: ['Sie sind abgemeldet', 'Sie erhalten keinen PLOTRA-Newsletter mehr. Falls das ein Versehen war, können Sie sich auf plotra.ai jederzeit wieder anmelden.'],
+    bestaetigen: ['Anmeldung bestätigen', 'Bitte bestätigen Sie, dass Sie den Plotra-Newsletter erhalten möchten.', 'Jetzt bestätigen'],
+    bestaetigt: ['Danke, Sie sind angemeldet', 'Sie erhalten künftig den Plotra-Newsletter. Abmelden können Sie sich jederzeit über den Link in jeder Ausgabe.'],
+    abmelden: ['Vom Newsletter abmelden', 'Möchten Sie den Plotra-Newsletter nicht mehr erhalten?', 'Abmelden'],
+    abgemeldet: ['Sie sind abgemeldet', 'Sie erhalten keinen Plotra-Newsletter mehr. Falls das ein Versehen war, können Sie sich auf plotra.ai jederzeit wieder anmelden.'],
     ungueltig: ['Link nicht gültig', 'Dieser Link ist nicht (mehr) gültig. Melden Sie sich bei Bedarf auf plotra.ai neu an.'],
   },
   en: {
-    bestaetigen: ['Confirm subscription', 'Please confirm that you would like to receive the PLOTRA newsletter.', 'Confirm now'],
-    bestaetigt: ['Thank you, you are subscribed', 'You will receive the PLOTRA newsletter. You can unsubscribe at any time using the link in every issue.'],
-    abmelden: ['Unsubscribe from the newsletter', "Don't want to receive the PLOTRA newsletter anymore?", 'Unsubscribe'],
-    abgemeldet: ['You are unsubscribed', "You won't receive the PLOTRA newsletter anymore. If that was a mistake, you can subscribe again on plotra.ai at any time."],
+    bestaetigen: ['Confirm subscription', 'Please confirm that you would like to receive the Plotra newsletter.', 'Confirm now'],
+    bestaetigt: ['Thank you, you are subscribed', 'You will receive the Plotra newsletter. You can unsubscribe at any time using the link in every issue.'],
+    abmelden: ['Unsubscribe from the newsletter', "Don't want to receive the Plotra newsletter anymore?", 'Unsubscribe'],
+    abgemeldet: ['You are unsubscribed', "You won't receive the Plotra newsletter anymore. If that was a mistake, you can subscribe again on plotra.ai at any time."],
     ungueltig: ['Link not valid', 'This link is not (or no longer) valid. Please subscribe again on plotra.ai if needed.'],
   },
 } as const;

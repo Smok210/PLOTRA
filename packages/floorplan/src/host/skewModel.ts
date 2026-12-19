@@ -946,7 +946,7 @@ export function skewModelVariant(
       }
     }
   }
-  // Innenwände schließen rechtwinklig an die Außenwand an (PLOTRA/CLAUDE.md, Nutzer 17.12.2026 „die schiefen Wände begradigen“):
+  // Innenwände schließen rechtwinklig an die Außenwand an (Plotra/CLAUDE.md, Nutzer 17.12.2026 „die schiefen Wände begradigen“):
   // eine freie Wand, deren Ende auf einer Fassade quer zu ihr steht, liegt in der Lage dieser Fassade – nicht in der des anderen
   // Schenkels (sonst trifft sie die Fassade um den Knickwinkel schief). Kernwände und am Kern gebundene Trennwände bleiben, wie sie sind.
   if (b0.coreExact) {

@@ -40,7 +40,7 @@
   });
 
   const INVITE_ERRORS = (): Record<string, string> => ({
-    USER_DOES_NOT_EXIST: t('This person does not have a PLOTRA account yet. Use “Invite to PLOTRA” on the home page.'),
+    USER_DOES_NOT_EXIST: t('This person does not have a Plotra account yet. Use “Invite to Plotra” on the home page.'),
     USER_ALREADY_MEMBER: t('This person is already a member of the project.'),
     USER_ALREADY_INVITED: t('This person has already been invited.'),
     USER_IS_MYSELF: t('You cannot invite yourself.'),

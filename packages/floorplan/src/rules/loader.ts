@@ -65,7 +65,7 @@ export function loadBundledData(): WorkerInitData {
 
 // priors.json is needed by every profile resolution (eager); access-priors.json (≈ 290 kB) is not used at generation
 // time yet and is loaded lazily so that it does not weigh on the worker bundle
-// PLOTRA: statische Importe statt `import.meta.glob`, damit der Kern ohne Vite (Node, esbuild-Bundle) läuft.
+// Plotra: statische Importe statt `import.meta.glob`, damit der Kern ohne Vite (Node, esbuild-Bundle) läuft.
 // Die Dateien werden von scripts/copy-data.mjs immer mitgeliefert; `?raw` löst Vite nativ und das esbuild-Bundle
 // über ein eigenes Plugin (scripts/build.mjs) auf.
 const DERIVED_PRIORS: Record<string, unknown> = { '../data/derived/priors.json': derivedPriorsJson };

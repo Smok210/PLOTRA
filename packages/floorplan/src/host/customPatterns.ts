@@ -55,7 +55,7 @@ export interface CustomPatternCheck {
 }
 
 /** Muster aus der Angabe des Assistenten: Schema, Vertrag, Autorenprüfung, Bedingung. `author` geht in die Herkunft. */
-export function customPatternFromSpec(input: unknown, author = 'PLOTRA-Assistent'): CustomPatternCheck {
+export function customPatternFromSpec(input: unknown, author = 'Plotra-Assistent'): CustomPatternCheck {
   const parsed = spec.safeParse(input);
   if (!parsed.success) return { ok: false, pattern: null, errors: parsed.error.issues.slice(0, 12).map((i) => `${i.path.join('.') || 'Muster'}: ${i.message}`) };
   const s = parsed.data;

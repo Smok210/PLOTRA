@@ -142,7 +142,7 @@
           s.email = s.email.trim().toLowerCase();
           // Wegwerf-Adressen früh ablehnen (der Server prüft beim Anlegen noch einmal)
           const check = await authApi.validateEmail(s.email).catch(() => null);
-          if (check?.disposable) throw new Error(t('Please use a permanent email address. Disposable email addresses cannot be used for PLOTRA.'));
+          if (check?.disposable) throw new Error(t('Please use a permanent email address. Disposable email addresses cannot be used for Plotra.'));
           navigate(mitZiel('/signup/password'));
           break;
         }
@@ -210,7 +210,7 @@
           }
           storage.remove('signupStore');
           mem.password = mem.code = '';
-          // Ziel von der Website (?redirect=…) bleibt bis „PLOTRA starten“ erhalten (02.12.2026)
+          // Ziel von der Website (?redirect=…) bleibt bis „Plotra starten“ erhalten (02.12.2026)
           navigate(fertig, { replace: true });
           break;
         }
@@ -237,7 +237,7 @@
     password: [t('Set a password'), t('Choose a password with at least 10 characters')],
     'user-info': [t('Tell us about yourself')],
     'work-info': [t('Where do you work?')],
-    intent: [t('How will you use PLOTRA?')]
+    intent: [t('How will you use Plotra?')]
   });
   const COUNTRIES = ['Sweden', 'Germany', 'Latvia', 'Norway', 'Denmark', 'Finland', 'United Kingdom', 'Netherlands', 'Austria', 'Switzerland', 'Other'];
 </script>
@@ -274,7 +274,7 @@
       />
     {:else if step === 'intent'}
       <div class="options" role="radiogroup" aria-label={t('Intent')}>
-        {#each [['exploring', 'Exploring', 'I want to see what PLOTRA can do'], ['active', 'Active project', 'I have a site I am working on']] as [v, title, d] (v)}
+        {#each [['exploring', 'Exploring', 'I want to see what Plotra can do'], ['active', 'Active project', 'I have a site I am working on']] as [v, title, d] (v)}
           <button type="button" role="radio" aria-checked={s.intent === v} class="option-box" class:selected={s.intent === v} onclick={() => (s.intent = v)}>
             <strong>{t(title)}</strong><span>{t(d)}</span>
           </button>
@@ -297,7 +297,7 @@
           })}</span
         >
       </Checkbox>
-      <Checkbox bind:checked={s.addToNewsletter} label={t('I want to receive updates and news from PLOTRA')} />
+      <Checkbox bind:checked={s.addToNewsletter} label={t('I want to receive updates and news from Plotra')} />
       <Checkbox bind:checked={s.personalizedEmailsOptIn} label={t('I agree to receive personalized emails based on my usage')} />
       {#if turnstileSiteKey}<div class="turnstile" bind:this={turnstileEl}></div>{/if}
     {/if}

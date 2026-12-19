@@ -132,7 +132,7 @@ describe('Befunde', () => {
     expect(mine[0]!.message_de).toMatch(/fehlen \d+ cm/);
   });
 
-  it('Couchtisch näher als 0,40 m am Sofa: PLOTRA-Annahme nur auf dem Server (Warnung)', () => {
+  it('Couchtisch näher als 0,40 m am Sofa: Plotra-Annahme nur auf dem Server (Warnung)', () => {
     const v = load();
     const e = JSON.parse(JSON.stringify(v)) as CheckVariant;
     type F = { id: string; type: string; group?: string; offset: number; refWallId: string };

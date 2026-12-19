@@ -33,7 +33,7 @@
   <h3 id="preload-h">{t('Map layers')}</h3>
   <Toggle checked={on} label={t('Preload all map layers')} disabled={saving} onchange={(v) => set(v)} />
   <p class="desc">
-    {t('After a project is created or opened, PLOTRA first loads the terrain, 3D view, surrounding buildings and trees. All other map layers with data at the site are then fetched in the background and stay hidden until you switch them on – they appear immediately. Switch this off to fetch a map only when you switch it on.')}
+    {t('After a project is created or opened, Plotra first loads the terrain, 3D view, surrounding buildings and trees. All other map layers with data at the site are then fetched in the background and stay hidden until you switch them on – they appear immediately. Switch this off to fetch a map only when you switch it on.')}
   </p>
 </section>
 

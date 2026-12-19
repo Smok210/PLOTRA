@@ -137,7 +137,7 @@
         downloadBlob(new Blob([await exportGLB(view, includeContext)], { type: 'model/gltf-binary' }), `${base}.glb`);
       } else if (format === 'ifc') {
         if (!ws.stats.buildings.length) throw new Error(t('No buildings yet.'));
-        const ifc = scenarioToIfc(ws.objects, { projectName: `${ws.project?.name ?? 'PLOTRA'} – ${variantName(ws.evaluation?.name) || t('Scenario')}`, lonLat: ws.referencePoint, buildingName: (b) => objectLabel(b), label: (s) => t(s) });
+        const ifc = scenarioToIfc(ws.objects, { projectName: `${ws.project?.name ?? 'Plotra'} – ${variantName(ws.evaluation?.name) || t('Scenario')}`, lonLat: ws.referencePoint, buildingName: (b) => objectLabel(b), label: (s) => t(s) });
         downloadBlob(text(ifc, 'application/x-step'), `${base}.ifc`);
       } else if (format === 'dxf-site') {
         const env = await floorPlanEnv();
@@ -157,7 +157,7 @@
         downloadBlob(new Blob([makeZip(floorPlanEntries(planBuilding, prefix, { label: (s) => t(s), site: plansSite, env: env && { ...env, model: planModel(), context: includeContext } })) as BlobPart], { type: 'application/zip' }), `${prefix}-DXF.zip`);
       } else if (format === 'excel') {
         // im Browser erzeugt (der Server-Export liefert keine XLSX): vier gestaltete Blätter (30.11.2026)
-        const title = `${ws.project?.name ?? 'PLOTRA'} – ${variantName(ws.evaluation?.name) || t('Scenario')}`;
+        const title = `${ws.project?.name ?? 'Plotra'} – ${variantName(ws.evaluation?.name) || t('Scenario')}`;
         const book = xlsxWorkbook(
           scenarioSheets({
             stats: ws.stats,

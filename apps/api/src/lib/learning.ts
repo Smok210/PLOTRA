@@ -1097,7 +1097,7 @@ function notifyAdmins(ctx: Ctx, kind: 'global-adjust' | 'rollback' | 'gate-faile
   for (const to of ctx.cfg.adminEmails) {
     sendMail(ctx, {
       to,
-      subject: kind === 'global-adjust' ? `PLOTRA: Standard des Grundrissgenerators still nachjustiert (Version ${v.version})` : kind === 'gate-failed' ? `PLOTRA: Anpassung des Standards verworfen – Probelauf zeigte Verschlechterung (Version ${v.version})` : `PLOTRA: gelernte Präferenzen zurückgenommen (Version ${v.version})`,
+      subject: kind === 'global-adjust' ? `Plotra: Standard des Grundrissgenerators still nachjustiert (Version ${v.version})` : kind === 'gate-failed' ? `Plotra: Anpassung des Standards verworfen – Probelauf zeigte Verschlechterung (Version ${v.version})` : `Plotra: gelernte Präferenzen zurückgenommen (Version ${v.version})`,
       paragraphs: text,
       action: { label: 'Meldungen ansehen', url: `${ctx.cfg.publicBaseUrl}/settings/learning-admin` },
       internal: true,

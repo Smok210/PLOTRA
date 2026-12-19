@@ -17,7 +17,7 @@
   const pct = (v: number) => `${formatNumber(v, 0)} %`;
 
   // während der Generator-Suche: Kennzahlen der gerade gezeigten Anordnung (Nutzer 28.11.2026); BGF, GFZ, GRZ genau,
-  // Wohnungen, NUF und Stellplätze geschätzt (≈) – echte Grundrisse rechnet PLOTRA erst für die gewählte
+  // Wohnungen, NUF und Stellplätze geschätzt (≈) – echte Grundrisse rechnet Plotra erst für die gewählte
   const play = $derived(
     ws.genPlayback ??
       // eine fertig durchgerechnete Alternative steht als echter Entwurf in der Szene: dann gelten die echten Kennzahlen

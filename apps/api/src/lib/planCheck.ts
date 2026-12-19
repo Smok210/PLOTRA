@@ -10,7 +10,7 @@
  *  - Prüfregeln des Generators auf dem DTO (`checkPlanDTO`: TUER, WAND, STREIFEN, RECHTWINKLIG, TRAPEZ, LOCH, PFEILER) – Hausregeln.
  *    STREIFEN nur noch in Diele und Flur (Erschließung); in Aufenthaltsräumen gelten die Bewegungsflächen.
  *  - Bewegungsflächen und Mindestabstände der Möbel (Dok. 58, MOEBEL-*): Normwerte aus @plotra/engine/clearances (dieselbe Prüfung
- *    läuft im Editor live), dazu PLOTRA-eigene Annahmen nur hier (MOEBEL-COUCHTISCH). Prüfmodus Standard oder barrierefrei (BF/R).
+ *    läuft im Editor live), dazu Plotra-eigene Annahmen nur hier (MOEBEL-COUCHTISCH). Prüfmodus Standard oder barrierefrei (BF/R).
  *  - Raumgrößen (B2-MINAREA/B2-MINWIDTH) prüft die Bearbeitung nicht mehr (Nutzerwunsch 18.11.2026: Fehler bei unterschrittenen
  *    Mindestabständen statt bei Raumgrößen); im Generator gelten sie weiter.
  *  - Küche oder Kochnische, Bad mit Wanne oder Dusche und Toilette je Wohnung (Landesprofil `kitchenRequired`/`bathRequired`) – Gesetz.
@@ -262,13 +262,13 @@ function dtoFindings(mod: PlanCheckModule, v: CheckVariant, rooms: readonly Mode
   });
 }
 
-/** Couchtisch vor dem Sofa: PLOTRA-Annahme wie der Generator (furnish.ts, 0,40 m), ohne Literaturquelle – nur auf dem Server */
+/** Couchtisch vor dem Sofa: Plotra-Annahme wie der Generator (furnish.ts, 0,40 m), ohne Literaturquelle – nur auf dem Server */
 const COFFEE_GAP_M = 0.4;
 const HABITABLE_TURN = new Set(['WOHNEN', 'WOHNKUECHE', 'KUECHE', 'KOCHNISCHE', 'ESSEN', 'SCHLAFEN', 'ZIMMER']);
 
 /**
  * Bewegungsflächen und Mindestabstände der Möbel (Dok. 58): Normwerte wie im Editor (@plotra/engine/clearances), dazu die
- * PLOTRA-Annahme Couchtisch ↔ Sofa. Fehler → error, Hinweis → warning; Bauteile = [Möbel, Hindernis].
+ * Plotra-Annahme Couchtisch ↔ Sofa. Fehler → error, Hinweis → warning; Bauteile = [Möbel, Hindernis].
  */
 function clearanceFindings(v: { units: CheckUnit[]; model: CheckModel[] }, rooms: readonly ModelRoomRef[], mode: ClearanceMode): PlanFinding[] {
   const unitOf = new Map(rooms.map((r) => [r.id, r.unit]));
@@ -303,7 +303,7 @@ function clearanceFindings(v: { units: CheckUnit[]; model: CheckModel[] }, rooms
         ids: [f.id, ...(f.other ? [f.other] : [])], ...(unit !== null && unit !== undefined ? { unit } : {}), ...(at ? { at } : {}), ...(f.src ? { ref: f.src } : {}),
       });
     }
-    // PLOTRA-Annahme: Couchtisch mindestens 0,40 m vor dem Sofa seiner Gruppe
+    // Plotra-Annahme: Couchtisch mindestens 0,40 m vor dem Sofa seiner Gruppe
     for (const c of part.furniture) {
       if (c.type !== 'couchtisch' || !c.group || c.group === c.id) continue;
       const s = part.furniture.find((x) => x.id === c.group && x.type === 'sofa');
@@ -315,7 +315,7 @@ function clearanceFindings(v: { units: CheckUnit[]; model: CheckModel[] }, rooms
         const at = atOf(c.id);
         out.push({
           code: 'MOEBEL-COUCHTISCH', rule: 'MOEBEL-COUCHTISCH', category: 'design', severity: 'warning', ids: [c.id, s.id], ...(unit !== null && unit !== undefined ? { unit } : {}), ...(at ? { at } : {}),
-          message_de: `Zwischen Sofa und Couchtisch bleiben ${de(gap)} m, PLOTRA rechnet mit ${de(COFFEE_GAP_M)} m.`,
+          message_de: `Zwischen Sofa und Couchtisch bleiben ${de(gap)} m, Plotra rechnet mit ${de(COFFEE_GAP_M)} m.`,
         });
       }
     }

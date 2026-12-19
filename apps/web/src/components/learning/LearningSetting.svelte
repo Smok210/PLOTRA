@@ -33,7 +33,7 @@
   <h3 id="learning-h">{t('Learning from corrections')}</h3>
   <Toggle checked={mode !== 'off'} label={t('Learn from my corrections')} disabled={saving} onchange={(on) => set(on ? 'on' : 'off')} />
   <p class="desc">
-    {t('When you correct a floor plan (move walls, change room types, doors or furniture), PLOTRA records what was changed and adjusts the defaults for new calculations – for your office and, anonymised, for all users. Recorded are the kind of change and features such as unit type, field size and building depth; no addresses, coordinates, project names or plan geometry leave your office. Existing and edited plans never change.')}
+    {t('When you correct a floor plan (move walls, change room types, doors or furniture), Plotra records what was changed and adjusts the defaults for new calculations – for your office and, anonymised, for all users. Recorded are the kind of change and features such as unit type, field size and building depth; no addresses, coordinates, project names or plan geometry leave your office. Existing and edited plans never change.')}
   </p>
   {#if mode !== 'off'}
     <Checkbox

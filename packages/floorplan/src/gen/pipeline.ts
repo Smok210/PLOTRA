@@ -203,7 +203,7 @@ export function prepare(input: GenInput, init: WorkerInitData, token: number, ti
         // Tiefe am Eckquadrat ablesen (die Arme eines Eckabschnitts sind kurze Stummel, ihre Längsachse liegt quer)
         const deepCorner = Math.max(0, ...plate.joints.map((j) => Math.min(j.rect.x1 - j.rect.x0, j.rect.y1 - j.rect.y0)));
         const deepHint = deepCorner > DEEP_CORNER_MM
-          ? ` Die Ecke ist innen ${(deepCorner / 1000).toFixed(1).replace('.', ',')} m tief: Die Wohnungen an der Ecke bekämen zu wenig Fensterfläche. Bis 15 m Gebäudetiefe plant PLOTRA die Ecke.`
+          ? ` Die Ecke ist innen ${(deepCorner / 1000).toFixed(1).replace('.', ',')} m tief: Die Wohnungen an der Ecke bekämen zu wenig Fensterfläche. Bis 15 m Gebäudetiefe plant Plotra die Ecke.`
           : '';
         rejections = [...rejections, rejection('skeleton', 'anchoredDivision', 'ANCHOR-INCOMPATIBLE', input.noFreeFallback
           ? `Kein Grundgerüst trägt die Teilung dieses Abschnitts (Kern oder Felder passen nicht zum Umriss) – nicht geplant.${deepHint}`

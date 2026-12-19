@@ -35,7 +35,7 @@
 </script>
 
 <!-- Schließen ohne Wahl übernimmt die Vorauswahl: die Frage kommt nicht bei jedem Start wieder -->
-<Modal open={open} onclose={() => void save(choice)} title={t('What would you like to start with?')} description={t('PLOTRA adjusts the project overview and the start view to your work. Nothing is locked.')} width="34rem">
+<Modal open={open} onclose={() => void save(choice)} title={t('What would you like to start with?')} description={t('Plotra adjusts the project overview and the start view to your work. Nothing is locked.')} width="34rem">
   <ModeCards bind:value={choice} />
   <p class="note">{t('You can switch the mode at any time at the top of a project or in the settings.')}</p>
   {#snippet footer()}

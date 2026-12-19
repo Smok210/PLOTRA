@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Grundstücks-Steckbrief im rechten Panel (Nutzer 17.12.2026): vor dem ersten Baukörper zeigt das Panel, was PLOTRA über das
+  // Grundstücks-Steckbrief im rechten Panel (Nutzer 17.12.2026): vor dem ersten Baukörper zeigt das Panel, was Plotra über das
   // Grundstück schon weiß – Potenzial (Überschlag), Planungsrecht, Grundstück, Umgebung und Risiken – statt nur der Fläche.
   // Links stehen die Karten (was ich sehe), rechts die Fakten (was es bedeutet); das Kartensymbol je Abschnitt schaltet die passende
   // Karte links ein. Fehlende Werte bleiben als Zeile mit Grund stehen, damit das Panel beim Nachladen nicht springt.

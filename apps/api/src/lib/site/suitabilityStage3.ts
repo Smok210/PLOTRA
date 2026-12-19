@@ -28,10 +28,10 @@ const flatPts = (f: readonly number[]): Point2[] => {
 /** gespeicherte Ergebnisse je Projekt */
 const SUN_KEEP_PER_PROJECT = 4;
 
-export const PLOT_SUN_SOURCE_CONTEXT = 'Besonnungsrechnung PLOTRA (21.3./21.12., Umgebungsgebäude des Projekts, DIN 5034-1: Sonne ≥ 6°) – orientierend, ersetzt kein Gutachten';
+export const PLOT_SUN_SOURCE_CONTEXT = 'Besonnungsrechnung Plotra (21.3./21.12., Umgebungsgebäude des Projekts, DIN 5034-1: Sonne ≥ 6°) – orientierend, ersetzt kein Gutachten';
 export const PLOT_SUN_SOURCE_MIXED =
-  'Besonnungsrechnung PLOTRA (21.3./21.12., Umgebungsgebäude des Projekts, außerhalb davon Gebäude aus OpenStreetMap mit geschätzter Höhe, DIN 5034-1: Sonne ≥ 6°) – orientierend, ersetzt kein Gutachten';
-export const PLOT_SUN_SOURCE_PLAN = 'Besonnungsrechnung PLOTRA (21.3./21.12., Gebäude aus OpenStreetMap mit geschätzter Höhe, DIN 5034-1: Sonne ≥ 6°) – orientierend, ersetzt kein Gutachten';
+  'Besonnungsrechnung Plotra (21.3./21.12., Umgebungsgebäude des Projekts, außerhalb davon Gebäude aus OpenStreetMap mit geschätzter Höhe, DIN 5034-1: Sonne ≥ 6°) – orientierend, ersetzt kein Gutachten';
+export const PLOT_SUN_SOURCE_PLAN = 'Besonnungsrechnung Plotra (21.3./21.12., Gebäude aus OpenStreetMap mit geschätzter Höhe, DIN 5034-1: Sonne ≥ 6°) – orientierend, ersetzt kein Gutachten';
 
 /** Gebäude der Plan-Datei um ein Grundstück (lokale Meter, Höhe aus Geschossen), je Grundstück und Stand der Plan-Datei gemerkt */
 type PlanSunBuilding = SunBuilding & { lonLat: [number, number] };

@@ -257,7 +257,7 @@ export function floorplanRouter(ctx: Ctx): Router {
     if (!body.request && !body.plan) throw new HttpError(400, 'Either request or plan is required.');
     if (body.general && !isAdmin(ctx, user)) throw new HttpError(403, 'Only administrators can save patterns for everyone.');
     const fp = await loadFloorplan();
-    const author = officeOf(user).label ?? 'PLOTRA';
+    const author = officeOf(user).label ?? 'Plotra';
     let out: NonNullable<ReturnType<NonNullable<FloorplanModule['planPatternFromRequest']>>>;
     let shown: { sketchAfter: unknown; sketchBefore: unknown; field: unknown } | null = null;
     let req0: Record<string, unknown>;
@@ -324,7 +324,7 @@ export function floorplanRouter(ctx: Ctx): Router {
     const fp = await loadFloorplan();
     if (!fp?.planPatternFromRequest) throw new HttpError(503, 'The floor plan generator cannot build patterns from plans on this server.');
     const req0 = { ...src.request, tolerance };
-    const out = fp.planPatternFromRequest({ ...req0, author: officeOf(user).label ?? 'PLOTRA' });
+    const out = fp.planPatternFromRequest({ ...req0, author: officeOf(user).label ?? 'Plotra' });
     const check = { reproduced: out.reproduced, maxDevMm: out.maxDevMm, devByTag: out.devByTag, probes: out.probes, changes: out.changes, ...(out.notes_de?.length ? { notes_de: out.notes_de } : {}) };
     if (!out.ok || !out.pattern) {
       res.status(422).json({ saved: false, errors: out.errors, check });

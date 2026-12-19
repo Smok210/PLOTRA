@@ -1,6 +1,6 @@
 /**
  * Assistent speichert eine Wohnung als Muster (Dok. 131 §7, save_unit_as_pattern): berechnete und bearbeitete Fassung, nur prüfen,
- * Vorschlag an PLOTRA bzw. „nur für mein Büro“, unbekannte Wohnung – mit dem Grundriss-Paket dieses Arbeitsstands (dist).
+ * Vorschlag an Plotra bzw. „nur für mein Büro“, unbekannte Wohnung – mit dem Grundriss-Paket dieses Arbeitsstands (dist).
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -79,7 +79,7 @@ describe.skipIf(!fs.existsSync(DIST))('save_unit_as_pattern', () => {
     await expect(run('save_unit_as_pattern', { building: 'Zeile', unit: 'W1', label: 'kurz' })).rejects.toThrow();
   });
 
-  it('bearbeitete Wohnung: Nachbau scheitert → Grund, nichts gespeichert; gelingt er → Vorschlag an PLOTRA, nur für das Büro ohne Prüfung', async () => {
+  it('bearbeitete Wohnung: Nachbau scheitert → Grund, nichts gespeichert; gelingt er → Vorschlag an Plotra, nur für das Büro ohne Prüfung', async () => {
     // Bad vergrößern: in dieser Fassung (älterer Generatorstand) lässt sich die Wohnung danach nicht mehr nachbauen
     await run('edit_floor_plan', { building: 'b1', actions: [{ do: 'resize_room', room: 'W4.Bad', area: 5.5 }] });
     expect(row()).toBeTruthy();

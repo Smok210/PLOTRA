@@ -72,11 +72,11 @@
     <h3>
       {zone ? t('Zoning plan') : around?.count ? t('Surroundings') : t('Zoning plan')}
       {#if zone}
-        <span class="aside" class:warn={off > 0} use:tooltip={{ text: zone.name, description: off > 0 ? t('Deviations from the plan are possible with the consent of the municipality under § 31 (3) or § 246e BauGB (until 31 December 2030). PLOTRA shows the deviation, not whether it is permissible.') : undefined }}>
+        <span class="aside" class:warn={off > 0} use:tooltip={{ text: zone.name, description: off > 0 ? t('Deviations from the plan are possible with the consent of the municipality under § 31 (3) or § 246e BauGB (until 31 December 2030). Plotra shows the deviation, not whether it is permissible.') : undefined }}>
           {zone.name}{#if rows.length}{' · '}{off ? t('{n} deviations', { n: off }) : t('kept')}{/if}
         </span>
       {:else if around?.count}
-        <span class="aside" class:warn={off > 0} use:tooltip={{ text: t('{n} buildings in the block and across the street, {l} with a storey count.', { n: around.count, l: around.withLevels }), description: off > 0 ? t('Deviating from the surroundings is possible for housing with the consent of the municipality under § 34 (3b) BauGB. PLOTRA shows the deviation, not whether it is permissible.') : undefined }}>§ 34 BauGB{#if off}{' · '}{t('{n} deviations', { n: off })}{/if}</span>
+        <span class="aside" class:warn={off > 0} use:tooltip={{ text: t('{n} buildings in the block and across the street, {l} with a storey count.', { n: around.count, l: around.withLevels }), description: off > 0 ? t('Deviating from the surroundings is possible for housing with the consent of the municipality under § 34 (3b) BauGB. Plotra shows the deviation, not whether it is permissible.') : undefined }}>§ 34 BauGB{#if off}{' · '}{t('{n} deviations', { n: off })}{/if}</span>
       {/if}
     </h3>
 

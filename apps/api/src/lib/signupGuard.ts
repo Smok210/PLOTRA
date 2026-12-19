@@ -45,7 +45,7 @@ export function isDisposableEmail(ctx: Ctx, email: string): boolean {
   return false;
 }
 
-export const DISPOSABLE_MESSAGE = 'Please use a permanent email address. Disposable email addresses cannot be used for PLOTRA.';
+export const DISPOSABLE_MESSAGE = 'Please use a permanent email address. Disposable email addresses cannot be used for Plotra.';
 
 /** Aktion des Widgets auf der Registrierungsseite (data-action / render({ action })) */
 export const TURNSTILE_ACTION = 'signup';

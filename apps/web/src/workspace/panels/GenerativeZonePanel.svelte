@@ -617,7 +617,7 @@
         columns={3}
         value={heightPick}
         options={[
-          { value: 'mixed', icon: 'height-mixed', label: t('Varied'), hint: t('PLOTRA varies high points and gradients from click to click.') },
+          { value: 'mixed', icon: 'height-mixed', label: t('Varied'), hint: t('Plotra varies high points and gradients from click to click.') },
           { value: 'even', icon: 'height-even', label: t('even') },
           { value: 'accent', icon: 'height-accent', label: t('Accent'), hint: t('One section at a corner or street rises towards the max. storeys, the others are lowered to keep the floor area.') },
           { value: 'rising', icon: 'height-rising', label: t('rising'), hint: t('Storeys rise across the zone; neighbouring sections differ by at most one storey.') },

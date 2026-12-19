@@ -53,7 +53,7 @@
         // Schichten: Höhenlinien und Planungsbilder erst fertig laden, sonst fehlen sie im Blatt
         const m = siteMap.map;
         if (m && siteMap.view === 'layers' && !siteMap.sharedView) await siteMapContext.settle(siteMap.projectId, m.base.origin, siteMap.sheets, !m.base.contours.length);
-        if (!downloadSheet(siteMap.view, ws.project?.name ?? 'PLOTRA', variantName(ws.evaluation?.name))) notify.info(t('The analysis plan is not ready yet.'));
+        if (!downloadSheet(siteMap.view, ws.project?.name ?? 'Plotra', variantName(ws.evaluation?.name))) notify.info(t('The analysis plan is not ready yet.'));
       } catch {
         notify.error(t('The sheet could not be created.'));
       } finally {

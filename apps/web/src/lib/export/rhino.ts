@@ -1,6 +1,6 @@
 // Rhino-Export im Browser (.3dm, Dok. 85 §5; Vorbild Planimetric, das rhino3dm als WASM nutzt). Bisher lieferte die API für
 // „Rhino 3DM“ nur 501 – der Export entsteht jetzt aus derselben Szene wie OBJ/glTF:
-//   - Ebenen „PLOTRA“ › je Gebäude bzw. Fläche eine Unterebene (Name wie in der App), dazu „Umgebung“ und „Gelände“
+//   - Ebenen „Plotra“ › je Gebäude bzw. Fläche eine Unterebene (Name wie in der App), dazu „Umgebung“ und „Gelände“
 //   - je Fläche ein Mesh-Objekt mit Namen (Baukörper, Dach, Wohnung, Fassade · Material …) und der Farbe der Ansicht
 //   - Einheit Meter, x Ost, y Nord, z oben; Georeferenz über den EarthAnchorPoint (Referenzpunkt des Projekts)
 // rhino3dm (McNeel, MIT, ~2,6 MB WASM) wird erst beim Export geladen.
@@ -105,12 +105,12 @@ export function partsTo3dm(rh: RhinoModule, parts: readonly ScenePart[], opts: O
   ea.modelBasePoint = [0, 0, 0];
   ea.modelNorth = [0, 1, 0];
   ea.modelEast = [1, 0, 0];
-  ea.name = 'PLOTRA';
+  ea.name = 'Plotra';
   settings.earthAnchorPoint = ea;
 
   const layers = doc.layers();
   const rootLayer = new rh.Layer();
-  rootLayer.name = 'PLOTRA';
+  rootLayer.name = 'Plotra';
   rootLayer.color = { r: 40, g: 40, b: 40, a: 255 };
   const rootId = layers.findIndex(layers.add(rootLayer)).id as string;
   const layerIdx = new Map<string, number>();

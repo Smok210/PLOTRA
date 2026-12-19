@@ -1,5 +1,5 @@
 // Projekt-Übertragung (Nutzer 02.12.2026): ein einzelnes Projekt mit seinen Varianten und Grundriss-Bearbeitungen als JSON aus
-// einer PLOTRA-Instanz holen und in eine andere (z. B. die lokale Entwicklungsumgebung) einspielen – ohne die ganze Datenbank,
+// einer Plotra-Instanz holen und in eine andere (z. B. die lokale Entwicklungsumgebung) einspielen – ohne die ganze Datenbank,
 // also ohne Daten anderer Nutzer. Nutzer-Ids, Bilder und Dateiverweise des Servers bleiben draußen; Kontext, Standortanalyse und
 // Grundrisse rechnet die Zielinstanz selbst nach.
 import type { Ctx } from '../context.js';
@@ -57,7 +57,7 @@ function insertRow(ctx: Ctx, table: string, cols: Set<string>, row: Row) {
 }
 
 export function parseBundle(raw: unknown): ProjectBundle {
-  if (!isRow(raw) || raw.format !== TRANSFER_FORMAT) throw new HttpError(400, 'Not a PLOTRA project export');
+  if (!isRow(raw) || raw.format !== TRANSFER_FORMAT) throw new HttpError(400, 'Not a Plotra project export');
   if (typeof raw.version !== 'number' || raw.version > TRANSFER_VERSION) throw new HttpError(400, 'Unsupported export version');
   if (!isRow(raw.project) || !Array.isArray(raw.evaluations) || !raw.evaluations.every(isRow)) throw new HttpError(400, 'Invalid project export');
   const edits = Array.isArray(raw.floorplanEdits) ? raw.floorplanEdits : [];

@@ -58,10 +58,10 @@ const LOGO: MailAttachment = {
 };
 
 const SIGNATURE = [
-  'Ich bin Nicolai und entwickle PLOTRA. Fragen, Fehler, Ideen für weitere Funktionen? Antworten Sie einfach auf diese E-Mail – ich lese jede selbst.',
+  'Ich bin Nicolai und entwickle Plotra. Fragen, Fehler, Ideen für weitere Funktionen? Antworten Sie einfach auf diese E-Mail – ich lese jede selbst.',
 ];
 const GREETING = ['Herzliche Grüße', 'Nicolai'];
-const FOOTER_TEXT = `PLOTRA · Dresden · plotra.ai · Impressum: ${SITE}/impressum/ · Datenschutz: ${SITE}/datenschutz/`;
+const FOOTER_TEXT = `Plotra · Dresden · plotra.ai · Impressum: ${SITE}/impressum/ · Datenschutz: ${SITE}/datenschutz/`;
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -90,7 +90,7 @@ export function renderMail(m: MailMessage): { text: string; html: string; attach
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
 <td style="vertical-align:middle"><table role="presentation" cellpadding="0" cellspacing="0"><tr>
 <td style="vertical-align:middle;padding-right:10px"><img src="cid:${LOGO_CID}" width="22" height="22" alt="" style="display:block;border:0"></td>
-<td style="vertical-align:middle;font-family:${SANS};font-size:16px;font-weight:500;letter-spacing:.08em;color:${C.nachtText}">PLOTRA</td>
+<td style="vertical-align:middle;font-family:${SANS};font-size:16px;font-weight:500;letter-spacing:0;color:${C.nachtText}">Plotra.</td>
 </tr></table></td>
 <td align="right" style="vertical-align:middle;font-family:${SANS};font-size:13px;color:${C.nachtText2}">${CLAIM}</td>
 </tr></table>
@@ -103,7 +103,7 @@ ${m.action ? `<table role="presentation" cellpadding="0" cellspacing="0" style="
 ${m.internal ? '' : `<div style="border-top:1px solid ${C.linie};padding-top:24px;font-size:15px;color:${C.text2}">${SIGNATURE.map((s) => `<p style="margin:0 0 16px">${esc(s)}</p>`).join('')}<p style="margin:0;color:${C.text}">${GREETING.map(esc).join('<br>')}</p></div>`}
 </td></tr>
 <tr><td style="background:${C.grund};border-top:1px solid ${C.linie};padding:20px 40px;font-family:${SANS};font-size:12px;line-height:1.4;color:${C.fuss};border-radius:0 0 15px 15px">
-PLOTRA · Dresden · ${link(SITE, 'plotra.ai')} · ${link(`${SITE}/impressum/`, 'Impressum')} · ${link(`${SITE}/datenschutz/`, 'Datenschutz')}
+Plotra · Dresden · ${link(SITE, 'plotra.ai')} · ${link(`${SITE}/impressum/`, 'Impressum')} · ${link(`${SITE}/datenschutz/`, 'Datenschutz')}
 </td></tr>
 </table></td></tr></table></body></html>`;
   return { text, html, attachments: [LOGO] };
@@ -155,8 +155,8 @@ export async function sendMailNow(ctx: Ctx, m: MailMessage): Promise<{ ok: boole
 export const mails = {
   confirmEmail: (to: string, code: string, firstName?: string): MailMessage => ({
     to,
-    subject: 'Ihr Bestätigungscode für PLOTRA',
-    title: 'Willkommen bei PLOTRA.',
+    subject: 'Ihr Bestätigungscode für Plotra',
+    title: 'Willkommen bei Plotra.',
     paragraphs: [
       firstName ? `Hallo ${firstName},` : 'Hallo,',
       'bitte bestätigen Sie Ihre E-Mail-Adresse mit diesem Code. Er ist 30 Minuten gültig.',
@@ -165,22 +165,22 @@ export const mails = {
   }),
   changeEmail: (to: string, code: string, firstName?: string): MailMessage => ({
     to,
-    subject: 'Neue E-Mail-Adresse bestätigen – PLOTRA',
+    subject: 'Neue E-Mail-Adresse bestätigen – Plotra',
     title: 'Neue E-Mail-Adresse bestätigen',
     paragraphs: [
       firstName ? `Hallo ${firstName},` : 'Hallo,',
-      'Sie möchten Ihre Anmeldung bei PLOTRA auf diese E-Mail-Adresse umstellen. Bitte bestätigen Sie die neue Adresse mit diesem Code. Er ist 30 Minuten gültig.',
+      'Sie möchten Ihre Anmeldung bei Plotra auf diese E-Mail-Adresse umstellen. Bitte bestätigen Sie die neue Adresse mit diesem Code. Er ist 30 Minuten gültig.',
       'Falls Sie das nicht waren, können Sie diese E-Mail ignorieren – Ihre Anmeldung bleibt unverändert.',
     ],
     code,
   }),
   resetPassword: (to: string, code: string): MailMessage => ({
     to,
-    subject: 'Passwort zurücksetzen – PLOTRA',
+    subject: 'Passwort zurücksetzen – Plotra',
     title: 'Passwort zurücksetzen',
     paragraphs: [
       'Hallo,',
-      'Sie haben angefordert, Ihr Passwort für PLOTRA zurückzusetzen. Geben Sie dazu diesen Code ein. Er ist 30 Minuten gültig.',
+      'Sie haben angefordert, Ihr Passwort für Plotra zurückzusetzen. Geben Sie dazu diesen Code ein. Er ist 30 Minuten gültig.',
       'Falls Sie das nicht waren, können Sie diese E-Mail ignorieren – Ihr Passwort bleibt unverändert.',
     ],
     code,
@@ -189,17 +189,17 @@ export const mails = {
     to,
     subject: `${inviter} lädt Sie zum Projekt „${project}“ ein`,
     title: 'Einladung zum Projekt',
-    paragraphs: ['Hallo,', `${inviter} hat Sie eingeladen, im Projekt „${project}“ auf PLOTRA mitzuarbeiten.`],
+    paragraphs: ['Hallo,', `${inviter} hat Sie eingeladen, im Projekt „${project}“ auf Plotra mitzuarbeiten.`],
     action: { label: 'Einladung ansehen', url },
   }),
   referral: (to: string, from: string, url: string): MailMessage => ({
     to,
-    subject: `${from} empfiehlt Ihnen PLOTRA`,
+    subject: `${from} empfiehlt Ihnen Plotra`,
     title: 'Eine Empfehlung für Sie',
     paragraphs: [
       'Hallo,',
-      `${from} empfiehlt Ihnen PLOTRA – das Werkzeug für die frühe Bebauungsstudie: vom Grundstück über Baukörper bis zu Grundrissen und Kennzahlen.`,
+      `${from} empfiehlt Ihnen Plotra – das Werkzeug für die frühe Bebauungsstudie: vom Grundstück über Baukörper bis zu Grundrissen und Kennzahlen.`,
     ],
-    action: { label: 'PLOTRA kennenlernen', url },
+    action: { label: 'Plotra kennenlernen', url },
   }),
 };

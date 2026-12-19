@@ -102,7 +102,7 @@ function hochhausMessage(P: ProfileView, ffl: number, hh: number, hoch: Hochhaus
   if (!hoch) return `${head} – Hochhausrichtlinie im Landesprofil fehlt, außerhalb des Anwendungsbereichs.`;
   const law = P.get('law.hochhaus');
   const stufe = `Stufe ${tierLabel(hoch.tier, law)}`;
-  if (hoch.tier === 'ueber60') return `${head}, ${stufe}. Über 60 m plant PLOTRA noch keine Grundrisse (zwei Sicherheitstreppenräume nötig, Nr. 4.2.2).`;
+  if (hoch.tier === 'ueber60') return `${head}, ${stufe}. Über 60 m plant Plotra noch keine Grundrisse (zwei Sicherheitstreppenräume nötig, Nr. 4.2.2).`;
   if (!hoch.route) return `${head}, ${stufe}. Kein zulässiger Brandschutzweg.`;
   const req = hoch.requested !== 'auto' && hoch.requested !== hoch.route
     ? ` Gewünscht war „${ROUTE_LABEL_DE[hoch.requested]}“; das ist hier nicht zulässig.` : '';
@@ -116,7 +116,7 @@ function hochhausMessage(P: ProfileView, ffl: number, hh: number, hoch: Hochhaus
   if (hoch.preview) {
     return `${head}, ${stufe}, ${weg} Vorschau: geplant mit dem Kern eines Gebäudes unter der Grenze – Sicherheitstreppenraum, Feuerwehraufzug und notwendiger Flur fehlen noch.`;
   }
-  return `${head}, ${stufe}, ${weg} Hochhausgrundrisse plant PLOTRA noch nicht: es fehlen Kerne mit Sicherheitstreppenraum, Feuerwehraufzug, zweitem Aufzug und notwendigem Flur.`;
+  return `${head}, ${stufe}, ${weg} Hochhausgrundrisse plant Plotra noch nicht: es fehlen Kerne mit Sicherheitstreppenraum, Feuerwehraufzug, zweitem Aufzug und notwendigem Flur.`;
 }
 
 /** HH-W-RESERVE (Dok. 78 § 6.1): bis ein Geschoss über einer Stufengrenze spart ein Geschoss weniger die Stufe. */

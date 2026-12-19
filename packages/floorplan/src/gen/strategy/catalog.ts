@@ -163,7 +163,7 @@ export function emptyRegistry(): StrategyRegistry {
   return { version: 0, hash: 'none', attribution_de: '', features: new Set(), featureLabels: new Map(), strategies: [], byId: new Map(), antiPatterns: [], refused: [], regelklassen: [] };
 }
 
-// PLOTRA: statischer Import statt `import.meta.glob` (Kern ohne Vite lauffähig, siehe rules/loader.ts)
+// Plotra: statischer Import statt `import.meta.glob` (Kern ohne Vite lauffähig, siehe rules/loader.ts)
 const BUNDLED: Record<string, unknown> = { '../../data/derived/entwurfsstrategien.json': strategiesJson };
 let REGISTRY: StrategyRegistry | null = null;
 

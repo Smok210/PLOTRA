@@ -1819,7 +1819,7 @@ describe('socket.io', () => {
 });
 
 
-/* ---------------- PLOTRA Agent with Claude (scripted model, no network) ---------------- */
+/* ---------------- Plotra Agent with Claude (scripted model, no network) ---------------- */
 
 type Block = Record<string, unknown>;
 interface Recorded { messages: { role: string; content: unknown }[] }
@@ -1862,7 +1862,7 @@ async function sse(path: string, token: string, body: unknown) {
 
 const toolResults = (req: Recorded) => (req.messages.at(-1)!.content as Block[]).filter((b) => b.type === 'tool_result');
 
-describe('PLOTRA Agent (Claude)', () => {
+describe('Plotra Agent (Claude)', () => {
   it('reads the scenario with a tool, streams the answer and keeps thinking blocks unchanged', async () => {
     const { token } = await loginAs(DEMO_EMAIL);
     const { projectId, evaluation } = await demoScenario(token);
@@ -1964,7 +1964,7 @@ describe('PLOTRA Agent (Claude)', () => {
   });
 });
 
-describe('PLOTRA Agent tools on the real engine', () => {
+describe('Plotra Agent tools on the real engine', () => {
   it('creates a twisted tower (create_custom_building) and sets a set-back top floor on it (update_building stack)', async () => {
     const { token } = await loginAs(DEMO_EMAIL);
     const { projectId, evaluation } = await demoScenario(token);

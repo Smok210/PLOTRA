@@ -64,7 +64,7 @@ async function run(ctx: Ctx, force: boolean): Promise<RecheckSummary> {
     sum.checked++;
     let out: ReturnType<NonNullable<typeof fp.planPatternFromRequest>>;
     try {
-      out = fp.planPatternFromRequest({ ...src.request, author: 'PLOTRA' });
+      out = fp.planPatternFromRequest({ ...src.request, author: 'Plotra' });
     } catch (err) {
       out = { ok: false, errors: [`Fehler im Generator: ${err instanceof Error ? err.message : String(err)}`], pattern: null, reproduced: false, maxDevMm: null, devByTag: [], probes: [], changes: [] };
     }

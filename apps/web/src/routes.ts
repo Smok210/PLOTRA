@@ -46,5 +46,5 @@ export const routes: RouteDef[] = [
   { path: '/privacy-policy', access: 'public', load: () => import('./pages/Legal.svelte'), title: 'Privacy Policy' },
   { path: '/cookies', access: 'public', load: () => import('./pages/Legal.svelte'), title: 'Cookies' },
   { path: '/404', access: 'public', load: () => import('./pages/NotFound.svelte'), title: 'Not found' },
-  { path: '/embed/*', access: 'public', load: () => import('./pages/Embed.svelte'), title: 'PLOTRA demo' }
+  { path: '/embed/*', access: 'public', load: () => import('./pages/Embed.svelte'), title: 'Plotra demo' }
 ];

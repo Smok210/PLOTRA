@@ -29,9 +29,9 @@ export const SUN_REVISION = 3;
 /** Höhe des Bezugspunkts über dem Fußboden (Fenstermitte; DIN EN 17037: mindestens 1,2 m) */
 export const SUN_WINDOW_Z_M = 1.5;
 
-export const SUN_SOURCE_DE = 'Besonnungsrechnung PLOTRA (21.3./17.1., Umgebungsgebäude und eigene Baukörper) – orientierend, ersetzt kein Gutachten';
+export const SUN_SOURCE_DE = 'Besonnungsrechnung Plotra (21.3./17.1., Umgebungsgebäude und eigene Baukörper) – orientierend, ersetzt kein Gutachten';
 export const SUN_SOURCE_OWN_DE =
-  'Besonnungsrechnung PLOTRA (21.3./17.1., nur eigene Baukörper und Gebäude des Szenarios – Umgebungsgebäude nicht geladen, Werte eher zu günstig) – orientierend, ersetzt kein Gutachten';
+  'Besonnungsrechnung Plotra (21.3./17.1., nur eigene Baukörper und Gebäude des Szenarios – Umgebungsgebäude nicht geladen, Werte eher zu günstig) – orientierend, ersetzt kein Gutachten';
 export const SUN_ATTRIBUTION_OWN = 'Sonnenstand nach NOAA';
 export const SUN_ATTRIBUTION =
   'Sonnenstand nach NOAA; Umgebungsgebäude © Mapbox, © OpenStreetMap-Mitwirkende (ODbL), in Sachsen 3D-Stadtmodell LoD2 © GeoSN, dl-de/by-2-0';

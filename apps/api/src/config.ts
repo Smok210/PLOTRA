@@ -30,7 +30,7 @@ export interface AppConfig {
   saveCost: number;
   renderCost: number;
   chatCost: number;
-  /** PLOTRA Agent with Claude: API key (env or .env.local in the repo root, never logged); empty → rule-based local assistant */
+  /** Plotra Agent with Claude: API key (env or .env.local in the repo root, never logged); empty → rule-based local assistant */
   anthropicApiKey: string | null;
   /** Claude model for the agent */
   agentModel: string;
@@ -264,7 +264,7 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       port: Number(env.SMTP_PORT ?? 465),
       user: env.SMTP_USER ?? null,
       pass: env.SMTP_PASS ?? null,
-      from: env.MAIL_FROM ?? 'Nicolai von PLOTRA <hello@plotra.ai>',
+      from: env.MAIL_FROM ?? 'Nicolai von Plotra <hello@plotra.ai>',
       replyTo: env.MAIL_REPLY_TO ?? 'hello@plotra.ai',
       contact: env.MAIL_CONTACT ?? 'hello@plotra.ai',
     },

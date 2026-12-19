@@ -50,7 +50,7 @@
     } catch {
       /* Fallback */
     }
-    const project = demo?.project ?? { _id: 'demo', name: t('PLOTRA demo'), contextBounds: squareBounds(DEFAULT_MAP_CENTER, 400) };
+    const project = demo?.project ?? { _id: 'demo', name: t('Plotra demo'), contextBounds: squareBounds(DEFAULT_MAP_CENTER, 400) };
     const ev: Evaluation = demo?.evaluation ?? {
       _id: 'demo',
       projectId: project._id,

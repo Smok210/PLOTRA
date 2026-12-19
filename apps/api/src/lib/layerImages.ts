@@ -7,7 +7,7 @@ import type { AppConfig } from '../config.js';
 import { fillServiceUrl, resolveUpstream, type CatalogLayer } from './layerCatalog.js';
 import { fetchWfsImage } from './wfsLayer.js';
 
-/** Browser-like UA: some providers (BfN) reject non-browser clients – likely why PLOTRA proxies them. */
+/** Browser-like UA: some providers (BfN) reject non-browser clients – likely why Plotra proxies them. */
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
 
 export interface FetchedImage {

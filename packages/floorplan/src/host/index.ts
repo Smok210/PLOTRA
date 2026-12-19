@@ -335,7 +335,7 @@ const PACKAGE_VERSION = '0.1.0';
  *    rechtwinklig (Stufe 1, skew.ts: Kernecke auf die zurückgedrehte Fassade, Wandköpfe als Ganzes, Fassadenecke nur von Fassaden
  *    verlängert), den Keil nehmen die Wohnungen dahinter auf.
  */
-/* 72 (Dok. 131 Stufe 4, Nutzer 17.12.2026: „PLOTRA lernt aus Mustern“) = Herkunft je Wohnung: FloorPlanUnitDTO.pattern mit der
+/* 72 (Dok. 131 Stufe 4, Nutzer 17.12.2026: „Plotra lernt aus Mustern“) = Herkunft je Wohnung: FloorPlanUnitDTO.pattern mit der
  *    Kennung eigener bzw. allgemeiner Bibliotheksmuster (MU-, PLOTRA-, KI-); eingebaute Muster bleiben verborgen.
  */
 const DTO_REVISION = 72;

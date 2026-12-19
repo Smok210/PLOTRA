@@ -38,7 +38,7 @@
   <AppTopbar />
   <main class="wrap">
     <h1>{t('Book a demo')}</h1>
-    <p class="sub">{t('Get a personal walkthrough of PLOTRA with our team.')}</p>
+    <p class="sub">{t('Get a personal walkthrough of Plotra with our team.')}</p>
     {#if sent}
       <p class="done" role="status">{t('Thank you! We will get back to you at {email} within one working day.', { email: $user?.email ?? '' })}</p>
     {:else}

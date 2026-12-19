@@ -7,11 +7,11 @@
   const ziel = safeRedirect($query.get('redirect'));
 </script>
 
-<AuthLayout title={t("You're all set!")} subtitle={t('Your PLOTRA account is ready.')}>
+<AuthLayout title={t("You're all set!")} subtitle={t('Your Plotra account is ready.')}>
   <div class="ring" aria-hidden="true">
     <svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24" /><path d="m15 27 7 7 15-15" /></svg>
   </div>
-  <Button variant="primary" stretch href={ziel}>{t('Start using PLOTRA')}</Button>
+  <Button variant="primary" stretch href={ziel}>{t('Start using Plotra')}</Button>
 </AuthLayout>
 
 <style>

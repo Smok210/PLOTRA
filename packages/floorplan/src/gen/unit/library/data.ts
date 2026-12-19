@@ -22,7 +22,7 @@ import {
 import patternCandidatesJson from '@/data/derived/pattern-candidates.json';
 import patternsAcceptedJson from '@/data/patterns-accepted.json';
 
-// PLOTRA: statische Importe statt `import.meta.glob` (Kern ohne Vite lauffähig, siehe rules/loader.ts)
+// Plotra: statische Importe statt `import.meta.glob` (Kern ohne Vite lauffähig, siehe rules/loader.ts)
 const RAW_CANDIDATES: Record<string, unknown> = { '../../../data/derived/pattern-candidates.json': patternCandidatesJson };
 const RAW_ACCEPTED: Record<string, unknown> = { '../../../data/patterns-accepted.json': patternsAcceptedJson };
 

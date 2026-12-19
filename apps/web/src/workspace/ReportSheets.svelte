@@ -152,7 +152,7 @@
   const planHasParts = $derived(model.shapes.some((s) => s.parts?.length));
   const planHasStaffel = $derived(model.shapes.some((s) => s.parts?.some((p) => p.staffel)));
 
-  // ---- Deckblatt (Nutzer 26.11.2026: „Blaupause“ in PLOTRA-Petrol) ---------------------------------------------------
+  // ---- Deckblatt (Nutzer 26.11.2026: „Blaupause“ in Plotra-Petrol) ---------------------------------------------------
   // Lageplan in weißen Linien auf Petrol, links Kicker, Titel, Untertitel, Ort und Datum, oben das Logo des Auftraggebers,
   // unten das des Verfassers. Alle Texte direkt auf dem Blatt bearbeitbar; Änderungen und Logos je Projekt auf diesem Gerät.
   type CoverField = 'kicker' | 'title' | 'subtitle' | 'place' | 'date' | 'client' | 'author';
@@ -1089,7 +1089,7 @@
     document.body.appendChild(root);
     document.documentElement.classList.add('hk-printing');
     const title = document.title;
-    document.title = `${headTitle || 'PLOTRA'} – ${coverText('kicker') || tpl.name()} – ${headSub}`.trim();
+    document.title = `${headTitle || 'Plotra'} – ${coverText('kicker') || tpl.name()} – ${headSub}`.trim();
     let done = false;
     const cleanup = () => {
       if (done) return;
@@ -1974,7 +1974,7 @@
                       <h3>{t('Public concerns')}<span class="aside">{bpCnHead}</span></h3>
                       <BplanReportExtra kind="concerns" list={bpConcerns} compact />
                     </section>
-                    <p class="dec-ref">{t('PLOTRA shows deviations, not whether they are permissible. Building regulations of the state (setback areas, parking, fire safety) apply unchanged.')} {t('Storey counts from OpenStreetMap. Guide values for a closer look, not limits.')}</p>
+                    <p class="dec-ref">{t('Plotra shows deviations, not whether they are permissible. Building regulations of the state (setback areas, parking, fire safety) apply unchanged.')} {t('Storey counts from OpenStreetMap. Guide values for a closer look, not limits.')}</p>
                   </div>
                 </div>
               {:else if facadeOf(pg.key)}

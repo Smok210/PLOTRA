@@ -55,7 +55,7 @@
 
   /** eigene Muster des Büros (vom Assistenten entworfen), jedes Öffnen neu geladen */
   let office = $state<(OfficePattern & Partial<PlanPattern>)[]>([]);
-  /** allgemeine Muster von PLOTRA (aus geprüften Plänen der Büros); abwählbar je Büro */
+  /** allgemeine Muster von Plotra (aus geprüften Plänen der Büros); abwählbar je Büro */
   let general = $state<PlanPattern[]>([]);
   let officeBusy = $state<string | null>(null);
   $effect(() => {
@@ -97,7 +97,7 @@
       officeMsg = { err: false, text: t('Recreated with tolerance "{name}" as a new pattern; the previous one stays until you delete it.', { name: tolLabel(v) }) };
     } catch (e) {
       const b = e instanceof ApiError ? (e.body as { errors?: string[] }) : {};
-      officeMsg = { err: true, text: b.errors?.length ? `${t('PLOTRA cannot yet recreate this apartment from the pattern, so it cannot be saved.')} ${b.errors.slice(0, 2).join(' ')}` : e instanceof Error ? t(e.message) : String(e) };
+      officeMsg = { err: true, text: b.errors?.length ? `${t('Plotra cannot yet recreate this apartment from the pattern, so it cannot be saved.')} ${b.errors.slice(0, 2).join(' ')}` : e instanceof Error ? t(e.message) : String(e) };
     } finally {
       officeBusy = null;
     }
@@ -116,7 +116,7 @@
   /** Muster aus einem Plan: Rücktest statt Prüfstand */
   const usable = (o: OfficePattern & Partial<PlanPattern>) => o.bench.passes || (isPlanPatternId(o.id) && !!o.check?.reproduced);
   const reviewText = (o: Partial<PlanPattern>): string =>
-    o.review === 'pending' ? t('Waiting for review by PLOTRA') : o.review === 'released' ? t('Released by PLOTRA for every office') : o.review === 'rejected' ? (o.reviewNote ? t('Not released: {note}', { note: o.reviewNote }) : t('Not released by PLOTRA')) : o.review === 'returned' ? t('Returned by PLOTRA for revision: {note}', { note: o.reviewNote ?? '' }) : t('Only for your office');
+    o.review === 'pending' ? t('Waiting for review by Plotra') : o.review === 'released' ? t('Released by Plotra for every office') : o.review === 'rejected' ? (o.reviewNote ? t('Not released: {note}', { note: o.reviewNote }) : t('Not released by Plotra')) : o.review === 'returned' ? t('Returned by Plotra for revision: {note}', { note: o.reviewNote ?? '' }) : t('Only for your office');
   async function setOffice(p: OfficePattern, s: 'active' | 'off' | 'delete') {
     officeBusy = p.id;
     try {
@@ -215,7 +215,7 @@
       <ul>
         {#each o.rework as r (r.kind)}<li>{r.text_de}</li>{/each}
       </ul>
-      <p class="muted">{t('Save one of these edited apartments as a pattern – PLOTRA then uses the revised version.')}</p>
+      <p class="muted">{t('Save one of these edited apartments as a pattern – Plotra then uses the revised version.')}</p>
     </div>
   {/if}
 {/snippet}
@@ -285,7 +285,7 @@
       <span role="radiogroup" aria-label={t('Origin')} class="chips inline">
         <button role="radio" aria-checked={origin === null} class:on={origin === null} onclick={() => (origin = null)}>{t('All origins')}</button>
         <button role="radio" aria-checked={origin === 'office'} class:on={origin === 'office'} onclick={() => (origin = origin === 'office' ? null : 'office')}>{t('Your office')} <span class="n">{office.length}</span></button>
-        <button role="radio" aria-checked={origin === 'plotra'} class:on={origin === 'plotra'} onclick={() => (origin = origin === 'plotra' ? null : 'plotra')}>{t('From PLOTRA')} <span class="n">{general.length}</span></button>
+        <button role="radio" aria-checked={origin === 'plotra'} class:on={origin === 'plotra'} onclick={() => (origin = origin === 'plotra' ? null : 'plotra')}>{t('From Plotra')} <span class="n">{general.length}</span></button>
         <button role="radio" aria-checked={origin === 'builtin'} class:on={origin === 'builtin'} onclick={() => (origin = origin === 'builtin' ? null : 'builtin')}>{t('Built-in')} <span class="n">{all.length}</span></button>
       </span>
       {#if usesHere.length}
@@ -373,8 +373,8 @@
       </ul>
     {/if}
     {#if generalList.length}
-      <h3 class="sec">{t('Patterns from PLOTRA')}</h3>
-      <p class="muted">{t('Learned from floor plans that offices edited and PLOTRA reviewed. They are used in every calculation unless your office switches them off.')}</p>
+      <h3 class="sec">{t('Patterns from Plotra')}</h3>
+      <p class="muted">{t('Learned from floor plans that offices edited and Plotra reviewed. They are used in every calculation unless your office switches them off.')}</p>
       <ul class="grid">
         {#each generalList as g (g.id)}
           {@const p = officeAsCatalog(g)}

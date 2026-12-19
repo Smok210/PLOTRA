@@ -245,7 +245,7 @@ export function parseDxf(text: string): CadDrawing {
           break;
         }
         case 'HATCH': {
-          // Ränder der Schraffur als geschlossene Linien (PLOTRA-Grundrisse geben Wände nur gefüllt aus, Nutzer 15.12.2026):
+          // Ränder der Schraffur als geschlossene Linien (Plotra-Grundrisse geben Wände nur gefüllt aus, Nutzer 15.12.2026):
           // Polylinienränder (92 Bit 2) mit Stich, Kantenränder mit Strecken; Bögen/Ellipsen/Splines der Kantenränder fehlen
           const c = r.codes;
           let i = c.findIndex(([k]) => k === 91);

@@ -242,7 +242,7 @@ export function deleteNotification(ctx: Ctx, admin: UserRow, id: string) {
 export async function sendTestMail(ctx: Ctx, admin: UserRow) {
   const r = await sendMailNow(ctx, {
     to: admin.email,
-    subject: 'PLOTRA: Testmail aus der Verwaltung',
+    subject: 'Plotra: Testmail aus der Verwaltung',
     paragraphs: [
       'Diese Mail kam über den eingerichteten Mailversand der App an.',
       `Absender: ${ctx.cfg.smtp.from} · Antworten an: ${ctx.cfg.smtp.replyTo} · Server: ${ctx.cfg.smtp.host ?? '–'}:${ctx.cfg.smtp.port}`,

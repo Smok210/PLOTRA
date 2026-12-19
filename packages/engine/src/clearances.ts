@@ -3,7 +3,7 @@
  *
  * Rein, ohne Zustand: läuft im Browser (Live-Einblendung und Live-Befunde im Grundriss-Editor) und auf dem Server (Prüfung
  * bearbeiteter Grundrisse). Hier stehen nur Werte aus Norm und Fachliteratur (DIN 18022, VDI 6000-1, Raumpilot Grundlagen,
- * DIN 18040-2) mit Fundstelle. PLOTRA-eigene Annahmen und Verschärfungen (z. B. Couchtisch 40 cm vor dem Sofa) gehören nicht
+ * DIN 18040-2) mit Fundstelle. Plotra-eigene Annahmen und Verschärfungen (z. B. Couchtisch 40 cm vor dem Sofa) gehören nicht
  * hierher, sondern in die Server-Prüfung (apps/api/src/lib/planCheck.ts) – Nutzerfestlegung 16.11.2026.
  *
  * Rahmen eines Möbels wie im Bauteilmodell: Ursprung Mitte der Rückseite, x längs (Breite w), y in die Tiefe (d); die Vorderseite

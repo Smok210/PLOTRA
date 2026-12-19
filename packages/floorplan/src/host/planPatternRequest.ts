@@ -207,7 +207,7 @@ export function releasePlanPattern(p: UnitPattern): UnitPattern {
   return {
     ...p,
     id: `${GENERAL_PATTERN_PREFIX}${type}-${hashHex(body).slice(0, 8)}`,
-    source_de: 'Allgemeines Muster von PLOTRA (aus einem bearbeiteten Grundriss, vom Admin geprüft)',
+    source_de: 'Allgemeines Muster von Plotra (aus einem bearbeiteten Grundriss, vom Admin geprüft)',
   };
 }
 

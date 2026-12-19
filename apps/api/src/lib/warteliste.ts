@@ -60,17 +60,17 @@ const byToken = (ctx: Ctx, token: string) => (/^[\w-]{20,80}$/.test(token) ? (ct
 
 const TEXTE = {
   de: {
-    betreff: 'Bitte bestätigen Sie Ihren Eintrag in die Warteliste der PLOTRA-Beta',
+    betreff: 'Bitte bestätigen Sie Ihren Eintrag in die Warteliste der Plotra-Beta',
     absatz: [
-      'Sie haben sich auf plotra.ai für die Warteliste der PLOTRA-Beta eingetragen. Sobald ein Platz frei wird, melden wir uns bei Ihnen.',
+      'Sie haben sich auf plotra.ai für die Warteliste der Plotra-Beta eingetragen. Sobald ein Platz frei wird, melden wir uns bei Ihnen.',
       'Bitte bestätigen Sie den Eintrag über den Knopf. Wenn Sie sich nicht eingetragen haben, ignorieren Sie diese E-Mail einfach – ohne Bestätigung wird die Adresse nach 30 Tagen gelöscht.',
     ],
     knopf: 'Eintrag bestätigen',
   },
   en: {
-    betreff: 'Please confirm your place on the PLOTRA beta waitlist',
+    betreff: 'Please confirm your place on the Plotra beta waitlist',
     absatz: [
-      "You joined the waitlist for the PLOTRA beta on plotra.ai. We'll get in touch as soon as a place becomes available.",
+      "You joined the waitlist for the Plotra beta on plotra.ai. We'll get in touch as soon as a place becomes available.",
       "Please confirm with the button. If you didn't sign up, simply ignore this email – without confirmation the address is deleted after 30 days.",
     ],
     knopf: 'Confirm',
@@ -216,16 +216,16 @@ export function adminRemoveWaitlist(ctx: Ctx, admin: UserRow, id: string) {
 
 export const WARTELISTE_SEITEN = {
   de: {
-    bestaetigen: ['Eintrag bestätigen', 'Bitte bestätigen Sie, dass Sie auf die Warteliste der PLOTRA-Beta möchten.', 'Jetzt bestätigen'],
-    bestaetigt: ['Danke, Sie stehen auf der Warteliste', 'Sobald ein Platz in der PLOTRA-Beta frei wird, melden wir uns per E-Mail bei Ihnen.'],
-    abmelden: ['Von der Warteliste austragen', 'Möchten Sie nicht mehr auf der Warteliste der PLOTRA-Beta stehen?', 'Austragen'],
+    bestaetigen: ['Eintrag bestätigen', 'Bitte bestätigen Sie, dass Sie auf die Warteliste der Plotra-Beta möchten.', 'Jetzt bestätigen'],
+    bestaetigt: ['Danke, Sie stehen auf der Warteliste', 'Sobald ein Platz in der Plotra-Beta frei wird, melden wir uns per E-Mail bei Ihnen.'],
+    abmelden: ['Von der Warteliste austragen', 'Möchten Sie nicht mehr auf der Warteliste der Plotra-Beta stehen?', 'Austragen'],
     abgemeldet: ['Sie sind ausgetragen', 'Sie stehen nicht mehr auf der Warteliste. Falls das ein Versehen war, können Sie sich auf plotra.ai jederzeit wieder eintragen.'],
     ungueltig: ['Link nicht gültig', 'Dieser Link ist nicht (mehr) gültig. Tragen Sie sich bei Bedarf auf plotra.ai neu ein.'],
   },
   en: {
-    bestaetigen: ['Confirm your place', 'Please confirm that you would like to join the PLOTRA beta waitlist.', 'Confirm now'],
-    bestaetigt: ["Thank you, you're on the waitlist", "We'll email you as soon as a place in the PLOTRA beta becomes available."],
-    abmelden: ['Leave the waitlist', "Don't want to be on the PLOTRA beta waitlist anymore?", 'Leave waitlist'],
+    bestaetigen: ['Confirm your place', 'Please confirm that you would like to join the Plotra beta waitlist.', 'Confirm now'],
+    bestaetigt: ["Thank you, you're on the waitlist", "We'll email you as soon as a place in the Plotra beta becomes available."],
+    abmelden: ['Leave the waitlist', "Don't want to be on the Plotra beta waitlist anymore?", 'Leave waitlist'],
     abgemeldet: ['You have left the waitlist', "You're no longer on the waitlist. If that was a mistake, you can join again on plotra.ai at any time."],
     ungueltig: ['Link not valid', 'This link is not (or no longer) valid. Please join again on plotra.ai if needed.'],
   },

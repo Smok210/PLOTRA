@@ -299,7 +299,7 @@
   </Card>
   <Card title={t('Email preferences')}>
     <div class="checks">
-      <Checkbox bind:checked={consent.addToNewsletter} label={t('I want to receive updates and news from PLOTRA')} onchange={saveConsent} />
+      <Checkbox bind:checked={consent.addToNewsletter} label={t('I want to receive updates and news from Plotra')} onchange={saveConsent} />
       <Checkbox bind:checked={consent.personalizedEmailsOptIn} label={t('I agree to receive personalized emails based on my usage')} onchange={saveConsent} />
     </div>
   </Card>

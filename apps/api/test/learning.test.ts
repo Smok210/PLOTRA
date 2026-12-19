@@ -474,9 +474,9 @@ describe('Ende zu Ende: Bearbeitungen → Präferenz → Generator', () => {
   it('Admin-Routen: Meldungen, Versionen, Rücknahme auf den Standard; Belege danach verworfen', async () => {
     await request(app).get('/api/admin/learning/notices').set(b1.h).expect(403);
     await request(app).get('/api/admin/learning/notices').expect(401);
-    const admin = await addUser(ADMIN, 'PLOTRA');
+    const admin = await addUser(ADMIN, 'Plotra');
     const status = await request(app).get('/api/learning/status').set(admin.h).expect(200);
-    expect(status.body).toMatchObject({ mode: 'on', admin: true, office: 'PLOTRA' });
+    expect(status.body).toMatchObject({ mode: 'on', admin: true, office: 'Plotra' });
     expect((await request(app).get('/api/learning/status').set(b1.h).expect(200)).body).toMatchObject({ admin: false, effective: { version: 'G1' } });
 
     const notices = await request(app).get('/api/admin/learning/notices').set(admin.h).expect(200);

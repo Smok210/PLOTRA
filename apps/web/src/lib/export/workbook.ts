@@ -1,5 +1,5 @@
 // Excel-Export der Variante (30.11.2026): vier gestaltete Blätter – Kennzahlen, Wohnungsmix, Gebäude, Wohnungen.
-// Jedes Blatt: Titel (Projekt – Variante), Unterzeile (Blatt · PLOTRA · Datum), Graphit-Kopfzeile, feine Linien,
+// Jedes Blatt: Titel (Projekt – Variante), Unterzeile (Blatt · Plotra · Datum), Graphit-Kopfzeile, feine Linien,
 // Zahlenformate, Summenzeile mit TEILERGEBNIS-Formeln (folgen dem Filter). Wohnungstypen als Farbfeld in der Farbe der App.
 import { PAL } from '../palette.gen';
 import type { ScenarioStatistics, StatRow } from '../workspace/statistics';
@@ -76,7 +76,7 @@ const fmtOf = (d: number | undefined): NumFormat => (d === 2 ? 'dec2' : d === 1 
 function head(text: WorkbookText, sheet: string, columns: (string | [string, 'r'])[]): Row[] {
   return [
     [{ v: text.title, s: S.title }],
-    [{ v: `${sheet} · PLOTRA · ${text.date}`, s: S.sub }],
+    [{ v: `${sheet} · Plotra · ${text.date}`, s: S.sub }],
     [],
     columns.map((c) => (Array.isArray(c) ? { v: c[0], s: S.headNum } : { v: c, s: S.head }))
   ];

@@ -1,4 +1,4 @@
-// Deckblatt des Berichts (Nutzer 26.11.2026, Variante „Blaupause“ in PLOTRA-Petrol): der Lageplan als feine weiße Linien auf
+// Deckblatt des Berichts (Nutzer 26.11.2026, Variante „Blaupause“ in Plotra-Petrol): der Lageplan als feine weiße Linien auf
 // der Farbfläche – Straßen als Doppellinie (Kante weiß, Innenseite in der Grundfarbe), Gebäude der Umgebung als Umriss, Bäume
 // als Kreis, das Grundstück strichpunktiert, der Entwurf kräftig. Quelle der Umgebung ist die Grundkarte des Standort-Plans
 // (SiteMapBase, Planmeter um base.origin); ohne sie zeichnet das Blatt nur, was das Szenario mitbringt (Umgebungsgebäude,

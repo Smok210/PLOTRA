@@ -88,7 +88,7 @@ export const MODE_PRESETS: Record<WorkMode, ModePreset> = {
     review: [],
     generator: 'typology',
     assistant: {
-      greeting: () => t('Ask PLOTRA about massing, floor plans and the key figures.'),
+      greeting: () => t('Ask Plotra about massing, floor plans and the key figures.'),
       prompts: () => [t('Shall I calculate a variant with more two-room flats?'), t('Are the setback areas kept?'), t('Explain the GFA and usable area after DIN 277')],
     },
   },

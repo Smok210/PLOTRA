@@ -94,7 +94,7 @@ export const COLORS = {
   asphalt: PALN.graphite25,
   road: PALN.graphite75,
   /**
-   * Grünräume in PLOTRA-Farben (Nutzer 21.11.2026: die warmen Gelbgrüns wirkten fremd): dieselben Stufen wie die Karte
+   * Grünräume in Plotra-Farben (Nutzer 21.11.2026: die warmen Gelbgrüns wirkten fremd): dieselben Stufen wie die Karte
    * (mapPalette: Parks green-150, Wege weiß) – Park und Rasen der Außenanlagen green-150, Parkkante green-300,
    * Wegebelag weiß wie die Wege der Grundkarte; die Bäume (green-200) heben sich durch ihre Schattierung ab.
    */
@@ -3632,7 +3632,7 @@ export class SceneView {
     grp.userData.lineSel = sel;
     grp.userData.lineHov = hov;
     const facade = this.hasVisibleFacade(grp);
-    // PLOTRA: Bei Auswahl wird der Baukörper selbst violett (Wände Flieder hell, Dach eine Stufe kräftiger).
+    // Plotra: Bei Auswahl wird der Baukörper selbst violett (Wände Flieder hell, Dach eine Stufe kräftiger).
     // Die Materialien sind je Farbe geteilt, deshalb wird das Material getauscht und nicht umgefärbt.
     // einfaches Gebäude (Nutzer 01.12.2026): in jeder Modellart weiß
     const white = !!grp.userData.plainWhite;
@@ -5406,7 +5406,7 @@ export class SceneView {
       m.renderOrder = 5;
       m.userData.solidOf = f.h.objectId ?? f.h.contextId;
       this.hoverGroup.add(m);
-      // Schiebegriff (Nutzer 17.12.2026: Pfeil viel zu groß, im PLOTRA-Stil): bildschirmfester Kreis wie der Höhengriff,
+      // Schiebegriff (Nutzer 17.12.2026: Pfeil viel zu groß, im Plotra-Stil): bildschirmfester Kreis wie der Höhengriff,
       // Doppelpfeil zur Wandnormalen gedreht – statt zweier ArrowHelper mit 2,5–6 m Länge
       const cx = (a.x + b.x) / 2 + n.x * o;
       const cy = (a.y + b.y) / 2 + n.y * o;

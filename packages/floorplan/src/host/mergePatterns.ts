@@ -139,7 +139,7 @@ export function mergePlanPatterns(
   const merged: UnitPattern = {
     ...merged0,
     id: `${GENERAL_PATTERN_PREFIX}${lead.contract.template}-${hashHex({ hashed, from: sources.map((s) => s.pattern.id).sort() }).slice(0, 8)}`,
-    source_de: `Allgemeines Muster von PLOTRA (aus ${sources.length} fast gleichen Mustern zusammengeführt, vom Admin geprüft)`,
+    source_de: `Allgemeines Muster von Plotra (aus ${sources.length} fast gleichen Mustern zusammengeführt, vom Admin geprüft)`,
   };
   // Nachprüfung: im eigenen Feld jeder Vorlage
   const init = initData();

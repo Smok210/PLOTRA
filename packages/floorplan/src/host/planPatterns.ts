@@ -477,7 +477,7 @@ export function patternFromSketch(s: PlanSketch, opts: { tolerance?: PatternTole
     contract,
     prior: 0.05,
     refs: [],
-    source_de: `Muster aus einem bearbeiteten Grundriss (${opts.author ?? 'PLOTRA'})`,
+    source_de: `Muster aus einem bearbeiteten Grundriss (${opts.author ?? 'Plotra'})`,
     ...(furniture.length ? { furniture } : {}),
   };
   const errors = patternErrors(pattern).map((e) => e.replace(`${pattern.id}: `, ''));
@@ -585,9 +585,9 @@ export interface PlanChange {
   kind: 'raumNeu' | 'raumWeg' | 'lage' | 'zuschnitt' | 'groesse' | 'tuer';
   tag: string;
   text_de: string;
-  /** Vorschlag von PLOTRA; Nutzer und Admin können umstellen */
+  /** Vorschlag von Plotra; Nutzer und Admin können umstellen */
   strength: ChangeStrength;
-  /** Tür: Gegenprobe mit Standardbreite ('passt' → PLOTRA fragt nach, 'passtNicht' → Zwang, Ausweg) */
+  /** Tür: Gegenprobe mit Standardbreite ('passt' → Plotra fragt nach, 'passtNicht' → Zwang, Ausweg) */
   gegenprobe?: 'passt' | 'passtNicht';
 }
 
@@ -643,7 +643,7 @@ const pieceCount = (rs: readonly Rect[]) => (rs.length <= 1 ? rs.length : Math.m
  * Änderungen zwischen der Ausgangsfassung (Generator) und der bearbeiteten Fassung, mit vorgeschlagener Stärke:
  *  - Raum neu/weg, Lage (anderer Ort, z. B. vom Eingang ans Flurende) und Zuschnitt (Kerbe weg, Aufweitung) → Kern;
  *  - Raum größer → Ziel; kleiner unter den Richtwert → Ausweg; sonst kleiner → Folge (null);
- *  - Tür schmaler als der Standard → Ausweg, mit Gegenprobe: passt die Standardtür auf die gemeinsame Wand, fragt PLOTRA nach.
+ *  - Tür schmaler als der Standard → Ausweg, mit Gegenprobe: passt die Standardtür auf die gemeinsame Wand, fragt Plotra nach.
  * `targetM2` liefert den Richtwert je Raumart (Bruttofläche wie die Skizze; ohne: keine Ausweg-Erkennung über die Fläche).
  */
 export function planChanges(before: PlanSketch, after: PlanSketch, opts: { targetM2?: (t: RoomType) => number | null; doorsBefore?: readonly SketchDoor[]; doorsAfter?: readonly SketchDoor[] } = {}): PlanChange[] {

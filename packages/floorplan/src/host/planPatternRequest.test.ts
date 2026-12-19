@@ -35,7 +35,7 @@ describe('Muster aus Plan: Anfrage', () => {
     expect(other.errors).toEqual(['Vorher und Nachher sind verschiedene Wohnungstypen.']);
   });
 
-  it('Freigabe-Kopie: PLOTRA-Kennung, Herkunft anonym, gleicher Inhalt gleiche Kennung, als eigenes Muster gültig', () => {
+  it('Freigabe-Kopie: Plotra-Kennung, Herkunft anonym, gleicher Inhalt gleiche Kennung, als eigenes Muster gültig', () => {
     const p = planPatternFromRequest(JSON.parse(JSON.stringify(request))).pattern!;
     const g = releasePlanPattern({ ...p, source_de: 'Muster aus einem bearbeiteten Grundriss (Büro Muster)' });
     expect(g.id.startsWith(`${GENERAL_PATTERN_PREFIX}3Zi-`)).toBe(true);

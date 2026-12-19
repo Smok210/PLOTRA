@@ -123,7 +123,7 @@
         </div>
       {/each}
     </section>
-    {#if !compact}<p class="ref">{t('Guide values of PLOTRA for a closer look, not limits. Walking times along the path network at 4.8 km/h; noise and public transport from the suitability profile.')}</p>{/if}
+    {#if !compact}<p class="ref">{t('Guide values of Plotra for a closer look, not limits. Walking times along the path network at 4.8 km/h; noise and public transport from the suitability profile.')}</p>{/if}
   </div>
 {/if}
 

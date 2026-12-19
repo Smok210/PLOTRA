@@ -1,5 +1,5 @@
 /**
- * PLOTRA Agent – model access.
+ * Plotra Agent – model access.
  * One model turn = one streamed Messages request; the loop (tools, approvals) lives in agent.ts.
  * The API key comes only from the config (env / .env.local in the repo root) and is never logged or returned.
  */

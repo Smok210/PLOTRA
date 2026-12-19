@@ -85,7 +85,7 @@ export type CriterionUnit = 'm' | 'db' | 'share' | 'count' | 'depth' | 'index' |
 /**
  * Warum ein Wert fehlt: pending = wird noch berechnet bzw. abgefragt · no-site-map = kein Standort-Plan (keine Plan-Datei, kein
  * Grundstück) · service-off = Umweltdienste auf diesem Server abgeschaltet · service-failed = Dienst nicht erreichbar · not-in-state =
- * für dieses Land gibt es keinen angebundenen Dienst · no-answer = Dienst ohne Aussage für den Ort · not-available = in PLOTRA
+ * für dieses Land gibt es keinen angebundenen Dienst · no-answer = Dienst ohne Aussage für den Ort · not-available = in Plotra
  * noch keine Quelle (z. B. Altlasten) · no-massing = in der Variante noch kein Baukörper (keine BGF) · no-plot = kein Grundstück ·
  * no-crossing-data = Plan-Datei noch ohne Querungshilfen (vor dem Neuaufbau) · no-timetable = keine Fahrplandatei (GTFS) auf dem
  * Server · no-buildings = keine Umgebungsgebäude (weder im Projekt noch in der Plan-Datei) für die Besonnung · partial-coverage = der

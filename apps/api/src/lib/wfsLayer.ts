@@ -1,6 +1,6 @@
 // Kartenebenen aus Vektordiensten (WFS), 22.11.2026: Viele Länder und Kreise bieten Bebauungspläne, Denkmäler und
 // Überschwemmungsgebiete nur als WFS an. Der Server holt die Objekte im Projektausschnitt und zeichnet sie selbst zu einem
-// PNG in der gewünschten Größe – in PLOTRA-Farben und gestochen scharf. Im Browser läuft das Bild durch denselben Weg wie ein
+// PNG in der gewünschten Größe – in Plotra-Farben und gestochen scharf. Im Browser läuft das Bild durch denselben Weg wie ein
 // WMS-Bild (Textur auf dem Gelände). Unterstützt: GeoJSON und GML 2/3 (Polygone, Linien, Punkte; Löcher per even-odd).
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 

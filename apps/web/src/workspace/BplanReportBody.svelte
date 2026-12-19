@@ -114,7 +114,7 @@
       </div>
     {/if}
 
-    {#if part === 'all'}<p class="ref">{t('PLOTRA shows deviations, not whether they are permissible. Building regulations of the state (setback areas, parking, fire safety) apply unchanged.')}</p>{/if}
+    {#if part === 'all'}<p class="ref">{t('Plotra shows deviations, not whether they are permissible. Building regulations of the state (setback areas, parking, fire safety) apply unchanged.')}</p>{/if}
   </section>
   {/if}
 </div>

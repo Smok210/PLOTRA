@@ -1,5 +1,5 @@
 <script lang="ts">
-  // PLOTRA Agent (Beta): Chat mit SSE-Streaming, Modi Read-only / Ask for approval / Accept edits, Freigaben.
+  // Plotra Agent (Beta): Chat mit SSE-Streaming, Modi Read-only / Ask for approval / Accept edits, Freigaben.
   // SSE-Fehler werden sichtbar angezeigt.
   import { onMount, tick, untrack } from 'svelte';
   import { marked } from 'marked';
@@ -648,7 +648,7 @@
             <div class="tool-call"><Icon name={p.status === 'failed' ? 'alert' : p.status === 'finished' ? 'check' : 'refresh'} size={12} /> <span class="detail">{toolLabel(p.name)}{p.status === 'failed' ? ` – ${t('failed')}` : p.status === 'started' ? ' …' : ''}</span></div>
           {:else if p.type === 'approval'}
             <div class="approval {p.status ?? 'pending'}">
-              <p>{t('PLOTRA wants to change the project.')}</p>
+              <p>{t('Plotra wants to change the project.')}</p>
               {#if p.description}<p class="change">{p.description}</p>{/if}
               {#if p.preview}
                 <!-- Skript: Probelauf (nichts gespeichert) mit Skizze und Folgen -->
@@ -699,8 +699,8 @@
     {/if}
     <textarea
       bind:this={composerEl}
-      aria-label={t('Message to PLOTRA Agent')}
-      placeholder={t("Tell PLOTRA what you'd like to do…")}
+      aria-label={t('Message to Plotra Agent')}
+      placeholder={t("Tell Plotra what you'd like to do…")}
       maxlength="4000"
       rows="3"
       bind:value={input}
@@ -714,7 +714,7 @@
     ></textarea>
     <div class="composer-bar">
       <!-- Modus nur als leise Anzeige; ändern in Einstellungen › Konto -->
-      <a class="mode-pill" href="/settings/account" use:tooltip={{ text: t('Choose whether PLOTRA Agent may change the project'), description: t('Settings'), placement: 'top' }}><span class="dot {mode}"></span>{modeLabel}</a>
+      <a class="mode-pill" href="/settings/account" use:tooltip={{ text: t('Choose whether Plotra Agent may change the project'), description: t('Settings'), placement: 'top' }}><span class="dot {mode}"></span>{modeLabel}</a>
       <IconButton icon="paperclip" label={t('Attach zoning plan')} description={t('PDF, PNG or JPEG – the assistant reads the provisions, you confirm them')} size="small" placement="top" disabled={ws.readOnly || reading} onclick={() => attachInput?.click()} />
       <input class="file-input" type="file" accept={PLAN_ACCEPT} multiple bind:this={attachInput} onchange={onAttachPick} tabindex="-1" aria-hidden="true" />
       <span class="count muted">{input.length > 3600 ? `${input.length}/4000` : ''}</span>

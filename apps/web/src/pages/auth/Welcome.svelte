@@ -65,7 +65,7 @@
   }
 </script>
 
-<AuthLayout title={t('Welcome to PLOTRA')} subtitle={t('Sign in or sign up for free\nwith your work email')} handyHinweis>
+<AuthLayout title={t('Welcome to Plotra')} subtitle={t('Sign in or sign up for free\nwith your work email')} handyHinweis>
   {#if expired}
     <Callout level="warning">{t('Session expired. Please log in to save your work.')}</Callout>
   {/if}

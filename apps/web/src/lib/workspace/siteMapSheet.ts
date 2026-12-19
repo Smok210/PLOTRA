@@ -6,12 +6,15 @@
 //   – Blattkopf wie die Berichtsseiten (Nummer, Titel, Projekt, „Standort-Tool · Variante“), rechte Spalte mit Frage der
 //     Ansicht, Legende, Kennzahlen, Quellen, Nordpfeil und Maßstabsleiste, Fußzeile mit Datum und Seite.
 // Farben kommen als fertige Werte (Palette, beim Export aus den CSS-Variablen aufgelöst), damit die Datei für sich steht.
+import { WORTMARKE } from '../../../../../packages/marke/wortmarke';
 import { formatNumber } from '../util/math';
 import type { PoiGroup } from './siteAnalysis.svelte';
 import type { MapView } from './siteMap.svelte';
 import type { Flat, SiteMap, Sketch, TravelMode } from './siteMapTypes';
 
 import { PAL } from '../palette.gen';
+/** Wortmarke: mm je Schrifteinheit (Versalhöhe 810 → 3,04 mm) */
+const WM_MM = 3.04 / 810;
 export const SHEET_W = 420;
 export const SHEET_H = 297;
 /** ein Plan-Pixel auf dem Blatt (mm): 12 px Planschrift ≈ 3,6 mm ≈ 10 pt */
@@ -509,7 +512,8 @@ export function buildSheetSvg(o: SheetInput): string {
 
   /* ---- Fuß ---- */
   out.push(`<path d="M${Ly.margin.l} ${Ly.footRule}H${SHEET_W - Ly.margin.r}" stroke="${P.line}" stroke-width="0.3"/>`);
-  out.push(text(Ly.margin.l, 290.3, 'PLOTRA', 4.5, { weight: 700, spacing: -0.12 }));
+  // Wortmarke „Plotra.“ als Kontur (packages/marke), Versalhöhe 3,04 mm wie zuvor die Schrift 4,5 mm
+  out.push(`<path data-marke="Plotra" fill="${P.ink}" transform="translate(${Ly.margin.l} ${(290.3 - WORTMARKE.versal * WM_MM).toFixed(2)}) scale(${WM_MM})" d="${WORTMARKE.d}"/>`);
   out.push(text(Ly.margin.l + 22, 290.3, o.texts.brand, 3.4, { fill: P.ink2 }));
   out.push(text(SHEET_W - Ly.margin.r - (o.page ? 22 : 0), 290.3, o.date, 3.4, { fill: P.ink2, anchor: 'end' }));
   if (o.page) out.push(text(SHEET_W - Ly.margin.r, 290.3, o.page, 3.4, { weight: 600, anchor: 'end', mono: true }));

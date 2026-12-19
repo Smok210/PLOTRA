@@ -14,7 +14,7 @@
   <AppTopbar />
   <main class="wrap">
     {#if success}
-      <h1>{t('Welcome to PLOTRA Pro!')}</h1>
+      <h1>{t('Welcome to Plotra Pro!')}</h1>
       <p>{t('Your subscription is active. It may take a moment until your new credits show up.')}</p>
     {:else}
       <h1>{t('Checkout canceled')}</h1>

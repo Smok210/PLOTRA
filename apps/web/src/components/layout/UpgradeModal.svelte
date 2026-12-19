@@ -26,7 +26,7 @@
       title: 'You’ve used this month’s credits',
       text: 'Your credits renew at the start of your next billing period. Studio includes 2,500 credits a month.'
     },
-    feature_gate: { title: 'Unlock PLOTRA Pro', text: 'This feature is available from the Pro plan.' },
+    feature_gate: { title: 'Unlock Plotra Pro', text: 'This feature is available from the Pro plan.' },
     floor_plans: { title: 'Floor plans come with Studio', text: 'Generate and edit floor plans down to the furniture, checked against state law.' },
     upgrade_button: { title: 'Go unlimited', text: 'Unlimited projects, monthly credits and all exports. Studio adds floor plans.' },
     direct: { title: 'Go unlimited', text: 'Unlimited projects, monthly credits and all exports. Studio adds floor plans.' }

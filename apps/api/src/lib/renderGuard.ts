@@ -66,7 +66,7 @@ function notifyBudget(ctx: Ctx, level: 'warn' | 'reached', spent: number) {
   for (const to of ctx.cfg.adminEmails) {
     sendMail(ctx, {
       to,
-      subject: level === 'reached' ? 'PLOTRA: Gratis-Renderings für heute pausiert (Tagesbudget erreicht)' : 'PLOTRA: Gratis-Renderings bei 80 % des Tagesbudgets',
+      subject: level === 'reached' ? 'Plotra: Gratis-Renderings für heute pausiert (Tagesbudget erreicht)' : 'Plotra: Gratis-Renderings bei 80 % des Tagesbudgets',
       paragraphs: text,
       internal: true,
     });
@@ -130,7 +130,7 @@ function ensureFont(): string {
   return fontState === 'ok' ? WATERMARK_FONT : 'sans-serif';
 }
 
-export const WATERMARK_TEXT = 'PLOTRA · Free plan';
+export const WATERMARK_TEXT = 'Plotra · Free plan';
 
 /** Schriftzug unten rechts (halbtransparent, mit Schatten für helle und dunkle Bilder); gleiches Format wie die Eingabe */
 export async function applyWatermark(data: Buffer, mimeType: string): Promise<{ data: Buffer; mimeType: string }> {

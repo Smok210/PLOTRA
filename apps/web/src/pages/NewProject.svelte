@@ -479,7 +479,7 @@
     {/if}
     {#if phase === 'map'}
       <div class="create-bar">
-        <span class="create-hint">{t('Next, PLOTRA loads the surroundings and the assistant asks what you want to build.')}</span>
+        <span class="create-hint">{t('Next, Plotra loads the surroundings and the assistant asks what you want to build.')}</span>
         <Button variant="primary" iconRight="arrow-right" disabled={tooFar || mapLoading || !MAPBOX_TOKEN} loading={creating} onclick={() => void create()}>{t('Create project')}</Button>
       </div>
     {/if}
@@ -490,9 +490,9 @@
       <section class="describe" aria-labelledby="address-title">
         <div class="describe-inner">
           <h1 id="address-title">{t('Where do you want to build?')}</h1>
-          <p class="lead">{t('Enter the address or parcel. The map suggests the site; then PLOTRA loads the surroundings and the assistant asks what you want to build.')}</p>
+          <p class="lead">{t('Enter the address or parcel. The map suggests the site; then Plotra loads the surroundings and the assistant asks what you want to build.')}</p>
           <!-- Handy-Hinweis (02.12.2026): nur unter 768 px -->
-          <p class="handy-hinweis">{t('PLOTRA is built for the computer. On your phone you can sign up and view projects; to plan, open PLOTRA on a computer.')}</p>
+          <p class="handy-hinweis">{t('Plotra is built for the computer. On your phone you can sign up and view projects; to plan, open Plotra on a computer.')}</p>
           <form
             class="address"
             role="search"

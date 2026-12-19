@@ -239,7 +239,7 @@ export interface PatternFromPlanBody {
   general?: boolean;
   dryRun?: boolean;
 }
-/** Eigene Wohnungsmuster des Büros (Assistent, Muster aus Plänen) und allgemeine Muster von PLOTRA */
+/** Eigene Wohnungsmuster des Büros (Assistent, Muster aus Plänen) und allgemeine Muster von Plotra */
 export const unitPatternApi = {
   list: () => http.get<{ patterns: (import('../workspace/patternLibrary').OfficePattern & Partial<PlanPatternT>)[]; general?: PlanPatternT[] }>('/unit-patterns'),
   /** prüfen (dryRun) bzw. speichern; 422 mit `errors` und `check` im Fehlerkörper */

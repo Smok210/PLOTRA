@@ -80,7 +80,7 @@ const designPattern: ToolSpec<typeof designInput> = {
   async run(i, t) {
     if (!FLOORPLAN_PLANS.has(t.user.plan_type)) throw new ToolError('Own floor plan patterns are available from the Studio plan (like the floor plans).');
     const m = await fp();
-    const c = m.customPatternFromSpec(i.pattern, 'PLOTRA-Assistent');
+    const c = m.customPatternFromSpec(i.pattern, 'Plotra-Assistent');
     if (!c.ok || !c.pattern) throw new ToolError(`The pattern is not valid yet – fix these points and call again:\n- ${c.errors.join('\n- ')}`);
     const bench = m.benchCustomPattern(c.pattern, 'SN');
     if (!bench.bound) {

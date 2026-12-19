@@ -61,7 +61,7 @@
   });
   let menuOpen = $state(false);
   $effect(() => {
-    if (section) document.title = `${section.label} · Verwaltung · PLOTRA`;
+    if (section) document.title = `${section.label} · Verwaltung · Plotra`;
   });
 </script>
 

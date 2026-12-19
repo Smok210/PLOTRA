@@ -118,7 +118,7 @@ small { font-size: var(--p-schrift-12); line-height: 1rem; }
 }
 .control:focus { border-color: var(--zustand); background: var(--white); }
 .control.error { border-color: var(--ui-danger); }
-/* deaktiviert: durchgezogen – gestrichelt heißt in PLOTRA „noch nicht“ */
+/* deaktiviert: durchgezogen – gestrichelt heißt in Plotra „noch nicht“ */
 .control:disabled { background: var(--segment); color: var(--grey-400); border-color: transparent; cursor: not-allowed; }
 
 @media (pointer: coarse) {

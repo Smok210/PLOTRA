@@ -32,7 +32,7 @@
 </script>
 
 <h2 class="h">{t('Shared links')}</h2>
-<p class="sub">{t('Links that give view-only access to a project without needing a PLOTRA account. Revoking a link stops it from working immediately.')}</p>
+<p class="sub">{t('Links that give view-only access to a project without needing a Plotra account. Revoking a link stops it from working immediately.')}</p>
 
 {#if $links.isPending}
   <div class="skeleton-box" style="height: 6rem; max-width: 48rem"></div>

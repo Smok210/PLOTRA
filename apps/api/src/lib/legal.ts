@@ -4,11 +4,11 @@
  * eine neue Version der Nutzungsbedingungen muss beim nächsten Login erneut bestätigt werden.
  */
 
-export const PRIVACY_POLICY_DE = `# Datenschutzerklärung der App PLOTRA
+export const PRIVACY_POLICY_DE = `# Datenschutzerklärung der App Plotra
 
 Stand: 29. November 2026
 
-Diese Erklärung gilt für die Anwendung PLOTRA unter app.plotra.ai (und die Testumgebung staging.plotra.ai). Für die
+Diese Erklärung gilt für die Anwendung Plotra unter app.plotra.ai (und die Testumgebung staging.plotra.ai). Für die
 Website plotra.ai gilt eine eigene Erklärung.
 
 ## 1. Verantwortlicher
@@ -18,7 +18,7 @@ E-Mail: hello@plotra.ai
 
 ## 2. Überblick
 
-PLOTRA ist ein Werkzeug für Bebauungsstudien. Wir verarbeiten nur die Daten, die für Ihr Konto und Ihre Projekte
+Plotra ist ein Werkzeug für Bebauungsstudien. Wir verarbeiten nur die Daten, die für Ihr Konto und Ihre Projekte
 nötig sind. Es gibt keine Werbung, keine Analyse- oder Tracking-Dienste und keine Weitergabe an Datenhändler.
 Schriften und Programmcode werden von unserem eigenen Server geladen.
 
@@ -59,7 +59,7 @@ oder auf eine E-Mail antworten, verarbeiten wir Ihre Nachricht, um sie zu beantw
 DSGVO).
 
 **Newsletter.** Wenn Sie bei der Registrierung oder in den Einstellungen zustimmen, schicken wir Ihnen gelegentlich
-Neuigkeiten zu PLOTRA und Fachartikel per E-Mail (Art. 6 Abs. 1 lit. a DSGVO). Wirksam wird die Anmeldung erst, wenn
+Neuigkeiten zu Plotra und Fachartikel per E-Mail (Art. 6 Abs. 1 lit. a DSGVO). Wirksam wird die Anmeldung erst, wenn
 Ihre E-Mail-Adresse bestätigt ist. Zum Nachweis speichern wir, wann und wo Sie zugestimmt und wann Sie bestätigt
 haben. Sie können die Einwilligung jederzeit widerrufen: über den Abmeldelink in jeder Ausgabe, in den Einstellungen
 oder per E-Mail. Nach einer Abmeldung bewahren wir Adresse und Zeitpunkte auf, um die frühere Einwilligung belegen zu
@@ -133,7 +133,7 @@ Wir passen diese Erklärung an, wenn sich die App oder die Rechtslage ändert. D
 Sie in der App unter „Datenschutz“.
 `;
 
-export const TERMS_OF_USE_DE = `# Nutzungsbedingungen für PLOTRA (geschlossene Beta)
+export const TERMS_OF_USE_DE = `# Nutzungsbedingungen für Plotra (geschlossene Beta)
 
 Stand: 29. November 2026
 
@@ -141,7 +141,7 @@ Anbieter: Nicolai Scheinhardt, Sebnitzer Str. 35, 01099 Dresden, hello@plotra.ai
 
 ## 1. Gegenstand
 
-PLOTRA ist ein Werkzeug für frühe Bebauungsstudien (Grundstück, Baukörper, Grundrisse, Kennzahlen). Die App befindet
+Plotra ist ein Werkzeug für frühe Bebauungsstudien (Grundstück, Baukörper, Grundrisse, Kennzahlen). Die App befindet
 sich in einer geschlossenen Testphase. Der Zugang erfolgt auf Einladung und ist derzeit kostenlos.
 
 ## 2. Testphase

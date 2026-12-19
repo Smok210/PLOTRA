@@ -236,7 +236,7 @@ CREATE TABLE IF NOT EXISTS chat_approvals (
   created_at TEXT NOT NULL
 );
 
--- PLOTRA Agent (Claude): API conversation per project and user, append-only (thinking blocks stay unchanged),
+-- Plotra Agent (Claude): API conversation per project and user, append-only (thinking blocks stay unchanged),
 -- plus the tool calls waiting for approval
 CREATE TABLE IF NOT EXISTS chat_transcripts (
   project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,

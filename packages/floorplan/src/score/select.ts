@@ -88,7 +88,7 @@ export function seedTieBreak(v: Pick<V, 'id' | 'seed'>): number {
 export const NEAR_TIE_EPS = 0.01;
 
 /** Kennungen gespeicherter Muster (Büro, allgemein, Assistent – Dok. 131; host/dto visiblePatternId) */
-const OWN_PATTERN_ID = /^(MU|PLOTRA|KI)-/;
+const OWN_PATTERN_ID = /^(MU|Plotra|KI)-/;
 /** Wohnungen eines Plans aus gespeicherten Mustern */
 function ownUnits(v: V): number {
   return v.floor.units.filter((u) => OWN_PATTERN_ID.test(u.patternId)).length;
