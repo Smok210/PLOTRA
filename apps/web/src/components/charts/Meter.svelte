@@ -155,16 +155,18 @@
     left: 0;
     min-width: 2px;
     border-radius: var(--r-balken);
-    /* Füllung Graphit 75 statt Fog 100: ≥ 3:1 gegen die Frost-Spur (02.12.2026) */
-    background: var(--chart-fill, var(--graphite-75));
+    /* Diagramme in einer Farbe (Brand Guidelines 19.12.2026): geplant voll in Blau 800, möglich schraffiert, Ziel gestrichelt */
+    background: var(--chart-fill, var(--blue-800));
   }
   .over .fill {
     background: var(--ui-warn);
   }
   /* Zielspanne: Petrol hell, liegt unter dem Ist-Balken und hebt sich von der Spur ab (vorher gleich der Spur, 02.12.2026) */
+  /* Zielspanne gestrichelt umrandet, ohne Fläche (19.12.2026) */
   .band {
-    background: var(--p-farbe-zustand-flaeche);
-    box-shadow: inset 0 0 0 1px var(--p-reiter-an);
+    background: transparent;
+    outline: 1px dashed var(--blue-500);
+    outline-offset: 1px;
   }
   .tick {
     position: absolute;
@@ -172,7 +174,8 @@
     bottom: -4px;
     width: 1.5px;
     margin-left: -0.75px;
-    background: var(--tinte);
+    /* Ziel gestrichelt (19.12.2026) */
+    background: repeating-linear-gradient(180deg, var(--tinte) 0 2px, transparent 2px 4px);
     box-shadow: 0 0 0 1.5px var(--white);
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
@@ -181,7 +184,7 @@
   .tick.edge {
     top: -3px;
     bottom: -3px;
-    background: var(--tinte-2);
+    background: repeating-linear-gradient(180deg, var(--tinte-2) 0 2px, transparent 2px 4px);
   }
   /* Präsentationsblätter: Ist bleibt im Druck Violett */
   :global(.report) .fill {

@@ -264,7 +264,7 @@
     box-shadow: inset 0 0 0 1px var(--linie);
     cursor: pointer;
   }
-  /* eingeschaltete Schicht: weiße Kachel mit Petrol-Kante */
+  /* eingeschaltete Schicht: angehoben (--wahl-kante) */
   .fchip:not(.off) {
     box-shadow: var(--wahl-kante);
   }

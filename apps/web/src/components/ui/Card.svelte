@@ -22,7 +22,7 @@
 </section>
 
 <style>
-  /* Außerhalb der Panels: Haarlinie, Radius 10, kein Schatten. Gewählt = weiße Karte mit Petrol-Kante innen. */
+  /* Außerhalb der Panels: Haarlinie, Radius 10, kein Schatten. Gewählt = angehoben (--wahl-kante). */
   .cardContainer {
     border: 1px solid var(--linie);
     border-radius: var(--r-panel);

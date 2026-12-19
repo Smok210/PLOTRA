@@ -917,7 +917,7 @@
     border-color: var(--linie-knopf);
   }
 }
-  /* gewählte Karte: weiße Fläche mit Petrol-Kante */
+  /* gewählte Karte: angehoben (--wahl-kante) */
   .type-card.on {
     border-color: transparent;
     background: var(--white);

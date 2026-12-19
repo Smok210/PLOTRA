@@ -40,9 +40,10 @@
     width: 1px;
     height: 1px;
   }
+  /* 30 × 18, Spur in Tinte (Brand Guidelines 19.12.2026) */
   .track {
-    width: 28px;
-    height: 16px;
+    width: 30px;
+    height: 18px;
     border-radius: var(--r-knopf);
     background: var(--kipp-aus);
     position: relative;
@@ -53,8 +54,9 @@
     position: absolute;
     top: 2px;
     left: 2px;
-    width: 12px;
-    height: 12px;
+    width: 14px;
+    height: 14px;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
     /* eckiger Knopf wie die Schiene (Nutzer 26.11.: einheitliche eckige Formsprache; rund wirkte fremd) */
     border-radius: var(--r-knopf);
     background: var(--white);
@@ -80,7 +82,7 @@
   }
   @media (hover: hover) and (pointer: fine) {
   .toggle:hover input:not(:checked):not(:disabled) + .track {
-    background: var(--fog-75);
+    background: var(--sage-300);
   }
 }
   input:focus-visible + .track {

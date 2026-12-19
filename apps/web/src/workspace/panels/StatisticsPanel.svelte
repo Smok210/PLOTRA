@@ -17,6 +17,7 @@
   import Icon from '../../components/ui/Icon.svelte';
   import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
   import Meter from '../../components/charts/Meter.svelte';
+  import KennzahlSegmente from '../../components/charts/KennzahlSegmente.svelte';
   import SegmentBar from '../../components/charts/SegmentBar.svelte';
   import RankBars from '../../components/charts/RankBars.svelte';
   import { buildReport, buildingBars, chainBars, mixBars, niceMax, parkingDemand } from '../../lib/workspace/report';
@@ -75,7 +76,6 @@
   // Stufe 5: Wohnungsmix in den Wohnungsfarben (Lavendel), wie Plan und Legende
   const mixRowsChart = $derived(mixBars(report, (ty) => unitTypeColor(ty, ws.unitAreaSpans.map((a) => a.name))));
   const parking = $derived(parkingDemand(report));
-  const farMax = $derived(niceMax(Math.max(R.floorAreaRatio ?? 0, report.targets?.far ?? 0, 0.1) * 1.1));
   const scrMax = $derived(Math.min(1, niceMax(Math.max(R.siteCoverageRatio ?? 0, report.targets?.scrMax ?? 0, 0.1) * 1.1)));
   const hasBuildings = $derived(Q.numberOfBuildings > 0);
   function editTargets() {
@@ -129,12 +129,15 @@
       {#if A.siteArea === undefined}
         <p class="note">{t('Draw a site boundary to see the ratios and the use of the plot.')}</p>
       {:else}
-        <Meter
+        <!-- GFZ als Kennzahl mit Bezug, ein Segment je Haus, Reserve schraffiert (Brand Guidelines 19.12.2026) -->
+        <KennzahlSegmente
           label={T.far}
           description={t('Floor area ratio: gross floor area / site area.')}
           value={R.floorAreaRatio}
-          max={farMax}
-          target={report.targets?.far}
+          reference={report.targets?.far}
+          referenceLabel={report.targets?.far !== undefined ? t('Target') : undefined}
+          segments={report.buildings.map((b) => ({ key: b.id, label: b.label, value: b.gfa }))}
+          onpick={(id) => (ws.selectedId = id)}
         />
         <Meter
           label={T.scr}
@@ -394,7 +397,7 @@
   }
 
   /* Tabellenansicht */
-  /* Filter als Chips (Mehrfachwahl, 24 hoch): gewählt = weiße Kachel mit Petrol-Kante */
+  /* Filter als Chips (Mehrfachwahl, 24 hoch): gewählt = angehoben (--wahl-kante) */
   .tabs {
     display: flex;
     flex-wrap: wrap;

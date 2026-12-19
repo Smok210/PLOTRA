@@ -71,6 +71,9 @@
   /** Öffnungszeitpunkt je Projekt (recentProjects, in diesem Browser) für die Sortierung „Zuletzt geöffnet“ */
   const openedAt = $derived(new Map((Array.isArray($recentProjects) ? $recentProjects : []).map((e) => [e.id, new Date(e.at).getTime()] as const)));
   const view = persisted<'grid' | 'table'>('homeView', 'grid');
+  /** Seitenleiste eingeklappt: nur Symbole, Anzahl als Tinten-Marke (Brand Guidelines 19.12.2026, „ui-nav“) */
+  const railZu = persisted<boolean>('homeRailCollapsed', false);
+  const projectCount = $derived(Array.isArray($projects.data) ? ($projects.data as Project[]).length : undefined);
   let inviteOpen = $state(false);
   let toDelete = $state<Project | null>(null);
   let mobileNotice = $state(false);
@@ -194,15 +197,18 @@
   const canRename = (p: Project) => isMine(p) || p.userPermissions?.includes('UPDATE:PROJECT');
 </script>
 
-<div class="workspace">
+<div class="workspace" class:rail-zu={$railZu}>
   <!-- Seitenleiste: Marke, Orte, zuletzt geöffnet, unten Konto. Filter stehen nur einmal – als Reiter über der Liste (Nutzer 30.11.) -->
   <aside class="rail" aria-label={t('Workspace')}>
-    <div class="rail-brand"><Wordmark zeichen /><span>{t('Workspace')}</span></div>
+    <div class="rail-brand">
+      <Wordmark zeichen /><span class="rail-text">{t('Workspace')}</span>
+      <button class="rail-fold" aria-label={$railZu ? t('Expand sidebar') : t('Collapse sidebar')} aria-expanded={!$railZu} use:tooltip={$railZu ? t('Expand sidebar') : t('Collapse sidebar')} onclick={() => railZu.update((v) => !v)}><Icon name={$railZu ? 'chevron-right' : 'chevron-left'} size={14} /></button>
+    </div>
     <nav class="rail-nav" aria-label={t('Workspace')}>
-      <a class="rail-link is-active" href="/" aria-current="page"><Icon name="grid" size={16} /><span>{t('Projects')}</span></a>
-      <a class="rail-link" href="/settings"><Icon name="settings" size={16} /><span>{t('Settings')}</span></a>
+      <a class="rail-link is-active" href="/" aria-current="page" use:tooltip={$railZu ? t('Projects') : ''}><span class="rail-ic"><Icon name="grid" size={16} />{#if $railZu && projectCount}<b class="rail-badge">{projectCount}</b>{/if}</span><span class="rail-text">{t('Projects')}</span>{#if projectCount !== undefined}<span class="rail-count">{projectCount}</span>{/if}</a>
+      <a class="rail-link" href="/settings" use:tooltip={$railZu ? t('Settings') : ''}><span class="rail-ic"><Icon name="settings" size={16} /></span><span class="rail-text">{t('Settings')}</span></a>
     </nav>
-    {#if recent.length}
+    {#if recent.length && !$railZu}
       <div class="rail-projects">
         <div class="rail-label"><span>{t('Recently opened')}</span><button class="rail-plus" aria-label={t('New project')} use:tooltip={t('New project')} onclick={newProject}><Icon name="plus" size={14} /></button></div>
         {#each recent as p (p._id)}
@@ -502,11 +508,13 @@
   .rail-copy strong { font-size: var(--p-schrift-12); font-weight: var(--p-gewicht-betont); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .rail-copy small { font-size: var(--p-schrift-11); color: var(--ink-60); }
   .rail-nav { display: flex; flex-direction: column; gap: 4px; }
+  /* Navigationszeilen 40 hoch: Symbol, Name, Anzahl rechts in Tabellenziffern; gewählt und Hover als ruhige Fläche
+     (Brand Guidelines 19.12.2026, „ui-nav“) */
   .rail-link {
     display: flex;
     align-items: center;
     gap: 12px;
-    height: var(--h-bedien); /* Seitenleisten-Zeilen 32 statt 34 (02.12.2026) */
+    height: var(--h-gross);
     padding: 0 var(--p-abstand-zeile);
     border-radius: var(--r-knopf-s);
     color: var(--ink-60);
@@ -516,7 +524,25 @@
   @media (hover: hover) and (pointer: fine) {
   .rail-link:hover { background: var(--paper); color: var(--ink); }
 }
-  /* gewählt in der Navigation: Petrol-Tönung (DESIGN.md „Gewählt“, 02.12.2026) */
+  .rail-ic { position: relative; display: grid; place-items: center; flex: none; }
+  .rail-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rail-count { margin-left: auto; font-size: var(--p-schrift-12); font-variant-numeric: tabular-nums; color: var(--ink-60); font-weight: var(--p-gewicht-normal); }
+  .rail-badge { position: absolute; top: -7px; right: -9px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: calc(var(--p-radius-bedien) / 2); background: var(--ink); color: var(--white); font: var(--p-gewicht-betont) 10px / 15px var(--font-family-sans); font-variant-numeric: tabular-nums; text-align: center; }
+  .rail-fold { margin-left: auto; width: 24px; height: 24px; display: grid; place-items: center; border-radius: var(--r-knopf-s); color: var(--ink-60); }
+  @media (hover: hover) and (pointer: fine) {
+    .rail-fold:hover { background: var(--paper); color: var(--ink); }
+  }
+  .rail-fold:focus-visible { outline: 2px solid var(--fokus); outline-offset: 2px; }
+  /* eingeklappt: Symbolleiste 64 px */
+  .workspace.rail-zu { grid-template-columns: 64px minmax(0, 1fr); }
+  .rail-zu .rail { padding-left: 8px; padding-right: 8px; }
+  .rail-zu .rail-brand { flex-direction: column; gap: 8px; padding-left: 0; padding-right: 0; }
+  .rail-zu .rail-fold { margin-left: 0; }
+  .rail-zu .rail-text, .rail-zu .rail-count, .rail-zu .upgrade, .rail-zu .rail-copy { display: none; }
+  .rail-zu .rail-link, .rail-zu .rail-small { justify-content: center; padding: 0; }
+  .rail-zu .rail-small { font-size: 0; gap: 0; }
+  .rail-zu .rail-profile { justify-content: center; padding-left: 0; padding-right: 0; }
+  /* gewählt in der Navigation: ruhige Fläche (Brand Guidelines 19.12.2026) */
   .rail-link.is-active { background: var(--wahl-zeile); color: var(--ink); font-weight: var(--p-gewicht-betont); }
   .rail-projects { margin-top: 32px; }
   .rail-label { display: flex; align-items: center; justify-content: space-between; padding: 0 12px 8px; font-size: var(--p-schrift-12); color: var(--ink-60); }

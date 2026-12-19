@@ -160,6 +160,7 @@
     <span class="spacer"></span>
     <IconButton size="small" icon="x" label={t('Collapse panel')} onclick={onClose} />
   </header>
+
   <!-- Grundstückszeile nur mit eigener Angabe: anderer Name als das Projekt, Fläche oder Ort (sonst stünde nur „Grundstück“ da) -->
   {#if site && ((site.name && site.name !== ws.project?.name) || site.area != null || ws.project?.city)}
     <div class="parcel">
@@ -259,13 +260,24 @@
     font-size: var(--p-text-ui);
     line-height: var(--p-zeile-ui);
   }
+  /* Schwebt mit Glasrand über der Szene (Brand Guidelines 19.12.2026): 10 px Luft, Flächenradius, 6-px-Rand halb
+     durchsichtig. freeArea misst das Panel, --ws-left wächst von selbst mit. Telefon bleibt angedockt. */
+  @media (min-width: 641px) {
+    .step-panel {
+      top: 10px;
+      left: 10px;
+      bottom: 10px;
+      border-right: 0;
+      border-radius: var(--p-radius-flaeche);
+      box-shadow: var(--p-panel-schatten-glas);
+    }
+  }
   .head {
     display: flex;
     align-items: center;
     gap: var(--p-abstand-inline); /* Abstände nach Ebenen 02.12.2026: Kopf 16 vorn / 12 hinten, Elemente innen 8, Text-Zusätze 8 */
     padding: 0 var(--p-abstand-zeile) 0 var(--p-abstand-gruppe);
-    border-bottom: 1px solid var(--fog);
-    min-height: 50px;
+    min-height: 50px; /* Kopf ohne Linie (19.12.2026) */
     flex: none;
   }
   .spacer {
@@ -282,8 +294,7 @@
   .parcel {
     display: flex;
     gap: var(--p-abstand-bedien);
-    padding: 16px 16px;
-    border-bottom: 1px solid var(--fog);
+    padding: 8px 16px 12px;
     flex: none;
     color: var(--ink);
   }

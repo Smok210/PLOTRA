@@ -1116,7 +1116,7 @@
   .unit { display: flex; align-items: center; gap: 4px; font-size: var(--p-schrift-11); color: var(--grey-500, var(--graphite-75)); white-space: nowrap; }
   .unit .in { width: 56px; }
   .types { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; flex: none; }
-  /* Kacheln und Chips: 24 hoch (Chip) bzw. Kachel; gewählt = weiß mit 2-px-Petrol-Kante */
+  /* Kacheln und Chips: 24 hoch (Chip) bzw. Kachel; gewählt = angehoben (--wahl-kante) */
   .types button {
     flex: none;
     display: flex;

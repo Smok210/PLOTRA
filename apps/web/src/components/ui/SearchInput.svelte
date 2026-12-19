@@ -63,8 +63,8 @@
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    border: 1px solid var(--kante);
-    background: var(--white);
+    border: 1px solid var(--feld-kante);
+    background: var(--feld-grund);
     border-radius: var(--r-knopf);
     padding: 0 8px 0 12px;
     height: 40px;
@@ -74,11 +74,12 @@
   }
   @media (hover: hover) and (pointer: fine) {
   .search:hover {
-    border-color: var(--kante-hover);
+    border-color: var(--p-feld-rand-hover);
   }
 }
   .search:focus-within {
-    border-color: var(--zustand);
+    border-color: transparent;
+    background: var(--white);
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
     background: var(--white);

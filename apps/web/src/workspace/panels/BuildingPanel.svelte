@@ -1083,7 +1083,7 @@
     box-shadow: inset 0 0 0 1px var(--linie-knopf);
   }
 }
-  /* gewählt wie jede Karte: weiß mit 2-px-Petrol-Kante */
+  /* gewählt wie jede Karte: angehoben (--wahl-kante) */
   .variant-card.checked {
     background: var(--white);
     box-shadow: var(--wahl-kante);

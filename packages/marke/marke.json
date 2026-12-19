@@ -2,7 +2,7 @@
   "$description": "PLOTRA – Marke. Einzige Quelle der Markenfarben für App (apps/web) und Website (apps/website). App: apps/web/scripts/gen-tokens.mjs liest diese Datei. Website: packages/marke/bauen.mjs schreibt marke.css, die Website kopiert sie nach app/stil/marke.css (npm run marke). Regeln: DESIGN.md hier im Ordner.",
   "color": {
     "brand": {
-      "$description": "Markenpalette PLOTRA: Frost, Fog, Graphite (Farbkonzept B, 26.11.2026: ganz neutral, leicht kühles Graphit statt Petrol hell), Petrol (NUR Zustand: Fokus, gewählt, aktiv, angehakt, Fortschritt), Sunrise je mit 75/50/25/10 %, dazu French Gray, Steel, Mist (Weave-Blautöne) und Weiß. Die EINZIGEN Farbwerte der App – alles andere verweist hierher. Dunkle Werte derselben Namen stehen in `dark`.",
+      "$description": "Markenpalette PLOTRA: Frost, Fog, Graphite (Farbkonzept B, 26.11.2026: ganz neutral, leicht kühles Graphit statt Petrol hell), Petrol (NUR Zustand: Fokus, gewählt, aktiv, angehakt, Fortschritt), Sunrise je mit 75/50/25/10 %, dazu French Gray, Steel, Mist (Weave-Blautöne) und Weiß. Die EINZIGEN Farbwerte der App – alles andere verweist hierher. Dunkle Werte derselben Namen stehen in `dark`. Seit 19.12.2026: Neutrale auf eine Salbei-Rampe (50–900, Weiß, Nacht, Tinte) und eine Blau-Rampe zusammengelegt; alte Namen (frost, fog, graphite, french-gray, steel, mist, indigo, network) bleiben als Verweise mit den neuen Werten.",
       "white": {
         "$value": "#FFFFFF",
         "$type": "color",
@@ -13,7 +13,7 @@
         }
       },
       "frost100": {
-        "$value": "#D7E4E1",
+        "$value": "#DDE6E3",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -22,7 +22,7 @@
         }
       },
       "frost75": {
-        "$value": "#E1EBE9",
+        "$value": "#E6ECEA",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -31,7 +31,7 @@
         }
       },
       "frost50": {
-        "$value": "#EBF2F0",
+        "$value": "#EEF2F1",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -40,7 +40,7 @@
         }
       },
       "frost25": {
-        "$value": "#F5F8F8",
+        "$value": "#F3F6F5",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -77,7 +77,7 @@
         }
       },
       "fog75": {
-        "$value": "#BFCDC9",
+        "$value": "#CAD6D2",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -86,7 +86,7 @@
         }
       },
       "fog50": {
-        "$value": "#D5DEDB",
+        "$value": "#DDE6E3",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -95,7 +95,7 @@
         }
       },
       "fog25": {
-        "$value": "#EAEEED",
+        "$value": "#F3F6F5",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -113,7 +113,7 @@
         }
       },
       "graphite100": {
-        "$value": "#22292B",
+        "$value": "#131919",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -122,7 +122,7 @@
         }
       },
       "graphite75": {
-        "$value": "#5F6669",
+        "$value": "#55685F",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -131,7 +131,7 @@
         }
       },
       "graphite50": {
-        "$value": "#93989A",
+        "$value": "#7C8F8A",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -140,7 +140,7 @@
         }
       },
       "graphite25": {
-        "$value": "#C8CBCC",
+        "$value": "#CAD6D2",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -149,7 +149,7 @@
         }
       },
       "graphite10": {
-        "$value": "#E8EAEA",
+        "$value": "#DDE6E3",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -233,7 +233,7 @@
         }
       },
       "frenchgray100": {
-        "$value": "#C1CDD5",
+        "$value": "#CAD6D2",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -242,7 +242,7 @@
         }
       },
       "frenchgray75": {
-        "$value": "#D1DAE0",
+        "$value": "#DDE6E3",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -251,7 +251,7 @@
         }
       },
       "frenchgray50": {
-        "$value": "#E0E6EA",
+        "$value": "#DDE6E3",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -260,7 +260,7 @@
         }
       },
       "frenchgray25": {
-        "$value": "#F0F3F5",
+        "$value": "#F3F6F5",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -269,7 +269,7 @@
         }
       },
       "frenchgray10": {
-        "$value": "#F9FAFB",
+        "$value": "#F3F6F5",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -278,7 +278,7 @@
         }
       },
       "steel": {
-        "$value": "#ADB7BC",
+        "$value": "#AABCB7",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -287,7 +287,7 @@
         }
       },
       "mist": {
-        "$value": "#EAEEF1",
+        "$value": "#F3F6F5",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -296,7 +296,7 @@
         }
       },
       "indigo100": {
-        "$value": "#3346A0",
+        "$value": "#2759A8",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -305,7 +305,7 @@
         }
       },
       "indigo50": {
-        "$value": "#99A3D0",
+        "$value": "#94B4E5",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -314,7 +314,7 @@
         }
       },
       "indigo25": {
-        "$value": "#CCD1E7",
+        "$value": "#D7E3F5",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -403,7 +403,7 @@
         }
       },
       "network": {
-        "$value": "#3346A0",
+        "$value": "#2759A8",
         "$type": "color",
         "$description": "Standort, Netz & Struktur: Achsen, Knoten, Pfeile (Nutzer 26.11.2026: eigene Farbe statt Graphit)",
         "$extensions": {
@@ -413,7 +413,7 @@
         }
       },
       "networkSoft": {
-        "$value": "#E6E9F6",
+        "$value": "#EEF3FB",
         "$type": "color",
         "$description": "Standort, Netz & Struktur: Auswahlhof einer Achse (Nutzer 26.11.2026: eigene Farbe statt Graphit)",
         "$extensions": {
@@ -423,7 +423,7 @@
         }
       },
       "networkMinor": {
-        "$value": "#A9B2DC",
+        "$value": "#94B4E5",
         "$type": "color",
         "$description": "Standort, Netz & Struktur: Nebenachsen (Nutzer 26.11.2026: eigene Farbe statt Graphit)",
         "$extensions": {
@@ -460,7 +460,7 @@
         }
       },
       "indigo10": {
-        "$value": "#E6E9F6",
+        "$value": "#EEF3FB",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -1229,6 +1229,96 @@
             "cssVar": "--height-5"
           }
         }
+      },
+      "sage50": {
+        "$value": "#F3F6F5",
+        "$type": "color",
+        "$description": "Salbei 50: Grund, Spur, Hover (19.12.2026, ersetzt Frost/Fog 10–50)",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--sage-50"
+          }
+        }
+      },
+      "sage300": {
+        "$value": "#AABCB7",
+        "$type": "color",
+        "$description": "Salbei 300: Linie stark, ruhige Felder",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--sage-300"
+          }
+        }
+      },
+      "sage500": {
+        "$value": "#7C8F8A",
+        "$type": "color",
+        "$description": "Salbei 500: Kanten ≥ 3:1, Platzhalter",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--sage-500"
+          }
+        }
+      },
+      "sage700": {
+        "$value": "#55685F",
+        "$type": "color",
+        "$description": "Salbei 700: Zweittext (5,9:1 auf Weiß)",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--sage-700"
+          }
+        }
+      },
+      "blue50": {
+        "$value": "#EEF3FB",
+        "$type": "color",
+        "$description": "Blau 50",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--blue-50"
+          }
+        }
+      },
+      "blue100": {
+        "$value": "#D7E3F5",
+        "$type": "color",
+        "$description": "Blau 100: Wasser, Hinweis neu",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--blue-100"
+          }
+        }
+      },
+      "blue300": {
+        "$value": "#94B4E5",
+        "$type": "color",
+        "$description": "Blau 300",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--blue-300"
+          }
+        }
+      },
+      "blue500": {
+        "$value": "#2F6FD0",
+        "$type": "color",
+        "$description": "Blau 500 = Grundstücksblau, Fokus",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--blue-500"
+          }
+        }
+      },
+      "blue600": {
+        "$value": "#2759A8",
+        "$type": "color",
+        "$description": "Blau 600: Netze (ersetzt Indigo)",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--blue-600"
+          }
+        }
       }
     }
   },
@@ -1265,11 +1355,19 @@
     "color.brand.themeGrn": "#8DBB9C",
     "color.brand.reachLine": "#7FB8BA",
     "color.brand.reachFill": "#5FA3A6",
-    "color.brand.network": "#8F9EE0",
-    "color.brand.networkSoft": "#262C4A",
-    "color.brand.networkMinor": "#3C4570",
+    "color.brand.network": "#94B4E5",
+    "color.brand.networkSoft": "#16305A",
+    "color.brand.networkMinor": "#2759A8",
     "color.brand.akzent50": "#4A4E25",
     "color.brand.akzent10": "#24261A",
-    "color.brand.fehler": "#F97066"
+    "color.brand.fehler": "#F97066",
+    "color.brand.sage50": "#1A1F21",
+    "color.brand.sage100": "#283032",
+    "color.brand.sage300": "#4A5154",
+    "color.brand.sage500": "#6E7B78",
+    "color.brand.sage700": "#9AA19F",
+    "color.brand.blue50": "#16233A",
+    "color.brand.blue100": "#1C2D4A",
+    "color.brand.blue800": "#7FA8E6"
   }
 }

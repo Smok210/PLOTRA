@@ -78,19 +78,20 @@
     align-items: center;
     gap: 2px;
     padding: 0 6px;
-    border: 1px solid var(--kante);
+    border: 1px solid var(--feld-kante);
     border-radius: var(--r-knopf);
-    background: var(--white);
+    background: var(--feld-grund);
     height: var(--h-gross);
     transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   @media (hover: hover) and (pointer: fine) {
   .stepper:hover:not(.disabled) {
-    border-color: var(--kante-hover);
+    border-color: var(--p-feld-rand-hover);
   }
 }
   .stepper:focus-within {
-    border-color: var(--zustand);
+    border-color: transparent;
+    background: var(--white);
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }

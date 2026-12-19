@@ -35,39 +35,41 @@
 </Tabs.Root>
 
 <style>
+  /* Reiter wie Segmente (19.12.2026): Spur in Salbei 50, gewählt angehoben, keine Unterstreichung */
   :global(.reiter) {
     display: flex;
-    gap: 16px;
-    height: var(--h-gross);
-    border-bottom: 1px solid var(--p-farbe-linie);
+    gap: 2px;
+    padding: 3px;
+    border-radius: calc(var(--p-radius-bedien) + 2px);
+    background: var(--p-reiter-spur);
   }
   :global(.reiter--breit .reiter-punkt) {
     flex: 1;
   }
+  /* Reiter teilen sich die Breite: bei zwei Punkten wirkte die Spur sonst halb leer (Nutzer 19.12.2026) */
   :global(.reiter-punkt) {
+    flex: 1 0 auto;
     position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 6px;
-    padding: 0 2px;
+    height: calc(var(--h-bedien) - 6px);
+    padding: 0 12px;
+    border-radius: var(--p-radius-bedien);
     font: var(--p-gewicht-normal) var(--p-schrift-13) / 1 var(--font-family-sans);
     color: var(--p-farbe-text-2);
     white-space: nowrap;
-    transition: color var(--p-dauer-bedien) var(--p-kurve-aus);
+    transition:
+      color var(--p-dauer-bedien) var(--p-kurve-aus),
+      background-color var(--p-dauer-bedien) var(--p-kurve-aus),
+      box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   :global(.reiter-punkt[data-state='active']) {
     color: var(--p-farbe-text);
     font-weight: var(--p-gewicht-betont);
-  }
-  :global(.reiter-punkt[data-state='active']::after) {
-    content: '';
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: -1px;
-    height: 2px;
     background: var(--p-reiter-an);
+    box-shadow: var(--p-segment-schatten-an);
   }
   @media (hover: hover) and (pointer: fine) {
     :global(.reiter-punkt:hover) {
@@ -75,9 +77,8 @@
     }
   }
   :global(.reiter-punkt:focus-visible) {
-    outline: 2px solid var(--p-farbe-zustand);
-    outline-offset: -2px;
-    border-radius: var(--p-radius-bedien);
+    outline: 2px solid var(--p-farbe-fokus);
+    outline-offset: 1px;
   }
   :global(.reiter-punkt[data-disabled]) {
     opacity: 0.4;

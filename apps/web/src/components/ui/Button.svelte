@@ -109,7 +109,7 @@
   .btn:active:not(:disabled) {
     transform: scale(0.97);
   }
-  /* gewählt wie eine Kachel: weiß mit 2-px-Petrol-Kante */
+  /* gewählt wie eine Kachel: angehoben (--wahl-kante) */
   .btn.selected {
     background: var(--btn-bg);
     border-color: transparent;

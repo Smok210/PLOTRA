@@ -15,7 +15,7 @@
   let { href = '/', size = 'md', pro = false, hell = false, zeichen = false }: Props = $props();
 </script>
 
-{#snippet inhalt()}<Mark size="1.2em" /><Wortmarke class="wort" hoehe="0.64em" />{#if pro}<span class="pro">Pro</span>{/if}{/snippet}
+{#snippet inhalt()}<Mark size="0.874em" /><Wortmarke class="wort" hoehe="0.64em" />{#if pro}<span class="pro">Pro</span>{/if}{/snippet}
 
 {#if zeichen}
   <a href={href || '/'} class="marke" aria-label={t('Plotra – home')}><Mark size={20} /></a>
@@ -45,13 +45,14 @@
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
-  /* Zeichen 1,2 em, Wortmarke 0,64 em hoch (Versalhöhe ≈ Zeichen / 1,9), Abstand 0,45 em */
+  /* Zeichen = 1,3 × Versalhöhe (Brand Guidelines 19.12.2026, vorher 1,78): Wortmarke 0,64 em hoch → Versalhöhe 0,63 em,
+     sichtbares Zeichen 0,82 em (Mark 0,874 em mit 1/32 Luft je Seite), Abstand 0,55 × Versalhöhe */
   .wordmark {
     color: var(--ink, var(--graphite-100));
     text-decoration: none;
     display: inline-flex;
     align-items: center;
-    gap: 0.45em;
+    gap: 0.32em;
     white-space: nowrap;
     line-height: 1;
   }

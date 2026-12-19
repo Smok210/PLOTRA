@@ -587,7 +587,7 @@
   section { display: flex; flex-direction: column; gap: 8px; }
   h3 { margin: 0; font-size: var(--p-schrift-11); font-weight: var(--p-gewicht-betont); letter-spacing: 0.02em; color: var(--grey-500, var(--graphite-75)); }
   .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  /* Kachel: gewählt = weiß mit 2-px-Petrol-Kante (--wahl-kante) */
+  /* Kachel: gewählt = angehoben (--wahl-kante = Schatten erhoben) */
   .card { display: flex; flex-direction: column; gap: 4px; padding: 4px 4px 8px; border: 1px solid var(--grey-200, var(--fog-50)); border-radius: var(--r-kasten); background: var(--white, var(--white)); color: inherit; font: inherit; font-size: var(--p-schrift-12); line-height: var(--p-zeile-eng); text-align: left; cursor: pointer; }
   .card svg { display: block; width: 100%; border-radius: var(--r-kasten); }
   .card span { padding: 0 2px; }

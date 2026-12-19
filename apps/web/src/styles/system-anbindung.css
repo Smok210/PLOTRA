@@ -22,11 +22,11 @@
   --h-gross: calc(var(--p-knopf-hoehe) * var(--p-px));
   --h-bedien: calc(var(--p-knopf-hoehe-klein) * var(--p-px));
   --h-mini: calc(var(--p-knopf-hoehe-mini) * var(--p-px));
-  /* Gewählt, drei Formen nach Rolle (Nutzer 02.12.2026, eine Farbe: Petrol):
-     Bedienelement (Segment, Werkzeugknopf, Schritt) Petrol gefüllt (--zustand / --auf-zustand);
-     Kachel, Karte, Chip weiß mit 2-px-Petrol-Kante (--wahl-kante);
-     Listenzeile, Menüpunkt, Navigation Petrol-Tönung ohne Kante (--wahl-zeile), Text bleibt Graphit */
-  --wahl-kante: inset 0 0 0 2px var(--p-farbe-zustand);
+  /* Gewählt (19.12.2026, Brand Guidelines v2: Tinte statt Petrol, ruhiger):
+     Segment, Reiter, Kachel, Karte, Chip: angehoben – weiße Fläche mit --p-schatten-erhoben statt 2-px-Rahmen (--wahl-kante);
+     Schalter, Regler, Schritt: Tinte gefüllt (--zustand / --auf-zustand);
+     Listenzeile, Menüpunkt, Navigation: Salbei-Fläche ohne Kante (--wahl-zeile); Fokus Blau 500 */
+  --wahl-kante: var(--p-schatten-erhoben);
   --wahl-zeile: var(--p-farbe-zustand-flaeche);
 
   /* Schrift: keine halben Pixel mehr (12,5 und 13,5 → 13) */
@@ -58,6 +58,9 @@
   /* Kante von Feldern und Zweitknöpfen ≥ 3:1 (WCAG 1.4.11, 02.12.2026); Hover eine Stufe dunkler */
   --kante: var(--p-farbe-kante);
   --kante-hover: var(--p-farbe-text-2);
+  /* Felder ohne Rahmen (19.12.2026): Salbei-50-Fläche, beim Fokus weiß mit 2-px-Ring in Blau 500 */
+  --feld-grund: var(--p-feld-grund);
+  --feld-kante: transparent;
   --kipp-aus: var(--p-kipp-aus);
   --aktion: var(--p-farbe-aktion);
   --aktion-hover: var(--p-farbe-aktion-hover);
@@ -66,6 +69,7 @@
   /* Tiefe und Bewegung */
   --ui-float-shadow: var(--p-schatten-schwebe);
   --schatten-feld: var(--p-schatten-overlay);
+  --fokus: var(--p-farbe-fokus);
   --kurve: var(--p-kurve-aus);
   --ui-ease: var(--p-kurve-aus);
   --ui-fast: var(--p-dauer-bedien);

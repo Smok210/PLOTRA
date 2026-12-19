@@ -61,16 +61,16 @@
       "aktion": { "$value": "{marke.graphite100}", "$description": "Hauptknopf" },
       "aktion-hover": { "$value": "{marke.graphite75}" },
       "auf-aktion": { "$value": "{marke.white}", "$description": "Schrift auf Hauptknopf (kippt im dunklen Modus mit)" },
-      "zustand": { "$value": "{marke.petrol100}", "$description": "aktiv, gewählt, angehakt, Fokus" },
-      "zustand-flaeche": { "$value": "{marke.petrol10}" },
-      "zustand-linie": { "$value": "{marke.petrol50}" },
+      "zustand": { "$value": "{marke.graphite100}", "$description": "aktiv, angehakt, gefüllter Zustand (Schalter, Regler, Schritt): Tinte statt Petrol seit 19.12.2026; gewählte Segmente, Reiter und Kacheln sind angehoben (Fläche + schatten.erhoben)" },
+      "zustand-flaeche": { "$value": "{marke.sage100}", "$description": "gewählte Zeile, gewählte Karte" },
+      "zustand-linie": { "$value": "{marke.sage300}" },
       "auf-zustand": { "$value": "{marke.white}" },
       "inhalt": { "$value": "{marke.siteSelect}", "$description": "Grundstück, Auswahl in Szene und Plan" },
       "hinweis": { "$value": "{marke.sunrise100}" },
       "hinweis-flaeche": { "$value": "{marke.sunrise10}" },
       "fehler": { "$value": "{marke.fehler}" },
-      "fokus": { "$value": "{marke.petrol100}" },
-      "balken": { "$value": "{marke.graphite75}", "$description": "Ist-Wert in Messbalken (Graphit 75: ≥ 3:1 gegen die Spur, 02.12.2026)" }
+      "fokus": { "$value": "{marke.blue500}", "$description": "Fokusring Blau 500 (19.12.2026)" },
+      "balken": { "$value": "{marke.blue800}", "$description": "Ist-Wert in Balken: Blau 800, eine Diagrammfarbe (Nutzer 19.12.2026: Salbei-Grau gefiel nicht)" }
     },
     "text": {
       "$description": "Schriftrollen. App-Bedienung lebt in mini/klein/ui, Website-Text in meta/fliess/lead; Überschriften nur auf der Website groß.",
@@ -98,7 +98,16 @@
     },
     "schatten": {
       "schwebe": { "$value": "0 0 0 1px {marke.fog100}", "$description": "Haarlinie als Ring, ohne Layoutsprung" },
-      "overlay": { "$value": "0 0 0 1px {marke.fog50}, 0 12px 32px -18px color-mix(in srgb, {marke.graphite100} 28%, transparent)", "$description": "nur echte Overlays: Menüs, Dialoge" }
+      "overlay": { "$value": "0 0 0 1px {marke.fog50}, 0 12px 32px -18px color-mix(in srgb, {marke.graphite100} 28%, transparent)", "$description": "nur echte Overlays: Menüs, Dialoge" },
+      "erhoben": { "$value": "0 0 0 0.5px color-mix(in srgb, {marke.graphite100} 10%, transparent), 0 1px 2px color-mix(in srgb, {marke.graphite100} 10%, transparent), 0 6px 16px -10px color-mix(in srgb, {marke.blue900} 35%, transparent)", "$description": "Gewählt heißt angehoben (19.12.2026): gewähltes Segment, Reiter, Kachel. Einziger Schatten für Erhobenes." },
+      "glas": { "$value": "0 0 0 6px color-mix(in srgb, {marke.white} 42%, transparent), 0 0 0 7px color-mix(in srgb, {marke.white} 60%, transparent), 0 24px 50px -24px color-mix(in srgb, {marke.blue900} 50%, transparent)", "$description": "Schwebende Panels über Szene oder Verlauf: 6 px halb durchsichtiger Rand mit Lichtkante (19.12.2026)" }
+    },
+    "verlauf": {
+      "$description": "Vier Verläufe (19.12.2026), immer mit Korn, nur auf großen Flächen: Titelband, Einstieg, Anmeldung, App-Symbol, Plakat. Nie auf Knöpfen, Text oder kleinen Flächen.",
+      "morgen": { "$value": "radial-gradient(110% 80% at 8% 112%, color-mix(in srgb, {marke.akzent100} 62%, transparent), transparent 58%), linear-gradient(158deg, {marke.sage100} 0%, #AFC6E4 42%, {marke.blue500} 78%, {marke.blue800} 100%)", "$description": "Ankommen, Einstieg, Social" },
+      "licht": { "$value": "linear-gradient(162deg, transparent 30%, color-mix(in srgb, {marke.akzent50} 55%, transparent) 47%, color-mix(in srgb, {marke.akzent100} 20%, transparent) 55%, transparent 66%), radial-gradient(80% 70% at 20% 0%, #B4CBEB, transparent 70%), linear-gradient(200deg, {marke.blue300} 0%, {marke.blue500} 45%, {marke.blue800} 100%)", "$description": "Nur Titel und Deckblatt" },
+      "feld": { "$value": "radial-gradient(90% 70% at 90% 0%, color-mix(in srgb, #FFFFFF 55%, transparent), transparent 60%), linear-gradient(165deg, {marke.sage100} 0%, {marke.sage300} 58%, {marke.sage600} 100%)", "$description": "Ruhige Werbemittel, Produkt" },
+      "nacht": { "$value": "radial-gradient(55% 60% at 18% 110%, #1D3A6E, transparent 72%), radial-gradient(55% 55% at 62% 108%, #2E5A60, transparent 70%), radial-gradient(40% 40% at 92% 85%, #1E3546, transparent 72%), linear-gradient(180deg, #08090A 0%, #090B0C 48%, #13212C 100%)", "$description": "Dunkle Bänder, Anmeldung, App-Symbol (Farben nach Vorlage 19.12.2026)" }
     }
   },
   "komponente": {
@@ -113,30 +122,30 @@
     },
     "feld": {
       "hoehe": { "$value": "32" }, "hoehe-gross": { "$value": "40" }, "hoehe-mini": { "$value": "24" }, "polster": { "$value": "10" }, "schrift": { "$value": "13" },
-      "radius": { "$value": "{roh.radius.bedien}" }, "grund": { "$value": "{bedeutung.farbe.flaeche}" },
-      "rand": { "$value": "{bedeutung.farbe.kante}" }, "rand-hover": { "$value": "{bedeutung.farbe.text-2}" },
-      "rand-fokus": { "$value": "{bedeutung.farbe.zustand}" }
+      "radius": { "$value": "{roh.radius.bedien}" }, "grund": { "$value": "{bedeutung.farbe.vertieft}", "$description": "Fläche statt Kontur (19.12.2026): Feld in Salbei 50, beim Fokus weiß mit blauem Ring" },
+      "rand": { "$value": "{bedeutung.farbe.linie}" }, "rand-hover": { "$value": "{bedeutung.farbe.linie-stark}" },
+      "rand-fokus": { "$value": "{bedeutung.farbe.fokus}" }
     },
     "segment": {
       "hoehe": { "$value": "32" }, "hoehe-gross": { "$value": "40" }, "innen": { "$value": "2" }, "polster-y": { "$value": "6" }, "polster-x": { "$value": "8" }, "schrift": { "$value": "12" },
       "radius": { "$value": "{roh.radius.bedien}" }, "spur": { "$value": "{bedeutung.farbe.vertieft}" },
-      "text": { "$value": "{bedeutung.farbe.text-2}" }, "an": { "$value": "{bedeutung.farbe.zustand}" },
-      "auf-an": { "$value": "{bedeutung.farbe.auf-zustand}" }
+      "text": { "$value": "{bedeutung.farbe.text-2}" }, "an": { "$value": "{bedeutung.farbe.flaeche}", "$description": "Gewählt heißt angehoben: weiße Fläche mit schatten.erhoben auf der Spur (19.12.2026)" },
+      "auf-an": { "$value": "{bedeutung.farbe.text}" }, "schatten-an": { "$value": "{bedeutung.schatten.erhoben}" }
     },
     "kipp": {
-      "breite": { "$value": "28" }, "hoehe": { "$value": "16" }, "innen": { "$value": "2" },
-      "radius": { "$value": "{roh.radius.bedien}" }, "aus": { "$value": "{marke.fog50}" }, "an": { "$value": "{bedeutung.farbe.zustand}" },
+      "breite": { "$value": "30", "$description": "30 × 18, Spur in Tinte (19.12.2026)" }, "hoehe": { "$value": "18" }, "innen": { "$value": "2" },
+      "radius": { "$value": "{roh.radius.bedien}" }, "aus": { "$value": "{marke.sage200}" }, "an": { "$value": "{bedeutung.farbe.zustand}" },
       "knopf": { "$value": "{marke.white}" }
     },
     "regler": {
-      "spur-hoehe": { "$value": "3" }, "griff": { "$value": "14" }, "griff-rand": { "$value": "2" },
+      "spur-hoehe": { "$value": "2", "$description": "Feine Spur, weißer Griff mit Schatten statt Ring (19.12.2026)" }, "griff": { "$value": "14" }, "griff-rand": { "$value": "0" },
       "spur": { "$value": "{bedeutung.farbe.linie}" }, "fuellung": { "$value": "{bedeutung.farbe.zustand}" },
-      "griff-grund": { "$value": "{marke.white}" }, "griff-kante": { "$value": "{bedeutung.farbe.zustand}" }
+      "griff-grund": { "$value": "{marke.white}" }, "griff-kante": { "$value": "{bedeutung.farbe.zustand}" }, "griff-schatten": { "$value": "{bedeutung.schatten.erhoben}" }
     },
     "panel": {
       "polster": { "$value": "16" }, "luecke": { "$value": "16", "$description": "Gruppen im Panel: eine Stufe über den Elementen darin (12), 02.12.2026" }, "radius": { "$value": "{roh.radius.flaeche}" },
       "grund": { "$value": "{bedeutung.farbe.flaeche}" }, "rand": { "$value": "{bedeutung.farbe.linie}" },
-      "schatten": { "$value": "{bedeutung.schatten.schwebe}" }
+      "schatten": { "$value": "{bedeutung.schatten.schwebe}" }, "schatten-glas": { "$value": "{bedeutung.schatten.glas}", "$description": "Panels, die über der Szene schweben" }
     },
     "marke": {
       "polster-y": { "$value": "4" }, "polster-x": { "$value": "8" }, "schrift": { "$value": "12" },
@@ -144,14 +153,14 @@
       "rand": { "$value": "{bedeutung.farbe.linie}" }
     },
     "liste": {
-      "zeile": { "$value": "6" }, "trenner": { "$value": "{bedeutung.farbe.linie-2}" }
+      "zeile": { "$value": "6" }, "trenner": { "$value": "transparent", "$description": "Listen ohne Zeilenlinien, Hover als Fläche (19.12.2026)" }, "hover": { "$value": "{bedeutung.farbe.hover}" }
     },
     "balken": {
       "hoehe": { "$value": "4" }, "spur": { "$value": "{bedeutung.farbe.linie}" }, "fuellung": { "$value": "{bedeutung.farbe.balken}" },
       "marke": { "$value": "{bedeutung.farbe.text}" }
     },
     "reiter": {
-      "an": { "$value": "{bedeutung.farbe.zustand}" }, "linie": { "$value": "{roh.linie.zustand}" }
+      "an": { "$value": "{bedeutung.farbe.flaeche}", "$description": "Reiter wie Segmente: Spur in Salbei 50, gewählt angehoben (19.12.2026), keine Unterstreichung" }, "linie": { "$value": "{roh.linie.zustand}" }, "spur": { "$value": "{bedeutung.farbe.vertieft}" }
     }
   }
 }

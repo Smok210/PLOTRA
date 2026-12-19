@@ -2119,7 +2119,7 @@
     background: var(--ui-hover);
   }
 }
-  /* gewählt = Kachel-Form: weiß mit 2-px-Petrol-Kante */
+  /* gewählt = Kachel-Form: angehoben (--wahl-kante) */
   .pick.on {
     background: var(--white);
     border-color: transparent;

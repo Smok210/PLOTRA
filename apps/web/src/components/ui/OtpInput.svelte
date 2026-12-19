@@ -53,24 +53,25 @@
     text-align: center;
     font: var(--p-gewicht-betont) var(--p-schrift-18)/1 var(--font-family-mono);
     font-variant-numeric: tabular-nums;
-    border: 1px solid var(--kante);
+    border: 1px solid var(--feld-kante);
     border-radius: var(--r-knopf);
-    background: var(--white);
+    background: var(--feld-grund);
     color: var(--tinte);
     transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   @media (hover: hover) and (pointer: fine) {
   .codeInput:hover {
-    border-color: var(--kante-hover);
+    border-color: var(--p-feld-rand-hover);
   }
 }
   .codeInput:focus {
-    border-color: var(--zustand);
+    border-color: transparent;
+    background: var(--white);
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .filled {
-    border-color: var(--linie-knopf);
+    border-color: var(--p-feld-rand-hover);
   }
   @media (max-width: 400px) {
     .codeInput {

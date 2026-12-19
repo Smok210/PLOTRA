@@ -210,7 +210,7 @@
     cursor: pointer;
     transition: background var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus), border-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
-  /* gewählte Seite als Chip: weiße Kachel mit Petrol-Kante */
+  /* gewählte Seite als Chip: angehoben (--wahl-kante) */
   .side.on {
     background: var(--white);
     border-color: transparent;

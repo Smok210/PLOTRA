@@ -98,6 +98,17 @@
     font-size: var(--p-text-ui);
     line-height: var(--p-zeile-ui);
   }
+  /* Glasrand wie das linke Panel (19.12.2026) */
+  @media (min-width: 641px) {
+    .inspector {
+      top: 10px;
+      right: 10px;
+      bottom: 10px;
+      border-left: 0;
+      border-radius: var(--p-radius-flaeche) !important;
+      box-shadow: var(--p-panel-schatten-glas) !important;
+    }
+  }
   @media (prefers-reduced-motion: no-preference) {
     .inspector {
       animation: insp-in var(--p-dauer-wechsel) var(--p-kurve-aus) both;
@@ -109,8 +120,7 @@
     gap: var(--p-abstand-inline); /* 02.12.2026: Kopf wie StepPanel */
     min-height: 50px;
     padding: 0 var(--p-abstand-zeile);
-    border-bottom: 1px solid var(--fog);
-    flex: none;
+    flex: none; /* Kopf ohne Linie (19.12.2026) */
   }
   .grow {
     flex: 1;

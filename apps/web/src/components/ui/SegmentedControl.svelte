@@ -118,18 +118,19 @@
     color: var(--tinte);
   }
 }
+  /* gewählt heißt angehoben (19.12.2026) */
   .seg .active {
-    background: var(--zustand);
-    color: var(--auf-zustand);
+    background: var(--p-segment-an);
+    color: var(--p-segment-auf-an);
     font-weight: var(--p-gewicht-betont);
-    box-shadow: none;
+    box-shadow: var(--p-segment-schatten-an);
   }
   @media (hover: hover) and (pointer: fine) {
   .seg .active:hover {
-    background: var(--zustand);
-    color: var(--auf-zustand);
+    background: var(--p-segment-an);
+    color: var(--p-segment-auf-an);
     font-weight: var(--p-gewicht-betont);
-    box-shadow: none;
+    box-shadow: var(--p-segment-schatten-an);
   }
 }
   .segment:focus-visible {

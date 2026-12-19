@@ -6031,5 +6031,9 @@ const dict: Record<string, string> = {
   "Hotel": "Hotell",
   "Student housing": "Studentboende",
   "Office": "Kontor",
+  "Reserve": "Reserv",
+  "{label} per building": "{label} per byggnad",
+  "Collapse sidebar": "Fäll ihop sidofältet",
+  "Expand sidebar": "Fäll ut sidofältet",
 };
 export default dict;

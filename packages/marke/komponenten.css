@@ -43,17 +43,17 @@
 .ui-knopf--voll { display: flex; width: 100%; }
 
 /* Feld */
-.ui-feld { display: block; width: 100%; height: calc(var(--p-feld-hoehe) * var(--p-px)); padding: 0 calc(var(--p-feld-polster) * var(--p-px)); border: 1px solid var(--p-feld-rand); border-radius: var(--p-feld-radius); background: var(--p-feld-grund); font: var(--p-gewicht-normal) calc(var(--p-feld-schrift) * var(--p-px)) / 1 var(--p-familie-sans); transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus); }
+.ui-feld { display: block; width: 100%; height: calc(var(--p-feld-hoehe) * var(--p-px)); padding: 0 calc(var(--p-feld-polster) * var(--p-px)); border: 1px solid var(--p-feld-rand); border-radius: var(--p-feld-radius); background: var(--p-feld-grund); font: var(--p-gewicht-normal) calc(var(--p-feld-schrift) * var(--p-px)) / 1 var(--p-familie-sans); transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), background-color var(--p-dauer-bedien) var(--p-kurve-aus); }
 @media (hover: hover) and (pointer: fine) {
 .ui-feld:hover { border-color: var(--p-feld-rand-hover); }
 }
-.ui-feld:focus { outline: 2px solid var(--p-farbe-fokus); outline-offset: 2px; border-color: var(--p-feld-rand-fokus); }
+.ui-feld:focus { outline: 2px solid var(--p-farbe-fokus); outline-offset: 2px; border-color: var(--p-feld-rand-fokus); background: var(--p-farbe-flaeche); }
 .ui-feld::placeholder { color: var(--p-farbe-text-3); }
 
 /* Segment: Optionen auf Spur, die gewählte petrol (leise: weiß mit Kante) */
 .ui-segment { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: calc(var(--p-segment-innen) * var(--p-px)); border-radius: var(--p-segment-radius); background: var(--p-segment-spur); font-size: calc(var(--p-segment-schrift) * var(--p-px)); }
 .ui-segment > span, .ui-segment > button { all: unset; box-sizing: border-box; padding: calc(var(--p-segment-polster-y) * var(--p-px)) calc(var(--p-segment-polster-x) * var(--p-px)); text-align: center; border-radius: var(--p-segment-radius); color: var(--p-segment-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus); }
-.ui-segment > .ist-an { background: var(--p-segment-an); color: var(--p-segment-auf-an); font-weight: var(--p-gewicht-betont); }
+.ui-segment > .ist-an { background: var(--p-segment-an); color: var(--p-segment-auf-an); font-weight: var(--p-gewicht-betont); box-shadow: var(--p-segment-schatten-an); }
 /* Drücken: echte Knöpfe geben nach (Spans in Szenen nicht) */
 .ui-segment > button, .ui-wahl > button { transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus), transform var(--p-dauer-druck) var(--p-kurve-aus); cursor: pointer; }
 .ui-segment > button:active, .ui-wahl > button:active { transform: scale(0.97); }
@@ -61,10 +61,10 @@
 .ui-segment--leise > .ist-an { background: var(--p-farbe-flaeche); color: var(--p-farbe-text); box-shadow: 0 0 0 1px var(--p-farbe-linie); }
 
 /* Kachelwahl: umrandete Kacheln, optional mit Zeichen; gewählt mit 2-px-Petrol-Kante, Zeichen und Text bleiben Graphit (voll: petrol gefüllt) */
-.ui-wahl { display: grid; grid-template-columns: repeat(var(--spalten, 3), minmax(0, 1fr)); gap: calc(var(--p-px) * 8); font-size: calc(var(--p-segment-schrift) * var(--p-px)); }
-.ui-wahl > span, .ui-wahl > button { all: unset; box-sizing: border-box; display: grid; justify-items: center; gap: calc(var(--p-px) * 4); padding: calc(var(--p-px) * 8) calc(var(--p-px) * 4); text-align: center; border-radius: var(--p-radius-bedien); box-shadow: inset 0 0 0 1px var(--p-farbe-linie); color: var(--p-farbe-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ui-wahl > .ist-an { box-shadow: inset 0 0 0 2px var(--p-farbe-zustand); color: var(--p-farbe-text); }
-.ui-wahl--voll > .ist-an { background: var(--p-segment-an); box-shadow: none; color: var(--p-segment-auf-an); }
+.ui-wahl { display: grid; grid-template-columns: repeat(var(--spalten, 3), minmax(0, 1fr)); gap: calc(var(--p-px) * 4); padding: calc(var(--p-px) * 4); border-radius: calc(var(--p-radius-bedien) + 4px); background: var(--p-segment-spur); font-size: calc(var(--p-segment-schrift) * var(--p-px)); }
+.ui-wahl > span, .ui-wahl > button { all: unset; box-sizing: border-box; display: grid; justify-items: center; gap: calc(var(--p-px) * 4); padding: calc(var(--p-px) * 8) calc(var(--p-px) * 4); text-align: center; border-radius: var(--p-radius-bedien); color: var(--p-farbe-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ui-wahl > .ist-an { background: var(--p-segment-an); box-shadow: var(--p-segment-schatten-an); color: var(--p-farbe-text); } /* gewählt heißt angehoben (19.12.2026) */
+.ui-wahl--voll > .ist-an { background: var(--p-segment-an); box-shadow: var(--p-segment-schatten-an); color: var(--p-segment-auf-an); }
 .ui-wahl svg { width: calc(var(--p-px) * 20); height: calc(var(--p-px) * 20); fill: none; stroke: currentColor; stroke-width: 1.4; }
 
 /* Schalter: Text links, Kippschalter rechts */
@@ -80,7 +80,7 @@
 /* Regler: Spur, Füllung, ein oder zwei Griffe */
 .ui-regler { position: relative; height: calc(var(--p-regler-spur-hoehe) * var(--p-px)); margin: calc(var(--p-px) * 8) 0; border-radius: var(--p-radius-bedien); background: var(--p-regler-spur); }
 .ui-regler > i { position: absolute; top: 0; bottom: 0; border-radius: var(--p-radius-bedien); background: var(--p-regler-fuellung); }
-.ui-regler > em { position: absolute; top: 50%; width: calc(var(--p-regler-griff) * var(--p-px)); height: calc(var(--p-regler-griff) * var(--p-px)); border-radius: var(--p-radius-kreis); background: var(--p-regler-griff-grund); box-shadow: 0 0 0 calc(var(--p-regler-griff-rand) * var(--p-px)) var(--p-regler-griff-kante) inset; transform: translate(-50%, -50%); }
+.ui-regler > em { position: absolute; top: 50%; width: calc(var(--p-regler-griff) * var(--p-px)); height: calc(var(--p-regler-griff) * var(--p-px)); border-radius: var(--p-radius-kreis); background: var(--p-regler-griff-grund); box-shadow: var(--p-regler-griff-schatten); transform: translate(-50%, -50%); }
 /* wandert (02.12.2026): einmal von 10 % auf 90 % in 4 s und stehen bleiben, nur transform (Füllung scaleX, Griff translateX in cqw der Spur) */
 .ui-regler--wandert { container-type: inline-size; }
 .ui-regler--wandert > i { left: 0; width: 100%; transform-origin: 0 50%; transform: scaleX(.1); animation: ui-regler 4s var(--p-kurve-bewegung) 1 forwards; }
@@ -123,9 +123,9 @@
 .ui-ziel-balken u { position: absolute; top: calc(var(--p-px) * -4); bottom: calc(var(--p-px) * -4); width: 1px; background: var(--p-balken-marke); }
 
 /* Reiter: unterstrichene Registerkarten */
-.ui-reiter { display: flex; gap: calc(var(--p-px) * 16); border-bottom: 1px solid var(--p-farbe-linie); color: var(--p-farbe-text-2); }
-.ui-reiter > * { padding-bottom: calc(var(--p-px) * 6); margin-bottom: -1px; border-bottom: var(--p-reiter-linie) solid transparent; }
-.ui-reiter > .ist-an { color: var(--p-farbe-text); border-bottom-color: var(--p-reiter-an); }
+.ui-reiter { display: flex; gap: calc(var(--p-px) * 2); padding: calc(var(--p-px) * 3); border-radius: calc(var(--p-radius-bedien) + 2px); background: var(--p-reiter-spur); color: var(--p-farbe-text-2); }
+.ui-reiter > * { flex: 1 1 0; text-align: center; padding: calc(var(--p-px) * 6) calc(var(--p-px) * 12); border-radius: var(--p-radius-bedien); }
+.ui-reiter > .ist-an { color: var(--p-farbe-text); background: var(--p-reiter-an); box-shadow: var(--p-segment-schatten-an); } /* Reiter wie Segmente, ohne Unterstreichung (19.12.2026) */
 
 /* Marke: kleines Etikett auf Bildern und Flächen */
 .ui-marke { display: inline-block; padding: calc(var(--p-marke-polster-y) * var(--p-px)) calc(var(--p-marke-polster-x) * var(--p-px)); border-radius: var(--p-marke-radius); background: var(--p-marke-grund); box-shadow: 0 0 0 1px var(--p-marke-rand); font-size: calc(var(--p-marke-schrift) * var(--p-px)); line-height: var(--p-zeile-ui); white-space: nowrap; }

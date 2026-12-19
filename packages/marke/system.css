@@ -85,16 +85,16 @@
   --p-farbe-aktion: var(--graphite-100); /* Hauptknopf */
   --p-farbe-aktion-hover: var(--graphite-75);
   --p-farbe-auf-aktion: var(--white); /* Schrift auf Hauptknopf (kippt im dunklen Modus mit) */
-  --p-farbe-zustand: var(--petrol-100); /* aktiv, gewählt, angehakt, Fokus */
-  --p-farbe-zustand-flaeche: var(--petrol-10);
-  --p-farbe-zustand-linie: var(--petrol-50);
+  --p-farbe-zustand: var(--graphite-100); /* aktiv, angehakt, gefüllter Zustand (Schalter, Regler, Schritt): Tinte statt Petrol seit 19.12.2026; gewählte Segmente, Reiter und Kacheln sind angehoben (Fläche + schatten.erhoben) */
+  --p-farbe-zustand-flaeche: var(--sage-100); /* gewählte Zeile, gewählte Karte */
+  --p-farbe-zustand-linie: var(--sage-300);
   --p-farbe-auf-zustand: var(--white);
   --p-farbe-inhalt: var(--site-select); /* Grundstück, Auswahl in Szene und Plan */
   --p-farbe-hinweis: var(--sunrise-100);
   --p-farbe-hinweis-flaeche: var(--sunrise-10);
   --p-farbe-fehler: var(--fehler);
-  --p-farbe-fokus: var(--petrol-100);
-  --p-farbe-balken: var(--graphite-75); /* Ist-Wert in Messbalken (Graphit 75: ≥ 3:1 gegen die Spur, 02.12.2026) */
+  --p-farbe-fokus: var(--blue-500); /* Fokusring Blau 500 (19.12.2026) */
+  --p-farbe-balken: var(--blue-800); /* Ist-Wert in Balken: Blau 800, eine Diagrammfarbe (Nutzer 19.12.2026: Salbei-Grau gefiel nicht) */
 
   /* bedeutung.text */
   --p-text-mini: var(--p-schrift-11); /* Gruppentitel, Achsen, Kürzel */
@@ -121,6 +121,14 @@
   /* bedeutung.schatten */
   --p-schatten-schwebe: 0 0 0 1px var(--fog-100); /* Haarlinie als Ring, ohne Layoutsprung */
   --p-schatten-overlay: 0 0 0 1px var(--fog-50), 0 12px 32px -18px color-mix(in srgb, var(--graphite-100) 28%, transparent); /* nur echte Overlays: Menüs, Dialoge */
+  --p-schatten-erhoben: 0 0 0 0.5px color-mix(in srgb, var(--graphite-100) 10%, transparent), 0 1px 2px color-mix(in srgb, var(--graphite-100) 10%, transparent), 0 6px 16px -10px color-mix(in srgb, var(--blue-900) 35%, transparent); /* Gewählt heißt angehoben (19.12.2026): gewähltes Segment, Reiter, Kachel. Einziger Schatten für Erhobenes. */
+  --p-schatten-glas: 0 0 0 6px color-mix(in srgb, var(--white) 42%, transparent), 0 0 0 7px color-mix(in srgb, var(--white) 60%, transparent), 0 24px 50px -24px color-mix(in srgb, var(--blue-900) 50%, transparent); /* Schwebende Panels über Szene oder Verlauf: 6 px halb durchsichtiger Rand mit Lichtkante (19.12.2026) */
+
+  /* bedeutung.verlauf */
+  --p-verlauf-morgen: radial-gradient(110% 80% at 8% 112%, color-mix(in srgb, var(--akzent-100) 62%, transparent), transparent 58%), linear-gradient(158deg, var(--sage-100) 0%, #AFC6E4 42%, var(--blue-500) 78%, var(--blue-800) 100%); /* Ankommen, Einstieg, Social */
+  --p-verlauf-licht: linear-gradient(162deg, transparent 30%, color-mix(in srgb, var(--akzent-50) 55%, transparent) 47%, color-mix(in srgb, var(--akzent-100) 20%, transparent) 55%, transparent 66%), radial-gradient(80% 70% at 20% 0%, #B4CBEB, transparent 70%), linear-gradient(200deg, var(--blue-300) 0%, var(--blue-500) 45%, var(--blue-800) 100%); /* Nur Titel und Deckblatt */
+  --p-verlauf-feld: radial-gradient(90% 70% at 90% 0%, color-mix(in srgb, #FFFFFF 55%, transparent), transparent 60%), linear-gradient(165deg, var(--sage-100) 0%, var(--sage-300) 58%, var(--sage-600) 100%); /* Ruhige Werbemittel, Produkt */
+  --p-verlauf-nacht: radial-gradient(55% 60% at 18% 110%, #1D3A6E, transparent 72%), radial-gradient(55% 55% at 62% 108%, #2E5A60, transparent 70%), radial-gradient(40% 40% at 92% 85%, #1E3546, transparent 72%), linear-gradient(180deg, #08090A 0%, #090B0C 48%, #13212C 100%); /* Dunkle Bänder, Anmeldung, App-Symbol (Farben nach Vorlage 19.12.2026) */
 
   /* komponente.knopf */
   --p-knopf-hoehe: 40;
@@ -145,10 +153,10 @@
   --p-feld-polster: 10;
   --p-feld-schrift: 13;
   --p-feld-radius: var(--p-radius-bedien);
-  --p-feld-grund: var(--p-farbe-flaeche);
-  --p-feld-rand: var(--p-farbe-kante);
-  --p-feld-rand-hover: var(--p-farbe-text-2);
-  --p-feld-rand-fokus: var(--p-farbe-zustand);
+  --p-feld-grund: var(--p-farbe-vertieft); /* Fläche statt Kontur (19.12.2026): Feld in Salbei 50, beim Fokus weiß mit blauem Ring */
+  --p-feld-rand: var(--p-farbe-linie);
+  --p-feld-rand-hover: var(--p-farbe-linie-stark);
+  --p-feld-rand-fokus: var(--p-farbe-fokus);
 
   /* komponente.segment */
   --p-segment-hoehe: 32;
@@ -160,26 +168,28 @@
   --p-segment-radius: var(--p-radius-bedien);
   --p-segment-spur: var(--p-farbe-vertieft);
   --p-segment-text: var(--p-farbe-text-2);
-  --p-segment-an: var(--p-farbe-zustand);
-  --p-segment-auf-an: var(--p-farbe-auf-zustand);
+  --p-segment-an: var(--p-farbe-flaeche); /* Gewählt heißt angehoben: weiße Fläche mit schatten.erhoben auf der Spur (19.12.2026) */
+  --p-segment-auf-an: var(--p-farbe-text);
+  --p-segment-schatten-an: var(--p-schatten-erhoben);
 
   /* komponente.kipp */
-  --p-kipp-breite: 28;
-  --p-kipp-hoehe: 16;
+  --p-kipp-breite: 30; /* 30 × 18, Spur in Tinte (19.12.2026) */
+  --p-kipp-hoehe: 18;
   --p-kipp-innen: 2;
   --p-kipp-radius: var(--p-radius-bedien);
-  --p-kipp-aus: var(--fog-50);
+  --p-kipp-aus: var(--sage-200);
   --p-kipp-an: var(--p-farbe-zustand);
   --p-kipp-knopf: var(--white);
 
   /* komponente.regler */
-  --p-regler-spur-hoehe: 3;
+  --p-regler-spur-hoehe: 2; /* Feine Spur, weißer Griff mit Schatten statt Ring (19.12.2026) */
   --p-regler-griff: 14;
-  --p-regler-griff-rand: 2;
+  --p-regler-griff-rand: 0;
   --p-regler-spur: var(--p-farbe-linie);
   --p-regler-fuellung: var(--p-farbe-zustand);
   --p-regler-griff-grund: var(--white);
   --p-regler-griff-kante: var(--p-farbe-zustand);
+  --p-regler-griff-schatten: var(--p-schatten-erhoben);
 
   /* komponente.panel */
   --p-panel-polster: 16;
@@ -188,6 +198,7 @@
   --p-panel-grund: var(--p-farbe-flaeche);
   --p-panel-rand: var(--p-farbe-linie);
   --p-panel-schatten: var(--p-schatten-schwebe);
+  --p-panel-schatten-glas: var(--p-schatten-glas); /* Panels, die über der Szene schweben */
 
   /* komponente.marke */
   --p-marke-polster-y: 4;
@@ -199,7 +210,8 @@
 
   /* komponente.liste */
   --p-liste-zeile: 6;
-  --p-liste-trenner: var(--p-farbe-linie-2);
+  --p-liste-trenner: transparent; /* Listen ohne Zeilenlinien, Hover als Fläche (19.12.2026) */
+  --p-liste-hover: var(--p-farbe-hover);
 
   /* komponente.balken */
   --p-balken-hoehe: 4;
@@ -208,6 +220,7 @@
   --p-balken-marke: var(--p-farbe-text);
 
   /* komponente.reiter */
-  --p-reiter-an: var(--p-farbe-zustand);
+  --p-reiter-an: var(--p-farbe-flaeche); /* Reiter wie Segmente: Spur in Salbei 50, gewählt angehoben (19.12.2026), keine Unterstreichung */
   --p-reiter-linie: var(--p-linie-zustand);
+  --p-reiter-spur: var(--p-farbe-vertieft);
 }

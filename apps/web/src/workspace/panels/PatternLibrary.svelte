@@ -530,7 +530,7 @@
     gap: 4px;
     margin-bottom: 8px;
   }
-  /* Filter: Chip 24, gewählt = Kachel-Form (weiß mit 2-px-Petrol-Kante) */
+  /* Filter: Chip 24, gewählt = Kachel-Form (angehoben (--wahl-kante)) */
   .chips button {
     height: var(--h-mini);
     padding: 0 10px;

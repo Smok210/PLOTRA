@@ -38,7 +38,7 @@
   --v-300: var(--fog); /* Marke auf Dunkel, Zielmarken */
   --v-200: var(--hairline);
   --v-100: var(--frost);
-  --v-50: var(--petrol-10); /* Grund des Gewählten (aktive Chips, Karten, Zeilen) – Zustand, daher Petrol 10 */
+  --v-50: var(--sage-100); /* Grund des Gewählten (aktive Chips, Karten, Zeilen); Salbei statt Petrol seit 19.12.2026 */
 
   /* Hauptknopf: Graphit, Schrift hell (im dunklen Modus hellgraphitener Knopf mit dunkler Schrift: --on-primary kippt) */
   --aktion: var(--ink);
@@ -52,7 +52,7 @@
   --frost-soft: var(--fog-50);
   /* Karte (Stufe 5): eine grünliche Abstufung + Blau für Wasser */
   --map-settlement: var(--map-green-25);
-  --map-water: var(--french-gray-100);
+  --map-water: var(--blue-100);
   --map-wood: var(--map-green);
 
   /* Farbkonzept B (26.11.2026): ganz neutral, Petrol NUR für Zustand – Fokusring, aktiver Schritt, gewählter Reiter und

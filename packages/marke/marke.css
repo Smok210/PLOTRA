@@ -2,22 +2,22 @@
 /* Markenpalette PLOTRA, gemeinsam für App und Website. Regeln: packages/marke/DESIGN.md */
 :root {
   --white: #FFFFFF;
-  --frost-100: #D7E4E1;
-  --frost-75: #E1EBE9;
-  --frost-50: #EBF2F0;
-  --frost-25: #F5F8F8;
+  --frost-100: #DDE6E3;
+  --frost-75: #E6ECEA;
+  --frost-50: #EEF2F1;
+  --frost-25: #F3F6F5;
   --frost-10: #F9FBFB;
   --fog-150: #7C8F8A;
   --fog-100: #AABCB7;
-  --fog-75: #BFCDC9;
-  --fog-50: #D5DEDB;
-  --fog-25: #EAEEED;
+  --fog-75: #CAD6D2;
+  --fog-50: #DDE6E3;
+  --fog-25: #F3F6F5;
   --fog-10: #F3F6F5;
-  --graphite-100: #22292B;
-  --graphite-75: #5F6669;
-  --graphite-50: #93989A;
-  --graphite-25: #C8CBCC;
-  --graphite-10: #E8EAEA;
+  --graphite-100: #131919;
+  --graphite-75: #55685F;
+  --graphite-50: #7C8F8A;
+  --graphite-25: #CAD6D2;
+  --graphite-10: #DDE6E3;
   --petrol-100: #3E7C80;
   --petrol-50: #9FC4C6;
   --petrol-10: #E3EFEF;
@@ -26,16 +26,16 @@
   --sunrise-50: #FFBDA2;
   --sunrise-25: #FFDED1;
   --sunrise-10: #FFF2EC;
-  --french-gray-100: #C1CDD5;
-  --french-gray-75: #D1DAE0;
-  --french-gray-50: #E0E6EA;
-  --french-gray-25: #F0F3F5;
-  --french-gray-10: #F9FAFB;
-  --steel: #ADB7BC;
-  --mist: #EAEEF1;
-  --indigo-100: #3346A0;
-  --indigo-50: #99A3D0;
-  --indigo-25: #CCD1E7;
+  --french-gray-100: #CAD6D2;
+  --french-gray-75: #DDE6E3;
+  --french-gray-50: #DDE6E3;
+  --french-gray-25: #F3F6F5;
+  --french-gray-10: #F3F6F5;
+  --steel: #AABCB7;
+  --mist: #F3F6F5;
+  --indigo-100: #2759A8;
+  --indigo-50: #94B4E5;
+  --indigo-25: #D7E3F5;
   --site-select: #2F6FD0;
   --theme-edu: #5B4BA3;
   --theme-sup: #F75320;
@@ -44,13 +44,13 @@
   --theme-grn: #5E8A6E;
   --reach-line: #2F6B6F;
   --reach-fill: #3E7C80;
-  --network: #3346A0;
-  --network-soft: #E6E9F6;
-  --network-minor: #A9B2DC;
+  --network: #2759A8;
+  --network-soft: #EEF3FB;
+  --network-minor: #94B4E5;
   --parcel-100: #3E7C80;
   --parcel-25: #C9DEDF;
   --parcel-10: #E3EFEF;
-  --indigo-10: #E6E9F6;
+  --indigo-10: #EEF3FB;
   --use-residential: #F2DFAE;
   --use-office: #C4B2E8;
   --use-retail: #F5BE5A;
@@ -134,6 +134,15 @@
   --height-3: #6AAFB3;
   --height-4: #3F8B90;
   --height-5: #1D666B;
+  --sage-50: #F3F6F5;
+  --sage-300: #AABCB7;
+  --sage-500: #7C8F8A;
+  --sage-700: #55685F;
+  --blue-50: #EEF3FB;
+  --blue-100: #D7E3F5;
+  --blue-300: #94B4E5;
+  --blue-500: #2F6FD0;
+  --blue-600: #2759A8;
 }
 
 [data-theme="dark"] {
@@ -168,10 +177,18 @@
   --theme-grn: #8DBB9C;
   --reach-line: #7FB8BA;
   --reach-fill: #5FA3A6;
-  --network: #8F9EE0;
-  --network-soft: #262C4A;
-  --network-minor: #3C4570;
+  --network: #94B4E5;
+  --network-soft: #16305A;
+  --network-minor: #2759A8;
   --akzent-50: #4A4E25;
   --akzent-10: #24261A;
   --fehler: #F97066;
+  --sage-50: #1A1F21;
+  --sage-100: #283032;
+  --sage-300: #4A5154;
+  --sage-500: #6E7B78;
+  --sage-700: #9AA19F;
+  --blue-50: #16233A;
+  --blue-100: #1C2D4A;
+  --blue-800: #7FA8E6;
 }

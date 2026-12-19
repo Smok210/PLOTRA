@@ -137,19 +137,20 @@
     font: var(--p-gewicht-betont) var(--p-schrift-12)/1 var(--font-family-mono);
     font-variant-numeric: tabular-nums;
     padding: 0 6px;
-    border: 1px solid var(--p-farbe-linie-stark); /* Feldrand ≥ 3:1 (02.12.2026) */
+    border: 1px solid var(--feld-kante); /* Feld als Fläche (19.12.2026) */
     border-radius: var(--r-knopf-s);
-    background: var(--white);
+    background: var(--feld-grund);
     color: var(--tinte);
     transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   @media (hover: hover) and (pointer: fine) {
   .num:hover {
-    border-color: var(--linie-knopf);
+    border-color: var(--p-feld-rand-hover);
   }
 }
   .num:focus {
-    border-color: var(--zustand);
+    border-color: transparent;
+    background: var(--white);
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }

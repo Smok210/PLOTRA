@@ -78,7 +78,7 @@
     margin-top: calc(var(--p-regler-griff) * var(--p-px) / -2);
     border-radius: var(--p-radius-kreis);
     background: var(--p-regler-griff-grund);
-    box-shadow: inset 0 0 0 calc(var(--p-regler-griff-rand) * var(--p-px)) var(--p-regler-griff-kante);
+    box-shadow: var(--p-regler-griff-schatten);
     /* scale statt transform: Bits UI schiebt den Griff über translate */
     transition: scale var(--p-dauer-druck) var(--p-kurve-aus);
   }
@@ -87,7 +87,7 @@
     scale: 1.15;
   }
   :global(.regler .griff:focus-visible) {
-    outline: 2px solid var(--p-farbe-zustand);
+    outline: 2px solid var(--p-farbe-fokus);
     outline-offset: 2px;
   }
   :global(.regler[data-disabled]) {
@@ -97,7 +97,8 @@
     background: var(--p-farbe-linie-stark);
   }
   :global(.regler[data-disabled] .griff) {
-    box-shadow: inset 0 0 0 calc(var(--p-regler-griff-rand) * var(--p-px)) var(--p-farbe-linie-stark);
+    box-shadow: var(--p-regler-griff-schatten);
+    opacity: 0.6;
   }
   @media (prefers-reduced-motion: reduce) {
     :global(.regler .griff) {

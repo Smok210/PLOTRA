@@ -106,17 +106,18 @@ small { font-size: var(--p-schrift-12); line-height: 1rem; }
   padding: var(--control-padding-y) var(--control-padding-x);
   font-size: var(--control-font-size);
   color: var(--control-fg-color, var(--grey-700));
-  background: var(--white);
-  border: 1px solid var(--kante);
+  background: var(--feld-grund);
+  border: 1px solid var(--feld-kante);
   border-radius: var(--r-knopf);
   width: 100%;
   transition: border-color var(--transition-control), background-color var(--transition-control), box-shadow var(--transition-control);
 }
 .control::placeholder { color: var(--ui-text-3); }
 @media (hover: hover) and (pointer: fine){
-.control:hover { border-color: var(--kante-hover); }
+.control:hover { border-color: var(--p-feld-rand-hover); }
 }
-.control:focus { border-color: var(--zustand); background: var(--white); }
+.control:focus { border-color: transparent;
+    background: var(--white); background: var(--white); }
 .control.error { border-color: var(--ui-danger); }
 /* deaktiviert: durchgezogen – gestrichelt heißt in Plotra „noch nicht“ */
 .control:disabled { background: var(--segment); color: var(--grey-400); border-color: transparent; cursor: not-allowed; }
