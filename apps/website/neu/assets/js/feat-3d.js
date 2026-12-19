@@ -93,7 +93,7 @@
         };
         return V.renderer.compileAsync ? V.renderer.compileAsync(V.scene, V.camera).then(fin, fin) : fin();
       })
-      .catch((e) => { S.st = -1; console.warn('[PLOTRA] 3D-Szene der Karten nicht geladen', e); S.waiting.splice(0).forEach((f) => f(false)); });
+      .catch((e) => { S.st = -1; console.warn('[Plotra] 3D-Szene der Karten nicht geladen', e); S.waiting.splice(0).forEach((f) => f(false)); });
   }
 
 

@@ -1,4 +1,4 @@
-/* PLOTRA Website: Bewegung und Interaktion. Braucht gsap, ScrollTrigger, SplitText, Lenis. */
+/* Plotra Website: Bewegung und Interaktion. Braucht gsap, ScrollTrigger, SplitText, Lenis. */
 (() => {
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];

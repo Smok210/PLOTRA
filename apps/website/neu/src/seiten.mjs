@@ -124,8 +124,8 @@ ${head(c, r, { crumb, h, lead, extra: chips(c, r, lang, liste, cluster) })}
 ${cta(c, { pin: false })}
 </main>
 ${footer(c, r)}`;
-  const title = cluster ? `${CLUSTER[cluster][lang].name} – Blog – PLOTRA` : `${t.blog} – PLOTRA`;
-  return page({ c, r, body, title, desc: cluster ? CLUSTER[cluster][lang].satz : t.blogDesc, cls: 'is-sub is-light', altPath, head: canon(path) + `<link rel="alternate" type="application/rss+xml" href="${r}${PFAD.feed(lang)}" title="PLOTRA ${esc(t.blog)}">\n` });
+  const title = cluster ? `${CLUSTER[cluster][lang].name} – Blog – Plotra` : `${t.blog} – Plotra`;
+  return page({ c, r, body, title, desc: cluster ? CLUSTER[cluster][lang].satz : t.blogDesc, cls: 'is-sub is-light', altPath, head: canon(path) + `<link rel="alternate" type="application/rss+xml" href="${r}${PFAD.feed(lang)}" title="Plotra ${esc(t.blog)}">\n` });
 }
 
 function verwandte(a, alle, n = 3) {
@@ -176,10 +176,10 @@ ${footer(c, r)}`;
   const ld = ldJson({
     '@context': 'https://schema.org', '@type': 'BlogPosting', headline: a.title, description: a.description, inLanguage: lang,
     datePublished: a.publishedAt, dateModified: a.updatedAt, url: `${SITE}/${path}`, keywords: a.keywords.join(', '),
-    author: { '@type': 'Organization', name: 'PLOTRA' }, publisher: { '@type': 'Organization', name: 'PLOTRA', url: SITE },
+    author: { '@type': 'Organization', name: 'Plotra' }, publisher: { '@type': 'Organization', name: 'Plotra', url: SITE },
     ...(a.image ? { image: SITE + a.image } : {}),
   }) + (a.faq.length ? ldJson({ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: a.faq.map((f) => ({ '@type': 'Question', name: f.frage, acceptedAnswer: { '@type': 'Answer', text: f.antwort } })) }) : '');
-  return page({ c, r, body, title: `${a.title} – PLOTRA`, desc: a.description, cls: 'is-sub is-light', altPath, head: canon(path) + ld });
+  return page({ c, r, body, title: `${a.title} – Plotra`, desc: a.description, cls: 'is-sub is-light', altPath, head: canon(path) + ld });
 }
 
 // ---------- Glossar ----------
@@ -197,7 +197,7 @@ ${head(c, r, { crumb: [[c.sub.back, r + (c.home || '')], [t.glossar]], h: t.glos
 ${cta(c, { pin: false })}
 </main>
 ${footer(c, r)}`;
-  return page({ c, r, body, title: `${t.glossar} – PLOTRA`, desc: t.glossarDesc, cls: 'is-sub is-light', altPath, head: canon(PFAD.glossar(lang)) });
+  return page({ c, r, body, title: `${t.glossar} – Plotra`, desc: t.glossarDesc, cls: 'is-sub is-light', altPath, head: canon(PFAD.glossar(lang)) });
 }
 
 export function begriffSeite(c, r, b, html, alle, altPath) {
@@ -229,7 +229,7 @@ ${cta(c, { pin: false })}
 </main>
 ${footer(c, r)}`;
   const ld = ldJson({ '@context': 'https://schema.org', '@type': 'DefinedTerm', name: b.term, description: b.short, inDefinedTermSet: `${SITE}/${PFAD.glossar(lang)}`, url: `${SITE}/${PFAD.begriff(lang, b.slug)}` });
-  return page({ c, r, body, title: `${b.title} – ${t.glossar} – PLOTRA`, desc: b.description || b.short, cls: 'is-sub is-light', altPath, head: canon(PFAD.begriff(lang, b.slug)) + ld });
+  return page({ c, r, body, title: `${b.title} – ${t.glossar} – Plotra`, desc: b.description || b.short, cls: 'is-sub is-light', altPath, head: canon(PFAD.begriff(lang, b.slug)) + ld });
 }
 
 // ---------- Themen (Landingpages für Suchbegriffe, nur Deutsch) ----------
@@ -258,7 +258,7 @@ ${artikel.length ? `<section class="posts posts--more"><div class="wrap"><h2 cla
 ${cta(c, { pin: false })}
 </main>
 ${footer(c, r)}`;
-  return page({ c, r, body, title: `${th.metaTitel} – PLOTRA`, desc: th.beschreibung, cls: 'is-sub is-light', altPath: 'en/', head: canon(`${th.slug}/`) });
+  return page({ c, r, body, title: `${th.metaTitel} – Plotra`, desc: th.beschreibung, cls: 'is-sub is-light', altPath: 'en/', head: canon(`${th.slug}/`) });
 }
 
 // ---------- Produkt ----------
@@ -317,13 +317,13 @@ ${p.sections.map((s, i) => abschnitt(r, s, i)).join('\n')}
 ${cta(c, { pin: false })}
 </main>
 ${footer(c, r)}`;
-  return page({ c, r, body, title: `${p.title} – PLOTRA`, desc: p.desc, cls: 'is-sub is-light', altPath: other.slug, head: canon(p.slug) });
+  return page({ c, r, body, title: `${p.title} – Plotra`, desc: p.desc, cls: 'is-sub is-light', altPath: other.slug, head: canon(p.slug) });
 }
 
 // ---------- Kontakt ----------
 export function kontaktSeite(c, r, recht, altPath) {
   const de = c.lang === 'de';
-  const betreff = de ? 'Grundstück für PLOTRA' : 'Plot for PLOTRA';
+  const betreff = de ? 'Grundstück für Plotra' : 'Plot for Plotra';
   const text = de ? 'Adresse oder Flurstück:\nBundesland:\nWas Sie wissen möchten:\n' : 'Address or parcel:\nGerman state:\nWhat you would like to know:\n';
   const mailto = `mailto:${recht.email}?subject=${encodeURIComponent(betreff)}&body=${encodeURIComponent(text)}`;
   const zeilen = de
@@ -347,23 +347,23 @@ ${head(c, r, {
     </div>
     <div class="contact__side" data-reveal style="--d:.08s">
       <h2 class="h2">${de ? 'Bald selbst ausprobieren.' : 'Try it yourself soon.'}</h2>
-      <p class="lead">${de ? 'PLOTRA startet als geschlossene Beta. Von der Adresse bis zur Auswertung läuft alles im Browser.' : 'PLOTRA is launching as a closed beta. Everything from address to review runs in the browser.'}</p>
+      <p class="lead">${de ? 'Plotra startet als geschlossene Beta. Von der Adresse bis zur Auswertung läuft alles im Browser.' : 'Plotra is launching as a closed beta. Everything from address to review runs in the browser.'}</p>
       <a class="pill pill--line" href="${WL(c)}"><span>${esc(c.nav.cta)}</span>${arrow}</a>
-      <address>PLOTRA, ${esc(recht.name)}<br>${esc(recht.strasse)}, ${esc(recht.ort)}</address>
+      <address>Plotra, ${esc(recht.name)}<br>${esc(recht.strasse)}, ${esc(recht.ort)}</address>
     </div>
   </div>
 </section>
 </main>
 ${footer(c, r)}`;
-  return page({ c, r, body, title: `${L[c.lang].kontakt} – PLOTRA`, desc: de ? `PLOTRA erreichen: Adresse oder Flurstück an ${recht.email}, wir melden uns mit einem Demo-Termin.` : `Reach PLOTRA: send an address or parcel to ${recht.email} and we will set up a demo.`, cls: 'is-sub is-light', altPath });
+  return page({ c, r, body, title: `${L[c.lang].kontakt} – Plotra`, desc: de ? `Plotra erreichen: Adresse oder Flurstück an ${recht.email}, wir melden uns mit einem Demo-Termin.` : `Reach Plotra: send an address or parcel to ${recht.email} and we will set up a demo.`, cls: 'is-sub is-light', altPath });
 }
 
 // ---------- Newsletter ----------
 export function newsletterSeite(c, r, altPath) {
   const de = c.lang === 'de';
   const t = de
-    ? { h: ['Newsletter.', 'Höchstens einmal im Monat.'], lead: 'Neue Funktionen von PLOTRA und Fachartikel zu Machbarkeitsstudien und Baurecht.', feld: 'E-Mail-Adresse', knopf: 'Anmelden', sendet: 'Wird gesendet …', danke: 'Bitte bestätigen Sie die Anmeldung über den Link in der E-Mail, die wir Ihnen gerade geschickt haben.', fehler: 'Das hat nicht geklappt. Bitte versuchen Sie es später noch einmal.', zuViele: 'Zu viele Anmeldungen in kurzer Zeit. Bitte versuchen Sie es später noch einmal.', hinweis: 'Sie erhalten eine E-Mail zur Bestätigung. Abmelden geht jederzeit über den Link in jeder Ausgabe. Mehr dazu in der', ds: 'Datenschutzerklärung' }
-    : { h: ['Newsletter.', 'At most once a month.'], lead: 'New PLOTRA features and articles on feasibility studies and building regulations.', feld: 'Email address', knopf: 'Subscribe', sendet: 'Sending …', danke: 'Please confirm your subscription with the link in the email we just sent you.', fehler: 'That did not work. Please try again later.', zuViele: 'Too many sign-ups in a short time. Please try again later.', hinweis: 'You will receive a confirmation email. You can unsubscribe at any time using the link in every issue. More in our', ds: 'privacy policy (German)' };
+    ? { h: ['Newsletter.', 'Höchstens einmal im Monat.'], lead: 'Neue Funktionen von Plotra und Fachartikel zu Machbarkeitsstudien und Baurecht.', feld: 'E-Mail-Adresse', knopf: 'Anmelden', sendet: 'Wird gesendet …', danke: 'Bitte bestätigen Sie die Anmeldung über den Link in der E-Mail, die wir Ihnen gerade geschickt haben.', fehler: 'Das hat nicht geklappt. Bitte versuchen Sie es später noch einmal.', zuViele: 'Zu viele Anmeldungen in kurzer Zeit. Bitte versuchen Sie es später noch einmal.', hinweis: 'Sie erhalten eine E-Mail zur Bestätigung. Abmelden geht jederzeit über den Link in jeder Ausgabe. Mehr dazu in der', ds: 'Datenschutzerklärung' }
+    : { h: ['Newsletter.', 'At most once a month.'], lead: 'New Plotra features and articles on feasibility studies and building regulations.', feld: 'Email address', knopf: 'Subscribe', sendet: 'Sending …', danke: 'Please confirm your subscription with the link in the email we just sent you.', fehler: 'That did not work. Please try again later.', zuViele: 'Too many sign-ups in a short time. Please try again later.', hinweis: 'You will receive a confirmation email. You can unsubscribe at any time using the link in every issue. More in our', ds: 'privacy policy (German)' };
   const body = `${header(c, r)}
 <main id="inhalt" class="main main--sub main--light">
 ${head(c, r, { crumb: [[c.sub.back, r + (c.home || '')], ['Newsletter']], h: t.h, lead: t.lead })}
@@ -396,7 +396,7 @@ ${footer(c, r)}
   });
 })();
 </script>`;
-  return page({ c, r, body, title: 'Newsletter – PLOTRA', desc: t.lead, cls: 'is-sub is-light', altPath });
+  return page({ c, r, body, title: 'Newsletter – Plotra', desc: t.lead, cls: 'is-sub is-light', altPath });
 }
 
 // ---------- Warteliste (Ziel aller Knöpfe vor der Closed Beta) ----------
@@ -406,7 +406,7 @@ export function wartelisteSeite(c, r, altPath) {
   const de = c.lang === 'de';
   const t = de
     ? { titel: 'Warteliste', h: 'Auf die Warteliste.',
-        lead: 'PLOTRA startet als geschlossene Beta. Wir laden in kleinen Runden ein, zuerst alle, die schon ein bestimmtes Grundstück prüfen wollen.',
+        lead: 'Plotra startet als geschlossene Beta. Wir laden in kleinen Runden ein, zuerst alle, die schon ein bestimmtes Grundstück prüfen wollen.',
         mail: 'Ihre E-Mail-Adresse', knopf: 'Vormerken', rolleL: 'Ich arbeite in',
         rollen: ['Projektentwicklung', 'Architektur', 'Kommune', 'Wohnungswirtschaft'], anderes: 'Anderes', frei: 'Ihr Bereich',
         auf: 'Grundstück angeben', grund: 'Adresse oder Vorhaben',
@@ -415,7 +415,7 @@ export function wartelisteSeite(c, r, altPath) {
         fehler: 'Das hat nicht geklappt. Bitte versuchen Sie es später noch einmal.',
         zuViele: 'Gerade melden sich sehr viele an. Bitte versuchen Sie es in ein paar Minuten noch einmal.' }
     : { titel: 'Waitlist', h: 'Join the waitlist.',
-        lead: 'PLOTRA is launching as a closed beta. We invite people in small rounds, starting with those who already have a specific plot to test.',
+        lead: 'Plotra is launching as a closed beta. We invite people in small rounds, starting with those who already have a specific plot to test.',
         mail: 'Your email address', knopf: 'Join', rolleL: 'I work in',
         rollen: ['Development', 'Architecture', 'Municipality', 'Housing'], anderes: 'Other', frei: 'Your field',
         auf: 'Add a plot', grund: 'Address or project',
@@ -482,12 +482,12 @@ ${footer(c, r)}
   if (q) f.email.focus();
 })();
 </script>`;
-  return page({ c, r, body, title: `${t.titel} – PLOTRA`, desc: t.lead, cls: 'is-sub is-light', altPath });
+  return page({ c, r, body, title: `${t.titel} – Plotra`, desc: t.lead, cls: 'is-sub is-light', altPath });
 }
 
 // Alte Preisseite: vorerst offline, leitet zur Warteliste (nicht in der Sitemap)
 export function umleitung(ziel) {
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="robots" content="noindex"><link rel="canonical" href="${ziel}"><meta http-equiv="refresh" content="0; url=${ziel}"><title>PLOTRA</title></head><body><a href="${ziel}">${ziel}</a></body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="robots" content="noindex"><link rel="canonical" href="${ziel}"><meta http-equiv="refresh" content="0; url=${ziel}"><title>Plotra</title></head><body><a href="${ziel}">${ziel}</a></body></html>`;
 }
 
 // ---------- Rechtliches (nur Deutsch, Angaben aus inhalt/recht.json) ----------
@@ -516,7 +516,7 @@ ${recht.ustId ? `<h2>Umsatzsteuer-ID</h2><p>Umsatzsteuer-Identifikationsnummer g
 <h2>4. Kontakt per E-Mail</h2>
 <p>Wenn Sie uns per E-Mail schreiben, verarbeiten wir Ihre Angaben, um Ihre Anfrage zu beantworten. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO, soweit die Anfrage einen Vertrag betrifft, sonst Art. 6 Abs. 1 lit. f DSGVO. Die Daten werden gelöscht, sobald sie für die Bearbeitung nicht mehr erforderlich sind und keine gesetzlichen Aufbewahrungspflichten bestehen.</p>
 <h2 id="newsletter">5. Newsletter</h2>
-<p>Wenn Sie sich für den Newsletter anmelden, schicken wir Ihnen gelegentlich Neuigkeiten zu PLOTRA und Fachartikel per E-Mail. Rechtsgrundlage ist Ihre Einwilligung (Art. 6 Abs. 1 lit. a DSGVO). Die Anmeldung sendet Ihre E-Mail-Adresse und die Sprache der Seite an unseren App-Server (Hosting bei der netcup GmbH, Daimlerstraße 25, 76185 Karlsruhe, Auftragsverarbeitung nach Art. 28 DSGVO); Ihre IP-Adresse wird dabei nur kurzzeitig zur Begrenzung von Missbrauch verwendet und nicht gespeichert.</p>
+<p>Wenn Sie sich für den Newsletter anmelden, schicken wir Ihnen gelegentlich Neuigkeiten zu Plotra und Fachartikel per E-Mail. Rechtsgrundlage ist Ihre Einwilligung (Art. 6 Abs. 1 lit. a DSGVO). Die Anmeldung sendet Ihre E-Mail-Adresse und die Sprache der Seite an unseren App-Server (Hosting bei der netcup GmbH, Daimlerstraße 25, 76185 Karlsruhe, Auftragsverarbeitung nach Art. 28 DSGVO); Ihre IP-Adresse wird dabei nur kurzzeitig zur Begrenzung von Missbrauch verwendet und nicht gespeichert.</p>
 <p>Wir nutzen das Double-Opt-in-Verfahren: Sie erhalten zunächst eine E-Mail mit einem Bestätigungslink, erst danach sind Sie angemeldet. Zum Nachweis speichern wir den Zeitpunkt der Anmeldung und der Bestätigung. Unbestätigte Anmeldungen löschen wir nach 30 Tagen.</p>
 <p>Sie können die Einwilligung jederzeit widerrufen, über den Abmeldelink in jeder Ausgabe oder per E-Mail. Nach einer Abmeldung bewahren wir Ihre Adresse mit den Zeitpunkten von Anmeldung und Abmeldung auf, um die frühere Einwilligung belegen zu können (Art. 6 Abs. 1 lit. f DSGVO). Setzen wir für den Versand einen Dienstleister ein, geschieht das auf Grundlage eines Vertrags zur Auftragsverarbeitung (Art. 28 DSGVO); er wird dann hier genannt.</p>
 <h2>6. Ihre Rechte</h2>
@@ -537,7 +537,7 @@ ${recht.ustId ? `<h2>Umsatzsteuer-ID</h2><p>Umsatzsteuer-Identifikationsnummer g
 </article>
 </main>
 ${footer(c, r)}`;
-  return page({ c, r, body, title: `${titel} – PLOTRA`, desc: `${titel} von PLOTRA.`, cls: 'is-sub is-light', altPath: 'en/' });
+  return page({ c, r, body, title: `${titel} – Plotra`, desc: `${titel} von Plotra.`, cls: 'is-sub is-light', altPath: 'en/' });
 }
 
 // ---------- 404 (eine Seite für beide Sprachen, absolute Wege) ----------
@@ -576,7 +576,7 @@ ${footer(c, r)}
   var T = ${JSON.stringify(sp).replace(/</g, '\\u003c')};
   var p = location.pathname, en = p === '/en' || p.indexOf('/en/') === 0, t = en ? T.en : T.de;
   if (en) {
-    document.documentElement.lang = 'en'; document.title = 'Page not found – PLOTRA';
+    document.documentElement.lang = 'en'; document.title = 'Page not found – Plotra';
     document.querySelector('[data-t="h"]').innerHTML = t.h[0] + ' <span class="mute">' + t.h[1] + '</span>';
     document.querySelector('[data-t="lead"]').textContent = t.lead;
     document.querySelector('[data-t="feld"]').textContent = t.feld;
@@ -605,5 +605,5 @@ ${footer(c, r)}
   zeigen();
 })();
 </script>`;
-  return page({ c, r, body, title: 'Seite nicht gefunden – PLOTRA', desc: 'Seite nicht gefunden.', cls: 'is-sub is-light', altPath: 'en/', head: '<meta name="robots" content="noindex">\n' });
+  return page({ c, r, body, title: 'Seite nicht gefunden – Plotra', desc: 'Seite nicht gefunden.', cls: 'is-sub is-light', altPath: 'en/', head: '<meta name="robots" content="noindex">\n' });
 }

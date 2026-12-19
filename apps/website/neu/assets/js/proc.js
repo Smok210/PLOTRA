@@ -1,4 +1,4 @@
-/* PLOTRA – Ablauf-Szenen. Jede Szene ist in Code gezeichnet (Zeichenfläche + Bedienelemente) und hängt an einem Fortschritt p von 0 bis 1.
+/* Plotra – Ablauf-Szenen. Jede Szene ist in Code gezeichnet (Zeichenfläche + Bedienelemente) und hängt an einem Fortschritt p von 0 bis 1.
    Vorlage für Ablauf und Aussehen sind Bildschirmaufnahmen der App; hier wird nichts abgespielt, alles wird für jedes p neu berechnet. */
 (() => {
   const W = 1120, H = 652;
@@ -17,7 +17,7 @@
   const MARK = `<svg viewBox="0 0 32 32" aria-hidden="true"><g fill="currentColor">${[0, 90, 180, 270].map((a) => `<path d="M17.2 14.8V1L20.4 11.6L31 14.8Z" transform="rotate(${a} 16 16)"/>`).join('')}</g></svg>`;
   const LUPE = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
   const T = de ? {
-    newp: 'Neues Projekt erstellen', where: 'Wo möchten Sie bauen?', hint: 'Geben Sie Adresse oder Flurstück ein. Die Karte schlägt das Grundstück vor; danach lädt PLOTRA die Umgebung.',
+    newp: 'Neues Projekt erstellen', where: 'Wo möchten Sie bauen?', hint: 'Geben Sie Adresse oder Flurstück ein. Die Karte schlägt das Grundstück vor; danach lädt Plotra die Umgebung.',
     next: 'Weiter', addr: 'Leipziger Straße 1, Dresden', sug: [['Leipziger Straße 1', '01097 Dresden, Deutschland'], ['Leipziger Straße 10', '01097 Dresden, Deutschland'], ['Leipziger Straße 1', '04109 Leipzig, Deutschland'], ['Leipziger Straße 12', '01127 Dresden, Deutschland']],
     parcels: 'Flurstücke', create: 'Projekt erstellen', env: 'Umgebung', envp: 'Gelände, Gebäude und Geodaten werden geladen', plot: 'Neustadt, Flurstück 848/a +2', area: 'Fläche', open: 'Generator öffnen', zi: '-Zi.',
     s1: { parc: 'Flurstücke', src: 'Kataster · GeoSN', fl: 'Flurstück', tot: 'm² Grundstück', lay: 'Ebenenkarten', pick: 'Flurstücke anklicken' },
@@ -41,7 +41,7 @@
       kp: ['BGF', 'GFZ', 'Wohnungen', 'Stellplätze'], eff: 'Prüfung', sb: 'Abstandsflächen', ok: 'eingehalten', all: 'Alle Prüfungen bestanden', exp: 'Exportmappe wird erstellt', expd: 'Machbarkeitsstudie · PDF, 12 Seiten',
       side: [['BGF', 'm²'], ['Nutzfläche', 'm²'], ['GFZ', ''], ['Wohnungen', ''], ['Stellplätze', ''], ['Grundstück', 'm²']], target: 'Ziel' },
   } : {
-    newp: 'Create new project', where: 'Where do you want to build?', hint: 'Enter an address or parcel. The map suggests the plot; PLOTRA then loads the surroundings.',
+    newp: 'Create new project', where: 'Where do you want to build?', hint: 'Enter an address or parcel. The map suggests the plot; Plotra then loads the surroundings.',
     next: 'Continue', addr: 'Leipziger Straße 1, Dresden', sug: [['Leipziger Straße 1', '01097 Dresden, Germany'], ['Leipziger Straße 10', '01097 Dresden, Germany'], ['Leipziger Straße 1', '04109 Leipzig, Germany'], ['Leipziger Straße 12', '01127 Dresden, Germany']],
     parcels: 'parcels', create: 'Create project', env: 'Surroundings', envp: 'Loading terrain, buildings and geodata', plot: 'Neustadt, parcel 848/a +2', area: 'Area', open: 'Open generator', zi: '-room',
     s1: { parc: 'Parcels', src: 'Cadastre · GeoSN', fl: 'Parcel', tot: 'm² plot', lay: 'Layer maps', pick: 'Click the parcels' },
@@ -116,7 +116,7 @@
       }).then((r) => {
         api = r.api; view = r.view; extend(r); window.__a3 = api; if (small) api.quality(true); st = 2;
         ALL.forEach((q) => q.ask()); requestAnimationFrame(() => requestAnimationFrame(() => host.classList.add('on')));
-      }).catch((e) => { st = -1; console.warn('[PLOTRA] 3D-Szene nicht geladen', e); });
+      }).catch((e) => { st = -1; console.warn('[Plotra] 3D-Szene nicht geladen', e); });
     };
     // Eigene Schalter auf dem Betrachter der App: jeder merkt sich seinen Stand und rechnet nur bei einem Wechsel neu.
     const extend = (r) => {

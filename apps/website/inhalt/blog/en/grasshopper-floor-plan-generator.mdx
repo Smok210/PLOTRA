@@ -13,7 +13,7 @@ pillar: false
 draft: false
 legal: false
 image: /img/blog/titel-grasshopper.svg
-imageAlt: "Floor plan of an L-shaped building from the PLOTRA floor plan generator"
+imageAlt: "Floor plan of an L-shaped building from the Plotra floor plan generator"
 relatedPosts: [parametric-floor-plan-generator, constraint-based-design, rules-as-code]
 cta:
   titel: "Try a ready-made floor plan generator"
@@ -26,7 +26,7 @@ faq:
   - frage: "When is it worth scripting your own floor plan generator?"
     antwort: "When you run many similar studies, have office standards no product reflects, and at least two people who can maintain the script. Otherwise a ready-made tool often needs fewer hours; run the numbers with your own values."
   - frage: "Can I combine a SaaS floor plan tool with Grasshopper?"
-    antwort: "Yes, if the tool exports formats Rhino reads. PLOTRA exports DXF and Rhino 3DM, among others, so you can continue in your own Grasshopper definitions."
+    antwort: "Yes, if the tool exports formats Rhino reads. Plotra exports DXF and Rhino 3DM, among others, so you can continue in your own Grasshopper definitions."
 ---
 
 A **Grasshopper floor plan** generator can be built in-house. The geometry takes the least time; rules, tests and maintenance when regulations change determine what it costs over its lifetime. This article estimates that effort and lists criteria for building or buying.
@@ -39,7 +39,7 @@ A **Grasshopper floor plan** generator can be built in-house. The geometry takes
 
 </Kasten>
 
-We build PLOTRA, a SaaS tool that generates furnished floor plans and pre-checks them against building codes, so this article is not neutral. For many offices, scripting is the right choice.
+We build Plotra, a SaaS tool that generates furnished floor plans and pre-checks them against building codes, so this article is not neutral. For many offices, scripting is the right choice.
 
 ## Grasshopper and Dynamo in brief
 
@@ -99,17 +99,17 @@ Assumption: 3 German states, 12 studies per year. Initial build: 160 + 80 + 2 ×
 
 ## Hybrid workflow: tool plus scripts
 
-A tool handles site, massing and the first division into apartments; your Grasshopper definitions add facade grids, bathroom modules or office-specific checks. PLOTRA divides a building into apartments with two-, three- or four-unit cores or gallery access, to the unit mix you set. On a 34 × 12 m bar with four storeys, an access deck on the north side with one stair gives, for example, 16 apartments:
+A tool handles site, massing and the first division into apartments; your Grasshopper definitions add facade grids, bathroom modules or office-specific checks. Plotra divides a building into apartments with two-, three- or four-unit cores or gallery access, to the unit mix you set. On a 34 × 12 m bar with four storeys, an access deck on the north side with one stair gives, for example, 16 apartments:
 
-<Grafik bild="/img/blog/plan-laubengang-en.svg" breite={1200} hoehe={660} alt="Grasshopper floor plan starting point from the PLOTRA floor plan generator: 34 × 12 m bar with an access deck on the north side and one stair, two 1-bedroom and two 2-bedroom apartments of 63 to 87 m² per floor" unterschrift="Access deck, four apartments per floor, ready to export to Rhino." />
+<Grafik bild="/img/blog/plan-laubengang-en.svg" breite={1200} hoehe={660} alt="Grasshopper floor plan starting point from the Plotra floor plan generator: 34 × 12 m bar with an access deck on the north side and one stair, two 1-bedroom and two 2-bedroom apartments of 63 to 87 m² per floor" unterschrift="Access deck, four apartments per floor, ready to export to Rhino." />
 
 <Grafik bild="/img/blog/grasshopper-hybrid-en.svg" breite={1200} hoehe={400} alt="Hybrid workflow: Grasshopper floor plan scripts on top of massing and floor plates exported from a SaaS tool as Rhino 3DM" unterschrift="Massing and division from a tool, special cases scripted in Grasshopper." />
 
 Changes made in Rhino do not flow back into the tool, so agree on the point at which the massing is frozen.
 
-## What PLOTRA covers
+## What Plotra covers
 
-PLOTRA runs in the browser and generates massing and furnished floor plans, pre-checked against building codes, starting with Germany. You place or generate buildings and get GFA, <Begriff id="gfz">FAR (GFZ)</Begriff>, <Begriff id="grz">site coverage (GRZ)</Begriff>, units and parking; setbacks follow the building code of the state where the site lies, and the 22 m high-rise threshold is checked. It divides buildings into apartments with furnished floor plans, checks them against the building code of the site's state (profiles for all 16 states), and measures the escape route from each apartment to the stair. Exports: PDF, PNG, SVG, DXF, 3DM, OBJ, GLB, IFC, XLSX, CSV. Zoning plans appear as a map layer where states and cities publish them, without automatic checks. A fire safety concept is not replaced, and accessibility is only pre-checked on the floor plan; a scripted extension can fill such gaps.
+Plotra runs in the browser and generates massing and furnished floor plans, pre-checked against building codes, starting with Germany. You place or generate buildings and get GFA, <Begriff id="gfz">FAR (GFZ)</Begriff>, <Begriff id="grz">site coverage (GRZ)</Begriff>, units and parking; setbacks follow the building code of the state where the site lies, and the 22 m high-rise threshold is checked. It divides buildings into apartments with furnished floor plans, checks them against the building code of the site's state (profiles for all 16 states), and measures the escape route from each apartment to the stair. Exports: PDF, PNG, SVG, DXF, 3DM, OBJ, GLB, IFC, XLSX, CSV. Zoning plans appear as a map layer where states and cities publish them, without automatic checks. A fire safety concept is not replaced, and accessibility is only pre-checked on the floor plan; a scripted extension can fill such gaps.
 
 ## Further reading
 

@@ -13,7 +13,7 @@ pillar: false
 draft: false
 legal: true
 image: /img/blog/titel-grundstueck-ankauf.svg
-imageAlt: "Cadastral parcels in PLOTRA, with the three selected parcels at Leipziger Straße, Dresden highlighted"
+imageAlt: "Cadastral parcels in Plotra, with the three selected parcels at Leipziger Straße, Dresden highlighted"
 relatedPosts: [residualwert, volumenstudie-machbarkeitsstudie, machbarkeitsstudie-kosten]
 cta:
   titel: "From address to pre-checked floor plans"
@@ -29,7 +29,7 @@ faq:
     antwort: "No. It is an average for a notional reference plot. What you can pay follows from the residual land value and your return target; the standard value shows whether your bid fits the location and the seller's expectations."
 ---
 
-A **site acquisition analysis** determines how much you can bid for a site without putting your scheme at risk. It runs from the address through planning law and constraints to a massing option, a unit count and a residual land value, and ends with the bid. PLOTRA starts with German regulations, so the legal references here are German; the sequence applies elsewhere as well.
+A **site acquisition analysis** determines how much you can bid for a site without putting your scheme at risk. It runs from the address through planning law and constraints to a massing option, a unit count and a residual land value, and ends with the bid. Plotra starts with German regulations, so the legal references here are German; the sequence applies elsewhere as well.
 
 <Kasten titel="In short">
 
@@ -79,11 +79,11 @@ Standard land values (Bodenrichtwerte) are, under section 196(1) BauGB, average 
 
 A Baulast, for example a setback or parking obligation in favour of a neighbour, binds the buyer too.
 
-<Grafik bild="/img/blog/app-kartenebenen.webp" breite={1100} hoehe={1095} alt="Data layers of a plot in PLOTRA, Leipziger Straße, Dresden: planning law, land use, roads, public transport, walking distance, green space and terrain stacked (labels in German)" unterschrift="The data layers of a plot in PLOTRA (German interface). Baulasten and the land register are not in any open source." />
+<Grafik bild="/img/blog/app-kartenebenen.webp" breite={1100} hoehe={1095} alt="Data layers of a plot in Plotra, Leipziger Straße, Dresden: planning law, land use, roads, public transport, walking distance, green space and terrain stacked (labels in German)" unterschrift="The data layers of a plot in Plotra (German interface). Baulasten and the land register are not in any open source." />
 
 ## Worked example: the unit count behind the bid
 
-A slab block of 34 × 12 m on four storeys has 1,632 m² of gross floor area. The rule of thumb, 1,632 m² × 0.75 ÷ 70 m², gives about 17.5 apartments. The PLOTRA floor plan generator splits the same block into two 17 m sections, each with one stair core, or serves it from an access deck with one stair core:
+A slab block of 34 × 12 m on four storeys has 1,632 m² of gross floor area. The rule of thumb, 1,632 m² × 0.75 ÷ 70 m², gives about 17.5 apartments. The Plotra floor plan generator splits the same block into two 17 m sections, each with one stair core, or serves it from an access deck with one stair core:
 
 <Tabelle rechts="2,3,4,5">
 
@@ -96,13 +96,13 @@ A slab block of 34 × 12 m on four storeys has 1,632 m² of gross floor area. Th
 
 </Tabelle>
 
-<Grafik bild="/img/blog/plan-laubengang-en.svg" breite={1200} hoehe={660} alt="Site acquisition analysis example: 34 × 12 m block from the PLOTRA floor plan generator with an access deck on the north side and one stair core, two 1-bedroom apartments of 63 and 67 m² and two 2-bedroom apartments of 83 and 87 m² per floor" unterschrift="Access deck: 16 apartments instead of about 17.5 from the rule of thumb, 300 m² of living area per floor." />
+<Grafik bild="/img/blog/plan-laubengang-en.svg" breite={1200} hoehe={660} alt="Site acquisition analysis example: 34 × 12 m block from the Plotra floor plan generator with an access deck on the north side and one stair core, two 1-bedroom apartments of 63 and 67 m² and two 2-bedroom apartments of 83 and 87 m² per floor" unterschrift="Access deck: 16 apartments instead of about 17.5 from the rule of thumb, 300 m² of living area per floor." />
 
 Living area varies by about 7 % between layouts, the unit count by up to 50 %. Two-flat and three-flat cores give the same living area, but 16 or 24 apartments. Each extra apartment means one more parking space, bathroom and front door. The rule of thumb, at 1,224 m², is below the two core layouts and above the access deck; only an actual unit layout shows whether the efficiency assumption holds. More in <Artikel k="massing-to-floor-plan">From Massing to Floor Plan</Artikel>.
 
-## Steps covered by PLOTRA
+## Steps covered by Plotra
 
-We build PLOTRA. It generates massing and furnished floor plans and pre-checks them against building codes, starting with German ones. In a site acquisition analysis it covers steps 1, 5, 7 and 8: pick the site by address or parcel, see terrain and surroundings, place building volumes or generate them to a target GFZ. <Begriff id="bgf">GFA</Begriff>, net floor area, GFZ, GRZ, units and parking update with every volume, and <Begriff id="abstandsflaeche">setback distances</Begriff> follow the building code of the state where the site lies. PLOTRA splits volumes into apartments with furnished floor plans. You export the metrics as XLSX or CSV for your residual appraisal.
+We build Plotra. It generates massing and furnished floor plans and pre-checks them against building codes, starting with German ones. In a site acquisition analysis it covers steps 1, 5, 7 and 8: pick the site by address or parcel, see terrain and surroundings, place building volumes or generate them to a target GFZ. <Begriff id="bgf">GFA</Begriff>, net floor area, GFZ, GRZ, units and parking update with every volume, and <Begriff id="abstandsflaeche">setback distances</Begriff> follow the building code of the state where the site lies. Plotra splits volumes into apartments with furnished floor plans. You export the metrics as XLSX or CSV for your residual appraisal.
 
 It shows noise, flood and heavy-rain maps for the site, and for some states standard land values and listed buildings. It does not provide Baulasten, land register or contamination data, nor the residual value itself. Zoning plans appear as a map layer where states and cities publish them, without automatic checking against their provisions.
 

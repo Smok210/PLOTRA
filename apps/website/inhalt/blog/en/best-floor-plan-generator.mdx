@@ -13,7 +13,7 @@ pillar: true
 draft: false
 legal: false
 image: /img/blog/titel-software-vergleich.svg
-imageAlt: "Floor plan from the PLOTRA floor plan generator with rooms, furniture and living areas"
+imageAlt: "Floor plan from the Plotra floor plan generator with rooms, furniture and living areas"
 relatedPosts: [plotra-vs-testfit, plotra-vs-forma, ai-floor-plan-generator]
 cta:
   titel: "Generate floor plans checked against German codes"
@@ -24,12 +24,12 @@ faq:
   - frage: "What is the best floor plan generator?"
     antwort: "It depends on the question you need answered: a drawing app to furnish an apartment, test-fit software or a rule-based generator to count units on a site, BIM for permit and construction drawings. In our research no single tool covers every level equally well."
   - frage: "Is there floor plan software that checks building codes?"
-    antwort: "Some tools check zoning parameters or design criteria, but the scope differs by product and country, so ask which rules are actually encoded. PLOTRA starts with German regulations: it checks setback distances under the building code of the state where the site lies and the 22 m high-rise threshold, and pre-checks floor plans against that state's building code (profiles for all 16 states). Zoning plan provisions are not checked."
+    antwort: "Some tools check zoning parameters or design criteria, but the scope differs by product and country, so ask which rules are actually encoded. Plotra starts with German regulations: it checks setback distances under the building code of the state where the site lies and the 22 m high-rise threshold, and pre-checks floor plans against that state's building code (profiles for all 16 states). Zoning plan provisions are not checked."
   - frage: "Which floor plan software exports DXF or IFC?"
-    antwort: "According to the vendors' pages, Maket, Architechtures, Rhino and PLOTRA export DXF among others; Architechtures, Revit, Autodesk Forma Site Design (as a beta) and PLOTRA list IFC. PLOTRA also exports Rhino 3DM; check the vendor's current page before you rely on it."
+    antwort: "According to the vendors' pages, Maket, Architechtures, Rhino and Plotra export DXF among others; Architechtures, Revit, Autodesk Forma Site Design (as a beta) and Plotra list IFC. Plotra also exports Rhino 3DM; check the vendor's current page before you rely on it."
 ---
 
-There is no single **best floor plan generator**, because these tools answer different questions. This article sorts them into five categories instead of one ranking. Disclosure: we build PLOTRA. Product details come from the vendors' own pages as of November 2026; we name pricing models, not prices.
+There is no single **best floor plan generator**, because these tools answer different questions. This article sorts them into five categories instead of one ranking. Disclosure: we build Plotra. Product details come from the vendors' own pages as of November 2026; we name pricing models, not prices.
 
 <Kasten titel="In short">
 
@@ -96,7 +96,7 @@ These tools start with the site and return <Begriff id="bgf">gross floor area</B
 As of November 2026. Sources: [testfit.io](https://www.testfit.io/), [testfit.io/pricing](https://www.testfit.io/pricing), [Forma Site Design product details](https://www.autodesk.com/products/forma-site-design/product-details).
 <Todo>verifizieren – Angaben zu TestFit laut https://www.testfit.io/ und https://www.testfit.io/pricing, zu Autodesk Forma Site Design laut https://www.autodesk.com/products/forma-site-design/product-details, Stand November 2026</Todo>
 
-Suitable for acquisition checks and options; Forma is strong in environmental analysis, TestFit in parking in the US. Unit layouts are mostly schematic or missing. Head-to-heads: <Artikel k="plotra-vs-testfit">PLOTRA vs. TestFit</Artikel>, <Artikel k="plotra-vs-forma">PLOTRA vs. Autodesk Forma</Artikel>.
+Suitable for acquisition checks and options; Forma is strong in environmental analysis, TestFit in parking in the US. Unit layouts are mostly schematic or missing. Head-to-heads: <Artikel k="plotra-vs-testfit">Plotra vs. TestFit</Artikel>, <Artikel k="plotra-vs-forma">Plotra vs. Autodesk Forma</Artikel>.
 
 ### 4. BIM and CAD with scripting
 
@@ -150,7 +150,7 @@ By product, as far as vendors state it publicly:
 | Revit + Dynamo | all | no | IFC, 3DM and more | subscription |
 | Architechtures | massing, floor plate, apartment | no | XLSX, DXF, IFC | annual, quote |
 | Finch | floor plate, apartment | no | not stated publicly | not stated publicly |
-| PLOTRA | site, massing, floor plate, apartment | setbacks per state code, 22 m threshold; floor plans per state profiles for all 16 states | PDF, PNG, SVG, DXF, 3DM, OBJ, GLB, IFC, XLSX, CSV | – |
+| Plotra | site, massing, floor plate, apartment | setbacks per state code, 22 m threshold; floor plans per state profiles for all 16 states | PDF, PNG, SVG, DXF, 3DM, OBJ, GLB, IFC, XLSX, CSV | – |
 
 "No" means not promised on the vendor pages we read, not that a product is useless in Germany. As of November 2026.
 <Todo>verifizieren – Angaben zu RoomSketcher, Floorplanner, Maket, TestFit, Forma Site Design, Rhino/Grasshopper, Revit/Dynamo, Architechtures und Finch laut den in den Abschnitten oben genannten Herstellerseiten (roomsketcher.com, floorplanner.com, maket.ai, testfit.io, autodesk.com/products/forma-site-design/product-details, rhino3d.com/features, autodesk.com/products/revit/overview, dynamobim.org, architechtures.com/en, finch3d.com, docs.finch3d.com), Stand November 2026</Todo>
@@ -165,9 +165,9 @@ By product, as far as vendors state it publicly:
 | Developers | How many units, how much area and parking for the acquisition? | Category 3, plus 5 once the mix matters. In the US, TestFit is well positioned. |
 | Municipalities | Density, heights, sunlight, noise? | Category 3; Forma for environmental analysis. Floor plans rarely needed. |
 
-## PLOTRA features and limits
+## Plotra features and limits
 
-PLOTRA generates furnished apartment floor plans from algorithmic parameters and pre-checks them against German building codes. It belongs to category 5 (rule-based generator) but starts from the site and massing like category 3.
+Plotra generates furnished apartment floor plans from algorithmic parameters and pre-checks them against German building codes. It belongs to category 5 (rule-based generator) but starts from the site and massing like category 3.
 
 | Does | Doesn't (yet) |
 |---|---|
@@ -177,13 +177,13 @@ PLOTRA generates furnished apartment floor plans from algorithmic parameters and
 | Floor plans with walls, doors, windows and furniture, editable, with the unit mix you set; pre-checked against the state building code, escape route to the stair, accessibility under DIN 18040-2, living area under WoFlV | Wind and microclimate analysis |
 | Export PDF sheets, PNG, SVG, DXF, 3DM, OBJ, GLB, IFC, XLSX, CSV | Projects outside Germany |
 
-PLOTRA is a young product; Forma offers more in environmental analysis, TestFit in parking.
+Plotra is a young product; Forma offers more in environmental analysis, TestFit in parking.
 
 <Grafik bild="/img/blog/software-kette-en.svg" breite={1200} hoehe={440} alt="Best floor plan generator in context: typical tool chain from site and massing to floor plate and BIM, with categories per stage" unterschrift="Hardly any tool covers everything; file formats connect the stages." />
 
 ## Further reading
 
-- <Artikel k="plotra-vs-testfit">PLOTRA vs. TestFit</Artikel>
-- <Artikel k="plotra-vs-forma">PLOTRA vs. Autodesk Forma</Artikel>
+- <Artikel k="plotra-vs-testfit">Plotra vs. TestFit</Artikel>
+- <Artikel k="plotra-vs-forma">Plotra vs. Autodesk Forma</Artikel>
 - <Artikel k="ai-floor-plan-generator">AI Floor Plan Generator vs. Parametric Floor Plans</Artikel>
 - <Artikel k="massing-to-floor-plan">From Massing to Floor Plan</Artikel>

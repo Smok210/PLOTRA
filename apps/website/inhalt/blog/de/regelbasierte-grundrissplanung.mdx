@@ -13,7 +13,7 @@ pillar: false
 draft: false
 legal: false
 image: /img/blog/titel-regelbasiert.svg
-imageAlt: "Ausschnitt aus einem Geschossplan des PLOTRA-Grundrissgenerators: Dreispänner mit Räumen und Möbeln"
+imageAlt: "Ausschnitt aus einem Geschossplan des Plotra-Grundrissgenerators: Dreispänner mit Räumen und Möbeln"
 relatedPosts: [parametric-floor-plan-generator, unit-mix-optimization, ai-floor-plan-generator]
 cta:
   titel: "Grundrissvarianten für Ihr Grundstück erzeugen"
@@ -78,13 +78,13 @@ In der Praxis zerlegen die meisten Generatoren die Aufgabe in Stufen: Treppenker
 
 ## Rechenbeispiel: drei gültige Teilungen eines Riegels
 
-Ein Riegel mit 34 × 12 m und vier Geschossen, 408 m² <Begriff id="bgf">BGF</Begriff> je Geschoss, 1.632 m² gesamt. PLOTRA teilt ihn mit Zwei- oder Dreispännern an zwei Treppenhäusern oder mit einem Laubengang an der Nordseite an einem Treppenhaus. Dieselben Regeln ergeben drei gültige Teilungen:
+Ein Riegel mit 34 × 12 m und vier Geschossen, 408 m² <Begriff id="bgf">BGF</Begriff> je Geschoss, 1.632 m² gesamt. Plotra teilt ihn mit Zwei- oder Dreispännern an zwei Treppenhäusern oder mit einem Laubengang an der Nordseite an einem Treppenhaus. Dieselben Regeln ergeben drei gültige Teilungen:
 
-<Grafik bild="/img/blog/plan-zwei-zweispaenner-de.svg" breite={1200} hoehe={580} alt="Regelbasierte Grundrissplanung, Lösung 1 aus dem PLOTRA-Grundrissgenerator: zwei Zweispänner im Riegel 34 × 12 m mit vier 3-Zimmer-Wohnungen von 79 bis 82 m²" unterschrift="Lösung 1: zwei Zweispänner, vier Wohnungen je Geschoss." />
+<Grafik bild="/img/blog/plan-zwei-zweispaenner-de.svg" breite={1200} hoehe={580} alt="Regelbasierte Grundrissplanung, Lösung 1 aus dem Plotra-Grundrissgenerator: zwei Zweispänner im Riegel 34 × 12 m mit vier 3-Zimmer-Wohnungen von 79 bis 82 m²" unterschrift="Lösung 1: zwei Zweispänner, vier Wohnungen je Geschoss." />
 
-<Grafik bild="/img/blog/plan-laubengang-de.svg" breite={1200} hoehe={660} alt="Regelbasierte Grundrissplanung, Lösung 2 aus dem PLOTRA-Grundrissgenerator: Laubengang an der Nordseite im Riegel 34 × 12 m mit einem Treppenhaus, zwei 2-Zimmer-Wohnungen mit 63 und 67 m² und zwei 3-Zimmer-Wohnungen mit 83 und 87 m²" unterschrift="Lösung 2: Laubengang, vier Wohnungen je Geschoss an einem Treppenhaus." />
+<Grafik bild="/img/blog/plan-laubengang-de.svg" breite={1200} hoehe={660} alt="Regelbasierte Grundrissplanung, Lösung 2 aus dem Plotra-Grundrissgenerator: Laubengang an der Nordseite im Riegel 34 × 12 m mit einem Treppenhaus, zwei 2-Zimmer-Wohnungen mit 63 und 67 m² und zwei 3-Zimmer-Wohnungen mit 83 und 87 m²" unterschrift="Lösung 2: Laubengang, vier Wohnungen je Geschoss an einem Treppenhaus." />
 
-<Grafik bild="/img/blog/plan-zwei-dreispaenner-de.svg" breite={1200} hoehe={580} alt="Regelbasierte Grundrissplanung, Lösung 3 aus dem PLOTRA-Grundrissgenerator: zwei Dreispänner im Riegel 34 × 12 m mit je einer 1-Zimmer- und zwei 2-Zimmer-Wohnungen von 42 bis 61 m²" unterschrift="Lösung 3: zwei Dreispänner, sechs Wohnungen je Geschoss." />
+<Grafik bild="/img/blog/plan-zwei-dreispaenner-de.svg" breite={1200} hoehe={580} alt="Regelbasierte Grundrissplanung, Lösung 3 aus dem Plotra-Grundrissgenerator: zwei Dreispänner im Riegel 34 × 12 m mit je einer 1-Zimmer- und zwei 2-Zimmer-Wohnungen von 42 bis 61 m²" unterschrift="Lösung 3: zwei Dreispänner, sechs Wohnungen je Geschoss." />
 
 <Tabelle rechts="2,3,4,5">
 
@@ -111,11 +111,11 @@ Propagation streicht zuerst Unmögliches: Die 1-Zimmer-Wohnung wäre durchgestec
 
 Hilfreicher als die Meldung „keine Lösung“ ist die Angabe der **Konfliktmenge**, also der kleinsten Gruppe von Regeln, die gemeinsam unerfüllbar ist. Nicht jede Änderung löst den Konflikt. Eine Höchstbreite von 14 m lässt die 3-Zimmer-Wohnung einseitig zu, dann braucht eine Seite 14 + 9 = 23 m. Erst ein Abschnitt mit 23 m löst den Konflikt.
 
-## Funktionsumfang von PLOTRA
+## Funktionsumfang von Plotra
 
-Wir entwickeln PLOTRA, ein Werkzeug im Browser für frühe Bebauungsstudien im Wohnungsbau. Sie setzen oder generieren Baukörper; Abstandsflächen nach dem Landesrecht des Standorts und die Hochhausgrenze von 22 m werden geprüft. PLOTRA teilt Baukörper in Wohnungen, mit Wohnungsmix je Abschnitt, und erzeugt Grundrisse bis zum Möbel, die sich im Editor anpassen lassen. Die Grundrisse werden nach der Bauordnung des Landes vorgeprüft (Profile für alle 16 Länder), der Rettungsweg aus jeder Wohnung bis zum Treppenraum wird gemessen.
+Wir entwickeln Plotra, ein Werkzeug im Browser für frühe Bebauungsstudien im Wohnungsbau. Sie setzen oder generieren Baukörper; Abstandsflächen nach dem Landesrecht des Standorts und die Hochhausgrenze von 22 m werden geprüft. Plotra teilt Baukörper in Wohnungen, mit Wohnungsmix je Abschnitt, und erzeugt Grundrisse bis zum Möbel, die sich im Editor anpassen lassen. Die Grundrisse werden nach der Bauordnung des Landes vorgeprüft (Profile für alle 16 Länder), der Rettungsweg aus jeder Wohnung bis zum Treppenraum wird gemessen.
 
-Die beschriebenen Suchverfahren sind allgemeine Methoden, keine Beschreibung der inneren Arbeitsweise von PLOTRA. Die Wohnfläche nach WoFlV weist PLOTRA im Grundriss aus. Barrierefrei geplante Wohnungen prüft PLOTRA nach DIN 18040-2 am Grundriss vor (Türbreiten, Flure, Bewegungsflächen); Schwellen, Bedienhöhen und Sanitärobjekte bleiben Nachweis der Planung. Ein Brandschutzkonzept ersetzt PLOTRA nicht.
+Die beschriebenen Suchverfahren sind allgemeine Methoden, keine Beschreibung der inneren Arbeitsweise von Plotra. Die Wohnfläche nach WoFlV weist Plotra im Grundriss aus. Barrierefrei geplante Wohnungen prüft Plotra nach DIN 18040-2 am Grundriss vor (Türbreiten, Flure, Bewegungsflächen); Schwellen, Bedienhöhen und Sanitärobjekte bleiben Nachweis der Planung. Ein Brandschutzkonzept ersetzt Plotra nicht.
 
 ## Weiterlesen
 

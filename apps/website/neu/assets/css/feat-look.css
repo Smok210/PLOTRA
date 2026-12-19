@@ -1,4 +1,4 @@
-/* PLOTRA Funktionskarten „Fassaden“ und „Vegetation und Gelände“ (assets/js/feat-look.js) */
+/* Plotra Funktionskarten „Fassaden“ und „Vegetation und Gelände“ (assets/js/feat-look.js) */
 .fl { position: relative; }
 .fl-stage { position: relative; }
 .fl-svg { display: block; width: 100%; height: auto; aspect-ratio: 320 / 220; shape-rendering: geometricPrecision; }

@@ -621,5 +621,5 @@ export function blogPost(c, r, i, other) {
 ${cta(c, { pin: false })}
 </main>
 ${footer(c, r)}`;
-  return page({ c, r, body, title: `${post.t} – PLOTRA`, desc: post.p, cls: 'is-sub is-light', altPath: `${other.home}${other.blog.slug}/${other.blog.posts[i].slug}/` });
+  return page({ c, r, body, title: `${post.t} – Plotra`, desc: post.p, cls: 'is-sub is-light', altPath: `${other.home}${other.blog.slug}/${other.blog.posts[i].slug}/` });
 }

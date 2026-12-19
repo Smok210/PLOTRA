@@ -1,4 +1,4 @@
-/* PLOTRA Website. Farben, Schriften, Größen und Abstände aus der Brand Identity (Stand 12/2026). */
+/* Plotra Website. Farben, Schriften, Größen und Abstände aus der Brand Identity (Stand 12/2026). */
 
 @font-face { font-family: 'Funnel Display'; font-weight: 400 500; font-display: swap; src: url('../fonts/funnel-display.woff2') format('woff2'); }
 @font-face { font-family: 'Funnel Sans'; font-weight: 400 500; font-display: swap; src: url('../fonts/funnel-sans.woff2') format('woff2'); }
@@ -823,7 +823,7 @@ html { overflow-x: clip; }
 .pc__track--hand .pt.is-out .iso { opacity: .22; filter: grayscale(1); }
 .pc__track--hand .pt.is-win { box-shadow: 0 0 0 2px var(--graphite-100); }
 .pc__track--hand .pt.is-win .pt__dots i { background: var(--graphite-100); }
-/* mit PLOTRA */
+/* mit Plotra */
 .pc__track--auto .pt { background: rgba(255,255,255,.08); box-shadow: inset 0 0 0 1px rgba(255,255,255,.16); }
 .pc__track--auto .pt .iso { --iso-t: #ffffff; --iso-l: #c9d9f2; --iso-r: #9fbbe6; --iso-s: #16305A; }
 .pc__track--auto .pt .iso-plot { fill: rgba(255,255,255,.1); stroke: rgba(255,255,255,.6) !important; }

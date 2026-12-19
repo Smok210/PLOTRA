@@ -1,4 +1,4 @@
-/* PLOTRA Funktionskarte „Parken“ */
+/* Plotra Funktionskarte „Parken“ */
 .fp { display: block; }
 .fp__svg { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; background: var(--map-land); }
 

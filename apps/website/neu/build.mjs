@@ -35,7 +35,7 @@ const out = (path, html, { sitemap = true } = {}) => {
   if (sitemap) seiten.push(path);
   // Titel für die Suche auf der 404-Seite
   const m = /<title>([^<]*)<\/title>/.exec(html);
-  if (sitemap && m) titel.push({ p: path, t: m[1].replace(/\s+[–-]\s+PLOTRA$/, '').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"') });
+  if (sitemap && m) titel.push({ p: path, t: m[1].replace(/\s+[–-]\s+Plotra$/, '').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"') });
 };
 const titel = [];
 
@@ -65,7 +65,7 @@ for (const lang of ['de', 'en']) {
     { h: t.produkt, links: prod.map((p) => [p.nav, '~' + p.slug.replace(/^en\//, '')]).concat([[de ? 'Warteliste' : 'Waitlist', '~' + (de ? 'warteliste/' : 'waitlist/')]]) },
     c.footer.cols[1],
     { h: t.ressourcen, links: [[x.nav.blog, '~blog/'], [t.glossar, '~' + (de ? 'glossar/' : 'glossary/')], [t.newsletter, '~newsletter/'], ['FAQ', '~' + (de ? 'warteliste/' : 'waitlist/') + '#faq']] },
-    { h: 'PLOTRA', links: [[t.kontakt, '~' + (de ? 'kontakt/' : 'contact/')], [de ? 'Impressum' : 'Imprint', '/impressum/'], [de ? 'Datenschutz' : 'Privacy', '/datenschutz/']] },
+    { h: 'Plotra', links: [[t.kontakt, '~' + (de ? 'kontakt/' : 'contact/')], [de ? 'Impressum' : 'Imprint', '/impressum/'], [de ? 'Datenschutz' : 'Privacy', '/datenschutz/']] },
   ];
 }
 
@@ -141,7 +141,7 @@ for (const lang of ['de', 'en']) {
   const liste = alle.artikel.filter((a) => a.lang === lang).slice(0, 30);
   writeFileSync(join(OUT, PFAD.feed(lang)), `<?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>
-<title>PLOTRA ${x(L[lang].blog)}</title><link>${SITE}/${PFAD.blog(lang)}</link><description>${x(L[lang].blogLead)}</description><language>${lang}</language>
+<title>Plotra ${x(L[lang].blog)}</title><link>${SITE}/${PFAD.blog(lang)}</link><description>${x(L[lang].blogLead)}</description><language>${lang}</language>
 <atom:link href="${SITE}/${PFAD.feed(lang)}" rel="self" type="application/rss+xml"/>
 ${liste.map((a) => `<item><title>${x(a.title)}</title><link>${SITE}/${PFAD.artikel(lang, a.slug)}</link><guid>${SITE}/${PFAD.artikel(lang, a.slug)}</guid><pubDate>${new Date(a.publishedAt + 'T08:00:00Z').toUTCString()}</pubDate><description>${x(a.description)}</description></item>`).join('\n')}
 </channel></rss>
@@ -167,7 +167,7 @@ const weiter = [
   ['^en/solutions/municipalities/?$', '/en/municipalities/'], ['^en/solutions/?$', '/en/'],
   ['^unternehmen/kontakt/?$', '/kontakt/'], ['^unternehmen/?$', '/kontakt/'], ['^produkt/?$', '/produkt/grundstueck/'], ['^en/product/?$', '/en/product/plot/'],
 ];
-writeFileSync(join(OUT, '.htaccess'), `# PLOTRA Website (statisch, aus apps/website/neu/build.mjs) – Apache bei IONOS
+writeFileSync(join(OUT, '.htaccess'), `# Plotra Website (statisch, aus apps/website/neu/build.mjs) – Apache bei IONOS
 RewriteEngine On
 
 # immer HTTPS, ohne www

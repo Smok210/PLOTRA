@@ -1,4 +1,4 @@
-/* PLOTRA Funktionskarte „Parken“: Stellplatzwerkzeug auf einem fiktiven Grundstück.
+/* Plotra Funktionskarte „Parken“: Stellplatzwerkzeug auf einem fiktiven Grundstück.
    Rechnet mit dem Rechenkern der App (assets/js/parking-engine.js, erzeugt aus packages/engine/src/parking.ts):
    Anordnung umlaufend oder Doppelreihen, Aufstellwinkel mit Stellplatztiefe und Fahrgasse der App (PARKING_ANGLES),
    Darstellung in der 3D-Szene der App (assets/js/feat-3d.js): Fläche Punkt für Punkt aufspannen, Asphalt mit Markierungen

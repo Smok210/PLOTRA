@@ -57,6 +57,6 @@ Alle Angaben stammen von öffentlichen Herstellerseiten. Die Seiten wurden ohne 
 - Allplan (allplan.com/de)
 - BORIS-D
 
-## PLOTRA
+## Plotra
 - Im Code (apps/web, apps/api) gibt es keine Wirtschaftlichkeits- oder Renditerechnung. Die Suche am 16.11.2026 ergab keine Treffer.
 - Die Artikel übernehmen keine Website-Aussagen, die über den Code hinausgehen (kein B-Plan-Abgleich, keine Brandschutzprüfung).

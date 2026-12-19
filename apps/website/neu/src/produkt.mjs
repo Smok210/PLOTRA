@@ -22,9 +22,9 @@ export const PRODUKT = {
       slug: 'produkt/grundstueck/',
       nav: 'Grundstück',
       title: 'Grundstück',
-      desc: 'Grundstück in PLOTRA: Adresse oder Flurstück wählen, Nachbarbebauung und Bäume in 3D, 13 Karten am Ort, darunter Straßenlärm und Hochwasser.',
+      desc: 'Grundstück in Plotra: Adresse oder Flurstück wählen, Nachbarbebauung und Bäume in 3D, 13 Karten am Ort, darunter Straßenlärm und Hochwasser.',
       h: ['Das Grundstück', 'mit seinen Geodaten.'],
-      lead: 'Leipziger Straße 1, Dresden: drei Flurstücke, 3.566 m². Zu Adresse oder Flurstück lädt PLOTRA Nachbargebäude, Bäume und 13 Karten.',
+      lead: 'Leipziger Straße 1, Dresden: drei Flurstücke, 3.566 m². Zu Adresse oder Flurstück lädt Plotra Nachbargebäude, Bäume und 13 Karten.',
       hero: { scene: 'flurstuecke', alt: 'Katasterkarte; die Flurstücke 848/a, 849/a und 849 werden gewählt, zusammen 3.566 m²' },
       sections: [
         {
@@ -66,15 +66,15 @@ export const PRODUKT = {
       slug: 'produkt/baukoerper/',
       nav: 'Baukörper',
       title: 'Baukörper',
-      desc: 'Baukörper in PLOTRA: Ziel-GFZ vorgeben, U-Form, Zeilen, Winkel, Blockrand oder Punkthaus generieren, Abstandsflächen eingerechnet.',
+      desc: 'Baukörper in Plotra: Ziel-GFZ vorgeben, U-Form, Zeilen, Winkel, Blockrand oder Punkthaus generieren, Abstandsflächen eingerechnet.',
       h: ['Baukörper', 'aus Parametern generiert.'],
-      lead: 'PLOTRA rechnet 128 Varianten mit U-Form, Zeilen, Winkeln oder Punkthäusern und Tiefgarage. Übrig bleiben die, die Abstandsflächen einhalten.',
+      lead: 'Plotra rechnet 128 Varianten mit U-Form, Zeilen, Winkeln oder Punkthäusern und Tiefgarage. Übrig bleiben die, die Abstandsflächen einhalten.',
       hero: { scene: 'modell', dauer: 3600, alt: 'Die gewählte Variante aus zwei L-Formen als Holzmodell auf dem Grundstück' },
       sections: [
         {
           type: 'kapitel',
           h: ['Fünf Bauformen,', 'geprüft auf Abstandsflächen.'],
-          lead: 'Sie geben eine Ziel-GFZ vor, PLOTRA setzt die Bauformen auf das Grundstück. Mit der gewählten Form wird weitergerechnet.',
+          lead: 'Sie geben eine Ziel-GFZ vor, Plotra setzt die Bauformen auf das Grundstück. Mit der gewählten Form wird weitergerechnet.',
           items: [
             ['Ziel-GFZ', 'Im Beispiel erreichen zwei L-Formen mit fünf bis sechs Geschossen GFZ 2,54.'],
             ['Bauformen', 'U-Form, Zeile, L-Form, O-Form und Punkthaus. Dazu kommen Solitäre in freier Form.'],
@@ -102,9 +102,9 @@ export const PRODUKT = {
       slug: 'produkt/grundrisse/',
       nav: 'Grundrisse',
       title: 'Grundrisse',
-      desc: 'Grundrisse in PLOTRA: generierte, möblierte Typengrundrisse je Hausabschnitt, Rettungswege gemessen, Schlafräume zur ruhigen Seite, vorgeprüft nach Landesbauordnung.',
+      desc: 'Grundrisse in Plotra: generierte, möblierte Typengrundrisse je Hausabschnitt, Rettungswege gemessen, Schlafräume zur ruhigen Seite, vorgeprüft nach Landesbauordnung.',
       h: ['Möblierte Grundrisse', 'für jede Wohnung.'],
-      lead: 'PLOTRA generiert je Hausabschnitt einen Typengrundriss mit Wänden, Türen, Fenstern und Möbeln und prüft ihn nach Landesbauordnung vor. Im Beispiel sind es 79 Wohnungen.',
+      lead: 'Plotra generiert je Hausabschnitt einen Typengrundriss mit Wänden, Türen, Fenstern und Möbeln und prüft ihn nach Landesbauordnung vor. Im Beispiel sind es 79 Wohnungen.',
       hero: { scene: 'grundriss', alt: '1. Obergeschoss beider Häuser: Haus 2 wird fertig generiert, dann stehen alle Wohnungen mit Wänden, Türen und Möbeln' },
       sections: [
         {
@@ -143,11 +143,11 @@ export const PRODUKT = {
         {
           type: 'laermregel',
           h: ['Schlafen auf der ruhigen Seite.', ''],
-          lead: 'PLOTRA liest Landesrecht und Straßenlärm aus dem Standort, hier die Sächsische Bauordnung und die Lärmkarte.',
+          lead: 'Plotra liest Landesrecht und Straßenlärm aus dem Standort, hier die Sächsische Bauordnung und die Lärmkarte.',
           panel: {
             title: 'Detaillierte Grundrisse',
             detected: ['Erkannt', [['Landesrecht', 'SächsBO, aus dem Standort'], ['Straßenlärm', 'aus der Lärmkarte'], ['Hauptwindrichtung', 'aus der DWD-Windrose']]],
-            quote: 'Straßenlärm wirkt auf die Straßenseite der Häuser: Schlafräume gehen zur ruhigen Seite, Wohnräume dürfen zur Straße. Balkone legt PLOTRA nach der Windrose auf die windabgewandte Seite.',
+            quote: 'Straßenlärm wirkt auf die Straßenseite der Häuser: Schlafräume gehen zur ruhigen Seite, Wohnräume dürfen zur Straße. Balkone legt Plotra nach der Windrose auf die windabgewandte Seite.',
             check: 'Rechtsprüfung bestanden',
           },
           alt: 'Lageplan: Lärm breitet sich von Leipziger Straße und Hedwigstraße aus, die Fassaden zur Straße färben sich, dahinter liegen Wohnen zur Straße und Schlafen zur ruhigen Seite',
@@ -159,9 +159,9 @@ export const PRODUKT = {
       slug: 'produkt/auswerten/',
       nav: 'Auswerten',
       title: 'Auswerten',
-      desc: 'Auswerten in PLOTRA: BGF und NUF nach DIN 277, GFZ, GRZ, Stellplätze, Abstandsflächen 0,4 H, Sonne und Schatten, Variantenvergleich.',
+      desc: 'Auswerten in Plotra: BGF und NUF nach DIN 277, GFZ, GRZ, Stellplätze, Abstandsflächen 0,4 H, Sonne und Schatten, Variantenvergleich.',
       h: ['GFZ, BGF und Stellplätze', 'am Modell.'],
-      lead: 'Nach DIN 277: 9.071 m² BGF, 7.167 m² Nutzfläche, GFZ 2,54, GRZ 0,49. Jede Änderung am Baukörper rechnet PLOTRA neu.',
+      lead: 'Nach DIN 277: 9.071 m² BGF, 7.167 m² Nutzfläche, GFZ 2,54, GRZ 0,49. Jede Änderung am Baukörper rechnet Plotra neu.',
       hero: { scene: 'wohnungen', dauer: 3600, alt: 'Die zwei L-Formen, die Wohnungen nach Größe eingefärbt wie im Schritt Auswerten der App' },
       sections: [
         {
@@ -199,7 +199,7 @@ export const PRODUKT = {
       slug: 'produkt/export/',
       nav: 'Export',
       title: 'Export',
-      desc: 'Export aus PLOTRA: Grundstücksexposé je Variante, A3 oder A4 als PDF, dazu PNG, DXF, Rhino 3DM, OBJ, GLB, IFC und XLSX.',
+      desc: 'Export aus Plotra: Grundstücksexposé je Variante, A3 oder A4 als PDF, dazu PNG, DXF, Rhino 3DM, OBJ, GLB, IFC und XLSX.',
       h: ['Exposé als PDF,', 'Dateien für CAD und BIM.'],
       lead: 'Das Grundstücksexposé als PDF in A3 oder A4, dazu DXF, 3DM, IFC und XLSX.',
       hero: {
@@ -247,9 +247,9 @@ export const PRODUKT = {
       slug: 'en/product/plot/',
       nav: 'Plot',
       title: 'Plot',
-      desc: 'Plot in PLOTRA: choose an address or parcel, neighbouring buildings and trees in 3D, 13 maps on site including road noise and flood risk.',
+      desc: 'Plot in Plotra: choose an address or parcel, neighbouring buildings and trees in 3D, 13 maps on site including road noise and flood risk.',
       h: ['The plot', 'with its geodata.'],
-      lead: 'Leipziger Straße 1, Dresden: three parcels, 3,566 m². For an address or parcel, PLOTRA loads neighbouring buildings, trees and 13 maps.',
+      lead: 'Leipziger Straße 1, Dresden: three parcels, 3,566 m². For an address or parcel, Plotra loads neighbouring buildings, trees and 13 maps.',
       hero: { scene: 'flurstuecke', alt: 'Cadastral map; parcels 848/a, 849/a and 849 are selected, together 3,566 m²' },
       sections: [
         {
@@ -291,15 +291,15 @@ export const PRODUKT = {
       slug: 'en/product/massing/',
       nav: 'Massing',
       title: 'Massing',
-      desc: 'Massing in PLOTRA: set a target FAR, generate a U-shape, rows, L-shape, perimeter block or point house, with setback areas included.',
+      desc: 'Massing in Plotra: set a target FAR, generate a U-shape, rows, L-shape, perimeter block or point house, with setback areas included.',
       h: ['Massing', 'generated from parameters.'],
-      lead: 'PLOTRA calculates 128 options with a U-shape, rows, L-shapes or point houses and an underground garage. The ones that meet the setback areas remain.',
+      lead: 'Plotra calculates 128 options with a U-shape, rows, L-shapes or point houses and an underground garage. The ones that meet the setback areas remain.',
       hero: { scene: 'modell', dauer: 3600, alt: 'The chosen option of two L-shapes as a wood model on the plot' },
       sections: [
         {
           type: 'kapitel',
           h: ['Five building types,', 'checked for setback areas.'],
-          lead: 'You set a target FAR, PLOTRA places the building types on the plot. Calculation continues with the type you pick.',
+          lead: 'You set a target FAR, Plotra places the building types on the plot. Calculation continues with the type you pick.',
           items: [
             ['Target FAR', 'In the example two L-shapes with five to six floors reach FAR 2.54.'],
             ['Building types', 'U-shape, row, L-shape, O-shape and point house. Free-form solitaires come on top.'],
@@ -327,9 +327,9 @@ export const PRODUKT = {
       slug: 'en/product/floor-plans/',
       nav: 'Floor plans',
       title: 'Floor plans',
-      desc: 'Floor plans in PLOTRA: generated, furnished typical floor plans per building section, escape routes measured, bedrooms on the quiet side, pre-checked against German state building law.',
+      desc: 'Floor plans in Plotra: generated, furnished typical floor plans per building section, escape routes measured, bedrooms on the quiet side, pre-checked against German state building law.',
       h: ['Furnished floor plans', 'for every unit.'],
-      lead: 'PLOTRA generates a typical floor plan per building section with walls, doors, windows and furniture and pre-checks it against German state building law. The example has 79 units.',
+      lead: 'Plotra generates a typical floor plan per building section with walls, doors, windows and furniture and pre-checks it against German state building law. The example has 79 units.',
       hero: { scene: 'grundriss', alt: 'First floor of both buildings: building 2 finishes generating, then all units stand with walls, doors and furniture' },
       sections: [
         {
@@ -368,7 +368,7 @@ export const PRODUKT = {
         {
           type: 'laermregel',
           h: ['Sleeping on the quiet side.', ''],
-          lead: 'PLOTRA reads state law and road noise from the location, here the Saxon building code and the noise map.',
+          lead: 'Plotra reads state law and road noise from the location, here the Saxon building code and the noise map.',
           panel: {
             title: 'Detailed floor plans',
             detected: ['Detected', [['State law', 'SächsBO, from the location'], ['Road noise', 'from the noise map'], ['Prevailing wind', 'from the DWD wind rose']]],
@@ -384,9 +384,9 @@ export const PRODUKT = {
       slug: 'en/product/review/',
       nav: 'Review',
       title: 'Review',
-      desc: 'Review in PLOTRA: GFA and NIA under DIN 277, FAR, GRZ, parking spots, setback areas 0.4 H, sun and shadow, scenario comparison.',
+      desc: 'Review in Plotra: GFA and NIA under DIN 277, FAR, GRZ, parking spots, setback areas 0.4 H, sun and shadow, scenario comparison.',
       h: ['FAR, GFA and parking', 'on the model.'],
-      lead: 'Under DIN 277: 9,071 m² GFA, 7,167 m² net internal area, FAR 2.54, GRZ 0.49. PLOTRA recalculates with every change to the massing.',
+      lead: 'Under DIN 277: 9,071 m² GFA, 7,167 m² net internal area, FAR 2.54, GRZ 0.49. Plotra recalculates with every change to the massing.',
       hero: { scene: 'wohnungen', dauer: 3600, alt: 'The two L-shapes, units coloured by size as in the app\'s Review step' },
       sections: [
         {
@@ -430,7 +430,7 @@ export const PRODUKT = {
       slug: 'en/product/export/',
       nav: 'Export',
       title: 'Export',
-      desc: 'Export from PLOTRA: a site report per scenario, A3 or A4 as PDF, plus PNG, DXF, Rhino 3DM, OBJ, GLB, IFC and XLSX.',
+      desc: 'Export from Plotra: a site report per scenario, A3 or A4 as PDF, plus PNG, DXF, Rhino 3DM, OBJ, GLB, IFC and XLSX.',
       h: ['Site report as PDF,', 'files for CAD and BIM.'],
       lead: 'The site report as a PDF in A3 or A4, plus DXF, 3DM, IFC and XLSX.',
       hero: {

@@ -1,5 +1,5 @@
 /*
- * hairline-embed.js: the bare host for Hairline figures on the PLOTRA site.
+ * hairline-embed.js: the bare host for Hairline figures on the Plotra site.
  *
  * Load order (classic scripts):
  *   1. assets/vendor/hairline-kernel.js   defines window.HL (unchanged kernel)

@@ -19,4 +19,4 @@
 
 ## #2, #6, #8
 - Keine Rechtswerte außer den bereits geprüften: DIN 18040-2, § 35 MBO, Abstandsflächen nach der MBO-Grundregel.
-- Aussagen zu PLOTRA nur nach Website und Code (siehe brief-paket4-zusatz).
+- Aussagen zu Plotra nur nach Website und Code (siehe brief-paket4-zusatz).

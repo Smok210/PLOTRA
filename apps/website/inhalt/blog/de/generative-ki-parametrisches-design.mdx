@@ -13,7 +13,7 @@ pillar: false
 draft: false
 legal: false
 image: /img/blog/titel-genai-parametrisch.svg
-imageAlt: "Geschossplan eines Punkthauses 22 × 22 m aus dem PLOTRA-Grundrissgenerator, Wohnungen nach Zimmerzahl"
+imageAlt: "Geschossplan eines Punkthauses 22 × 22 m aus dem Plotra-Grundrissgenerator, Wohnungen nach Zimmerzahl"
 relatedPosts: [ai-floor-plan-generator, parametric-floor-plan-generator, constraint-based-design]
 cta:
   titel: "Kennzahlen rechnen lassen statt schätzen"
@@ -72,7 +72,7 @@ Das Beispiel ist konstruiert und keine Ausgabe eines bestimmten Modells. Annahme
 
 > Je Geschoss 6 Wohnungen à 68 m², zusammen 398 m², das liegt unter 408 m² Geschossfläche. Insgesamt 24 Wohnungen. Abstandsflächen: 0,4 H, mindestens 3 m, das gilt in allen Bundesländern.
 
-Zum Vergleich hat der Grundrissgenerator von PLOTRA denselben Riegel geteilt:
+Zum Vergleich hat der Grundrissgenerator von Plotra denselben Riegel geteilt:
 
 | Prüfpunkt | Aussage im Text | nachgerechnet | Ergebnis |
 |---|---|---|---|
@@ -81,7 +81,7 @@ Zum Vergleich hat der Grundrissgenerator von PLOTRA denselben Riegel geteilt:
 | Zahl und Größe | 24 Wohnungen à 68 m² | zwei Dreispänner: 24 Wohnungen, Ø 54 m²; zwei Zweispänner: 16 Wohnungen, Ø 81 m² | passt nicht zusammen |
 | Abstandsflächen | „in allen Bundesländern gleich“ | Bayern kennt nach Art. 6 Abs. 5a BayBO einen Sonderfall mit 1 H in Gemeinden über 250 000 Einwohner | so nicht richtig |
 
-<Grafik bild="/img/blog/plan-zwei-dreispaenner-de.svg" breite={1200} hoehe={580} alt="Faktencheck generative KI und parametrisches Design: zwei Dreispänner aus dem PLOTRA-Grundrissgenerator im Riegel 34 × 12 m mit sechs Wohnungen je Geschoss, vier 2-Zimmer-Wohnungen von 56 bis 61 m² und zwei 1-Zimmer-Wohnungen mit 42 und 46 m²" unterschrift="Sechs Wohnungen je Geschoss passen, aber mit Ø 54 m² statt 68 m²." />
+<Grafik bild="/img/blog/plan-zwei-dreispaenner-de.svg" breite={1200} hoehe={580} alt="Faktencheck generative KI und parametrisches Design: zwei Dreispänner aus dem Plotra-Grundrissgenerator im Riegel 34 × 12 m mit sechs Wohnungen je Geschoss, vier 2-Zimmer-Wohnungen von 56 bis 61 m² und zwei 1-Zimmer-Wohnungen mit 42 und 46 m²" unterschrift="Sechs Wohnungen je Geschoss passen, aber mit Ø 54 m² statt 68 m²." />
 
 Schwerer als der Rechenfehler wiegt die Verwechslung von Geschossfläche und Wohnfläche. Auch ein sauberer Überschlag hilft nur begrenzt: 1.632 m² × 0,75 ÷ 70 m² ≈ 17,5 Wohnungen, während die Teilung je nach Erschließung 16 oder 24 ergibt. Die Länderunterschiede zeigt <Artikel k="abstandsflaechen-bundeslaender">Abstandsflächen berechnen</Artikel>.
 
@@ -97,11 +97,11 @@ Schwerer als der Rechenfehler wiegt die Verwechslung von Geschossfläche und Woh
 
 Wer Projektdaten in einen Cloud-KI-Dienst eingibt, gibt sie an einen Dritten weiter. Personenbezogene Daten unterliegen dem Datenschutzrecht, Ankaufspreise und nicht öffentliche Planungen oft einer vertraglichen Verschwiegenheit; zu prüfen ist außerdem, ob der Dienst Eingaben speichert oder zum Training nutzt. Das ist keine Rechtsberatung; im Einzelfall ist die Datenschutzbeauftragte zuständig.
 
-## Generierung und Teilung in PLOTRA
+## Generierung und Teilung in Plotra
 
-PLOTRA ist ein Werkzeug im Browser für frühe Bebauungsstudien im Wohnungsbau. Baukörper lassen sich setzen oder zu einer Ziel-<Begriff id="gfz">GFZ</Begriff> generieren; <Begriff id="grz">GRZ</Begriff>, GFZ, <Begriff id="bgf">BGF</Begriff>, Wohnungen und Stellplätze ändern sich mit jedem Baukörper. <Begriff id="abstandsflaeche">Abstandsflächen</Begriff> prüft PLOTRA nach dem Landesrecht des Standorts. PLOTRA teilt Baukörper in Wohnungen, wie im Beispiel oben.
+Plotra ist ein Werkzeug im Browser für frühe Bebauungsstudien im Wohnungsbau. Baukörper lassen sich setzen oder zu einer Ziel-<Begriff id="gfz">GFZ</Begriff> generieren; <Begriff id="grz">GRZ</Begriff>, GFZ, <Begriff id="bgf">BGF</Begriff>, Wohnungen und Stellplätze ändern sich mit jedem Baukörper. <Begriff id="abstandsflaeche">Abstandsflächen</Begriff> prüft Plotra nach dem Landesrecht des Standorts. Plotra teilt Baukörper in Wohnungen, wie im Beispiel oben.
 
-PLOTRA fasst keine Satzungen zusammen und gleicht Festsetzungen nicht automatisch ab; Bebauungspläne gibt es nur als Kartenebene, wo Länder oder Städte sie bereitstellen (etwa Berlin, Hamburg, Bayern, München, Köln oder Leipzig).
+Plotra fasst keine Satzungen zusammen und gleicht Festsetzungen nicht automatisch ab; Bebauungspläne gibt es nur als Kartenebene, wo Länder oder Städte sie bereitstellen (etwa Berlin, Hamburg, Bayern, München, Köln oder Leipzig).
 
 ## Weiterlesen
 

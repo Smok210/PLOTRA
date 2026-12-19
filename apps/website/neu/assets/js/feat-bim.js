@@ -1,4 +1,4 @@
-/* PLOTRA Funktionskarte BIM: Explosionsisometrie von Haus 2 mit anklickbaren Bauteilen.
+/* Plotra Funktionskarte BIM: Explosionsisometrie von Haus 2 mit anklickbaren Bauteilen.
    Geometrie aus assets/scene/bim.json (1. OG aus dem Grundriss der App, Einheit cm), gezeichnet auf Canvas 2D. */
 (function () {
   'use strict';
