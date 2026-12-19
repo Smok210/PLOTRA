@@ -204,13 +204,27 @@ export function placeFurniture(part: FpModel, f: FpModelFurniture, back: FpModel
   // auf dem Weg der Mitte suchen (Rückseite je Schritt aus der Mitte und der gezogenen Drehung)
   const rad = (rotation * Math.PI) / 180, dx = -Math.sin(rad) * (f.d / 2), dy = Math.cos(rad) * (f.d / 2);
   const cT: FpModelPt = [back[0] + dx, back[1] + dy];
-  let lo = 0, hi = 1, best: FurniturePlacement | null = null;
-  for (let i = 0; i < 12; i++) {
+  // Gültig ist der Weg wegen des Fangs an Wandflächen nicht durchgehend: eine Halbierung landete oft kurz hinter dem Start, und das
+  // Möbel sprang beim Weiterziehen zurück (Prüfdurchlauf editSweep 19.12.2026). Daher abtasten, die weiteste gültige Lage nehmen,
+  // dahinter fein nachschärfen; nie eine Lage, die weiter vom Ziel liegt als die bisherige.
+  const at = (k: number): FurniturePlacement => placeAt(part, f, [c0[0] + (cT[0] - c0[0]) * k - dx, c0[1] + (cT[1] - c0[1]) * k - dy], rotation, opts.turn ?? false, face);
+  const stay: FurniturePlacement = { t: f.t, offset: f.offset, rotation: f.rotation, refWallId: f.refWallId, snapped: false };
+  const N = 16;
+  let best: FurniturePlacement | null = null, kBest = 0;
+  for (let i = N - 1; i >= 1; i--) {
+    const q = at(i / N);
+    if (ok(q)) { best = q; kBest = i / N; break; }
+  }
+  let lo = kBest, hi = Math.min(1, kBest + 1 / N);
+  for (let i = 0; i < 6; i++) {
     const k = (lo + hi) / 2;
-    const q = placeAt(part, f, [c0[0] + (cT[0] - c0[0]) * k - dx, c0[1] + (cT[1] - c0[1]) * k - dy], rotation, opts.turn ?? false, face);
+    const q = at(k);
     if (ok(q)) { lo = k; best = q; } else hi = k;
   }
-  return best ?? { t: f.t, offset: f.offset, rotation: f.rotation, refWallId: f.refWallId, snapped: false };
+  if (!best) return stay;
+  const cb = furnitureCenter(part, { ...f, ...best });
+  if (!cb || Math.hypot(cb[0] - cT[0], cb[1] - cT[1]) > Math.hypot(c0[0] - cT[0], c0[1] - cT[1]) + 1e-6) return stay;
+  return best;
 }
 
 /** Mitte eines Möbels im Modellrahmen */
