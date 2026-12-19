@@ -157,6 +157,8 @@ export function stripAbsorbPlan(variant: FpVariant, prior: readonly PlanOp[], wa
   // Raumwände dieser Seite löschen (die erste nimmt verbliebene Reste mit; was schon fort ist, entfällt)
   const tryOps = (more: readonly PlanOp[]) => applyPlanOps(variant, [...prior, ...ops, ...more]);
   for (const w of side) {
+    // schon mit einer früheren fort: nichts zu tun (applyPlanOps zählt das Löschen einer fort genommenen Wand nicht als übersprungen)
+    if (!tryOps([]).parts?.some((p) => p.walls.some((x) => x.id === w.id))) continue;
     const op: PlanOp = { op: 'wall.remove', id: w.id, clean: true };
     if (tryOps([op]).skipped === res0.skipped) ops.push(op);
   }

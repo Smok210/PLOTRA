@@ -5859,5 +5859,6 @@ const dict: Record<string, string> = {
   "Hotel": "Hotell",
   "Student housing": "Studentboende",
   "Office": "Kontor",
+  "No room to rotate the furniture here.": "Här finns ingen plats att vrida möbeln.",
 };
 export default dict;
