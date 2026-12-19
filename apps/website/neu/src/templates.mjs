@@ -1,7 +1,7 @@
 const V = Date.now().toString(36);
 import { APP_URL, WL } from './content.mjs';
 import { bau } from './bauten.mjs';
-import { esc, em, mark, logo, arrow, plus, check, spin, grain, isoScene, topPlan, floorPlan, VARIANTS } from './parts.mjs';
+import { esc, em, mark, wort, logo, arrow, plus, check, spin, grain, isoScene, topPlan, floorPlan, VARIANTS } from './parts.mjs';
 
 const pad2 = (n) => String(n).padStart(2, '0');
 // Zahlen stehen deutsch im Quelltext; für die englische Seite Punkt und Komma tauschen
@@ -120,7 +120,7 @@ export function footer(c, r, { home = false } = {}) {
       <div class="seg" role="group" aria-label="${c.lang === 'de' ? 'Darstellung' : 'Appearance'}">${(c.lang === 'de' ? [['light', 'Hell'], ['dark', 'Dunkel'], ['auto', 'Auto']] : [['light', 'Light'], ['dark', 'Dark'], ['auto', 'Auto']]).map(([k, l]) => `<button type="button" data-theme-set="${k}" aria-pressed="false">${l}</button>`).join('')}</div>
     </div>
   </div>
-  <div class="foot__word" aria-hidden="true"><span>PLOTRA</span></div>
+  <div class="foot__word" aria-hidden="true"><span>${wort()}</span></div>
 </footer>
 </div>`;
 }
@@ -149,7 +149,7 @@ function chatBox(c, id) {
 function loader(c) {
   return `<div class="loader" aria-hidden="true">
   <div class="loader__bg"></div>${grain('load')}
-  <div class="loader__mid">${mark('loader__mark')}<div class="loader__word"><span>PLOTRA</span></div></div>
+  <div class="loader__mid">${mark('loader__mark')}<div class="loader__word"><span>${wort()}</span></div></div>
   <div class="loader__foot"><span class="loader__step" data-steps='${esc(JSON.stringify(c.loader))}'>${esc(c.loader[0])}</span><span class="loader__num">0</span></div>
 </div>`;
 }

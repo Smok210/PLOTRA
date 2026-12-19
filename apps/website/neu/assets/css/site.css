@@ -135,7 +135,8 @@ html:not(.js) .loader, body:not(.is-loading) .loader.is-done { display: none; }
 .js .loader__mark .mark__s { opacity: 0; }
 .js .loader__word span { transform: translateY(110%); }
 @media (prefers-reduced-motion: reduce) { .loader { display: none; } }
-.loader__word { overflow: hidden; font: 500 clamp(20px, 2.4vw, 30px)/1 var(--font-display); letter-spacing: .03em; }
+.loader__word { overflow: hidden; line-height: 0; }
+.loader__word .wort { display: block; height: clamp(16px, 1.9vw, 24px); width: auto; }
 .loader__word span { display: block; }
 .loader__foot { position: absolute; left: var(--pad); right: var(--pad); bottom: var(--pad); display: flex; justify-content: space-between; align-items: baseline; font-size: var(--fs-meta); }
 .loader__num { font: 500 clamp(40px, 6vw, 92px)/.9 var(--font-display); letter-spacing: -0.02em; }
@@ -148,7 +149,9 @@ html:not(.js) .loader, body:not(.is-loading) .loader.is-done { display: none; }
 .logo { display: inline-flex; align-items: center; gap: 12px; height: 48px; color: inherit; }
 .logo .mark { width: 44px; height: 44px; transition: transform .8s var(--ease-out); }
 .logo:hover .mark { transform: rotate(90deg); }
-.logo__word { font: 500 26px/1 var(--font-display); letter-spacing: .03em; }
+/* Wortmarke „Plotra.“ als Kontur (19.12.2026): Versalhöhe ≈ Zeichen / 1,9 */
+.logo__word { display: block; line-height: 0; }
+.logo__word .wort { display: block; height: 23px; width: auto; }
 .hdr__cta { box-shadow: 0 8px 24px -12px rgba(19,25,25,.35); }
 
 .nav { position: absolute; left: 50%; top: 16px; transform: translateX(-50%); color: var(--ink); }
@@ -661,6 +664,8 @@ html:not(.js) .foot { position: relative; height: auto; } html:not(.js) .foot-re
 .foot__meta a { margin-left: auto; color: var(--night-ink-100); }
 .foot__word { position: relative; display: flex; align-items: center; justify-content: center; gap: .14em; font: 500 18vw/.8 var(--font-display); letter-spacing: .03em; color: var(--sage-100); white-space: nowrap; margin-bottom: -.06em; will-change: transform; }
 .foot__mark { width: .86em; height: .86em; flex: none; }
+.foot__word span { display: inline-block; line-height: 0; }
+.foot__word .wort { display: block; height: .69em; width: auto; }
 
 /* ---------- Unterseiten ---------- */
 .shero { position: relative; padding: clamp(120px, 16vh, 180px) 0 0; overflow: hidden; }
@@ -725,7 +730,7 @@ html:not(.js) .foot { position: relative; height: auto; } html:not(.js) .foot-re
   .block { grid-template-columns: 1fr 1.6fr; } .block__p { grid-column: 2; } .block__tag { grid-row: span 2; }
 }
 @media (max-width: 860px) {
-  .logo .mark { width: 34px; height: 34px; } .logo__word { font-size: 20px; } .logo { gap: 9px; height: 44px; }
+  .logo .mark { width: 34px; height: 34px; } .logo__word .wort { height: 18px; } .logo { gap: 9px; height: 44px; }
   .hdr { padding: 12px var(--pad); }
   .hdr__cta { height: 44px; padding: 0 16px; font-size: var(--fs-ui); }
   .nav { position: fixed; top: auto; bottom: 16px; }
