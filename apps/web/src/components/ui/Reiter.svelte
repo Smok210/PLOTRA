@@ -35,41 +35,31 @@
 </Tabs.Root>
 
 <style>
-  /* Reiter wie Segmente (19.12.2026): Spur in Salbei 50, gewählt angehoben, keine Unterstreichung */
+  /* Reiter schalten die ganze Seitenleiste um und stehen damit über den Auswahlfeldern darin (Nutzer 19.12.2026):
+     Textreiter in Überschriftgröße ohne Spur und ohne Linie; gewählt Tinte 500, sonst grau. Segmente (gefüllte Spur,
+     angehobene Wahl) bleiben der Auswahl innerhalb eines Reiters vorbehalten. */
   :global(.reiter) {
     display: flex;
-    gap: 2px;
-    padding: 3px;
-    border-radius: calc(var(--p-radius-bedien) + 2px);
-    background: var(--p-reiter-spur);
+    gap: 18px;
   }
   :global(.reiter--breit .reiter-punkt) {
     flex: 1;
   }
-  /* Reiter teilen sich die Breite: bei zwei Punkten wirkte die Spur sonst halb leer (Nutzer 19.12.2026) */
   :global(.reiter-punkt) {
-    flex: 1 0 auto;
     position: relative;
     display: inline-flex;
     align-items: center;
-    justify-content: center;
     gap: 6px;
-    height: calc(var(--h-bedien) - 6px);
-    padding: 0 12px;
-    border-radius: var(--p-radius-bedien);
-    font: var(--p-gewicht-normal) var(--p-schrift-13) / 1 var(--font-family-sans);
-    color: var(--p-farbe-text-2);
+    height: var(--h-bedien);
+    padding: 0;
+    font: var(--p-gewicht-normal) var(--p-schrift-15) / 1 var(--font-family-sans);
+    color: var(--p-farbe-text-3);
     white-space: nowrap;
-    transition:
-      color var(--p-dauer-bedien) var(--p-kurve-aus),
-      background-color var(--p-dauer-bedien) var(--p-kurve-aus),
-      box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
+    transition: color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   :global(.reiter-punkt[data-state='active']) {
     color: var(--p-farbe-text);
     font-weight: var(--p-gewicht-betont);
-    background: var(--p-reiter-an);
-    box-shadow: var(--p-segment-schatten-an);
   }
   @media (hover: hover) and (pointer: fine) {
     :global(.reiter-punkt:hover) {
@@ -78,7 +68,8 @@
   }
   :global(.reiter-punkt:focus-visible) {
     outline: 2px solid var(--p-farbe-fokus);
-    outline-offset: 1px;
+    outline-offset: 2px;
+    border-radius: var(--p-radius-bedien);
   }
   :global(.reiter-punkt[data-disabled]) {
     opacity: 0.4;

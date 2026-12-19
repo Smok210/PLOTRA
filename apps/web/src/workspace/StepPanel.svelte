@@ -260,10 +260,11 @@
     font-size: var(--p-text-ui);
     line-height: var(--p-zeile-ui);
   }
-  /* Schwebt mit Glasrand über der Szene (Brand Guidelines 19.12.2026): 10 px Luft, Flächenradius, 6-px-Rand halb
-     durchsichtig. freeArea misst das Panel, --ws-left wächst von selbst mit. Telefon bleibt angedockt. */
+  /* Schwebt mit Glasrand nur frei über der Szene (Brand Guidelines 19.12.2026). Liegt ein Blatt daneben (Standort,
+     Grundriss, Fassade), bleibt es angedockt: Glas an Glas bzw. Glas an Blatt störte (Nutzer 19.12.2026). freeArea misst
+     das Panel, --ws-left wächst von selbst mit. Telefon bleibt angedockt. */
   @media (min-width: 641px) {
-    .step-panel {
+    :global(.viewport:not(.blatt-offen)) > .step-panel {
       top: 10px;
       left: 10px;
       bottom: 10px;

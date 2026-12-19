@@ -98,9 +98,9 @@
     font-size: var(--p-text-ui);
     line-height: var(--p-zeile-ui);
   }
-  /* Glasrand wie das linke Panel (19.12.2026) */
+  /* Glasrand wie das linke Panel, nur frei über der Szene (19.12.2026) */
   @media (min-width: 641px) {
-    .inspector {
+    :global(.viewport:not(.blatt-offen)) > .inspector {
       top: 10px;
       right: 10px;
       bottom: 10px;
