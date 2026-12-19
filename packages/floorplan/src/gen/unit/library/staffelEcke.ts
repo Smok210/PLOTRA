@@ -1,5 +1,5 @@
 import type { SizeSpec, UnitPattern } from '@/model';
-import { C2_WK_NOA, C3_WK_NOA, C4_WK_STAFFEL, C4_WK_STAFFEL_AZ } from './contracts';
+import { C2_WK_NOA, C3_WK_NOA, C4_WK_STAFFEL, C4_WK_STAFFEL_AZ, C4_WK_STAFFEL_AZ_AK } from './contracts';
 import { S, room, split, voidRule } from './dsl';
 
 /**
@@ -27,6 +27,9 @@ const L_REQ = "ctx.kind == 'L' && ctx.voids == 1";
  * als Durchgangszimmer). Größer als jeder Kostenunterschied zweier gültiger Lösungen derselben Ecke (Priors sonst ≤ 0,2).
  */
 export const STUMMEL_PRIOR = 2.5;
+
+/** Aufschlag „WC an der Hoffassade“ gegenüber Ankleide dort und WC am Eingang (Nutzer 19.12.2026: „WC weiter an den Eingang schieben, um an der jetzigen Stelle eine Ankleide für das Schlafzimmer zu errichten“). */
+export const WC_HOF_PRIOR = 2.0;
 
 /** Aufschlag „Flur bis zur Hoffassade“ gegenüber dem langen Zimmer am Flurende (Nutzer 17.12.2026: „Flur kürzen, indem das Zimmer länger wird“). */
 export const FLUR_LANG_PRIOR = 1.0;
@@ -364,7 +367,7 @@ export const ST_4ZI_L_AZ_HOF: UnitPattern = {
     room('Z1', 'ZIMMER', 'z1', 'Zimmer am Hof'),
   ],
   contract: C4_WK_STAFFEL_AZ,
-  prior: 0.2,
+  prior: WC_HOF_PRIOR + 0.2,
   refs: ['C-S9', 'C-H1', 'C-H8'],
   source_de: 'Nutzer 17.12.2026 (Staffelecke Neustadt: Streifenzimmer über die Wohnküche, Bad nach Schachtlage darunter)',
 };
@@ -400,12 +403,54 @@ export const ST_4ZI_L_AZ_HOF_FL: UnitPattern = {
     room('Z1', 'ZIMMER', 'z1', 'Zimmer am Hof'),
   ],
   contract: C4_WK_STAFFEL_AZ,
-  prior: FLUR_LANG_PRIOR + 0.2,
+  prior: FLUR_LANG_PRIOR + WC_HOF_PRIOR + 0.2,
   refs: ['C-S9', 'C-H1', 'C-H8'],
   source_de: 'Nutzer 17.12.2026 (Staffelecke Neustadt: Streifenzimmer über die Wohnküche, Bad nach Schachtlage darunter)',
 };
 
+/**
+ * wie ST-4Zi-L-AZ-HOF (Bad in der Hofzeile über dem Schacht darunter), das WC rückt an den Eingang, an seiner Stelle an der Hoffassade
+ * die Ankleide mit Tür vom Schlafen (Nutzer 19.12.2026, Staffel Neustadt Abschnitt 1: „WC weiter an den Eingang schieben, um an der
+ * jetzigen Stelle eine Ankleide für das Schlafzimmer zu errichten“).
+ */
+export const ST_4ZI_L_AZ_HOF_AK: UnitPattern = {
+  id: 'ST-4Zi-L-AZ-HOF-AK',
+  label_de: '4 Zi im Staffel-L: Zimmer im Streifen von der Wohnküche, Wohnküche an der Straße durchgehend, kurze Diele mit WC am Eingang, Ankleide vom Schlafen an der Hoffassade, Bad zwischen Schlafen und Zimmer am Hof',
+  family: 'STAFFEL_ECKE',
+  unitTypes: ['4Zi'],
+  typologies: TYPO,
+  slotKinds: ['L'],
+  modes: MODES,
+  requires: L_REQ,
+  axiom: 'U',
+  rules: [
+    split('U', 'along', 'fixed', [['NCOL', NCOL], ['MAIN', S.rest(7.0)]], 'Spalte über der Kerbe | Wohnung neben dem Kern', ['C-H1']),
+    split('NCOL', 'across', 'fixed', [['Z2', STRIP], ['VN', S.rest(0.5)]], 'Zimmer im Streifen vor dem Kern', ['C-H1']),
+    split('MAIN', 'along', 'fixed', [['DCOL', { min: 1.55, pref: 1.8, max: 2.1 }], ['TR', S.rest(6.0)]], 'Spalte am Kern | Wohnküche, Flur und Hofzimmer', ['C-H1']),
+    split('DCOL', 'across', 'fixed', [['WKF', S.rest(2.5)], ['D', { min: 2.0, pref: 2.4, max: 3.2 }], ['WC', { min: 1.4, pref: 1.6, max: 2.0 }], ['AK', { min: 1.4, pref: 1.8, max: 2.4 }]], 'Wohnküche vor der Diele | kurze Diele am Eingang | WC an der Diele | Ankleide an der Hoffassade', ['C-H1']),
+    split('TR', 'across', 'fixed', [['WK', { min: 3.4, pref: 3.9, max: 4.6 }], ['R2', S.rest(4.0)]], 'Wohnküche an der Straße | Flur und Hofzimmer', ['C-S9']),
+    split('R2', 'along', 'fixed', [['NIGHT', S.rest(4.6)], ['Z1', { min: 2.7, pref: 2.8, max: 3.0 }]], 'Flur mit Schlafen und Bad | Zimmer am Flurende über die ganze Tiefe', []),
+    split('NIGHT', 'across', 'fixed', [['FL', { min: 1.1, pref: 1.2, max: 1.4 }], ['BACK', S.rest(3.0)]], 'Flur, offen zur Diele | Räume am Hof', ['C-S9']),
+    split('BACK', 'along', 'fixed', [['SL', { min: 3.0, pref: 3.6, max: 4.8 }], ['BA', S.rest(1.6)]], 'Schlafen neben der Ankleide | Bad am Flur über dem Bad darunter', ['C-H8']),
+    voidRule('VN'),
+    room('Z2', 'ZIMMER', 'z2', 'Zimmer im Streifen, von der Wohnküche'),
+    room('WKF', 'WOHNKUECHE', 'k+e+w', 'Wohnküche vor der Diele an der Straße', ['C-S9']),
+    room('WK', 'WOHNKUECHE', 'k+e+w', 'Wohnküche an der Straße', ['C-S9']),
+    room('D', 'DIELE', 'd', 'kurze Diele vom Eingang zum Flur', ['C-H1']),
+    room('FL', 'FLUR', 'fl', 'Flur, offen zur Diele'),
+    room('WC', 'WC', 'wc', 'WC an der Diele nahe dem Eingang'),
+    room('AK', 'ABSTELL', 'ak', 'Ankleide, Tür vom Schlafen (RFC 021)'),
+    room('BA', 'BAD', 'b', 'Bad am Flur (C-H8)', ['C-H8']),
+    room('SL', 'SCHLAFEN', 's', 'Schlafen am Hof'),
+    room('Z1', 'ZIMMER', 'z1', 'Zimmer am Hof'),
+  ],
+  contract: C4_WK_STAFFEL_AZ_AK,
+  prior: 0.1,
+  refs: ['C-S9', 'C-H1', 'C-H8'],
+  source_de: 'Nutzer 19.12.2026 (Staffelecke Neustadt: WC an den Eingang, Ankleide am Schlafen)',
+};
+
 /** Staffelecke mit Streifenzimmer an der Wohnküche: binden an die Vorlagenvariante 'arbeitszimmer' (WOHNFLUR_LIBRARY). */
-export const STAFFEL_ECKE_WOHNFLUR_PATTERNS: readonly UnitPattern[] = [ST_4ZI_L_AZ, ST_4ZI_L_AZ_HOF, ST_4ZI_L_AZ_FL, ST_4ZI_L_AZ_HOF_FL];
+export const STAFFEL_ECKE_WOHNFLUR_PATTERNS: readonly UnitPattern[] = [ST_4ZI_L_AZ, ST_4ZI_L_AZ_HOF, ST_4ZI_L_AZ_HOF_AK, ST_4ZI_L_AZ_FL, ST_4ZI_L_AZ_HOF_FL];
 
 export const STAFFEL_ECKE_PATTERNS: readonly UnitPattern[] = [ST_2ZI_RIEGEL_A, ST_2ZI_L_A, ST_3ZI_L_DZ, ST_4ZI_L_DZ, ST_4ZI_L_DZ_HOF, ST_4ZI_L_DB];

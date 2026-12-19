@@ -212,6 +212,9 @@ export function certify(g: GraphInstance, tpl: UnitTemplate, P: ProfileView, opt
     const ag = tpl.accessGraph;
     for (const n of ids) {
       if (n === root) continue;
+      // RFC 021: die Ankleide gehört zum Schlafzimmer (eine Tür nur von dort) – geprüft wird dessen Tiefe, nicht ihre eigene
+      // (Nutzer 19.12.2026, 4 Zi im Staffel-L: Diele → Flur → Schlafen → Ankleide lag mit Tiefe 4 über der Grenze 3)
+      if (isAnkleide(n)) continue;
       const t = type.get(n) as UnitNodeType;
       const d = depth.get(n);
       if (d === undefined) {

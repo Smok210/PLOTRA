@@ -19,6 +19,7 @@ import type {
 } from '@/model';
 import { fmtM, fmtNum, fnv1a32, makeId, rejection, roundScore, trace, workCounter, type WorkCounter } from '@/core';
 import type { Mm } from '@/model';
+import { ANKLEIDE_TAG } from '@/model';
 import { areaMm2, bboxOf, innerJogs, intersection, sharedSegment, sharedLength } from '@/geom';
 import { furnitureCost, HARD_IN_BF, runProbesP, type ProbeRoom } from '../probes';
 import { buildConstraintsT, slack, type FastCon } from './constraints';
@@ -436,7 +437,8 @@ export function evaluate(topo: Topo, vals: readonly number[], f: FCtx, params: U
         }
       }
       // Abstellraum and Diele off the facade, no narrow long strips (STORE_FACADE_COST_PER_M)
-      if (r.type === 'ABSTELL' || r.type === 'DIELE' || r.type === 'FLUR') {
+      // (die Ankleide, RFC 021, darf ans Fenster – Nutzer 19.12.2026: Ankleide an der Hoffassade neben dem Schlafen)
+      if ((r.type === 'ABSTELL' && r.tag !== ANKLEIDE_TAG) || r.type === 'DIELE' || r.type === 'FLUR') {
         const perM = r.type === 'ABSTELL' ? STORE_FACADE_COST_PER_M : CIRC_FACADE_COST_PER_M;
         // the gallery of a Laubengang is the entrance side, no lost frontage
         const fac = r.rects.reduce((a, q) => a + facadeContact(q, f, true), 0);

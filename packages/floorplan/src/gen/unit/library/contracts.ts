@@ -337,3 +337,16 @@ export const C4_WK_STAFFEL_AZ: UnitPattern['contract'] = {
     door('k+e+w', 'f'), shaft('b'), shaft('wc'), shaft('k+e+w'),
   ],
 };
+
+/** wie C4_WK_STAFFEL_AZ, dazu die Ankleide 'ak' mit Tür vom Schlafen (Nutzer 19.12.2026: WC an den Eingang, an seiner Stelle die Ankleide). */
+export const C4_WK_STAFFEL_AZ_AK: UnitPattern['contract'] = {
+  template: '4Zi',
+  tags: [
+    t('d', 'DIELE'), t('fl', 'FLUR'), t('k+e+w', 'WOHNKUECHE'), t('s', 'SCHLAFEN'), t('z1', 'ZIMMER'), t('z2', 'ZIMMER'),
+    t('b', 'BAD'), t('wc', 'WC'), t('ak', 'ABSTELL'), t('f', 'FREISITZ'),
+  ] as Tags,
+  intents: [
+    entrance('d'), door('d', 'k+e+w'), open('d', 'fl'), door('d', 'wc'), door('k+e+w', 'z2'), door('fl', 's'), door('fl', 'z1'), door('fl', 'b'),
+    door('s', 'ak'), door('k+e+w', 'f'), shaft('b'), shaft('wc'), shaft('k+e+w'),
+  ],
+};
