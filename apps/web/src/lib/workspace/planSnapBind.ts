@@ -4,11 +4,11 @@
 // Bestehende Regeln bleiben: Wandklemmung und Raumgrenze der Möbel (placeFurniture), Mindestweite 0,6 m (wallMoveRange),
 // Pfeiler und Raumabschnitt bei Türen/Fenstern (clampDoorT/clampWindowT), Öffnungen beim Wandeinfügen (snapWallInsert).
 
-import { fpWallPoint, type FpModel, type FpModelFurniture, type FpModelPt, type FpUnit, type PtM } from './floorPlanDto';
-import { furnitureBack, placeFurniture, type FurniturePlacement } from './planEdit';
+import { fpWallPoint, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpUnit, type PtM } from './floorPlanDto';
+import { clampDoorT, furnitureBack, placeFurniture, type FurniturePlacement } from './planEdit';
 import { roomDepths, toLocal, wallMoveRange, type WallChain } from './planWall';
 import { NEW_WALL_M, roomWithPolygon, snapWallInsert } from './planRoomEdit';
-import { openingPiers, wallStretch } from './planOpening';
+import { openingPiers, wallJoints, wallStretch } from './planOpening';
 import { gridStepFor, roundDeg, snapPoint, type SnapKind, type SnapPt, type SnapResult, type SnapSegment } from './planSnap';
 
 /** Kandidatengeometrie eines Teilstücks (Modellrahmen) */
@@ -240,6 +240,29 @@ export function snapOpeningDrag(ctx: OpeningDragCtx, tRaw: number, o: SnapOpts):
     trackDirs: ctx.geom.trackDirs
   });
   return { t: tRaw + (snap.point[0] - H[0]) * e[0] + (snap.point[1] - H[1]) * e[1], snap };
+}
+
+/**
+ * Mitte einer Tür beim Ziehen, mit Pfeiltasten oder Maßeingabe: wie clampDoorT, aber nie über eine anstoßende Wand hinweg (Nutzer
+ * 19.12.2026, Prüfdurchlauf editSweep: Wohnungstüren am Kern rutschten über die Wohnungstrennwand in die Nachbarwohnung, Innentüren in
+ * die Querwand). Die Tür bleibt im Wandabschnitt, in dem sie sitzt; auf eine andere Wand wechselt sie über door.rehost.
+ */
+export function clampDoorDrag(part: FpModel, d: FpModelDoor, t: number): number {
+  const w = part.walls.find((x) => x.id === d.wallId);
+  if (!w) return d.t;
+  const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+  const h = d.width / 2;
+  // Anschlüsse an den Wandenden regelt clampDoorT (Pfeiler ab Achsende), hier nur die dazwischen
+  let lo = 0, hi = len;
+  for (const j of wallJoints(part, d.wallId)) {
+    if (j.lo <= 0.01 || j.hi >= len - 0.01) continue;
+    if (j.at <= d.t) lo = Math.max(lo, j.hi);
+    else hi = Math.min(hi, j.lo);
+  }
+  if (hi - lo < d.width - 1e-6) return d.t;
+  const c = clampDoorT(part, d, Math.max(lo + h, Math.min(hi - h, t)));
+  // clampDoorT weicht einer anderen Öffnung womöglich in einen anderen Abschnitt aus: dann bleibt die Tür
+  return c - h < lo - 1e-6 || c + h > hi + 1e-6 ? d.t : c;
 }
 
 // ---- Maßeingabe ----
