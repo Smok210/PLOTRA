@@ -347,6 +347,122 @@ export function rehostTarget(part: FpModel, d: FpModelDoor, q: FpModelPt, reach 
   return best ? { wallId: best.wallId, t: best.t } : null;
 }
 
+// ---------------------------------------------------------------------------------------------------------------------------
+// Tür frei auf eine Wand setzen (Nutzer 19.12.2026: „Türen sollten auch über Eck und über Wände hinaus verschoben werden können“):
+// über eine anstoßende Wand hinweg in den nächsten Abschnitt derselben Wand oder um die Ecke auf eine andere Wand. Die Räume
+// beiderseits kommen aus dem Wandgraphen (Wände sind an T-Stößen nicht geteilt, roomLeft/roomRight gelten für die ganze Wand).
+
+interface RoomFace { id: string; unitId: string | null; face: Face }
+const roomFaceCache = new WeakMap<readonly FpModelWall[], RoomFace[]>();
+/** Flächen der Modellräume; `cache` nur für unveränderliche Teilstücke (Oberfläche), nicht in applyPlanOps */
+function roomFacesOf(part: FpModel, cache: boolean): RoomFace[] {
+  const hit = cache ? roomFaceCache.get(part.walls) : undefined;
+  if (hit) return hit;
+  const { faces } = graphAndFaces(part.walls as never);
+  const out: RoomFace[] = [];
+  for (const r of part.rooms) {
+    const f = faceAt(faces, r.at as never);
+    if (f) out.push({ id: r.id, unitId: r.unitId ?? null, face: f });
+  }
+  if (cache) roomFaceCache.set(part.walls, out);
+  return out;
+}
+
+/** Wandarten, in denen eine Tür der Art sitzen darf */
+const doorWallKinds = (d: FpModelDoor): ReadonlySet<string> | null => (d.kind === 'innen' ? new Set(['innen']) : d.kind === 'wohnungseingang' ? ENTRANCE_KINDS : null);
+/** Wohnung der Tür (über ihre Räume) */
+const doorUnit = (part: FpModel, d: FpModelDoor): string | null => {
+  for (const r of d.rooms) { const u = r ? part.rooms.find((x) => x.id === r)?.unitId : null; if (u) return u; }
+  return null;
+};
+
+/**
+ * Darf die Tür mit Mitte `t` auf der Wand sitzen? Ganz in einem freien Abschnitt (Pfeiler zu den Wandenden und Öffnungen, keine
+ * anstoßende Wand im Türblatt) und zwischen den richtigen Räumen: Innentür zwischen zwei Räumen ihrer Wohnung, Wohnungstür zwischen
+ * einem Raum ihrer Wohnung und dem Treppenhaus. Ergebnis: Räume links und rechts der Wandachse, sonst null.
+ */
+export function doorHostAt(part: FpModel, d: FpModelDoor, wallId: string, t: number, cache = false): { rooms: [string | null, string | null] } | null {
+  const w = part.walls.find((x) => x.id === wallId);
+  const kinds = doorWallKinds(d);
+  if (!w || !kinds || !kinds.has(w.kind) || !(w.thickness > 0)) return null;
+  const ax = axisOf(w);
+  if (!(ax.len > 0)) return null;
+  const h = d.width / 2, P = OPENING_PIER_M;
+  if (t - h < P - 1e-6 || t + h > ax.len - P + 1e-6) return null;
+  // anstoßende Wände auch an den Wandenden (wie checkOpenings beim Umsetzen)
+  for (const j of wallJoints(part, wallId)) if (t + h > j.lo + 1e-4 && t - h < j.hi - 1e-4) return null;
+  for (const o of openingsOn(part, wallId, new Set([d.id]))) if (Math.abs(o.t - t) < (o.width + d.width) / 2 + P - 1e-6) return null;
+  const unit = doorUnit(part, d);
+  if (!unit) return null;
+  const faces = roomFacesOf(part, cache);
+  const off = w.thickness / 2 + 0.1;
+  const nx = -ax.ey, ny = ax.ex;
+  // Raum je Seite an Mitte und beiden Kanten: das Türblatt liegt ganz an einem Raum
+  const side = (s: 1 | -1): string | null | undefined => {
+    let id: string | null | undefined;
+    for (const tt of [t, t - h + 0.05, t + h - 0.05]) {
+      const q = [w.a[0] + ax.ex * tt + s * nx * off, w.a[1] + ax.ey * tt + s * ny * off] as never;
+      const hit = faces.find((f) => faceContains(f.face, q))?.id ?? null;
+      if (id === undefined) id = hit;
+      else if (id !== hit) return undefined;
+    }
+    return id;
+  };
+  const L = side(1), R = side(-1);
+  if (L === undefined || R === undefined) return null;
+  const unitOf = (id: string | null): string | null => (id ? faces.find((f) => f.id === id)?.unitId ?? null : null);
+  if (d.kind === 'innen') {
+    if (!L || !R || L === R || unitOf(L) !== unit || unitOf(R) !== unit) return null;
+  } else {
+    const mine = (id: string | null) => unitOf(id) === unit;
+    // Treppenhausseite: kein Raum einer Wohnung
+    if (!((mine(L) && !unitOf(R)) || (mine(R) && !unitOf(L)))) return null;
+  }
+  return { rooms: [L, R] };
+}
+
+/**
+ * Ziel beim Ziehen einer Tür über Ecken und Wände hinaus: die zulässige Lage (Wand, Mitte) nächst dem Zeiger `q` auf einer Wand
+ * im Abstand `reach`, auch auf der eigenen Wand hinter einer anstoßenden Wand; null ohne Ziel.
+ */
+export function doorDragTarget(part: FpModel, d: FpModelDoor, q: FpModelPt, reach = 0.6): { wallId: string; t: number; dist: number } | null {
+  const kinds = doorWallKinds(d);
+  if (!kinds) return null;
+  let best: { wallId: string; t: number; dist: number } | null = null;
+  const h = d.width / 2;
+  for (const w of part.walls) {
+    if (!kinds.has(w.kind) || !(w.thickness > 0)) continue;
+    const ax = axisOf(w);
+    if (!(ax.len > d.width)) continue;
+    const dx = q[0] - w.a[0], dy = q[1] - w.a[1];
+    const tq = dx * ax.ex + dy * ax.ey;
+    const off = Math.abs(-dx * ax.ey + dy * ax.ex);
+    if (tq < -reach || tq > ax.len + reach || off > w.thickness / 2 + reach) continue;
+    // freie Abschnitte der Wand (anstoßende Wände auch an den Enden, ohne Pfeiler, wie die Prüfung), Mitte so nah am Zeiger wie möglich
+    const len = ax.len, P = OPENING_PIER_M;
+    const cuts: [number, number][] = [
+      ...wallJoints(part, w.id).map((j): [number, number] => [j.lo, j.hi]),
+      ...openingsOn(part, w.id, new Set([d.id])).map((o): [number, number] => [o.t - o.width / 2 - P, o.t + o.width / 2 + P])
+    ].sort((a, b) => a[0] - b[0]);
+    let cur = P;
+    const segs: [number, number][] = [];
+    for (const [a, b] of cuts) { if (a > cur) segs.push([cur, Math.min(a, len - P)]); cur = Math.max(cur, b); }
+    if (cur < len - P) segs.push([cur, len - P]);
+    for (const [a, b] of segs) {
+      if (b - a < d.width - 1e-6) continue;
+      const t = r3(Math.max(a + h, Math.min(b - h, tq)));
+      const tt = t - h < a - 1e-6 ? Math.ceil((a + h) * 1000) / 1000 : t + h > b + 1e-6 ? Math.floor((b - h) * 1000) / 1000 : t;
+      const px = w.a[0] + ax.ex * tt, py = w.a[1] + ax.ey * tt;
+      const dist = Math.hypot(q[0] - px, q[1] - py);
+      if (dist > reach + w.thickness / 2 + h || (best && dist >= best.dist)) continue;
+      if (w.id === d.wallId && Math.abs(tt - d.t) < 0.0005) continue;
+      if (!doorHostAt(part, d, w.id, tt, true)) continue;
+      best = { wallId: w.id, t: tt, dist };
+    }
+  }
+  return best;
+}
+
 /** Pfeiler links (zum Anfang a) und rechts einer Öffnung: lichter Abstand zur nächsten Öffnung, anstoßenden Wand bzw. zum Wandende */
 export function openingPiers(part: FpModel, wallId: string, t: number, width: number, exclude: ReadonlySet<string>): { left: number; right: number; lo: number; hi: number } | null {
   const w = part.walls.find((x) => x.id === wallId);
@@ -709,8 +825,7 @@ export function applyOpeningOp(parts: FpModel[], units: readonly FpUnit[], op: O
       const { part, d } = hit;
       if (d.kind === 'wohnungseingang') {
         const e = entranceWalls(part, d).find((x) => x.w.id === op.wallId);
-        if (!e || op.t - d.width / 2 < e.span[0] - 1e-6 || op.t + d.width / 2 > e.span[1] + 1e-6) return false;
-        if (clampOpeningT(part, e.w.id, d.width, op.t, new Set([d.id])) === null) return false;
+        if (!e || op.t - d.width / 2 < e.span[0] - 1e-6 || op.t + d.width / 2 > e.span[1] + 1e-6 || clampOpeningT(part, e.w.id, d.width, op.t, new Set([d.id])) === null) return rehostFree(part, d, op.wallId, op.t, touchedWalls);
         touchedWalls.add(d.wallId);
         d.wallId = e.w.id;
         d.t = op.t;
@@ -720,7 +835,7 @@ export function applyOpeningOp(parts: FpModel[], units: readonly FpUnit[], op: O
         return true;
       }
       const w = rehostWalls(part, d).find((x) => x.id === op.wallId);
-      if (!w) return false;
+      if (!w) return rehostFree(part, d, op.wallId, op.t, touchedWalls);
       const shared = d.rooms.find((r) => r === w.roomLeft || r === w.roomRight)!;
       const other = w.roomLeft === shared ? w.roomRight! : w.roomLeft!;
       touchedWalls.add(d.wallId);
@@ -732,6 +847,33 @@ export function applyOpeningOp(parts: FpModel[], units: readonly FpUnit[], op: O
       return true;
     }
   }
+}
+
+/** door.rehost nach der allgemeinen Regel (doorHostAt): auch auf der eigenen Wand hinter einer anstoßenden Wand und um Ecken */
+function rehostFree(part: FpModel, d: FpModelDoor, wallId: string, t: number, touchedWalls: Set<string>): boolean {
+  const host = doorHostAt(part, d, wallId, t);
+  if (!host) return false;
+  const [L, R] = host.rooms;
+  const before = new Set(d.rooms.filter((r): r is string => !!r));
+  let into: string | null;
+  if (d.kind === 'wohnungseingang') {
+    // in die Wohnung
+    const unit = doorUnit(part, d);
+    into = [L, R].find((r) => !!r && part.rooms.find((x) => x.id === r)?.unitId === unit) ?? null;
+  } else if (d.swingInto && (d.swingInto === L || d.swingInto === R)) into = d.swingInto;
+  else {
+    // wie bisher: in den Raum, der nicht der gemeinsame (meist Diele/Flur) ist; sonst in den kleineren
+    const shared = [L, R].find((r) => !!r && before.has(r));
+    const area = (id: string | null) => (id ? part.rooms.find((x) => x.id === id)?.areaM2 ?? Infinity : Infinity);
+    into = shared ? (shared === L ? R : L) : area(L) <= area(R) ? L : R;
+  }
+  touchedWalls.add(d.wallId);
+  d.wallId = wallId;
+  d.t = t;
+  d.rooms = [L, R];
+  if (into) d.swingInto = into;
+  touchedWalls.add(wallId);
+  return true;
 }
 
 /**

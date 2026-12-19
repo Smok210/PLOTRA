@@ -63,7 +63,7 @@
   import { issueKey, planEditor, planEditKey } from '../lib/workspace/planEditor.svelte';
   import SheetViewControls from './SheetViewControls.svelte';
   import { planEditApiFor } from '../lib/workspace/planEditApi';
-  import { applyPlanOps, clampDoorT, dtoRoomOf, freeDoorT, furnitureBack, partOfDoor, partOfFurniture, partOfRoom, placeFurniture, rotateFurniture, toModel, type PlanIssue, type PlanOp } from '../lib/workspace/planEdit';
+  import { applyPlanOps, dtoRoomOf, freeDoorT, furnitureBack, partOfDoor, partOfFurniture, partOfRoom, placeFurniture, rotateFurniture, toModel, type PlanIssue, type PlanOp } from '../lib/workspace/planEdit';
   import { fpModelToBuilding, parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWall, type FpModelWindow, type FpUnit, type FpModelBalcony } from '../lib/workspace/floorPlanDto';
   import { applyBalconyOp, balconyPolygon, clampBalconyT, isRecess, LOGGIA_DEPTH_M, LOGGIA_MIN_RECESS_M, loggiaCorner, loggiaFloorArea, loggiaProject, loggiaResize, loggiaShift, snapLoggia, wallOutside, type BalconyOp } from '@plotra/planedit/planBalcony';
   import { LOGGIA_PULL_IN_M } from '../lib/workspace/facadeEditModel';
@@ -80,7 +80,7 @@
   import { autoFinish } from '../lib/workspace/planComplete';
   import { RESIZABLE, furnitureEnds, resizable, resizeAt, resizeTo } from '../lib/workspace/planFurnitureResize';
   import { foldKitchen, kitchenShapeOf, kitchenShapeOps, type KitchenShape } from '../lib/workspace/planKitchenFold';
-  import { DOOR_WIDTHS, HABITABLE, WINDOW_AXIS_M, WINDOW_MIN_HEIGHT_M, WINDOW_RATIO, clampOpeningT, clampWindowT, placeNewWindow, rehostTarget, roomDaylight, snapWindowT, snapWindowWidthOkta, stepWindowT, stepWindowWidthOkta, windowPartner, windowWidthChoices } from '../lib/workspace/planOpening';
+  import { DOOR_WIDTHS, HABITABLE, WINDOW_AXIS_M, WINDOW_MIN_HEIGHT_M, WINDOW_RATIO, clampOpeningT, clampWindowT, placeNewWindow, roomDaylight, snapWindowT, snapWindowWidthOkta, stepWindowT, stepWindowWidthOkta, windowPartner, windowWidthChoices } from '../lib/workspace/planOpening';
   import { liveDims } from '../lib/workspace/planLiveDims';
   import { LOCK_TEXT, wallLock, type LockReason } from '../lib/workspace/planLock';
   import PlanLiveDims from './PlanLiveDims.svelte';
@@ -99,9 +99,9 @@
   import { clearanceShapes } from '../lib/workspace/planClearanceView';
   import PlanSnapLayer from './PlanSnapLayer.svelte';
   import PlanRasterLayer from './PlanRasterLayer.svelte';
-  import { rasterSpecFor, rasterTicks } from '../lib/workspace/facadeRaster';
+  import { rasterSpecFor, rasterTicks, snapWindowDrag } from '../lib/workspace/facadeRaster';
   import type { FacadeDesign } from '../lib/scene/facadeDesign';
-  import { snapSpanRaster, snapToRaster, snapWindowRaster, stepWindowRaster, wallRaster } from '@plotra/planedit/planRaster';
+  import { snapSpanRaster, snapToRaster, stepWindowRaster, wallRaster } from '@plotra/planedit/planRaster';
   import PlanSnapBar from './PlanSnapBar.svelte';
   import PlanDimInput from './PlanDimInput.svelte';
   import { DIM_OPEN_KEY, dimKey } from '../lib/workspace/planDimKeys';
@@ -123,7 +123,7 @@
   import type { SnapKind, SnapResult } from '../lib/workspace/planSnap';
   import { loadSnapSettings, saveSnapSettings } from '../lib/workspace/planSnapSettings';
   import { evalExpr } from '../lib/workspace/planExpr';
-  import { furnitureDims, furnitureFromDims, modelScale, openingDims, openingTFromDim, snapFurnitureDrag, snapGeometry, snapOpeningDrag, snapWallDrag, snapWallInsertDrag, viewMapOf, wallAddDims, wallAddFromDims, wallDeltaFromDim, wallDims, type DimField, type SnapGeom, type SnapOpts, type ViewMap } from '../lib/workspace/planSnapBind';
+  import { clampDoorDrag, doorDragOp, furnitureDims, furnitureFromDims, modelScale, openingDims, openingTFromDim, snapFurnitureDrag, snapGeometry, snapOpeningDrag, snapWallDrag, snapWallInsertDrag, viewMapOf, wallAddDims, wallAddFromDims, wallDeltaFromDim, wallDims, type DimField, type SnapGeom, type SnapOpts, type ViewMap } from '../lib/workspace/planSnapBind';
   import type { FpVariant, PtM } from '../lib/workspace/floorPlanDto';
   import { garagesPending } from '../lib/engine/garageJobs.svelte';
 
@@ -1694,7 +1694,7 @@
     if (Math.abs(along) < step * 0.35) return true;
     const dt = Math.sign(along) * step;
     if (sel.kind === 'door') {
-      const t = clampDoorT(sel.part, sel.d, sel.d.t + dt);
+      const t = clampDoorDrag(sel.part, sel.d, sel.d.t + dt);
       if (Math.abs(t - sel.d.t) >= 0.0005) pushOp(sel.blockIndex, { op: 'door.move', id: sel.d.id, t });
     } else {
       // Fenster: zur nächsten Linie des untergeordneten Fassadenrasters der Seite (Umschalt: Feinraster 0,125 m)
@@ -2232,7 +2232,7 @@
         const f = fields[i]!;
         const raw = openingTFromDim(c.part, o.wallId, o.t, o.width, ex, view, f.key, f.key === 'offset' ? vals[i]! * sg : vals[i]!);
         if (raw === null) return null;
-        if (c.kind === 'door') { const t = clampDoorT(c.part, c.d, raw); return Math.abs(t - c.d.t) >= 0.0005 ? { op: 'door.move', id: c.d.id, t } : null; }
+        if (c.kind === 'door') { const t = clampDoorDrag(c.part, c.d, raw); return Math.abs(t - c.d.t) >= 0.0005 ? { op: 'door.move', id: c.d.id, t } : null; }
         const t = clampWindowT(c.part, c.f, raw);
         return t !== null && Math.abs(t - c.f.t) >= 0.0005 ? { op: 'window.move', id: c.f.id, t } : null;
       }
@@ -2392,12 +2392,6 @@
     const w = part.walls.find((x) => x.id === d.wallId)!;
     const l = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) || 1;
     return ((q[0] - w.a[0]) * (w.b[0] - w.a[0]) + (q[1] - w.a[1]) * (w.b[1] - w.a[1])) / l;
-  };
-  /** Abstand des Zeigers von der Wandfläche einer Tür (quer zur Achse, ab der halben Wandstärke) */
-  const offWall = (part: FpModel, d: Pick<FpModelDoor, 'wallId'>, q: FpModelPt): number => {
-    const w = part.walls.find((x) => x.id === d.wallId)!;
-    const l = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) || 1;
-    return Math.abs(((q[0] - w.a[0]) * -(w.b[1] - w.a[1]) + (q[1] - w.a[1]) * (w.b[0] - w.a[0])) / l) - w.thickness / 2;
   };
   function editDown(e: PointerEvent): boolean {
     if (!editing || !building || e.button !== 0) return false;
@@ -2911,15 +2905,13 @@
       } else {
         // Fassadenraster der Seite (Nutzer 13.12.2026): einblenden und die Mitte auf dem untergeordneten Raster einrasten
         const spec = rasterSpecFor(building.properties?.facadeDesign as FacadeDesign | undefined, building.transformation.rotation ?? 0, grab.part, grab.f.wallId);
-        t = snapWindowRaster(grab.part, grab.f, tRaw, spec);
+        t = snapWindowDrag(grab.part, grab.f, tRaw, spec);
         if (!rasterFb || rasterFb.wallId !== grab.f.wallId) rasterFb = { wallId: grab.f.wallId, ticks: rasterTicks(grab.part, grab.f.wallId, spec) };
       }
       grab.op = t === null || Math.abs(t - grab.f.t) < 0.0005 ? null : { op: 'window.move', id: grab.id, t };
     } else {
       // weit weg von der eigenen Wand: auf eine andere Wand eines der beiden Räume (Innentüren) bzw. Wohnungstür auf eine andere Wand zwischen Diele und Treppenhaus
-      const target = (grab.d.kind === 'innen' || grab.d.kind === 'wohnungseingang') && offWall(grab.part, grab.d, q) > 0.35 ? rehostTarget(grab.part, grab.d, q) : null;
-      if (target) grab.op = { op: 'door.rehost', id: grab.id, ...target };
-      else {
+      {
         const tRaw = grab.d.t + alongWall(grab.part, grab.d, q) - grab.s0;
         const dWall = grab.d.wallId;
         const dw = grab.part.walls.find((w) => w.id === dWall);
@@ -2928,12 +2920,13 @@
           const spec = rasterSpecFor(building.properties?.facadeDesign as FacadeDesign | undefined, building.transformation.rotation ?? 0, grab.part, dw.id);
           const wr = wallRaster(grab.part, dw.id, spec);
           const want = wr ? wr.origin + Math.round((tRaw - wr.origin) / wr.minor) * wr.minor : tRaw;
-          grab.op = { op: 'door.move', id: grab.id, t: clampDoorT(grab.part, grab.d, Math.round(want * 1000) / 1000) };
+          grab.op = { op: 'door.move', id: grab.id, t: clampDoorDrag(grab.part, grab.d, Math.round(want * 1000) / 1000) };
           if (!rasterFb || rasterFb.wallId !== dw.id) rasterFb = { wallId: dw.id, ticks: rasterTicks(grab.part, dw.id, spec) };
         } else {
-          const r = snapOpeningDrag({ part: grab.part, wallId: grab.d.wallId, width: grab.d.width, geom: grab.geom, t0: grab.d.t, exclude: new Set([grab.d.id]) }, tRaw, so);
+          // längs der Wand; weiter über eine anstoßende Wand hinweg oder um die Ecke: umsetzen (Nutzer 19.12.2026)
+          const r = doorDragOp(grab.part, grab.d, grab.geom, q, tRaw, so);
           snap = r.snap;
-          grab.op = { op: 'door.move', id: grab.id, t: clampDoorT(grab.part, grab.d, r.t) };
+          grab.op = r.op;
         }
       }
     }
