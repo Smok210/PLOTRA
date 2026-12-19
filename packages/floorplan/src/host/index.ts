@@ -553,13 +553,7 @@ function skewTryModel(v: unknown, skew: readonly SkewBend[], rules: SkewRules | 
     const storeKey = (w: string) => w.split(' (')[0]!.split(' ').slice(0, 2).join(' ');
     const storeKeys = new Set(wedgeStore.map((x) => storeKey(x.where)));
     const wedgeStrip = nowAll.filter((x) => x.rule === 'STREIFEN' && storeKeys.has(storeKey(x.where)) && Number.parseFloat(x.detail.split(' m²')[0]!.split(' ').pop() ?? '0') >= 2);
-    // Bad als Keil an der Fassade (Staffelgeschoss, Trennwand rechtwinklig zum Kern, Nutzer 19.12.2026): leicht trapezförmig, dazu ein
-    // kleiner Zipfel der Diele (bis 0,5 m²) dort, wo die Trennwand die Diele trifft
-    const wedgeBath = nowAll.filter((x) => x.rule === 'TRAPEZ' && x.code === 'BAD' && skew[0]?.coreExact === true);
-    const dieleZipfel = wedgeBath.length
-      ? nowAll.filter((x) => x.rule === 'STREIFEN' && /^(Diele|Flur) /.test(x.detail) && Number.parseFloat(/: ([\d.]+) m² schmaler/.exec(x.detail)?.[1] ?? '9') <= 0.5)
-      : [];
-    trapezDiele = [...nowAll.filter((x) => x.rule === 'TRAPEZ' && STAGE2_TRAPEZ.has(x.code)), ...wedgeStore, ...wedgeStrip, ...wedgeBath, ...dieleZipfel];
+    trapezDiele = [...nowAll.filter((x) => x.rule === 'TRAPEZ' && STAGE2_TRAPEZ.has(x.code)), ...wedgeStore, ...wedgeStrip];
     const now = nowAll.filter((x) => !trapezDiele.includes(x));
     const cnt = countByRule(now);
     for (const rr of SKEW_DTO_RULES) {

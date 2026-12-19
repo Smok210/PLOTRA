@@ -907,27 +907,9 @@ export function skewModelVariant(
           if (pr && pr.kind === 'room' && pr.type === 'ABSTELL' && pr.ui !== undefined && pr.ri !== undefined)
             keys.push(`${pr.ui}:${pr.ri}`);
         }
-        if (keys.length) {
-          const r = skewModelVariant(vIn, bends, { ...opts, soft: [...new Set(keys)] });
-          if ('after' in r) return { ...r, info: [...r.info, `Abstellraum nimmt den Keil auf (${keys.length})`] };
-        }
-        // Staffelgeschoss (Nutzer 19.12.2026: „alle Wohnungstrennwände rechtwinklig zum Treppenkern“): die Trennwand am Kern trifft die
-        // Fassade des anderen Schenkels schief, liegt dort ein Bad, nimmt es den Keil an der Fassade auf – mit allen Abstellräumen
-        // des Plans, damit die Kette keinen anderen Weg findet. Vom Ende der Kette (anderer Schenkel) her probiert.
-        if (!bends[0]?.coreExact) return null;
-        const all = polys.filter((pr) => pr.kind === 'room' && pr.type === 'ABSTELL' && pr.ui !== undefined && pr.ri !== undefined).map((pr) => `${pr.ui}:${pr.ri}`);
-        const baths: string[] = [];
-        for (let y = goal; prev.has(y); y = prev.get(y)![0]) {
-          const pi = prev.get(y)![2];
-          const pr = pi !== undefined ? polys[pi] : undefined;
-          if (pr && pr.kind === 'room' && pr.type === 'BAD' && pr.ui !== undefined && pr.ri !== undefined && pr.edges.some((e) => e && lines[e.line]!.facade))
-            baths.push(`${pr.ui}:${pr.ri}`);
-        }
-        for (const bk of baths) {
-          const r = skewModelVariant(vIn, bends, { ...opts, soft: [...new Set([...all, bk])] });
-          if ('after' in r) return { ...r, info: [...r.info, 'Bad an der Fassade nimmt den Keil der Trennwand am Kern auf'] };
-        }
-        return null;
+        if (!keys.length) return null;
+        const r = skewModelVariant(vIn, bends, { ...opts, soft: [...new Set(keys)] });
+        return 'after' in r ? { ...r, info: [...r.info, `Abstellraum nimmt den Keil auf (${keys.length})`] } : null;
       }
     }
     cfix[c] = l.fixed;
@@ -960,9 +942,17 @@ export function skewModelVariant(
         return len(sub(p, add(a, mul(d, t))));
       };
       const coreWalls = lines.filter((l) => !l.pseudo && l.rank === KIND_RANK.kern).map(segOf);
+      // … außer sie läuft bis an eine Fassade des anderen Schenkels und steht quer zu ihr (Staffel Neustadt Abschnitt 1, 19.12.2026: die
+      // Trennwand vom Kern zur Fassade lag in der Lage des Kerns, traf die Fassade um den Knickwinkel schief und band zwei Bäder über die
+      // Gehrung – das Bauteilmodell scheiterte, Stufe 3 knickte die Wand). Dann gilt „Innenwände rechtwinklig an die Außenwand“ wie im
+      // Regelgeschoss: die Wand liegt in der Lage der Fassade, den Keil nimmt der Raum am Kern auf.
+      const otherFacades = lines.filter((f) => f.facade && !f.pseudo && f.fixed && f.fixed !== coreLage);
+      const endsQuerOn = (l: Line, p: V2): boolean =>
+        otherFacades.some((f) => Math.abs(f.dir.x * l.dir.x + f.dir.y * l.dir.y) < 0.3 && distSeg(p, segOf(f)) < 0.3);
       for (const l of lines) {
         if (l.pseudo || l.facade || l.rank !== KIND_RANK.trenn) continue;
         const [a, b] = segOf(l);
+        if (endsQuerOn(l, a) || endsQuerOn(l, b)) continue;
         if (coreWalls.some((s) => distSeg(a, s) < 0.3 || distSeg(b, s) < 0.3)) cfix[compOf(l.id)] = coreLage;
       }
     }
