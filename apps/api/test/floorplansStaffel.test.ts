@@ -7,7 +7,7 @@ import { DEFAULT_UNIT_DISTRIBUTION, regenerateBuilding } from '@plotra/engine';
 import { STAFFEL_BLOCK, STAFFEL_MIX, STAFFEL_MIX_SMALL } from '@plotra/engine/staffel';
 import { closeContext, createApp, createContext } from '../src/app.js';
 import type { Ctx } from '../src/context.js';
-import { betterStage, byCoreMatch, onlySameCores, pinCoresToBelow, byShaftMatch, loadFloorplan, sameCoresAsBelow, planArea, staffelGap, staffelJobs, withoutBalconies } from '../src/lib/floorplans.js';
+import { betterStage, byCoreMatch, onlySameCores, pinCoresToBelow, byShaftMatch, loadFloorplan, sameCoresAsBelow, planArea, staffelGap, staffelJobs, withBelowFieldsSkew, withoutBalconies } from '../src/lib/floorplans.js';
 import { DEMO_EMAIL } from '../src/seed.js';
 
 const PASSWORD = 'demo-password-123';
@@ -371,5 +371,35 @@ describe('Staffelgeschoss an schiefer Ecke: Kern exakt auf die Lage darunter (Nu
   it('ein Treppenhaus weiter als 15 cm daneben bleibt unzulässig', () => {
     const v = variant(0.4);
     expect(pinCoresToBelow(v as never, ref)).toBe(v);
+  });
+});
+
+describe('Staffelgeschoss an schiefer Ecke: Teilung wie im Regelgeschoss (Neustadt Abschnitt 1, 19.12.2026)', () => {
+  type XY = { x: number; y: number };
+  const fx = JSON.parse(fs.readFileSync(new URL('./fixtures/staffelSchiefeEckeNeustadt.json', import.meta.url), 'utf8')) as { staffel: never; below: never; belowUnits: unknown[] };
+  const out = withBelowFieldsSkew(fx.staffel, fx.below, { units: fx.belowUnits } as never) as unknown as { teilung: { fields: { unitType: string; rects: XY[][]; below?: boolean }[]; alt?: unknown } };
+  const outline = (fx.staffel as { staffel: { outline: XY[] } }).staffel.outline;
+  const inside = (p: XY) => {
+    let c = false;
+    for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
+      const a = outline[i]!, b = outline[j]!;
+      if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) c = !c;
+    }
+    return c;
+  };
+  it('die vier Wohnungen darunter, an der Straße gekürzt; der 3,5 m flache Streifen geht an die 3-Zi-Wohnung (→ 4 Zi)', () => {
+    expect(out).not.toBe(fx.staffel);
+    expect(out.teilung.fields.map((f) => f.unitType)).toEqual(['3-bed', '1-bed', '1-bed']);
+    expect(out.teilung.fields.every((f) => f.below === true)).toBe(true);
+    expect(out.teilung.alt).toBeDefined();
+  });
+  it('jedes Feld liegt im Staffelumriss', () => {
+    for (const f of out.teilung.fields) for (const r of f.rects) {
+      const m = { x: r.reduce((s, p) => s + p.x, 0) / r.length, y: r.reduce((s, p) => s + p.y, 0) / r.length };
+      expect(inside(m)).toBe(true);
+    }
+  });
+  it('ohne Teilung darunter bleibt die Geometrie unverändert', () => {
+    expect(withBelowFieldsSkew(fx.staffel, undefined, undefined)).toBe(fx.staffel);
   });
 });

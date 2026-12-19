@@ -900,6 +900,11 @@ export interface AnchoredField {
    */
   patternIds?: string[];
   /**
+   * Staffelgeschoss (Neustadt Abschnitt 1, 19.12.2026): Feld aus der Teilung des Geschosses darunter, an der zurückspringenden Fassade
+   * gekürzt. Findet der Generator für den Typ keinen Grundriss, plant er es einen Typ kleiner (wie bei {@link patternIds})
+   */
+  below?: true;
+  /**
    * Feldgrenzen vom Nutzer gesetzt (Grundriss-Editor, Dok. 52 E5: verschobene Wohnungstrennwand): die Kanten rasten nicht auf
    * Kernlinien (Fangweite der Engine-Felder), nur auf das Raster und die Fassaden – sonst spränge die Grenze zurück
    */
@@ -1523,6 +1528,8 @@ export interface Slot {
   fallbackType?: UnitTypeKey;
   /** Muster der Wohnung darunter (AnchoredField.patternIds, Staffelgeschoss): zuerst nur mit ihnen planen */
   patternIds?: string[];
+  /** Feld aus der Teilung darunter (AnchoredField.below): ohne Grundriss ein Typ kleiner */
+  below?: true;
   kind: SlotKind;
   /** LOCAL rects whose union is the unit area (wall-axis); first = main rect, second = annex (behind core) */
   rects: Rect[];

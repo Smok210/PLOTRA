@@ -511,7 +511,8 @@ export function solveSkeleton(
               delete slE.entryAlt;
             } else slE.entry = e0;
           }
-          const down = TYPE_FALLBACK[c.unitType] ?? (hint?.length ? STAFFEL_TYPE_FALLBACK[c.unitType] : undefined);
+          const fromBelow = !!hint?.length || !!part.slots.find((x) => x.id === c.slotId)?.below;
+          const down = TYPE_FALLBACK[c.unitType] ?? (fromBelow ? STAFFEL_TYPE_FALLBACK[c.unitType] : undefined);
           if (!result.derivations.length && down && input.anchoredDivision) {
             const sl = part.slots.find((x) => x.id === c.slotId);
             if (sl && sl.unitType === c.unitType) {

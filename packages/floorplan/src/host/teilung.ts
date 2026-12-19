@@ -37,6 +37,8 @@ export interface TeilungField {
   upType?: string;
   /** Staffelgeschoss (Nutzer 17.12.2026: „Also der unten“): Muster der Wohnung darunter, die dieses Feld zuerst trägt (API) */
   patternIds?: string[];
+  /** Staffelgeschoss an der schiefen Ecke: Feld aus der Teilung darunter (API withBelowFieldsSkew) – ohne Grundriss ein Typ kleiner */
+  below?: boolean;
 }
 /** Laubengang (Galerie) der Teilung, gebäude-lokale Meter (Engine ab Revision 3). */
 export interface TeilungGallery {
@@ -199,7 +201,7 @@ export function teilungToAnchored(teilung: Teilung, frame: BlockFrame): { fixedC
     if (!rectsPlan.some((r) => r.length)) continue;
     const user = teilung.user?.fields.includes(f.id) ? { user: true as const } : {};
     const upType = f.upType ? ENGINE_UNIT_TO_ZI[f.upType] : undefined;
-    fields.push({ rect: boundingPolygon(rectsPlan), rects: rectsPlan.filter((r) => r.length >= 3).map((r) => ({ outer: r })), unitType, ...user, ...(upType ? { upType } : {}), ...(f.patternIds?.length ? { patternIds: [...f.patternIds] } : {}) });
+    fields.push({ rect: boundingPolygon(rectsPlan), rects: rectsPlan.filter((r) => r.length >= 3).map((r) => ({ outer: r })), unitType, ...user, ...(upType ? { upType } : {}), ...(f.patternIds?.length ? { patternIds: [...f.patternIds] } : {}), ...(f.below ? { below: true as const } : {}) });
   }
   // Dok. 78 G3: Punkthaus-Hochhaus – Flurstreifen neben dem Hochhauskern
   const flur = teilung.access === 'flur' && teilung.corridors?.length

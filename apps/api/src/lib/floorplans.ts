@@ -316,6 +316,139 @@ export function withBelowUnits(geom: FloorplanBlockGeometry, below: FloorplanVar
   if (fields.length < 1) return geom;
   return { ...geom, teilung: { ...t, fields, alt: t } } as FloorplanBlockGeometry;
 }
+/** Abstand der Teilungsfelder von der Umrisslinie (m): die Felder der Engine enden eine halbe Außenwand vor der Außenkante */
+const BELOW_FIELD_INSET_M = 0.125;
+/** Kante gilt als parallel zur Feldseite bis zu diesem Winkel (Bogenmaß, ≈ 2°) */
+const BELOW_PARALLEL_RAD = 0.035;
+/** Feldecken dürfen höchstens so weit (m) außerhalb des Staffelumrisses liegen */
+const BELOW_OUTSIDE_TOL_M = 0.2;
+/** Feld, das im Mittel weniger tief ist als dies (m), ist nach dem Rücksprung zu flach für eine Wohnung: es geht an die Nachbarwohnung */
+const BELOW_FLAT_M = 4.5;
+/** Feldkanten näher als dies (m) und parallel liegen auf derselben Wohnungsgrenze */
+const BELOW_SHARED_TOL_M = 0.3;
+/** Engine-Typen aufsteigend: Nachbarwohnung mit dem flachen Feld dazu bekommt ein Zimmer mehr */
+const ENGINE_TYPES = ['Studio', '1-bed', '2-bed', '3-bed', '4-bed'];
+/**
+ * Staffelgeschoss an einer schiefen Ecke aus dem Geschoss darunter (Nutzer 18.12.2026: „Wohnungsteilung im Staffelgeschoss genau wie
+ * im Regelgeschoss“; Neustadt Abschnitt 1, 19.12.2026: die Engine-Teilung des Staffelgeschosses erschloss eine Wohnung über die Treppe
+ * statt über das Podest, die freie Suche drehte den Kern – kein Grundriss mit dem Treppenhaus darunter). withBelowUnits arbeitet nur
+ * in einem rechtwinkligen Rahmen; an der Gehrung bleiben die Felder der Teilung darunter (je Schenkel achsparallele Vierecke), an den
+ * zurückspringenden Fassaden parallel gekürzt. Typ und Muster je Feld aus der Wohnung darunter. Ein Feld, das danach zu flach ist
+ * (BELOW_FLAT_M, z. B. 3,5 m an der Straße), geht an die Nachbarwohnung mit der längsten gemeinsamen Grenze, die ein Zimmer mehr
+ * bekommt. Jedes Feld trägt `below`: ohne Grundriss plant der Generator es einen Typ kleiner. Die bisherige Teilung bleibt `alt`.
+ * Gibt geom unverändert zurück, wenn ein gekürztes Feld nicht im Staffelumriss liegt.
+ */
+export function withBelowFieldsSkew(geom: FloorplanBlockGeometry, belowGeom: FloorplanBlockGeometry | undefined, below: FloorplanVariantDTO | undefined): FloorplanBlockGeometry {
+  const t = geom['teilung'] as { fields?: { coreId: string; rects: XY[][] }[] } | undefined;
+  const bt = belowGeom?.['teilung'] as { fields?: { id?: string; coreId: string; unitType: string; rects: XY[][] }[] } | undefined;
+  const so = (geom['staffel'] as { outline?: XY[] } | undefined)?.outline;
+  if (!t?.fields?.length || !bt?.fields?.length || !so || so.length < 4) return geom;
+  const n = so.length;
+  let area2 = 0;
+  for (let i = 0; i < n; i++) area2 += so[i]!.x * so[(i + 1) % n]!.y - so[(i + 1) % n]!.x * so[i]!.y;
+  const ccw = area2 > 0;
+  const cross = (a: XY, b: XY, c: XY) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  const convex = so.map((p, i) => { const c = cross(so[(i - 1 + n) % n]!, p, so[(i + 1) % n]!); return ccw ? c > 1e-9 : c < -1e-9; });
+  // Kanten zwischen zwei konvexen Ecken: ihre Halbebene schneidet nur außerhalb des Baukörpers – Rücksprung an der Fassade
+  const cutEdges = so.map((a, i) => ({ a, b: so[(i + 1) % n]!, ok: convex[i]! && convex[(i + 1) % n]! })).filter((e) => e.ok);
+  const inPoly = (p: XY) => {
+    let inside = false;
+    for (let i = 0, j = n - 1; i < n; j = i++) {
+      const a = so[i]!, b = so[j]!;
+      if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+    }
+    return inside;
+  };
+  const segDist = (p: XY, a: XY, b: XY) => {
+    const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy || 1;
+    const k = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
+    return Math.hypot(p.x - a.x - dx * k, p.y - a.y - dy * k);
+  };
+  const inside = (p: XY) => inPoly(p) || so.some((a, i) => segDist(p, a, so[(i + 1) % n]!) <= BELOW_OUTSIDE_TOL_M);
+  const areaOf = (r: XY[]) => Math.abs(r.reduce((s2, p, i) => s2 + p.x * r[(i + 1) % r.length]!.y - r[(i + 1) % r.length]!.x * p.y, 0)) / 2;
+  const angle = (a: XY, b: XY) => Math.atan2(b.y - a.y, b.x - a.x);
+  const parallel = (u: number, v: number) => { const d = Math.abs(((u - v) % Math.PI + Math.PI) % Math.PI); return Math.min(d, Math.PI - d) <= BELOW_PARALLEL_RAD; };
+  // Halbebene innen der Kante (a→b), um BELOW_FIELD_INSET_M eingerückt; Sutherland–Hodgman für ein konvexes Viereck
+  const clip = (r: XY[], a: XY, b: XY): XY[] => {
+    const l = Math.hypot(b.x - a.x, b.y - a.y);
+    const nx = ((ccw ? -1 : 1) * (b.y - a.y)) / l, ny = ((ccw ? 1 : -1) * (b.x - a.x)) / l;
+    const off = (p: XY) => (p.x - a.x) * nx + (p.y - a.y) * ny - BELOW_FIELD_INSET_M;
+    const out: XY[] = [];
+    for (let i = 0; i < r.length; i++) {
+      const p = r[i]!, q = r[(i + 1) % r.length]!, dp = off(p), dq = off(q);
+      if (dp >= 0) out.push(p);
+      if ((dp >= 0) !== (dq >= 0)) { const k = dp / (dp - dq); out.push({ x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k }); }
+    }
+    return out;
+  };
+  const units = ((below?.units ?? []) as { unitType: string; polygon: XY[]; patternId?: string }[]).filter((u) => u.polygon.length >= 3);
+  const inUnit = (p: XY, poly: XY[]) => {
+    let c = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const a = poly[i]!, b = poly[j]!;
+      if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) c = !c;
+    }
+    return c;
+  };
+  const mid = (r: XY[]) => ({ x: r.reduce((s2, p) => s2 + p.x, 0) / r.length, y: r.reduce((s2, p) => s2 + p.y, 0) / r.length });
+  const fields: Record<string, unknown>[] = [];
+  for (const [i, f] of bt.fields.entries()) {
+    const fullA = f.rects.reduce((s2, r) => s2 + areaOf(r), 0);
+    const rects: XY[][] = [];
+    for (const r0 of f.rects) {
+      if (r0.length !== 4) return geom;
+      const sides = [angle(r0[0]!, r0[1]!), angle(r0[1]!, r0[2]!)];
+      let r = r0.map((p) => ({ ...p }));
+      for (const e of cutEdges) if (sides.some((s2) => parallel(s2, angle(e.a, e.b)))) r = clip(r, e.a, e.b);
+      if (r.length < 4 || areaOf(r) < BELOW_TILE_MIN_M * BELOW_TILE_MIN_M) continue;
+      // die Kürzung parallel zu einer Feldseite lässt ein Viereck stehen; sonst nicht übernehmen
+      if (r.length !== 4) return geom;
+      const sl = r.map((p, k) => Math.hypot(r[(k + 1) % 4]!.x - p.x, r[(k + 1) % 4]!.y - p.y));
+      if (Math.min(...sl) < BELOW_TILE_MIN_M) continue;
+      rects.push(r.map((p) => ({ x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000 })));
+    }
+    if (!rects.length) continue;
+    if (rects.some((r) => r.some((p) => !inside(p)))) return geom;
+    const a = rects.reduce((s2, r) => s2 + areaOf(r), 0);
+    if (a < BELOW_KEEP_SHARE * fullA) continue;
+    // Wohnung darunter mit den meisten Feldmitten: ihr Typ und ihr Muster
+    const u = units.map((x) => ({ x, k: f.rects.filter((r) => inUnit(mid(r), x.polygon)).length })).sort((p, q) => q.k - p.k)[0];
+    const ut = u && u.k > 0 ? ZI_TO_ENGINE[u.x.unitType] : undefined;
+    const pid = u && u.k > 0 && u.x.patternId && !u.x.patternId.startsWith('GENERIC') && !u.x.patternId.startsWith('ZONES') ? { patternIds: [u.x.patternId] } : {};
+    fields.push({ id: `unten${i + 1}`, coreId: f.coreId, unitType: ut ?? f.unitType, rects, nominalAreaM2: Math.round(a * 10) / 10, ...pid, below: true });
+  }
+  // zu flache Felder an die Nachbarwohnung mit der längsten gemeinsamen Grenze
+  type BF = { id: string; unitType: string; rects: XY[][]; nominalAreaM2: number; patternIds?: string[] };
+  const fs = fields as BF[];
+  const edgesOf = (f: BF) => f.rects.flatMap((r) => r.map((p, k) => [p, r[(k + 1) % r.length]!] as [XY, XY]));
+  const shared = (f: BF, g: BF): number => {
+    let len = 0;
+    for (const [a, b] of edgesOf(f)) for (const [c, d] of edgesOf(g)) {
+      if (!parallel(angle(a, b), angle(c, d))) continue;
+      const l = Math.hypot(b.x - a.x, b.y - a.y), ux = (b.x - a.x) / l, uy = (b.y - a.y) / l;
+      if (Math.abs((c.x - a.x) * uy - (c.y - a.y) * ux) > BELOW_SHARED_TOL_M) continue;
+      const tc = (c.x - a.x) * ux + (c.y - a.y) * uy, td = (d.x - a.x) * ux + (d.y - a.y) * uy;
+      len += Math.max(0, Math.min(l, Math.max(tc, td)) - Math.max(0, Math.min(tc, td)));
+    }
+    return len;
+  };
+  // Tiefe eines Felds: Fläche durch seine längste Kante (ein L aus schmalen Kacheln ist nicht flach, ein langer Streifen schon)
+  const flat = (f: BF) => f.nominalAreaM2 / Math.max(...f.rects.flatMap((r) => r.map((p, k) => Math.hypot(r[(k + 1) % 4]!.x - p.x, r[(k + 1) % 4]!.y - p.y)))) < BELOW_FLAT_M;
+  for (let guard = 0; guard < 4; guard++) {
+    const f = fs.find(flat);
+    if (!f || fs.length < 2) break;
+    const g = fs.filter((x) => x !== f).map((x) => ({ x, l: shared(f, x) })).sort((p, q) => q.l - p.l)[0];
+    if (!g || g.l < BELOW_TILE_MIN_M) break;
+    const k = ENGINE_TYPES.indexOf(g.x.unitType);
+    g.x.rects = [...g.x.rects, ...f.rects];
+    g.x.nominalAreaM2 = Math.round((g.x.nominalAreaM2 + f.nominalAreaM2) * 10) / 10;
+    if (k >= 0 && k + 1 < ENGINE_TYPES.length) g.x.unitType = ENGINE_TYPES[k + 1]!;
+    delete g.x.patternIds;
+    fs.splice(fs.indexOf(f), 1);
+  }
+  if (!fs.length) return geom;
+  return { ...geom, teilung: { ...t, fields: fs, alt: t } } as FloorplanBlockGeometry;
+}
 /** Kern weiter als PIN_MAX_M von der Lage darunter: ein anderes Treppenhaus, nicht zurechtrücken */
 const PIN_MAX_M = 0.15;
 /** Verschiebungsfeld: voll bis PIN_NEAR_M um den Kern (Kernwände), dann weich auslaufend bis PIN_FAR_M */
@@ -554,7 +687,9 @@ export interface BlockJob {
    * regelkonformen; unter regelkonformen der mit dem kleinsten Erschließungsanteil, unter nicht regelkonformen der erste (er passt zur
    * Teilung, die 3D und Kennzahlen zeigen)
    */
-  best?: { plan: FloorplanDTO; share: number; conform: boolean; area?: number; sameCores?: boolean; split?: boolean; status: BlockStatus; depth: number; noise: NoiseKey | null };
+  best?: { plan: FloorplanDTO; share: number; conform: boolean; area?: number; sameCores?: boolean; split?: boolean; status: BlockStatus; depth: number; noise: NoiseKey | null; teilung?: unknown };
+  /** Teilung, aus der der ausgelieferte Plan stammt (die Kette lässt in `geom` die zuletzt versuchte Stufe stehen) – Staffelgeschoss darüber */
+  planTeilung?: unknown;
   /**
    * ausgelieferter Plan aus einer Ersatzteilung: Stufe der Kette Teilung.alt (1 = erste Ersatzteilung); fehlt = Teilung des Blocks.
    * Das Gebäude übernimmt diese Teilung (engine adoptTeilungAlternatives, routes/floorplans.ts).
@@ -967,7 +1102,7 @@ export class FloorplanService {
       const noise = noiseKeyOf(b.geom);
       const area = planArea(b.plan);
       const sameCores = sameCoresAsBelow(b.plan, b.coreRef);
-      if (betterStage({ conform, share, noise, area, ...(sameCores !== undefined ? { sameCores } : {}) }, b.best)) b.best = { plan: b.plan!, share, conform, area, ...(sameCores !== undefined ? { sameCores } : {}), ...(b.split ? { split: true } : {}), status: b.status, depth: b.altTried ?? 0, noise };
+      if (betterStage({ conform, share, noise, area, ...(sameCores !== undefined ? { sameCores } : {}) }, b.best)) b.best = { plan: b.plan!, share, conform, area, ...(sameCores !== undefined ? { sameCores } : {}), ...(b.split ? { split: true } : {}), status: b.status, depth: b.altTried ?? 0, noise, teilung: b.geom?.['teilung'] };
     }
     const restart = (geom: FloorplanBlockGeometry, s: Record<string, unknown>, onlyIfNew = false): boolean => {
       // Lässt sich die Stufe gar nicht anlegen (z. B. Ecke teilen: beide Arme unter 6 m), bleibt der Stand davor mit seinem Hinweis
@@ -1020,6 +1155,8 @@ export class FloorplanService {
       else delete b.split;
       if (b.best.depth > 0) b.teilungAlt = b.best.depth;
       else delete b.teilungAlt;
+      if (b.best.teilung) b.planTeilung = b.best.teilung;
+      else delete b.planTeilung;
       const gap = b.blockIndex >= STAFFEL_BLOCK ? staffelGap(b.geom, b.plan) : null;
       if (gap) b.gapM2 = gap;
       else delete b.gapM2;
@@ -1161,7 +1298,8 @@ export class FloorplanService {
         if (cl.length) b.coreRef = cl;
         if ((sh?.length || cl.length) && b.status === 'pending') {
           // Wohnungen darunter als Teilung (withBelowUnits): das Staffelgeschoss entsteht aus dem Regelgeschoss
-          const g0 = withBelowUnits(b.geom, v0);
+          let g0 = withBelowUnits(b.geom, v0);
+          if (g0 === b.geom && below.geom) g0 = withBelowFieldsSkew(b.geom, below.planTeilung ? ({ ...below.geom, teilung: below.planTeilung } as FloorplanBlockGeometry) : below.geom, v0);
           if (g0 !== b.geom) b.belowTeilung = true;
           b.geom = { ...g0, ...(sh?.length ? { fixedShafts: sh } : {}), ...(cl.length ? { fixedCoreLayouts: cl } : {}) } as FloorplanBlockGeometry;
           b.shaftHint = !!sh?.length;
