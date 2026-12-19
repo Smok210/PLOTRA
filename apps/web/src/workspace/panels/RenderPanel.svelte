@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { mitErweitert, panelKopf } from '../panelKopf.svelte';
   import { PAL } from '../../lib/palette.gen';
   import { matOf as facadeMatOf, resolveDesign, type FacadeDesign } from '../../lib/scene/facadeDesign';
   import { maskPreference, outlineMask } from '../../lib/scene/renderMask';
@@ -1355,6 +1356,7 @@
       notify.error(tServer((e as Error).message));
     }
   }
+  mitErweitert();
 </script>
 
 <PanelHeader title={t('Render view')} beta />
@@ -1567,6 +1569,8 @@
         />
       </div>
     </Disclosure>
+    <!-- Freiraum und Details nur in den erweiterten Einstellungen (Nutzer 19.12.2026) -->
+    {#if panelKopf.erweitert}
     <Disclosure id="render-details" icon="tree" title={t('Open space and details')} summary={detailSummary}>
       <div class="group-body">
         <div class="group-body flush">
@@ -1694,7 +1698,10 @@
         </div>
       </div>
     </Disclosure>
+    {/if}
   {/if}
+    <!-- Referenzbilder und Notizen nur in den erweiterten Einstellungen (Nutzer 19.12.2026) -->
+    {#if panelKopf.erweitert}
     <Disclosure id="render-refs" icon="image" title={t('Reference images')} summary={references.length ? t('{n} image(s)', { n: references.length }) : t('None added')}>
       <div class="group-body">
       <div class="reference">
@@ -1731,6 +1738,7 @@
         <textarea id="render-notes" class="control" rows="3" maxlength="300" placeholder={t('Corten cladding on the tower, a market with stalls on the square…')} bind:value={notes}></textarea>
       </div>
     </Disclosure>
+    {/if}
   </div>
   {#if $quota.data}
     <!-- Modellwahl entfällt (Dok. 74 §12): gerendert wird mit Premium -->

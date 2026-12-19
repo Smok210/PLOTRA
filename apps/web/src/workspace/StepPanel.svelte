@@ -27,9 +27,9 @@
   import type { Step } from '../lib/workspace/store.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import { formatNumber } from '../lib/util/math';
+  import Toggle from '../components/ui/Toggle.svelte';
   import Icon from '../components/ui/Icon.svelte';
-  import { footprintPolygon, polygonArea } from '../lib/util/geo';
-  import type { ZoneObject } from '../lib/types';
+  import { panelKopf } from './panelKopf.svelte';
 
   interface Props {
     contextBuildings: ContextBuildingNormalized[];
@@ -129,14 +129,6 @@
     });
   });
 
-  // Grundstückszeile unter dem Kopf: Grundstückszonen (sonst generative Zonen) mit Gesamtfläche
-  const site = $derived.by(() => {
-    const zones = ws.objects.filter((o) => o.type === 'zone') as ZoneObject[];
-    const own = zones.filter((z) => z.properties.type === 'site-boundary');
-    if (!own.length) return ws.project ? { name: ws.project.name, area: null } : null;
-    const area = own.reduce((a, z) => a + polygonArea(footprintPolygon(z.footprint)), 0);
-    return { name: own.length > 1 ? `${own[0].properties.name} +${own.length - 1}` : own[0].properties.name || (ws.project?.name ?? ''), area };
-  });
 
   // Prüfzeile Solarpflicht in den Kennzahlen (nur, wenn im Land eine Pflicht gilt und sie die Gebäude trifft)
   // Prüfzeile: dieselbe Rechnung wie der Reiter (mit Ertrag und Verschattung, sobald der Reiter sie einmal geholt hat)
@@ -154,35 +146,42 @@
 </script>
 
 <aside class="step-panel" class:instant aria-label={t('Step panel')}>
-  <!-- Kopf wie im Lovable-Mockup: Schrittname und Schließen, darunter das Grundstück, dann die Unterreiter -->
-  <header class="head">
-    <h2 class="title">{stepName(ws.step, mode)}</h2>
+  <!-- Kopf (Nutzer 19.12.2026): Reiter, die das ganze Panel umschalten, stehen hier oben über einer durchgehenden Linie;
+       ohne Reiter der Schrittname. Keine Grundstückszeile mehr (stand in jedem Schritt, ohne Nutzen). -->
+  <header class="head" class:mit-reiter={subs.length > 1 || !!panelKopf.reiter}>
+    {#if subs.length > 1}
+      <!-- Unterreiter des Schritts; Reiter, die in einen anderen Schritt wechseln, sind nie gewählt -->
+      <div class="subs">
+        <Reiter
+          value={sub}
+          items={subs.map((s) => ({ value: s.key, label: s.label }))}
+          ariaLabel={t('Sections')}
+          onchange={(k) => {
+            const s = subs.find((x) => x.key === k);
+            if (s) pick(s);
+          }}
+        />
+      </div>
+    {:else if panelKopf.reiter}
+      <div class="subs"><Reiter value={panelKopf.reiter.value} items={panelKopf.reiter.items} ariaLabel={panelKopf.reiter.ariaLabel} onchange={(k) => panelKopf.reiter?.onchange(k)} /></div>
+    {:else}
+      <h2 class="title">{stepName(ws.step, mode)}</h2>
+    {/if}
     <span class="spacer"></span>
     <IconButton size="small" icon="x" label={t('Collapse panel')} onclick={onClose} />
   </header>
+  {#if subs.length > 1 && panelKopf.reiter}
+    <!-- Reiter des Bausteins unter den Schritt-Reitern, noch im Kopf -->
+    <div class="head head--zweite mit-reiter"><div class="subs"><Reiter value={panelKopf.reiter.value} items={panelKopf.reiter.items} ariaLabel={panelKopf.reiter.ariaLabel} onchange={(k) => panelKopf.reiter?.onchange(k)} /></div></div>
+  {/if}
+  {#if panelKopf.mitErweitert > 0 && !ws.readOnly}
+    <!-- Standard zeigt nur das Nötige; Erweitert blendet die zusätzlichen Einstellungen ein (Nutzer 19.12.2026) -->
+    <div class="erweitert">
+      <span>{t('Advanced settings')}</span>
+      <Toggle checked={panelKopf.erweitert} label={t('Advanced settings')} hideLabel onchange={(v) => panelKopf.setErweitert(v)} />
+    </div>
+  {/if}
 
-  <!-- Grundstückszeile nur mit eigener Angabe: anderer Name als das Projekt, Fläche oder Ort (sonst stünde nur „Grundstück“ da) -->
-  {#if site && ((site.name && site.name !== ws.project?.name) || site.area != null || ws.project?.city)}
-    <div class="parcel">
-      <Icon name="parcel" size={18} />
-      <!-- gleicher Name wie das Projekt in der Kopfzeile: hier nur „Grundstück“ (Nutzer 30.11.: keine Dopplung) -->
-      <div><strong>{site.name && site.name !== ws.project?.name ? site.name : t('Plot')}</strong><span>{#if site.area != null}<span class="wert">{formatNumber(site.area, 0)} m²</span>{#if ws.project?.city} · {/if}{/if}{[ws.project?.city, ws.project?.district].filter(Boolean).join(' · ')}</span></div>
-    </div>
-  {/if}
-  {#if subs.length > 1}
-    <!-- Unterreiter als gemeinsame Reiterleiste; Reiter, die in einen anderen Schritt wechseln, sind nie gewählt -->
-    <div class="subs">
-      <Reiter
-        value={sub}
-        items={subs.map((s) => ({ value: s.key, label: s.label }))}
-        ariaLabel={t('Sections')}
-        onchange={(k) => {
-          const s = subs.find((x) => x.key === k);
-          if (s) pick(s);
-        }}
-      />
-    </div>
-  {/if}
 
   {#if ws.step === 'review' && sub === 'figures'}
     <!-- Prüfung Abstandsflächen direkt bei den Kennzahlen. Die Prüfung läuft im Hintergrund (Baukörper, Auswerten);
@@ -291,26 +290,51 @@
     font-weight: var(--p-gewicht-betont);
     letter-spacing: 0;
   }
-  /* Grundstückszeile: Symbol, Name 12/500, Fläche und Ort leise */
-  .parcel {
-    display: flex;
-    gap: var(--p-abstand-bedien);
-    padding: 8px 16px 12px;
-    flex: none;
-    color: var(--ink);
+  /* Reiter im Kopf: volle Kopfhöhe, gewählt mit 2-px-Tintenlinie auf der durchgehenden Kopflinie – so liest man,
+     dass sie das ganze Panel umschalten (Nutzer 19.12.2026) */
+  .head.mit-reiter {
+    align-items: stretch;
+    border-bottom: 1px solid var(--p-farbe-linie);
   }
-  .parcel > :global(svg) { flex: none; margin-top: 1px; }
-  .parcel > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-  .parcel strong { font-size: var(--p-schrift-12); font-weight: var(--p-gewicht-betont); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .parcel > div > span { font-size: var(--p-schrift-11); color: var(--ink-60); }
-  .parcel .wert { font-family: var(--font-family-mono); font-size: 10.5px; }
-  /* Unterreiter: Reiter.svelte (40 hoch, 2-px-Linie); hier nur Randabstand und Scroll bei schmaler Breite */
+  .head.mit-reiter > :global(:last-child) {
+    align-self: center;
+  }
+  .head--zweite {
+    min-height: 42px;
+  }
   .subs {
-    padding: 0 16px;
+    display: flex;
     min-width: 0;
-    flex: none;
+    flex: 0 1 auto;
     overflow-x: auto;
     scrollbar-width: none;
+  }
+  .subs :global(.reiter-wurzel),
+  .subs :global(.reiter) {
+    height: 100%;
+  }
+  .subs :global(.reiter-punkt) {
+    height: 100%;
+  }
+  .subs :global(.reiter-punkt[data-state='active'])::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    background: var(--p-farbe-text);
+  }
+  /* Schalter „Erweiterte Einstellungen“ gleich unter dem Kopf: eine leise Zeile, Schalter rechts */
+  .erweitert {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--p-abstand-inline);
+    padding: 10px var(--p-abstand-zeile) 2px var(--p-abstand-gruppe);
+    flex: none;
+    font-size: var(--p-schrift-12);
+    color: var(--p-farbe-text-2);
   }
   .subs::-webkit-scrollbar {
     display: none;

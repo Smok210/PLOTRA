@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { mitErweitert, panelKopf } from '../panelKopf.svelte';
   import { environmentData } from '../../lib/workspace/environmentData.svelte';
   import { environmentAllowed } from '../../lib/stores/session';
   // Schritt „Grundrisse“ (Redesign 2026-11-09): Gebäude und Geschoss wählen, Wohnungsteilung lesen und neu aufteilen,
@@ -172,6 +173,7 @@
     if (environmentData.bandMode !== 'off') return environmentData.bandMode === 'noise' ? t('Noise') : t('Sun');
     return e?.status === 'done' ? t('Loaded') : '';
   });
+  mitErweitert();
 </script>
 
 {#if !buildings.length}
@@ -284,7 +286,8 @@
 
   <div class="rules">
     <div class="lib"><Button size="small" variant="ghost" icon="layout" onclick={() => (libraryOpen = true)}>{t('Floor plan library')}</Button></div>
-    {#if !pinwheel}
+    <!-- Umwelt nur in den erweiterten Einstellungen (Nutzer 19.12.2026) -->
+    {#if !pinwheel && panelKopf.erweitert}
       <Disclosure id="fp-env" icon="sun" title={t('Environment')} summary={envSummary}>
         <EnvironmentCard {building} projectId={ws.projectId} readOnly={ws.readOnly} bare />
       </Disclosure>

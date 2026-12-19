@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { kopfReiter } from '../panelKopf.svelte';
   // Standort-Tool, linke Spalte (Dok. 74 Stufe 4): zwei Reiter statt drei Spalten.
   //  · Karte: vier Ansichten als Wahlzeilen mit Piktogramm (02.12.2026, vorher Kacheln), Fortbewegung, darunter die Kennzahlen der Ansicht (Zahlenkacheln,
   //    nächstes Ziel je Thema mit Piktogramm und Wegbalken, Netz-Befunde, Schichten-Zeilen). Themen und Ebenen filtert die
@@ -6,7 +7,6 @@
   //  · Bewertung: Eignungsprofil mit den Grundlagen des früheren Steckbriefs.
   import Icon from '../../components/ui/Icon.svelte';
   import Button from '../../components/ui/Button.svelte';
-  import Reiter from '../../components/ui/Reiter.svelte';
   import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
   import LocationDetails from './LocationDetails.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
@@ -19,6 +19,20 @@
   /** Fortbewegung wirkt nur in Erreichbarkeit und Wege */
   const targetView = $derived(MODE_VIEWS.includes(siteMap.view));
   const tab = $derived(siteMap.detailTab === 'view' || siteMap.sharedView ? 'map' : 'rating');
+  // Karte/Bewertung schalten das ganze Panel um: Reiter oben im Panelkopf (Nutzer 19.12.2026)
+  kopfReiter(() =>
+    siteMap.sharedView
+      ? null
+      : {
+          value: tab,
+          items: [
+            { value: 'map', label: t('Map') },
+            { value: 'rating', label: t('Rating') }
+          ],
+          ariaLabel: t('Location analysis'),
+          onchange: (k) => (siteMap.detailTab = k === 'map' ? 'view' : 'suitability')
+        }
+  );
   const editedAuto = $derived(siteMap.edits.hidden.length + Object.keys(siteMap.edits.moved).length);
 
   function pickTool(tool: MapTool) {
@@ -29,19 +43,6 @@
 </script>
 
 <div class="loc-controls" data-testid="location-controls">
-  {#if !siteMap.sharedView}
-    <div class="loc-tabs">
-      <Reiter
-        value={tab}
-        items={[
-          { value: 'map', label: t('Map') },
-          { value: 'rating', label: t('Rating') }
-        ]}
-        ariaLabel={t('Location analysis')}
-        onchange={(k) => (siteMap.detailTab = k === 'map' ? 'view' : 'suitability')}
-      />
-    </div>
-  {/if}
 
   {#if tab === 'map'}
     <!-- Ansichtswahl als Wahlliste (Zeilen mit Symbol), nicht als umrandete Kacheln -->
@@ -86,12 +87,6 @@
     gap: 12px;
     color: var(--tinte-2);
     font-size: var(--ui-fs-1);
-  }
-  /* Reiter „Karte“ | „Bewertung“: Reiter.svelte, Linie kommt von dort */
-  .loc-tabs {
-    margin: -16px -16px 4px;
-    padding: 0 16px;
-    min-width: 0;
   }
   /* vier Ansichten als ruhige Wahlliste (02.12.2026) statt 2 × 2 umrandeter Kacheln: Zeile 32 hoch, Symbol + Name,
      gewählt = Petrol-Tönung (Listenzeile), keine Kante – keine Karten in der Panel-Karte */

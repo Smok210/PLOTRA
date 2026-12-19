@@ -6114,5 +6114,6 @@ const dict: Record<string, string> = {
   "{label} per building": "{label} je Haus",
   "Collapse sidebar": "Seitenleiste einklappen",
   "Expand sidebar": "Seitenleiste ausklappen",
+  "Advanced settings": "Erweiterte Einstellungen",
 };
 export default dict;

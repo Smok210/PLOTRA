@@ -6035,5 +6035,6 @@ const dict: Record<string, string> = {
   "{label} per building": "{label} per edificio",
   "Collapse sidebar": "Comprimi barra laterale",
   "Expand sidebar": "Espandi barra laterale",
+  "Advanced settings": "Impostazioni avanzate",
 };
 export default dict;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { kopfReiter, mitErweitert, panelKopf } from '../panelKopf.svelte';
   // Generative Zone: Subdivide, Typologien, GFA⇄FAR (gekoppelt), Floors/SCR, Avg. floors (3–15), Priorities,
   // Unit distribution (Σ 100), Parking, Warnung, Generate → POST /compute/generate-on-parcel/:evaluationId.
   import Select from '../../components/ui/Select.svelte';
@@ -405,6 +406,23 @@
     gzTab = v;
     storage.set('gzTab', v);
   }
+  // Standard (Nutzer 19.12.2026): nur „Ziel“, ohne Reiter. Erweitert: Ziel/Regeln/Gestalt als Reiter oben im Panelkopf
+  const tab = $derived<GzTab>(panelKopf.erweitert ? gzTab : 'goal');
+  mitErweitert();
+  kopfReiter(() =>
+    panelKopf.erweitert
+      ? {
+          value: gzTab,
+          items: [
+            { value: 'goal', label: t('Target') },
+            { value: 'rules', label: t('Rules') },
+            { value: 'form', label: t('Form') }
+          ],
+          ariaLabel: t('Generator settings'),
+          onchange: (v) => setGzTab(v as GzTab)
+        }
+      : null
+  );
 </script>
 
 <div class="gz">
@@ -439,12 +457,7 @@
       {/snippet}
     </Modal>
   {/if}
-  <!-- Nutzer 27.11.2026: drei Reiter statt einer langen Liste – Ziel (Formen, GFZ, Geschosse, Wohnungsmix), Regeln (Abstandsflächen,
-       Stellplätze), Gestalt (Städtebau, Gebäude); „Generieren“ bleibt unten fest -->
-  <div class="gz-tabs">
-    <SegmentedControl label={t('Generator settings')} stretch value={gzTab} onchange={(v) => setGzTab(v as GzTab)} options={[{ value: 'goal', label: t('Target') }, { value: 'rules', label: t('Rules') }, { value: 'form', label: t('Form') }]} />
-  </div>
-  {#if gzTab === 'goal'}
+  {#if tab === 'goal'}
   {#if genPreset === 'yield'}
     <!-- 0 · Entwicklung: drei Mix-Vorschläge (höchste Ausnutzung im zulässigen Rahmen; Vorauswahl nach dem Eignungsprofil) -->
     <div class="group preset" data-preset="yield">
@@ -463,9 +476,9 @@
     <div class="shape-head">
       <span class="hk-group-title">{t('Building shapes')}</span>
       <!-- Typologie nach Dichte: Bauformen aus der Ziel-GFZ; eine eigene Auswahl schaltet die Automatik ab -->
-      <span class="auto-typ" use:tooltip={{ text: t('Typology by density'), description: t('Chooses the building shapes from the target FAR: up to 0.8 point houses and villas, up to 1.6 rows and L-shapes, up to 2.8 perimeter blocks, above that perimeter blocks with high points. Picking a shape yourself switches to manual.') }}>
+      {#if panelKopf.erweitert}<span class="auto-typ" use:tooltip={{ text: t('Typology by density'), description: t('Chooses the building shapes from the target FAR: up to 0.8 point houses and villas, up to 1.6 rows and L-shapes, up to 2.8 perimeter blocks, above that perimeter blocks with high points. Picking a shape yourself switches to manual.') }}>
         <Toggle checked={autoTypology} label={t('Typology by density')} disabled={locked} onchange={setAutoTypology} />
-      </span>
+      </span>{/if}
     </div>
     <PictoPicker
       label={t('Typologies')}
@@ -499,7 +512,7 @@
         ]}
       />
       <p class="hint">{planLine}{#if planStance === 'plus'}{' · '}{t('deviation: exemption needed')}{:else if planStance === 'free'}{' · '}{t('deviations are shown in the statistics')}{/if}</p>
-      {#if !locked}
+      {#if !locked && panelKopf.erweitert}
         <div class="scen">
           <span use:tooltip={{ text: t('Create as variants'), description: t('Two copies of this variant, 1 credit each.'), disabled: !!scenarioStep }}>
             <Button size="small" variant="ghost" icon="scenarios" loading={!!scenarioStep} disabled={!!scenarioStep || busy} onclick={scenarioVariants}>{t('Create as variants')}</Button>
@@ -514,11 +527,13 @@
       <span class="ro-note">≈ {formatNumber(gfa, 0)} {t('m² GFA')}</span>
     </div>
     <Slider value={inputs.targetFloorAreaRatio} min={0.1} max={8} step={0.1} showInput={false} oninput={setFar} disabled={locked} />
+    {#if panelKopf.erweitert}
     <div class="metric">
       <span class="metric-lbl">{t('Avg. floors')}</span>
       <span class="ro-note">{formatNumber(inputs.averageNumberOfFloorsMin, 0)}–{formatNumber(inputs.averageNumberOfFloorsMax, 0)} · {t('Ø {a}–{b} m', { a: formatNumber(range.avgFloorHeightBot, 0), b: formatNumber(range.avgFloorHeightTop, 0) })}</span>
     </div>
     <RangeSlider label={t('Avg. floors')} min={1} max={20} bind:low={inputs.averageNumberOfFloorsMin} bind:high={inputs.averageNumberOfFloorsMax} />
+    {/if}
     {#each messages as m, i (i)}
       <Callout level={m.level}>{m.text}</Callout>
     {/each}
@@ -528,7 +543,8 @@
 
   <!-- 3 · Fünf Regelgruppen: Piktogramm und Kurzfassung im Kopf, geöffnet Bildsymbole statt Textzeilen -->
   <div class="rules">
-    {#if gzTab === 'goal'}
+    {#if tab === 'goal'}
+    {#if panelKopf.erweitert}
     <Disclosure defaultOpen id="gz-units" icon="units" title={t('Unit mix')} summary={mixSummary} tone={unitError ? 'warn' : 'default'}>
       <UnitDistributionTable
         spans={ws.unitAreaSpans}
@@ -540,7 +556,8 @@
         }}
       />
     </Disclosure>
-    {:else if gzTab === 'rules'}
+    {/if}
+    {:else if tab === 'rules'}
 
     <Disclosure defaultOpen id="gz-parking" icon="parking" title={t('Parking')} summary={`${parkingLabel} · ${formatNumber(inputs.targetParkingRatio, 2)} / ${t('unit')}`}>
       <PictoPicker
@@ -826,16 +843,6 @@
 </div>
 
 <style>
-  /* haftende Leiste Ziel/Regeln/Gestalt: deckt beim Scrollen die ganze Breite und das obere Polster des Panels ab
-     (StepPanel .body: 16 px Polster; davor steht ggf. der Bestands-Hinweis), sonst schiebt sich der Inhalt seitlich und darüber durch (Nutzer 02.12.) */
-  .gz-tabs {
-    position: sticky;
-    top: -16px;
-    z-index: 2;
-    margin: -8px -16px 0;
-    padding: 16px 16px 8px;
-    background: var(--ui-panel, var(--white));
-  }
   /* Website-Sprache (18.11.2026): Abschnitte zwischen Haarlinien (s-fp-gruppe), Feldnamen Geist gedämpft,
      Zahlenfelder und Werte in Geist Mono Variable, gewählte Chips mit Fliederhauch und violettem Innenring. */
   .rule-chip {
