@@ -2,7 +2,7 @@ import { IK_1ZI_SPALTE_A } from './innenkern';
 import type { ProjectOptions, UnitPattern } from '@/model';
 import { hashHex } from '@/core';
 import { bundledDataPatterns, type DataPatternSet } from './data';
-import { EK_2ZI_SUED_A, EK_3ZI_STREIFEN_A, LG_1ZI_A, LG_2ZI_A, LG_2ZI_DS_A, LG_3ZI_A, LG_3ZI_DS_A, VS_2ZI_KOMPAKT_A, Z3_2ZI_EINSEITIG_A, Z3_2ZI_MITTE_A, Z3_2ZI_MITTE_A_LO } from './einseitig';
+import { EK_2ZI_SUED_A, EK_3ZI_STREIFEN_A, LG_1ZI_A, LG_2ZI_A, LG_2ZI_DS_A, LG_3ZI_A, LG_3ZI_DS_A, VS_2ZI_KOMPAKT_A, Z3_2ZI_EINSEITIG_A, Z3_2ZI_MITTE_A, Z3_2ZI_MITTE_A_LO, Z3_2ZI_MITTE_C } from './einseitig';
 import { LG_2ZI_DS_B } from './laubengangDS';
 import { Z3_3ZI_FLACH_B, Z3_3ZI_FLACH_D, Z3_3ZI_FLACH_E, Z3_3ZI_FLACH_E_KG, Z3_3ZI_FLACH_E_KN } from './einseitigFlach';
 import { MF_2ZI_GIEBEL_A, MG_2ZI_SUED_A, MG_3ZI_NORD_A, MG_3ZI_NORD_C, MG_3ZI_SUED_A } from './giebel';
@@ -81,6 +81,7 @@ const BASE: readonly UnitPattern[] = [
   Z3_2ZI_EINSEITIG_A,
   // RFC 017 E1: 2 Zi in der Dreispänner-Mitte nach Büroskizze (gen/unit index.ts: die Zonen-Suche läuft daneben)
   Z3_2ZI_MITTE_A,
+  Z3_2ZI_MITTE_C,
   // RFC 022 Giebelspänner: Süd-Eckwohnungen nach Nutzerskizze (library/giebel.ts); die Nord-Eckwohnung
   // MG-3Zi-NORD-a (Wohnküche als Verteiler) bindet an die Vorlagenvariante 'wohnflur' → WOHNFLUR_LIBRARY
   MG_3ZI_SUED_A,

@@ -96,7 +96,8 @@ export const Z3_2ZI_MITTE_A: UnitPattern = {
   typologies: ['Dreispaenner', 'Vierspaenner', 'Mittelgang'],
   slotKinds: [],
   modes: MODES,
-  requires: BACK_ENTRY,
+  // Nutzer 19.12.2026: ab 10 m Feldbreite nahm die Diele den Rest der Nebenraumzeile (4–5 m) – dort Z3-2Zi-MITTE-c
+  requires: `${BACK_ENTRY} && ctx.width < 10.0`,
   axiom: 'U',
   rules: [
     anchor('U', 'entry', 'BACK', S.rest(0), { min: 2.0, pref: 2.375, max: 2.875 }, ['FRONT'], 'Nebenraumzeile am Eingang in der Tiefe der Nebenräume der Endwohnungen', ['C-H1', 'A-05']),
@@ -109,6 +110,27 @@ export const Z3_2ZI_MITTE_A: UnitPattern = {
   prior: 0,
   refs: ['A-05', 'D-04', 'C-H6'],
   source_de: 'BKG-H Entwurfsmuster (eigene Ableitung aus dem Regelwerk)',
+};
+
+/**
+ * Dreispänner-Mitte in breiten Feldern (Nutzer 19.12.2026, Ziel „lange, schmale, innenliegende Flure vermeiden … besonders
+ * bei dem Riegel die flache Nordwohnung“): in Z3-2Zi-MITTE-a nahm die Diele den ganzen Rest der Nebenraumzeile zwischen
+ * Bad und Abstellraum (≈ 10,9 m breites Feld: Diele 4,0–5,0 m). Hier bleibt die Diele kurz unter dem Podest, neben dem
+ * schmalen Abstellraum reicht die Wohnküche mit ihrer Kochnische bis an die Nebenraumzeile (Wohnküche so groß wie möglich).
+ */
+export const Z3_2ZI_MITTE_C: UnitPattern = {
+  ...Z3_2ZI_MITTE_A,
+  id: 'Z3-2Zi-MITTE-c',
+  label_de: '2 Zi Dreispänner-Mitte (breit): kurze Diele unter dem Podest, Bad und Abstellraum daneben, Kochnische der Wohnküche in der Nebenraumzeile',
+  requires: `${BACK_ENTRY} && ctx.width >= 9.5`,
+  rules: [
+    ...Z3_2ZI_MITTE_A.rules.filter((r) => r.lhs !== 'BACK'),
+    anchor('BACK', 'entry', 'D', { min: 1.5, pref: 2.25, max: 3.0 }, S.rest(0), ['BA', 'XL'], 'kurze Diele unter dem Podest, Bad auf der einen Seite', ['C-H1', 'C-H8'], { id: 'BACK:ba' }),
+    anchor('BACK', 'entry', 'D', { min: 1.5, pref: 2.25, max: 3.0 }, S.rest(0), ['XR', 'BA'], 'kurze Diele unter dem Podest, Bad auf der anderen Seite', ['C-H1', 'C-H8'], { id: 'BACK:ab' }),
+    split('XR', 'along', 'fixed', [['AB', { min: 1.25, pref: 1.5, max: 2.0 }], ['WKR', S.rest(1.75)]], 'Abstellraum an der Diele, Kochnische der Wohnküche dahinter (C-S9)', ['B-09', 'C-S9']),
+    split('XL', 'along', 'fixed', [['WKR', S.rest(1.75)], ['AB', { min: 1.25, pref: 1.5, max: 2.0 }]], 'Kochnische der Wohnküche, Abstellraum an der Diele (C-S9)', ['B-09', 'C-S9']),
+    room('WKR', 'WOHNKUECHE', 'k+e+w', 'Kochnische der Wohnküche in der Nebenraumzeile', ['C-S9']),
+  ],
 };
 
 /** RFC 017 § 11 (Nutzerskizze 04.11.2026): loggia at the day facade beside the Schlafen, 2,25–3,0 m wide (depth: LOGGIA_DEPTH_FIXED). */

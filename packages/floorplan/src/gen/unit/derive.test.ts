@@ -306,6 +306,9 @@ describe('Musterbibliothek – Ableitbarkeit', () => {
     // durchlaufenden Mittelflur, nur Südband 7,5 × 8,3 m mit Eingang vom Flur) – kein Referenzkontext dieser Form; abgeleitet auf der
     // 16,5-m-Zeile Neustadt (Mittelflur MG12, beide Giebel)
     for (const id of ['IK-1Zi-SPALTE-a', 'MF-2Zi-GIEBEL-a']) for (const k of ['', '-kg', '-kn']) phaseD.add(id + k);
+    // Z3-2Zi-MITTE-a gilt seit 19.12.2026 nur unter 10 m Feldbreite (breiter: Z3-2Zi-MITTE-c mit kurzer Diele); die geschlossene
+    // Küche und die Kochnische (-kg, -kn) leiteten hier nur in den breiten Referenzkontexten ab – dort greift jetzt Z3-2Zi-MITTE-c
+    for (const k of ['-kg', '-kn']) phaseD.add('Z3-2Zi-MITTE-a' + k);
     for (const p of LIBRARY.filter((x) => !phaseD.has(x.id))) {
       let ok = 0;
       for (const ctx of ctxs) {
