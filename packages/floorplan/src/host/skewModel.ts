@@ -939,9 +939,17 @@ export function skewModelVariant(
         return len(sub(p, add(a, mul(d, t))));
       };
       const coreWalls = lines.filter((l) => !l.pseudo && l.rank === KIND_RANK.kern).map(segOf);
+      // … außer sie läuft bis an eine Fassade des anderen Schenkels und steht quer zu ihr (Staffel Neustadt Abschnitt 1, 19.12.2026: die
+      // Trennwand vom Kern zur Fassade lag in der Lage des Kerns, traf die Fassade um den Knickwinkel schief und band zwei Bäder über die
+      // Gehrung – das Bauteilmodell scheiterte, Stufe 3 knickte die Wand). Dann gilt „Innenwände rechtwinklig an die Außenwand“ wie im
+      // Regelgeschoss: die Wand liegt in der Lage der Fassade, den Keil nimmt der Raum am Kern auf.
+      const otherFacades = lines.filter((f) => f.facade && !f.pseudo && f.fixed && f.fixed !== coreLage);
+      const endsQuerOn = (l: Line, p: V2): boolean =>
+        otherFacades.some((f) => Math.abs(f.dir.x * l.dir.x + f.dir.y * l.dir.y) < 0.3 && distSeg(p, segOf(f)) < 0.3);
       for (const l of lines) {
         if (l.pseudo || l.facade || l.rank !== KIND_RANK.trenn) continue;
         const [a, b] = segOf(l);
+        if (endsQuerOn(l, a) || endsQuerOn(l, b)) continue;
         if (coreWalls.some((s) => distSeg(a, s) < 0.3 || distSeg(b, s) < 0.3)) cfix[compOf(l.id)] = coreLage;
       }
     }
