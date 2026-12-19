@@ -20,13 +20,6 @@
 [data-theme="dark"] .tog::after,
 [data-theme="dark"] .u-slider em,
 [data-theme="dark"] .vt,
-[data-theme="dark"] .addr__in,
-[data-theme="dark"] input[type=range]::-webkit-slider-thumb,
-[data-theme="dark"] input[type=range]::-moz-range-thumb,
-[data-theme="dark"] .d-viz__h,
-[data-theme="dark"] .d-viz__h::after,
-[data-theme="dark"] .d-kpi__g div,
-[data-theme="dark"] .sheet__in,
 [data-theme="dark"] .ps-in,
 [data-theme="dark"] .ps-dd,
 [data-theme="dark"] .ps-chip,
@@ -34,6 +27,13 @@
 [data-theme="dark"] .ps-card,
 [data-theme="dark"] .ps-kpi,
 [data-theme="dark"] .ps-sheet,
+[data-theme="dark"] .addr__in,
+[data-theme="dark"] input[type=range]::-webkit-slider-thumb,
+[data-theme="dark"] input[type=range]::-moz-range-thumb,
+[data-theme="dark"] .d-viz__h,
+[data-theme="dark"] .d-viz__h::after,
+[data-theme="dark"] .d-kpi__g div,
+[data-theme="dark"] .sheet__in,
 [data-theme="dark"] .sheet--img img,
 [data-theme="dark"] .sp-modes li i::after,
 [data-theme="dark"] .sp-seg .on,
@@ -115,7 +115,8 @@
 }
 [data-theme="dark"] .blob { display: none; }
 [data-theme="dark"] .field--hero { opacity: 1; background: var(--app-schein), #121516; }
-[data-theme="dark"] :is(.field--page, .field--ai) { background: var(--app-schein), var(--app-raster), #121516; }
+[data-theme="dark"] .field--ai { background: var(--app-schein), var(--app-raster), #121516; }
+[data-theme="dark"] .field--page { background: var(--app-schein), #121516; } /* Titelband: Punktraster statt Linienraster (19.12.2026) */
 [data-theme="dark"] .cta__bg { background: var(--app-schein), var(--app-raster), #121516; }
 [data-theme="dark"] .loader__bg { filter: none; background: var(--app-schein), var(--app-raster), #121516; }
 /* ---------- Kontrastprüfung 7.12.: feste Farben, die im Dunkeln verschwanden ---------- */
@@ -146,3 +147,6 @@
 [data-theme="dark"] .cover--bild { background: #171a1b; }
 [data-theme="dark"] :is(.cover--bild img[src$=".svg"], .art__fig img[src$=".svg"]) { filter: invert(.91) hue-rotate(180deg); }
 [data-theme="dark"] .art__fig img[src$=".svg"] { background: #fff; }
+
+/* Fokus im dunklen Modus heller (Brand Guidelines 19.12.2026) */
+[data-theme="dark"] { --fokus: #6ea0e8; }

@@ -16,7 +16,7 @@ Stand 2026-12-02. Diese Seite gilt für App (`apps/web`) und Website (`apps/webs
 | Fog | `--fog-100 … --fog-10` | Linien, Kanten, leise Flächen |
 | Graphit | `--graphite-100 … --graphite-10` | Text, Icons, Hauptknopf |
 | Nacht | `--night`, `--night-ink-100`, `--night-ink-75` | dunkle Bänder der Website; gleich dem dunklen Modus der App |
-| Petrol | `--petrol-100`, `-50`, `-10` | Zustand der Bedienung: aktiv, gewählt, Fokus, Kante der gewählten Kachel, Reglerfüllung und -griff |
+| Petrol | `--petrol-100`, `-50`, `-10` | seit 19.12.2026 nur Datenfarbe (Grundstück, Erreichbarkeit, Höhen). Nicht mehr für Bedienzustände |
 | Blau | `--site-select`, `--apt-1 … --apt-5` | Inhalt: Grundstück, Auswahl, Wohnungen nach Zimmerzahl |
 | Salbei | `--sage-100`, `-200`, `-600`, `-800`, `-900` | Marke „Farbfeld“ (01.12.2026): Farbfelder, Schein, dunkle Flächen |
 | Blau dunkel, Tinte | `--blue-800`, `--blue-900`, `--ink-brand` | Farbfelder und Text der Website, dunkle Bühne der App |
@@ -27,9 +27,17 @@ Stand 2026-12-02. Diese Seite gilt für App (`apps/web`) und Website (`apps/webs
 
 ## Gemeinsame Regeln
 - **Eine Palette, zwei Lautstärken:** Die Website darf größer und dunkler auftreten, die App bleibt ruhig. Beide verwenden dieselben Farben mit derselben Bedeutung.
-- **Graphit heißt Handlung,** **Petrol heißt Zustand,** **Blau heißt Inhalt,** **der Salbei-Blau-Schein heißt Ankommen** (vorher Sunrise).
+- **Tinte heißt Handlung und Zustand,** **Blau heißt Inhalt und Fokus,** **Petrol ist Datenfarbe,** **der Salbei-Blau-Schein heißt Ankommen** (seit 19.12.2026, Brand Guidelines https://claude.ai/artifact/3UbvKfhRPcG3yT8MfHDGbo).
 - Schrift (seit 01.12.2026): Funnel Display nur für H1 und H2, Funnel Sans für alles andere (auch H3, seit 02.12.), Zahlen mit Tabellenziffern; in der App beschriftet Geist weiter die Planzeichnungen.
 - Bewegung: eine Kurve `--p-kurve-aus`, Bedienelemente `--p-dauer-bedien` (160 ms); Einzelheiten unten.
+
+## Wortmarke „Plotra.“ (seit 19.12.2026)
+- **Form:** `wortmarke.svg` / `wortmarke.ts` (`WORTMARKE.d`, Einheiten der Schrift). Immer als Kontur einsetzen, nie als Schrift setzen und nie nachbauen.
+- **Herleitung:** Funnel Display 500, Groß-klein „Plotra“. Das l ist auf Versalhöhe gekürzt (840 → 810), P und l schließen oben bündig. Die Abstände sind ausgeglichen (P–l 92, l–o 100, o–t 62, t–r 78, r–a 58 Einheiten zwischen den Konturen).
+- **Punkt:** eckig, 137 × 137 Einheiten = Stammbreite und Höhe des Versatzes, mit dem die Schrift r und a absetzt. Er steht 66 Einheiten neben dem Fuß des a (= Weite dieses Versatzes). Farbe wie die Wortmarke, nie farbig abgesetzt.
+- **Mit Zeichen:** Zeichen links, Wortmarke rechts, beide in `currentColor`. Zeichenhöhe ≈ 1,9 × Versalhöhe der Wortmarke (App: Zeichen 1,2 em, Wortmarke 0,64 em hoch, Abstand 0,45 em).
+- **Name im Text:** „Plotra“, ohne Punkt. Der Punkt gehört nur zur Wortmarke. Versalien „PLOTRA“ werden nicht mehr verwendet.
+- **Verworfen (Nutzer 19.12.):** Versatz an P, l oder t, verbundene Buchstaben, geteiltes P, Versatz durch das ganze Wort, Zeichen als Schlusspunkt, zweifarbige Wortmarke. Vergleichsseiten: Dok. 134–139 im Projektordner.
 
 ## Design-System (seit 02.12.2026)
 
@@ -107,7 +115,7 @@ Regeln: Ein Stapel hat mehr Abstand als jeder Stapel in ihm (sonst eine Stufe h�
 |---|---|
 | Ein Radius für alles Bedienbare | Knöpfe, Felder, Segmente, Chips, Reiter: immer `--p-radius-bedien` (8 px), auch der Hauptknopf im Kopf; keine Pillen (999 px), nie der Flächenradius (16 px). Ausnahmen: bündige Teile (0), Kreise (50 %). `pruefe-werte.mjs` meldet Abweichungen |
 | Flächen immer rund (02.12.2026) | Karten, Kacheln, Tabellenrahmen, schwebende Kästen (Kennzahlen, Legende, Suche, Hinweise): `--p-radius-flaeche` (16 px), Bilder darin 8 px. Eckig bleiben nur bündig angedockte Teile (Panel, Blätter, Leisten) und Unterlinien-Reiter. Gewählte Spalte oder Karte mit Wahlkante: derselbe Radius wie ihr Rahmen, damit die Kante keine Ecken hat. In verkleinerten App-Szenen der Website maßstäblich: `.95cqi` = 8 px, `1.9cqi` = 16 px. Einzige kleinere Stufe: Tastenkappen im Tooltip (4 px). `pruefe-werte.mjs` meldet auch Pillen (999 px) außerhalb von echt Rundem |
-| Kanten von Bedienelementen (02.12.2026) | Felder, Auswahlfelder und Zweitknöpfe auf weißer Fläche tragen `--p-farbe-kante` (Salbei 150, #7C8F8A hell / #6E7B78 dunkel, ≥ 3:1 nach WCAG 1.4.11). `--p-farbe-linie` bleibt für Trenner und Kartenrahmen, wo der Rahmen nicht das einzige Erkennungszeichen ist. Fokus überall `--p-farbe-fokus` (Petrol), 2 px mit 2 px Abstand |
+| Kanten von Bedienelementen (02.12.2026) | Felder, Auswahlfelder und Zweitknöpfe auf weißer Fläche tragen `--p-farbe-kante` (Salbei 150, #7C8F8A hell / #6E7B78 dunkel, ≥ 3:1 nach WCAG 1.4.11). `--p-farbe-linie` bleibt für Trenner und Kartenrahmen, wo der Rahmen nicht das einzige Erkennungszeichen ist. Fokus überall `--p-farbe-fokus` (Blau 500), 2 px mit 2 px Abstand. Seit 19.12.2026 Felder ohne Rahmen: Salbei-50-Fläche, beim Fokus weiß mit blauem Ring (`--feld-grund`, `--feld-kante`) |
 | Drücken gibt nach | jeder Knopf, jede Kachel, jedes Segment: `:active { transform: scale(0.97) }`, `transform` mit `--p-dauer-druck` im Übergang |
 | Hover nur mit Maus | jede `:hover`-Regel steht in `@media (hover: hover) and (pointer: fine)`; auf Touch-Geräten bleibt sonst der Hover nach dem Tippen hängen |
 | Fokus sichtbar | `:focus-visible` mit 2 px `--p-farbe-fokus`, 2 px Abstand; `outline: none` nur mit Ersatz (Rahmen über `:focus-within`) |
@@ -122,10 +130,10 @@ Regeln: Ein Stapel hat mehr Abstand als jeder Stapel in ihm (sonst eine Stufe h�
 |---|---|
 | Drei Höhen | Bedienelemente nur 40 (`--p-knopf-hoehe`, Hauptknopf je Panel, Felder auf Seiten), 32 (`--p-knopf-hoehe-klein`, Standard in Panels: Knöpfe, Felder, Auswahl, Segment-Spur, Werkzeugknöpfe), 24 (`--p-knopf-hoehe-mini`: Zeilen-Symbole, Chips, Textknöpfe). App-Aliase `--h-gross`, `--h-bedien`, `--h-mini`. `pruefe-werte.mjs` meldet Zwischenhöhen |
 | Schrift auf Bedienelementen | 13 oder 12 px; 11 px nur für Gruppentitel und Einheiten |
-| Gewählt, drei Formen, eine Farbe | Bedienelement (Segment, Werkzeugknopf, Schritt): Petrol gefüllt. Kachel, Karte, Chip: weiß mit 2-px-Petrol-Kante (`--wahl-kante`). Listenzeile, Menüpunkt, Navigation: Petrol-Tönung ohne Kante (`--wahl-zeile`). Nie Graphit, Frost oder Hover-Grau als „gewählt“ |
-| Regler | Petrol-Füllung und -Griff, 3 px Spur, 14 px Griff; App: `ReglerSpur.svelte` (Bits UI Slider) |
+| Gewählt heißt angehoben (19.12.2026) | Segment, Reiter, Kachel, Karte, Chip: weiße Fläche mit `--p-schatten-erhoben` auf einer Salbei-Spur (`--wahl-kante` ist jetzt dieser Schatten). Schalter, Regler, Schritt: Tinte gefüllt. Listenzeile, Menüpunkt, Navigation: Salbei-Fläche ohne Kante (`--wahl-zeile`). Kein dicker Strich, kein 2-px-Rahmen |
+| Regler | 2 px Spur, Füllung Tinte, weißer Griff 14 px mit `--p-schatten-erhoben`; App: `ReglerSpur.svelte` (Bits UI Slider). Schalter 30 × 18, Spur Tinte |
 | Schwebende Flächen | Menü, Popover, Auswahlliste: eine Hülle (`.p-schwebe`, Flächenradius, Overlay-Schatten), öffnet in 160 ms aus dem Auslöser (`--bits-floating-transform-origin`), schließt in 120 ms; Zeilen `.p-punkt` 32 hoch |
-| Reiter | eine Form: 40 hoch, Graphit-Text, gewählt 2-px-Petrol-Linie unten (`Reiter.svelte`, Bits UI Tabs). Einfachwahl in einer Spur ist ein Segment, kein Reiter |
+| Reiter | wie Segmente (19.12.2026): Spur Salbei, gewählt angehoben, keine Unterstreichung (`Reiter.svelte`, Bits UI Tabs) |
 | Tooltips | eigene Action (`lib/actions/tooltip.ts`): kippt bei Platzmangel, blendet in 125 ms ein, der nächste innerhalb von 400 ms erscheint sofort ohne Animation |
 
 Bits UI (headless, Svelte 5) liefert in der App Verhalten und ARIA, das Aussehen kommt aus den Tokens: Slider (`ReglerSpur`), DropdownMenu (`Menue`, `MenuePunkt`), Popover (`Schwebe`), Select (`Select`), Tabs (`Reiter`), Dialog (`Modal`). Die Website nutzt dafür base-ui. Kippschalter und Häkchen bleiben native Eingaben (`Toggle`, `Checkbox`), sie sind schon zugänglich.
@@ -162,6 +170,26 @@ Tokens in `system.json` (`roh.dauer`, `roh.kurve`); für Motion/GSAP/Svelte als 
 | Eigenschaften | nur `transform` und `opacity` (Ausnahme: Morph der base-ui-Menüfläche) |
 | Szenen | spielen beim Hereinscrollen einmal und bleiben auf dem letzten Bild stehen; keine Endlosschleifen |
 | Reduzierte Bewegung | Deckkraft bleibt (160 ms), Wege und Skalierung entfallen, Schleifen laufen einmal |
+
+### Panel-Inhalt (seit 17.12.2026)
+Anlass: Im Solar-Panel liefen Werte über den Rand, weil das linke Panel keine Grundschrift setzte und Tabellen 16 px vom Browser erbten. Regeln für jedes Panel der App:
+
+| Regel | Wie |
+|---|---|
+| Grundschrift | `.step-panel` setzt 13 px / 1,3. Kein Baustein erbt Browsergrößen |
+| Vier Schriftstufen | 13 (Werte, Namen, Titel 500), 12 (Nebenangaben, Beschriftungen von Bedienelementen), 11 (Achsen, Einheiten), 24 (große Kennzahlen). Keine em-Größen, keine 14/15/16/20/32 im Panel |
+| Bausteine | `components/panel/`: `KpiGrid` (2 × n große Zahlen, Einheit vor dem Namen), `PanelSection` (Haarlinie über die Panelbreite, Titel 13/500, Nebenwert rechts), `Row` (Name links gedämpft mit „…“, Wert/Bedienelement rechts, nie umbrechend; 24 hoch, mit Bedienelement 32), `Rows`, `StatusRow` (Prüfzeile mit Statusring); `components/charts/MonthBars` |
+| Abstände | Abschnitte 16 (Haarlinie, Polster 16), Elemente im Abschnitt 12, Wertzeilen ohne Abstand (die Zeilenhöhe trägt) |
+| Nichts läuft über | Werte `white-space: nowrap`, Namen kürzen mit „…“, Raster mit `minmax(0, 1fr)` |
+| Möglichst wenig Text | Keine Erklärsätze, Quellenangaben, Stände, Haftungshinweise oder Kleingedrucktes im Panel. Herleitungen als Tooltip am Namen (`Row hint`, gepunktete Unterlinie). Bleiben dürfen: Hinweise, die zum Handeln auffordern (Fehler, Konflikt), in einer Zeile; leere Zustände in einem kurzen Satz. Quellen und Haftung stehen auf den Berichtsblättern |
+
+## Brand Guidelines v2 (19.12.2026)
+- Zeichen neben der Wortmarke = 1,3 × Versalhöhe, Abstand 0,55 × Versalhöhe (App `Wordmark.svelte`, Website `.logo`, `public/brand/plotra_logo*.svg`).
+- Neutrale auf Salbei 50–900, Weiß, Nacht, Tinte zusammengelegt; eine Blau-Rampe 50–900, Indigo entfällt (alte Namen bleiben als Verweise in `marke.json`).
+- Vier Verläufe `verlauf.morgen|licht|feld|nacht` (system.json), immer mit Korn, nur große Flächen.
+- Schwebende Panels über der Szene mit Glasrand `--p-panel-schatten-glas`; Kopfzeilen ohne Linie; Listen ohne Zeilenlinien.
+- Diagramme einfarbig: geplant voll (Blau 800), möglich schraffiert, Ziel gestrichelt (`KennzahlSegmente.svelte`, `Meter.svelte`).
+- Effekte nur Kornlicht: kein Neigen, Glühen, keine Unschärfe-Übergänge. Punktraster nur auf Titelbändern.
 
 ## Offen
 - Svelte-Bausteine der App lesen die Komponenten-Tokens noch über die alten Namen; beim nächsten Umbau eines Bausteins direkt auf `--p-knopf-*`, `--p-segment-*` … umstellen.

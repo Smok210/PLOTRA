@@ -85,6 +85,8 @@
       // Wortmarke: Zeitpunkte wie vor dem 10.12. (Nutzer: so passte es)
       .to('.loader__word span', { yPercent: 0, duration: 0.9 }, 1.1)
       .to('.loader__mark', { rotation: 90, duration: 1, ease: 'expo.inOut', transformOrigin: '50% 50%' }, 1.5)
+      // eckiger Punkt fällt zuletzt ein (Brand Guidelines 19.12.2026: Ecken, Vierteldrehung, Buchstaben, Punkt)
+      .fromTo('.loader__word .wort__punkt', { y: -260, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, ease: 'expo.out' }, 1.75)
       .to('.loader__word span', { yPercent: -110, duration: 0.6, ease: 'expo.in' }, 2.2)
       .to('.loader__foot', { opacity: 0, duration: 0.4 }, 2.3)
       .to('.loader__mark', { scale: 9, rotation: 180, duration: 1.1, ease: 'expo.in', transformOrigin: '50% 50%' }, 2.4)
@@ -425,23 +427,14 @@
   });
 
   /* ---------- Funktionskarten ---------- */
-  $$('[data-tilt]').forEach((el) => {
-    if (reduce || !matchMedia('(hover: hover)').matches) return;
-    const inner = el.firstElementChild;
-    el.addEventListener('pointermove', (e) => {
-      const r = el.getBoundingClientRect();
-      inner.style.setProperty('--ry', ((e.clientX - r.left) / r.width - 0.5) * 9 + 'deg');
-      inner.style.setProperty('--rx', -((e.clientY - r.top) / r.height - 0.5) * 9 + 'deg');
-    });
-    el.addEventListener('pointerleave', () => { inner.style.setProperty('--rx', '0deg'); inner.style.setProperty('--ry', '0deg'); });
-  });
+  // Funktionskarten ohne Neigen beim Zeigen: Effekte nur noch Kornlicht, kein Glühen, keine Neigung (Brand Guidelines 19.12.2026)
   ScrollTrigger.matchMedia({
     '(min-width: 861px) and (prefers-reduced-motion: no-preference)': () => {
       const speeds = { sun: -40, viz: -170, veg: -90, ter: -140, park: -200, kpi: -60, law: -120, fac: -80 };
       $$('.fc[data-speed]').forEach((c) => {
         const k = [...c.classList].find((x) => x.startsWith('fc--')).slice(4);
         gsap.fromTo(c, { y: -speeds[k] * 0.6 }, { y: speeds[k], ease: 'none', scrollTrigger: { trigger: '.feat__cards', start: 'top bottom', end: 'bottom top', scrub: 0.6 } });
-        gsap.from(c.firstElementChild, { opacity: 0, rotationX: 24, z: -120, duration: 1.4, scrollTrigger: { trigger: c, start: 'top 95%', once: true } });
+        gsap.from(c.firstElementChild, { opacity: 0, y: 24, duration: 1.2, scrollTrigger: { trigger: c, start: 'top 95%', once: true } });
       });
     },
   });

@@ -8,16 +8,16 @@
 .fl-row[hidden] { display: none; }
 .fl-mode { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
 .fl-mode > button { border: 0; background: none; font: inherit; color: inherit; padding: 0 6px; white-space: nowrap; }
-.fl-mode > button.on { background: var(--petrol-100); color: #fff; }
+.fl-mode > button.on { background: var(--surface); color: var(--text); box-shadow: 0 0 0 .5px rgba(19,25,25,.1), 0 1px 2px rgba(19,25,25,.1), 0 6px 16px -10px rgba(22,48,90,.35); }
 @media (hover: hover) { .fl-mode > button:not(.on):hover { background: var(--fog-50); color: var(--text); } }
 .fl-row > span { flex: none; }
 .fl-row output { flex: none; min-width: 6.6em; text-align: right; color: var(--text); font-weight: 500; white-space: nowrap; }
 .fl-fac .fl-row output { min-width: 11.6em; transition: color .2s; }
 .fl-fac.is-own .fl-row output { color: var(--petrol-100); }
 .fl-range { flex: 1; min-width: 56px; margin: 0; }
-.fl-range:focus-visible { outline: 2px solid var(--petrol-100); outline-offset: 2px; border-radius: 4px; }
+.fl-range:focus-visible { outline: 2px solid var(--fokus); outline-offset: 2px; border-radius: 4px; }
 .fl-ctl { min-height: 54px; }
-.fl-ctl .seg--btn button:focus-visible, .fl-pre:focus-visible { outline: 2px solid var(--petrol-100); outline-offset: 2px; }
+.fl-ctl .seg--btn button:focus-visible, .fl-pre:focus-visible { outline: 2px solid var(--fokus); outline-offset: 2px; }
 .fl-kpi { display: grid; gap: 1px; text-align: right; font-size: var(--fs-klein); line-height: 1.3; white-space: nowrap; }
 .fl-kpi > span { display: block; }
 .fl-dot { display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 2px; }
@@ -63,7 +63,7 @@
 .fl-presets { display: flex; gap: 6px; }
 .fl-pre { width: 34px; height: 28px; border-radius: 6px; overflow: hidden; box-shadow: 0 0 0 1px var(--fog-100); transition: box-shadow .16s, transform .16s; }
 .fl-pre svg { display: block; width: 100%; height: 100%; }
-.fl-pre.on { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--petrol-100); }
+.fl-pre.on { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--zustand); }
 .fl-pre:active { transform: scale(.96); }
 
 /* ---------- Vegetation und Gelände ---------- */

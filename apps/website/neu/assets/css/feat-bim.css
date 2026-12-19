@@ -8,7 +8,7 @@
 .fb { position: relative; }
 .fb__stage { position: relative; aspect-ratio: 16 / 11; background: var(--frost-10); overflow: hidden; }
 .fb__cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; outline: none; }
-.fb__cv:focus-visible { box-shadow: inset 0 0 0 2px var(--petrol-100); border-radius: 10px 10px 0 0; }
+.fb__cv:focus-visible { box-shadow: inset 0 0 0 2px var(--fokus); border-radius: 10px 10px 0 0; }
 /* Bis die Geometrie geladen ist: ruhiger Platzhalter statt leerer Fläche. */
 .fb:not(.is-ready) .fb__stage::after { content: ''; position: absolute; left: 50%; top: 50%; width: 34%; height: 2px; margin-left: -17%; border-radius: 2px; background: var(--fog-50); }
 .fb.is-failed .fb__stage::after { background: var(--fog-25); }
@@ -18,7 +18,7 @@
 .fb__info[hidden] { display: none; }
 .fb__info.is-in { animation: fb-in .32s var(--ease-out) both; }
 .fb__kick { display: flex; align-items: center; gap: 6px; font-size: var(--fs-mini); letter-spacing: .04em; text-transform: uppercase; color: #2c6367; }
-.fb__kick::before { content: ''; width: 7px; height: 7px; border-radius: 2px; background: var(--petrol-100); }
+.fb__kick::before { content: ''; width: 7px; height: 7px; border-radius: 2px; background: currentColor; }
 .fb__info strong { display: block; margin: 3px 0 7px; font: 500 var(--fs-meta)/1.2 var(--font-display); color: var(--text); }
 .fb__info dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 0; padding-top: 7px; border-top: 1px solid var(--line-2); }
 .fb__info dt { color: var(--text-3); }
