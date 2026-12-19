@@ -40,6 +40,8 @@ export const RESIZABLE: Readonly<Record<string, { min: number; step: number }>> 
 };
 /** Möbel, die vor einem niedrigen Fenster enden (Arbeitsplatte, hohe Schränke); Betten, Sofas, Tische dürfen davor stehen */
 const STOP_AT_LOW_WINDOW = new Set(['kuechenzeile', 'kochinsel', 'kleiderschrank', 'einbauschrank', 'regal', 'bartresen']);
+/** hohe Schränke: enden vor jedem Fenster, gleich welche Brüstung */
+const STOP_AT_ANY_WINDOW = new Set(['kleiderschrank', 'einbauschrank', 'regal']);
 /** Bett ab 1,40 m Breite = Doppelbett (Katalog: Einzelbetten 0,90–1,20 m, Doppelbetten 1,40–1,80 m) */
 const DOUBLE_BED_M = 1.4;
 const typeForLength = (type: string, w: number): string => (type === 'bett-einzel' || type === 'bett-doppel' ? (w >= DOUBLE_BED_M - 1e-9 ? 'bett-doppel' : 'bett-einzel') : type);
@@ -106,9 +108,10 @@ export function obstacles(part: FpModel, f: FpModelFurniture): FpModelPt[][] {
     const r = box(w.id, a, b, -h - d.width, h + d.width);
     if (r) out.push(r);
   }
-  // Fenster mit Brüstung unter der Arbeitshöhe (auch Fenstertüren): Fläche vor dem Fenster 0,10 m tief
+  // Fenster mit Brüstung unter der Arbeitshöhe (auch Fenstertüren), für hohe Schränke jedes Fenster (Nutzer 19.12.2026: „Ja, vor Fenstern
+  // kürzen“ – ein Kleiderschrank verstellt auch ein Fenster mit 0,90 m Brüstung): Fläche vor dem Fenster 0,10 m tief
   for (const win of STOP_AT_LOW_WINDOW.has(f.type) ? part.windows : []) {
-    if (!(win.sill < WORKTOP_M)) continue;
+    if (!(win.sill < WORKTOP_M) && !STOP_AT_ANY_WINDOW.has(f.type)) continue;
     const w = part.walls.find((x) => x.id === win.wallId);
     if (!w) continue;
     const h = w.thickness / 2;

@@ -8,7 +8,7 @@
 // Katalog und Längenziehen, der Server rechnet sie ohne Änderung nach.
 
 import type { FpModel, FpModelFurniture, FpModelPt, PtM } from './floorPlanDto';
-import { furnitureBack, furnitureRect, placeFurniture, rectsOverlap, type PlanOp } from './planEdit';
+import { furnitureBack, furnitureRect, insideRoom, placeFurniture, rectsOverlap, type PlanOp } from './planEdit';
 import { RESIZABLE, obstacles, resizeTo, withLength } from './planFurnitureResize';
 
 /** kürzester Schenkel (m): ein Unterschrank */
@@ -55,8 +55,9 @@ export const SHORTEN_TO_WALL: ReadonlySet<string> = new Set(['kleiderschrank', '
 /**
  * Schrank `f` an der Wand an der Zeigerlage `back` (Rückseitenmitte zur Drehung `rotation`): reicht die freie Strecke dort (zwischen
  * Querwänden, Türen samt Schwenkbereich, niedrigen Fenstern, anderen Möbeln) nicht für die ganze Länge, die gekürzte Fassung als
- * furniture.swap – Kleiderschrank auf ganze Türen (Modulmaß 0,50 m), Einbauschrank füllt die Nische (1 cm); an dem Ende der Strecke, dem
- * der Zeiger näher liegt. null, wenn er dort ganz Platz hat, keine Wand dahinter steht oder nicht einmal die Mindestlänge passt.
+ * furniture.swap – Kleiderschrank auf ganze Türen (Modulmaß 0,50 m), Einbauschrank füllt die Nische (1 cm) – so nah am Zeiger, wie die
+ * Strecke zulässt. Passt er ganz, liegt der Zeiger aber vor einem Hindernis (Fenster, Tür), rückt er daneben (furniture.move). null,
+ * wenn er an der Zeigerlage frei steht, keine Wand dahinter steht oder nicht einmal die Mindestlänge passt.
  */
 export function shortenToWall(part: FpModel, f: FpModelFurniture, back: FpModelPt, rotation: number, opts: { rooms?: readonly (readonly PtM[])[] } = {}): { f: FpModelFurniture; op: PlanOp } | null {
   if (!SHORTEN_TO_WALL.has(f.type) || (f.group !== undefined && f.group !== f.id)) return null;
@@ -64,20 +65,32 @@ export function shortenToWall(part: FpModel, f: FpModelFurniture, back: FpModelP
   if (!spec) return null;
   const rest: FpModel = { ...part, furniture: part.furniture.filter((o) => o.id !== f.id && o.group !== f.id) };
   const free = freeStretch(rest, f, back, rotation, { rooms: opts.rooms });
-  if (!free || free.w >= f.w - 0.005) return null;
-  const w = r4(f.type === 'kleiderschrank' ? Math.floor((free.w + 1e-6) / spec.step) * spec.step : Math.floor(free.w * 100 + 1e-6) / 100);
+  if (!free) return null;
+  const whole = free.w >= f.w - 0.005;
+  const w = whole ? f.w : r4(f.type === 'kleiderschrank' ? Math.floor((free.w + 1e-6) / spec.step) * spec.step : Math.floor(free.w * 100 + 1e-6) / 100);
   if (w < spec.min - 1e-6) return null;
   const fb = furnitureBack(rest, free);
   if (!fb) return null;
-  // Mitte des Schranks an der Zeigerlage (mit der Drehung beim Greifen) längs der Strecke: das nähere Ende der Strecke bleibt
+  // Mitte des Schranks an der Zeigerlage (mit der Drehung beim Greifen) längs der Strecke, so weit die Strecke reicht
   const r0 = (rotation * Math.PI) / 180;
   const c: FpModelPt = [back[0] - Math.sin(r0) * (f.d / 2), back[1] + Math.cos(r0) * (f.d / 2)];
   const u = unit(free.rotation);
   const a = (c[0] - fb[0]) * u[0] + (c[1] - fb[1]) * u[1];
-  const g = withLength(rest, free, a >= 0 ? 0 : 1, w);
+  const room = Math.max(0, (free.w - w) / 2);
+  const m = Math.max(-room, Math.min(room, a));
+  // passt er ganz und liegt der Zeiger schon in der Strecke, gilt die Lage beim Ziehen (kein Eingriff)
+  if (whole && Math.abs(m - a) < 0.01) return null;
+  // Strecke [−free.w/2, free.w/2] um fb: Ende 1 auf m + w/2, dann Länge w mit festem Ende 1
+  const g1 = withLength(rest, free, 1, free.w / 2 + m + w / 2);
+  const g = g1 ? withLength(rest, g1, 0, w) : null;
   if (!g) return null;
   const out: FpModelFurniture = { ...g, id: f.id, type: f.type, w, d: f.d, roomId: f.roomId };
-  return { f: out, op: { op: 'furniture.swap', id: f.id, type: f.type, w, d: f.d, t: g.t, offset: g.offset, rotation: g.rotation, refWallId: g.refWallId } };
+  // ganz im Raum (die freie Strecke kann über eine Raumgrenze ohne Wand reichen)
+  if (opts.rooms?.length && !insideRoom({ ...rest, furniture: [...rest.furniture, out] }, out, opts.rooms)) return null;
+  const op: PlanOp = whole
+    ? { op: 'furniture.move', id: f.id, t: g.t, offset: g.offset, rotation: g.rotation, refWallId: g.refWallId }
+    : { op: 'furniture.swap', id: f.id, type: f.type, w, d: f.d, t: g.t, offset: g.offset, rotation: g.rotation, refWallId: g.refWallId };
+  return { f: out, op };
 }
 
 /** die verlängerte Zeile steht an der Wandfläche (sonst gibt es keine Ecke) */
@@ -106,8 +119,8 @@ function freeStretch(rest: FpModel, f: FpModelFurniture, back: FpModelPt, rotati
   if (!clear(seed)) {
     const len = Math.hypot(wall.b[0] - wall.a[0], wall.b[1] - wall.a[1]);
     let found: FpModelFurniture | null = null;
-    // höchstens die halbe Länge: das Möbel deckt den Zeiger dann noch
-    for (let k = 1; k * 0.05 <= f.w / 2 + 1e-9 && !found; k++) for (const sg of [1, -1]) { const t = seed.t + sg * k * 0.05; if (t < 0 || t > len) continue; const g = { ...seed, t }; if (clear(g)) { found = g; break; } }
+    // höchstens die halbe Länge plus ein Startstück: das Möbel reicht dann noch bis an die Zeigerlage
+    for (let k = 1; k * 0.05 <= f.w / 2 + SEED_M + 1e-9 && !found; k++) for (const sg of [1, -1]) { const t = seed.t + sg * k * 0.05; if (t < 0 || t > len) continue; const g = { ...seed, t }; if (clear(g)) { found = g; break; } }
     if (!found) return null;
     seed = found;
   }
