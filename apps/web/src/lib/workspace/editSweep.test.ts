@@ -5,13 +5,13 @@
 
 import { describe, expect, it } from 'vitest';
 import { faceAt, graphAndFaces } from '@plotra/planedit/planGraph/faces';
-import { applyPlanOps, checkPlanEdit, dtoRoomOf, type PlanOp } from './planEdit';
+import { applyPlanOps, checkPlanEdit, dtoRoomOf, furnitureBack, furnitureRect, type PlanOp } from './planEdit';
 import { clampWindowT, wallJoints, wallStretch, windowPartner } from './planOpening';
 import { wallRaster } from '@plotra/planedit/planRaster';
 import { isRecess } from '@plotra/planedit/planBalcony';
 import { rasterSpecFor, snapWindowDrag } from './facadeRaster';
 import { cornerEnd, lastReason, orthoNodeOps, snapNodeDrag } from './planDrawBind';
-import { clampDoorDrag, doorDragOp, snapGeometry, snapOpeningDrag, snapWallDrag } from './planSnapBind';
+import { clampDoorDrag, doorDragOp, snapFurnitureDrag, snapGeometry, snapOpeningDrag, snapWallDrag } from './planSnapBind';
 import { DrawMode, type DrawEnv } from './planDrawMode.svelte';
 import { DEFAULT_SNAP } from './planSnapSettings';
 import { graphCapable } from './planGraphOps';
@@ -268,6 +268,73 @@ for (const name of FIX) {
       expect(rep.doors.ok, `Türen ${JSON.stringify(rep.doors.why)}\n${rep.doors.ex.join('\n')}`).toBe(rep.doors.total - (rep.doors.why['füllt Abschnitt'] ?? 0));
       // über Wände hinaus bzw. um die Ecke: in jedem Plan setzen Türen um
       expect(rep.doors.why['umgesetzt'] ?? 0, 'keine Tür über eine Wand hinweg umgesetzt').toBeGreaterThan(0);
+    });
+  });
+}
+
+// Möbel (Nutzer 19.12.2026: „Möbel verschieben ebenso überprüfen“): jedes Hauptmöbel wie PlanSheet (editMove: snapFurnitureDrag mit
+// der zuletzt gezeigten Lage als Ausgang) in Zeigerschritten von 5 cm 0,3 m bzw. 1 m nach links, rechts, oben und unten gezogen.
+// Gezählt: rührt sich in keiner Richtung, abgelehnt, steht danach außerhalb der Räume (MOEBEL-AUSSERHALB), bleibt weit hinter dem Zeiger.
+const reportFurn: Record<string, Stat & { lag: number }> = {};
+for (const name of FIX) {
+  describe(`${name} Möbel`, () => {
+    const v = fixture(name);
+    const rep = (reportFurn[name] = { ...st(), lag: 0 });
+    it('Möbel ziehen', { timeout: 180_000 }, () => {
+      const base = applyPlanOps(v, []);
+      const rooms = v.units.flatMap((u) => u.rooms.map((r) => r.polygon));
+      for (const part of (base.parts ?? []) as FpModel[]) {
+        const geom = snapGeometry(part, v.units);
+        for (const f of part.furniture) {
+          if (f.group !== undefined && f.group !== f.id) continue;
+          const back0 = furnitureBack(part, f);
+          if (!back0) continue;
+          rep.total++;
+          const whys: string[] = [];
+          let moved = 0;
+          const mid = (p: FpModel, id: string): [number, number] => { const r = furnitureRect(p, p.furniture.find((x) => x.id === id)!)!; return [(r[0]![0] + r[2]![0]) / 2, (r[0]![1] + r[2]![1]) / 2]; };
+          const c00 = mid(part, f.id);
+          // stand es schon vorher außerhalb der Räume (Generator), zählt das nicht gegen das Ziehen
+          const same: PlanOp = { op: 'furniture.move', id: f.id, t: f.t, offset: f.offset, rotation: f.rotation, refWallId: f.refWallId };
+          const outBefore = checkPlanEdit(applyPlanOps(v, [same]), [same]).some((i) => i.id === f.id && i.code === 'MOEBEL-AUSSERHALB');
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as [number, number][]) {
+            for (const dist of [0.3, 1]) {
+              let op: PlanOp | null = null;
+              const n = Math.round(dist / 0.05);
+              let along = 0;
+              for (let k = 1; k <= n; k++) {
+                const cur = op?.op === 'furniture.move' ? { ...f, t: op.t, offset: op.offset, rotation: op.rotation, refWallId: op.refWallId ?? f.refWallId } : f;
+                const ptr: [number, number] = [back0[0] + dx * 0.05 * k, back0[1] + dy * 0.05 * k];
+                const r = snapFurnitureDrag({ part, f, geom, rooms, back0 }, cur, ptr, f.rotation, SNAP);
+                op = { op: 'furniture.move', id: f.id, t: r.pl.t, offset: r.pl.offset, rotation: r.pl.rotation, refWallId: r.pl.refWallId };
+                // Rücksprung: die Mitte weicht mehr als 0,2 m gegen die Zugrichtung zurück (kleiner: Fang vor dem Zeiger löst sich, Möbel
+                // dreht von der Querwand zurück an seine Wand)
+                const c = mid({ ...part, furniture: part.furniture.map((x) => (x.id === f.id ? { ...x, t: r.pl.t, offset: r.pl.offset, rotation: r.pl.rotation, refWallId: r.pl.refWallId } : x)) }, f.id);
+                const a = (c[0] - c00[0]) * dx + (c[1] - c00[1]) * dy;
+                if (a < along - 0.2 && !whys.includes('Rücksprung')) whys.push('Rücksprung');
+                along = Math.max(along, a);
+              }
+              if (!op || op.op !== 'furniture.move') continue;
+              const res = applyPlanOps(v, [op]);
+              if (res.skipped) { whys.push('abgelehnt'); continue; }
+              const np = res.parts!.find((p) => p.furniture.some((x) => x.id === f.id))!;
+              const c = mid(np, f.id);
+              const got = Math.hypot(c[0] - c00[0], c[1] - c00[1]);
+              const codes = checkPlanEdit(res, [op]).filter((i) => i.id === f.id).map((i) => i.code);
+              if (codes.includes('MOEBEL-AUSSERHALB') && !outBefore) { whys.push('außerhalb'); continue; }
+              if (got >= 0.1) moved++;
+              if (dist === 1 && got > 0.05 && got < 0.5) rep.lag++;
+            }
+          }
+          const bad = whys.filter((x) => x !== 'steht');
+          if (moved && !bad.length) rep.ok++;
+          else { const k = bad[0] ?? 'steht'; tally(rep.why, k); if (rep.ex.length < 14) rep.ex.push(`${f.id} ${f.type} ${f.w}x${f.d} room=${f.roomId} ${moved ? '' : 'steht '}${whys.join('/')}`); }
+        }
+      }
+      // Stand 19.12.2026: jedes Möbel bewegt sich, keines springt gegen die Zugrichtung zurück oder landet außerhalb der Räume
+      if (!process.env.SWEEP) expect(rep.ok, `Möbel ${JSON.stringify(rep.why)}\n${rep.ex.join('\n')}`).toBe(rep.total);
+      if (process.env.SWEEP) console.log(name, 'Möbel', JSON.stringify({ total: rep.total, ok: rep.ok, why: rep.why, lag: rep.lag }), '\n' + rep.ex.join('\n'));
+      expect(rep.total).toBeGreaterThan(0);
     });
   });
 }

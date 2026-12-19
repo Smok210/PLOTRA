@@ -5,7 +5,7 @@
 // Pfeiler und Raumabschnitt bei Türen/Fenstern (clampDoorT/clampWindowT), Öffnungen beim Wandeinfügen (snapWallInsert).
 
 import { fpWallPoint, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpUnit, type PtM } from './floorPlanDto';
-import { clampDoorT, furnitureBack, placeFurniture, type FurniturePlacement, type PlanOp } from './planEdit';
+import { clampDoorT, furnitureBack, furnitureRect, placeFurniture, type FurniturePlacement, type PlanOp } from './planEdit';
 import { roomDepths, toLocal, wallMoveRange, type WallChain } from './planWall';
 import { NEW_WALL_M, roomWithPolygon, snapWallInsert } from './planRoomEdit';
 import { doorDragTarget, openingPiers, wallJoints, wallStretch } from './planOpening';
@@ -201,7 +201,26 @@ export function snapFurnitureDrag(ctx: FurnitureDragCtx, cur: FpModelFurniture, 
     });
     b = snap.point;
   }
-  const pl = placeFurniture(ctx.part, cur, b, rotation, { turn: true, rooms: ctx.rooms, faceSnap });
+  let pl = placeFurniture(ctx.part, cur, b, rotation, { turn: true, rooms: ctx.rooms, faceSnap });
+  // Fang, der das Möbel deutlich hinter den Zeiger zieht (Ecke an einem Wandende hinter dem Möbel; Prüfdurchlauf editSweep
+  // 19.12.2026: Waschtisch sprang beim Weiterziehen 0,4 m zurück): die Lage ohne Objektfang gilt, wenn sie näher am Zeiger liegt
+  if (snap.kind && snap.kind !== 'grid') {
+    const raw = placeFurniture(ctx.part, cur, back, rotation, { turn: true, rooms: ctx.rooms, faceSnap });
+    const off = (q: FurniturePlacement): number => { const p = furnitureBack(ctx.part, { ...cur, ...q }); return p ? Math.hypot(p[0] - back[0], p[1] - back[1]) : Infinity; };
+    if (off(pl) > off(raw) + 0.1) { pl = raw; snap = NO_SNAP; }
+  }
+  // nie gegen die Zugrichtung springen (Prüfdurchlauf editSweep 19.12.2026: Schrank bzw. Küchenzeile rastete an einer Wand hinter
+  // sich ein): liegt die Mitte der neuen Lage weiter von der Zielmitte am Zeiger als die gezeigte, bleibt die gezeigte
+  {
+    const rad = (rotation * Math.PI) / 180;
+    const tc: FpModelPt = [back[0] - Math.sin(rad) * (cur.d / 2), back[1] + Math.cos(rad) * (cur.d / 2)];
+    const mid = (q: FpModelFurniture): FpModelPt | null => { const r = furnitureRect(ctx.part, q); return r ? [(r[0]![0] + r[2]![0]) / 2, (r[0]![1] + r[2]![1]) / 2] : null; };
+    const cNew = mid({ ...cur, ...pl }), cCur = mid(cur);
+    if (cNew && cCur && Math.hypot(cNew[0] - tc[0], cNew[1] - tc[1]) > Math.hypot(cCur[0] - tc[0], cCur[1] - tc[1]) + 0.05) {
+      pl = { t: cur.t, offset: cur.offset, rotation: cur.rotation, refWallId: cur.refWallId, snapped: false };
+      snap = NO_SNAP;
+    }
+  }
   if (pl.snapped && (!snap.kind || snap.kind === 'grid')) {
     const w = ctx.part.walls.find((x) => x.id === pl.refWallId);
     const at = w ? fpWallPoint(w, pl.t, pl.offset) : null;

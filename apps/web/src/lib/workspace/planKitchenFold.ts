@@ -8,8 +8,8 @@
 // Katalog und Längenziehen, der Server rechnet sie ohne Änderung nach.
 
 import type { FpModel, FpModelFurniture, FpModelPt, PtM } from './floorPlanDto';
-import { furnitureBack, furnitureRect, placeFurniture, rectsOverlap, type PlanOp } from './planEdit';
-import { resizeTo, withLength } from './planFurnitureResize';
+import { furnitureBack, furnitureRect, insideRoom, placeFurniture, rectsOverlap, type PlanOp } from './planEdit';
+import { RESIZABLE, obstacles, resizeTo, withLength } from './planFurnitureResize';
 
 /** kürzester Schenkel (m): ein Unterschrank */
 export const KITCHEN_LEG_MIN_M = 0.6;
@@ -30,8 +30,9 @@ const unit = (deg: number): FpModelPt => { const r = (deg * Math.PI) / 180; retu
 const r4 = (x: number): number => Math.round(x * 10000) / 10000;
 
 /**
- * L- bzw. U-Küche für die Zeile `f` mit der Rückseitenmitte `back` (gewünschte Lage, Modellrahmen) und der Drehung `rotation`; null,
- * wenn die Zeile dort ganz Platz hat, keine Wand dahinter steht oder in keiner Ecke ein Schenkel passt.
+ * L- bzw. U-Küche für die Zeile `f` mit der Rückseitenmitte `back` (gewünschte Lage, Modellrahmen) und der Drehung `rotation`, zu der
+ * `back` gehört; passt in keiner Ecke ein Schenkel, die auf die freie Strecke gekürzte Zeile (`legs` leer, `lost` > 0); null, wenn die
+ * Zeile dort ganz Platz hat, keine Wand dahinter steht oder die freie Strecke kürzer als die kürzeste Zeile ist.
  */
 export function foldKitchen(part: FpModel, f: FpModelFurniture, back: FpModelPt, rotation: number, opts: { rooms?: readonly (readonly PtM[])[]; newId: (k: number) => string; /** Ende gezogen: die Zeile `main` (bis zum Hindernis verlängert) bleibt, der Rest knickt nur an diesem Ende ab */ grow?: { main: FpModelFurniture; end: 0 | 1 } }): KitchenFold | null {
   if (f.type !== 'kuechenzeile' || f.group !== undefined && f.group !== f.id) return null;
@@ -46,6 +47,52 @@ export function foldKitchen(part: FpModel, f: FpModelFurniture, back: FpModelPt,
   return foldAt(rest, f, free, total, back, opts.grow ? [opts.grow.end] : null, ro, opts.newId);
 }
 
+// ---- Schränke an zu kurzer Wand (Nutzer 19.12.2026: „Ja, Schränke kürzen“) ----
+
+/** Schränke, die beim Ziehen an eine zu kurze Wand bzw. Wandstrecke auf die freie Länge gekürzt werden */
+export const SHORTEN_TO_WALL: ReadonlySet<string> = new Set(['kleiderschrank', 'einbauschrank']);
+
+/**
+ * Schrank `f` an der Wand an der Zeigerlage `back` (Rückseitenmitte zur Drehung `rotation`): reicht die freie Strecke dort (zwischen
+ * Querwänden, Türen samt Schwenkbereich, niedrigen Fenstern, anderen Möbeln) nicht für die ganze Länge, die gekürzte Fassung als
+ * furniture.swap – Kleiderschrank auf ganze Türen (Modulmaß 0,50 m), Einbauschrank füllt die Nische (1 cm) – so nah am Zeiger, wie die
+ * Strecke zulässt. Passt er ganz, liegt der Zeiger aber vor einem Hindernis (Fenster, Tür), rückt er daneben (furniture.move). null,
+ * wenn er an der Zeigerlage frei steht, keine Wand dahinter steht oder nicht einmal die Mindestlänge passt.
+ */
+export function shortenToWall(part: FpModel, f: FpModelFurniture, back: FpModelPt, rotation: number, opts: { rooms?: readonly (readonly PtM[])[] } = {}): { f: FpModelFurniture; op: PlanOp } | null {
+  if (!SHORTEN_TO_WALL.has(f.type) || (f.group !== undefined && f.group !== f.id)) return null;
+  const spec = RESIZABLE[f.type];
+  if (!spec) return null;
+  const rest: FpModel = { ...part, furniture: part.furniture.filter((o) => o.id !== f.id && o.group !== f.id) };
+  const free = freeStretch(rest, f, back, rotation, { rooms: opts.rooms });
+  if (!free) return null;
+  const whole = free.w >= f.w - 0.005;
+  const w = whole ? f.w : r4(f.type === 'kleiderschrank' ? Math.floor((free.w + 1e-6) / spec.step) * spec.step : Math.floor(free.w * 100 + 1e-6) / 100);
+  if (w < spec.min - 1e-6) return null;
+  const fb = furnitureBack(rest, free);
+  if (!fb) return null;
+  // Mitte des Schranks an der Zeigerlage (mit der Drehung beim Greifen) längs der Strecke, so weit die Strecke reicht
+  const r0 = (rotation * Math.PI) / 180;
+  const c: FpModelPt = [back[0] - Math.sin(r0) * (f.d / 2), back[1] + Math.cos(r0) * (f.d / 2)];
+  const u = unit(free.rotation);
+  const a = (c[0] - fb[0]) * u[0] + (c[1] - fb[1]) * u[1];
+  const room = Math.max(0, (free.w - w) / 2);
+  const m = Math.max(-room, Math.min(room, a));
+  // passt er ganz und liegt der Zeiger schon in der Strecke, gilt die Lage beim Ziehen (kein Eingriff)
+  if (whole && Math.abs(m - a) < 0.01) return null;
+  // Strecke [−free.w/2, free.w/2] um fb: Ende 1 auf m + w/2, dann Länge w mit festem Ende 1
+  const g1 = withLength(rest, free, 1, free.w / 2 + m + w / 2);
+  const g = g1 ? withLength(rest, g1, 0, w) : null;
+  if (!g) return null;
+  const out: FpModelFurniture = { ...g, id: f.id, type: f.type, w, d: f.d, roomId: f.roomId };
+  // ganz im Raum (die freie Strecke kann über eine Raumgrenze ohne Wand reichen)
+  if (opts.rooms?.length && !insideRoom({ ...rest, furniture: [...rest.furniture, out] }, out, opts.rooms)) return null;
+  const op: PlanOp = whole
+    ? { op: 'furniture.move', id: f.id, t: g.t, offset: g.offset, rotation: g.rotation, refWallId: g.refWallId }
+    : { op: 'furniture.swap', id: f.id, type: f.type, w, d: f.d, t: g.t, offset: g.offset, rotation: g.rotation, refWallId: g.refWallId };
+  return { f: out, op };
+}
+
 /** die verlängerte Zeile steht an der Wandfläche (sonst gibt es keine Ecke) */
 function growMain(rest: FpModel, main: FpModelFurniture): FpModelFurniture | null {
   const wall = rest.walls.find((w) => w.id === main.refWallId);
@@ -56,12 +103,27 @@ function growMain(rest: FpModel, main: FpModelFurniture): FpModelFurniture | nul
 function freeStretch(rest: FpModel, f: FpModelFurniture, back: FpModelPt, rotation: number, ro: { rooms?: readonly (readonly PtM[])[] }): FpModelFurniture | null {
   // Startstück an der Zeigerlage, an die Wandfläche gefangen
   const probe: FpModelFurniture = { ...f, w: SEED_M };
-  const pl = placeFurniture(rest, probe, back, rotation, { faceSnap: true });
+  // auch an einer Wand mit anderer Richtung (quer, gegenüber): `back` gehört zu `rotation`, das Startstück dreht sich an die Wand, an
+  // die seine Mitte kommt (Nutzer 19.12.2026: „Automatische Ausrichtung, Drehung und Anpassung der Länge … prüfen“ – an einer
+  // Querwand knickte die Zeile vorher nicht ab, weil die Rückseite mit der gedrehten Lage gerechnet ein Stück vor der Wand lag)
+  const pl = placeFurniture(rest, probe, back, rotation, { faceSnap: true, turn: true });
   if (!pl.refWallId) return null;
-  const seed: FpModelFurniture = { ...probe, t: pl.t, offset: pl.offset, rotation: pl.rotation, refWallId: pl.refWallId };
+  let seed: FpModelFurniture = { ...probe, t: pl.t, offset: pl.offset, rotation: pl.rotation, refWallId: pl.refWallId };
   // nur an der Wand (frei im Raum gibt es keine Ecke): Rückseite an der Wandfläche
   const wall = rest.walls.find((w) => w.id === pl.refWallId);
   if (!wall || Math.abs(Math.abs(pl.offset) - wall.thickness / 2) > 0.02) return null;
+  // steht das Startstück in einem Hindernis (Schwenkbereich einer Tür, anderes Möbel), rückt es längs der Wand zum nächsten freien Platz –
+  // sonst zählte das Hindernis beim Strecken nicht (es berührt die Zeile schon) und Zeile bzw. Schrank stünden in der Tür
+  const obs = obstacles({ ...rest, furniture: [...rest.furniture, seed] }, seed);
+  const clear = (g: FpModelFurniture): boolean => { const r = furnitureRect({ ...rest, furniture: [...rest.furniture, g] }, g); return !!r && !obs.some((o) => rectsOverlap(r, o, 0.005)); };
+  if (!clear(seed)) {
+    const len = Math.hypot(wall.b[0] - wall.a[0], wall.b[1] - wall.a[1]);
+    let found: FpModelFurniture | null = null;
+    // höchstens die halbe Länge plus ein Startstück: das Möbel reicht dann noch bis an die Zeigerlage
+    for (let k = 1; k * 0.05 <= f.w / 2 + SEED_M + 1e-9 && !found; k++) for (const sg of [1, -1]) { const t = seed.t + sg * k * 0.05; if (t < 0 || t > len) continue; const g = { ...seed, t }; if (clear(g)) { found = g; break; } }
+    if (!found) return null;
+    seed = found;
+  }
   const withSeed: FpModel = { ...rest, furniture: [...rest.furniture, seed] };
   const seedRect = furnitureRect(withSeed, seed);
   if (!seedRect) return null;
@@ -94,7 +156,9 @@ function foldAt(rest: FpModel, f: FpModelFurniture, free: FpModelFurniture, tota
     left = r4(left - leg.w);
     cur = { ...cur, furniture: [...cur.furniture, leg] };
   }
-  if (!legs.length) return null;
+  // in keiner Ecke Platz (Rest kürzer als ein Unterschrank, Querwand fehlt bzw. zugestellt): die Zeile füllt die freie Strecke, statt in
+  // Tür oder Möbel daneben überzustehen (Länge passt sich der Lage an); beim Ziehen am Ende bleibt die verlängerte Zeile, wie sie ist
+  if (!legs.length && (only || main.w < RESIZABLE.kuechenzeile!.min - 1e-6)) return null;
   // Schenkel an die Ecke: die Zeile behält die Bezugswand, ihre Lage kommt aus der freien Strecke
   const g0 = withLength(rest, main, 1, main.w) ?? main;
   const ops: PlanOp[] = [
