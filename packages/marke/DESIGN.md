@@ -31,6 +31,14 @@ Stand 2026-12-02. Diese Seite gilt für App (`apps/web`) und Website (`apps/webs
 - Schrift (seit 01.12.2026): Funnel Display nur für H1 und H2, Funnel Sans für alles andere (auch H3, seit 02.12.), Zahlen mit Tabellenziffern; in der App beschriftet Geist weiter die Planzeichnungen.
 - Bewegung: eine Kurve `--p-kurve-aus`, Bedienelemente `--p-dauer-bedien` (160 ms); Einzelheiten unten.
 
+## Wortmarke „Plotra.“ (seit 19.12.2026)
+- **Form:** `wortmarke.svg` / `wortmarke.ts` (`WORTMARKE.d`, Einheiten der Schrift). Immer als Kontur einsetzen, nie als Schrift setzen und nie nachbauen.
+- **Herleitung:** Funnel Display 500, Groß-klein „Plotra“. Das l ist auf Versalhöhe gekürzt (840 → 810), P und l schließen oben bündig. Die Abstände sind ausgeglichen (P–l 92, l–o 100, o–t 62, t–r 78, r–a 58 Einheiten zwischen den Konturen).
+- **Punkt:** eckig, 137 × 137 Einheiten = Stammbreite und Höhe des Versatzes, mit dem die Schrift r und a absetzt. Er steht 66 Einheiten neben dem Fuß des a (= Weite dieses Versatzes). Farbe wie die Wortmarke, nie farbig abgesetzt.
+- **Mit Zeichen:** Zeichen links, Wortmarke rechts, beide in `currentColor`. Zeichenhöhe ≈ 1,9 × Versalhöhe der Wortmarke (App: Zeichen 1,2 em, Wortmarke 0,64 em hoch, Abstand 0,45 em).
+- **Name im Text:** „Plotra“, ohne Punkt. Der Punkt gehört nur zur Wortmarke. Versalien „PLOTRA“ werden nicht mehr verwendet.
+- **Verworfen (Nutzer 19.12.):** Versatz an P, l oder t, verbundene Buchstaben, geteiltes P, Versatz durch das ganze Wort, Zeichen als Schlusspunkt, zweifarbige Wortmarke. Vergleichsseiten: Dok. 134–139 im Projektordner.
+
 ## Design-System (seit 02.12.2026)
 
 ### Warum
