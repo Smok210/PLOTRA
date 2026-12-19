@@ -11,14 +11,14 @@ import { wallRaster } from '@plotra/planedit/planRaster';
 import { isRecess } from '@plotra/planedit/planBalcony';
 import { rasterSpecFor, snapWindowDrag } from './facadeRaster';
 import { cornerEnd, lastReason, orthoNodeOps, snapNodeDrag } from './planDrawBind';
-import { clampDoorDrag, snapGeometry, snapOpeningDrag, snapWallDrag } from './planSnapBind';
+import { clampDoorDrag, doorDragOp, snapGeometry, snapOpeningDrag, snapWallDrag } from './planSnapBind';
 import { DrawMode, type DrawEnv } from './planDrawMode.svelte';
 import { DEFAULT_SNAP } from './planSnapSettings';
 import { graphCapable } from './planGraphOps';
 import { isEditableWall, toLocal, wallChain } from './planWall';
 import type { SnapKind } from './planSnap';
 import { fixture } from './__fixtures__/fixture';
-import type { FpModel, FpVariant } from './floorPlanDto';
+import { fpWallPoint, type FpModel, type FpVariant } from './floorPlanDto';
 
 const ALL = ['planModel-staging-848a', 'planModel-zeile-neustadt', 'planModel-zeile-haus2', 'planModel-cotta', 'planModel-laubengang', 'planModel-neustadt-stichflur', 'planModel-hochhaus-punkthaus', 'planModel-hochhaus-kochnische', 'planModel-g3-block2-ecke-84grad', 'planModel-g3-block3-gebaeudefuge', 'planModel-alt-diele', 'planModel-stufe3'];
 // Regelfall: sechs verschiedene Grundrisse (gerade, Kern an der Fassade, Stichflur, 84°-Ecke, schiefe Stufe 3); SWEEP_ALL=1 alle
@@ -166,6 +166,11 @@ describe('Bericht', () => {
 // PlanSheet (editMove: Fenster auf dem Fassadenraster, Türen mit Fang + clampDoorT) um ±0,3 m und ±1 m längs der Wand gezogen.
 // Gezählt: rührt sich nicht, neue Befunde der Prüfung (TUER-*, FENSTER-*), Öffnung in einer anstoßenden Wand bzw. in einem anderen Raum.
 const OPEN_DELTAS = [0.3, -0.3, 1, -1];
+// anstoßende Wand zwischen den Wandenden in der Öffnung (an den Enden gilt der Pfeiler ab Achsende, wie im Generator)
+const inJointOf = (part: FpModel, wallId: string, t: number, width: number): boolean => {
+  const w = part.walls.find((x) => x.id === wallId)!, len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+  return wallJoints(part, wallId).some((j) => j.lo > 0.01 && j.hi < len - 0.01 && t + width / 2 > j.lo + 0.005 && t - width / 2 < j.hi - 0.005);
+};
 const reportOpen: Record<string, { doors: Stat; windows: Stat }> = {};
 for (const name of FIX) {
   describe(`${name} Öffnungen`, () => {
@@ -176,11 +181,7 @@ for (const name of FIX) {
       const codesOf = (ops: PlanOp[], id: string): string[] => checkPlanEdit(applyPlanOps(v, ops), ops).filter((i) => i.id === id).map((i) => i.code);
       for (const part of (base.parts ?? []) as FpModel[]) {
         const geom = snapGeometry(part, v.units);
-        // anstoßende Wand zwischen den Wandenden in der Öffnung (an den Enden gilt der Pfeiler ab Achsende, wie im Generator)
-        const inJoint = (wallId: string, t: number, width: number): boolean => {
-          const w = part.walls.find((x) => x.id === wallId)!, len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
-          return wallJoints(part, wallId).some((j) => j.lo > 0.01 && j.hi < len - 0.01 && t + width / 2 > j.lo + 0.005 && t - width / 2 < j.hi - 0.005);
-        };
+        const inJoint = (wallId: string, t: number, width: number): boolean => inJointOf(part, wallId, t, width);
         for (const d of part.doors) {
           if (d.kind === 'freisitz') continue;
           const w = part.walls.find((x) => x.id === d.wallId);
@@ -189,30 +190,37 @@ for (const name of FIX) {
           rep.doors.total++;
           const whys: string[] = [];
           let ok = 0;
-          for (const dt of OPEN_DELTAS) {
+          // längs der Wand ±0,3/±1 m, dazu ±2,5 m (über anstoßende Wände hinaus bzw. um die Ecke, Nutzer 19.12.2026)
+          for (const dt of [...OPEN_DELTAS, 2.5, -2.5]) {
             const tRaw = d.t + dt;
-            let t: number;
+            let op: PlanOp;
             if (w.kind === 'aussen') {
               const wr = wallRaster(part, w.id, rasterSpecFor(undefined, 0, part, w.id));
               const want = wr ? wr.origin + Math.round((tRaw - wr.origin) / wr.minor) * wr.minor : tRaw;
-              t = clampDoorDrag(part, d, Math.round(want * 1000) / 1000);
+              op = { op: 'door.move', id: d.id, t: clampDoorDrag(part, d, Math.round(want * 1000) / 1000) };
             } else {
-              const r = snapOpeningDrag({ part, wallId: d.wallId, width: d.width, geom, t0: d.t, exclude: new Set([d.id]) }, tRaw, SNAP);
-              t = clampDoorDrag(part, d, r.t);
+              const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+              const q = fpWallPoint(w, tRaw, 0) as [number, number];
+              // über das Wandende hinaus: um die Ecke (Zeiger 0,6 m quer zur Wand neben dem Ende)
+              if (tRaw < 0 || tRaw > len) { const e = fpWallPoint(w, Math.max(0, Math.min(len, tRaw)), Math.abs(dt) > 2 ? 0.6 : -0.6); q[0] = e[0]; q[1] = e[1]; }
+              op = doorDragOp(part, d, geom, q, tRaw, SNAP).op;
             }
-            if (Math.abs(t - d.t) < 0.0005) { whys.push('steht'); continue; }
-            const ops: PlanOp[] = [{ op: 'door.move', id: d.id, t }];
-            if (applyPlanOps(v, ops).skipped) { whys.push('abgelehnt'); continue; }
-            if (inJoint(d.wallId, t, d.width)) { whys.push('in Querwand'); continue; }
-            if (st0 && (t < st0[0] || t > st0[1])) { whys.push('anderer Raum'); continue; }
+            if (op.op === 'door.move' && Math.abs(op.t - d.t) < 0.0005) { whys.push('steht'); continue; }
+            const ops: PlanOp[] = [op];
+            const res = applyPlanOps(v, ops);
+            if (res.skipped) { whys.push(`abgelehnt ${op.op}`); continue; }
+            const nd = res.parts!.flatMap((p) => p.doors).find((x) => x.id === d.id)!;
+            const np = res.parts!.find((p) => p.doors.includes(nd))!;
+            if (inJointOf(np, nd.wallId, nd.t, nd.width)) { whys.push('in Querwand'); continue; }
+            if (op.op === 'door.move' && st0 && (op.t < st0[0] || op.t > st0[1])) { whys.push('anderer Raum'); continue; }
+            if (op.op === 'door.rehost') rep.doors.why['umgesetzt'] = (rep.doors.why['umgesetzt'] ?? 0) + 1;
+            // Zugang (RAUM-ZUGANG/-DURCHGANG) darf sich beim Umsetzen ändern: das meldet die Prüfung als Hinweis
             const before = new Set(codesOf([], d.id));
             const neu = codesOf(ops, d.id).filter((c) => !before.has(c));
             if (neu.length) { whys.push(neu.join('+')); continue; }
             ok++;
           }
-          // zuverlässig: mindestens eine Richtung geht, und keine Lage endet falsch (in Querwand, anderer Raum, Befund)
           const bad = whys.filter((x) => x !== 'steht');
-          // füllt die Tür ihren Wandabschnitt (zwischen anstoßenden Wänden, an den Enden mit Pfeiler) bis auf 25 cm, darf sie stehen
           let lo = 0, hi = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
           const len = hi;
           for (const j of wallJoints(part, d.wallId)) {
@@ -254,10 +262,12 @@ for (const name of FIX) {
       expect(rep.doors.total + rep.windows.total).toBeGreaterThan(0);
       // Stand 19.12.2026: keine Öffnung endet in einer Querwand, in einem anderen Raum oder mit neuem Befund; fest stehen nur Türen, die
       // ihren Wandabschnitt ausfüllen, und Fenster ohne andere Rasterlage (Balkontür im Balkon, Fenster breiter als der Balkon)
-      const wrong = (m: Record<string, number>) => Object.keys(m).filter((k) => k !== 'steht' && k !== 'null' && k !== 'füllt Abschnitt');
+      const wrong = (m: Record<string, number>) => Object.keys(m).filter((k) => k !== 'steht' && k !== 'null' && k !== 'füllt Abschnitt' && k !== 'umgesetzt');
       expect(wrong(rep.doors.why), `Türen ${JSON.stringify(rep.doors.why)}\n${rep.doors.ex.join('\n')}`).toEqual([]);
       expect(wrong(rep.windows.why), `Fenster ${JSON.stringify(rep.windows.why)}\n${rep.windows.ex.join('\n')}`).toEqual([]);
       expect(rep.doors.ok, `Türen ${JSON.stringify(rep.doors.why)}\n${rep.doors.ex.join('\n')}`).toBe(rep.doors.total - (rep.doors.why['füllt Abschnitt'] ?? 0));
+      // über Wände hinaus bzw. um die Ecke: in jedem Plan setzen Türen um
+      expect(rep.doors.why['umgesetzt'] ?? 0, 'keine Tür über eine Wand hinweg umgesetzt').toBeGreaterThan(0);
     });
   });
 }

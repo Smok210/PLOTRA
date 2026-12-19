@@ -5,10 +5,10 @@
 // Pfeiler und Raumabschnitt bei Türen/Fenstern (clampDoorT/clampWindowT), Öffnungen beim Wandeinfügen (snapWallInsert).
 
 import { fpWallPoint, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpUnit, type PtM } from './floorPlanDto';
-import { clampDoorT, furnitureBack, placeFurniture, type FurniturePlacement } from './planEdit';
+import { clampDoorT, furnitureBack, placeFurniture, type FurniturePlacement, type PlanOp } from './planEdit';
 import { roomDepths, toLocal, wallMoveRange, type WallChain } from './planWall';
 import { NEW_WALL_M, roomWithPolygon, snapWallInsert } from './planRoomEdit';
-import { openingPiers, wallJoints, wallStretch } from './planOpening';
+import { doorDragTarget, openingPiers, wallJoints, wallStretch } from './planOpening';
 import { gridStepFor, roundDeg, snapPoint, type SnapKind, type SnapPt, type SnapResult, type SnapSegment } from './planSnap';
 
 /** Kandidatengeometrie eines Teilstücks (Modellrahmen) */
@@ -263,6 +263,26 @@ export function clampDoorDrag(part: FpModel, d: FpModelDoor, t: number): number 
   const c = clampDoorT(part, d, Math.max(lo + h, Math.min(hi - h, t)));
   // clampDoorT weicht einer anderen Öffnung womöglich in einen anderen Abschnitt aus: dann bleibt die Tür
   return c - h < lo - 1e-6 || c + h > hi + 1e-6 ? d.t : c;
+}
+
+/**
+ * Tür ziehen (Nutzer 19.12.2026: „Türen sollten auch über Eck und über Wände hinaus verschoben werden können“): längs der eigenen
+ * Wand mit Fang bis an die nächste anstoßende Wand (clampDoorDrag); zieht der Zeiger weiter – über die Wand hinweg oder um die Ecke –,
+ * setzt die Tür auf die nächste zulässige Lage am Zeiger um (door.rehost, doorDragTarget), auch auf derselben Wand.
+ */
+export function doorDragOp(part: FpModel, d: FpModelDoor, geom: SnapGeom, q: FpModelPt, tRaw: number, o: SnapOpts): { op: PlanOp; snap: SnapResult } {
+  const r = snapOpeningDrag({ part, wallId: d.wallId, width: d.width, geom, t0: d.t, exclude: new Set([d.id]) }, tRaw, o);
+  const t = clampDoorDrag(part, d, r.t);
+  const own: PlanOp = { op: 'door.move', id: d.id, t };
+  const w = part.walls.find((x) => x.id === d.wallId);
+  if (!w || (d.kind !== 'innen' && d.kind !== 'wohnungseingang')) return { op: own, snap: r.snap };
+  const at = fpWallPoint(w, t, 0);
+  const dOwn = Math.hypot(q[0] - at[0], q[1] - at[1]);
+  if (dOwn > 0.3) {
+    const tg = doorDragTarget(part, d, q);
+    if (tg && tg.dist < dOwn - 0.15) return { op: { op: 'door.rehost', id: d.id, wallId: tg.wallId, t: tg.t }, snap: NO_SNAP };
+  }
+  return { op: own, snap: r.snap };
 }
 
 // ---- Maßeingabe ----

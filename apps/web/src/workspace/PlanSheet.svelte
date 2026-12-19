@@ -80,7 +80,7 @@
   import { autoFinish } from '../lib/workspace/planComplete';
   import { RESIZABLE, furnitureEnds, resizable, resizeAt, resizeTo } from '../lib/workspace/planFurnitureResize';
   import { foldKitchen, kitchenShapeOf, kitchenShapeOps, type KitchenShape } from '../lib/workspace/planKitchenFold';
-  import { DOOR_WIDTHS, HABITABLE, WINDOW_AXIS_M, WINDOW_MIN_HEIGHT_M, WINDOW_RATIO, clampOpeningT, clampWindowT, placeNewWindow, rehostTarget, roomDaylight, snapWindowT, snapWindowWidthOkta, stepWindowT, stepWindowWidthOkta, windowPartner, windowWidthChoices } from '../lib/workspace/planOpening';
+  import { DOOR_WIDTHS, HABITABLE, WINDOW_AXIS_M, WINDOW_MIN_HEIGHT_M, WINDOW_RATIO, clampOpeningT, clampWindowT, placeNewWindow, roomDaylight, snapWindowT, snapWindowWidthOkta, stepWindowT, stepWindowWidthOkta, windowPartner, windowWidthChoices } from '../lib/workspace/planOpening';
   import { liveDims } from '../lib/workspace/planLiveDims';
   import { LOCK_TEXT, wallLock, type LockReason } from '../lib/workspace/planLock';
   import PlanLiveDims from './PlanLiveDims.svelte';
@@ -123,7 +123,7 @@
   import type { SnapKind, SnapResult } from '../lib/workspace/planSnap';
   import { loadSnapSettings, saveSnapSettings } from '../lib/workspace/planSnapSettings';
   import { evalExpr } from '../lib/workspace/planExpr';
-  import { clampDoorDrag, furnitureDims, furnitureFromDims, modelScale, openingDims, openingTFromDim, snapFurnitureDrag, snapGeometry, snapOpeningDrag, snapWallDrag, snapWallInsertDrag, viewMapOf, wallAddDims, wallAddFromDims, wallDeltaFromDim, wallDims, type DimField, type SnapGeom, type SnapOpts, type ViewMap } from '../lib/workspace/planSnapBind';
+  import { clampDoorDrag, doorDragOp, furnitureDims, furnitureFromDims, modelScale, openingDims, openingTFromDim, snapFurnitureDrag, snapGeometry, snapOpeningDrag, snapWallDrag, snapWallInsertDrag, viewMapOf, wallAddDims, wallAddFromDims, wallDeltaFromDim, wallDims, type DimField, type SnapGeom, type SnapOpts, type ViewMap } from '../lib/workspace/planSnapBind';
   import type { FpVariant, PtM } from '../lib/workspace/floorPlanDto';
   import { garagesPending } from '../lib/engine/garageJobs.svelte';
 
@@ -2393,12 +2393,6 @@
     const l = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) || 1;
     return ((q[0] - w.a[0]) * (w.b[0] - w.a[0]) + (q[1] - w.a[1]) * (w.b[1] - w.a[1])) / l;
   };
-  /** Abstand des Zeigers von der Wandfläche einer Tür (quer zur Achse, ab der halben Wandstärke) */
-  const offWall = (part: FpModel, d: Pick<FpModelDoor, 'wallId'>, q: FpModelPt): number => {
-    const w = part.walls.find((x) => x.id === d.wallId)!;
-    const l = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) || 1;
-    return Math.abs(((q[0] - w.a[0]) * -(w.b[1] - w.a[1]) + (q[1] - w.a[1]) * (w.b[0] - w.a[0])) / l) - w.thickness / 2;
-  };
   function editDown(e: PointerEvent): boolean {
     if (!editing || !building || e.button !== 0) return false;
     // E3 Zeichnen: der Klick setzt einen Punkt, er greift nichts
@@ -2917,9 +2911,7 @@
       grab.op = t === null || Math.abs(t - grab.f.t) < 0.0005 ? null : { op: 'window.move', id: grab.id, t };
     } else {
       // weit weg von der eigenen Wand: auf eine andere Wand eines der beiden Räume (Innentüren) bzw. Wohnungstür auf eine andere Wand zwischen Diele und Treppenhaus
-      const target = (grab.d.kind === 'innen' || grab.d.kind === 'wohnungseingang') && offWall(grab.part, grab.d, q) > 0.35 ? rehostTarget(grab.part, grab.d, q) : null;
-      if (target) grab.op = { op: 'door.rehost', id: grab.id, ...target };
-      else {
+      {
         const tRaw = grab.d.t + alongWall(grab.part, grab.d, q) - grab.s0;
         const dWall = grab.d.wallId;
         const dw = grab.part.walls.find((w) => w.id === dWall);
@@ -2931,9 +2923,10 @@
           grab.op = { op: 'door.move', id: grab.id, t: clampDoorDrag(grab.part, grab.d, Math.round(want * 1000) / 1000) };
           if (!rasterFb || rasterFb.wallId !== dw.id) rasterFb = { wallId: dw.id, ticks: rasterTicks(grab.part, dw.id, spec) };
         } else {
-          const r = snapOpeningDrag({ part: grab.part, wallId: grab.d.wallId, width: grab.d.width, geom: grab.geom, t0: grab.d.t, exclude: new Set([grab.d.id]) }, tRaw, so);
+          // längs der Wand; weiter über eine anstoßende Wand hinweg oder um die Ecke: umsetzen (Nutzer 19.12.2026)
+          const r = doorDragOp(grab.part, grab.d, grab.geom, q, tRaw, so);
           snap = r.snap;
-          grab.op = { op: 'door.move', id: grab.id, t: clampDoorDrag(grab.part, grab.d, r.t) };
+          grab.op = r.op;
         }
       }
     }
