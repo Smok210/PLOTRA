@@ -139,6 +139,16 @@ export const C3_WK_GIEBELFLUR: UnitPattern['contract'] = {
 };
 
 /**
+ * Wie C3_WK_GIEBELFLUR, dazu ein Abstellraum am Querflur (Nutzer 18.12.2026, Endwohnungen über 80 m²: die Giebelspalte ist
+ * für Schlafen, Flur und Zimmer allein zu tief).
+ */
+export const C3_WK_GIEBELFLUR_A: UnitPattern['contract'] = {
+  template: '3Zi',
+  tags: [t('d', 'DIELE'), t('fl', 'FLUR'), t('k+e+w', 'WOHNKUECHE'), t('s', 'SCHLAFEN'), t('z1', 'ZIMMER'), t('b', 'BAD'), t('a', 'ABSTELL'), t('f', 'FREISITZ')] as Tags,
+  intents: [entrance('d'), door('d', 'k+e+w'), door('k+e+w', 'fl'), door('fl', 's'), door('fl', 'z1'), door('d', 'b'), door('fl', 'a'), door('k+e+w', 'f'), shaft('b'), shaft('k+e+w')],
+};
+
+/**
  * RFC 022 Giebelspänner (Nutzerskizze 05.11.2026: „Wohnküchen der Nordwohnungen nicht nur nach Norden“; Raumfolge
  * „Eingang → Diele → Bad und Schlafen (Nachtband) → Wohnküche → Zimmer, das Zimmer kann ein Arbeitszimmer sein und
  * braucht keinen eigenen Flur“): 3Zi, Schlafen, Bad und Abstellraum an der Diele, das Zimmer an der Wohnküche

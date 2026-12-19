@@ -1,5 +1,5 @@
 import type { SizeSpec, UnitPattern } from '@/model';
-import { C3_WK_GIEBELFLUR, C4_WK_AZ } from './contracts';
+import { C3_WK_GIEBELFLUR, C3_WK_GIEBELFLUR_A, C4_WK_AZ } from './contracts';
 import { S, room, split, voidRule } from './dsl';
 
 /**
@@ -113,6 +113,46 @@ export const Z3_3ZI_ENDE_WK: UnitPattern = {
 };
 
 /**
+ * Wie Z3-3Zi-ENDE-WK für große Endwohnungen (≈ 80–90 m², Giebelspalte ≈ 4,5 × 11,8 m): Schlafen, Flur und Zimmer allein ergaben
+ * ein Schlafen über 21 m² und ein Zimmer über 17 m² (Messung 19.12.2026). Zwischen Schlafen und Zimmer liegt ein kurzer,
+ * breiterer Vorraum von der Küchennische aus mit dem Abstellraum am Giebel; beide Zimmer bleiben in ihrer Spanne.
+ */
+export const Z3_3ZI_ENDE_WK_A: UnitPattern = {
+  ...Z3_3ZI_ENDE_WK,
+  id: 'Z3-3Zi-ENDE-WK-A',
+  label_de:
+    '3 Zi Dreispänner-L-Endwohnung (groß): kurze Diele am Podest mit Bad, Wohnküche als Verteiler, kurzer Vorraum mit Abstellraum zu Zimmer und Schlafen am Giebel',
+  rules: [
+    ...Z3_3ZI_ENDE_WK.rules.filter((r) => !(r.rhs.kind === 'split' && r.lhs === 'GAB')),
+    split(
+      'GAB',
+      'across',
+      'fixed',
+      [
+        ['SL', { min: 3.5, pref: 4.25, max: 4.75 }],
+        ['FR', S.rest(1.5)],
+        ['Z1', { min: 3.25, pref: 3.6, max: 3.9 }],
+      ],
+      'Schlafen an der Tagseite, kurzer Vorraum mit Abstellraum an der Küchennische, Zimmer an der Rückfassade (D-05)',
+      ['D-05', 'C-H3'],
+    ),
+    split(
+      'FR',
+      'along',
+      'fixed',
+      [
+        ['FL', { min: 1.5, pref: 2.0, max: 2.5 }],
+        ['AB', S.rest(1.25)],
+      ],
+      'Vorraum an der Küchennische, Abstellraum am Giebel',
+      ['C-H3'],
+    ),
+    room('AB', 'ABSTELL', 'a', 'Abstellraum am Vorraum'),
+  ],
+  contract: C3_WK_GIEBELFLUR_A,
+};
+
+/**
  * 4 Zi Staffelwohnung um den Kern (Nutzer 18.12.2026: „Ja Muster“ – Staffel über dem 12,5-m-Dreispänner, 121 m², die Diele lief
  * 7,5 m vom Podest bis an das Bad am Giebel). Musterrahmen (gemessen): S = Tagseite über die ganze Länge (≈ 18,8 m), das Südband
  * ist nur ≈ 4,3 m tief, darüber links die Kerbe (Kern und Nachbarwohnung, ≈ 11 m), rechts ein Block bis an die Nordfassade;
@@ -159,4 +199,4 @@ export const Z2_4ZI_STAFFEL_WK: UnitPattern = {
   source_de: 'Nutzer 18.12.2026 (Staffel über dem Dreispänner 12,5 m: kurze Diele statt 7,5 m bis an den Giebel)',
 };
 
-export const L_ENDE_WK_PATTERNS: readonly UnitPattern[] = [Z3_3ZI_ENDE_WK, Z2_4ZI_STAFFEL_WK];
+export const L_ENDE_WK_PATTERNS: readonly UnitPattern[] = [Z3_3ZI_ENDE_WK, Z3_3ZI_ENDE_WK_A, Z2_4ZI_STAFFEL_WK];

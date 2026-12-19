@@ -242,6 +242,9 @@ function storageNicheRects(room: Room, ns: readonly Rect[], blocked: readonly Re
 /** Schrankmöbel (Nischen) in Diele/Flur nur so nah an der Zone vor der Wohnungstür (mm, Eingangsbereich) */
 const ENTRY_NICHE_REACH: Mm = 1250;
 
+/** kitchen run positions tried when the first one closes the passage (work cap) */
+const KITCHEN_PASS_TRIES = 12;
+
 /** depth of the keep-free zone on both sides of an open edge (passage width, RFC 014 EV-PASSAGE) */
 const OPEN_ZONE = 900;
 
@@ -326,6 +329,18 @@ export function runDetailProbes(u: DetailedUnit, P: ProfileView, shafts: readonl
       // the run stands on the wall nearest to the shaft (sink reach, C-H8)
       const shaftDist = (o: WallObj) => (ownShafts.length ? Math.min(...ownShafts.map((s) => gap(o.obj, s))) : 0);
       let pos = place(len, runDepth, strip, shaftDist);
+      // Wohnküche als Verteiler (Nutzer 19.12.2026, „Beides als Muster anlegen“): the run nearest to the shaft may close the
+      // door to the Flur (EV-PASSAGE counts the run of a walkable room) – then the next position that keeps the passage
+      if (pos.length > 1) {
+        const passes = (o: Rect): boolean => {
+          const q = unitPassageQuery({ ...u, probes: [...out, { roomId: room.id, kind: 'kitchenRun', placements: [o], pass: true, count: 1 }] }, u.mode);
+          return !q || passageCheck(q).ok;
+        };
+        if (!passes(pos[0]!.obj)) {
+          const ok = pos.slice(1, 1 + KITCHEN_PASS_TRIES).find((p) => passes(p.obj));
+          if (ok) pos = [ok, ...pos.filter((p) => p !== ok)];
+        }
+      }
       let run: Rect[] = pos.length ? [pos[0]!.obj] : [];
       // Nutzer 24.11.2026 („Küche als Kochnische zwischen Bad und Fassade, da diese Fläche sonst schwer nutzbar ist“): hat die
       // Wohnküche eine Nische (kleines Teilrechteck, z. B. der Fortsatz am Ende des Flurbands einer Eckwohnung), steht die Küche dort
