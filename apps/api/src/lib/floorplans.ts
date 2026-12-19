@@ -454,6 +454,8 @@ const PIN_MAX_M = 0.15;
 /** Verschiebungsfeld: voll bis PIN_NEAR_M um den Kern (Kernwände), dann weich auslaufend bis PIN_FAR_M */
 const PIN_NEAR_M = 0.35;
 const PIN_FAR_M = 2.5;
+/** Passung ohne nennenswerte Drehung (rad, ≈ 0,1°): der Grundriss rückt starr mit statt weich auszulaufen */
+const PIN_RIGID_RAD = 0.002;
 /** Punkte bis FACADE_BAND_M an einer Umrisskante gleiten nur längs der Fassade (die Fassade bleibt gerade) */
 const FACADE_BAND_M = 0.4;
 
@@ -514,18 +516,25 @@ export function pinCoresToBelow<V extends FloorplanVariantDTO>(v: V, ref: readon
   const outline = (v['outline'] as XY[] | undefined) ?? [];
   const edges = outline.map((a, i) => [a, outline[(i + 1) % outline.length]!] as [XY, XY]).filter(([a, b]) => Math.hypot(b.x - a.x, b.y - a.y) > 1e-6);
   const coreRings = new Set(fits.flatMap((f) => f.rings));
-  const move = (p: XY, exact: boolean): XY => {
+  // reine Verschiebung (alle Kerne gleich versetzt, ohne Drehung): der ganze Grundriss rückt starr mit, an der Fassade nur längs –
+  // keine Wand ändert ihre Richtung (Nutzer 19.12.2026: „Die Wände sind immer noch schief und verzerrt“; das weiche Auslaufen
+  // kippte die Wände um den Kern bei 15 cm Versatz um bis zu 2,4°). Nur mit Drehung bleibt das weich auslaufende Feld.
+  const shift = (f: (typeof fits)[number]) => f.T({ x: 0, y: 0 });
+  const turn = (f: (typeof fits)[number]) => { const o = shift(f), e = f.T({ x: 1, y: 0 }); return Math.atan2(e.y - o.y, e.x - o.x); };
+  const rigid = fits.every((f) => Math.abs(turn(f)) < PIN_RIGID_RAD && Math.hypot(shift(f).x - shift(fits[0]!).x, shift(f).y - shift(fits[0]!).y) < 0.01);
+  const move = (p: XY, exact: boolean, core = false): XY => {
     let dx = 0, dy = 0;
-    for (const f of fits) {
+    for (const f of rigid ? fits.slice(0, 1) : fits) {
       const d = Math.min(...f.rings.map((r) => ringDist(p, r)));
       const t = Math.max(0, Math.min(1, (d - PIN_NEAR_M) / (PIN_FAR_M - PIN_NEAR_M)));
-      const w = exact ? 1 : 1 - t * t * (3 - 2 * t);
+      const w = exact || rigid ? 1 : 1 - t * t * (3 - 2 * t);
       if (w <= 0) continue;
       const q = f.T(p);
       dx += w * (q.x - p.x);
       dy += w * (q.y - p.y);
     }
-    if (!exact && (dx || dy)) {
+    // Kernwände und Schächte gehen bei starrem Mitrücken ganz mit dem Kern, auch an der Innenecke der Fassade (sonst kippen sie dort)
+    if (!exact && !(rigid && core) && (dx || dy)) {
       const near = edges.filter(([a, b]) => segDist(p, a, b) <= FACADE_BAND_M);
       for (const [a, b] of near) {
         const l = Math.hypot(b.x - a.x, b.y - a.y);
@@ -541,17 +550,20 @@ export function pinCoresToBelow<V extends FloorplanVariantDTO>(v: V, ref: readon
   const isXY = (o: unknown): o is XY => !!o && typeof o === 'object' && typeof (o as XY).x === 'number' && typeof (o as XY).y === 'number';
   const isPair = (o: unknown): o is [number, number] => Array.isArray(o) && o.length === 2 && typeof o[0] === 'number' && typeof o[1] === 'number';
   const SKIP = new Set(['frame', 'skew', 'metrics', 'findings', 'outline']);
-  const walk = (o: unknown, exact: boolean): unknown => {
-    if (isXY(o)) return { ...o, ...move(o, exact) };
-    if (Array.isArray(o)) return o.map((x) => walk(x, exact));
+  const CORE_TAGS = new Set(['wallCore', 'shaft', 'kern', 'schacht', 'core']);
+  const walk = (o: unknown, exact: boolean, core = false): unknown => {
+    if (isXY(o)) return { ...o, ...move(o, exact, core) };
+    if (Array.isArray(o)) return o.map((x) => walk(x, exact, core));
     if (!o || typeof o !== 'object') return o;
+    const r = o as Record<string, unknown>;
+    const c = core || CORE_TAGS.has(String(r['s'] ?? '')) || CORE_TAGS.has(String(r['kind'] ?? ''));
     const out: Record<string, unknown> = {};
     for (const [k, x] of Object.entries(o)) {
       if (SKIP.has(k)) out[k] = x;
       else if ((k === 'a' || k === 'b' || k === 'at') && isPair(x)) {
-        const q = move({ x: x[0], y: x[1] }, false);
+        const q = move({ x: x[0], y: x[1] }, false, c);
         out[k] = [q.x, q.y];
-      } else out[k] = walk(x, exact);
+      } else out[k] = walk(x, exact, k === 'shafts' || c);
     }
     return out;
   };
@@ -567,7 +579,7 @@ export function pinCoresToBelow<V extends FloorplanVariantDTO>(v: V, ref: readon
         }
         return o;
       });
-    } else if (!SKIP.has(k)) next[k] = walk(x, false);
+    } else if (!SKIP.has(k)) next[k] = walk(x, false, k === 'shafts');
   }
   return next as V;
 }

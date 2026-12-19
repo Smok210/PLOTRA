@@ -202,6 +202,8 @@ interface BendFrame {
   versatz: number;
   /** echtes Gelenk kleiner als das rechtwinklige */
   deficit: boolean;
+  /** Staffelgeschoss: Kern exakt wie im Geschoss darunter (SkewBend.coreExact) */
+  coreExact: boolean;
 }
 
 function bendFrame(b: SkewBend, outline: readonly V2[]): BendFrame {
@@ -289,6 +291,7 @@ function bendFrame(b: SkewBend, outline: readonly V2[]): BendFrame {
     DB,
     versatz: Math.max(H2, H2v) * Math.tan(Math.abs(delta)),
     deficit: quad < H2 * H2v - 0.5,
+    coreExact: !!b.coreExact,
   };
 }
 
@@ -1308,6 +1311,21 @@ function solve(
       b.w = 0;
     }
   }
+  // Staffelgeschoss (Nutzer 17.12./19.12.2026: Treppen und Aufzüge in allen Geschossen exakt gleich; „die Wände sind immer noch schief
+  // und verzerrt“): Kernwände, Lauf, Aufzug und Podest gehen nur mit der Drehung ihrer Lage, ohne Verschiebungsfeld und Gleiten. Sonst
+  // lag der Kern nach dem Rückdrehen bis 15 cm neben dem Kern darunter, und das Nachführen auf den Kern darunter (pinCoresToBelow im
+  // Dienst) verzog die Wände um ihn um bis zu 2,4°
+  const coreRigid = new Set<number>();
+  if (F.coreExact) {
+    for (const l of lines) if (!l.facade && !l.pseudo && l.rank === KIND_RANK.kern) coreRigid.add(l.id);
+    for (const pr of polys)
+      if (pr.kind === 'stair' || pr.kind === 'lift' || pr.kind === 'landing') for (const e of pr.edges) if (e) coreRigid.add(e.line);
+    for (const id of coreRigid) {
+      const b = lineBody[id]!;
+      b.tau = sub(F.T(b.lage, b.anchor), b.anchor);
+      b.w = 0;
+    }
+  }
   // Fassaden exakt: Verschiebung der Lage quer, längs der Fassade mit dem Feld (Öffnungen, Balkone)
   for (const l of lines) {
     if (!l.facade) continue;
@@ -1322,6 +1340,7 @@ function solve(
     const anchor = centroidOf(pr.pts);
     const ls = pr.edges.filter((e): e is { line: number; off: number } => !!e);
     const lage = ls.length ? lageOfLine[ls[0]!.line]! : F.legB(anchor) ? 'B' : 'A';
+    if (F.coreExact && (pr.kind === 'stair' || pr.kind === 'lift')) return { lage, anchor, tau: sub(F.T(lage, anchor), anchor), w: 0 };
     return { lage, anchor, tau: F.disp(anchor, sA, sB), w: 1 };
   });
   // Bedingungen: starres Polygon ↔ seine Linien (gleiche Achse); kollineare Linien gleicher Lage bleiben auf einer Achse

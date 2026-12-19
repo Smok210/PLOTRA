@@ -354,18 +354,22 @@ describe('Staffelgeschoss an schiefer Ecke: Kern exakt auf die Lage darunter (Nu
     walls: [{ a: { x: 0, y: 0 }, b: { x: 30, y: 0 }, thicknessM: 0.35, kind: 'outer' }, { a: { x: 9.9 + dx, y: 4.9 }, b: { x: 9.9 + dx, y: 0.175 }, thicknessM: 0.125, kind: 'inner' }, { a: { x: 25, y: 7 }, b: { x: 28, y: 7 }, thicknessM: 0.125, kind: 'inner' }],
     model: [{ frame: { o: { x: 0, y: 0 }, ox: { x: 100, y: 0 } }, walls: [{ id: 'w', a: [9.9 + dx, 4.9], b: [9.9 + dx, 0.175] }] }],
   });
-  it('rückt einen Kern 6 cm daneben exakt auf die Ecken von unten, Fassade und Fernes bleiben', () => {
+  it('rückt einen Kern 5 cm daneben exakt auf die Ecken von unten: der Grundriss rückt starr mit, die Fassade bleibt (Nutzer 19.12.2026)', () => {
     const v = variant(0.05);
     expect(onlySameCores([v as never], ref)).toHaveLength(0);
     const p = pinCoresToBelow(v as never, ref) as unknown as ReturnType<typeof variant>;
     expect(onlySameCores([p as never], ref)).toHaveLength(1);
     expect(p.cores[0]!.stair).toEqual(ref[0]!.stair);
-    // Wand am Kern zieht mit, ihr Fassadenende gleitet nur längs
+    // Wand am Kern zieht mit, ihr Fassadenende gleitet nur längs: sie bleibt senkrecht (keine schiefe Wand)
     expect(p.walls[1]!.a.x).toBeCloseTo(9.9, 3);
+    expect(p.walls[1]!.b.x).toBeCloseTo(9.9, 3);
     expect(p.walls[1]!.b.y).toBeCloseTo(0.175, 3);
     expect(p.model[0]!.walls[0]!.a[0]).toBeCloseTo(9.9, 3);
     expect(p.walls[0]).toEqual(v.walls[0]);
-    expect(p.walls[2]).toEqual(v.walls[2]);
+    // eine Wand fern vom Kern rückt um denselben Betrag mit und behält ihre Richtung (früher lief das Feld weich aus und kippte Wände)
+    expect(p.walls[2]!.a.x).toBeCloseTo(24.95, 3);
+    expect(p.walls[2]!.b.x).toBeCloseTo(27.95, 3);
+    expect(p.walls[2]!.a.y).toBeCloseTo(p.walls[2]!.b.y, 6);
     expect(p.model[0]!.frame).toEqual(v.model[0]!.frame);
   });
   it('ein Treppenhaus weiter als 15 cm daneben bleibt unzulässig', () => {
