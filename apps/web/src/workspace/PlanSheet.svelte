@@ -2765,7 +2765,8 @@
       // Küchenzeile, die an der Zeigerlage nicht ganz an die Wand passt: knickt in die Ecke ab (L-/U-Küche, planKitchenFold.ts)
       if (grab.f.type === 'kuechenzeile') {
         const bi = grab.blockIndex;
-        const fold = foldKitchen(grab.part, grab.f, [grab.back0[0] + q[0] - grab.p0[0], grab.back0[1] + q[1] - grab.p0[1]], pl.rotation, { rooms: roomPolys(bi), newId: (k) => newId(bi, 'm', `fold:${grab!.id}:${k}`) });
+        // Zeigerlage der Rückseite gehört zur Drehung beim Greifen (die gezeigte Lage kann an eine Querwand gedreht sein)
+        const fold = foldKitchen(grab.part, grab.f, [grab.back0[0] + q[0] - grab.p0[0], grab.back0[1] + q[1] - grab.p0[1]], grab.f.rotation, { rooms: roomPolys(bi), newId: (k) => newId(bi, 'm', `fold:${grab!.id}:${k}`) });
         if (fold) { grab.op = fold.ops[fold.ops.length - 1]!; grab.pre = fold.ops.slice(0, -1); }
       }
     } else if (grab.kind === 'wall') {
