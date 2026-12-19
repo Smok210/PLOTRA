@@ -81,7 +81,8 @@ export function withLength(part: FpModel, f: FpModelFurniture, end: 0 | 1, w: nu
 const r4 = (x: number): number => Math.round(x * 10000) / 10000;
 
 /** Hindernisse für die Zeile (Modellrahmen): Wandbänder, andere Möbel, Türen/Öffnungen mit Schwenkbereich, niedrige Fenster */
-function obstacles(part: FpModel, f: FpModelFurniture): FpModelPt[][] {
+/** Hindernisse für die Länge von `f` (Türen samt Schwenkbereich und Leibung, Wandöffnungen, niedrige Fenster, andere Möbel) */
+export function obstacles(part: FpModel, f: FpModelFurniture): FpModelPt[][] {
   const out: FpModelPt[][] = [];
   const box = (wallId: string, t0: number, t1: number, o0: number, o1: number): FpModelPt[] | null => {
     const w = part.walls.find((x) => x.id === wallId);

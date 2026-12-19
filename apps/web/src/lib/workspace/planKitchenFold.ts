@@ -9,7 +9,7 @@
 
 import type { FpModel, FpModelFurniture, FpModelPt, PtM } from './floorPlanDto';
 import { furnitureBack, furnitureRect, placeFurniture, rectsOverlap, type PlanOp } from './planEdit';
-import { RESIZABLE, resizeTo, withLength } from './planFurnitureResize';
+import { RESIZABLE, obstacles, resizeTo, withLength } from './planFurnitureResize';
 
 /** kürzester Schenkel (m): ein Unterschrank */
 export const KITCHEN_LEG_MIN_M = 0.6;
@@ -47,6 +47,39 @@ export function foldKitchen(part: FpModel, f: FpModelFurniture, back: FpModelPt,
   return foldAt(rest, f, free, total, back, opts.grow ? [opts.grow.end] : null, ro, opts.newId);
 }
 
+// ---- Schränke an zu kurzer Wand (Nutzer 19.12.2026: „Ja, Schränke kürzen“) ----
+
+/** Schränke, die beim Ziehen an eine zu kurze Wand bzw. Wandstrecke auf die freie Länge gekürzt werden */
+export const SHORTEN_TO_WALL: ReadonlySet<string> = new Set(['kleiderschrank', 'einbauschrank']);
+
+/**
+ * Schrank `f` an der Wand an der Zeigerlage `back` (Rückseitenmitte zur Drehung `rotation`): reicht die freie Strecke dort (zwischen
+ * Querwänden, Türen samt Schwenkbereich, niedrigen Fenstern, anderen Möbeln) nicht für die ganze Länge, die gekürzte Fassung als
+ * furniture.swap – Kleiderschrank auf ganze Türen (Modulmaß 0,50 m), Einbauschrank füllt die Nische (1 cm); an dem Ende der Strecke, dem
+ * der Zeiger näher liegt. null, wenn er dort ganz Platz hat, keine Wand dahinter steht oder nicht einmal die Mindestlänge passt.
+ */
+export function shortenToWall(part: FpModel, f: FpModelFurniture, back: FpModelPt, rotation: number, opts: { rooms?: readonly (readonly PtM[])[] } = {}): { f: FpModelFurniture; op: PlanOp } | null {
+  if (!SHORTEN_TO_WALL.has(f.type) || (f.group !== undefined && f.group !== f.id)) return null;
+  const spec = RESIZABLE[f.type];
+  if (!spec) return null;
+  const rest: FpModel = { ...part, furniture: part.furniture.filter((o) => o.id !== f.id && o.group !== f.id) };
+  const free = freeStretch(rest, f, back, rotation, { rooms: opts.rooms });
+  if (!free || free.w >= f.w - 0.005) return null;
+  const w = r4(f.type === 'kleiderschrank' ? Math.floor((free.w + 1e-6) / spec.step) * spec.step : Math.floor(free.w * 100 + 1e-6) / 100);
+  if (w < spec.min - 1e-6) return null;
+  const fb = furnitureBack(rest, free);
+  if (!fb) return null;
+  // Mitte des Schranks an der Zeigerlage (mit der Drehung beim Greifen) längs der Strecke: das nähere Ende der Strecke bleibt
+  const r0 = (rotation * Math.PI) / 180;
+  const c: FpModelPt = [back[0] - Math.sin(r0) * (f.d / 2), back[1] + Math.cos(r0) * (f.d / 2)];
+  const u = unit(free.rotation);
+  const a = (c[0] - fb[0]) * u[0] + (c[1] - fb[1]) * u[1];
+  const g = withLength(rest, free, a >= 0 ? 0 : 1, w);
+  if (!g) return null;
+  const out: FpModelFurniture = { ...g, id: f.id, type: f.type, w, d: f.d, roomId: f.roomId };
+  return { f: out, op: { op: 'furniture.swap', id: f.id, type: f.type, w, d: f.d, t: g.t, offset: g.offset, rotation: g.rotation, refWallId: g.refWallId } };
+}
+
 /** die verlängerte Zeile steht an der Wandfläche (sonst gibt es keine Ecke) */
 function growMain(rest: FpModel, main: FpModelFurniture): FpModelFurniture | null {
   const wall = rest.walls.find((w) => w.id === main.refWallId);
@@ -62,10 +95,22 @@ function freeStretch(rest: FpModel, f: FpModelFurniture, back: FpModelPt, rotati
   // Querwand knickte die Zeile vorher nicht ab, weil die Rückseite mit der gedrehten Lage gerechnet ein Stück vor der Wand lag)
   const pl = placeFurniture(rest, probe, back, rotation, { faceSnap: true, turn: true });
   if (!pl.refWallId) return null;
-  const seed: FpModelFurniture = { ...probe, t: pl.t, offset: pl.offset, rotation: pl.rotation, refWallId: pl.refWallId };
+  let seed: FpModelFurniture = { ...probe, t: pl.t, offset: pl.offset, rotation: pl.rotation, refWallId: pl.refWallId };
   // nur an der Wand (frei im Raum gibt es keine Ecke): Rückseite an der Wandfläche
   const wall = rest.walls.find((w) => w.id === pl.refWallId);
   if (!wall || Math.abs(Math.abs(pl.offset) - wall.thickness / 2) > 0.02) return null;
+  // steht das Startstück in einem Hindernis (Schwenkbereich einer Tür, anderes Möbel), rückt es längs der Wand zum nächsten freien Platz –
+  // sonst zählte das Hindernis beim Strecken nicht (es berührt die Zeile schon) und Zeile bzw. Schrank stünden in der Tür
+  const obs = obstacles({ ...rest, furniture: [...rest.furniture, seed] }, seed);
+  const clear = (g: FpModelFurniture): boolean => { const r = furnitureRect({ ...rest, furniture: [...rest.furniture, g] }, g); return !!r && !obs.some((o) => rectsOverlap(r, o, 0.005)); };
+  if (!clear(seed)) {
+    const len = Math.hypot(wall.b[0] - wall.a[0], wall.b[1] - wall.a[1]);
+    let found: FpModelFurniture | null = null;
+    // höchstens die halbe Länge: das Möbel deckt den Zeiger dann noch
+    for (let k = 1; k * 0.05 <= f.w / 2 + 1e-9 && !found; k++) for (const sg of [1, -1]) { const t = seed.t + sg * k * 0.05; if (t < 0 || t > len) continue; const g = { ...seed, t }; if (clear(g)) { found = g; break; } }
+    if (!found) return null;
+    seed = found;
+  }
   const withSeed: FpModel = { ...rest, furniture: [...rest.furniture, seed] };
   const seedRect = furnitureRect(withSeed, seed);
   if (!seedRect) return null;

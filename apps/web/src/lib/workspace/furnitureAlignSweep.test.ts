@@ -6,7 +6,7 @@
 import { expect, it } from 'vitest';
 import { applyPlanOps, checkPlanEdit, furnitureRect, furnitureBack, type PlanOp } from './planEdit';
 import { snapFurnitureDrag, snapGeometry } from './planSnapBind';
-import { foldKitchen } from './planKitchenFold';
+import { SHORTEN_TO_WALL, foldKitchen, shortenToWall } from './planKitchenFold';
 import { toLocal } from './planWall';
 import { DEFAULT_SNAP } from './planSnapSettings';
 import { fixture } from './__fixtures__/fixture';
@@ -71,6 +71,24 @@ it('Möbel an andere Wände ziehen: Ausrichtung, Drehung, Länge', { timeout: 90
           const atWall = !!rw && (rw.id === wall.id || onLine(rw)) && Math.abs(Math.abs(nf.offset) - rw.thickness / 2) < 0.02;
           const rotOk = Math.abs(((nd(nf.rotation) - rotWant + 540) % 360) - 180) < 1;
           const tag = `${name} ${f.id} ${f.type} w=${f.w} Kante ${len.toFixed(2)}`;
+          // Schrank, der dort nicht ganz Platz hat: gekürzt (wie PlanSheet beim Ziehen)
+          if (SHORTEN_TO_WALL.has(f.type)) {
+            const sh = shortenToWall(part, f, T, f.rotation, { rooms });
+            if (sh) {
+              const r2 = applyPlanOps(v, [sh.op]);
+              if (r2.skipped) { t('Schrank Kürzen abgelehnt'); ex.push(`${tag} Kürzen abgelehnt`); continue; }
+              const p2 = r2.parts!.find((p) => p.furniture.some((x) => x.id === f.id))!;
+              const g = p2.furniture.find((x) => x.id === f.id)!;
+              const gw = p2.walls.find((x) => x.id === g.refWallId);
+              const okW = !!gw && Math.abs(Math.abs(g.offset) - gw.thickness / 2) < 0.02 && Math.abs(((nd(g.rotation) - rotWant + 540) % 360) - 180) < 1;
+              const b0 = new Set(checkPlanEdit(applyPlanOps(v, [{ op: 'furniture.move', id: f.id, t: f.t, offset: f.offset, rotation: f.rotation, refWallId: f.refWallId }]), []).filter((i) => i.id === f.id).map((i) => i.code));
+              const h2 = checkPlanEdit(r2, [sh.op]).filter((i) => i.id === f.id && !b0.has(i.code) && (i.code === 'MOEBEL-TUER' || i.code === 'MOEBEL-AUSSERHALB')).map((i) => i.code);
+              t('Schrank gekürzt');
+              if (!okW) { t('… gekürzt, nicht an der Zielwand'); ex.push(`${tag} gekürzt auf ${g.w} nicht an Zielwand ref=${g.refWallId} rot=${g.rotation}`); }
+              if (h2.length) { t('… gekürzt, steht über'); ex.push(`${tag} gekürzt auf ${g.w}: ${h2.join('+')}`); }
+              continue;
+            }
+          }
           // Befunde, die das Möbel an der neuen Lage auslöst und vorher nicht hatte (Tür zugestellt, außerhalb, auf anderem Möbel)
           const same: PlanOp = { op: 'furniture.move', id: f.id, t: f.t, offset: f.offset, rotation: f.rotation, refWallId: f.refWallId };
           const before = new Set(checkPlanEdit(applyPlanOps(v, [same]), [same]).filter((i) => i.id === f.id).map((i) => i.code));
@@ -108,5 +126,9 @@ it('Möbel an andere Wände ziehen: Ausrichtung, Drehung, Länge', { timeout: 90
   expect(ex.filter((x) => / kuechenzeile .*nicht an Zielwand/.test(x))).toEqual([]);
   expect(tot['nicht an der Zielwand'] ?? 0).toBeLessThanOrEqual(7);
   expect(tot['richtig']).toBeGreaterThan(400);
+  expect(tot['Schrank gekürzt'] ?? 0).toBeGreaterThan(5);
+  expect(tot['… gekürzt, nicht an der Zielwand'] ?? 0).toBe(0);
+  expect(tot['… gekürzt, steht über'] ?? 0).toBe(0);
+  expect(tot['Schrank Kürzen abgelehnt'] ?? 0).toBe(0);
   expect((tot['Küche knickt'] ?? 0) + (tot['Küche knickt (kurze Wand)'] ?? 0)).toBeGreaterThan(10);
 });

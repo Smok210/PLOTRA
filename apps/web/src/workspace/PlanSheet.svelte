@@ -79,7 +79,7 @@
   import { furnishRoom, refurnishRoom, suggestRoomType, FURNISH_PROGRAMMES } from '../lib/workspace/planFurnish';
   import { autoFinish } from '../lib/workspace/planComplete';
   import { RESIZABLE, furnitureEnds, resizable, resizeAt, resizeTo } from '../lib/workspace/planFurnitureResize';
-  import { foldKitchen, kitchenShapeOf, kitchenShapeOps, type KitchenShape } from '../lib/workspace/planKitchenFold';
+  import { SHORTEN_TO_WALL, foldKitchen, kitchenShapeOf, kitchenShapeOps, shortenToWall, type KitchenShape } from '../lib/workspace/planKitchenFold';
   import { DOOR_WIDTHS, HABITABLE, WINDOW_AXIS_M, WINDOW_MIN_HEIGHT_M, WINDOW_RATIO, clampOpeningT, clampWindowT, placeNewWindow, roomDaylight, snapWindowT, snapWindowWidthOkta, stepWindowT, stepWindowWidthOkta, windowPartner, windowWidthChoices } from '../lib/workspace/planOpening';
   import { liveDims } from '../lib/workspace/planLiveDims';
   import { LOCK_TEXT, wallLock, type LockReason } from '../lib/workspace/planLock';
@@ -2756,7 +2756,7 @@
       // beim Ziehen (E0): an Querwänden bzw. umgedreht an der Wand davor ausrichten, Wandbänder und Raumgrenze sind hart
       // Weg ab der zuletzt gezeigten Lage: durch eine Tür in den Nachbarraum ja, durch die Wand nein
       // E1: vorher Ecken/Mitten des Möbels an Raumecken, Wandmitten, Fluchten, Winkeln vom Start bzw. am Raster fangen
-      const cur = grab.op?.op === 'furniture.move' ? { ...grab.f, t: grab.op.t, offset: grab.op.offset, rotation: grab.op.rotation, refWallId: grab.op.refWallId ?? grab.f.refWallId } : grab.f;
+      const cur = grab.op?.op === 'furniture.move' || (grab.op?.op === 'furniture.swap' && grab.op.id === grab.id) ? { ...grab.f, t: grab.op.t, offset: grab.op.offset, rotation: grab.op.rotation, refWallId: grab.op.refWallId ?? grab.f.refWallId } : grab.f;
       const r = snapFurnitureDrag({ part: grab.part, f: grab.f, geom: grab.geom, rooms: roomPolys(grab.blockIndex), back0: grab.back0 }, cur, [grab.back0[0] + q[0] - grab.p0[0], grab.back0[1] + q[1] - grab.p0[1]], grab.f.rotation, so);
       const pl = r.pl;
       snap = r.snap;
@@ -2768,6 +2768,10 @@
         // Zeigerlage der Rückseite gehört zur Drehung beim Greifen (die gezeigte Lage kann an eine Querwand gedreht sein)
         const fold = foldKitchen(grab.part, grab.f, [grab.back0[0] + q[0] - grab.p0[0], grab.back0[1] + q[1] - grab.p0[1]], grab.f.rotation, { rooms: roomPolys(bi), newId: (k) => newId(bi, 'm', `fold:${grab!.id}:${k}`) });
         if (fold) { grab.op = fold.ops[fold.ops.length - 1]!; grab.pre = fold.ops.slice(0, -1); }
+      } else if (SHORTEN_TO_WALL.has(grab.f.type)) {
+        // Schrank an zu kurzer Wand: auf die freie Länge gekürzt (Kleiderschrank ganze Türen), statt überzustehen bzw. davor zu bleiben
+        const sh = shortenToWall(grab.part, grab.f, [grab.back0[0] + q[0] - grab.p0[0], grab.back0[1] + q[1] - grab.p0[1]], grab.f.rotation, { rooms: roomPolys(grab.blockIndex) });
+        if (sh) grab.op = sh.op;
       }
     } else if (grab.kind === 'wall') {
       // senkrecht zur Wand: Anteil der Zeigerbewegung längs der Normalen, gefangen (E1: Achse/Flächen an Endpunkten, Mitten, Fluchten, sonst Raster)
